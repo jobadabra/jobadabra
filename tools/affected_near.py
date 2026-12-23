@@ -2,6 +2,7 @@
 
 Near = the changed test files, the tests that import a changed file themselves (one step, not the chain) or name it, and the rule tests that read the repo (guards, ratchets,
 tables of what may import or reach what), which a change breaks without ever importing them."""
+import ast
 import re
 
 # A rule test outside a guards/ folder that reads the source tree and so goes red for a file it never imports. Named: each has turned a PR red (23 Dec 2026, the last failed runs).
@@ -21,6 +22,42 @@ def names_a_file(text, changed):
     return False
 
 
+class JsImports:
+    """Each file's own imports, read when asked: the whole repo's graph (picker.js_graph) took 13 of the picker's 27 seconds."""
+
+    def __init__(self, picker):
+        self.picker, self.known = picker, {}
+
+    def get(self, path, default=None):
+        if path not in self.known:
+            found = (self.picker.resolve_js(path, spec) for spec in self.picker.IMPORT_RE.findall(self.picker.read(path)))
+            self.known[path] = {f for f in found if f}
+        return self.known[path]
+
+
+def py_imports(path, text, module_name):
+    """The module names a Python test imports itself, with each parent (a.b.c is a, a.b and a.b.c). None: it cannot be read, so it counts as near."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    package = module_name(path).split('.')[:-1]
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            targets = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = '.'.join(package[:len(package) - node.level + 1]) if node.level else ''
+            module = '.'.join(x for x in (base, node.module or '') if x)
+            targets = [module] + [f'{module}.{a.name}'.lstrip('.') for a in node.names]
+        else:
+            continue
+        for target in targets:
+            parts = target.split('.')
+            found.update('.'.join(parts[:i]) for i in range(1, len(parts) + 1))
+    return found
+
+
 def near_js(tests, changed, edges, read, root):
     """{'rules': [...], 'direct': [...]} of the given JS test files (repo-relative paths). `edges`: each file's own imports; a test's journeys/helper file inside its test folder counts as the test."""
     changed_paths = {(root / f).resolve() for f in changed}
@@ -38,16 +75,23 @@ def near_js(tests, changed, edges, read, root):
     return {'rules': rules, 'direct': direct}
 
 
-def near_python(tests, changed, edges, read, root, module_name):
+def near_python(tests, changed, read, root, module_name):
     """The same for the Python tests: guards, then tests that import a changed module themselves or name a changed file."""
-    changed_paths = {root / f for f in changed}
     modules = {module_name(root / f) for f in changed if f.endswith('.py') and f.startswith(('src/', 'tools/', 'tests/'))}
+    modules |= {'tests.' + module_name(root / f) for f in changed if f.endswith('.py') and f.startswith('tests/')}
+    last = {m.rsplit('.', 1)[-1] for m in modules}
     rules, direct = [], []
     for t in tests:
         name = t.relative_to(root).as_posix()
         if name.startswith('tests/guards/'):
             rules.append(name)
-        elif name in changed or (edges.get(t) or set()) & changed_paths or names_a_file(read(t), changed) or any(m in read(t) for m in modules if '.' in m):
+            continue
+        text = read(t)
+        near_it = name in changed or names_a_file(text, changed) or any(m in text for m in modules if '.' in m)
+        if not near_it and any(word in text for word in last):   # parse only a test that could import one
+            imports = py_imports(t, text, module_name)
+            near_it = imports is None or bool(imports & modules)
+        if near_it:
             direct.append(name)
     return {'rules': rules, 'direct': direct}
 
@@ -58,12 +102,12 @@ def near(changed, picker):
     code = [f for f in changed if f.startswith(CODE) and not f.endswith('.md')]
     if not code:
         return {}
-    graph = picker.js_graph()
+    graph = JsImports(picker)
     out = {}
     if any(f.startswith(('desktop/', 'extension/')) for f in code):
         out['desktop'] = near_js(picker.desktop_tests(), code, graph, picker.read, root)
     if any(f.startswith(('app-core/', 'extension/')) for f in code):
         out['worker'] = near_js(sorted((root / 'app-core/test').glob('*.test.*')), code, graph, picker.read, root)
     if any(f.startswith(('src/', 'tools/', 'tests/')) for f in code):
-        out['python'] = near_python(picker.python_tests(), code, picker.py_graph(), picker.read, root, picker.py_module_name)
+        out['python'] = near_python(picker.python_tests(), code, picker.read, root, picker.py_module_name)
     return out

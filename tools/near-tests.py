@@ -11,17 +11,16 @@ import re
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKERS = 2
 BEAT = 5           # seconds between live lines
-CHUNK = 24         # files per node process group: small enough that the budget is kept
 FOLDERS = {'desktop': 'desktop', 'worker': 'app-core'}
 STAGE = {'desktop': ['scripts/stage.mjs', '--files-only'], 'worker': ['scripts/stage-shared.mjs']}
-FAILED_RE = re.compile(r'^FAILED\s+(\S+)|^\s*✖ .*\((test/\S+?)\)\s*$|^(?:FAIL|ERROR): (.+)$')
+ERROR_RE = re.compile(r'^\s*✖ |^(?:FAIL|ERROR): ')   # where a failing run's own output starts to say why
+SHOWN = 25         # lines of a failure printed
 
 
 def order(near, changed):
@@ -36,48 +35,66 @@ def order(near, changed):
     return first + second + rest
 
 
-def command(area, files, node):
+def command(area, name, node):
+    """(folder, argv) for one test file."""
     if area == 'python':
-        return ROOT, [sys.executable, '-m', 'unittest', *[f[:-3].replace('/', '.') for f in files]]
+        return ROOT, [sys.executable, '-m', 'unittest', name[:-3].replace('/', '.')]
     folder = ROOT / FOLDERS[area]
     flags = ['--test']
     if area == 'desktop':   # `npm test`'s own flags: every desktop run keeps the no-live-site import
         words = json.loads((folder / 'package.json').read_text())['scripts']['test'].split('&&')[-1].split()
         flags = [w for w in words[1:] if not w.strip('\'"').startswith('test/') and not w.startswith('--test-reporter')]
-    return folder, [node, *flags, f'--test-concurrency={WORKERS}', f'--test-reporter={ROOT}/desktop/test/reporter-by-file.mjs', *files]
+    return folder, [node, *flags, f'--test-reporter={ROOT}/desktop/test/reporter-by-file.mjs', name]
 
 
-def run_one(folder, argv, env, deadline, say):
-    """(exit code, or None when the budget cut it; the failing files it named)."""
-    failed, lines = [], []
-    process = subprocess.Popen(argv, cwd=folder, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=True)
+def excerpt(text):
+    """The lines of a failed run that say why: from its first failure on, else its last ones."""
+    lines = text.rstrip().split('\n')
+    start = next((i for i, line in enumerate(lines) if ERROR_RE.match(line)), None)
+    return '\n'.join(lines[-SHOWN:] if start is None else lines[start:start + SHOWN])
 
-    def read():
-        for line in process.stdout:
-            lines.append(line)
-            found = FAILED_RE.match(line)
-            if found:
-                name = next(group for group in found.groups() if group)
-                if name not in failed:
-                    failed.append(name)
-                    say(f'✖ {name}')
-    reader = threading.Thread(target=read, daemon=True)
-    reader.start()
+
+def stop(process):
+    """Kill a test and everything it started (its own process group)."""
+    if hasattr(os, 'killpg'):
+        try:
+            os.killpg(process.pid, 9)
+        except ProcessLookupError:
+            pass
+    else:
+        process.kill()
+    process.wait()
+
+
+def run(ordered, env, node, deadline, say):
+    """(failing files, files not run) over [(area, name)]: one process per file, WORKERS at a time, so the budget costs only the files still running or waiting."""
+    queue = [(f'{FOLDERS[area]}/{name}' if area in FOLDERS else name, area, name) for area, name in ordered]
+    running, failed, total = {}, [], len(queue)
     beat = time.monotonic() + BEAT
-    while process.poll() is None:
-        if time.monotonic() > deadline:
-            os.killpg(process.pid, 9) if hasattr(os, 'killpg') else process.kill()
-            process.wait()
-            reader.join(5)
-            return None, failed
-        if time.monotonic() > beat:
-            say('running')
-            beat += BEAT
-        time.sleep(0.2)
-    reader.join(5)
-    if process.returncode and not failed:   # it failed without naming a file: show its last words
-        failed.append(f'{folder.name}: ' + ''.join(lines[-6:]).strip())
-    return process.returncode, failed
+    try:
+        while (queue or running) and time.monotonic() < deadline:
+            while queue and len(running) < WORKERS:
+                label, area, name = queue.pop(0)
+                folder, argv = command(area, name, node)
+                output = tempfile.TemporaryFile('w+', errors='replace')
+                running[subprocess.Popen(argv, cwd=folder, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)] = (label, area, output, time.monotonic())
+            for process in [p for p in running if p.poll() is not None]:
+                label, area, output, began = running.pop(process)
+                if process.returncode and not (area == 'python' and process.returncode == 5):   # 5: unittest ran no test
+                    output.seek(0)
+                    failed.append(label)
+                    say(f'✖ {label}\n{excerpt(output.read())}')
+                output.close()
+            if time.monotonic() > beat:
+                now = ', '.join('%s %.0fs' % (v[0].rsplit('/', 1)[-1], time.monotonic() - v[3]) for v in running.values())
+                say(f'{total - len(queue) - len(running)} of {total} files done, {len(failed)} failed, running: {now}')
+                beat += BEAT
+            time.sleep(0.05)
+    finally:
+        left = [v[0] for v in running.values()] + [label for label, _, _ in queue]
+        for process in running:
+            stop(process)
+    return failed, left
 
 
 def one_at_a_time(say):
@@ -99,39 +116,13 @@ def one_at_a_time(say):
             time.sleep(1)
 
 
-def run(groups, env, node, budget, say):
-    """(failing files, files not run) over [(area, [files])] within `budget` seconds."""
-    deadline = time.monotonic() + budget
-    failed, left = [], []
-    for area, files in groups:
-        if time.monotonic() > deadline:
-            left += files
-            continue
-        folder, argv = command(area, files, node)
-        code, names = run_one(folder, argv, env, deadline, say)
-        failed += [f'{FOLDERS[area]}/{name}' if area in FOLDERS and name.startswith('test/') else name for name in names]
-        if code is None:
-            left += files
-    return failed, left
-
-
-def chunks(ordered):
-    groups = []
-    for area, name in ordered:
-        if not groups or groups[-1][0] != area or len(groups[-1][1]) >= CHUNK:
-            groups.append((area, []))
-        groups[-1][1].append(name)
-    return groups
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--base', default='origin/main')
     ap.add_argument('--budget', type=int, default=90)
     args = ap.parse_args(argv)
     started = time.monotonic()
-    done = {'files': 0}
-    say = lambda words: print(f'near-tests: [{time.monotonic() - started:.0f}s, {done["files"]} of {done.get("all", "?")} files] {words}', flush=True)
+    say = lambda words: print(f'near-tests: [{time.monotonic() - started:.0f}s] {words}', flush=True)
     try:
         changed = subprocess.run(['git', 'diff', '--name-only', f'{args.base}...HEAD'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
         out = subprocess.run([sys.executable, str(ROOT / 'tools/affected-tests.py'), '--near', '--files', *changed], cwd=ROOT, capture_output=True, text=True, check=True).stdout
@@ -140,7 +131,9 @@ def main(argv=None):
         from check import find_node
         node = find_node()[0] if any(area in FOLDERS for area, _ in ordered) else None
         env = dict(os.environ, JOBADABRA_DISABLE='mail,notion,telegram,google_jobs')   # as tools/check.py runs a suite
+        waited = time.monotonic()
         held = one_at_a_time(say)
+        waited = time.monotonic() - waited   # another run's time is not this one's budget
         for area in {area for area, _ in ordered if area in STAGE}:
             subprocess.run([node, *STAGE[area]], cwd=ROOT / FOLDERS[area], env=env, check=True, capture_output=True)
     except (OSError, ValueError, ImportError, RuntimeError, subprocess.CalledProcessError) as error:
@@ -149,19 +142,8 @@ def main(argv=None):
     if not ordered:
         print('near-tests: no test is near this change', flush=True)
         return 0
-    done['all'] = len(ordered)
-    failed, left = [], []
-    deadline = time.monotonic() + args.budget
-    for area, files in chunks(ordered):
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            left += files
-            continue
-        more_failed, more_left = run([(area, files)], env, node, remaining, say)
-        failed += more_failed
-        left += more_left
-        done['files'] += len(files) - len(more_left)
-        say('running')
+    say(f'{len(ordered)} test files are near this change')
+    failed, left = run(ordered, env, node, started + waited + args.budget, say)
     held.close()
     if left:
         print(f'near-tests: stopped at {args.budget}s: {len(left)} of {len(ordered)} files not run (CI runs them): {" ".join(left[:8])}{" …" if len(left) > 8 else ""}', flush=True)
