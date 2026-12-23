@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -150,7 +151,12 @@ def main(argv=None):
         print('near-tests: no test is near this change', flush=True)
         return 0
     say(f'{len(ordered)} test files are near this change')
-    failed, left = run(lanes, env, node, started + waited + args.budget, say)
+    # Why (23 Dec 2026): a test killed at the budget never removes its temp folder, and this computer's disk filled up. So each run has its own, removed whole at the end.
+    scratch = tempfile.mkdtemp(prefix='nt-')
+    try:
+        failed, left = run(lanes, dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch), node, started + waited + args.budget, say)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
     held.close()
     if left:
         print(f'near-tests: stopped at {args.budget}s: {len(left)} of {len(ordered)} files not run (CI runs them): {" ".join(left[:8])}{" …" if len(left) > 8 else ""}', flush=True)

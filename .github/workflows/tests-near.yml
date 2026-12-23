@@ -1,6 +1,6 @@
 # The near tests of a pull request, first and alone: rule tests and the tests next to the changed files (tools/affected_near.py), so a red shows in minutes.
 # The same set tools/ship.sh runs before a push. A job of its own: its red is reported while the Unit jobs go on and show every other failure.
-name: Unit (near)
+name: Unit
 on:
   pull_request:
     branches: [main]
