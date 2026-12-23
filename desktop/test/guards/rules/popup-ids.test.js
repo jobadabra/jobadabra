@@ -42,7 +42,7 @@ test('every page question names its pop-up', () => {
 // An app question whose options come from a function or a caller: where its name is written instead.
 const NAMED_ELSEWHERE = {
   'claudeConsentOptions()': 'lib/native-notices.js', 'updater.windowsExplanation(update)': 'lib/updater.js',
-  'options': 'built beside the call (app-reminders, two-installs) or by every askBox caller (lib/lifecycle.js)',
+  'options': 'built beside the call (app-reminders, two-installs)',
 };
 test('every app question through the app\'s own pop-up names it', () => {
   for (const file of [...walk('lib/'), 'main.js']) {
@@ -58,5 +58,4 @@ test('every app question through the app\'s own pop-up names it', () => {
   }
   assert.match(read('lib/native-notices.js'), /popup: 'claude-consent'/);
   assert.match(read('lib/updater.js'), /popup: 'update-windows'/);
-  assert.match(read('lib/lifecycle.js'), /askBox\(\{popup: 'quit-sessions'/);
 });

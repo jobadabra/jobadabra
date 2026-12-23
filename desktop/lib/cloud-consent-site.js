@@ -19,11 +19,12 @@ const keepCopy = (storage, answer) => storage.saveSettings({heldCopy: {version: 
 
 /** `refused`: why our servers would not take a scheduled run now ('' = they would): 'pro' | 'credit' | 'day' | 'all' | 'off' | 'consent' | 'named' (they take only a job the person names, so no schedule runs there: lib/cloud-runs.js cloudOnly), 'unknown' when they did not answer.
  * Why (13 Dec 2026): Schedules promised "your Mac can be off" to a person on the Free plan, and only the hand-over at quit found out.
- * -> {open, agreed, answered, owed, refused, copy: {open, answered}}: whether the question can be asked now, what the person said to the current words, and whether the site still has to confirm a no. No answer from the site is "not open": nothing is asked on a guess. */
+ * `auto`: whether our servers also send Full automation applications for this install.
+ * -> {open, auto, agreed, answered, owed, refused, copy: {open, answered}}: whether the question can be asked now, what the person said to the current words, and whether the site still has to confirm a no. No answer from the site is "not open": nothing is asked on a guess. */
 export async function consentState(storage, options = {}) {
   const got = await hosted.call(storage, ROUTE, options);
   if (got.ok) storage.saveSettings({cloudOnly: got.only === true, cloudOne: {one: got.one === true, filled: got.filled === true}});
-  return {open: got.ok && got.open === true && got.version === CONSENT_VERSION, agreed: cloudYes(storage), refused: !got.ok ? 'unknown' : got.open === true ? String(got.refused || (got.only === true ? 'named' : '')) : 'off', answered: answered(storage), owed: owesNo(storage), copy: copyOf(storage, got)};
+  return {auto: got.ok && got.auto === true, open: got.ok && got.open === true && got.version === CONSENT_VERSION, agreed: cloudYes(storage), refused: !got.ok ? 'unknown' : got.open === true ? String(got.refused || (got.only === true ? 'named' : '')) : 'off', answered: answered(storage), owed: owesNo(storage), copy: copyOf(storage, got)};
 }
 
 /** What to ask before Always on turns on: {version, copy}. version 0 = nothing: already on (asked once at start instead), already agreed, or the cloud is closed. copy: the question also says the 7 more days. */

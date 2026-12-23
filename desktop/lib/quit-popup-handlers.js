@@ -12,16 +12,17 @@ const ANSWERS = new Set(['keep', 'quit', 'done', 'stop']);   // stop: every appl
 const SHOWN = 4;
 const word = (key, values) => t(`quitPopup.${key}`, values);
 
-/** What a quit stops, one row per thing: {title, note, waits, names?, goesOn?}. `goesOn`: it continues at the next start instead. `names`: the note says which tasks, so it stays while the app waits. `waits`: "Quit when done" can wait for it (forms being filled it never waited for). Important work (an export, a Notion move) comes first. */
-export function rowsOf({busy = null, queue = [], sessions = [], important = [], taskName, label}) {
+/** What a quit stops, one row per thing: {title, note, waits, names?, goesOn?, server?}. `goesOn`: it continues at the next start instead. `server`: our servers go on with it (`taken`: those applications, lib/cloud-quit.js). `names`: the note says which tasks, so it stays while the app waits. `waits`: "Quit when done" can wait for it (forms being filled it never waited for). Important work (an export, a Notion move) comes first. */
+export function rowsOf({busy = null, queue = [], sessions = [], important = [], taken = [], taskName, label}) {
   const names = list => [...new Set(list)].slice(0, SHOWN).join(', ') + (new Set(list).size > SHOWN ? '…' : '');
   const rows = important.map(what => ({title: criticalLabel(what), note: word(startsAgain(what) ? 'againNote' : startsOver(what) ? 'lostNote' : 'halfNote'), waits: true}));
   if (busy) rows.push({title: taskLabel(busy.kind, taskName), note: word((busy.kind || 'search') === 'search' ? 'searchNote' : 'taskNote'), waits: true});
   if (queue.length) rows.push({title: word('waiting', {count: queue.length}), note: names(queue.map(job => taskLabel(job.kind, taskName))), waits: true, names: true});
-  // Why (19 Dec 2026, owner: "Yes, always continue (Recommended)"): the hidden browser's applications go on at the next start (lib/background-continue.js), so they are not listed under "this stops".
-  const hidden = sessions.filter(session => session.background), auto = hidden.some(session => session.background.mode === 'auto');
+  // Why (19 Dec 2026, owner: "Yes, always continue (Recommended)"): the hidden browser's applications go on at the next start (lib/background-continue.js), so they are not listed under "this stops"; those our servers take (`taken`, 23 Dec 2026, A265) have a row of their own.
+  const hidden = sessions.filter(session => session.background && !taken.includes(session)), auto = hidden.some(session => session.background.mode === 'auto');
+  if (taken.length) rows.push({title: word('filling', {count: taken.length}), note: word('onServersNote', {names: names(taken.map(label))}), waits: false, server: true});
   for (const [note, some, more] of [[auto ? 'goesOnAutoNote' : 'goesOnNote', hidden, {goesOn: true}], ['chromeNote', sessions.filter(session => !session.background), {}]])
-    if (some.length) rows.push({title: word('filling', {count: some.length}), note: word(note, {names: names(some.map(label))}), waits: false, ...more});
+    if (some.length) rows.push({title: word('filling', {count: some.length}), note: word(note, {names: names(some.map(label))}) + (more.goesOn ? ` ${word('awayNote')}` : ''), waits: false, ...more});
   return rows;
 }
 
@@ -75,11 +76,12 @@ export function createQuitPopup({ipcMain, getWindow, toWindow, storage, log = ()
   });
   return {
     open: () => !!now,
-    ask({rows, helps, fresh}, onAnswer) {
+    ask({rows, helps, fresh, ready = null}, onAnswer) {
       if (!alive(getWindow())) return false;
       const mine = now = {id: `quit-${++last}`, onAnswer};
       loaded(getWindow().webContents, LOAD_MS).then(() => { if (now === mine) { mine.timer = setTimeout(fallBack, drawnMs, mine); return helps ? always.offerNow(storage()) : {kind: ''}; } return {kind: ''}; })
         .catch(() => ({kind: ''}))
+        .then(async offer => { await ready; return offer; })   // the site's word on what our servers take (lib/cloud-quit.js serversTake: bounded, never throws)
         .then(offer => {
           if (now !== mine) return;
           // Read at the send, and watched only from here: an update sent before the pop-up is there is dropped by the window.
