@@ -18,7 +18,7 @@ const SIZE = {width: 1440, height: 900};   // a laptop's, as lib/background-brow
 const folder = folderOf();
 const tell = message => { if (process.connected) process.send(message); };
 const note = (text, facts) => tell({note: text, facts});
-if (!process.send || !path.isAbsolute(folder)) app.exit(2);
+if (!process.send || !path.isAbsolute(folder)) { app.exit(2); throw new Error('The page browser is started by the app only, with its own folder.'); }   // thrown too: app.exit lets the lines below run, and they delete a folder
 process.on('disconnect', () => app.exit(0));   // the app let go or is gone: this browser never outlives it
 
 fs.rmSync(path.join(folder, 'profile'), {recursive: true, force: true});   // new at each start: a browser that was cut off leaves its page's data and a registered worker behind

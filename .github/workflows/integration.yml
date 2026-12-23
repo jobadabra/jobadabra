@@ -159,6 +159,10 @@ jobs:
         if: runner.os == 'Linux'
         timeout-minutes: 5
         run: bash tools/apt-install.sh xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0 libxss1 fonts-noto-color-emoji fonts-dejavu-core
+      # The app's own browser for forms (desktop/lib/page-browser/) holds a website, so it always runs sandboxed, whatever ELECTRON_DISABLE_SANDBOX says for the rest; Ubuntu 24.04 refuses that until this is set.
+      - name: Let the engine's sandbox start
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # `npm test` ran scripts/stage.mjs as its `pretest`; this job runs node directly, so it stages desktop/shared itself (the first run failed 7 files on Windows without it).
       - name: Stage the app's shared files
         working-directory: desktop

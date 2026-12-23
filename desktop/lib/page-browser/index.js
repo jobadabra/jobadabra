@@ -11,8 +11,9 @@ import {ROOT} from '../root.js';
 
 const START_MS = 60000, ANSWER_MS = 30000, END_MS = 5000;   // hang guards, not speed limits: it starts in about 1 s, and took over 20 s on a Mac with 90-190 programs waiting for the processor (23 Dec 2026)
 // What the second process gets of this one's environment: the system's own names, never a key or a setting of the app.
+// Never ELECTRON_DISABLE_SANDBOX: this process holds a website, and without the sandbox the engine does not load our worker's channel either (measured on macOS and Linux, 23 Dec 2026).
 const KEPT = ['PATH', 'HOME', 'USER', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR', 'TEMP', 'TMP', 'SystemRoot', 'SystemDrive', 'windir', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR',
-  'DBUS_SESSION_BUS_ADDRESS', 'ELECTRON_DISABLE_SANDBOX'];
+  'DBUS_SESSION_BUS_ADDRESS'];
 
 /** Pure: the environment of the second process: only the names in KEPT. */
 export const cleanEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([name]) => KEPT.some(kept => kept.toLowerCase() === name.toLowerCase())));
@@ -27,10 +28,10 @@ export const command = ({execPath, packaged, desktop, folder}) => [execPath, [..
  */
 export function createPageBrowser({folder, execPath = process.execPath, packaged = false, desktop = path.join(ROOT, 'desktop'), extensionFrom = path.join(ROOT, 'extension'), log = () => {},
   spawn = guarded(spawnProcess, 'start the page browser')}) {
-  let child = null, next = 0;
+  let child = null, next = 0, came = '';   // came: how far the opening came, said when it hangs
   const waiting = new Map();
   const settle = (id, error, value) => { const one = waiting.get(id); if (!one) return; waiting.delete(id); clearTimeout(one.timer); if (error) one.no(new Error(error)); else one.yes(value); };
-  const wait = (id, ms, what) => new Promise((yes, no) => { waiting.set(id, {yes, no, timer: setTimeout(() => settle(id, `The page browser did not answer: ${what}.`), ms)}); });
+  const wait = (id, ms, what) => new Promise((yes, no) => { waiting.set(id, {yes, no, timer: setTimeout(() => settle(id, `The page browser did not answer: ${what}. It came to: ${came || 'nothing yet'}.`), ms)}); });
   const ask = (what, value, ms = ANSWER_MS) => {
     if (!child?.connected) return Promise.reject(new Error('The page browser is not running.'));
     const id = ++next, answer = wait(id, ms, what);
@@ -48,7 +49,7 @@ export function createPageBrowser({folder, execPath = process.execPath, packaged
     let said = '';
     mine.stderr?.on('data', data => { said = (said + data).slice(-2000); });
     const started = wait('started', START_MS, 'start');
-    mine.on('message', message => { if (message?.note) log(message.note, message.facts || {}); else settle(message?.id, message?.error, message?.value); });
+    mine.on('message', message => { if (message?.note) { if (message.facts?.step) came = `${message.facts.step} (${message.facts.ms} ms)`; log(message.note, message.facts || {}); } else settle(message?.id, message?.error, message?.value); });
     mine.on('error', () => ended('The page browser could not start.'));
     mine.on('exit', code => { if (child === mine) { log('the page browser ended', {code, said: code ? said.trim().slice(-300) : ''}); ended('The page browser ended.'); } });
     try {

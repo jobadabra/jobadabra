@@ -7,7 +7,7 @@ import {holdsOtherSite, inputOf} from '../../../lib/page-browser/input.js';
 import {localOnly} from '../../../lib/page-browser/local-only.js';
 
 test('only the system\'s own names go to the second process, never a key or a setting', () => {
-  const env = {PATH: '/bin', Path: 'C:\\bin', HOME: '/home/a', JOBADABRA_USER_DATA: '/x', ANTHROPIC_API_KEY: 'k', GH_TOKEN: 't', ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '--inspect'};
+  const env = {PATH: '/bin', Path: 'C:\\bin', HOME: '/home/a', JOBADABRA_USER_DATA: '/x', ANTHROPIC_API_KEY: 'k', GH_TOKEN: 't', ELECTRON_RUN_AS_NODE: '1', ELECTRON_DISABLE_SANDBOX: '1', NODE_OPTIONS: '--inspect'};
   assert.deepEqual(cleanEnv(env), {PATH: '/bin', Path: 'C:\\bin', HOME: '/home/a'});
 });
 
@@ -23,8 +23,9 @@ test('the app starts itself with the flag and the folder; a normal start is not 
 test('a frame of another site anywhere in the page stops every press; the page\'s own frames do not', () => {
   const page = {url: 'https://jobs.example.test/apply'};
   assert.equal(holdsOtherSite([page]), false);
-  assert.equal(holdsOtherSite([page, {url: 'about:blank'}, {url: ''}, {url: 'https://jobs.example.test/inner'}]), false);
+  assert.equal(holdsOtherSite([page, {url: 'about:blank'}, {url: 'about:srcdoc'}, {url: 'https://jobs.example.test/inner'}]), false);
   assert.equal(holdsOtherSite([page, {url: 'https://jobs.example.test/inner'}, {url: 'https://check.example.org/box'}]), true);
+  assert.equal(holdsOtherSite([page, {url: ''}]), true, 'a frame that has no address yet may be a check that is loading');
 });
 
 test('presses, keys and text are passed on as the engine\'s own; anything else is nothing', () => {

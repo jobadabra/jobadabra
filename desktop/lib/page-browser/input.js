@@ -6,8 +6,10 @@ const KEY = {rawKeyDown: 'rawKeyDown', keyDown: 'keyDown', keyUp: 'keyUp', char:
 const HELD = [[1, 'alt'], [2, 'control'], [4, 'meta'], [8, 'shift']];
 const siteOf = url => { try { return new URL(url).host; } catch { return ''; } };
 
-/** Pure: whether a frame of another site is in the page. `frames`: [{url}], the page's own first. */
-export const holdsOtherSite = frames => frames.slice(1).some(frame => siteOf(frame.url) && siteOf(frame.url) !== siteOf(frames[0]?.url));
+// A frame the page writes itself. One with no address yet is not here: it may be a check that is still loading.
+const OWN = /^about:(blank|srcdoc)\b/;
+/** Pure: whether a frame of another site is in the page, or a frame whose site is not known yet. `frames`: [{url}], the page's own first. */
+export const holdsOtherSite = frames => frames.slice(1).some(frame => !OWN.test(frame.url) && siteOf(frame.url) !== siteOf(frames[0]?.url));
 
 /** Pure: the extension's command -> {insert: text} or {events: […]} for the engine; null for anything that is not a press, a key or a text. */
 export function inputOf(method, params = {}) {

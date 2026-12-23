@@ -33,6 +33,9 @@ A separate process of our app holds the page off-screen. It gives us the picture
 - A real job site's check, and other makers (reCAPTCHA, hCaptcha).
 - Windows; long forms, menus and sign-in pages in this engine.
 
+### It always runs sandboxed
+The engine's sandbox is never off for this process, whatever the app was started with: it holds a website, and without the sandbox the engine does not load the channel to our extension (measured on macOS and Linux). Where a computer refuses the sandbox, the browser does not start and the job goes on as today.
+
 ### The price of this choice
 1. **Frames together.** The press reaches a check's frame only with site isolation off. So this process holds one job's page, with its own storage, no sign-ins and none of the app's data or keys.
 2. **Missing browser functions.** The engine lacks `windows`, `webNavigation`, `debugger`, `action`, `permissions`, and part of `tabs`. The app supplies them. The test did this in about 40 lines; the product needs each one tested.

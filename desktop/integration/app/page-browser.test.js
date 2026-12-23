@@ -15,7 +15,8 @@ import {needsElectron} from '../../test/needs-electron.js';
 
 const desktop = fileURLToPath(new URL('../..', import.meta.url));
 // The real start, handed in on purpose: the throwaway engine of this checkout, off-screen, which opens this test's own pages only (as quit-ends.test.js starts its own).
-const own = {execPath: createRequire(import.meta.url)('electron'), desktop, spawn};
+// Asked inside a test only: where the engine is not installed, asking downloads it, and every other rendering test then stops skipping (Windows CI, 23 Dec 2026).
+const own = () => ({execPath: createRequire(import.meta.url)('electron'), desktop, spawn});
 const PDF = Buffer.from('%PDF-1.4\n%%EOF').toString('base64');
 const PERSON = {name: 'Alex Example', first_name: 'Alex', last_name: 'Example', firstName: 'Alex', lastName: 'Example', email: 'alex@example.com', phone: '+41 79 000 00 00', city: 'Geneva', country: 'Switzerland'};
 const field = (id, label, more = '') => `<p><label for="${id}">${label} *</label><br><input id="${id}" name="${id}" ${more} required></p>`;
@@ -73,7 +74,7 @@ for (const [name, frame] of [['practice', false], ['with-frame', true]]) {
     const evidence = what => () => `${what}\n${JSON.stringify([site.seen, asked])}\n${notes.slice(-25).join('\n')}`;
     const asked = [], answer = body => { asked.push(...(body?.fields || [])); return {answers: (body?.fields || []).filter(each => /travel/i.test(each.label)).map(each => ({field: each.field, value: 'No'})), usd: 0}; };
     const standIn = await createStandIn({contact: PERSON, jobs: [{id: 'practice', url, title: 'Practice Engineer', company: 'Practice Company', kit: {answers: []}, cv: PDF}]}, {answer, pageKind: () => ({role: 'form', kind: 'form'}), log: (...said) => notes.push(said.map(each => (typeof each === 'string' ? each : JSON.stringify(each))).join(' ').slice(0, 300))});
-    const browser = createPageBrowser({folder: path.join(folder, 'browser'), ...own, extensionFrom: practiceExtension(path.join(folder, 'extension')), log: (...said) => notes.push(JSON.stringify(said).slice(0, 300))});
+    const browser = createPageBrowser({folder: path.join(folder, 'browser'), ...own(), extensionFrom: practiceExtension(path.join(folder, 'extension')), log: (...said) => notes.push(JSON.stringify(said).slice(0, 300))});
     try {
       const opened = await browser.open({url: `${url}#jobpilotto-fill`, port: standIn.port, token: 'night'});
       await until(() => site.seen.state?.cv && site.seen.state.phone, evidence('the filled fields'));
@@ -101,7 +102,7 @@ for (const [name, frame] of [['practice', false], ['with-frame', true]]) {
 
 test('a real site is refused: this version opens pages of this computer only', needsElectron, async () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-page-browser-'));
-  const browser = createPageBrowser({folder, ...own});
+  const browser = createPageBrowser({folder, ...own()});
   try { await assert.rejects(browser.open({url: 'https://example.com/', port: 47999, token: 'none'}), /on this computer only/); }
   finally { await browser.close(); fs.rmSync(folder, {recursive: true, force: true, maxRetries: 5}); }
 });
