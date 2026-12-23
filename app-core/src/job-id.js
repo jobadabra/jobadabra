@@ -8,6 +8,8 @@ const partsOf = url => { try { const parsed = new URL(url); return [...parsed.se
 export const queryIdsOf = url => { try { return [...new URL(url).searchParams.values()].filter(value => ID.test(value)); } catch { return []; } };
 /** Whether `other` carries one of `url`'s query ids as a whole query value or path segment: the same job. False when `url` has none. */
 export const sameQueryId = (url, other) => { const ids = queryIdsOf(url), parts = new Set(partsOf(other)); return ids.some(id => parts.has(id)); };
+/** Whether two addresses spell one job, whichever of them holds the id in its query and the other in its path. False when neither has an id in its query. */
+export const sameJobId = (one, other) => sameQueryId(one, other) || sameQueryId(other, one);
 /**
  * The one of `items` (tracked jobs; `urlOf(item)` its address) that `url`'s query ids name, else null. A value more than one item carries is shared (a campaign or referral id) and
  * names none; the values only one item carries must all name the same item. No id, no unshared value, or two values naming two items: null.

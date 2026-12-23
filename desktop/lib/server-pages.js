@@ -1,6 +1,6 @@
 // Which page the extension is on: the open session of a job, the confirmation-page check that marks an application Applied, and the AI's
 // "what kind of page is this". Re-exported by server.js. Guarded by desktop/test/unit/main/confirmation.test.js, page-kind.test.js and targets.test.js.
-import {sameQueryId} from '../shared/app-core/job-id.js';
+import {sameJobId} from '../shared/app-core/job-id.js';
 import {startAttempt} from './flow-health.js';
 import {engineOf} from './ai/names.js';
 import {notePausedSafely, pausedNow} from './ai-paused.js';
@@ -63,9 +63,8 @@ function confirmedJob(body, sessions) {
   const own = found && found.kind === 'form' && !found.outcome ? String(found.url || '') : '';
   return /^https?:\/\//.test(job) && !jobPart(own) ? job : own || job;
 }
-// The job a live form session was opened for, or null. And whether two addresses spell one job: each may hold the id in its path or its query.
+// The job a live form session was opened for, or null.
 const jobOf = (id, sessions) => { const found = id ? sessions.get(String(id)) : null; return found?.kind === 'form' && !found.outcome && /^https?:\/\//.test(found.url || '') ? {url: found.url, title: found.title || '', company: found.company || ''} : null; };
-const sameId = (one, other) => sameQueryId(one, other) || sameQueryId(other, one);
 // The extension saw a submit press and then the page changed (a redirect, or new content where the form was).
 // Read that page; mark Applied only when the read says it is the site's confirmation. `judge` is injectable
 // so a test never calls a model.
@@ -88,7 +87,7 @@ export async function judgeConfirmation(storage, body, {judge = judgePage, clien
   const marker = mark || ((...given) => localEnv(storage).markApplied(...given));
   const why = `submit, then a page change read as a confirmation (${verdict.host}${verdict.path})`;
   let result;
-  try { result = await marker(sender?.url || job, why, sender ? {job: sender} : opened && sameId(opened.url, job) ? {orElse: opened} : {}); }
+  try { result = await marker(sender?.url || job, why, sender ? {job: sender} : opened && sameJobId(opened.url, job) ? {orElse: opened} : {}); }
   finally { tellReceiptSaveFailed(sessions, body?.background?.session, result); }
   return {ok: !!result?.ok, confirmation: true, error: result?.ok ? '' : (result?.error || 'not marked'), message: result?.message || ''};
 }
