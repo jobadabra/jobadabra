@@ -9,7 +9,7 @@ import {backgroundStatus} from './background-status.js';
 import {pressedForm, pressedRefused, afterPressOf, pressedUnsure, sendTitleKey} from './ready-groups.js';
 import {endingTitle} from './ending-words.js';
 import {formGone} from './handed-words.js';
-import {servedForm, serverReason} from './server-form.js';
+import {servedForm, servedTitle, serverReason} from './server-form.js';
 import {isFileQuestion, isSecretQuestion, keyOf} from './question-filter.js';
 import {linkOffLine, sessionLabel} from './session-state.js';
 import {wasReady} from './ready-groups.js';
@@ -50,16 +50,13 @@ function serverCard(background, cancelling) {
   const base = {live: false, meta: '', pill: pillOf(background, cancelling), frame: '', input: false, filling: '', submit: null, marks: false};
   if (background.state === 'cloud') return {...base, kind: 'waiting', title: t(background.mode === 'fill' ? 'pagesCloudConsent.fillingTitle' : 'pagesCloudConsent.cloudTitle'), tone: 'info', note: t(background.mode === 'fill' ? 'pagesCloudConsent.fillingNote' : 'pagesCloudConsent.cloudNote')};
   if (!servedForm(background) || !HANDOFF.has(background.state)) return null;
-  // Why (A118, owner, 22 Dec 2026, on the picture: "Yes, with both changes"): answers kept here go on in the app (Continue), so no Open in my browser. Whether a copy is kept is read at each draw, and only a fill that never presses marks it saved.
-  const saved = background.kept === true && background.server?.saved === true;
-  if (saved) {
-    const filled = background.reason === 'filled_on_server';
-    return {...base, kind: 'served', saved, title: t(filled ? 'pagesCloudConsent.savedFilledTitle' : 'pagesCloudConsent.needsTitle'), tone: filled ? 'good' : 'warn',
-      note: filled ? t('pagesCloudConsent.savedFilledNote') : [serverReason(background), t('pagesCloudConsent.savedNeedsNote')].filter(Boolean).join(' ')};
-  }
+  // Why (A118, owner, 22 Dec 2026, on the picture: "Yes, with both changes"): answers kept here go on in the app (Continue), so no Open in my browser; since 23 Dec 2026 (A270) a form with nothing filled has Continue too. Whether a copy is kept is read at each draw, and only a fill that never presses marks it saved.
+  const saved = background.kept === true && background.server?.saved === true, filled = background.reason === 'filled_on_server', served = {...base, kind: 'served', ...servedTitle(background, saved)};
+  const why = note => [serverReason(background), note].filter(Boolean).join(' ');
+  if (saved) return {...served, saved, note: filled ? t('pagesCloudConsent.savedFilledNote') : why(t('pagesCloudConsent.savedNeedsNote'))};
+  if (!filled && background.server?.empty === true) return {...served, empty: true, note: why(t('pagesCloudConsent.emptyNote'))};   // A270: nothing to put back, so it is filled here
   const until = background.server?.until, kept = words => (until ? t(words, {until: dayTime(until)}) : t('activityNotice.reviewSelf'));   // an application of Apply for me has no form kept there: it is done afresh
-  if (background.reason === 'filled_on_server') return {...base, kind: 'served', title: t('pagesCloudConsent.filledTitle'), tone: 'good', note: kept('pagesCloudConsent.filledNote')};
-  return {...base, kind: 'served', title: t('pagesCloudConsent.needsTitle'), tone: 'warn', note: [serverReason(background), kept('pagesCloudConsent.needsNote')].filter(Boolean).join(' ')};
+  return {...served, note: filled ? kept('pagesCloudConsent.filledNote') : why(kept('pagesCloudConsent.needsNote'))};
 }
 
 // Why (13 Dec 2026, the end-to-end run): Submit was pressed and no confirmation came, so nothing here offers to fill or submit. While its page is open in this app, the person's own mouse and keys reach it: a site may
@@ -278,7 +275,7 @@ function stepRow(card) {
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {
-  if (card.saved) return {row: ['fillAgain'], menu: ['skip']};
+  if (card.saved || card.empty) return {row: ['fillAgain'], menu: ['skip']};
   if (card.asks) return askButtons(card, window);
   if (KIND_BUTTONS[card.kind]) return KIND_BUTTONS[card.kind](card);
   const row = stepRow(card);

@@ -2,6 +2,7 @@
 // sent could be forgotten, or application data could leave without the person's yes. The store is the real one; the site is a stand-in with the real one's rule (a run taken back never runs). Made-up people and jobs only.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {liveButtons, liveCard} from '../../../renderer/live-card.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {createCloudSide} from '../../../lib/background-apply-cloud.js';
 import {eraseKeepingResults} from '../../../lib/cloud-runs-wire.js';
@@ -37,7 +38,7 @@ function fakeSite(clock) {
 
 function rig({keeper = null, allowed = true, jobs = {apply: [job(1), job(2)], ready: [job(3)]}, settings = {}, attachments = {}} = {}) {
   let id = 0;
-  const r = {now: T0, allowed, jobs, settings, next: {apply: SLOT, ready: SLOT}, applied: [], used: [], again: [], mails: [], reports: [], began: [], storeDown: false};
+  const r = {now: T0, allowed, jobs, settings, next: {apply: SLOT, ready: SLOT}, applied: [], used: [], again: [], mails: [], reports: [], began: [], told: [], storeDown: false};
   const apps = new Map(), sections = new Map(), events = [];
   for (const each of Object.values(jobs).flat()) { apps.set(each.url, {id: `job-${each.code}`, url: each.url, stage: 'Kit ready', company: 'Birch'}); sections.set(`job-${each.code}:📝 Application kit`, '```json\n{"eligible":true,"answers":[]}\n```'); }
   const call = async (_s, entity, method, args) => {
@@ -53,7 +54,7 @@ function rig({keeper = null, allowed = true, jobs = {apply: [job(1), job(2)], re
   r.records = new Map();
   const terminals = {list: () => [...r.records.values()], byUrl: at => [...r.records.values()].find(each => each.url === at) || null, remove: session => r.records.delete(session), report: () => {}, startForm: given => { const item = {...given, startedAt: new Date(r.now).toISOString()}; r.records.set(given.id, item); return item; }};
   const cache = (item, state) => { item.background = {mode: state.mode, state: state.state, reason: state.reason || ''}; };
-  const side = createCloudSide({keeper, store: r.store, terminals, serial: work => work(), cache, itemFor: session => r.records.get(session) || null, closeSession: async () => true, notify: () => {}, tellAway: () => {}, applied: () => ({add: row => r.mails.push(row.title)}), log: () => {}, now: () => r.now});
+  const side = createCloudSide({keeper, store: r.store, terminals, serial: work => work(), cache, itemFor: session => r.records.get(session) || null, closeSession: async () => true, notify: (...given) => r.told.push(given), tellAway: () => {}, applied: () => ({add: row => r.mails.push(row.title)}), log: () => {}, now: () => r.now});
   r.site = fakeSite(() => r.now);
   const storage = {settings: () => copy(r.settings), saveSettings: patch => { r.settings = {...r.settings, ...copy(patch)}; }};
   // A new `open` is a new start of the app on the same store, settings and Applying list: what a crash leaves.
@@ -381,6 +382,42 @@ test('a named fill-only run is one job, starts at once, and can never send; this
   await r.runs.back({all: true});
   assert.equal(await r.state(2), 'cloud', 'the person being back does not take a run they just asked for');
   assert.equal(r.used.length, 0, 'no schedule of theirs is spent');
+});
+
+// A270 (seen live on 0.9.105, 23 Dec 2026): our server failed at a named job, the row said Continue, and nothing said that it had failed.
+test('a named job that comes back is told once: filled, partly filled or nothing filled, each in a true and short sentence; a scheduled one has its report', async () => {
+  const kept = new Set(), keeper = {keepServed: (session, _at, handoff) => !!handoff.snapshot.fields.length && !!kept.add(session), has: session => kept.has(session)};
+  const some = {ok: true, url: url(2), snapshot: {fields: [{id: 'salary', value: '1'}]}}, none = {ok: true, url: url(2), snapshot: {fields: []}}, gone = {ok: false};
+  for (const [state, page, title, tone, note, step] of [
+    ['prepared', some, 'Filled on our servers. Only Send is left', 'good', /answers are saved on this computer/, 'fillAgain'],
+    ['partial', some, 'Our servers stopped. This form needs you', 'warn', /answers are saved on this computer\. .*what is missing\.$/, 'fillAgain'],
+    ['partial', gone, 'Our servers stopped. This form needs you', 'warn', /We keep this form until/, 'openBrowser'],
+    ['partial', none, 'Our servers could not fill this form', 'warn', /^Nothing was filled\. Continue fills it on this computer/, 'fillAgain'],
+    ['failed', gone, 'Our servers could not fill this form', 'warn', /^Nothing was filled\. Continue fills it on this computer/, 'fillAgain'],
+    ['failed', some, 'Our servers stopped. This form needs you', 'warn', /answers are saved on this computer/, 'fillAgain']]) {
+    const r = rig({keeper});
+    r.site.api.handoff = async () => page;
+    await r.runs.one(url(2), false, r.jobs.apply);
+    const id = session(r);
+    r.site.start('fill', [state]).state = 'finished';
+    for (let look = 0; look < 3; look++) { r.now += 60000; await r.runs.back({all: true}); }
+    const {background, title: role, company} = r.records.get(id), card = liveCard({...background, kept: kept.has(id)});
+    assert.deepEqual(r.told, [[title, `${role} · ${company}`, {view: 'sessions', session: id}, tone]], `${state}: once, its card's title and the job`);
+    assert.equal(card.title, title);
+    assert.match(card.note, note, `${state}: the card says what is there`);
+    assert.deepEqual(liveButtons(card).row, [step]);
+  }
+  const r = rig(); await r.runs.leave('quit'); r.now = SLOT + 60000;
+  r.site.start('fill', ['partial']).state = 'finished'; await r.runs.back({all: true});
+  assert.deepEqual([r.told, r.began.length], [[], 1]);
+});
+
+test('a named job our server never started is told once and is a plain job again; one the person stopped, or after their no, is not', async () => {
+  const late = async before => { const r = rig(); await r.runs.one(url(2), false, r.jobs.apply); await before(r); r.now += HOUR; for (let look = 0; look < 3; look++) await r.runs.back({all: true}); return r; };
+  const r = await late(async () => {});
+  assert.deepEqual([r.records.size, r.told.map(each => [each[0], / · .*\. Open the job to try again\.$/.test(each[1]), each[2]])], [0, [['Our servers didn’t take this job', true, {view: 'jobs', job: 'J2'}]]]);
+  assert.deepEqual((await late(each => each.runs.stopFor(session(each)))).told, []);
+  assert.deepEqual((await late(async each => { each.allowed = false; })).told, []);
 });
 
 test('a named send carries its own confirmation, and Stop reaches our server', async () => {

@@ -4,7 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill, tile} from '../components.js';
 import {slot} from '../popup-slot.js';
-import {consentLine} from '../cloud-consent-ask.js';
+import {consentLine, saidYes} from '../cloud-consent-ask.js';
 import {askCloudConsent, askHeldCopy} from './always-on-protect.js';
 import {$, show} from './core.js';
 import {settingDone} from '../setting-save.js';
@@ -46,9 +46,6 @@ export async function drawConsent(on) {
     drawConsent(on);
   };
 }
-
-/** The app's word for a yes of askCloudConsent: 'yes-copy' when its words said the 7 more days too. Pure. */
-const saidYes = yes => (yes === 'copy' ? 'yes-copy' : 'yes');
 
 /** The card's part, hidden until drawConsent has something to say. */
 export function consentRow() {
