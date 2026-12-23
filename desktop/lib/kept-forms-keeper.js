@@ -123,7 +123,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   const keepServed = (session, url, handoff) => {
     try { return !!kept.saveServed(session, url, handoff); } catch (error) { log('apply', 'server form not kept', {session, error: String(error?.message || error)}); return false; }
   };
-  return {keepServed, forget: id => kept.forget(id), snap, snapAll, outlives, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url) || !!kept.unread?.(id),   // one that cannot be read goes on in its own session too: a new one would fill as if nothing had been changed
+  return {keepServed, savedAt: id => kept.savedAt?.(id) || 0, forget: id => kept.forget(id), snap, snapAll, outlives, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url) || !!kept.unread?.(id),   // one that cannot be read goes on in its own session too: a new one would fill as if nothing had been changed
     /** Why the one Submit gate sends nothing (lib/kept-forms.js notTheirs), '' when the page holds what the person left. */
     notTheirs: id => kept.notTheirs?.(id) || '', heldSend, editable, sweep: () => kept.sweep(),
     /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */

@@ -4,13 +4,14 @@ import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 import {refusedWords} from './schedule-line.js';
 
-const openQuestion = async () => (await import('./pages/always-on-protect.js')).askCloudConsent();
+const openQuestion = async given => (await import('./pages/always-on-protect.js')).askCloudConsent(given);
 
 /** -> what window.pilot.hostedOn answers, or {ok: false, cancelled: true} when the person said no: Always on stays off, and that is no error. */
 export async function turnOnAsked(given = {}, {pilot = window.pilot, ask = openQuestion} = {}) {
   const first = await pilot.hostedOn(given);
   if (!first?.needsConsent) return first;
-  return await ask() ? pilot.hostedOn({...given, agreed: first.needsConsent}) : {ok: false, cancelled: true};
+  const said = await ask({copy: first.copy === true});   // 'copy': they read and agreed to the 7 more days too; a yes given without those words never counts for them
+  return said ? pilot.hostedOn({...given, agreed: first.needsConsent, ...(said === 'copy' ? {agreedCopy: true} : {})}) : {ok: false, cancelled: true};
 }
 
 const word = key => t(`pagesCloudConsent.${key}`);

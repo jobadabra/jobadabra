@@ -3,9 +3,10 @@
 // Invariants, for "never two applications for one job": a run is written down, and each Apply for me job marked `cloud` in the store (this computer never presses it, and a press on Apply is refused), BEFORE the site hears of it;
 // one answer of the site decides who does a run (`POST takeback`: held false = the server never runs it, also not when the hand-over arrives late; held true = this computer never does); no answer = nobody here does it and the
 // question is asked again; a run taken back is handed over again under a new name. Sending needs `allowed()` (the stored yes, Always on on our servers); taking back and collecting never do, so turning it off loses no result.
-// Book: settings.cloudRuns {entries: [{run, kind, task, slot, at, state, waits?, back?, until?, jobs: [{code, url, title, company, session, stopped?, heard?}]}], tries}. state: handing (no answer yet) | sent | free (the server gave it up, the jobs
+// Book: settings.cloudRuns {entries: [{run, kind, task, slot, at, state, waits?, back?, until?, jobs: [{code, url, title, company, session, stopped?, heard?, told?}]}], tries}. state: handing (no answer yet) | sent | free (the server gave it up, the jobs
 // are being released) | held (the server does it: results are owed) | filled (forms our server filled, until its copy is deleted). No page text, answer or address is logged. Guard: test/guards/safety/cloud-runs.test.js.
 
+import {createHeldCopies} from './held-copy.js';
 import {fitBatch, sizeRefusal, withOwnAi} from './ready-batch.js';
 
 const registry = new WeakMap();
@@ -36,6 +37,7 @@ export const runName = (slot, tries = 0) => { const at = new Date(slot + tries *
  * -> {leave(why), back({all}), elsewhere(kind, slot), stopFor(session), stopForUrl(url), holds(session), handoff(session), codeOf(session), heldPress(session, step), beforeDelete(), afterDelete()}; none throws.
  */
 export function createCloudRuns({storage, allowed, schedule, side, build, stamp, site, ownKey = () => '', report, markApplied, config, uuid, now = Date.now, log = () => {}}) {
+  const copies = createHeldCopies({storage, site, side, waits: [FILLED, NEEDS], now, log});
   const book = () => ({entries: [], tries: {}, ...storage.settings().cloudRuns});
   const write = patch => storage.saveSettings({cloudRuns: {...book(), ...patch}});
   const same = (a, b) => a.run === b.run && a.task === b.task;
@@ -177,7 +179,11 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
       for (const job of entry.jobs.filter(each => each.stopped && !each.heard)) await tellStop(job.code);   // a Stop pressed with no network is told again
       if (entry.state === 'free') await release(entry);
       else if (['handing', 'sent'].includes(entry.state)) { if (entry.back || entry.slot <= now() || !allowed() || schedule.next(entry.kind) === null) await ask(entry); }
-      else if (entry.state === 'filled' && now() > entry.until) await expire(entry);
+      else if (entry.state === 'filled') {
+        const seen = await copies.look(entry, {all});
+        if (seen !== entry) put(seen);
+        if (now() > seen.until) await expire(seen);
+      }
       if (fresh(entry).state === 'held') await collect(fresh(entry));
     }
     return book().entries.length;
