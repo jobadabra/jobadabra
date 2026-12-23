@@ -24,15 +24,18 @@ SHOWN = 25         # lines of a failure printed
 
 
 def order(near, changed):
-    """[(area, path relative to its folder)] in the order to run: the changed test files, then rule tests outside guards/ (each has turned a PR red), then direct tests and guards."""
-    first, second, rest = [], [], []
+    """[(area, path relative to its folder)] in the order to run: the changed test files, then rule tests and direct tests by turns (rule tests outside guards/ first: each has turned
+    a PR red), so a few slow direct tests never keep the rules waiting past the budget."""
+    first, named, guards, direct = [], [], [], []
     for area, kinds in near.items():
         cut = len(FOLDERS.get(area, '')) + 1 if area in FOLDERS else 0
         for name in kinds['direct']:
-            (first if name in changed else rest).append((area, name[cut:]))
+            (first if name in changed else direct).append((area, name[cut:]))
         for name in kinds['rules']:
-            (rest if '/guards/' in name else second).append((area, name[cut:]))
-    return first + second + rest
+            (guards if '/guards/' in name else named).append((area, name[cut:]))
+    rules = named + guards
+    turns = [item for pair in zip(rules, direct) for item in pair]
+    return first + turns + rules[len(direct):] + direct[len(rules):]
 
 
 def command(area, name, node):
