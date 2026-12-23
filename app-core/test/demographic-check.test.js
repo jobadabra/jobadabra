@@ -63,6 +63,15 @@ test('a saved answer fills; "saved" that names no saved line does not', async ()
   assert.deepEqual((await fill([GENDER], ai([demo('gender', 'Woman')], [{ says: 'saved', line: 'Gender identity: Woman' }]))).typed, {});
 });
 
+test('lines as the Profile writes them, with their kind marks, still fill a form that words it differently', async () => {
+  const PROFILE_TEXT = '## Application form answers\n- Age bracket: 30–39 [pick one: Under 30 | 30–39 | 40+]\n- Transgender: No [pick one: Yes | No]';
+  const fields = [{ ...AGE }, { field: 'trans', label: 'Do you identify as transgender?', type: 'radio', options: ['Yes', 'No'] }];
+  // The model may copy the whole line or only its own words, without the mark.
+  const { typed } = await fill(fields, ai([demo('age', '30-39'), demo('trans', 'No')],
+    [{ says: 'saved', line: 'Age bracket: 30–39 [pick one: Under 30 | 30–39 | 40+]' }, { says: 'saved', line: 'Transgender: No' }]), { PROFILE_TEXT });
+  assert.deepEqual(typed, { age: '30-39', trans: 'No' });
+});
+
 test('a second reading that fails or says nothing leaves it to the person', async () => {
   assert.deepEqual((await fill([AGE], ai([demo('age', 'Prefer not to say')], null))).typed, {});
   assert.deepEqual((await fill([AGE], ai([demo('age', 'Prefer not to say')], []))).typed, {});

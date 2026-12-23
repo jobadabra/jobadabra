@@ -11,7 +11,7 @@ export const DEMOGRAPHIC_INSTRUCTIONS = `A job application form is about to be f
 You get "saved": the lines the applicant saved about themselves, and "answers": the form's question, its options and the answer about to be given. Any language. For each answer:
 - personal: true when the question asks who the applicant is: age or birth date, gender, pronouns or salutation, ethnicity, race or origin, nationality, religion, sexual orientation, marital or family status, health, disability, veteran status and the like. False for anything else (work, skills, experience, pay, dates, availability, preferences); then "line" is "" and "says" is "neither".
 - says "decline": the answer itself declines to say (prefer not to say, do not wish to answer). An answer that states anything about the applicant is not a decline, "no" and "none" included.
-- says "saved": a saved line states this answer outright. Copy that line word for word into "line". Never work it out from a name, a photo, a school or job date, a language or a place.
+- says "saved": a saved line states this answer outright. Copy that line word for word into "line". The form may ask it in other words and offer its own options: a saved age bracket answers a question about the current age with that bracket. Never work it out from a name, a photo, a school or job date, a language or a place.
 - says "neither": everything else, and whenever in doubt.
 "line" is "" unless says is "saved". Answer every id.`;
 
