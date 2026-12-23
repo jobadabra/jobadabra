@@ -84,7 +84,7 @@
       shown = optionNodes().map(o => clean(o.textContent)).filter(Boolean).slice(0, 60);
       if (!shown.length) continue;
       const choice = await need({kind: 'choose', label: labelOf(el) || '', asked: full, choices: shown});
-      const hit = choice && optionNodes().find(o => clean(o.textContent) === choice);
+      const hit = choice && chosenOption(optionNodes(), choice);
       if (hit) return {option: hit, shown, kind: 'meaning'};
     }
     return {option: null, shown};
@@ -100,6 +100,19 @@
   // then Other"): each search the AI named is typed for real, in order (the answer's own name, then the list's catch-all), a search that found nothing is passed over, and the
   // AI picks by meaning among what one found, told what was already typed. -> {option, shown}
   const realOptions = () => optionNodes().filter(o => !o.matches('[class*="notice"], [class*="Notice"]'));   // a menu's "No options" / "Loading..." line is no choice
+  // The option the app named by its text. The same text twice is one answer pinned twice, unless the two stand under different headings or carry different values: then none is pressed
+  // and the question stays the person's (23 Dec 2026, via coordinator 27).
+  const headingOf = option => {
+    const group = option.closest('[role=group]');
+    if (group) return group.getAttribute('aria-label') || clean(D.byId(group.getAttribute('aria-labelledby'))?.textContent);
+    const item = option.matches('[role=option]') ? '[role=option]' : OPTION;   // a heading standing in the list itself is no option of the same kind
+    for (let at = option, up = 0; at && up < 2; at = at.parentElement, up++) for (let prev = at.previousElementSibling; prev; prev = prev.previousElementSibling) if (!prev.matches(item) && !prev.querySelector(item) && clean(prev.textContent)) return clean(prev.textContent);
+    return '';
+  };
+  const chosenOption = (options, choice) => {
+    const same = options.filter(o => clean(o.textContent) === choice);
+    return new Set(same.map(o => JSON.stringify([headingOf(o), o.getAttribute('data-value') ?? o.getAttribute('value') ?? '']))).size === 1 ? same[0] : null;
+  };
   // Which sort of pick the app's AI made: one that means the same, or only the list's own catch-all, so the answer's words are not in the form yet (A243, A244).
   const pickKind = reply => (reply?.catchAll === true ? 'catch-all' : 'meaning');
   const searchFor = async (el, answer, searches) => {
@@ -117,7 +130,7 @@
       if (!found.length) continue;
       const reply = await need({kind: 'choose', label: labelOf(el) || '', asked, choices: found, searchable: true, tried});
       const choice = typeof reply === 'string' ? reply : reply?.choice || '';
-      const hit = choice && realOptions().find(o => clean(o.textContent) === choice);
+      const hit = choice && chosenOption(realOptions(), choice);
       if (hit) return {option: hit, shown: found, kind: pickKind(reply)};
     }
     return {option: null, shown: []};
@@ -215,7 +228,7 @@
             const reply = await need({kind: 'choose', label: labelOf(el) || '', asked: String(answer).split(' || ')[0], choices: menuAsOpened, ...(searchable ? {searchable, tried: []} : {})});
             const choice = typeof reply === 'string' ? reply : reply?.choice || '';
             if (!choice && reply?.searches?.length) { const found = await searchFor(el, answer, reply.searches); option = found.option; kind = found.kind; if (found.shown.length) shown = found.shown; }
-            if (choice) { kind = pickKind(reply); if (typed) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ''); el.dispatchEvent(new Event('input', {bubbles: true})); } for (let waited = 0; waited < 2000 && !option; waited += 250) { await sleep(250); option = optionNodes().find(o => clean(o.textContent) === choice) || null; } }
+            if (choice) { kind = pickKind(reply); if (typed) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ''); el.dispatchEvent(new Event('input', {bubbles: true})); } for (let waited = 0; waited < 2000 && !option; waited += 250) { await sleep(250); option = chosenOption(optionNodes(), choice); } }
           }
           // A type-to-search box ignores that scripted typing (its options come from a server after real keystrokes, so it showed none when it opened): the extension types for real. A menu that did show its choices is asked about by meaning above, not typed at again and again.
           const box = !option && !menuAsOpened.length && searchBoxOf(el);

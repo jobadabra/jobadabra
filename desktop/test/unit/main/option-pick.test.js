@@ -184,12 +184,15 @@ test('a list with one text twice is still asked, and every other choice is still
   assert.deepEqual(sent[0].output_config.format.schema.properties.choice.enum, ['Other', 'Email', '']);
 });
 
-test('two choices with the same text cannot be told apart: neither is pressed, by the AI\'s pick, the same text or a kept answer', async () => {
+test('an exact match listed twice is still the answer (a country pinned on top): the page decides which may be pressed', async () => {
+  assert.deepEqual(await pickOption(memory(), {value: 'canada', options: ['Canada', 'Austria', 'Canada']}, {client: strictClaude('x')}), {choice: 'Canada', how: 'same'});
+});
+
+test('a pick by meaning that two choices share cannot be told apart: neither is pressed, now or from the kept answer', async () => {
   const logged = [], log = (...line) => logged.push(line), storage = memory();
   const ask = {label: 'Phone country', value: 'Kanada', options: ['+1', 'Canada', 'Canada']};
   assert.deepEqual(await pickOption(storage, ask, {client: strictClaude('Canada'), log}), {choice: '', how: 'ai'});
   assert.equal((await pickOption(storage, ask, {client: strictClaude('Canada'), log})).choice, '');
-  assert.deepEqual(await pickOption(memory(), {...ask, value: 'canada'}, {client: strictClaude('Canada'), log}), {choice: '', how: 'same'});
   assert.ok(logged.some(line => /share the same text/.test(line[1])));
   assert.ok(!/Canada|Kanada/.test(JSON.stringify(logged)), 'the log: counts and reasons, never the form\'s text');
 });

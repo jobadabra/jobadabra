@@ -48,7 +48,8 @@ export async function pickOption(storage, {label = '', value, options, searchabl
     log('fill', 'two choices share the same text: left to the person', {choices: choices.length});
     return '';
   };
-  if (same || (!choices.length && !searchable) || !String(value || '').trim()) return {choice: sole(same), how: same ? 'same' : 'none'};
+  // An exact match is pressed also when listed twice (a country pinned on top); the page leaves twins under different headings or values (extension/page/fill-menus.js).
+  if (same || (!choices.length && !searchable) || !String(value || '').trim()) return {choice: same || '', how: same ? 'same' : 'none'};
   const kept = readKept(storage, FILE), key = keyOf(value, choices, label);
   const known = searchable || consent ? {found: false} : keptValue(kept, key);   // young answers only; a contradicted one was forgotten (lib/kept-decisions.js)
   if (known.found) return {choice: sole(choices.includes(known.value) ? known.value : ''), how: 'kept'};
