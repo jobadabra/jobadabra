@@ -77,14 +77,15 @@ function closedStep(held, step, {form = null, drafts = {}}) {
 const NOTHING_FILLED = new Set(['other', 'no-form', 'site_broken', 'incomplete']);   // words-ok: our own ending ids (application-journey.js STUCK), not page knowledge
 // A run nothing can go on from: its posting is closed, or its saved record cannot be read (lib/run-unreadable.js), which only the person ends.
 const ONLY_STEP = {posting_gone: 'PostingClosed', run_unreadable: 'CancelRun'};   // words-ok: our own hand-off reason ids, not page knowledge
-/** The step of a page that stands behind a check or a sign-in, or null. */
-function wallStep(held, reason, now) {
-  if (isCheck(reason)) return ['SolveCheck', {}];
-  if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
-  return reason === 'sign_in_required' ? ['SignIn', {}] : null;   // words-ok: our own hand-off reason id, not page knowledge
-}
 /** The site's own check is open on the filled form (A166): the row's one step, as in its drawer (A195, 22 Dec 2026: the row said Answer where the drawer said Solve the check). */
 const checkStands = (held, facts) => facts.form?.check === true && !facts.gone && !facts.closed && !held.submittedAt;
+/** The step of a page that stands behind a check or a sign-in, or null. */
+function wallStep(held, reason, now, facts) {
+  if (isCheck(reason)) return ['SolveCheck', {}];
+  if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
+  if (reason === 'sign_in_required') return ['SignIn', {}];   // words-ok: our own hand-off reason id, not page knowledge
+  return checkStands(held, facts) ? ['SolveCheck', {}] : null;
+}
 /** No page is open for it, whatever it asked before: a copy kept here goes on from it (A118), and one that never left the queue starts. */
 const noPageYet = (held, reason) => keptHere(held) || reason === 'not_started';   // words-ok: our own hand-off reason id, not page knowledge
 function stepOf(item, facts, now) {
@@ -94,9 +95,8 @@ function stepOf(item, facts, now) {
   if (Object.hasOwn(ONLY_STEP, reason)) return [ONLY_STEP[reason], {}];
   if (noPageYet(held, reason)) return goOn(held);
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
-  const wall = wallStep(held, reason, now);
+  const wall = wallStep(held, reason, now, facts);
   if (wall) return wall;
-  if (checkStands(held, facts)) return ['SolveCheck', {}];
   if (reason === 'no_form') return ['OpenBrowser', {ending: item.stuck || 'no-form'}];   // words-ok: our own hand-off reason id, not page knowledge
   if (!item?.background && !facts.gone && NOTHING_FILLED.has(item?.stuck)) return ['OpenPage', {ending: item.stuck}];   // a closed tab is reopened first, as the drawer says
   const [step, values] = turnAction(item, facts);
