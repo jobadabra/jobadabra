@@ -75,7 +75,7 @@ export function atSend(entries, held, at) {
 }
 
 // Where a filled answer came from, in the four words the /privacy page names (owner, 23 Dec 2026): the CV counts as the saved details. A place not listed here, or a refill whose first source nobody recorded, is in no count.
-const FROM = [['details', /^your (details|CV)/], ['kit', /^kit$/], ['ai', /^(AI|Claude \(on the page\))$/], ['setting', /^(standard answer \(demographics\)|your consent setting)$/]];
+const FROM = [['details', /^your (details|CV)/], ['kit', /^kit$/], ['ai', /^AI$|\(on the page\)$/], ['setting', /^(standard answer \(demographics\)|your consent setting)$/]];
 function fromOf(each) {
   const place = [each.won, ...[...(each.past || [])].reverse()].find(won => won && !byYou(won))?.place || '';
   return FROM.find(([, named]) => named.test(place))?.[0] || '';
