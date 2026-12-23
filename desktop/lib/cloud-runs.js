@@ -52,7 +52,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
   // The jobs are this computer's again. A job whose store write failed stays in the book, and is tried again at the next look.
   async function release(entry) {
     const left = [];
-    if (entry.task === 'auto') for (const job of entry.jobs) if (!await side.release(job)) left.push(job);
+    if (entry.task === 'auto' || entry.kind === 'one') for (const job of entry.jobs) if (!await side.release(job)) left.push(job);   // every run this computer marked as the server's
     if (left.length) put({...entry, state: 'free', jobs: left}); else drop(entry);
     return !left.length;
   }

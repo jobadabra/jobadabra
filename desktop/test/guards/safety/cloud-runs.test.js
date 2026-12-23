@@ -404,9 +404,12 @@ test('a named run without the yes, refused by our server, or for a job with an a
   assert.deepEqual(await r.runs.one(url(1), true, r.jobs.apply), {ok: false, code: 'fill-first', error: 'Fill one first.'});
   assert.deepEqual([r.runs.elsewhere('one', T0), r.settings.cloudRunRefused], [false, undefined]);
   assert.equal(await r.state(1), 'needs_user_handoff', 'it can be applied to again');
+  assert.deepEqual(await r.runs.one(url(2), false, r.jobs.apply), {ok: false, code: 'fill-first', error: 'Fill one first.'});
+  assert.equal(await r.state(2), 'needs_user_handoff', 'a refused fill-only run is this computer\'s again too');
+  r.records.clear();
   r.site.refuse = null;
-  await r.store.queue(url(2), 'mine', 'fill', {...AUTO, mode: 'fill'});
-  r.records.set('mine', {id: 'mine', url: url(2)});
-  assert.equal((await r.runs.one(url(2), false, r.jobs.apply)).ok, false, 'an open application is never filled a second time beside itself');
-  assert.equal(r.site.posts.length, 1);
+  await r.store.queue(url(3), 'mine', 'fill', {...AUTO, mode: 'fill'});
+  r.records.set('mine', {id: 'mine', url: url(3)});
+  assert.equal((await r.runs.one(url(3), false, [job(3)])).ok, false, 'an open application is never filled a second time beside itself');
+  assert.equal(r.site.posts.length, 2);
 });
