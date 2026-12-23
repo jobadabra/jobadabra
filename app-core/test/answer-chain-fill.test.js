@@ -1,7 +1,7 @@
 // How each answer of a fill came about (extension/page/answer-chain.js on a real page, put together by extension/answer-chain.js): places in order, why each was taken or not, and the AI's fact.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AI_SOURCE as AI, chainOf } from '../../extension/answer-chain.js';
+import { AI_SOURCE as AI, chainOf, withQuote } from '../../extension/answer-chain.js';
 import { answersFrom, promptMark } from '../src/answer-from.js';
 import { loadJsdom, openPage } from './helpers/page.js';
 
@@ -65,4 +65,9 @@ test('the place of a quoted line is named, never the line; a short quote names n
   const said = answersFrom([{ field: 'a', source: 'Notice period:  2 months' }, { field: 'b', source: 'Yes' }, { field: 'c' }], { profile: 'Lives in Bern', standard: '- **Notice period**: 2 months\n- Yes' });
   assert.deepEqual(said, { read: ['What we learned', 'Profile'], from: { a: 'What we learned' } });
   assert.notEqual(promptMark('one'), promptMark('two'));
+});
+
+test('A265: an answer the app gave back from the earlier fill is named so in the fill, never as the AI\'s', () => {
+  const named = ['kept', 'asked', 'offered'].map((field) => withQuote({ field, value: 'x', use: field === 'offered' ? 'propose' : 'fill' }, ['kept', 'offered']).source);
+  assert.deepEqual(named, ['the earlier fill', AI, AI]);
 });

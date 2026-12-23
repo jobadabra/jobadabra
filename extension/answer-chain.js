@@ -2,6 +2,7 @@
 // Invariants: values go to the app's own route on this computer and nowhere else: never the run record (it may be the person's Notion), a log, or a Worker; a fill never waits for it. Guard: app-core/test/answer-chain-fill.test.js.
 /** How a fill's trace names an answer the AI gave on the page. */
 export const AI_SOURCE = 'Claude (on the page)';
+const EARLIER = 'the earlier fill';
 const KIT = 'kit', DETAILS = ['your details', 'your CV'];
 const ORDER = [/^you\b/, /^the earlier fill$/, /^kit$/, /^your (details|CV)/, /^AI$/];
 const rank = step => { const at = ORDER.findIndex(each => each.test(step.place)); return at < 0 ? ORDER.length : at; };
@@ -18,8 +19,8 @@ function kitStep({field, question}, kit, hasKit, stopped) {
   return String(held.answer || '').trim() ? {place: KIT, result: 'rejected', reason: 'about you or your right to work: checked by the AI, never typed from the kit', value: held.answer} : {place: KIT, result: 'nothing', reason: 'the kit left it empty'};
 }
 
-/** An answer of the answer call, named as the AI's; the saved line it quoted, if any, is kept as `quote`. */
-export const withQuote = ({source, ...answer}) => ({...answer, ...(source ? {quote: source} : {}), source: AI_SOURCE});
+/** An answer of the answer call, named as the AI's, or as the earlier fill's when the app gave it back to type (`kept`: the call's kept_fields; A265: the report counted those as asked again). The saved line it quoted is kept as `quote`. */
+export const withQuote = ({source, ...answer}, kept = []) => ({...answer, ...(source ? {quote: source} : {}), source: answer.use === 'fill' && kept.includes(answer.field) ? EARLIER : AI_SOURCE});
 
 /** The AI's word on a question it gave no answer to. */
 function aiStep(field, {useAI, sent, ai, aiError}) {

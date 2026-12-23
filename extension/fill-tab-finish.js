@@ -98,11 +98,11 @@ function pendingQuestions(before, form) {
 }
 
 // Send contact corrections to the page planner, which owns the check for user edits.
-function applicableAnswers(answers, questions, contactFields) {
+function applicableAnswers(answers, questions, contactFields, kept) {
   return answers.flatMap(answer => {
     const field = questions.get(answer.field);
     if (!field || (field.filled && !contactFields?.has(answer.field))) return [];
-    return [withQuote({...answer, field: field.field, question: answer.question || field.label})];
+    return [{...withQuote(answer, kept), field: field.field, question: answer.question || field.label}];
   });
 }
 
@@ -150,7 +150,7 @@ export async function fillLaterAnswers(run) {
     step('AI answered (after the fill)');
     const stopped = withKit ? null : await finishEligibility(run, ai, form);
     if (stopped) return stopped;
-    const extra = useRemembered(applicableAnswers(ai.answers, questions, run.contactFields));
+    const extra = useRemembered(applicableAnswers(ai.answers, questions, run.contactFields, ai.kept_fields));
     if (extra.length) return await fillExtraAnswers(run, ai, extra);
   } catch (error) {
     if (error.dropped) debug.errors.push(error.message);   // the tab closed or left the page, so no AI warning
@@ -176,7 +176,7 @@ async function fillExtraAnswers(run, ai, extra) {
   summary.unfilledRequired = more?.unfilledRequired ?? summary.unfilledRequired;
   // Claude's rows from this pass win: its answers, and the questions it proposed an answer for (no source: shown, never typed; Coop, 9 Oct 2026:
   // dropped here, the first pass's "no answer" stayed, and the site counted a proposal as declined).
-  summary.trace = [...(summary.trace || []), ...(more?.trace || []).filter(row => row.source === 'Claude (on the page)' || row.reason === PROPOSED || String(row.reason || '').startsWith(WRITTEN) || KIND_REASON.test(String(row.reason || '')))];
+  summary.trace = [...(summary.trace || []), ...(more?.trace || []).filter(row => row.source === 'Claude (on the page)' || row.source === 'the earlier fill' || row.reason === PROPOSED || String(row.reason || '').startsWith(WRITTEN) || KIND_REASON.test(String(row.reason || '')))];
   applyCombos(summary.trace, combos);   // the later pass's menus too: the observed reason, not the page's old label
   notClicked(config.clickDropdowns === false ? '"Fill drop-down menus too" is off' : clickError ? `the click failed (${clickError})` : 'the pick never reached it');
   step('filled the AI\'s answers');
