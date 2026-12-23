@@ -85,6 +85,23 @@ test('a taking back the site did not confirm is owed: off here at once, asked ag
   assert.equal(none.kept.phoneTelegram, null, 'no account at the site: nothing is held');
 });
 
+test('a look while the yes is on its way leaves it standing', async () => {
+  const r = rig(), saying = turnOn(r.storage, yes, r.options), looks = [settle(r.storage, r.options)];
+  const slow = async (...args) => { looks.push(settle(r.storage, r.options)); return r.options.call(...args); };   // and one in the middle of the request, as the 5-minute look may fall
+  await saying; await Promise.all(looks);
+  assert.deepEqual([r.methods(), isOn(r.storage)], [['PUT'], true]);
+  await turnOff(r.storage, r.options); r.calls.length = 0;
+  await turnOn(r.storage, yes, {call: slow}); await Promise.all(looks);
+  assert.deepEqual([r.methods(), isOn(r.storage)], [['PUT'], true]);
+});
+
+test('a yes to older words is no yes to the new ones: the key goes, and the person is asked again', async () => {
+  const r = rig({settings: {phoneTelegram: {agreed: 0.5, at: '2026-12-24T00:00:00.000Z'}}});
+  assert.deepEqual(viewOf(r.storage, OFFERED), {telegram: {on: false}});
+  await settle(r.storage, r.options);
+  assert.deepEqual([r.methods(), r.kept.phoneTelegram], [['DELETE'], null]);
+});
+
 test('a yes that did not arrive for sure is taken back, and a quick on and off ends off', async () => {
   const lost = rig({answers: {PUT: {ok: false, error: 'timeout'}}});
   assert.deepEqual(await turnOn(lost.storage, yes, lost.options), {ok: false});
