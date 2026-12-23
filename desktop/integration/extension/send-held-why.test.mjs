@@ -52,3 +52,22 @@ for (const [name, cover, ok] of [['the person\'s Send reaches the button under o
     } finally { await page.close(); }
   });
 }
+
+test('the check changes nothing in our card: a person typing there keeps the cursor and the words', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: page_(BUTTON)}));
+    await page.goto('https://jobs.example.com/apply');
+    await page.evaluate(() => {
+      const host = document.body.appendChild(Object.assign(document.createElement('div'), {id: 'jobadabra-review-host'}));
+      host.style.cssText = 'position:fixed;inset:0;pointer-events:none';
+      const root = host.attachShadow({mode: 'open'});
+      root.innerHTML = '<div style="position:absolute;inset:0;pointer-events:auto"><input></div>';
+      const box = root.querySelector('input'); box.focus(); box.value = 'half a note';
+      globalThis.lost = 0; box.addEventListener('blur', () => { globalThis.lost += 1; });
+    });
+    const seen = await page.evaluate(`(${submissionPage})('inspect', {control: 'Send application'})`);
+    assert.equal(seen.safe, true);
+    assert.deepEqual(await page.evaluate(() => { const root = document.getElementById('jobadabra-review-host').shadowRoot; return [root.activeElement?.value, globalThis.lost]; }), ['half a note', 0]);
+  } finally { await page.close(); }
+});

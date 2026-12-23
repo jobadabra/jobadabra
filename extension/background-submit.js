@@ -52,11 +52,12 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const places = [document.scrollingElement, ...ancestors].filter(Boolean).map(box => [box, box.scrollLeft, box.scrollTop]);
   button?.scrollIntoView?.({block: 'center', behavior: 'instant'});
   // At the document the point names the shadow host: follow it into each open shadow root to the control on top.
-  const deepPoint = (x, y) => { let el = document.elementFromPoint(x, y); for (let inner = el?.shadowRoot?.elementFromPoint(x, y); inner && inner !== el; inner = el.shadowRoot?.elementFromPoint(x, y)) el = inner; return el; };
-  // Why (23 Dec 2026, seen on a real form): our own card in the corner sat over the button once it was scrolled into view, so a full form was never offered for Send. Ours takes no hit while we look; the page's layers still count.
-  const mine = [...document.querySelectorAll('[id^=jobadabra]')].filter(el => !el.inert); mine.forEach(el => { el.inert = true; });
+  // Why (23 Dec 2026, seen on a real form): our own card in the corner sat over the button once it was scrolled into view, so a full form was never offered for Send. Ours is read past, the page's layers still count.
+  // Read only, nothing on the page is changed: a person may be typing in our card while this runs.
+  const ours = el => !!el?.closest?.('[id^=jobadabra]');
+  const theirs = (root, x, y) => { const top = root.elementFromPoint(x, y); return ours(top) ? root.elementsFromPoint(x, y).find(el => !ours(el)) : top; };
+  const deepPoint = (x, y) => { let el = theirs(document, x, y); for (let inner = el?.shadowRoot && theirs(el.shadowRoot, x, y); inner && inner !== el && inner.getRootNode() === el.shadowRoot; inner = el.shadowRoot && theirs(el.shadowRoot, x, y)) el = inner; return el; };
   const rect = button?.getBoundingClientRect(), onTop = rect && deepPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-  mine.forEach(el => { el.inert = false; });
   places.forEach(([box, left, top]) => { box.scrollLeft = left; box.scrollTop = top; });
   // Why (14 Dec 2026, owner: "Send it (Recommended)"): Full automation sends an answer the AI wrote from the person's facts, as it does the letter: the first Apply for me run on our servers filled 3 forms and
   // sent none over an optional open question. Why (21 Dec 2026, owner: "Yes, Ready to send (Recommended)"): a Background form with every required field filled was handed back as unfinished over one finished draft. Nothing is
