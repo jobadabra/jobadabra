@@ -253,6 +253,8 @@
     summary.held = held;   // a layer the extension could not close: nothing more was typed (flow.js turns it into the held result)
     return summary;
   };
+  // The built-in error types: the only words of a thrown error a log may carry (its message can quote the page or the answer).
+  const ERROR_KINDS = new Set(['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'InvalidStateError', 'NotFoundError', 'SecurityError', 'Error']);
   // The page fill never throws into the extension: a control it did not expect is a page error, said with where it happened (flow.js shows it, never "moved to another tab").
   window.__jobadabraExtensionFill = async (...args) => {
     try {
@@ -265,7 +267,7 @@
       }
     } catch (error) {
       const where = String(error?.stack || '').split('\n').slice(0, 4).map(line => line.trim()).join(' | ');
-      return {error: `the fill failed on this page: ${error?.message || error}`, pageError: where, filled: 0, trace: [], todo: []};
+      return {error: `the fill failed on this page: ${error?.message || error}`, pageError: where, errorKind: ERROR_KINDS.has(error?.name) ? error.name : 'other', filled: 0, trace: [], todo: []};
     }
   };
 })();

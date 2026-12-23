@@ -360,7 +360,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   }
   /** The extension's hand-over (`manual`): the reason it gives, the wall page it met and, for an unknown outcome, what the page was after the press (A63/A65). */
   const markManualFor = (item, payload) => markManual(item, wallReason(String(payload.reason || 'needs_user').slice(0, 80), {url: item.url, page: String(payload.page || '')}), undefined, undefined, afterWord(payload.afterPress), Number(payload.readAt) || 0, payload.missing);
-  const news = createExtensionNews({store, checks, log, stopAsked, cache, latest, markManualFor, now});
+  const news = createExtensionNews({store, checks, log, stopAsked, cache, latest, markManualFor, now, takeAnswers: id => keeper.takeAnswers?.(id) || []});
   async function handle(payload = {}) {
     if (owner && payload.owner === owner && READ_NEWS.has(payload.action)) return readNews(payload);   // Why (13 Dec 2026): behind a poll of 18-27 s a read's news came too late for its 30 s
     return serial(async () => {

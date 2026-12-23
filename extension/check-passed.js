@@ -32,9 +32,10 @@ async function pageNow(tabId, remember = false) {
 
 /**
  * `owned()`: the session owner (background-session.mjs). `tell(session, payload)`: a report to the app -> its answer. `go(tabId)` / `hold(tabId)`: the page's own stop flag off / on.
+ * `write(session, answers)`: the answers the person gave in the app while the check stood, into their fields; only after `go`.
  * `reader()`: {askKind(tab, {fresh}), readAgain(tab, job)} of fill-flow.js; `judge(tab, frameId, before)`: form-ready.js formAfterAnswer. `jobOf(tab)`: the job's address.
  */
-export function createCheckPassed({owned, tell, go, hold, done, reader, judge, jobOf, isStopped, sinceOurs = () => null, note = decide}) {
+export function createCheckPassed({owned, tell, go, write = async () => {}, hold, done, reader, judge, jobOf, isStopped, sinceOurs = () => null, note = decide}) {
   const busy = new Map();   // session -> its look or its `tried` at work: one at a time, each reads what the other wrote
   // Why (22 Dec 2026, live on 0.9.98, A: ec749aec): a site loaded its check page again every ~2 min and nothing said who had: this names our own last navigation or press before each new page, or that there was none.
   async function newPage(session, tab, check, doc) {
@@ -81,6 +82,7 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     if (!(await takePass(row, solved))) return '';
     decide('apply', solved ? 'the check was solved: the fill goes on' : 'the check is behind us: the fill goes on', {session, by});
     await go(tab.id);
+    if (Array.isArray(told.answers) && told.answers.length) await write(session, told.answers).catch(() => {});   // a field that took none is asked again by the judge or the read below
     if (!(solved && row.check?.judged)) { await reader().readAgain(tab, await jobOf(tab)); return 'on'; }
     if (await judge(tab, row.frameId || 0, async () => !isStopped()).catch(() => false)) {
       if (!(await owned().inspect(session))?.manualRequired) done(tab.id);   // the judge writes no verdict of the run: without one the page stays covered (review on #5112)

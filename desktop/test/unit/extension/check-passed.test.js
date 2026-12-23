@@ -8,7 +8,7 @@ import {msSinceOurMove, noteMove} from '../../../../extension/own-moves.js';
 
 const parseMark = url => new URL(url).hash.match(/jobpilotto-fill=([^&]+)/)?.[1] || '', URL_ = 'https://jobs.example.test/a#jobpilotto-fill=s1';
 /** A held tab: `page` {doc, widget (its check shows as done), kind (the AI's fresh look)}; `refuse`: the app does not take the form back. */
-async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 'form'}, refuse = false, judge = true, sinceOurs = () => null, onTell = () => {}} = {}) {
+async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 'form'}, refuse = false, judge = true, answers, sinceOurs = () => null, onTell = () => {}} = {}) {
   const logged = [];
   const stored = {}, page = {doc: 'd1', widget: false, kind}, tab = {id: 7, windowId: 3, url: URL_, status: 'complete'}, told = [], did = [];
   let stopped = false;
@@ -18,7 +18,7 @@ async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 
   const run = createBackgroundSession({chrome: globalThis.chrome, parseMark});
   await run.start({session: 's1', url: URL_, mode: 'auto'});
   const checks = createCheckPassed({sinceOurs, note: (area, message, fields) => logged.push([message, fields]), owned: () => run, go: async () => did.push('go'), hold: async () => did.push('hold'), done: () => did.push('done'), isStopped: () => stopped, jobOf: async () => 'job',
-    tell: async (_, payload) => { await onTell(); told.push(payload); return {ok: !refuse}; }, judge: async () => { did.push('judge'); return judge; },
+    tell: async (_, payload) => { await onTell(); told.push(payload); return {ok: !refuse, ...(answers ? {answers} : {})}; }, write: async (session, given) => { did.push(['write', session, given]); }, judge: async () => { did.push('judge'); return judge; },
     reader: () => ({askKind: async () => { did.push('look'); return page.kind; }, readAgain: async () => { did.push('read'); }})});
   await run.requireManual('s1', reason);
   await checks.held('s1', 7, judged);
@@ -171,4 +171,20 @@ test('no start is made over a row whose pass is being taken; a refused one says 
   r.page.widget = true;
   assert.equal(await checks.look('s1'), 'on');
   assert.deepEqual([during, (await checks.start(command)).ok], [null, true]);
+});
+
+test('A216: an answer given while the check stood is written once the page is let go, before the form is judged; never on a refused pass or a page that still asks', async () => {
+  const answers = [{label: 'Location', value: 'Geneva'}];
+  const r = await rig({reason: 'captcha_runtime', judged: true, answers});
+  assert.deepEqual(r.did, [], 'nothing while the check stands');
+  r.page.widget = true;
+  assert.equal(await r.checks.look('s1'), 'on');
+  assert.deepEqual(r.did, ['go', ['write', 's1', answers], 'judge', 'done']);
+  const refused = await rig({reason: 'captcha_runtime', judged: true, answers, refuse: true});
+  refused.page.widget = true;
+  await refused.checks.look('s1');
+  const still = await rig({answers, kind: {role: 'no-form', botCheck: true}});
+  still.page.doc = 'd2';
+  await still.checks.look('s1');
+  assert.deepEqual([refused.did, still.did], [[], ['look']]);
 });

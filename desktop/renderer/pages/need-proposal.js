@@ -12,6 +12,7 @@ import {renderSessionPage} from './session-log.js';
 import {badge, reviewStates, showInForm, smallButton, submitOnEnter, titleLine} from './session-needs.js';
 import {keyAsker, onChoices, pickProposal, rowPicks} from '../proposal-pick.js';
 import {plainError} from '../run-warnings.js';
+import {atCheck} from '../at-check.js';
 import {armCheck, isCurrent, settleAttempt} from '../use-attempt.js';
 import {pressed} from './press-watch.js';
 
@@ -87,6 +88,7 @@ export function proposedRow(item, label, proposal) {
     return li;
   }
   if (tried?.state === 'failed') note.textContent = plainError(tried.error);
+  if (tried?.state === 'kept' && atCheck(item.background)) note.textContent = t('pagesSession.keptForCheck');   // the box stays open: another Use changes the kept answer
   const use = smallButton(t('pagesStrategy.use'), 'secondary is-answer', async () => {
     const value = input.value.trim();
     if (!value) { note.textContent = t('pagesSession.writeFirst'); input.focus(); return; }
@@ -100,6 +102,7 @@ export function proposedRow(item, label, proposal) {
     pressed('use');
     const filled = await window.pilot.sessionFillField(item.id, label, value, !!proposal.key).catch(error => ({ok: false, error: error.message}));
     if (!isCurrent(used.get(key), at)) return;   // a newer Use was pressed after this one timed out: its own answer decides the row
+    if (filled?.afterCheck) { used.set(key, {state: 'kept', value, at}); renderSessionPage(); return; }
     if (!filled?.ok) {   // the fill's own failure wins, even over a row a report already settled (Claude review on #4926)
       const error = filled?.error || t('pagesSession.fillFailed');
       used.set(key, {state: 'failed', value, error, at});

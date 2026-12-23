@@ -9,6 +9,7 @@ import {say} from './session-log.js';
 import {resumeOffered} from '../claude-help.js';
 import {offline} from './session-needs.js';
 import {pressed} from './press-watch.js';
+import {toastMessage} from './startup.js';
 
 // Answers wait here until you send them all at once (owner, 8 Oct 2026: one answer sent at once made Claude reply, and its new
 // message redrew the list, so the other questions vanished before you could answer them). Each answer names its question.
@@ -39,12 +40,15 @@ export function showSendBar(item) {
   button.onclick = () => { say(batchMessage(waiting)); batch.delete(item.id); show(bar, false); };
 }
 
+/** A toast for an answer that did not go into the form: refused, or kept until the check is done. */
+export const sayUnsent = (sent, place) => (sent.kept ? toastMessage(t('pagesSession.keptForCheck'), '', place, 'info') : toastMessage(t('pagesSession.fillFailed'), sent.error, place, 'bad'));
 export const clearAnswers = id => batch.delete(id);
 // An answer you typed or picked: the extension puts it in the form's field `label` (owner, 27 Oct 2026: "How the user can change the value?":
-// with the takeover off, a queued line for Claude reached nothing). -> {ok, outcome} for the row, or {ok: false, error}.
+// with the takeover off, a queued line for Claude reached nothing). -> {ok, outcome} for the row, or {ok: false, error}, or {ok: false, kept: true} at a check.
 export async function sendAnswer(item, key, label, value, line, rememberQueued = false) {
   pressed('use');
   const filled = await window.pilot.sessionFillField(item.id, label, value).catch(error => ({ok: false, error: error.message}));
+  if (filled?.afterCheck) return {ok: false, kept: true};   // still open: it goes in once the check is done (lib/after-check-answers.js)
   if (filled?.ok) return {ok: true, confirmed: true, remembered: filled.remembered === true, outcome: `Filled in the form: ${value}`};
   const unavailable = filled?.unavailable === true;
   // Why (#4891): the fallback must not repeat a delivered edit that was rejected or could still be applying.
