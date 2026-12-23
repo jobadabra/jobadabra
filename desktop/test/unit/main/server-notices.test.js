@@ -11,7 +11,7 @@ afterEach(()=>setLocale('en'));
 test('a started fill says nothing; a finished one keeps its session target',()=>{
   const source=read('server.js').match(/async function notifyFill\([\s\S]*?\n}\n(?:\/\/[^\n]*\n)*async function notifyFillDone\([\s\S]*?\n}\n/)[0];
   assert.match(source,/if \(event\.type === 'fill-started'\) return;/,'owner, 13 Dec 2026: nothing to act on when a fill starts');
-  assert.match(source,/notify\(notice\.title, notice\.body, \{view: 'sessions', \.\.\.\(id \? \{session: id\} : \{\}\)\}, notice\.tone, \{step: notice\.step\}\)/);
+  assert.match(source,/notify\(notice\.title, notice\.body, noticeTarget\(id, job\), notice\.tone, \{step: notice\.step\}\)/);   // its session, else its job (A217: notice-places.test.js)
 });
 test('catalogs have identical keys/parameters and valid Russian/Romanian plural forms',async()=>{
   const {catalogs}=await import('../../../i18n/server-notices.js');

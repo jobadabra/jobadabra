@@ -1,7 +1,7 @@
 // The notifications history behind the menu's bell (owner, 14 Dec 2026: "in-app/system notifications history … without cluttering the UI"): what the app said by itself, and every failure, kept as data.
 // Fed at two places only: lib/app-notify.js notify() and the window's toastMessage (renderer/pages/startup.js). Shown by renderer/pages/notices.js.
 // Invariants: one file on this computer (notices.json), never sent anywhere; a target is cleaned before it is kept, so a line can only open a place. Guard: test/unit/main/notice-history.test.js.
-import {clean} from '../renderer/targets.js';
+import {clean, forTone} from '../renderer/targets.js';
 import {toneOf} from '../renderer/toast-tone.js';
 import {isOver, onePerApplication, settled, worldOf} from './notice-rules.js';
 
@@ -33,7 +33,7 @@ export function list(storage, now = Date.now(), sessions = undefined) {
   const before = read(storage).items, kept = settled(fresh(before, now), worldOf(storage, sessions));
   // Why (A197, the owner's 210 kept lines): the list already on disk is brought under the rules at its first read, and stays so.
   if (before.length && JSON.stringify(kept) !== JSON.stringify(before)) write(storage, {items: kept});
-  return {items: kept, unread: kept.filter(item => !item.read).length};
+  return {items: kept.map(item => (item.target ? {...item, target: forTone(item.target, item.tone)} : item)), unread: kept.filter(item => !item.read).length};
 }
 
 /** One line (its id) or 'all' is read. */

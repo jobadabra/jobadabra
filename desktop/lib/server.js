@@ -23,7 +23,7 @@ import {extensionBuild, warmExtensionHistory} from './build-state.js';
 import {packagedBuild} from './build-handlers.js';
 import {extensionConnected} from './everyday-flows.js';
 import {pageKey, sessionOfJob, markReportedConfirmations} from './server-pages.js';
-import {employerOf, fillNotice, stateSoon, noticeSession, saidBefore} from './fill-notice.js';
+import {employerOf, fillNotice, stateSoon, noticeSession, saidBefore, controllerSpeaks, noticeTarget} from './fill-notice.js';
 import {list as noticeHistory} from './notice-history.js';
 import * as terminals from './terminals.js';
 import {formIssue, notify, tabsHandler, accountPressedHandler, pageHandler, stuckHandler, takeOverHandler,
@@ -165,9 +165,10 @@ async function notifyFillDone(storage, event, job) {
   const name = employerOf(job, session), host = String(URL.parse(String(event.url || ''))?.hostname || '').slice(0, 80);
   if (!id) appLog('extension', 'fill notice: no application session for this tab', {host, tab: event.tab ?? null, reason: event.session ? 'unknown session' : 'no session sent, no job address match'});
   if (!id && name === employerOf(null)) return;   // A191: never a toast that names nobody and opens nothing; the line above says why
+  if (controllerSpeaks(session)) return;   // A220: one notice per hand-over, the run's own
   const notice = fillNotice({event, state: await stateSoon(id), session, name});
   if (saidBefore(session, notice.title, noticeHistory(storage).items)) return;
-  notify(notice.title, notice.body, {view: 'sessions', ...(id ? {session: id} : {})}, notice.tone, {step: notice.step});
+  notify(notice.title, notice.body, noticeTarget(id, job), notice.tone, {step: notice.step});
 }
 
 // Acknowledge the browser report after updating its tab and extension state.

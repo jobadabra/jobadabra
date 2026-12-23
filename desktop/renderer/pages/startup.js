@@ -23,7 +23,7 @@ import {openTopupDialog} from './topup-dialog.js';
 import {toDraft} from './strategy-review.js';
 import {openTarget} from './open-target.js';
 export {openTarget};   // the Apply result and a notification open the same application destination
-import {clean} from '../targets.js';
+import {clean, forTone} from '../targets.js';
 import {closeToast, goesByItself, toastStep} from '../own-popup.js';
 import {placeToasts, watchPanels} from '../toast-place.js';
 import {watchPanelCircles} from './panel-watch.js';
@@ -61,6 +61,7 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   // action: {label, run}, the next step (owner, 7 Oct 2026: "Role added" said nothing about what to do next), run by a press on its words only.
   // Why (14 Dec 2026, replacing 27 Oct's "just clicking them, should produce an action"): the owner pressed "Switched to Claude Code" to close it and it ran Undo: "this is a bad ux".
   if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, kept = false, kind: about = '', slot = ''} = title);
+  target = forTone(target, toneOf(tone));
   keepNotice({title, body, target, tone: toneOf(tone), notice, kept, kind: about});   // the bell's history, before a newer toast can replace this one
   // Why (owner, 0.9.93): no toast for the application whose drawer is open: the person is already looking at it.
   if (notice && seenInDrawer(clean(target), {open: shared.openSessionId, shown: !!document.getElementById('ss-drawer-layer') && !document.getElementById('ss-drawer-layer').hidden})) return null;

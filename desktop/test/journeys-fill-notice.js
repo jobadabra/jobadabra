@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as review from '../lib/review.js';
 import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
-import {employerOf, fillNotice, noticeSession, saidBefore, stateSoon, watchReview} from '../lib/fill-notice.js';
+import {controllerSpeaks, employerOf, fillNotice, noticeSession, saidBefore, stateSoon, watchReview} from '../lib/fill-notice.js';
+import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 import {keep, list} from '../lib/notice-history.js';
-import '../i18n/server-notices.js';
+import {t} from '../i18n/server-notices.js';
 import {setLocale} from '../i18n/index.js';
 
 watchReview(review);
@@ -117,4 +118,28 @@ test('scenario: one application filled, then ready: the bell keeps one line for 
     keep(storage, {title, body, tone, target}, at, [session]);
   }
   assert.deepEqual(list(storage, now, [session]).items.map(item => item.title), ['Fabrikam: ready to send']);
+});
+
+// A220 (seen live 23 Dec 2026, 0.9.100): a form that waits only for the site's check said "answers needed", and 0.6 s later "the site has a check". The run's judgment is the one voice.
+test('scenario: A220, a form waiting only for the site\'s check is said once, as the check', async () => {
+  setLocale('en');
+  const url = 'https://jobs.example.test/check', now = Date.parse('2026-12-23T00:11:00Z'), sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), records = new Map(), titles = [];
+  const call = async (_storage, entity, method, args) => {
+    if (entity === 'applications' && method === 'get') return {id: 'app', url, stage: 'Kit ready'};
+    if (method === 'section') return sections.get(args.name) || '';
+    if (method === 'set_section') { sections.set(args.name, args.markdown); return null; }
+    return [];
+  };
+  const controller = createBackgroundApplyController({}, {store: createBackgroundApplyStore({}, {call, now: () => now, stopped: () => false}), now: () => now, started: now - 1000, uuid: () => 'c1',
+    terminals: {list: () => [...records.values()], record: id => records.get(id) || null, byUrl: () => [...records.values()][0] || null, remove: id => records.delete(id), report: () => {},
+      startForm: item => { records.set(item.id, {...item, startedAt: new Date(now).toISOString()}); return records.get(item.id); }},
+    browser: {ready: () => true, start: async () => ({owner: 'o1'}), wake: async () => true, pageSocket: async () => null, closeSession: async () => true}, waiting: {add: () => {}}, tellAway: () => {},
+    config: () => ({mode: 'fill', chosenAt: 'c1'}), token: () => 't', notify: title => titles.push(title), log: () => {}});
+  assert.equal((await controller.enqueue([{url, title: 'Engineer', company: 'Fabrikam'}], 'fill')).ok, true);
+  await controller.handle({action: 'poll', owner: 'o1'});
+  const id = [...records.keys()][0];
+  assert.equal(controllerSpeaks(records.get(id)), true, 'the fill\'s end is quiet for this form');
+  const {proof} = await controller.judgment({background: {session: id, owner: 'o1'}, sketch: {url}}, {answer: 'needs_person', botCheck: true, confidence: 1, step: 'final'});
+  await controller.handle({action: 'ready', owner: 'o1', session: id, proof, requiredComplete: true, safe: true});
+  assert.deepEqual(titles, [t('serverNotice.siteCheckTitle', {employer: 'Fabrikam'})]);
 });

@@ -63,7 +63,7 @@ export async function openSessionTarget(id, job = '') {
   const found = all?.find(each => each.id === id);
   if (!all || (found && !found.outcome)) return openSession(id);   // one just made, not in this list yet
   const url = found?.url || job;
-  if (!url) { app.toast(activityText('jobMissing'), '', NO_PLACE.done, 'info'); return; }
+  if (!url) { openNeeds(); app.toast(activityText('jobMissing'), '', NO_PLACE.done, 'info'); return; }   // A217: gone with no job to open, so where the person's to-dos are
   openView('jobs');
   return openJob(url);
 }
@@ -72,6 +72,10 @@ export async function openSessionTarget(id, job = '') {
 function openReadyTab() {
   document.dispatchEvent(reportStage(app.sessions()) === 'needs' ? new CustomEvent('open-applying-stage', {detail: 'needs'}) : new Event('open-ready-tab'));
 }
+
+const openNeeds = () => document.dispatchEvent(new CustomEvent('open-applying-stage', {detail: 'needs'}));
+
+const openTab = tab => (tab === 'needs' ? openNeeds() : openReadyTab());
 
 // A job named from Applying is a batch of one (A197): its session first.
 const jobStep = (target, key) => (clean(target).view === 'sessions' ? openJobSession(key) : openJob(key));
@@ -82,7 +86,7 @@ export function openTarget(target) {
     if (kind === 'run') { shared.selectedRun = Number(value); openActivity(true); if (lastActivity) renderActivity(lastActivity); $('activity-card')?.scrollIntoView({block: 'nearest'}); }
     else if (kind === 'activity') openActivity(true);
     else if (kind === 'view') openView(value);
-    else if (kind === 'tab') openReadyTab();
+    else if (kind === 'tab') openTab(value);
     else if (kind === 'section') settingsPage(value);
     else if (kind === 'job') void jobStep(target, value);
     else if (kind === 'item') document.dispatchEvent(new CustomEvent('open-item', {detail: value}));   // one item of the daily message (pages/open-item.js)

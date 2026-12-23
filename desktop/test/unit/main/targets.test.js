@@ -62,6 +62,6 @@ test('a session target opens that session\'s card, and every application notific
   const server = fs.readFileSync(new URL('../../../lib/server.js', import.meta.url), 'utf8'), main = mainSource();
   assert.equal(catalogs.en.fillLeftTitle,'{employer}: answers needed');
   const fill = server.match(/async function notifyFillDone\([\s\S]*?\n}\n/)[0];
-  assert.match(fill, /notify\(notice\.title, notice\.body, \{view: 'sessions', \.\.\.\(id \? \{session: id\} : \{\}\)\}, notice\.tone, \{step: notice\.step\}\)/, 'the fill notice opens its session');
+  assert.match(fill, /notify\(notice\.title, notice\.body, noticeTarget\(id, job\), notice\.tone, \{step: notice\.step\}\)/, 'the fill notice opens its session');   // noticeTarget: notice-handover.test.js
   assert.match(main, /notify\(title, text, \{view: 'sessions', session: session\.id\}, 'warn'\)/);
 });
