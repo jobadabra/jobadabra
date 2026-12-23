@@ -9,6 +9,7 @@ import {contactHints} from '../audience.js';
 import {showNotionPanel} from './notion-connect.js';
 import {showStoreParts} from './store-parts.js';
 import {addQuestion, loadApplicationAnswers} from './application-answers.js';
+export {searchAnswers} from './application-answers.js';   // the drawer's way to a saved answer (question-review.js manageAnswers)
 import {pick} from '../tab-choice.js';
 import {kept} from '../view-memory.js';
 import {initExperience, loadExperience} from './experience.js';

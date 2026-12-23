@@ -411,8 +411,8 @@ let parked = null;   // a job's queue another overlay displaced: its scope and o
 // Profile → What we learned on its Confirmed view (a question's "covered by"; the drawer header's button opens All), searched for a saved answer's name when one is given.
 export async function manageAnswers(query = '', view = 'confirmed') {
   closeQuestionReview({away: true});
-  const [{openView}, {settingsPage}, {profileTab}, answers] = await Promise.all([import('./nav.js'), import('./settings.js'), import('./profile.js'), import('./application-answers.js')]);
-  answers.searchAnswers(query, view);
+  const [{openView}, {settingsPage}, {profileTab, searchAnswers}] = await Promise.all([import('./nav.js'), import('./settings.js'), import('./profile.js')]);
+  searchAnswers(query, view);
   openView('settings');
   settingsPage('profile');
   profileTab('answers');
