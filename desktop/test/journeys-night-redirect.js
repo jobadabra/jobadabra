@@ -20,7 +20,7 @@ test('a landed address is the posting only while it still carries what names the
 test('a posting named by words only follows its own site to another path, and nothing else', () => {
   const posting = 'https://careers.example.com/o/senior-nurse-bern';
   assert.equal(carriesPosting('https://careers.example.com/positions/senior-nurse-bern', posting), true);
-  assert.equal(carriesPosting('https://careers.example.com/positions/senior-nurse-bern/apply', posting), true);
+  assert.equal(carriesPosting('https://careers.example.com/positions/senior-nurse-bern/open-roles', posting), false);   // a page under those words is not the posting
   assert.equal(carriesPosting('https://careers.example.com/positions/senior-nurse-basel', posting), false);   // another posting
   assert.equal(carriesPosting('https://careers.example.com/positions/senior-nurse-bern-2', posting), false);
   assert.equal(carriesPosting('https://careers.example.com/positions', posting), false);   // the job list

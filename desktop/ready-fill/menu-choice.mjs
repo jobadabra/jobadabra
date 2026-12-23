@@ -1,5 +1,5 @@
 // "Which of this menu's choices means the answer?" on our server: the Mac's own picker (lib/option-pick.js) with the night's AI. Without it every such menu was left, "clicked, but no option matched".
-import {pickOption} from '../../desktop/lib/option-pick.js';
+import {forgetOption, pickOption} from '../../desktop/lib/option-pick.js';
 import {forgetDismiss, pickDismiss} from '../../desktop/lib/popup-pick.js';
 
 // The pickers keep their answers through a storage: here for this run only.
@@ -16,7 +16,10 @@ export function menuChoiceAnswer(client, contact = {}) {
     if (consent && contact.acceptConsents !== true) return {ok: true, choice: ''};
     const clean = (list, size, most) => (Array.isArray(list) ? list : []).map(text => String(text).replace(/\s+/g, ' ').trim().slice(0, size)).filter(Boolean).slice(0, most);
     const options = clean(body?.options, 120, 60);
-    const found = await pickOption(kept, {label: String(body?.label || '').slice(0, 80), value: String(body?.value || '').slice(0, 80), options, searchable, tried: clean(body?.tried, 80, 3), consent}, {client});
+    const value = String(body?.value || '').slice(0, 80), label = String(body?.label || '').slice(0, 80);
+    if ((!options.length && !searchable) || !value) return {ok: true, choice: ''};
+    if (body?.forget) return {ok: true, forgotten: forgetOption(kept, {label, value, options})};   // the button was pressed and its box is still there: the kept answer was wrong
+    const found = await pickOption(kept, {label, value, options, searchable, tried: clean(body?.tried, 80, 3), consent}, {client});
     return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(searchable ? {searches: found.searches || []} : {})};
   };
 }

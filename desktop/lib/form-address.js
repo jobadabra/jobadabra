@@ -46,11 +46,11 @@ function namesOfJob(posting) {
   return names.length && last && !numbered(last) && !values.some(numbered) ? [...names, last] : names;
 }
 
-// A posting named by words only (/o/senior-nurse-bern): its own site may send it to another path that still ends with those words. Same host, and the last part must read
+// A posting named by words only (/o/senior-nurse-bern): its own site may send it to another path that ends with those words. Same host, and the last part must read
 // like a title (two or more words joined by hyphens), never a word like "apply", "new" or "jobs".
-const carriesSlug = (parsed, held, posting) => {
+const carriesSlug = (parsed, posting) => {
   const slug = posting.pathname.split('/').filter(Boolean).at(-1) || '';
-  return parsed.host === posting.host && /[^-]-[^-]/.test(slug) && held.has(slug);
+  return parsed.host === posting.host && /[^-]-[^-]/.test(slug) && parsed.pathname.split('/').filter(Boolean).at(-1) === slug;
 };
 
 // Why (23 Dec 2026, two nights "no-record" with 5 fields filled): a careers page sent its posting address to another path, so the night never found its own form's report.
@@ -59,6 +59,6 @@ export function carriesPosting(address, posting) {
   try {
     const parsed = new URL(String(address)), held = new Set([...parsed.pathname.split('/'), ...parsed.searchParams.values()]);
     const names = namesOfJob(posting);
-    return names.length ? names.every(name => held.has(name)) : carriesSlug(parsed, held, new URL(String(posting)));
+    return names.length ? names.every(name => held.has(name)) : carriesSlug(parsed, new URL(String(posting)));
   } catch { return false; }
 }
