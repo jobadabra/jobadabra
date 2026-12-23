@@ -8,7 +8,7 @@ import {actionButton} from './action-row.js';
 import {icon} from '../icons.js';
 import {knockoutIcon} from './knockout-mark.js';
 import {answerControl, exactPicks} from '../question-control.js';
-import {askedItems} from '../asked-items.js';
+import {askedItems, spotOf} from '../asked-items.js';
 
 const flat = text => String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
 const CONTROL = {choice: 'single', several: 'multi', text: 'text'};
@@ -147,7 +147,7 @@ function controls(row, {write, showInPage, typed, isLast, keep, inView = '', onl
   if (here && item.search) return searchPart(row, write && writer(row, write, isLast), typed, keep, own);
   if (here) return item.agrees && write ? agreesPart(row, writer(row, write, isLast)) : answerPart(row, write && writer(row, write, isLast), typed, keep);
   row.onPage = true;
-  if (!write || inView === item.label) return [];   // in view: the live preview stands at this very field, and Hide brings the button back
+  if (!write || inView === spotOf(item)) return [];   // in view: the live preview stands at this very field, and Hide brings the button back
   row.input = finishLive(item, showInPage, only);
   return [row.input];
 }
@@ -245,7 +245,7 @@ function rowNote(row, line, write) {
 }
 
 /** The cover letter the form did not keep, as one item of the list (letter-open.js letterDropped); its name is the one openNames counts it by. */
-const letterItem = () => ({label: LETTER, shown: t('pagesDetails.coverLetter'), kind: 'page', options: [], suggested: '', note: t('pagesSession.letterNotKept')});
+const letterItem = () => ({label: LETTER, place: {letter: true}, shown: t('pagesDetails.coverLetter'), kind: 'page', options: [], suggested: '', note: t('pagesSession.letterNotKept')});
 export const LETTER = 'setup:cover-letter';
 
 /** The answers the page refused in this drawer, by question ({label: {was: what was sent, landed: the catch-all its list took instead}}); one it no longer asks is forgotten. A second try in the same box is not offered: the live preview is the one way on (owner, 23 Dec 2026). */

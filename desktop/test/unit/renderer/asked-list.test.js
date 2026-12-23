@@ -318,3 +318,12 @@ test('"Not in this list…" and the words typed under it stay over a redraw', as
   assert.ok(askedList(HEARD, how).querySelector('textarea'), 'open, with nothing typed yet');
   assert.equal(askedList(HEARD, {...how, typed: {'How did you hear about us?': 'Your careers page'}}).querySelector('textarea').value, 'Your careers page');
 });
+
+// 27, 23 Dec 2026: "Finish in live preview" went by the label alone: two fields of one name were found by neither press, and a field with no name never.
+test('two fields of one name and one with none each go to their own place, and only the one the live view stands at loses its button', () => {
+  const state = {pending: ['Employer', 'Employer', 'A required field'], asks: [{key: 'e-1', type: 'text', label: 'Employer'}, {key: 'e-2', type: 'text', label: 'Employer'}]}, went = [];
+  const how = {write: async () => 'done', showInPage: (label, item) => went.push([label, item.place])}, buttonsOf = list => [...list.querySelectorAll('li')].map(row => button(row, /live preview/));
+  for (const one of buttonsOf(askedList(state, how))) one.click();
+  assert.deepEqual(went, [['Employer', {key: 'e-1'}], ['Employer', {key: 'e-2'}], ['A required field', {unnamed: 1}]]);
+  assert.deepEqual(buttonsOf(askedList(state, {...how, inView: JSON.stringify({key: 'e-2'})})).map(Boolean), [true, false, true]);
+});

@@ -21,7 +21,7 @@ import {START, step, streaming} from '../live-view-state.js';
 import {plainError} from '../run-warnings.js';
 import {askedList, LETTER} from './asked-list.js';
 import {checkOpens, filledCount, paintFold, sendLater} from './live-parts.js';
-import {askedItems, openNames, readyDrafts, typedIn} from '../asked-items.js';
+import {askedItems, openNames, readyDrafts, spotOf, typedIn} from '../asked-items.js';
 import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {endSending, markSending, sending, sendingSince} from '../ready-sending.js';
@@ -287,8 +287,8 @@ function asksBlock(v, item, card, on) {
 }
 /** "Finish in live preview": the live view opens at that field, and the row's button stays away while it stands there; Hide, or a view that did not open, brings it back. */
 async function finishAt(v, label, asked) {
-  v.finishing = label;
-  await Promise.resolve(v.on?.showInPage?.(label === LETTER ? asked.shown : label)).catch(() => {});
+  v.finishing = spotOf(asked);
+  await Promise.resolve(v.on?.showInPage?.(label === LETTER ? asked.shown : label, asked.place)).catch(() => {});
   if (view === v) renderLive(v.item, v.on);
 }
 /** The row's "Answer <question>" (session-log.js) opens the drawer on that field: scrolled to it and focused, once. The drawer's first draw uses it up, questions or not: kept, it would take the focus on a later open. */
@@ -446,8 +446,8 @@ export function renderLive(shown, on) {
   const onPage = step => () => button(buttonOf([step]), 'primary', () => revealPreview(item.id, true));
   // Why (A202, 22 Dec 2026): the button opened the form at its top, our panel over the one box left. It goes to that box by name, which folds the panel off it (extension/panel-yield.js).
   const finishForm = () => button(t('pagesSession.finishLive'), 'primary', () => {
-    const [left] = askedItems(on.formState?.(item.id) || item.background), name = view?.facts?.left?.[0]?.label || left?.label;
-    if (name && on.showInPage) on.showInPage(name); else revealPreview(item.id, true);
+    const items = askedItems(on.formState?.(item.id) || item.background), [left] = items, name = view?.facts?.left?.[0]?.label || left?.label;
+    if (name && on.showInPage) on.showInPage(name, items.find(one => one.label === name)?.place); else revealPreview(item.id, true);
   }, 'eye');
   // In the row, Open in my browser is the one way on of a form our servers filled or whose form was never found; a closed one goes on here.
   const open = () => button(t('pagesSession.openBrowser'), ['served', 'noform', 'held'].includes(card.kind) ? 'primary' : 'secondary', on.open, 'external');

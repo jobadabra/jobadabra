@@ -93,13 +93,19 @@ const KIT_NOTICES = {all: {}, failures: {quiet: true}, none: {quiet: true, silen
 /** A failed Connect Google's trace for the app log: takes the engine's output lines, returns the last 3 with the home folder written as ~ (never fails; [] for none). */
 export const googleFailLines = (lines, home = os.homedir()) => lines.slice(-3).map(line => line.split(home).join('~'));
 
-// Why (18 Dec 2026, QA N04): a held field, or the site's check (A208), belongs to this session's owned browser even when ordinary Chrome has the same posting open.
-async function showHeldForm(item, label, background, demo, what) {
+// Why (18 Dec 2026, QA N04): a held field (by its place, then its label), or the site's check (A208), belongs to this session's owned browser even when ordinary Chrome has the same posting open.
+async function showHeldForm(item, label, background, demo, what, place) {
   if (item.stage === 'window') return {taken: false, went: 'window'};
   if (demo || item.outcome || item.background.state === 'submitting' || pressedUnsure(item.background)) return {taken: false, went: 'live'};
-  const result = await background.reveal(item.id, label, what).catch(() => null);
+  const result = await background.reveal(item.id, label, what, place).catch(() => null);
   return {...result, taken: result?.ok === true, went: 'live'};
 }
+
+/** Where an open question stands on the page, from the window (renderer/asked-items.js `place`): the page's own key of the field, the cover letter's box, or which of the fields with no name. null: only its label. */
+const placeOf = given => {
+  const key = String(given?.key || '').slice(0, 40), unnamed = Math.min(Math.max(Math.trunc(Number(given?.unnamed)) || 0, 0), 40);
+  return key || unnamed || given?.letter === true ? {...(key ? {key} : {}), ...(unnamed ? {unnamed} : {}), ...(given.letter === true ? {letter: true} : {})} : null;
+};
 
 export function registerApplyHandlers(ctx) {
   const {DEMO, applyRunner = apply, background: givenBackground = null, storedCheck: givenStoredCheck = null, clock = Date.now, extensionGate = () => null, aiNeeded = () => null, allowanceBlock, claudeConsent, cloud, here, ipcMain, log, nativeTheme = {shouldUseDarkColors: false}, needsNotion, prepareKitFor, tailorCv = null, finishJob = null, getRecipeReporter, startClaude, storage, toWindow, track, staleNote = () => staleExtensionNote(server.extensionSeen(), server.latestExtension())} = ctx;
@@ -299,12 +305,12 @@ export function registerApplyHandlers(ctx) {
     const found = taken && name ? await review.focusFound(key, 3000) : null;
     return {taken, went, found};
   };
-  const showForSession = (id, label, url, company, what) => {
+  const showForSession = (id, label, url, company, what, place) => {
     const item = terminals.record(String(id));
-    return item?.background ? showHeldForm(item, String(label || ''), background, DEMO, what === 'check' ? what : '') : showForm(id, label, url, company);
+    return item?.background ? showHeldForm(item, String(label || ''), background, DEMO, what === 'check' ? what : '', placeOf(place)) : showForm(id, label, url, company);
   };
-  ipcMain.handle('reviewFocus', async (_, id, label, url, company, what) => {
-    const result = await showForSession(id, label, url, company, what);
+  ipcMain.handle('reviewFocus', async (_, id, label, url, company, what, place) => {
+    const result = await showForSession(id, label, url, company, what, place);
     const seen = server.extensionSeen(), latest = server.latestExtension();
     return {...result, extension: seen?.version || '', latest, outdated: !!(seen?.version && latest && seen.version !== latest)};
   });
