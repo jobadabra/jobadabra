@@ -206,7 +206,7 @@ function draw(view, into) {
   // Confirmed: the answered lines (an empty optional or unanswered line is neither: forms ask it again, and it is New once a form asks it). Why (28 Oct 2026,
   // spec AC2): a line the AI judged a Your details fact, one job's or consent (questionsNow().notLearned, lib/question-lists.js) is no learning: not listed.
   const notLearned = new Set((questionsNow().notLearned || []).map(keyOf));
-  // Why (PR B2): a line a form fill wrote that no one checked yet (new, two answers: renderer/answers-model.js) is a New row (lib/details-review.js taught); a guess stays here, Guessed. The CV file is uploaded from the Profile, never an answer: not listed (owner's screen, 23 Dec 2026).
+  // Why (PR B2; the CV file: owner's screen, 23 Dec 2026): not Confirmed are the CV file (uploaded from the Profile, never an answer) and a line a form fill wrote that no one checked yet (new, two answers: renderer/answers-model.js; it is a New row, lib/details-review.js taught). A guess stays here, Guessed.
   const confirmed = list.map(section => ({section, items: section.items.filter(item => item.kind !== 'note' && !isFileQuestion(item.question) && !['new', 'conflict'].includes(item.state) && valueOf(item) && !missing(item) && !notLearned.has(keyOf(item.question))
     && matches({...item, value: valueOf(item), open: false}, {query: filters.query}))}));
   const confirmedCount = confirmed.reduce((sum, each) => sum + each.items.length, 0);
