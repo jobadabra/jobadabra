@@ -15,6 +15,7 @@ SAY_AGAIN = 60
 
 
 def alive(pid):
+    """Is the process with this id still running? One that cannot be asked about counts as running."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -63,9 +64,11 @@ class Turn:
     """Held from one_at_a_time until close(): the lock, the ticket, and the time it started (for the next runs' estimate)."""
 
     def __init__(self, handle, ticket=None, temp=None):
+        """`handle` holds the lock; `ticket` and `temp` are None where there is no queue (Windows)."""
         self.handle, self.ticket, self.temp, self.started = handle, ticket, temp, time.time()
 
     def close(self):
+        """Record how long the turn took, drop the ticket and release the lock; a failed write is ignored."""
         if self.ticket:
             try:
                 took = json.loads((self.temp / TOOK).read_text())
