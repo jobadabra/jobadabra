@@ -17,7 +17,7 @@ export function createExtensionNews({store, checks, log, stopAsked, cache, lates
     if (payload.action === 'manual') {   loggedHandBack(log, item.id, payload);   // the launch's own words, when a tab could not open
       lateCheck(log, item.id, payload, latest.get(item.id), now());
       // `widget`: a check that could be solved was on the page (extension/check-passed.js). None where the filled form's judge asked for one = a false check; none on a page's first look cannot be told.
-      if (/^captcha_/.test(payload.reason || '') && typeof payload.widget === 'boolean') reliability.mark(item.id, payload.widget ? 'realCheck' : payload.post === 'judge' ? 'falseCheck' : 'unknownCheck');
+      if (/^captcha_/.test(payload.reason || '') && typeof payload.widget === 'boolean') reliability.mark(item.id, payload.widget ? 'realCheck' : payload.post === 'judge' ? 'falseCheck' : 'unknownCheck');   // words-ok: our own hand-off reason ids, not page knowledge
       const state = await markManualFor(item, payload);
       return {ok: state.ok !== false, manual: true, reason: state.reason, reveal: state.reason !== 'captcha_preflight'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     }

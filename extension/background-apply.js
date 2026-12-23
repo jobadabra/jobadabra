@@ -233,11 +233,11 @@ export async function backgroundChallenge(tabId, reason = 'captcha_runtime', aft
   await chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
   // Why (21 Dec 2026, check-goes-on.test.mjs): a check or sign-in page never got a verdict, so the fill's dim stayed and dropped the person's own clicks there: they could not do the check in the app.
   setApply(tabId, 'your-turn');
-  const widget = await checks.held(context.session, tabId, judged);   // whether a check that can be solved is on the page, for the app's own count
+  const seen = await checks.held(context.session, tabId, judged);
   // The page that showed the sign-in, so the app can tell LinkedIn's own (the person's session ran out) from a wall on the job's site (lib/easy-apply-batch.js wallReason).
   const page = reason === 'sign_in_required' ? await chrome.tabs.get(tabId).then(tab => tab?.url || '', () => '') : '';   // words-ok: our own hand-off reason id, not page knowledge
   // Which post this is and the worker's run, for the app's line about one that arrives after a pass (A200); nothing is decided from them.
-  const told = await request(context, {action: 'manual', reason, post: judged ? 'judge' : readBegan ? 'first read' : 'background', run: logBoot, ...(isCheckReason(reason) && typeof widget === 'boolean' ? {widget} : {}), ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(missing.length ? {missing} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
+  const told = await request(context, {action: 'manual', reason, post: judged ? 'judge' : readBegan ? 'first read' : 'background', run: logBoot, ...seen, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(missing.length ? {missing} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
   if (told?.ok) await owned().patch(context.session, {told: true});
   if (told?.ok && missing.length) await owned().refusedByPage(context.session);   // the app holds it as a question again: the person's answer may lift it
   const row = await owned().inspect(context.session);

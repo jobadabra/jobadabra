@@ -49,7 +49,7 @@ export function createCheckPassed({owned, tell, go, write = async () => {}, hold
     if (!atWall(await owned().inspect(session))) return;
     const now = await pageNow(tabId, true);
     await owned().patch(session, {check: {doc: now?.doc || '', judged: !!judged}});
-    return now ? now.widget : undefined;
+    return now ? {widget: now.widget} : {};   // whether a check that can be solved is on the page, for the app's own count
   }
   // The page after the person's step, by the AI's fresh look: 'wall' (still a check), 'on', or '' (it could not say).
   async function lookAt(tab) {
