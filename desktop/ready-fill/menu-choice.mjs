@@ -5,11 +5,14 @@ import {cookieButtonsAnswer, forgetDismiss, pickDismiss} from '../../desktop/lib
 // The pickers keep their answers through a storage: here for this run only.
 const memory = () => { const files = new Map(); return {readText: name => files.get(name) || '', writeText: (name, text) => { files.set(name, text); }}; };
 
+// Why (23 Dec 2026): the pickers ran here with no log at all, so a refused question left no reason in a server run.
+const say = (area, message, data = {}) => console.log(`[${area}] ${message}`, JSON.stringify(data));
+
 /**
  * The stand-in's /extension/pick-choice for a fill night. -> (body) => {ok, choice, catchAll?, unanswered?, searches?} (catchAll: the list's own "Other", never a match by itself: A244; unanswered: the AI did not answer, so '' is not its word); choice '' when none fits, the AI did not answer, or the body asks for a consent the person's switch
  * does not clearly allow. `client`: the night's model client; `contact`: the batch's (it carries the "Consent boxes" switch). Kept answers live in memory, for this night only. Never throws.
  */
-export function menuChoiceAnswer(client, contact = {}) {
+export function menuChoiceAnswer(client, contact = {}, log = say) {
   const kept = memory();
   return async body => {
     const consent = body?.consent === true, searchable = body?.searchable === true;
@@ -19,18 +22,18 @@ export function menuChoiceAnswer(client, contact = {}) {
     const value = String(body?.value || '').slice(0, 80), label = String(body?.label || '').slice(0, 80);
     if ((!options.length && !searchable) || !value) return {ok: true, choice: ''};
     if (body?.forget) return {ok: true, forgotten: forgetOption(kept, {label, value, options})};   // the button was pressed and its box is still there: the kept answer was wrong
-    const found = await pickOption(kept, {label, value, options, searchable, tried: clean(body?.tried, 80, 3), consent}, {client});
+    const found = await pickOption(kept, {label, value, options, searchable, tried: clean(body?.tried, 80, 3), consent}, {client, log});
     return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(found.catchAll ? {catchAll: true} : {}), ...(found.how === 'none' ? {unanswered: true} : {}), ...(searchable ? {searches: found.searches || []} : {})};
   };
 }
 
 /** The night's /extension/dismiss-popup: which button only closes the box over the form (lib/popup-pick.js presses nothing that agrees or sends). -> (body) => {ok, button}; '' when unsure or the AI failed. */
-export function popupAnswer(client) {
+export function popupAnswer(client, log = say) {
   const kept = memory();
   return async body => {
     const asked = {text: String(body?.text || '').slice(0, 600), buttons: Array.isArray(body?.buttons) ? body.buttons.slice(0, 20) : []};
     if (body?.forget) return {ok: true, forgotten: forgetDismiss(kept, asked)};
-    return {ok: true, button: (await pickDismiss(kept, asked, {client})).button};
+    return {ok: true, button: (await pickDismiss(kept, asked, {client, log})).button};
   };
 }
 

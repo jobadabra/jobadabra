@@ -203,7 +203,7 @@ export async function pickChoice(storage, body, {client} = {}) {
     appLog('extension', `button by meaning: kept answer ${dropped ? 'forgotten' : 'not kept'}: the page still shows it`, {meaning: value.slice(0, 40), buttons: options.length});
     return {ok: true, forgotten: dropped};
   }
-  const found = await pickOption(storage, {label, value, options, searchable, tried, consent: body?.consent === true}, {client: client === undefined ? aiClient(storage, {lane: 'page'}) : client});
+  const found = await pickOption(storage, {label, value, options, searchable, tried, consent: body?.consent === true}, {client: client === undefined ? aiClient(storage, {lane: 'page'}) : client, log: appLog});
   const kind = pickKind(found);
   appLog('extension', `button by meaning: ${found.choice ? 'picked' : found.searches?.length ? 'search' : 'none'}`, {meaning: value.slice(0, 40), how: found.how, ...(kind ? {kind} : {}), buttons: options.length, ...(searchable ? {searches: found.searches?.length || 0, tried: tried.length} : {})});
   return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(found.catchAll ? {catchAll: true} : {}), ...unanswered(found), ...(searchable ? {searches: found.searches || []} : {})};
