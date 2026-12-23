@@ -456,6 +456,18 @@ test('a Stop names its run: one told only after a newer run holds the job still 
   assert.deepEqual([jobsOf(old.run), jobsOf('newer')], [[], ['J1']]);
 });
 
+test('a form our server did not start (our site was silent, or this computer has the job) brings no card and no report: it may be picked again', async () => {
+  for (const [state, wall] of [['failed', 'site_silent'], ['stopped', 'elsewhere']]) {
+    const r = rig({jobs: {apply: [], ready: [job(3)]}});
+    await r.runs.leave('lock');
+    const row = Object.assign(r.site.start('fill', [state]), {state: 'finished'});
+    row.jobs[0].wall = wall;
+    r.now = SLOT + HOUR;
+    await r.runs.back({all: true});
+    assert.deepEqual([r.records.size, r.reports, r.again.flat(), r.settings.cloudRuns.entries], [0, [], [url(3)], []], wall);
+  }
+});
+
 test('A272: a Stop by address reaches the newest run of the job, not an earlier one still in the book', async () => {
   const r = rig({jobs: {apply: [job(1)]}});
   r.site.strict = true;

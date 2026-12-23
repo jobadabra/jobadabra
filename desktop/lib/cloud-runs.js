@@ -237,7 +237,10 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     return book().entries.length;
   });
 
-  /** Whether this computer's own timer must leave this run alone: the server has it, or nobody knows yet. */
+  /**
+   * Whether this computer's own timer must leave this run alone: the server has it, or nobody knows yet.
+   * Why (23 Dec 2026, one owner per application 3/4): the lock says who may work on one job; this says who does a whole scheduled run, so it stays beside the lock (coordinator 27 agreed).
+   */
   const elsewhere = (kind, slot) => book().entries.some(entry => entry.kind === kind && entry.slot === slot && entry.state !== 'filled');
   const jobOf = fits => { for (const entry of [...book().entries].sort((one_, two) => two.at - one_.at)) {   // the newest run of the job first: an earlier one may still be in the book (A272)
     const job = entry.jobs.find(fits); if (job) return {entry, job}; } return null; };

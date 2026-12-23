@@ -47,8 +47,8 @@ export const jobLine = ({id, done, blocked, video, handoff}) => ({id, state: don
 // Pure: a container holding no night (a fresh one the site woke after a deploy, or one already closed) answers "gone" (410) on the morning's calls, so the runner stops it again.
 export const gone = (night, status) => !night && status.state === 'idle';
 
-async function post(fetchImpl, site, token, route, body) {
-  const response = await fetchImpl(`${site}/api/ready/${route}`, {method: body ? 'POST' : 'GET', headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+async function post(fetchImpl, site, token, route, body, signal = undefined) {
+  const response = await fetchImpl(`${site}/api/ready/${route}`, {method: body ? 'POST' : 'GET', headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'}, body: body ? JSON.stringify(body) : undefined, ...(signal ? {signal} : {})});
   return response.json().catch(() => ({}));
 }
 
@@ -60,7 +60,7 @@ export const TASKS = ['fill', 'readiness', 'auto'];
 
 // chromium: Playwright's (main.mjs passes `playwright`'s; the fixture proof passes the desktop's), so this file loads without a browser package. task: one of TASKS.
 // -> {held: Map(jobId -> page), context, close()} once every job has been tried (a fill's pages stay open); a read holds no page and also returns {results}.
-export async function runNight({chromium, site, token, task = 'fill', fetchImpl = fetch, log = () => {}, fillSeconds = 120, extraArgs = [], launchOptions = {}, record = null, settleMs = 3000, readerOptions = {}, egress = null, hold = false}) {   // extraArgs/launchOptions: the fixture proof's host rules and certificate (proof.mjs); egress: the container's floor (jobadabra-web ready-fill/egress-floor.mjs), or null
+export async function runNight({chromium, site, token, takePauses = TAKE_PAUSES_MS, task = 'fill', fetchImpl = fetch, log = () => {}, fillSeconds = 120, extraArgs = [], launchOptions = {}, record = null, settleMs = 3000, readerOptions = {}, egress = null, hold = false}) {   // extraArgs/launchOptions: the fixture proof's host rules and certificate (proof.mjs); egress: the container's floor (jobadabra-web ready-fill/egress-floor.mjs), or null
   if (!TASKS.includes(task)) throw new Error(`unknown night task: ${String(task).slice(0, 20)}`);
   const batch = await post(fetchImpl, site, token, 'batch');
   const held = new Map(), told = new Set();   // told: the jobs whose result the site already has
@@ -74,8 +74,8 @@ export async function runNight({chromium, site, token, task = 'fill', fetchImpl 
       const {results} = await readAll({batch, chromium, extensionDir: EXTENSION_DIR, tell, told, log, extraArgs, launchOptions, readerOptions, client: siteClient({site, token, fetchImpl})});
       return {held, results, close: async () => {}};
     }
-    if (task === 'auto') return {held, ...await autoNight({batch, chromium, site, token, fetchImpl, log, told, extraArgs, launchOptions, egress}), close: async () => {}};
-    return await fillAll({told, batch, chromium, site, token, fetchImpl, log, fillSeconds, extraArgs, launchOptions, held, record, settleMs, press: hold ? await personsPress({site, token, fetchImpl, log, egress}) : null});
+    if (task === 'auto') return {held, ...await autoNight({batch, chromium, site, token, fetchImpl, log, told, extraArgs, launchOptions, egress, takePauses}), close: async () => {}};
+    return await fillAll({told, batch, chromium, site, token, fetchImpl, log, fillSeconds, extraArgs, launchOptions, held, record, settleMs, takePauses, press: hold ? await personsPress({site, token, fetchImpl, log, egress}) : null});
   } catch (error) {   // the night could not start or stopped: each job not yet told is told, so the card says so at once instead of "waiting" until the night's end
     const failed = task === 'readiness' ? {task, state: 'failed', read: null, why: NIGHT_FAILED, ms: 0, costMicro: 0} : task === 'auto' ? {task, state: 'failed', why: NIGHT_FAILED, ms: 0, costMicro: 0}   // auto: a job with a press already told itself (auto-night.mjs)
       : {state: 'failed', filled: 0, left: 0, humanCheck: false, wall: NIGHT_FAILED, ms: 0, costMicro: 0};
@@ -85,10 +85,10 @@ export async function runNight({chromium, site, token, task = 'fill', fetchImpl 
 }
 
 // The `auto` task (auto-night.mjs, loaded only for it): the site's calls with the night token: the job's one attempt (/reserve), its Stop (the live line's answer), each outcome (/result).
-async function autoNight({batch, chromium, site, token, fetchImpl, log, told, extraArgs, launchOptions, egress}) {
+async function autoNight({batch, chromium, site, token, fetchImpl, log, told, extraArgs, launchOptions, egress, takePauses}) {
   const {autoAll} = await import('./auto-night.mjs');
   const over = async () => { const again = await post(fetchImpl, site, token, 'batch').catch(() => ({})); return again.ok === false || !!again.error || !!again.stop; };
-  const tell = {result: body => post(fetchImpl, site, token, 'result', body), stepper: job => stepper({fetchImpl, site, token, job, takes: true}), costMicro: ms => costMicro(ms), over,
+  const tell = {result: body => post(fetchImpl, site, token, 'result', body), stepper: job => stepper({fetchImpl, site, token, job, takes: true, pauses: takePauses}), costMicro: ms => costMicro(ms), over,
     reserve: job => post(fetchImpl, site, token, 'reserve', {job}),
     stopped: async job => (await post(fetchImpl, site, token, 'progress', {job, step: 'submitting'})).stop === true};
   const client = siteClient({site, token, fetchImpl});
@@ -107,7 +107,7 @@ async function personsPress({site, token, fetchImpl, log, egress}) {
 export const pressOf = job => `${job.id}:${Number(job.turn) || 0}`;
 export const NIGHT_FAILED = 'the night could not start';   // the word the card shows beside "could not fill"; the error itself stays in the container's /state and log
 // clean-code-ok: Why (1 Nov 2026, rs 5a/6): a pure move from hosted/ (never checked) into desktop/; splitting this function is its own change, not part of the move.
-async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fillSeconds, extraArgs, launchOptions, held, record, settleMs, press = null}) {
+async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fillSeconds, extraArgs, launchOptions, held, record, settleMs, takePauses, press = null}) {
   // Why (23 Dec 2026, A219 and A249): a question the stand-in does not answer looks like the page's fault (no page kind: "no form"; no menu choice: "no option matched"), so the night answers as the person's computer does.
   const {answeringFor} = await import('./night-answering.mjs');
   const standIn = await createStandIn(batch, {...await answeringFor({batch, site, token, fetchImpl}), log});
@@ -128,8 +128,8 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
     taken.add(pressOf(job));
     standIn.reset(job.url);
     held.delete(job.id);   // filled again: its earlier tab is no longer held, and stays open (see PAGES above)
-    const onStep = stepper({fetchImpl, site, token, job: job.id, takes: true});
-    const done = await fillJob({context, standIn, job, fillSeconds, onStep, settleMs, ...(record ? {record} : {})}).catch(error => ({state: 'failed', wall: 'error', filled: 0, left: 0, humanCheck: false, ms: 0, page: null, video: null, error: String(error).slice(0, 80)}));
+    const onStep = stepper({fetchImpl, site, token, job: job.id, takes: true, pauses: takePauses});
+    const done = await fillJob({context, standIn, job, fillSeconds, onStep, settleMs, ...(record ? {record} : {})}).catch(error => ({state: 'failed', wall: error instanceof NotTaken ? SITE_SILENT : 'error', filled: 0, left: 0, humanCheck: false, ms: 0, page: null, video: null, error: String(error).slice(0, 80)}));
     if (done.stopped) {   // the owner stopped it: nothing is reported (the site already put the row back), its video goes (its tab stays: PAGES above)
       told.add(job.id); discard(done.video?.path);
       log('job stopped', {id: job.id});
@@ -142,7 +142,7 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
     const night = {role: standIn.role(job.url), answers: standIn.said(job.url)};
     nights.set(job.id, night);
     const handoff = held.has(job.id) ? await sendHandoff(fetchImpl, site, token, job.id, done.page, undefined, night) : 0;   // likewise before the result
-    const answer = await post(fetchImpl, site, token, 'result', {job: job.id, state: done.state, filled: done.filled, left: done.left, humanCheck: done.humanCheck, wall: done.wall, ms: done.ms, costMicro: costMicro(done.ms, usd)});
+    const answer = await post(fetchImpl, site, token, 'result', {job: job.id, state: done.state, filled: done.filled, left: done.left, humanCheck: done.humanCheck, wall: done.wall, ms: done.ms, costMicro: costMicro(done.ms, usd)}).catch(error => { if (done.wall === SITE_SILENT) return {}; throw error; });   // still silent: the night's next read decides whether it goes on
     told.add(job.id);
     log('job', jobLine({id: job.id, done, blocked: guard.blocked.length, video, handoff}));
     if (answer.stop) { log('stopped by the Worker (cost cap or finished)'); break; }
@@ -166,24 +166,26 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
 
 /** Our server may not work on this form: the site did not say that it has the job. */
 export class NotTaken extends Error {}
-const TAKE_TRIES = 3, TAKE_PAUSE_MS = 2000;
+/** The one word for it in the form's result: our site was the cause and no page was opened, so the job can be tried again (jobadabra-web shared/cloud-health.js counts it apart). */
+export const SITE_SILENT = 'site_silent';
+const TAKE_PAUSES_MS = [2000, 4000, 8000, 16000], TAKE_ANSWER_MS = 8000;   // asked for about 30 s: a short hiccup of our site costs no form; each ask waits this long at most
 const pause = ms => new Promise(done => { setTimeout(done, ms); });
 
 /**
  * The live line of one form: its step sent to the site when it changes or every 10 s, never page text. -> onStep(step, n): true when the owner stopped this form, or the person's computer has the job.
- * `takes`: a run that fills. Its first step takes the job (the site's lock, jobadabra-web api/ready-turn.js serverStep), so no form is opened without the site's yes: no answer is asked again, then throws NotTaken.
+ * `takes`: a run that fills. Its first step takes the job (the site's lock, jobadabra-web api/ready-turn.js serverStep), so no form is opened without the site's yes: no answer is asked again for about 30 s, then throws NotTaken.
  * Why (23 Dec 2026, one owner per application 3/4): a lost answer read as "go on", so a server could fill a form the person's computer was filling too.
  */
-export function stepper({fetchImpl, site, token, job, now = Date.now, takes = false, pauseMs = TAKE_PAUSE_MS}) {
+export function stepper({fetchImpl, site, token, job, now = Date.now, takes = false, pauses = TAKE_PAUSES_MS}) {
   let last = '', at = 0, taken = !takes;
-  const say = (step, n) => post(fetchImpl, site, token, 'progress', {job, step, ...(n == null ? {} : {n})}).catch(() => ({}));
+  const say = (step, n, signal) => post(fetchImpl, site, token, 'progress', {job, step, ...(n == null ? {} : {n})}, signal).catch(() => ({}));
   async function take(step, n) {
-    for (let tries = 1; ; tries++) {
-      const answer = await say(step, n);
+    for (const wait of [0, ...pauses]) {
+      if (wait) await pause(wait);
+      const answer = await say(step, n, AbortSignal.timeout(TAKE_ANSWER_MS));
       if (answer.ok === true || answer.error === 'unauthorized') return answer;
-      if (tries === TAKE_TRIES) throw new NotTaken('the site did not answer who has this job');
-      await pause(pauseMs);
     }
+    throw new NotTaken('the site did not answer who has this job');
   }
   return async (step, n = null) => {
     if (`${step}:${n}` === last && now() - at < 10000) return false;

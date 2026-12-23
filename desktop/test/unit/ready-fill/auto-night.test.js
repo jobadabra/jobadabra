@@ -83,7 +83,7 @@ function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt =
   return {launchPersistentContext: async () => context, send: url => send(null, url)};
 }
 const fresh = () => ({commands: [], pages: new Map(), permits: [], receipts: [], sent: [], refused: [], closed: 0});
-const night = (seen, site_, options = {}) => runNight({chromium: fakeChromium(seen, options), site: 'https://site.example', token: 't', task: 'auto', fetchImpl: site_.fetchImpl, log: options.log, egress: options.egress});
+const night = (seen, site_, options = {}) => runNight({chromium: fakeChromium(seen, options), site: 'https://site.example', token: 't', task: 'auto', fetchImpl: site_.fetchImpl, log: options.log, egress: options.egress, takePauses: [1]});
 const floor = () => { const opened = []; return {opened, allowOnce: (page, ms) => opened.push([page, ms])}; };
 
 test('a confirmed item that passes every check is pressed once: the site reserved it first, its own page sent through the net, the receipt confirmed it', async () => {
@@ -207,7 +207,7 @@ test('Full automation opens no form without the site\'s yes that this server has
   const seen = fresh(), s = site({jobs: [job('j1'), job('j2')]});
   await night(seen, lockSays(s, 'j1', () => { throw new Error('offline'); }));
   assert.deepEqual(seen.commands.map(command => command.session), ['s-j2']);
-  assert.deepEqual([s.seen.reserved, s.seen.results.map(result => [result.job, result.state])], [['j2'], [['j1', 'failed'], ['j2', 'submitted']]]);
+  assert.deepEqual([s.seen.reserved, s.seen.results.map(result => [result.job, result.state, result.why])], [['j2'], [['j1', 'failed', 'site_silent'], ['j2', 'submitted', 'receipt']]]);
 });
 
 test('the lock moved on while the server filled: nothing is reserved or pressed; moved on after the press, the Send stays "unknown", never "not sent"', async () => {

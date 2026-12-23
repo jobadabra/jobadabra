@@ -95,7 +95,7 @@ test('no form is opened without the site\'s yes that this server has the job: a 
   const {NotTaken, stepper} = await import('../../../ready-fill/night.mjs');
   const run = (answers, takes = true) => {
     const asked = [];
-    const step = stepper({fetchImpl: async (url, init) => { asked.push(JSON.parse(init.body).step); const next = answers.shift(); if (!next) throw new Error('offline'); return {json: async () => next}; }, site: 'https://s', token: 't', job: 'j1', now: () => 0, takes, pauseMs: 0});
+    const step = stepper({fetchImpl: async (url, init) => { asked.push(JSON.parse(init.body).step); const next = answers.shift(); if (!next) throw new Error('offline'); return {json: async () => next}; }, site: 'https://s', token: 't', job: 'j1', now: () => 0, takes, pauses: [1, 1, 1, 1]});
     return {asked, step};
   };
   const again = run([null, {}, {ok: true, stop: false}, null]);
@@ -104,24 +104,25 @@ test('no form is opened without the site\'s yes that this server has the job: a 
   assert.deepEqual(again.asked, ['opening', 'opening', 'opening', 'form']);
   const silent = run([]);
   await assert.rejects(silent.step('opening'), NotTaken);
-  assert.equal(silent.asked.length, 3);
+  assert.equal(silent.asked.length, 5);
   assert.equal(await run([{ok: true, stop: true}]).step('opening'), true, 'the person\'s computer has it');
   assert.equal(await run([], false).step('opening'), false, 'a run that only reads a form takes nothing');
 });
 
-test('a night whose site does not say who has the job opens no form and tells it as failed; the next form is filled', {timeout: 30000}, async () => {
-  const {runNight} = await import('../../../ready-fill/night.mjs');
+test('a night whose site does not say who has the job opens no form and says that our site was silent; the next form is filled', {timeout: 30000}, async () => {
+  const {SITE_SILENT, runNight} = await import('../../../ready-fill/night.mjs');
   const results = [], opened = [];
   const chromium = fakeChromium(), launch = chromium.launchPersistentContext;
   chromium.launchPersistentContext = async (...given) => { const context = await launch(...given), newPage = context.newPage; return {...context, newPage: async () => { const page = await newPage(), goto = page.goto; return {...page, goto: async address => { opened.push(address); return goto(address); }}; }}; };
   const fetchImpl = async (url, init = {}) => {
     const route = new URL(url).pathname.replace('/api/ready/', ''), body = init.body ? JSON.parse(init.body) : null;
     if (route === 'progress' && body.job === 'j1') throw new Error('offline');
-    if (route === 'result') results.push([body.job, body.state]);
+    if (route === 'result') results.push([body.job, body.state, body.wall]);
     return {status: 200, json: async () => (route === 'batch' ? {ok: true, line: true, night: '2026-12-23', contact: {}, facts: {}, jobs: [job('j1'), job('j2')]} : {ok: true, stop: false})};
   };
-  const night = await runNight({chromium, site: 'https://site.example', token: 't', fetchImpl, fillSeconds: 2, settleMs: 0, record: () => null});
-  assert.deepEqual(results, [['j1', 'failed'], ['j2', 'prepared']]);
+  const night = await runNight({chromium, site: 'https://site.example', token: 't', fetchImpl, takePauses: [1], fillSeconds: 2, settleMs: 0, record: () => null});
+  assert.deepEqual(results.map(row => row.slice(0, 2)), [['j1', 'failed'], ['j2', 'prepared']]);
+  assert.equal(results[0][2], SITE_SILENT, 'our site was the cause, not the form');
   assert.equal(opened.some(address => address.includes('/j1')), false);
   await night.close();
 });

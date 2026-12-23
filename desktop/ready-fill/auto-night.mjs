@@ -40,7 +40,7 @@ function refusedBy(response, auto) {
  */
 async function untilOutcome({auto, onStep, kick, deadline, tick, now}) {
   const first = await onStep('opening').then(stop => (stop ? 'stop' : ''), () => 'silent');   // silent: the site did not say that this server has the job (night.mjs stepper), so its form is never opened
-  if (first === 'silent') { auto.end('failed', 'error'); return; }
+  if (first === 'silent') { auto.end('failed', 'site_silent'); return; }   // night.mjs SITE_SILENT, which this file cannot import (it is loaded by night.mjs)
   if (first) { auto.stop(); return; }
   await kick();
   for (let n = 1; !auto.outcome() && now() < Math.max(deadline, auto.until()); n++) {
