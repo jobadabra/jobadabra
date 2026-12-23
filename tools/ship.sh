@@ -242,6 +242,12 @@ run_checks() {  # [why]
   cat "$checks" >&2; rm -f "$checks"
   [ "$check_code" = 0 ] || exit "$check_code"
   step "the push checks passed"
+  # Why (23 Dec 2026, owner: "Can we detect/prevent red checks earlier in the loop ?"; yes to a small set on this Mac): 6 of the last 10 named failures were rule tests a session heard of only from CI, at the end.
+  # A PR push only: the near tests (tools/affected_near.py), one run at a time, at most 90 s, then CI runs everything as before. NEAR_TESTS=0 skips it.
+  if [ "$mode" = pr ] && [ -z "$external" ] && [ "${NEAR_TESTS:-1}" != 0 ] && [ -f "$here/tools/near-tests.py" ]; then
+    step "running the near tests (rule tests and the tests of what changed; at most 90 s)"
+    python3 "$here/tools/near-tests.py" || { fail_reason="near tests failed, nothing was pushed (the list is above)"; exit 1; }
+  fi
 }
 checked_base="$(git merge-base HEAD origin/main)"   # the main these commits were rebased on and are checked against; the push gate fetches origin itself, so origin/main is no "before"
 run_checks
