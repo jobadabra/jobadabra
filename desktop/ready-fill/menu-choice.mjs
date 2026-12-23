@@ -6,7 +6,7 @@ import {forgetDismiss, pickDismiss} from '../../desktop/lib/popup-pick.js';
 const memory = () => { const files = new Map(); return {readText: name => files.get(name) || '', writeText: (name, text) => { files.set(name, text); }}; };
 
 /**
- * The stand-in's /extension/pick-choice for a fill night. -> (body) => {ok, choice, searches?}; choice '' when none fits, the AI did not answer, or the body asks for a consent the person's switch
+ * The stand-in's /extension/pick-choice for a fill night. -> (body) => {ok, choice, catchAll?, searches?} (catchAll: the list's own "Other", never a match by itself: A244); choice '' when none fits, the AI did not answer, or the body asks for a consent the person's switch
  * does not clearly allow. `client`: the night's model client; `contact`: the batch's (it carries the "Consent boxes" switch). Kept answers live in memory, for this night only. Never throws.
  */
 export function menuChoiceAnswer(client, contact = {}) {
@@ -20,7 +20,7 @@ export function menuChoiceAnswer(client, contact = {}) {
     if ((!options.length && !searchable) || !value) return {ok: true, choice: ''};
     if (body?.forget) return {ok: true, forgotten: forgetOption(kept, {label, value, options})};   // the button was pressed and its box is still there: the kept answer was wrong
     const found = await pickOption(kept, {label, value, options, searchable, tried: clean(body?.tried, 80, 3), consent}, {client});
-    return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(searchable ? {searches: found.searches || []} : {})};
+    return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(found.catchAll ? {catchAll: true} : {}), ...(searchable ? {searches: found.searches || []} : {})};
   };
 }
 

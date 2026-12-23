@@ -23,3 +23,11 @@ test('nothing to choose from, or nothing wanted: no AI call', async () => {
   assert.equal((await answer({...ask, value: ''})).choice, '');
   assert.equal(asked.length, 0);
 });
+
+// A244 (23 Dec 2026): without this word the night took a list's own "Other" for the answer itself, and the form counted as done without its details.
+test('a list\'s own "Other" is told apart from a choice that means the answer', async () => {
+  const said = more => ({messages: {create: async () => ({stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify({choice: 'Other', searches: [], ...more})}]})}});
+  const body = {label: 'How did you hear about us?', value: 'A meetup', options: ['Podcast', 'Other'], searchable: true, tried: ['meetup']};
+  assert.deepEqual(await menuChoiceAnswer(said({catch_all: true}))(body), {ok: true, choice: 'Other', catchAll: true, searches: []});
+  assert.deepEqual(await menuChoiceAnswer(said({catch_all: false}))(body), {ok: true, choice: 'Other', searches: []});
+});
