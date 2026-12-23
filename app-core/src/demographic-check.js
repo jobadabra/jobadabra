@@ -15,11 +15,11 @@ You get "saved": the lines the applicant saved about themselves, and "answers": 
 - says "neither": everything else, and whenever in doubt.
 "line" is "" unless says is "saved". Answer every id.`;
 
-const NOT_PERSONAL = 'not personal';
 const left = (a) => ({ ...a, value: '', use: 'kind', guess: undefined, fact: 'none' });
 const declines = (answer, field) => (field?.options?.length ? field.options.includes(answer.value) : field?.type === 'checkbox' && answer.value === 'checked');
 const isWho = (a) => a.category === 'demographic' && !a.mine && String(a.value ?? '') !== '';
-// The same weak model says what is personal, so an answer it gave with no saved fact behind it is read too: the reading says first whether the question is about the person.
+// The same weak model says what is personal, so a new answer it gave with no saved fact behind it is read too: the reading says first whether the question is about the person.
+// Only a new one: a restored answer was read when it was made, and a restore with no AI must not lose a letter or a name.
 const unbacked = (a) => !a.mine && a.fact === 'none' && !['demographic', 'legal', 'consent', 'written', 'contact'].includes(a.category) && !['propose', 'kind'].includes(a.use)
   && String(a.value ?? '') !== '' && String(a.value).length <= 80;
 // `proven`: what let an answer through, kept with it: 'decline', or the saved line. A restored one is checked against that in code, with no AI call; a line since changed or removed reads it again.
@@ -40,8 +40,8 @@ function proofOf(verdict, answer, field, lines) {
 export async function settleDemographics(answers, { fields, lines, client, restored = false, model = 'claude-sonnet-5-5' }) {
   const byId = new Map(fields.map((f) => [f.field, f]));
   // A new answer only suggested is dropped by extension.js's own floor; a restored one could still be shown, so it is read.
-  const believed = (a) => restored && a.proven && (a.proven === NOT_PERSONAL ? a.category !== 'demographic' : still(a, byId.get(a.field), lines));
-  const items = answers.flatMap((a, id) => (((isWho(a) && (restored || a.use !== 'propose')) || unbacked(a)) && !believed(a) ? [{ id, question: byId.get(a.field)?.label || '', options: byId.get(a.field)?.options,
+  const believed = (a) => restored && a.proven && still(a, byId.get(a.field), lines);
+  const items = answers.flatMap((a, id) => (((isWho(a) && (restored || a.use !== 'propose')) || (!restored && unbacked(a))) && !believed(a) ? [{ id, question: byId.get(a.field)?.label || '', options: byId.get(a.field)?.options,
     answer: byId.get(a.field)?.type === 'checkbox' ? (a.value === 'checked' ? 'ticked (yes)' : 'not ticked (no)') : a.value }] : []));
   if (!items.length) return { answers, usage: null, said: [] };
   const response = client ? await client.messages.create({ model, max_tokens: 2000, system: DEMOGRAPHIC_INSTRUCTIONS, messages: [{ role: 'user', content: JSON.stringify({ saved: lines, answers: items }) }],
@@ -54,7 +54,7 @@ export async function settleDemographics(answers, { fields, lines, client, resto
     const own = verdicts.filter((v) => v?.id === id), verdict = own.length === 1 ? own[0] : null;
     // Not a demographic answer by the first call: with no verdict it is unknown (shown, never typed); not personal, it stays as it was.
     if (a.category !== 'demographic' && !verdict) return { ...a, use: 'propose', guess: undefined };
-    if (a.category !== 'demographic' && verdict.personal === false) return { ...a, proven: NOT_PERSONAL };
+    if (a.category !== 'demographic' && verdict.personal === false) return a;
     const proven = verdict ? proofOf(verdict, a, byId.get(a.field), lines) : '';
     said.push(`${String(a.field).slice(0, 60)}:${!proven ? 'left to the person' : proven === 'decline' ? 'declined' : 'saved answer'}`);
     return proven ? { ...a, category: 'demographic', use: 'fill', guess: undefined, proven } : left({ ...a, category: 'demographic' });
