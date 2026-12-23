@@ -3,9 +3,11 @@
 // A press is one tap with no confirm; a failed save puts the switch back and says why in a pop-up. Hidden only when the main process says so (MAIL_SWITCHES_SHOWN). Guard: test/unit/renderer/mail-switch-state.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
+import {hostPlatform, osText} from '../../i18n/platform.js';
 import {mailLabel, mailDescription} from '../../i18n/mail-labels.js';
 import {$} from './core.js';
 import {el} from '../components.js';
+import {openPopup} from '../own-popup.js';
 import {plainError} from '../run-warnings.js';
 import {createMailState} from '../mail-switch-state.js';
 import {settingMailed, settingRefused, settingSaved} from '../setting-save.js';
@@ -60,6 +62,21 @@ function phoneWords(row) {
   return [...said, line];
 }
 
+// The same link in Telegram too, under the row it belongs to (owner, 24 Dec 2026: "Yes, use this text"): turning it on asks first, because the bot's key then goes to our server; only the yes sends it (lib/phone-telegram.js).
+async function pressTelegram(on) {
+  const word = key => t(`pagesExtraLabels.${key}`);
+  const yes = !on || await openPopup({title: word('telegramAskTitle'), text: osText(word('telegramAsk'), hostPlatform()), buttons: [word('telegramYes'), word('telegramNo')], glyph: 'send', popup: 'form-link-telegram'}).answer === 0;
+  const done = yes ? await window.pilot.phoneTelegramSet(on).catch(() => ({ok: false})) : null;
+  if (done?.ok) settingSaved({target: {card: 'mail'}}); else if (done) settingRefused(t('helperFlow.mailNotSaved'), {target: {card: 'mail'}});
+  mail.read();   // the switch shows what is kept, also after "E-mail only"
+}
+function telegramRow({telegram}) {
+  const label = el('label', 'switch-row mail-too'), words = el('span'), name = t('pagesExtraLabels.telegramToo');
+  words.append(el('span', '', name), el('span', 'muted small', t('pagesExtraLabels.telegramTooWhen')));
+  label.append(switchTrack({id: 'telegram', name, on: telegram.on}, (_, on) => pressTelegram(on)), words);
+  return label;
+}
+
 /** One switch row: a switch, the mail's name, and the one line saying when it goes out. */
 export function switchRow(row, where, press = () => {}) {
   const name = mailLabel(row.id, row.name);
@@ -74,6 +91,7 @@ export function switchRow(row, where, press = () => {}) {
   const label = el('label', 'switch-row');
   label.append(track, words);
   wrap.append(label);
+  if (row.telegram && row.on) wrap.append(telegramRow(row));
   return wrap;
 }
 

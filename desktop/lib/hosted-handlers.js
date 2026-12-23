@@ -12,6 +12,7 @@ import {emailOf} from './notify-channel.js';
 import {consented} from './email-consent.js';
 import {turnOnShared} from './hosted-email.js';
 import * as mail from './mail-choices.js';
+import * as phoneTelegram from './phone-telegram.js';
 import {MOMENTS, createMoments} from './always-on-moments.js';
 import {onSearchDone} from './search-report.js';
 import {isTwin} from './twin.js';
@@ -33,7 +34,7 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
     powerMonitor?.on('resume', () => { moments.note(); if (moments.next()) toWindow('hostedMoment'); });
     onSearchDone(info => { moments.searched(info); if (moments.next()?.moment === 'first') toWindow('hostedMoment', info.trigger === 'first'); });
   }
-  const erased = work => eraseKeepingResults(storage, cloudRunsOf(storage), work);   // what our servers sent is collected before and after their copies go
+  const erased = async work => { const done = await eraseKeepingResults(storage, cloudRunsOf(storage), work); if (done.ok) await phoneTelegram.turnOff(storage).catch(() => {}); return done; };   // what our servers sent is collected before and after their copies go
   const demoFirst = DEMO && process.env.JOBADABRA_DEMO_MOMENT === 'first';   // a picture and the window test of the question after the first search
   let demoShown = false;
   ipcMain.handle('hostedMoment', async () => (DEMO ? (demoFirst && !demoShown ? {moment: 'first', latest: true} : null) : moments.next()));

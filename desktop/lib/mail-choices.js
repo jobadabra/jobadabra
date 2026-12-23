@@ -10,6 +10,7 @@ import {call, channelsOf, installKey} from './notify-channel.js';
 import {joins} from './daily-message.js';
 import {rowLine} from '../renderer/email-consent-words.js';
 import * as hosted from './hosted-search.js';
+import * as phoneTelegram from './phone-telegram.js';
 
 /** Why (6 Nov 2026, coordinator): the switches were held back until the site stored the row on a mail it holds for the digest and answered the rows for a person with no address (jobadabra-web #463, migration 0139,
  *  deployed). They are shown now; this stays the one line that hides the screens and keeps the engine's off-list and the automatic writes inert. */
@@ -75,7 +76,7 @@ export async function read(storage, fetcher = globalThis.fetch) {
   const rows = none || !Array.isArray(answer.rows) ? [] : answer.rows, mode = modeOf(storage), going = emailing(storage), joined = going && joins(storage, 'email');
   const news = none || !Array.isArray(answer.news) ? [] : answer.news.filter(item => NEWS.includes(item?.id) && typeof item.name === 'string').map(({id, name, when, on}) => ({id, name, when: String(when || ''), on: on === true}));   // the site's own answer: off when it holds none
   mirror(storage, rows);   // no address = no rows: the engine's off-list must not keep honouring an earlier address's choices
-  return {ok: true, mode, ...leadsOf(mode, joined), emailing: going, note: storage.settings().mailNote || '', news, rows: rows.map(row => viewOf(row, mode, going, joined)).filter(row => row.shown)};
+  return {ok: true, mode, ...leadsOf(mode, joined), emailing: going, note: storage.settings().mailNote || '', news, rows: rows.map(row => ({...viewOf(row, mode, going, joined), ...phoneTelegram.viewOf(storage, row)})).filter(row => row.shown)};
 }
 
 /** One press: stores the person's choice for a row or a news mail, with the app's own key (the website refuses a repo's key). -> {ok} or {ok: false, error: words}. The mirror (app rows only: the engine never sends news) follows only a saved choice. */
