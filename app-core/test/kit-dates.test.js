@@ -1,6 +1,7 @@
 // A230: a drafted answer naming a start date that has passed is never typed from the kit; an older kit's numbers are read again and never replaced by a new number on their own.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { answerRoute } from '../src/answer-route.js';
 import { recheckKept, settleKept } from '../src/kept-recheck.js';
 import { markOld, oldKitValues, settleOld } from '../src/kit-dates.js';
 
@@ -34,4 +35,21 @@ test('A230: a restored form never brings back a value the kit marks old, and wit
   assert.deepEqual([asked.rest.map((f) => f.field), asked.answers.map((a) => a.field)], [['start'], ['name', 'note']]);
   assert.deepEqual(settleKept(asked, [{ field: 'start', value: '', expired: true, use: 'propose' }]).answers.map((a) => a.value), ['']);
   assert.equal(recheckKept(kept(), fields, false, old).answers.find((a) => a.field === 'start').use, 'propose');
+});
+
+test('A230: a restored form, through the answer route: an old kit\'s past date does not come back, a value the person typed stays', async () => {
+  const TYPED = 'From 1 November 2026, as agreed';
+  const kitOf = { answers: [{ field: 'start', answer: AVAILABLE }, { field: 'note', answer: TYPED }] };   // a kit from before start_date
+  const env = {
+    nightAnswers: () => ({ answers: [{ field: 'start', value: AVAILABLE, use: 'fill' }, { field: 'note', value: TYPED, use: 'fill', mine: true }], rest: [] }),
+    now: () => now,
+  };
+  const asked = [];
+  const reply = await answerRoute(env, { url: 'https://jobs.example.test/1', fields: [{ field: 'start', label: 'Availability', type: 'text' }, { field: 'note', label: 'Note', type: 'text' }] }, {
+    answerContext: async () => ({ kit: kitOf }),
+    answerForm: async (_env, { fields }) => { asked.push(...fields.map((f) => f.field)); return { answers: [{ field: 'start', value: '', expired: true, use: 'propose', category: 'normal' }] }; },   // what applyStart makes of a passed date
+    json: (body) => body, clientFor: () => ({}),
+  });
+  assert.deepEqual(asked, ['start']);
+  assert.deepEqual(Object.fromEntries(reply.answers.map((a) => [a.field, a.value])), { note: TYPED, start: '' });
 });
