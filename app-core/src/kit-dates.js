@@ -2,10 +2,16 @@
 import { passed } from './start-date.js';
 
 // A kit drafted before start_date existed says nothing about dates: any answer of it with a number in it is read again by the answer call, which judges what it means.
-const stale = (each, now) => (typeof each.start_date === 'string' ? passed(each.start_date, now) : /\d/.test(String(each.answer ?? '')));
+const stale = (each, now) => {
+  if (typeof each.start_date !== 'string') return /\d/.test(String(each.answer ?? ''));
+  return passed(each.start_date, now) && 'date';   // known to be past, not only unread
+};
 
 /** The kit's answers with the stale ones marked `old` (the fill takes their value off the page and asks again). */
-export const markOld = (answers = [], { now = Date.now() } = {}) => answers.map((each) => (stale(each, now) ? { ...each, old: true } : each));
+export const markOld = (answers = [], { now = Date.now() } = {}) => answers.map((each) => { const old = stale(each, now); return old ? { ...each, old } : each; });
+
+/** The kit's stale answers that stand for a form field, as text: what a kept form or a batch must not put back unread. */
+export const oldKitValues = (kit, { now = Date.now() } = {}) => new Set(markOld(kit?.answers, { now }).filter((each) => each.old && each.field).map((each) => String(each.answer).trim()));
 
 /**
  * What the answer call says for a field the kit held a stale answer for: the same value, or a date the code counted from the notice period, stands; any other value

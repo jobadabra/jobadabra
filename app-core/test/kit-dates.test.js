@@ -1,7 +1,8 @@
 // A230: a drafted answer naming a start date that has passed is never typed from the kit; an older kit's numbers are read again and never replaced by a new number on their own.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { markOld, settleOld } from '../src/kit-dates.js';
+import { recheckKept, settleKept } from '../src/kept-recheck.js';
+import { markOld, oldKitValues, settleOld } from '../src/kit-dates.js';
 
 const now = Date.parse('2026-12-23T10:00:00Z');
 const AVAILABLE = "1 month's notice, earliest start date 1st of November 2026";
@@ -23,4 +24,14 @@ test("A230: an old kit's right salary, phone and years come back unchanged; anot
   const same = [said('pay', 'CHF 130000'), said('phone', '+41 79 000 00 00'), said('years', '9'), said('start', '2027-01-24', { computed: 'notice' })];
   assert.deepEqual(settleOld(same, old, { now }), same);
   assert.deepEqual(settleOld([said('pay', 'CHF 150000'), said('years', '12'), said('other', '5'), said('phone', '')], old, { now }).map((a) => a.use), ['propose', 'propose', 'fill', 'fill']);
+});
+
+test('A230: a restored form never brings back a value the kit marks old, and with no AI it is only proposed', () => {
+  const old = oldKitValues(kit(['start', AVAILABLE, '2026-11-01'], ['name', 'Alex', '']), { now });
+  const kept = () => ({ answers: [{ field: 'start', value: AVAILABLE, use: 'fill' }, { field: 'name', value: 'Alex', use: 'fill' }, { field: 'note', value: AVAILABLE, use: 'fill', mine: true }], rest: [] });
+  const fields = [{ field: 'start', label: 'Availability', type: 'text' }, { field: 'name', label: 'Name', type: 'text' }, { field: 'note', label: 'Note', type: 'text' }];
+  const asked = recheckKept(kept(), fields, true, old);
+  assert.deepEqual([asked.rest.map((f) => f.field), asked.answers.map((a) => a.field)], [['start'], ['name', 'note']]);
+  assert.deepEqual(settleKept(asked, [{ field: 'start', value: '', expired: true, use: 'propose' }]).answers.map((a) => a.value), ['']);
+  assert.equal(recheckKept(kept(), fields, false, old).answers.find((a) => a.field === 'start').use, 'propose');
 });

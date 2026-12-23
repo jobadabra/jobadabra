@@ -9,11 +9,12 @@
   // Why (A229, seen live 22-23 Dec 2026): the kit's "❓" was typed as the day rate, kept, and typed again: our own mark is no answer, whoever offers it (app-core/test/our-marks.test.js).
   const OUR_MARK = /\((?:new|guess|two answers:[^()]*)\)|❓/i;
   const marked = value => typeof value === 'string' && OUR_MARK.test(value);
-  /** Empties the text boxes that hold one of our marks (an older build typed it) or a drafted answer gone old (A230); the question is then open again. A long text is the person's writing and stays. */
+  const ours = el => el.dataset.jobadabraGave !== undefined && el.dataset.jobadabraGave === String(el.value).slice(0, 160);
+  /** Empties the text boxes that hold one of our marks (an older build typed it) or a drafted answer gone old (A230); the question is then open again. Only a box that still holds what we put there (fill-report.js markFilled's stamp): what the person typed or changed is never touched. */
   const clearOurMarks = root => {
     for (const el of root.querySelectorAll('*')) {
       if (el.shadowRoot) clearOurMarks(el.shadowRoot);
-      if (!(el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' && ['text', 'search', 'tel', 'url', 'number', ''].includes(el.getAttribute('type') || '')) || !(marked(el.value) && el.value.length <= 200 || old(el.value))) continue;
+      if (!(el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' && ['text', 'search', 'tel', 'url', 'number', ''].includes(el.getAttribute('type') || '')) || !ours(el) || !(marked(el.value) || old(el.value))) continue;
       const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
       Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(el, '');
       for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, {bubbles: true}));

@@ -20,7 +20,7 @@ test('A229: a mark from the kit is not typed: the required question stays asked,
 
 test('A229: a mark kept from the earlier fill, or typed there by an older build, is replaced or cleared by a refill', { skip }, async () => {
   const window = open(field('q1', 'Expected day rate *') + field('q2', 'Nickname', ''));
-  window.document.getElementById('q2').value = '❓';   // an older build's own typing, still on the page
+  window.document.getElementById('q2').value = '❓'; window.document.getElementById('q2').dataset.jobadabraGave = '❓';   // an older build's own typing, still on the page
   await fill(window, [], [{ field: 'q1', label: 'Expected day rate *', value: '❓', mine: false }]);
   assert.deepEqual(values(window), { q1: '', q2: '' });
 });
@@ -60,9 +60,13 @@ test('A230: a date gone old is taken off the page and the earlier fill never put
   const window = open(field('q1', 'Availability') + field('q2', 'Notice'));
   window.__jobadabraOldValues = [AVAILABLE, '9'];
   const at = id => window.document.getElementById(id);
-  at('q1').value = AVAILABLE; at('q2').value = '9';
+  const typedByUs = (id, value) => { at(id).value = value; at(id).dataset.jobadabraGave = value; };
+  typedByUs('q1', AVAILABLE); typedByUs('q2', '9');
   window.__jobadabraFillKit.clearOurMarks(window.document);
   assert.deepEqual([at('q1').value, at('q2').value], ['', '9']);   // "9" is too common to tell apart by value
+  at('q1').value = AVAILABLE; delete at('q1').dataset.jobadabraGave; at('q2').dataset.jobadabraGave = 'something else'; at('q2').value = AVAILABLE;
+  window.__jobadabraFillKit.clearOurMarks(window.document);
+  assert.deepEqual([at('q1').value, at('q2').value], [AVAILABLE, AVAILABLE]);   // typed or changed by the person: never cleared
   const { held } = window.__jobadabraFillKit.holdValues([{ field: 'q1', value: AVAILABLE, source: 'the earlier fill' }, { field: 'q2', value: AVAILABLE, source: 'you', mine: true }, { field: 'q3', value: AVAILABLE, source: 'AI' }]);
   assert.deepEqual(JSON.parse(JSON.stringify(held.map(each => [each.field, each.reason]))), [['q1', 'old_date']]);
 });

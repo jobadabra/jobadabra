@@ -349,7 +349,7 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   // matches this form's fields: the form's own questions are only visible now, so Claude answers those after the fill, but the
   // eligibility stop is not asked again (2 Oct 2026: a ready kit still waited 10-30 s and re-checked eligibility).
   const {withKit} = kitStance({kitAnswers, hasKit});
-  await inPage(tab.id, values => { window.__jobadabraOldValues = values; }, [oldValues(kitAnswers)]).catch(() => {});   // A230: taken off the page, asked again
+  await chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, world: 'MAIN', func: values => { window.__jobadabraOldValues = values; }, args: [oldValues(kitAnswers)]}).catch(() => {});   // A230: taken off the page, asked again
   kitAnswers = withoutOurMarks(kitAnswers, (question, why) => decide('fill', 'kit answer held back', {question, why, tab: tab.id}).catch(() => {}));   // A229, A230
   // Everything about this fill, for debugging and improving the extension (saved with the run in Notion).
   const debug = {version: chrome.runtime.getManifest().version, browser: navigator.userAgent, steps: [], errors: []};
