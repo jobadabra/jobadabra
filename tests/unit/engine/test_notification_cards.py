@@ -69,7 +69,7 @@ class NotificationCardsTests(unittest.TestCase):
     def test_actual_trial_callback_keeps_canonical_line_and_claim_while_projecting(self):
         for locale in notification_language.LOCALES:
             delivered = []
-            with mock.patch.dict(os.environ, {'JOBADABRA_NOTIFICATION_LANGUAGE': locale, 'JOBADABRA_TRIAL_KEY': 'fictional-install'}), \
+            with mock.patch.dict(os.environ, {'JOBADABRA_NOTIFICATION_LANGUAGE': locale, 'JOBADABRA_TRIAL_KEY': 'fictional-install', 'GITHUB_ACTIONS': ''}), \
                     mock.patch('src.daily_helpers.url_stages', return_value={}), \
                     mock.patch.object(trial, 'paused', return_value={'ended': True, 'notify': True}) as status, \
                     mock.patch('src.telegram.credentials', return_value=('fake-token', '17')), \

@@ -13,7 +13,7 @@ from src import daily, trial  # noqa: E402
 from src.ai import kit  # noqa: E402
 from src.ai.providers import anthropic_api  # noqa: E402
 
-ENV = {'JOBADABRA_TRIAL_KEY': 'JPF1.install-0001.tok', 'JOBADABRA_FIRST_RUN': '2026-08-01T00:00:00Z'}
+ENV = {'JOBADABRA_TRIAL_KEY': 'JPF1.install-0001.tok', 'JOBADABRA_FIRST_RUN': '2026-08-01T00:00:00Z', 'GITHUB_ACTIONS': ''}   # this computer, also when CI runs the test
 
 
 def site(body, asked=None):

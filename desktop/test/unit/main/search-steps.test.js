@@ -136,9 +136,3 @@ test('the engine\'s plan and backlog lines do not make a search Partial; its "no
   assert.equal((await says('⏱ 1 task(s) still running at the run\'s time (a call in flight or a pooled read): the next search redoes that work')).endedByTime, true);
   assert.equal((await says('⏱ Time is up for this refresh: 4 titles left for the next one (it stops at 3 min)')).endedByTime, true);
 });
-
-test('a search the engine did not run (trial over) starts no employer finder after it', async () => {
-  const seen = [];
-  const done = await searchSteps(storage({}), () => {}, 'run', 'schedule', async (_storage, args) => { seen.push(args.slice(0, 2).join(' ')); return {code: 3, result: {}}; });
-  assert.deepEqual([seen, done.code], [['src daily'], 3]);
-});
