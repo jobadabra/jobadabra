@@ -33,7 +33,9 @@ test('the 7 more days are agreed to only when the question said them: the light 
 
 test('applications with the computer off are promised for one day, and only where our servers take them', () => {
   const line = refused => consentLine(true, {open: true, agreed: true, refused}).line;
-  assert.match(line(''), /with your computer off, for up to one day\.$/);
+  assert.match(line(''), /^Your Apply schedules also run with your computer off, for up to one day\.$/);
   for (const refused of ['named', 'pro', 'unknown']) assert.doesNotMatch(line(refused), /one day/, refused);
   assert.equal(line('named'), 'With the computer off: not available now');
+  for (const refused of ['', 'named']) assert.equal(consentLine(true, {open: true, agreed: true, refused}).button, '', 'after a yes no button offers the opposite');
+  assert.equal(consentLine(true, {open: true, agreed: false}).button, 'Run them with my computer off');
 });

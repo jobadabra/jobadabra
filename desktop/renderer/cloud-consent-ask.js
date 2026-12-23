@@ -15,5 +15,5 @@ export async function turnOnAsked(given = {}, {pilot = window.pilot, ask = openQ
 }
 
 const word = key => t(`pagesCloudConsent.${key}`);
-/** What the card shows: null (nothing), or {line, button, agreed, refused}: after a yes, `refused` is why our servers would still not take a run (the line then says that). A no our servers have not confirmed is said so, also while they cannot be reached: the copies are not called deleted. Pure. */
-export const consentLine = (on, consent) => (on && consent?.owed ? {line: word('stopFailed'), button: word('allow'), agreed: false} : !on || !consent?.open ? null : consent.agreed ? {line: refusedWords(consent.refused) || word('rowOn'), button: word('stop'), agreed: true, refused: consent.refused || ''} : {line: word('rowOff'), button: word('allow'), agreed: false});
+/** What the card shows: null (nothing), or {line, button, agreed, refused} (`button` is '' after a yes: "Turn off and delete" takes it back): after a yes, `refused` is why our servers would still not take a run (the line then says that). A no our servers have not confirmed is said so, also while they cannot be reached: the copies are not called deleted. Pure. */
+export const consentLine = (on, consent) => (on && consent?.owed ? {line: word('stopFailed'), button: word('allow'), agreed: false} : !on || !consent?.open ? null : consent.agreed ? {line: refusedWords(consent.refused) || word('rowOn'), button: '', agreed: true, refused: consent.refused || ''} : {line: word('rowOff'), button: word('allow'), agreed: false});
