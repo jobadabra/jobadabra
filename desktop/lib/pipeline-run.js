@@ -185,8 +185,8 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       engineLog.end({code, seconds, runId});
       appLog('run', `end: python -m ${shown.join(' ')} -> exit ${code} in ${seconds}s`, {run_id: runId, tail: tail.slice(-3)});
       for (const listener of runEnd) { try { listener({args: shown, code, seconds: Math.round((Date.now() - started) / 1000), tail: [...tail], warned: [...warned], runId, timedOut, endedByTime, stopped, result, errorKind, slept, willAskAgain, silent}); } catch {} }
-      // Killed (by the watchdog, or from outside: no exit code), so it could not close its own row.
-      if ((timedOut || exitCode === null) && rowUrl) {
+      // Killed (by the watchdog, or from outside: no exit code), so it could not close its own row. Windows ends it by force and gives a code (kill-tree.js taskkill /F): its time-up counts as killed.
+      if ((timedOut || exitCode === null || (endedByTime && process.platform === 'win32')) && rowUrl) {
         const {status, reason} = endingOf(timedOut ? {summary: stoppedReason(timedOut)} : {endedByTime});
         const {closeStopped} = await import('./run-history.js');
         await closeOrRetry(() => closeStopped(storage, rowUrl, reason, {status}), runId);

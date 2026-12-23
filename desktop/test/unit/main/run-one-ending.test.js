@@ -32,7 +32,7 @@ async function killed({failures}) {
   const storage = {settings: () => ({}), secret: name => (name === 'NOTION_TOKEN' ? 'token' : ''), saveSettings: () => {}, path: (...parts) => path.join(dir, ...parts)};
   let timer;
   try {
-    const {endedByTime} = await pipeline.run(storage, ['killed'], () => {}, {PYTHONPATH: dir}, {stopAfterMs: 1500});
+    const {endedByTime} = await pipeline.run(storage, ['killed'], () => {}, {PYTHONPATH: dir}, {stopAfterMs: process.platform === 'win32' ? 5000 : 1500});
     assert.equal(endedByTime, true);
     await Promise.race([written, new Promise(resolve => { timer = setTimeout(resolve, 5000); })]);
   } finally { clearTimeout(timer); globalThis.fetch = realFetch; }
