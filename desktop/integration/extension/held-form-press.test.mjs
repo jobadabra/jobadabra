@@ -26,6 +26,16 @@ let forms;
 before(async () => { forms = await startForms(); });
 after(async () => { await forms?.close(); });
 
+// The server's two AI judgments at a Send (held-send.mjs), as a model would answer: the form's one sending button, then the thank-you page.
+const asked = [];
+const ai = params => {
+  const sent = JSON.stringify(params.messages), judging = sent.includes('Buttons and links');
+  if (judging) asked.push('form'); else if (sent.includes('Visible fields:')) asked.push('after');   // the extension left in the page asks questions of its own: not counted
+  const found = judging ? {answer: 'ready', blocked_kind: '', needs: '', needs_kind: '', step: 'final', next_control: '', submit_control: 'Submit Application', bot_check: false, login_wall: false, account_to_create: false, confidence: 0.99}
+    : {confirmation: true, after: 'other', bot_check: false};
+  return {content: [{type: 'text', text: JSON.stringify(found)}], stop_reason: 'end_turn'};
+};
+
 // One held run of the one job; `reserve` is the site's answer to the person's press.
 async function heldRun(hold, reserve = {ok: true}) {
   const reserved = [], reports = [];
@@ -33,6 +43,7 @@ async function heldRun(hold, reserve = {ok: true}) {
     const route = new URL(url).pathname.split('/').pop();
     if (route === 'reserve') { const given = JSON.parse(options.body); reserved.push(given.job); if (reserve.ok) reserve = {ok: true, attempt: given.attempt}; }
     if (route === 'press') reports.push(JSON.parse(options.body));
+    if (route === 'ai') return {ok: true, status: 200, json: async () => ai(JSON.parse(options.body))};
     const value = route === 'batch' ? {ok: true, contact: CONTACT, jobs: [JOB], facts: {}} : route === 'reserve' ? reserve : {ok: true};
     return {ok: true, status: 200, json: async () => value};
   };
@@ -43,9 +54,9 @@ async function heldRun(hold, reserve = {ok: true}) {
 }
 // The person's screen: what it hears about the send, and a click through the live view (the control's place, then the two messages the app sends).
 async function viewer(page, options) {
-  const said = [], ws = Object.assign(new EventEmitter(), {readyState: 1, OPEN: 1, close: () => {}, send: raw => { const message = JSON.parse(raw); if (message.kind === 'press') said.push(`${message.state} ${message.reason}`.trim()); }});
+  const said = [], ws = Object.assign(new EventEmitter(), {readyState: 1, OPEN: 1, close: () => {}, send: raw => { const message = JSON.parse(raw); if (message.kind === 'press') said.push(`${message.state} ${message.reason}${message.confirmed ? ' confirmed' : ''}`.trim()); }});
   await attach(ws, page, options);
-  return {said, click: async target => clickOn(ws, target), key: key => { for (const up of [false, true]) ws.emit('message', JSON.stringify({t: 'key', key, up, text: key === 'Enter' ? '\r' : '', code: 13})); }};
+  return {said, send: () => ws.emit('message', JSON.stringify({t: 'send'})), click: async target => clickOn(ws, target), key: key => { for (const up of [false, true]) ws.emit('message', JSON.stringify({t: 'key', key, up, text: key === 'Enter' ? '\r' : '', code: 13})); }};
 }
 const sendButton = page => page.getByRole('button', {name: 'Submit Application'});
 async function clickOn(ws, button) {
@@ -66,12 +77,25 @@ held('a held form sends exactly once, after the person\'s press on its button; t
     assert.deepEqual([reserved, forms.posts.length - before], [[], 0]);
     await me.click(sendButton(page));
     at('the employer\'s page saying it was sent'); await page.locator('#done').waitFor({timeout: capOf(60000)});
-    await until('the viewer hearing it was answered', () => me.said.at(-1) === 'sent answered');
+    await until('the viewer hearing it was answered', () => me.said.includes('sent answered'));
     await me.click(sendButton(page)); await blocked(4);   // the page still shows its form: a second press sends nothing
-    assert.deepEqual([reserved, forms.posts.length - before, me.said.slice(-3)], [['j1'], 1, ['asking', 'sent', 'sent answered']]);
     const told = () => reports.map(each => `${each.job} ${each.state} ${each.reason}`.trim());
-    await until('the site hearing what happened', () => told().at(-1) === 'j1 sent answered');
-    assert.deepEqual(told().slice(-3), ['j1 asking', 'j1 sent', 'j1 sent answered']);
+    await until('the site hearing it arrived', () => reports.at(-1)?.confirmed === true);
+    assert.deepEqual([reserved, forms.posts.length - before, me.said.slice(-4)], [['j1'], 1, ['asking', 'sent', 'sent answered', 'sent answered confirmed']]);
+    assert.deepEqual(told().slice(-4), ['j1 asking', 'j1 sent', 'j1 sent answered', 'j1 sent answered']);
+  } finally { await night.close(); }
+});
+
+held('the app\'s Send clicks the form\'s own button once, the employer gets one application, and the site hears it arrived; a second Send does nothing', async () => {
+  const {night, page, reserved, reports} = await heldRun(true), before = forms.posts.length;
+  try {
+    const me = await viewer(page, night.press.view(page));
+    asked.length = 0;
+    me.send(); me.send();
+    await until('the site hearing it arrived', () => reports.at(-1)?.confirmed === true);
+    me.send();
+    assert.deepEqual([reserved, forms.posts.length - before, asked], [['j1'], 1, ['form', 'after']]);
+    assert.deepEqual(me.said.slice(1), ['asking', 'sent', 'sent answered', 'sent answered confirmed']);
   } finally { await night.close(); }
 });
 

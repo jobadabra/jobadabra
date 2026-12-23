@@ -1,6 +1,7 @@
 // The person's own Submit on a form our server holds open for them (Always on; private spec jobadabra-lab docs/superpowers/specs/2026-12-21-always-on-held-forms.md, 2a). Loaded by night.mjs for a held run only.
 // Owner, 21 Dec 2026: "Build it.. It should be part of initial free trial, but after that only part of the Pro version".
-// Design: nothing here presses, and no Submit is recognised. The page's own send is what counts: no-submit.mjs holds a submit-shaped request back and asks `allow`. Yes needs the person's press, a moment ago, on a button of this very
+// The person's Send in the app's drawer (part 4; owner, 23 Dec 2026: "Send in our drawer"): send() clicks the button the AI named (held-send.mjs), and what the page then sends passes the same gate.
+// Design: nothing here presses by itself, and no Submit is recognised by words. The page's own send is what counts: no-submit.mjs holds a submit-shaped request back and asks `allow`. Yes needs the person's press, a moment ago, on a button of this very
 //   document in its live view, and the job's ONE attempt from the site (the same lock as Full automation's); submit-gate.js decides. idle -> asking -> sent | idle | refused. One press lets one request go, and after it the form sends
 //   nothing more (Codex, early review 21 Dec 2026: a second click, a retry or another posting in the tab went out under the first permission), unless the employer's page said the form was not accepted (NOT_TAKEN).
 //   `attempt` is made here, so asking again after an answer that never came finds the same one at the site instead of a locked job.
@@ -10,6 +11,8 @@ import {PRESS_WINDOW_MS} from './auto-commands.mjs';
 import {isPress} from './live.mjs';
 import {BLOCKED_STATUS, gatePersonPress, personRefusal} from './submit-gate.js';
 
+export const FIND_MS = 90000;    // hang guard for finding the Submit button: one AI ask, 36-42 s seen on the server
+export const HEARD_MS = 8000;    // after our click: how long the page may take to start its send
 export const ASK_MS = 8000;        // how long the site may take to reserve: the page waits meanwhile, inside the gate's PRESSED_MS
 export const NOT_TAKEN = [400, 422];   // the employer's site read the form and did not accept it: the person may correct it and press again
 
@@ -51,15 +54,28 @@ async function within(work, ms) {
  * -> {hold(jobId, page), view(page): the live view's options (live.mjs), allow(request) -> Promise<boolean> (no-submit.mjs), answered(response), failed(request), stateOf(jobId) -> {state, reason}}.
  * States: idle · asking · sent (reason: '' until the employer's page answered, then `answered` or `no_answer`) · refused (final: the job's attempt was used elsewhere, or the page refused us).
  */
-export function createHeldPress({reserve, report = () => {}, egress = null, tell = () => {}, now = Date.now, look = pressedOn, opened = openedAt, askMs = ASK_MS}) {
+export function createHeldPress({reserve, report = () => {}, egress = null, tell = () => {}, now = Date.now, look = pressedOn, opened = openedAt, askMs = ASK_MS,
+  find = async () => null, confirm = async () => ({confirmed: false, check: false}), findMs = FIND_MS, heardMs = HEARD_MS}) {
   const forms = new Map();   // page -> the form
   const formOf = request => { try { return forms.get(request.frame().page()) || null; } catch { return null; } };   // a service worker's request has no frame: never the person's press
   // The site hears each step (the app reads it there with the live view closed), in order and beside the press: a report never holds or fails one.
   const reported = (form, step) => { form.reporting = form.reporting.then(() => within(Promise.resolve(report(form.job, step)), askMs)).catch(() => {}); };
-  const say = (form, state, reason = '') => { Object.assign(form, {state, reason}); tell(form.job, {state, reason}); reported(form, {state, reason}); for (const viewer of form.viewers) viewer({state, reason}); };
+  const say = (form, state, reason = '', confirmed = false) => {
+    Object.assign(form, {state, reason, confirmed, at: new Date(now()).toISOString()});
+    tell(form.job, {state, reason}); reported(form, {state, reason, ...(confirmed ? {confirmed} : {})});
+    for (const viewer of form.viewers) viewer({state, reason, confirmed, at: form.at});
+  };
+  // After a send: does the page say it arrived, or ask for a check? Read once; only a clear yes changes what the person is told.
+  async function readAfter(form, frame) {
+    const {confirmed, check} = await within(Promise.resolve().then(() => confirm(form.page, frame)).catch(() => null), findMs) || {};
+    if (check) { form.check = true; reported(form, {check: true}); for (const viewer of form.viewers) viewer({check: true}); }
+    if (confirmed) say(form, 'sent', 'answered', true);
+    return !!confirmed;
+  }
   const sameFrame = (press, request) => { const frame = request.frame(); return frame === press.frame || frame === press.frame.parentFrame(); };   // the second: a form in a frame that sends in the page around it
 
   async function press(form, message) {
+    if (form.own) return;   // our own Send is on its way: a press beside it changes nothing
     form.press = null;   // whatever was pressed before no longer counts
     if (form.state !== 'idle') return;
     const at = now(), mine = form.looking = {};
@@ -75,7 +91,7 @@ export function createHeldPress({reserve, report = () => {}, egress = null, tell
     return [main, frame].every(each => at.get(each) !== null && at.get(each) === form.documents.get(each));
   }
   async function take(form, pressed, input) {
-    say(form, 'asking');
+    if (form.state !== 'asking') say(form, 'asking');
     const permit = await within(gatePersonPress(input, {reserve: job => reserve(job, form.attempt)}), askMs) || {submit: false, reason: 'reserve_failed'};
     const reason = permit.submit ? personRefusal({...input, status: form.status, now: now()}) : permit.reason;   // asked again: the answer took its time
     if (form.status) say(form, 'refused', 'blocked_status');
@@ -87,7 +103,7 @@ export function createHeldPress({reserve, report = () => {}, egress = null, tell
     /** From now on this page is `jobId`'s held form; a form filled again gets its new page. */
     async hold(jobId, page) {
       for (const [each, form] of forms) if (form.job === jobId) forms.delete(each);
-      const form = {job: jobId, page, documents: await documentsOf(page.frames()), again: null, attempt: crypto.randomUUID(), state: 'idle', reason: '', status: 0, press: null, looking: null, sending: null, viewers: new Set(), reporting: Promise.resolve()};
+      const form = {job: jobId, page, documents: await documentsOf(page.frames()), again: null, attempt: crypto.randomUUID(), state: 'idle', reason: '', status: 0, press: null, looking: null, sending: null, sentFrame: null, own: null, check: false, confirmed: false, at: null, viewers: new Set(), reporting: Promise.resolve()};
       forms.set(page, form);
       page.on('request', request => {   // the press opened another page: that page's sends are not this press's
         if (!request.isNavigationRequest() || request.method() !== 'GET') return;
@@ -99,22 +115,48 @@ export function createHeldPress({reserve, report = () => {}, egress = null, tell
     /** beforePress(message): asked before the page gets a press; onOpen(say) -> the end: the viewer hears where the form stands, now and at each step. */
     view(page) {
       const form = forms.get(page);
-      return form ? {beforePress: message => (isPress(message) ? press(form, message) : undefined), onOpen: viewer => { form.viewers.add(viewer); viewer({state: form.state, reason: form.reason}); return () => form.viewers.delete(viewer); }} : {};
+      if (!form) return {};
+      const onOpen = viewer => { form.viewers.add(viewer); viewer({state: form.state, reason: form.reason, confirmed: form.confirmed, at: form.at}); if (form.check) viewer({check: true}); return () => form.viewers.delete(viewer); };
+      return {beforePress: message => (isPress(message) ? press(form, message) : undefined), onOpen, onSend: () => this.send(page)};
+    },
+    /** The person's Send from the app: one click on the page's own sending button, and allow() below does the rest. `idle` is said only when nothing left the browser. */
+    async send(page) {
+      const form = forms.get(page);
+      if (!form || form.own || form.state !== 'idle') return;
+      const own = form.own = {}, heard = new Promise(done => { own.heard = () => done(true); });
+      let left = false;
+      const watch = request => { if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) left = true; };
+      try {
+        form.press = null;
+        say(form, 'asking');
+        const found = await within(Promise.resolve().then(() => find(page)).catch(() => null), findMs);
+        if (!found) return say(form, 'idle', 'no_submit');
+        if (!await sameDocuments(form, found.frame)) return say(form, 'idle', 'other_page');
+        page.on('request', watch);
+        form.press = {at: now(), frame: found.frame, reason: ''};
+        const clicked = await found.click().then(() => true, () => false);
+        if (await within(heard, heardMs)) return undefined;   // the gate and the page's answer say the rest
+        form.press = null;
+        if (await readAfter(form, found.frame)) return undefined;   // sent by a request the net does not take for a submit
+        return say(form, ...(left ? ['sent', 'no_answer'] : ['idle', clicked ? 'not_pressed' : 'not_a_button']));
+      } finally { page.off?.('request', watch); form.own = null; }
     },
     async allow(request) {
       const form = formOf(request), pressed = form?.press;
-      if (!pressed || form.state !== 'idle' || !sameFrame(pressed, request)) return false;
+      if (!pressed || (form.state !== 'idle' && !(form.own && form.state === 'asking')) || !sameFrame(pressed, request)) return false;
       form.press = null;   // one press, one request
+      form.own?.heard();
       const input = {job: form.job, from: pressed.frame.url(), to: request.url(), pressedAt: pressed.at, status: form.status, now: now()}, reason = pressed.reason || personRefusal(input);
       if (reason) { say(form, 'idle', reason); return false; }
       if (!await take(form, pressed, input)) return false;
       form.sending = request;
+      form.sentFrame = pressed.frame;
       return true;
     },
     answered(response) {
       const request = response.request(), form = formOf(request), status = response.status();
       if (!form) return;
-      if (request === form.sending) { form.sending = null; if (NOT_TAKEN.includes(status) && request.isNavigationRequest()) form.again = request.frame(); say(form, ...outcomeOf(status)); }
+      if (request === form.sending) { form.sending = null; if (NOT_TAKEN.includes(status) && request.isNavigationRequest()) form.again = request.frame(); say(form, ...outcomeOf(status)); if (status < 400) readAfter(form, form.sentFrame); }
       // Only the page itself refusing us ends the form, as in Full automation (auto-night.mjs refusedBy): a page's own background 401 ("is this visitor signed in?") is ordinary, and `refused` is final. A refused send counts above, whatever its kind.
       else if (request.isNavigationRequest() && !request.frame().parentFrame() && BLOCKED_STATUS.includes(status) && form.state !== 'sent') { form.status = status; if (form.state === 'idle') say(form, 'refused', 'blocked_status'); }   // CLAUDE.md "Safety": never tried again
     },

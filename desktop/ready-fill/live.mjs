@@ -284,7 +284,7 @@ export const SLOT_OF = `function() {
  * beforePress(message): asked before the page gets a press (the left button, Enter, Space), at most LOOK_MS; onOpen(say) -> the end: `say({state, reason})` reaches the viewer as {kind: 'press'}. Both: ready-fill/held-press.mjs.
  * Invariant: every page change here follows one message from the person; nothing presses, picks or uploads on its own.
  */
-export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}, beforePress = null, onOpen = () => {}, firstOpen = false, watchPress = null} = {}) {
+export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}, beforePress = null, onSend = null, onOpen = () => {}, firstOpen = false, watchPress = null} = {}) {
   const frames = {worlds: new Map(), targets: frameTargets};   // the iframes' worlds, kept for the whole view
   let seq = 0, nextId = 0, swallowRelease = false, lastFacts = '', factsTimer = null, closed = false;
   const selects = new Map(), choosers = new Map();
@@ -390,6 +390,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   const handle = async message => {
     if (message?.t === 'paste') { if (looking) await itsTurn(); return paste(message.text); }
     if (message?.t === 'ping') return channel.send({kind: 'pong', id: message.id});
+    if (message?.t === 'send') return onSend?.();   // a held form only (held-press.mjs); it answers as {kind: 'press'}
     if (message?.t === 'choose') return choose(message);
     if (message?.t === 'file') return setFile(message);
     if (isPress(message)) {
@@ -404,7 +405,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     }
   };
   channel.onMessage(message => handle(message).catch(fail));
-  const left = onOpen(state => { if (!closed) send('press', state); });
+  const left = onOpen(state => { if (!closed) send('check' in state ? 'check' : 'press', state); });
   channel.onClose(() => { closed = true; left?.(); clearTimeout(factsTimer); cdp.send('Page.stopScreencast').catch(() => {}); cdp.detach().catch(() => {}); });
   // Why (21 Dec 2026, the own window's test on a busy Mac): the listening came after the first picture and the read of the page's facts, so a press made as soon as the picture showed was lost.
   const {cssVisualViewport: view = {}} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));

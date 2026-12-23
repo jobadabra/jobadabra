@@ -119,7 +119,7 @@ test('the person hears how the send ended, also when the view opens again; only 
   await w.click(); assert.equal(await w.send(second), true, 'corrected and pressed again');
   w.press.failed(second);
   w.press.view(w.page).onOpen(step => again.push(step));
-  assert.deepEqual([again, new Set(w.asked).size], [[{state: 'sent', reason: 'no_answer'}], 1]);
+  assert.deepEqual([again.map(({state, reason, confirmed}) => [state, reason, confirmed]), new Set(w.asked).size], [[['sent', 'no_answer', false]], 1]);
   await w.click(); assert.equal(await w.send(), false);
 });
 
@@ -179,4 +179,56 @@ test('a hold that ended is not told as a failed reservation: nothing was sent, a
     await w.click(); assert.equal(await w.send(), false);
     assert.deepEqual([w.said.at(-1), w.opened], ['idle', []], cause);
   }
+});
+
+// The person's Send in the app's drawer (23 Dec 2026): one click on the page's own button, and the same gate as their press in the picture.
+async function sendWorld({clicks, find = true, confirmed = false} = {}) {
+  const w = await world();
+  const listeners = [];
+  w.page.on = (name, fn) => listeners.push(fn); w.page.off = (name, fn) => listeners.splice(listeners.indexOf(fn), 1);
+  w.post = (url = `${FORM}/api`) => { for (const fn of [...listeners]) fn(sendOf(w.page, url)); };
+  w.press = createHeldPress({reserve: async (_job, attempt) => { w.asked.push(attempt); return {ok: true, attempt}; }, report: (_job, step) => { w.told.push(step); }, heardMs: 30,
+    opened: async frame => frame.made ?? w.made, confirm: async () => ({confirmed, check: false}),
+    find: async () => (find ? {frame: w.page.main, click: async () => clicks?.(w)} : null)});
+  await w.press.hold('j1', w.page);
+  w.view = w.press.view(w.page);
+  w.view.onOpen(step => w.said.push(`${step.state} ${step.reason}${step.confirmed ? ' confirmed' : ''}`.trim()));
+  return w;
+}
+
+test('Send clicks once and the page\'s own request passes the gate: asking at once, one attempt, sent; a second Send does nothing', async () => {
+  let sent;
+  const w = await sendWorld({confirmed: true, clicks: async world => { sent = sendOf(world.page); assert.equal(await world.press.allow(sent), true); }});
+  const going = w.view.onSend();
+  assert.equal(w.said.at(-1), 'asking', 'said before anything is looked for');
+  await going;
+  w.press.answered(answer(303, sent));
+  await new Promise(done => { setTimeout(done, 10); });
+  assert.deepEqual([w.said.slice(2), w.asked.length], [['asking', 'sent', 'sent answered', 'sent answered confirmed'], 1]);
+  await w.view.onSend();
+  assert.equal(w.asked.length, 1);
+});
+
+test('our Send and the person\'s press on the page\'s own Submit at once: one request out', async () => {
+  const results = [];
+  const w = await sendWorld({clicks: async world => { world.view.beforePress(MOUSE); results.push(...await Promise.all([world.press.allow(sendOf(world.page)), world.press.allow(sendOf(world.page))])); }});
+  await Promise.all([w.view.onSend(), w.view.onSend(), w.view.beforePress(MOUSE)]);
+  assert.deepEqual([results, w.asked.length], [[true, false], 1]);
+});
+
+test('"idle" is said only when nothing left the browser: else the person is asked, and no second Send goes', async () => {
+  const none = await sendWorld({});
+  await none.view.onSend();
+  assert.equal(none.said.at(-1), 'idle not_pressed');
+  const noButton = await sendWorld({find: false});
+  await noButton.view.onSend();
+  assert.equal(noButton.said.at(-1), 'idle no_submit');
+  const quiet = await sendWorld({clicks: world => world.post()});
+  await quiet.view.onSend();
+  assert.equal(quiet.said.at(-1), 'sent no_answer', 'a request the net does not take for a submit left');
+  await quiet.view.onSend();
+  assert.equal(quiet.said.filter(line => line === 'asking').length, 1);
+  const thanked = await sendWorld({confirmed: true, clicks: world => world.post()});
+  await thanked.view.onSend();
+  assert.deepEqual([thanked.said.at(-1), thanked.told.at(-1)], ['sent answered confirmed', {state: 'sent', reason: 'answered', confirmed: true}]);
 });
