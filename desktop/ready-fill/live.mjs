@@ -2,6 +2,8 @@
 //  - the LIVE VIEW: a CDP screencast of the tab over a WebSocket, the person's mouse and keys coming back as CDP input. He solves a human check and presses Submit in it; nothing here presses anything on its own.
 //  - the HAND-OFF: what his own browser needs to open the same page filled: the address, the browser's storage (cookies, localStorage, sessionStorage) and a snapshot of the page's fields and file slots by identity.
 // Pure parts are exported for the tests; the page-facing ones take a Playwright page. Guard: desktop/test/unit/ready-fill/ready-fill.test.js.
+import {createFieldList} from './live-fields.mjs';
+import {CHOOSE, FIELD_UNITS} from './page-fields.mjs';
 
 // Pure: the input message from the viewer -> a CDP call [method, params], or null for something unknown. Only mouse and key input pass; nothing else reaches the browser.
 export function inputToCdp(message) {
@@ -17,8 +19,6 @@ export function inputToCdp(message) {
 const SELECT_OF = "function () { const s = this.closest ? this.closest('select') : null; return s && !s.disabled && !s.multiple ? s : null; }";
 // The label's own words: a <label> that wraps its <select> would otherwise carry every option's text (measured 28 Oct 2026).
 const OPTIONS_OF = "function () { const l = this.labels?.[0]?.cloneNode(true); l?.querySelectorAll('select,option,input,textarea,button').forEach(e => e.remove()); return {label: (l?.textContent || this.getAttribute('aria-label') || this.name || '').replace(/\\s+/g, ' ').trim().slice(0, 120), value: this.value, options: [...this.options].map(o => ({value: o.value, label: (o.label || o.text).trim().slice(0, 120), disabled: o.disabled}))}; }";
-// The person's pick, set the way a page hears it: the native value setter (a framework's own setter would swallow it), then input and change.
-const CHOOSE = "function (value) { if (![...this.options].some(o => o.value === value && !o.disabled)) return false; this.focus(); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(this, value); if (value === '') (globalThis.__jobadabraByHand ||= new WeakSet()).add(this); this.dispatchEvent(new Event('input', {bubbles: true})); this.dispatchEvent(new Event('change', {bubbles: true})); return true; }";
 
 // Why (18 Dec 2026, QA N10): check the focused control before Chromium can filter a formatted paste into a different number.
 const PASTE_FIELD = `(() => {
@@ -53,25 +53,10 @@ const SETTLE_MS = 150;   // after a picture whose place could not be proven, a s
 // Why (28 Oct 2026, owner's live view design): the app's Submit stays off while a required field is empty; this is that floor, ANDed with the form judge's ready.
 // Fields inside a frame count too (B follow-up 3, 28 Oct 2026): pageFacts reads each direct child frame and maps its boxes onto the main picture. TODO(AI): frames inside frames are not read (2026-10-28)
 const PAGE_FACTS = `(() => {
-  const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
-  const all = [...document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea')].filter(e => !e.disabled && shown(e));
-  const units = [], radios = new Map();
-  for (const e of all) { if (e.type === 'radio' && e.name) { if (!radios.has(e.name)) { radios.set(e.name, []); units.push(radios.get(e.name)); } radios.get(e.name).push(e); } else units.push([e]); }
-  const required = u => u.some(e => e.required || e.getAttribute('aria-required') === 'true' || globalThis.__jobadabraRequired?.owed?.(e) || (globalThis.__jobadabraRequired?.untied?.(e) && globalThis.__jobadabraRequired.marked(e)));   // a star drawn over a label tied to no box (A145)
-  // Why (A244 and A259, 23 Dec 2026, seen live: "Ready to submit" beside "Finish the form"): a list may show its choice beside its own empty box, so a list is read as the panel reads it (extension/page/read-back.js);
-  // and a box's grey hint was given as its name ("Start typing..." is not a label on the open form): the title before it is, or none.
-  // A259 (23 Dec 2026, seen live: such a choice asked again, and Send refused): a reader that fails says not filled, never a guess; so does a choice the site marks wrong, and text typed in a list still open (A147).
-  const read = globalThis.__jobadabraReadBack, listed = e => e.getAttribute('role') === 'combobox', typed = e => String(e.value).trim() !== '';
-  const says = e => { try { return read.stateOf(e) === 'committed' && (e.type === 'file' || e.getAttribute('aria-invalid') !== 'true'); } catch { return false; } };
-  const holds = e => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.type === 'file' ? e.files.length > 0 || says(e) : listed(e) ? (read ? says(e) : typed(e) && e.getAttribute('aria-expanded') !== 'true') : typed(e) || (e.tagName === 'INPUT' && says(e)));
-  const filled = u => u.some(holds);
-  const why = u => (['checkbox', 'radio'].includes(u[0].type) ? 'unticked' : u[0].type === 'file' ? 'no-file' : typed(u[0]) ? 'typed' : u[0].getAttribute('aria-invalid') === 'true' ? 'invalid' : 'empty');   // for the app's log: a reason, never what the field holds
-  const labelOf = e => { const l = e.labels?.[0]?.cloneNode(true); l?.querySelectorAll('select,option,input,textarea,button').forEach(x => x.remove()); return (l?.textContent || e.getAttribute('aria-label') || globalThis.__jobadabraLabelBefore?.(e) || e.name || '').replace(/\\s+/g, ' ').trim().slice(0, 120); };   // 120: the cut the page's finder knows (background-session.mjs namedField)
-  const W = innerWidth || 1, H = innerHeight || 1, r4 = n => Math.round(n * 1e4) / 1e4;
+${FIELD_UNITS}  const W = innerWidth || 1, H = innerHeight || 1, r4 = n => Math.round(n * 1e4) / 1e4;
   const box = u => { const rs = u.map(e => e.getBoundingClientRect()), x = Math.min(...rs.map(r => r.left)), y = Math.min(...rs.map(r => r.top));
     return {x: r4(x / W), y: r4(y / H), w: r4((Math.max(...rs.map(r => r.right)) - x) / W), h: r4((Math.max(...rs.map(r => r.bottom)) - y) / H)}; };
   const a = document.activeElement;
-  const unitLabel = u => (u.length > 1 && u[0].closest('fieldset')?.querySelector('legend')?.textContent.replace(/\\s+/g, ' ').trim().slice(0, 120)) || labelOf(u[0]);   // a radio group: its question
   return {address: (location.host + location.pathname).slice(0, 200), fields: units.length, filled: units.filter(filled).length, left: units.filter(u => required(u) && !filled(u)).map(u => ({label: unitLabel(u), why: why(u), ...box(u)})), active: a && all.includes(a) ? labelOf(a) : ''};
 })()`;
 /**
@@ -312,17 +297,19 @@ export const SLOT_OF = `function() {
  * beforePress(message): asked before the page gets a press (the left button, Enter, Space), at most LOOK_MS; onOpen(say) -> the end: `say({state, reason})` reaches the viewer as {kind: 'press'}. Both: ready-fill/held-press.mjs.
  * Invariant: every page change here follows one message from the person; nothing presses, picks or uploads on its own.
  */
-export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}, beforePress = null, onSend = null, onOpen = () => {}, firstOpen = false, watchPress = null} = {}) {
+export async function attachLive(channel, cdp, {resolveFile = () => null, frameTargets = async () => [], onEdited = () => {}, onFile = () => {}, beforePress = null, onSend = null, onOpen = () => {}, firstOpen = false, watchPress = null, listFields = false} = {}) {
   const frames = {worlds: new Map(), targets: frameTargets};   // the iframes' worlds, kept for the whole view
   let seq = 0, nextId = 0, swallowRelease = false, lastFacts = '', factsTimer = null, closed = false;
   const selects = new Map(), choosers = new Map();
   const send = (kind, extra) => channel.send({kind, seq: ++seq, at: Date.now(), ...extra});
+  const list = listFields ? createFieldList(cdp, {send, onEdited, worlds: mainWorlds}) : null;   // a phone's form (live-fields.mjs): only for the person's own view
   const fail = error => send('error', {data: String(error?.message || error).slice(0, 200)});
   // The page's facts follow its pictures: read at most every FACTS_MS after a frame (the last change is always read), sent only when they differ.
   const readFacts = async () => {
     factsTimer = null;
     const facts = closed ? null : await pageFacts(cdp, frames);
     if (facts && JSON.stringify(facts) !== lastFacts) { lastFacts = JSON.stringify(facts); send('needs', facts); }
+    if (!closed) await list?.read();
   };
   const factsSoon = () => { if (!factsTimer && !closed) factsTimer = setTimeout(() => readFacts().catch(() => {}), FACTS_MS); };
   // w/h: the page's viewport in CSS pixels, so a viewer maps a press on its picture back to the page (any picture size).
@@ -451,6 +438,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     if (message?.t === 'paste') { if (looking) await itsTurn(); return paste(message.text); }
     if (message?.t === 'ping') return channel.send({kind: 'pong', id: message.id});
     if (message?.t === 'send') return onSend?.();   // a held form only (held-press.mjs); it answers as {kind: 'press'}
+    if (['fields', 'set', 'look'].includes(message?.t)) return list?.handle(message);
     if (message?.t === 'choose') return choose(message);
     if (message?.t === 'file') return setFile(message);
     if (isPress(message)) {
