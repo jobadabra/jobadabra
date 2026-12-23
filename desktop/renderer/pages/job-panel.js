@@ -141,10 +141,10 @@ async function load(job) {
   state.stage = core.app ? 'core' : 'full';   // no application: nothing more to read
   draw();
   if (!core.app) return;
-  const rest = await ask('jobPageRest', core.app.id);
+  const [rest, whys] = await Promise.all([ask('jobPageRest', core.app.id), ask('answerWhys')]);
   if (!current()) return;
   if (rest?.error) { state.restError = rest.error; draw(); return; }
-  state.page = {...state.page, ...rest};
+  state.page = {...state.page, ...rest, whys: Array.isArray(whys) ? whys : []};
   state.stage = 'full';
   draw();
   const files = await ask('jobPageFiles', core.app.id);

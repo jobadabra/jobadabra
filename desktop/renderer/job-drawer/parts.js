@@ -83,12 +83,23 @@ export function section(title, content, action = null) {
   return box;
 }
 
-/** A question with its answer and Copy; `marks`: a pill beside the question, `note`: a quiet line under the answer. */
-export function answerRow({question, answer, marks = [], note = ''}) {
+/** "Why?" and the quiet line it opens. `opened`: the rows a person opened, kept by `key` so a redraw leaves them open. -> [button, line] */
+function whyParts(why, key, opened) {
+  const line = el('span', 'muted small', why), ask = Object.assign(el('button', 'secondary small-button', t('helpers.why')), {type: 'button'});
+  const show = () => { line.hidden = !opened.has(key); ask.setAttribute('aria-expanded', String(!line.hidden)); };
+  ask.addEventListener('click', () => { if (!opened.delete(key)) opened.add(key); show(); });
+  show();
+  return [ask, line];
+}
+
+/** A question with its answer and Copy; `marks`: a pill beside the question, `note`: a quiet line under the answer, `why`: where the answer came from, closed until asked for. */
+export function answerRow({question, answer, marks = [], note = '', why = '', key = question, opened = new Set()}) {
   const row = el('article', 'jd-answer'), head = el('div', 'jd-section-head'), title = el('span');
   title.append(el('b', '', question), ...marks.flatMap(mark => [' ', mark]));
-  head.append(title, copyButton(answer));
-  row.append(head, el('p', '', answer || '—'), ...(note ? [el('span', 'muted small', note)] : []));
+  const [ask, line] = why ? whyParts(why, key, opened) : [], tools = el('span', 'jd-row-tools');
+  tools.append(...(ask ? [ask] : []), copyButton(answer, t('helpers.copy'), 'secondary small-button'));
+  head.append(title, tools);
+  row.append(head, el('p', '', answer || '—'), ...(line ? [line] : []), ...(note ? [el('span', 'muted small', note)] : []));
   return row;
 }
 

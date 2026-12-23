@@ -54,7 +54,7 @@ contextBridge.exposeInMainWorld('pilot', {
   portrait: call('portrait'), portraitRefresh: call('portraitRefresh'),
   coverLetter: call('coverLetter'), coverLetterDraft: call('coverLetterDraft'), coverLetterSave: call('coverLetterSave'), coverLetterApprove: call('coverLetterApprove'), coverLetterOpen: call('coverLetterOpen'), letterStyle: call('letterStyle'), letterStyleSave: call('letterStyleSave'), jobLetter: call('jobLetter'), jobLetterOpen: call('jobLetterOpen'), jobLetterSave: call('jobLetterSave'), jobLetterAgain: call('jobLetterAgain'),
   ivRecord: call('ivRecord'),
-  jobPage: call('jobPage'), jobPageCore: call('jobPageCore'), jobPageRest: call('jobPageRest'), jobPageFiles: call('jobPageFiles'), jobPosting: call('jobPosting'), jobFileSave: call('jobFileSave'), textOutline: call('textOutline'), textEdit: call('textEdit'), reportsInsights: call('reportsInsights'), insightFeedback: call('insightFeedback'), suggestionAnswer: call('suggestionAnswer'),
+  jobPage: call('jobPage'), jobPageCore: call('jobPageCore'), jobPageRest: call('jobPageRest'), jobPageFiles: call('jobPageFiles'), answerWhys: call('answerWhys'), jobPosting: call('jobPosting'), jobFileSave: call('jobFileSave'), textOutline: call('textOutline'), textEdit: call('textEdit'), reportsInsights: call('reportsInsights'), insightFeedback: call('insightFeedback'), suggestionAnswer: call('suggestionAnswer'),
   employers: call('employers'),
   employerActive: call('employerActive'),
   employersFromPage: call('employersFromPage'),

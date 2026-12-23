@@ -22,6 +22,7 @@ const page = (sections, applied = '') => ({sections, files: [], app: applied ? {
 const PAGES = {
   draft: page({[K]: kit()}), fromForm: page({[K]: kit({}, 'Form questions read from Greenhouse.')}), notEligible: page({[K]: kit({eligible: false, eligibility_note: 'needs a Swiss permit'})}),
   nothing: page({}), noRecord: page({[K]: kit()}, '2026-12-22'), sent: page({[K]: kit(), [R]: record(FORM)}, '2026-12-22'), drafts: page({[K]: kit(), [R]: record(DRAFTS)}, '2026-12-22'),
+  whys: {...page({[R]: record(FORM)}, '2026-12-22'), whys: [{question: 'Email', answer: 'alex@example.com', code: 'whyDetails'}, {question: 'Salary?', answer: 'another value', code: 'whyKit'}]},
   noAnswers: page({[R]: record({answers_captured: 'None'})}, '2026-12-22'),
   older: page({[K]: 'Drafted earlier.\n\n### 💡 Lead with\n\n- Built the platform', '🎤 Interview prep': '### 🎤 Questions to expect\n\n- Tell me about an outage'}),
 };
@@ -33,7 +34,7 @@ before(() => {
     await kitOf.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     const {openJobPanel} = await import('./pages/job-panel.js');
     const out = {};
-    for (const key of ['draft', 'fromForm', 'notEligible', 'nothing', 'noRecord', 'sent', 'drafts', 'noAnswers', 'older']) {
+    for (const key of ['draft', 'fromForm', 'notEligible', 'nothing', 'noRecord', 'sent', 'whys', 'drafts', 'noAnswers', 'older']) {
       openJobPanel({url: `https://jobs.tabs.example/${key}`, title: `Engineer ${key}`, company: 'Northwind'}, 'application');
       out[key] = {};
       for (const part of ['Preparation', 'Submitted']) {
@@ -41,6 +42,12 @@ before(() => {
         tab.click();
         const body = await kitOf.until(() => [...document.querySelectorAll('.jd-choice button')].find(node => node.textContent === part && node.classList.contains('is-active')) && document.querySelector('.jd-body'), `${key}: ${part} open`);
         const sign = body.querySelector('.status-sign');
+        const ask = part === 'Submitted' && [...body.querySelectorAll('.jd-answer button')].filter(node => node.textContent === 'Why?');
+        if (ask?.length) {
+          const line = ask[0].closest('.jd-answer').querySelector('.muted.small'), closed = line.hidden;
+          ask[0].click();
+          out[key].why = {buttons: ask.length, closed, open: !line.hidden, text: line.innerText, said: ask[0].getAttribute('aria-expanded')};
+        }
         out[key][part] = {text: body.innerText.replace(/\s+/g, ' '), sign: sign?.className || '', side: body.querySelector('.jd-side')?.innerText.replace(/\s+/g, ' ') || ''};
       }
     }
@@ -70,6 +77,11 @@ test('a sent job: Submitted shows the form\'s own fields, and Preparation says w
   assert.doesNotMatch(Submitted.text, /Cover letter|Why us/, 'a letter or answer the form never held is not shown as sent');
   assert.match(Submitted.side, /CV CV Alex Example\.pdf.*Filled by Extension/);
   assert.match(Preparation.text, /Draft What was sent is under Submitted/);
+});
+
+test('"Why?" says where a sent answer came from: closed until asked, and only for exactly the answer that was sent', live, () => {
+  assert.deepEqual(states.whys.why, {buttons: 1, closed: true, open: true, text: 'From your saved details.', said: 'true'}, 'the salary sent is not the one this computer knows about: no Why?');
+  assert.equal(states.sent.why, undefined, 'no record on this computer: no Why?');
 });
 
 test('when only drafts are known, both parts say so', live, () => {
