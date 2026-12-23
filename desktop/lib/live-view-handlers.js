@@ -224,7 +224,9 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   ipcMain.handle('liveShowSend', async (_, session) => {
     const address = DEMO ? null : await page(String(session || '')).catch(() => null);
     if (!address) return {ok: false};
-    const {showSend} = await showModule(), cdp = await openCdp(address), frames = openFrameTargets(address, openCdp);
+    const {showSend} = await showModule(), cdp = await openCdp(address).catch(() => null);
+    if (!cdp) return {ok: false};   // the page closed between the two
+    const frames = openFrameTargets(address, openCdp);
     try { return {ok: await showSend(cdp, {targets: frames.list})}; } finally { await frames.close(); await cdp.detach().catch(() => {}); }
   });
   ipcMain.handle('liveSubmit', (_, session, shown) => {
