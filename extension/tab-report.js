@@ -18,7 +18,9 @@ import {reportedIds} from './tab-pages.js';
 import {sessionGet} from './tab-memory.js';
 import {settings} from './flow.js';
 import {stopFromApp} from './stop.js';
-import {pollBackgroundApply} from './background-apply.js';
+import {backgroundMayFill, pollBackgroundApply} from './background-apply.js';
+import {afterOwnSubmit} from './after-submit.js';
+import {isStopped} from './stop-state.js';
 import {mayReloadSelf} from './self-reload.js';
 import {anotherWorks, answerCopies, keepCopies} from './one-copy.js';
 import {askStore, standingOf, storeCopy, storeTarget, watchStore} from './store-update.js';
@@ -157,6 +159,9 @@ export function createTabReport(ctx) {
       if (!tab || tab.status !== 'complete' || !/^https:/.test(tab.url || '') || neverForm(tab.url) || started.has(tab.id) || started.has(fillKey(tab.id, tab.url))) continue;
       const [row] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: () => document.documentElement?.dataset.jobpilottoFill || document.documentElement?.dataset.jobadabraFillId || ''}).catch(() => []);
       if (!row || row.result) continue;   // unreadable, or it already has a state
+      // Why (owner's log, 23 Dec 2026): a form that was the person's to finish was looked at every 30 s for hours. The look returns at these before it marks the page as taken, so they are asked
+      // here first; each tick asks again, and the page is looked at once it may be. (A confirmed Submit goes on: the look ends its run there.)
+      if (isStopped() || !(await backgroundMayFill(tab.id)) || await afterOwnSubmit(tab.id, tab.url) === 'judging') continue;
       let host = '';
       try { host = new URL(tab.url).hostname; } catch { /* not a url */ }
       decide('fill', 'a loaded page nobody had looked at: looking now', {host});
