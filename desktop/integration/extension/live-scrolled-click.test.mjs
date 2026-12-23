@@ -39,7 +39,8 @@ test('A226: scroll, wait, click goes to the page and typing lands in the field',
   await attachLive({send: m => { if (m.kind === 'frame' || m.kind === 'first') shown = m; }, onMessage: fn => { input = fn; }, onClose: () => {}}, cdp, {watchPress: () => why => said.push(why || 'sent')});
   await input({t: 'mouse', type: 'mouseWheel', x: 500, y: 350, deltaX: 0, deltaY: 900});
   await until(async () => await read('scrollY') === 900, 'the scroll');
-  await pause(1000);   // the person looks at the page: the newest picture is the one pressed on
+  // The person waits to see the page: a press is made on a picture that knows its place (until then the app rightly refuses it). The old code never got one.
+  await until(() => shown?.sy === 900, 'a picture of the scrolled page that knows its place');
   const at = {t: 'mouse', x: 100, y: 220, button: 'left', clickCount: 1, sx: shown.sx, sy: shown.sy};
   await input({...at, type: 'mousePressed', buttons: 1});
   await input({t: 'mouse', type: 'mouseReleased', x: 100, y: 220, button: 'left', clickCount: 1, buttons: 0});
