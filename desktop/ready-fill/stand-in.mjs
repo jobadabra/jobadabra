@@ -3,7 +3,7 @@
 // It holds no secret and no network access beyond 127.0.0.1. Guard: desktop/test/unit/ready-fill/ready-fill.test.js.
 import http from 'node:http';
 // The app's own rule for a job's form address (desktop/lib/form-address.js); in the image it sits at /desktop/lib, which this same path reaches from /night.
-import {isFormOf} from '../../desktop/lib/form-address.js';
+import {carriesPosting, isFormOf} from '../../desktop/lib/form-address.js';
 
 const HEADERS = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Content-Type': 'application/json'};
 const file = (name, base64) => (base64 ? {data: base64, name, type: 'application/pdf'} : null);
@@ -14,7 +14,10 @@ const file = (name, base64) => (base64 ? {data: base64, name, type: 'application
 export async function createStandIn(batch, {answer = null, background = null, pageKind = null, routes = {}} = {}) {
   // A page the extension reports belongs to the job whose form it is (the posting, its form address, or a page below it, the way the app matches):
   // every lookup and every count is kept under that job's address, so a press on Apply or a next step stays on the same job.
-  const key = address => { const page = String(address || '').split('#')[0]; return batch.jobs.find(job => isFormOf(page, job.url))?.url.split('#')[0] ?? page; };
+  // `landed`: the addresses the night's own tab reached for a job (a redirect). A job's own form always wins over another job's landed address.
+  const landed = new Map(), bare = address => String(address || '').split('#')[0];
+  const jobOf = address => batch.jobs.find(job => isFormOf(bare(address), job.url)) || batch.jobs.find(job => (landed.get(bare(job.url)) || []).some(to => isFormOf(bare(address), to))) || null;
+  const key = address => bare(jobOf(address)?.url ?? address);
   const jobs = new Map(batch.jobs.map(job => [key(job.url), job]));
   const passes = new Map(), roles = new Map(), stuck = new Map(), started = new Map(), said = new Map(), asked = [];   // said: per job, the AI's answers with the question each was for (the morning's Open in Chrome replays them)
   let answered = 0;   // the AI answers asked since the form now filling started (forms fill one at a time: the live line's count)   // passes: per job, the counts of each fill pass (a second pass fills only what the first left)
@@ -78,10 +81,13 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     answered: () => answered,
     asking: () => asking,
     said: url => said.get(key(url)) || [],
+    jobOf,
+    // The night's tab for the job at `posting` is now at `address`: its reports count for that job when the address still names it.
+    landed: (posting, address) => { if (carriesPosting(address, posting)) landed.set(bare(posting), [...(landed.get(bare(posting)) || []), bare(address)].slice(-10)); },
     // A form added to the night while it runs (a 2nd Fill again joins the line): its kit and files are served like the others.
     add: job => { if (!batch.jobs.some(each => each.id === job.id)) batch.jobs.push(job); jobs.set(key(job.url), job); },
     // Before a form fills (again): what an earlier pass of it reported is forgotten, so its outcome is this fill's.
-    reset: url => { for (const map of [passes, roles, stuck, started, said]) map.delete(key(url)); answered = 0; },
+    reset: url => { landed.delete(bare(url)); for (const map of [passes, roles, stuck, started, said]) map.delete(key(url)); answered = 0; },
     close: () => new Promise(resolve => server.close(resolve)),
   };
 }
