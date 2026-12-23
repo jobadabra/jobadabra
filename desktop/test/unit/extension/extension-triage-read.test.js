@@ -237,7 +237,9 @@ test('the app hears when a read\'s tab exists, and when its window could not be 
     const {pollBackgroundApply} = await import('../../../../extension/background-apply.js');
     await pollBackgroundApply({workerUrl: 'http://127.0.0.1:47111', token: 'fictional'});
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(state.posted.filter(body => body.action !== 'poll'), [{owner: 'o1', session, ...expected}]);
+    assert.deepEqual(state.posted.filter(body => body.action !== 'poll' && !body.entries), [{owner: 'o1', session, ...expected}]);
+    const refused = state.posted.flatMap(body => body.entries || []).filter(entry => entry.text === 'a start was refused' && entry.fields.session === session);
+    assert.deepEqual(refused.map(entry => entry.fields.reason), opens ? [] : ['hidden browser window could not be opened'], 'a refused start says why');
   }
 });
 
