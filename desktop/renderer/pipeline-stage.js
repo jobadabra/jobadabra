@@ -35,6 +35,7 @@ export function pipelineStage(item, gone = () => false, formReady = false, pause
   if (pressedUnsure(item?.background)) return 'needs';   // "Did you send this application?" is the person's answer
   if (appClosedForm(item?.background)) return 'needs';   // the app closed with its hidden browser: no page waits at Ready, the person fills it again
   if (filledAhead(item?.background)) return 'ready';
+  if (item?.background?.reopeningNeeds) return 'needs';   // A265: it waited for the person and only its page is being reopened
   if (item?.background?.state === 'queued') return 'filling';   // waits its turn in the batch: still the app's
   if (aboutToSend(item)) return 'filling';   // Full automation counting down to its own Submit, or pressing it: nothing for the person (its drawer has Stop)
   if (paused) return 'needs';   // Chrome paused its tab: the fill waits for the person to bring it to the front (19 Dec 2026)
