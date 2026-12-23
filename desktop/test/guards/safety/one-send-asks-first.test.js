@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {jobCode} from '../../../lib/job-code.js';
+import {lock} from '../../../lib/ready-site.js';
 import {attemptOf, createSendOwner, endWord} from '../../../lib/send-owner.js';
 
 const URL = 'https://jobs.example.test/one', JOB = jobCode(URL), OWNER = 'hidden-browser';
@@ -210,6 +211,19 @@ test('without Always on nothing is asked and the Send goes as before; only the j
   await on.auto(started.store, 's1');
   assert.ok(on.site.calls.length > 1);
   assert.doesNotMatch(JSON.stringify(on.site.calls), /example\.test|Send application/);
+});
+
+test('through the app\'s own call to the site: each refusal arrives with why, and a site in trouble is no answer', async () => {
+  const storage = {settings: () => ({}), saveSettings: () => {}, secret: () => 'JPF1.00000000-0000-4000-8000-000000000000.fictional'};
+  let answer; const asked = [];
+  const fetcher = async (url, init) => { asked.push([new globalThis.URL(url).pathname, init.method]); const {do: what} = JSON.parse(init.body), [status, body] = what === 'take' ? [200, {ok: true, turn: 7}] : answer; return new Response(JSON.stringify(body), {status}); };
+  const why = async (status, body) => { answer = [status, body]; return (await createSendOwner(storage, {site: (from, given) => lock(from, given, {fetcher}), on: () => true, there: () => false, log: () => {}}).ask(URL, attemptOf({session: 's1'}))).why || ''; };
+  assert.equal(await why(200, {ok: true}), '');
+  assert.equal(await why(409, {ok: false, error: 'already', sent: {state: 'not_submitted', ended: 'person_not_sent'}}), 'person');
+  assert.equal(await why(409, {ok: false, error: 'already', sent: {state: 'unknown', ended: 'not_taken'}}), 'person');
+  assert.equal(await why(409, {ok: false, error: 'already', sent: {state: 'unknown', ended: 'no_word'}}), 'sent');
+  assert.equal(await why(503, {}), 'silent');
+  assert.deepEqual([...new Set(asked.map(String))], ['/api/ready/lock,POST']);
 });
 
 test('the site hears how a Send ended in its own words', () => {
