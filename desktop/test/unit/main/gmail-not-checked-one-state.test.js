@@ -58,7 +58,7 @@ test('a Gmail check that got no answer says who did not answer, in the notificat
 });
 
 test('the footer does not promise a first Gmail check while Gmail is not connected', () => {
-  assert.match(activitySource(), /gmailConnected\(\) === false \? 'Gmail not checked · not connected'/);
+  assert.match(activitySource(), /\[KIND\.mail\.name, gmailConnected\(\) !== false && data\.nextMailAt\]/, 'its "Next" leaves out a check that cannot run');
 });
 
 test('the schedule is unchanged for a connected Gmail (nextMailAt)', () => {

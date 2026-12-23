@@ -61,8 +61,6 @@ const rows = {
   needsYou: ["needs you","braucht dich","vous attend","richiede te","te necesita","are nevoie de tine","нужно ваше участие"],
   needsAnswer: ["needs your answer","braucht deine Antwort","attend votre réponse","richiede risposta","necesita tu respuesta","necesită răspunsul tău","нужен ваш ответ"],
   needAnswer: ["need your answer","brauchen deine Antwort","attendent votre réponse","richiedono risposta","necesitan tu respuesta","necesită răspunsul tău","нужен ваш ответ"],
-  notChecked: ["not checked","nicht geprüft","non vérifié","non verificato","sin comprobar","neverificat","не проверено"],
-  gmailNotChecked: ["Gmail not checked · not connected","Gmail nicht geprüft · nicht verbunden","Gmail non vérifié · non connecté","Gmail non verificato · non connesso","Gmail sin comprobar · sin conectar","Gmail neverificat · neconectat","Gmail не проверен · не подключён"],
   currentTask: ["the current task","aktuelle Aufgabe","la tâche actuelle","l’attività corrente","la tarea actual","sarcina curentă","текущая задача"],
   byYouTitle: ["By you","Von dir","Par vous","Da te","Por ti","De tine","Вами"],
   onGithub: ["On GitHub","Auf GitHub","Sur GitHub","Su GitHub","En GitHub","Pe GitHub","На GitHub"],

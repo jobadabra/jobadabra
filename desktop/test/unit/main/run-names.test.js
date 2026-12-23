@@ -77,6 +77,7 @@ test('the owner\'s panel: a Re-score of another copy, silent for 15 minutes, bes
   }
   const quarter = Date.now() - 15 * 60000, running = {...fromRow(row('rescore')), live: true, startedAt: new Date(quarter).toISOString(), heardAt: new Date(quarter).toISOString(), step: 'Running'};   // clock: relative to now, as the panel reads it
   Object.assign(shared, {state: {settings: {}}, allJobs: [], logLines: ['Moved to Notion: runs from this Mac.'], selectedRun: null});
+  doc.getElementById('activity-panel').hidden = true;   // the bar leaves out the run an open panel shows
   renderActivity({runs: [], queued: [], running, nextSearchAt: null, nextMailAt: null});
   assert.equal(doc.getElementById('activity-selected').textContent, 'Re-score');
   assert.match(doc.getElementById('activity-title').textContent, /Re-score/);

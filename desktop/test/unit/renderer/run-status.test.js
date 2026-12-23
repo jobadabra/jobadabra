@@ -3,7 +3,7 @@
 import '../../../i18n/screens-helpers.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {barState, doneTitle, failedOutcome, failureHead, phaseStatus, runStatus, runWarned} from '../../../renderer/run-status.js';
+import {doneTitle, failedOutcome, failureHead, phaseStatus, runStatus, runWarned} from '../../../renderer/run-status.js';
 import {activitySource} from '../../activity-source.js';
 
 test('a finished run is Completed, With warnings or Failed, a running one Running, a waiting one Queued', () => {
@@ -22,17 +22,6 @@ test('a run is warned when its row says so or its log or report carries a warnin
   assert.equal(runWarned({ok: true, log: ['Enriched 1 of 1 job(s); 0 failed']}), false);
   assert.equal(runWarned({ok: false, log: ['Warning: x']}), false);   // a failed run is Failed, not warned
   assert.equal(runWarned({live: true, ok: true, warned: true}), false);
-});
-
-test('the status bar dot describes the run the words beside it describe: a failed Gmail check no longer turns "Last jobs check · nothing new" red', () => {
-  const search = {ok: true, kind: 'search'}, mail = {ok: true, off: true, kind: 'mail'};
-  assert.equal(barState(null, search), 'ok');
-  assert.equal(barState(null, mail), 'error', 'a Gmail check that did not run is shown for itself ...');
-  assert.equal(barState(null, search || mail), 'ok', '... but beside the jobs check the dot follows the jobs check');
-  assert.equal(barState({live: true}, mail), 'busy');
-  assert.equal(barState(null, null), 'idle');
-  assert.equal(barState(null, {ok: false}), 'error');
-  assert.equal(barState(null, {ok: true, warned: true}), 'warn', 'a run that worked but warned is amber, not green');
 });
 
 test('a failed run does not tick the step it stopped at, and its later steps stay pending', () => {

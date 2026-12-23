@@ -18,7 +18,7 @@ test('Actions is drawn from what the window knows before it is shown', () => {
 
 test('a finished run is drawn on Actions at once from its row (the compact banner), never after a page read', () => {
   const activity = activitySource();
-  const body = activity.slice(activity.indexOf('function showActionsResult'), activity.indexOf('// The status bar'));
+  const body = activity.slice(activity.indexOf('function showActionsResult'), activity.indexOf('// Recent activity kept on this Mac'));
   assert.match(body, /drawBanner\(\$\('actions-result'\), model/);
   assert.doesNotMatch(body, /runDetail|read\(\)\.then|renderCardSkeleton/);
 });

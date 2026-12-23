@@ -50,6 +50,9 @@ const row = (i, fit, seen) => ({url: `https://jobs.example.test/${i}`, title: `R
 // Loaded: older good fits, plus two of the run's 22 that scored low (the other 20 fell below the cut).
 const jobs = [row(1, 85, '2026-12-01T08:00:00Z'), row(2, 72, '2026-12-02T08:00:00Z'), row(3, 30, '2026-12-08T01:12:00Z'), row(4, 41, '2026-12-08T01:15:00Z')];
 
+// The bottom bar tells a result as news for 2 hours (renderer/bar-story.js), so these tests stand one minute after the run.
+const justAfter = t => { t.mock.timers.enable({apis: ['Date'], now: Date.parse(END) + 60000}); $('activity-panel').hidden = true; };
+
 function drawAll() {
   shared.state = {settings: {}, secrets: {}};
   jobsState.lastRuns = runs;
@@ -59,21 +62,23 @@ function drawAll() {
 }
 
 // The header keeps only "22 added" (owner, 8 Dec 2026: "Keep only: 1,657 new this week · ● checked 2:19 AM · 22 added"; the strong matches are on the card).
-test('the header, the New card and the bottom bar give one count: what the run added, then its strong matches', async () => {
+test('the header, the New card and the bottom bar give one count: what the run added, then its strong matches', async t => {
+  justAfter(t);
   await drawAll();
   assert.deepEqual(lastRunNew(runs, jobs), {added: 22, strong: 0});
   assert.equal($('stat-fresh').textContent, '0', 'the New strong matches card');
   assert.match(status.querySelector('b').textContent, /· 22 added$/, 'the header line: what the run added, no strong matches');
-  assert.match($('activity-step').textContent, /· 22 added · 0 strong matches$/, 'the bottom bar');
+  assert.equal($('activity-title').textContent, '22 new jobs', 'the bottom bar: no "0 strong matches"');
   assert.match(doc.querySelector('[data-stat="fresh"]').title, /22 added · 0 strong matches/, 'the card says the split on hover');
 });
 
-test('a strong match among the new rows counts in all three, and the card lists exactly it', async () => {
+test('a strong match among the new rows counts in all three, and the card lists exactly it', async t => {
+  justAfter(t);
   jobs.push(row(5, 78, '2026-12-08T01:16:00Z'), row(6, 69, '2026-12-08T01:17:00Z'));
   try {
     await drawAll();
     assert.match(status.querySelector('b').textContent, /· 22 added$/);
-    assert.match($('activity-step').textContent, /22 added · 1 strong match$/);
+    assert.equal($('activity-title').textContent, '22 new jobs, 1 strong match');
     assert.equal($('stat-fresh').textContent, '1');
     assert.deepEqual(byStat(jobs, 'fresh', Date.parse(END), START).map(each => each.fit), [78], 'the card\'s click: its one row, 69 is not strong');
   } finally { jobs.splice(4); }

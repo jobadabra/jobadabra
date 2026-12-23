@@ -10,7 +10,7 @@ import {number as displayNumber} from '../../i18n/format.js';
 import {billingLabel} from '../ai-engine-view.js';
 import {costText, dollars} from '../ai-cost.js';
 import {runWarningLines, stepNote} from '../run-warnings.js';
-import {aiLimitHead, barState, failureHead, phaseStatus, runPill, stoppedHead, notChecked, waitedHead} from '../run-status.js';
+import {aiLimitHead, failureHead, phaseStatus, runPill, stoppedHead, waitedHead} from '../run-status.js';
 import {el, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {hasFullReport} from '../searches-view.js';
@@ -26,7 +26,7 @@ import {parseKitsReady} from '../kits-ready.js';
 import {groupRuns} from '../run-list.js';
 import {autoConfirmed} from '../apply-settings-model.js';
 import {shared} from './shared.js';
-import {lastRunNew, latestRefresh, refreshStep} from '../jobs-view.js';
+import {isSent, lastRunNew, latestRefresh} from '../jobs-view.js';
 import {logOf, quietNews, seeded} from '../live-log.js';
 import {nextRunsOf, showScheduleState} from './connections.js';
 import {$, show} from './core.js';
@@ -36,14 +36,14 @@ import {readableLog} from '../human-log.js';
 import {renderActionsPage} from './runs-page.js';
 import {toastMessage} from './startup.js';
 import {showStop} from '../stop-task.js';
-import {showSearchStatus, clockTime, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, iconOf, nameOf, rowWords, WHO, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
-import {showAwaitedResult, showQueuedBanner, keepStatusBar, withKept, byYou} from './activity-results.js';
+import {showSearchStatus, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, iconOf, nameOf, rowWords, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
+import {showAwaitedResult, showQueuedBanner, withKept, byYou} from './activity-results.js';
 import {runRow} from './activity-row.js';
 import {showJumpToLatest, showRunJob, linked, refreshActivity} from './activity-run-card.js';
-import {barLabel, openActivity, PANEL_KEY, panelMemory} from './activity-panel.js';
+import {openActivity, PANEL_KEY, panelMemory} from './activity-panel.js';
 import {anyFilter, filterBy, listFilter} from '../run-filters.js';
 import {idOf, pickRun, queueWords} from '../run-pick.js';
-import {actionsShown, drawFilters, drawQueueNote, rowPicked} from './runs-tab.js';
+import {actionsShown, drawFilters, drawQueueNote, rowPicked, runsTabShown} from './runs-tab.js';
 import {byStore} from '../store-words.js';
 import {startSearch} from './jobs.js';
 import {splitPartial} from './activity-partial.js';
@@ -52,6 +52,10 @@ import {nextLine} from '../run-next.js';
 import {resultWords} from '../run-result-card.js';
 import {drawResultBottom} from './activity-result-bottom.js';
 import {applyBarView} from '../activity-batch.js';
+import {barStory, isNews} from '../bar-story.js';
+import {barView, sentWords} from '../bar-view.js';
+import {drawBar, keepBar, markOpened, openedRuns} from '../activity-bar.js';
+import {savedAgo} from '../date.js';
 import {placeBatch} from './activity-batch-place.js';
 export let lastActivity = null;
 const RUNS_PAGE = 8;
@@ -104,15 +108,41 @@ export async function unqueue(run) {
 // The employers Find jobs added to the ones it watches, only when it added some (owner, 12 Dec 2026): its report's one line about the finder.
 const employersLine = run => (run?.newEmployers && !run.live ? t('helperState.employersFound', {count: run.newEmployers, amount: displayNumber(run.newEmployers)}) : '');
 /** The one "Next: ..." line of a finished run's card (plan P3), or '' ; own function so renderActivity's complexity does not grow (Gitar, #3631). */
-// The bottom bar's words for the last search: why its AI stopped, else its outcome.
-const barOutcome = run => {
-  const stop = aiStop(run);
-  if (stop) return stopTitle(stop, getLocale());
-  if (run.ok === false) {
-    return stepWords(refreshStep(run)) || t('pagesCommon.findJobs');
-  }
-  return run.snapshot ? '' : outcome(run, lastRunNew({runs: [run]}, shared.allJobs));
+// A finished run's title on the bar: a search says its new jobs as the Jobs screen counts them, a stopped AI its reason, any other run its row's own words.
+const barTitle = run => {
+  const stop = aiStop(run), failed = failureHead(run, nameOf(run)), told = run.ok !== false && kindOf(run) === 'mail' && run.updates?.length === 1 ? run.updates[0].replace(/^[^\p{L}\d]+/u, '') : '', fresh = kindOf(run) === 'search' && run.ok !== false && run.new > 0 ? lastRunNew({runs: [run]}, shared.allJobs) : null;
+  if (stop || failed || told) return stop ? stopTitle(stop, getLocale()) : failed?.title || told;   // one email: who wrote and what it says, never "1 update"
+  return fresh ? [plural(fresh.added, 'new job'), fresh.strong ? t('pagesDynamicActivity.strongMatches', {strong: fresh.strong, count: fresh.strong}) : ''].filter(Boolean).join(', ') : rowWords(run).what;
 };
+const barRow = (run, queued) => run && ({run, kind: kindOf(run), name: nameOf(run), what: run.live ? '' : barTitle(run), icon: iconOf(run), tone: runPill(run)[1], time: hhmm(Date.parse(run.endedAt || run.startedAt)),
+  step: stepWords(run.step) || t('pagesCommon.starting'), took: duration(run.startedAt, new Date().toISOString()), queued, rerun: !!failureHead(run)?.fix?.rerun, why: failureHead(run)?.summary || ''});
+/** What stops tasks now, the worst first: no internet, the person's AI, Gmail (only for someone whose Gmail was read before). */
+const blockedNow = runs => [navigator.onLine === false && 'offline', shared.state?.settings?.aiPaused && 'ai', gmailConnected() === false && runs.some(run => kindOf(run) === 'mail') && 'gmail'].filter(Boolean);
+/** Today so far, for the quiet bar: new jobs, application updates and applications sent, and when a check last ran. */
+function dayOf(data) {
+  const today = new Date().toDateString(), isToday = at => !!at && new Date(at).toDateString() === today;
+  const runs = data.runs.filter(run => isToday(run.endedAt)), sum = pick => runs.reduce((total, run) => total + (pick(run) || 0), 0);
+  const jobs = sum(run => kindOf(run) === 'search' && run.new), mail = sum(run => run.updates?.length), sent = (shared.allJobs || []).filter(job => isSent(job) && isToday(job.applied_on)).length;
+  const last = [latestRefresh(data), data.runs.find(run => kindOf(run) === 'mail')].filter(run => run?.endedAt).sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt))[0];
+  return {parts: [jobs && plural(jobs, 'new job'), mail && plural(mail, 'application update'), sent && sentWords(sent)].filter(Boolean), checked: last ? savedAgo(last.endedAt) : '', newSince: isNews(known(last))};
+}
+// A run as the bar judges it: a kind this app does not know is a search, as everywhere else (kindOf).
+const known = run => run && {...run, kind: kindOf(run)};
+function nextOnBar(data) {
+  const [first] = [[KIND.search.name, data.nextSearchAt], [KIND.mail.name, gmailConnected() !== false && data.nextMailAt], ...applySchedules(data).map(([name, , at]) => [name, at])].filter(([, at]) => at).sort((a, b) => new Date(a[1]) - new Date(b[1]));
+  return first ? {name: first[0], when: nextWords(first[1])} : null;
+}
+/** The bottom bar: one story, never the run the open panel shows. Why (#4898 review): its title and its button always belong to the same task. */
+function paintBar(data, picked) {
+  const {running, runs} = data, looking = !$('activity-panel').hidden || runsTabShown();
+  if (looking && picked && !picked.live && !picked.waiting) markOpened(picked.id);
+  const apply = applyBarView(shared);
+  const story = barStory({running: running ? [{...running, live: true}] : [], applying: apply, runs: runs.map(known), blocked: blockedNow(runs), opened: openedRuns(), showing: looking ? picked?.id : null, now: Date.now()});
+  const paused = shared.state?.settings?.aiPaused;
+  const view = barView(story, {row: barRow(story.run, (data.queued || []).length), apply, day: dayOf(data), stop: paused ? stopTitle(paused, getLocale()) : '', next: nextOnBar(data)});
+  drawBar({...view, run: story.run?.live ? null : story.run?.id ?? null, applying: story.kind === 'applying'});
+  keepBar(view);
+}
 const nextLineOf = run => nextStepLine(run && {...run, kind: kindOf(run)}, {runs: lastActivity?.runs, nextStep: lastActivity?.nextStep});
 /** Since when a run this app does not run has been silent, in words (renderer/live-log.js quietNews), or ''. */
 const quietWords = run => { const at = quietNews(run); return at ? t('pagesActivity.quietNews', {when: hhmm(Date.parse(at))}) : ''; };
@@ -152,14 +182,6 @@ function hideRepeated(run) {
   const bare = $('activity-result').textContent.trim();
   if (bare === $('activity-warnings-title').textContent.trim() || (!run?.ok && / failed$/.test(bare) && !bare.includes('\n'))) show($('activity-result'), false);
 }
-// Why (#4898 review): the title and action must point to the same task even when a search or mail check overlaps Apply.
-function paintApplyBar(view) {
-  if (!view) return;
-  $('activity').dataset.state = 'busy';
-  $('activity-title').textContent = view.title;
-  $('activity-step').textContent = view.note;
-  $('activity-meta').textContent = view.timing || '';
-}
 export function renderActivity(fresh) {
   if (!$('activity-panel').hidden) remembered(PANEL_KEY, panelMemory(true, shared.selectedRun));   // another run picked in the open panel
   const data = withKept(fresh);
@@ -175,43 +197,14 @@ export function renderActivity(fresh) {
   const {running, runs, nextSearchAt, nextMailAt} = data;
   if (!running) shared.idleSeen = true;
   else shared.logLines = seeded(running.log, shared.logLines);   // the app's copy wins when the window lost lines (reopened, ⌘R)
-  const last = runs[0];
-  const lastSearch = latestRefresh(data);
-  const lastMail = runs.find(run => kindOf(run) === 'mail');
-  $('activity').dataset.state = barState(running, lastSearch || lastMail || last);
   const liveLines = running ? shared.logLines : null;
-  const mailNote = lastMail ? `Gmail ${notChecked(lastMail) ? t('pagesExtraCommon.notChecked') : t('pagesShortActivity.m35', {"when": clockTime(lastMail.endedAt || lastMail.startedAt), "outcome": outcome(lastMail)})}`
-    : gmailConnected() === false ? t('pagesExtraCommon.gmailNotChecked')   // #541: no "due now" for a check that cannot run
-    : nextMailAt ? t('pagesDynamicActivity.m22', {"nextWords": nextWords(nextMailAt)}) : '';
-  if (running) {
-    const kind = KIND[kindOf(running)];
-    const next = (data.queued || []).length;
-    $('activity-title').textContent = kindOf(running) === 'search' ? t('pagesDynamicActivity.m23', {"value1": running.where === 'github' ? t('pagesDynamicActivity.onGithub') : '', "value2": next ? t('pagesDynamicActivity.queued', {next}) : ''})
-      : t('pagesShortActivity.m36', {"icon": kind.icon, "name": kind.name, "value3": WHO[running.trigger] || running.trigger, "value4": running.where === 'github' ? t('pagesShortActivity.onGithub') : '', "value5": next ? t('pagesShortActivity.m37', {"next": next}) : ''});
-    $('activity-step').textContent = stepWords(running.step) || t('pagesCommon.starting');
-    barLabel();
-    $('activity-meta').textContent = [duration(running.startedAt, new Date().toISOString())].filter(Boolean).join(' · ');
-  } else if (lastSearch || lastMail) {
-    barLabel();
-    $('activity-title').textContent = lastSearch ? (lastSearch.ok !== false ? t('pagesCommon.lastRefresh') : t('pagesStatus.lastProblems')) : t('pagesStatus.noJobsCheck');
-    // Why (owner, 8 Dec 2026): use the header's latest completed check and lastRunNew count. On failure, show the AI stop or last known step (17 Dec 2026).
-    $('activity-step').textContent = lastSearch ? [clockTime(lastSearch.endedAt || lastSearch.startedAt), barOutcome(lastSearch)].filter(Boolean).join(' · ') +
-      (lastSearch.ok !== false ? '' : t('pagesActivityMore.clickWhy')) : '';
-    // The next jobs check, unless the open panel's Upcoming checks already says it.
-    $('activity-meta').textContent = [mailNote, nextSearchAt && t('pagesDynamicActivity.m24', {"nextWords": nextWords(nextSearchAt)})].filter(Boolean).join(' · ');
-  } else {
-    $('activity-title').textContent = t('pagesCommon.noSearch');
-    $('activity-step').textContent = t('pagesActivityMore.startSearch');
-    $('activity-meta').textContent = mailNote;
-  }
-  if (!running) keepStatusBar();
-  paintApplyBar(applyBarView(shared, running));
 
   // The one run the panel shows: the picked one wherever it is now (queued, running, done), else the default (renderer/run-pick.js).
   const {run: picked, keep} = pickRun(data, shared.selectedRun);
   sayNeverAppeared(shared.selectedRun, keep);
   if (shared.selectedRun != null && keep !== shared.selectedRun) shared.selectedRun = keep;   // a queued ticket that started: its run's own id
   const shown = picked && !picked.live && !picked.waiting ? picked : null;
+  paintBar(data, picked);
   // Newest on top: the queued ones (the latest queued first), then the running one, then the finished ones.
   // Each queued one says what it waits for: the one queued before it, or the running task.
   const queue = data.queued || [];
@@ -262,7 +255,7 @@ export function renderActivity(fresh) {
     return item;
   }));
   // Check Gmail now: with a selected Gmail check, not in the schedule strip. While Gmail is not connected it connects it instead.
-  const selected = shown || (running ? null : last);
+  const selected = shown || (running ? null : runs[0]);
   // A not-connected run's box already offers Connect Gmail: the header doesn't say it twice.
   show($('check-mail'), !!selected && kindOf(selected) === 'mail' && !(gmailOff && (selected.off || GOOGLE_SIGNIN.test(selected.problem || ''))));
   $('check-mail').textContent = gmailOff ? t('pagesCommon.connectGmail') : t('pagesStatus.checkGmail');

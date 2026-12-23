@@ -49,7 +49,6 @@ test('every language has the row\'s words', () => {
 
 test('a running search or mail check keeps its own activity bar while an application prepares', () => {
   const state = {applyBatch: preparing};
-  assert.match(applyBarView(state, null, NOW).note, /Glacier Labs/);
-  for (const kind of ['search', 'mail']) assert.equal(applyBarView(state, {kind}, NOW), null);
-  assert.equal(applyBarView({applyBatch: {...preparing, state: 'check'}}, null, NOW), null);
+  assert.match(applyBarView(state, NOW).note, /Glacier Labs/);
+  assert.equal(applyBarView({applyBatch: {...preparing, state: 'check'}}, NOW), null);
 });
