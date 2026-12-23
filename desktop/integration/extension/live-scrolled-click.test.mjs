@@ -26,9 +26,9 @@ test('A226: scroll, wait, click goes to the page and typing lands in the field',
   const gone = new Promise(resolve => chrome.on('close', resolve));
   // Chrome's children write to the profile after the browser itself is gone (CI, 23 Dec 2026: ENOTEMPTY): the whole group is ended, and a leftover temp folder fails no test.
   t.after(async () => {
-    if (process.platform === 'win32') chrome.kill(); else try { process.kill(-chrome.pid, 'SIGKILL'); } catch { /* already gone */ }
+    if (process.platform === 'win32') chrome.kill(); else try { process.kill(-chrome.pid, 'SIGKILL'); } catch { /* Why: the group may already be gone, then there is nothing to end */ }
     await gone; server.close();
-    try { fs.rmSync(profile, {recursive: true, force: true, maxRetries: 10, retryDelay: 200}); } catch { /* a temp folder the system clears */ }
+    try { fs.rmSync(profile, {recursive: true, force: true, maxRetries: 10, retryDelay: 200}); } catch { /* Why: a leftover temp folder fails no test; the system clears it */ }
   });
   const port = await until(() => { try { return fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { return ''; } }, 'the debugging port');
   const tab = await (await fetch(`http://127.0.0.1:${port}/json/new?http://127.0.0.1:${server.address().port}/`, {method: 'PUT'})).json();
