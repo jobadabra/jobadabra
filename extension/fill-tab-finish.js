@@ -1,8 +1,7 @@
 // Completes one tab's fill passes, verifies the settled controls and records the original run report.
 // Invariants: see extension/fill-flow.js.
 import {keepRun, privateLabels} from './run-row.js';
-import {chainOf} from './answer-chain.js';
-import {AI_SOURCE, byTheAI} from './fill-tab-inputs.js';
+import {chainOf, withQuote} from './answer-chain.js';
 import {answerFieldType, apiFor, answersOrDropped, clickCombos, debuggerTurn} from './flow.js';
 import {MENU_REASONS, OLD_MENU_REASON, applyCombos} from './menu-reason.js';
 import {HELD, layerOnTop} from './dialog-after-fill.js';
@@ -18,6 +17,8 @@ import {markCauses} from './ladder/control-marks.js';
 import {addressNow, stillOnPage} from './one-fill.js';
 import {armRecordUpdate, runUpdateBody} from './ladder/record-update.js';
 import {mayAcceptConsents} from './fill-settings.js';
+
+const AI_SOURCE = 'Claude (on the page)';   // how a fill's trace names an answer the AI gave there
 
 // Why a field was left that is the extension's fault, not missing data (desktop/lib/reports.js reports these).
 const WRITTEN = 'written';   // page/fill.js's reason for an open question the AI read as the person's own words (category written)
@@ -103,7 +104,7 @@ function applicableAnswers(answers, questions, contactFields) {
   return answers.flatMap(answer => {
     const field = questions.get(answer.field);
     if (!field || (field.filled && !contactFields?.has(answer.field))) return [];
-    return [byTheAI({...answer, field: field.field, question: answer.question || field.label})];
+    return [withQuote({...answer, field: field.field, question: answer.question || field.label}, AI_SOURCE)];
   });
 }
 

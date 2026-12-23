@@ -15,6 +15,9 @@ function kitStep({field, question}, kit, hasKit, stopped) {
   return String(held.answer || '').trim() ? {place: KIT, result: 'rejected', reason: 'about you or your right to work: checked by the AI, never typed from the kit', value: held.answer} : {place: KIT, result: 'nothing', reason: 'the kit left it empty'};
 }
 
+/** An answer of the answer call under the name `aiSource`; the saved line it quoted, if any, is kept as `quote`. */
+export const withQuote = ({source, ...answer}, aiSource) => ({...answer, ...(source ? {quote: source} : {}), source: aiSource});
+
 /** The AI's word on a question it gave no answer to. */
 function aiStep(field, {useAI, sent, ai, aiError}) {
   if (!useAI) return {place: 'AI', result: 'nothing', reason: 'the AI is off'};
