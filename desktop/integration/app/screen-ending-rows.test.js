@@ -23,7 +23,7 @@ before(() => {
     document.querySelector('[data-applying-tab=needs]').click();
     const rows = () => [...document.querySelectorAll('#ap-needs-sections .ss-row')];
     await kit.until(() => rows().length >= 6, 'the six rows');
-    const read = rows().map(row => ({id: row.dataset.key, section: row.closest('section').querySelector('h2').textContent, line: row.querySelector('.ss-row-next').textContent, button: row.querySelector('.ss-row-do').textContent.trim()}));
+    const read = rows().map(row => ({id: row.dataset.key, section: row.closest('section').querySelector('h2').textContent, line: row.querySelector('.step-mark').dataset.tipWhole, button: row.querySelector('.ss-row-do').textContent.trim()}));
     for (const one of read) {
       rows().find(row => row.dataset.key === one.id).querySelector('.ss-row-top').click();
       const company = `Fernweh ${one.id}`;

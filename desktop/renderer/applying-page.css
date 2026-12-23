@@ -55,9 +55,6 @@
 #ap-needs-sections .ss-row-top { white-space: normal; overflow-wrap: anywhere; }
 .ss-row-next.is-filling { color: var(--muted); }
 .ss-row-next.is-needs { color: var(--warn); font-weight: 600; }
-.ss-row-next.is-needs.is-bad { color: var(--bad); }
-/* A named question in the list: one line, cut at a word with "…" (the clamp breaks between words); the whole text is in the tooltip (A231). */
-.ss-question-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
 #ap-stage-empty { margin-top: var(--sp-2); }
 /* Needs you (pages/needs-list.js): the row's one button at its end, all of one width so they read as a column. */
 #ap-needs-sections .ss-row { display: flex; align-items: center; gap: var(--sp-3); }

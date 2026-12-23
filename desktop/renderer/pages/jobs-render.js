@@ -6,7 +6,8 @@ import {t} from '../../i18n/index.js';
 import {applyStarting, createRowApply} from './jobs-apply-row.js';
 import '../../i18n/focus-cards.js';
 import {ai} from '../ai-name.js';
-import {chip, el, holdMenu, isInteractiveTarget, liveDot, moreButton, pill, tag} from '../components.js';
+import {el, holdMenu, isInteractiveTarget, liveDot, moreButton, pill, tag} from '../components.js';
+import {buttonTip} from '../step-mark.js';
 import {resumeOffered} from '../claude-help.js';
 import {readOf, triageChip} from './jobs-triage.js';
 import {readinessItem} from './jobs-readiness-menu.js';
@@ -176,8 +177,10 @@ export function renderJobs() {
     titleLine.append(link);
     for (const also of alsoOnTags(job)) titleLine.append(tag(also.text, {title: also.title}));   // the same posting on another site: one row (src/desktop_job_copies.py)
     role.append(titleLine);
-    // Why (2026-10-30, owner; 2 Nov 2026 N/A for a job with nothing to apply to, the slot stays so every row is built alike): Localized display keys preserve this rule: while the job has an application at work, that application's own line as in Applying (newer evidence than any check: QA report item 13, 18 Dec 2026; A55, 21 Dec 2026); else the mode of its last read, or "Not checked" (spec 2026-10-30-apply-triage)
-    role.append(work || parts.triage ? triageChip(job, {work}) : chip(NA, {tone: 'neutral', title: t('pagesJobsHelp.nothingApply')}));
+    // Why (2026-10-30, owner; 18 Dec 2026, QA report item 13; A55, 21 Dec 2026): a job with an application at work shows that application's own mark, as in Applying (newer evidence than any check); else what its last read says.
+    // Why-changed: every row had this slot, N/A for a job with nothing to apply to — owner, 23 Dec 2026, on the picture of the new rows, the N/A named: "yes". Nothing to say draws nothing.
+    const mark = (work || parts.triage) && triageChip(job, {work});
+    if (mark) role.append(mark);
     // Always: no reason keeps its line, so every row is the same height; Why (2 Nov 2026, owner: "for the content we're missing, we should add N/A"): an empty line read as a hole.
     role.append(Object.assign(el('div', 'reason', job.reason || NA), job.reason ? {title: job.reason} : {className: 'reason is-na'}));
     const chips = el('div', 'tags');
@@ -252,7 +255,7 @@ export function renderJobs() {
     } else if (job.url && work) {
       // Why (21 Dec 2026, owner via coordinator 27, A63/A65 round): for the 6-9 s an application is being cancelled the row said Continue or Fill it again, and a press could start a new fill while the job went back to Kit ready.
       const ending = !!live?.cancelling, press = !ending && work.step && buttonOf(work.step), open = el('button', `row-main ${press ? 'state-apply' : 'state-opened'}`, ending ? t('pagesSessionStates.cancelling') : press || t('pagesCommon.open'));
-      open.title = live?.note || t('pagesJobs.openSession');
+      if (press && buttonTip(work.step)) open.dataset.tipWhole = buttonTip(work.step); else open.title = live?.note || t('pagesJobs.openSession');
       if (ending) { open.disabled = true; open.setAttribute('aria-busy', 'true'); }
       else if (work.ready) open.addEventListener('click', () => (press ? shared.doStep(live, work.step, open) : openSession(live.id)));
       else { open.disabled = true; open.setAttribute('aria-busy', 'true'); }   // the shared spinner (components.css button[aria-busy="true"])

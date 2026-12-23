@@ -44,7 +44,7 @@ before(() => {
     document.querySelector('[data-applying-tab="needs"]').click();   // the Needs-you-first jobs sit under the pipeline's Needs you tab (17 Dec 2026), hidden while Ready to send shows
     await kit.until(() => {
       const candidate = document.querySelector('#ap-needs-sections .ss-row[data-key$="/roles/2"]');
-      return candidate?.querySelector('.ss-row-next')?.textContent.includes(question) && candidate;
+      return candidate?.querySelector('.step-mark')?.dataset.tipWhole?.includes(question) && candidate;
     }, 'the long question on the row');
     const section = document.getElementById('ap-needs-sections');
     section.style.width = '500px';
@@ -52,14 +52,14 @@ before(() => {
     // The list may be drawn again as it settles: the row there is now is the one hovered (its keyboard focus: needs-question-line.test.js).
     let label = null;
     const tip = await kit.until(() => {
-      const now = document.querySelector('#ap-needs-sections .ss-row[data-key$="/roles/2"] .ss-row-next');
+      const now = document.querySelector('#ap-needs-sections .ss-row[data-key$="/roles/2"] .step-mark');
       if (now !== label) { label = now; label?.dispatchEvent(new window.MouseEvent('mouseover', {bubbles: true})); }
       return label?.isConnected && document.querySelector('.ui-tooltip:not([hidden])');
     }, 'the tooltip of the long question');
     const shown = tip.getBoundingClientRect(), line = label.getBoundingClientRect(), answer = label.closest('.ss-row'), button = answer.querySelector('.ss-row-do').getBoundingClientRect();
     seen.preview = {
       width: bounds.width, edge: bounds.right, button: button.right,
-      oneLine: line.height < parseFloat(window.getComputedStyle(label).lineHeight || 24) * 1.5, fits: line.right <= button.left, noMore: ![...answer.querySelectorAll('button')].some(each => /^(more|show less)$/i.test(each.textContent.trim())),
+      oneLine: line.height < 36, fits: line.right <= button.left, noMore: ![...answer.querySelectorAll('button')].some(each => /^(more|show less)$/i.test(each.textContent.trim())),
       whole: tip.textContent.includes(question), bounded: shown.width <= 481 && shown.right <= window.innerWidth,
     };
     label.dispatchEvent(new window.MouseEvent('mouseout', {bubbles: true}));

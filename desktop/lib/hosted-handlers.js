@@ -62,8 +62,8 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
   });
   // Always on is on already: {open, agreed, answered} for the one question at start and for Settings; with an answer ('yes' | 'yes-copy' (the words also said the 7 more days) | 'no', or 'copy-yes' | 'copy-no' to that question alone) it is kept.
   ipcMain.handle('cloudConsent', async (_, said) => {
-    // a picture of the open state, before the cloud is open anywhere; 'ask': open and never asked, for the window test of the question at start
-    if (DEMO) return {ok: true, open: !!process.env.JOBADABRA_DEMO_CLOUD, agreed: cloudYes(storage), answered: process.env.JOBADABRA_DEMO_CLOUD !== 'ask'};
+    // JOBADABRA_DEMO_CLOUD, demo only: '1' a picture of the open state, before the cloud is open anywhere; 'ask' open and never asked, for the window test of the question at start; anything else is closed
+    if (DEMO) return {ok: true, open: ['1', 'ask'].includes(process.env.JOBADABRA_DEMO_CLOUD), agreed: cloudYes(storage), answered: process.env.JOBADABRA_DEMO_CLOUD !== 'ask'};
     if (!said) return {ok: true, ...await consent.consentState(storage)};
     const done = said.startsWith('copy-') ? await consent.answerCopy(storage, said === 'copy-yes') : said.startsWith('yes') ? await consent.answer(storage, true, {copy: said === 'yes-copy'}) : await erased(() => consent.answer(storage, false));
     return done.error ? {...done, error: displayText(done, done.error)} : {ok: true, unchecked: done.unchecked || 0};

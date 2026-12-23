@@ -213,7 +213,10 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git checkout -q -b "$branch"
-          git commit -q --allow-empty -m "Fix small review notes from merged pull requests"
+          # Why (23 Dec 2026, #5314): a bare commit lacked the lines the PR's Fast checks ask for, so a notes PR touching a fill file was red from its first minute.
+          subject="Fix small review notes from merged pull requests"
+          if git diff --cached --quiet; then git commit -q --allow-empty -m "$subject"
+          else tools/bot-commit.sh "$subject" "small review notes; no fill failure seen is fixed"; fi
           git push -q "https://x-access-token:${GH_TOKEN}@github.com/$REPO.git" "$branch"
           GH_TOKEN="$JOB_TOKEN" gh label create notes-fixer --repo "$REPO" --force --color 5319E7 --description 'The collected low review notes, fixed together'
           gh pr create --repo "$REPO" --base main --head "$branch" --title "Small review notes from merged pull requests" --body-file "$RUNNER_TEMP/nf/notes-body.md" --label notes-fixer

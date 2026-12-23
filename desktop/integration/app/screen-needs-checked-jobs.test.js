@@ -32,7 +32,7 @@ before(() => {
     const rows = () => [...document.querySelectorAll('#ap-needs-sections .ss-row')];
     await kit.until(() => rows().length >= 2, 'the checked jobs that need the person');
     const number = id => Number(/\d+/.exec(document.getElementById(id)?.textContent || '')?.[0] || 0);
-    const said = rows().map(row => [row.querySelector('.ss-row-top').textContent.split(' · ')[0], row.querySelector('.ss-row-next').textContent, row.querySelector('.ss-row-do').textContent]);
+    const said = rows().map(row => [row.querySelector('.ss-row-top').textContent.split(' · ')[0], row.querySelector('.step-mark .chip-value')?.textContent || '', row.querySelector('.ss-row-do').textContent]);
     const counts = {rows: rows().length, tab: number('pl-needs-count'), menu: number('nav-applying-badge'), ready: number('ss-ready-count')};
     rows().find(row => row.textContent.includes('Granite Pay')).querySelector('.ss-row-do').click();
     await kit.until(() => !document.getElementById('review-drawer-layer').hidden && document.getElementById('review-drawer-layer').textContent.includes('What is your notice period?'), 'the question of that job');
@@ -54,7 +54,7 @@ before(() => {
 });
 
 test('the row names and counts only what the app can take; with only a consent left it says Apply', live, () => {
-  assert.deepEqual(screen.result.said.sort(), [['Ember Systems', 'Not started yet', 'Apply'], ['Granite Pay', '1 question: “What is your notice period?”', 'Answer']]);
+  assert.deepEqual(screen.result.said.sort(), [['Ember Systems', '', 'Apply'], ['Granite Pay', '1 question', 'Answer']]);
   assert.equal(screen.result.names, false, 'the questions it opens do not name the consent either');
   assert.deepEqual(screen.result.severe, []);
 });

@@ -30,3 +30,11 @@ input.add { font-size: var(--fs-md); padding: 6px 10px; }
 .role > .chip-tag { white-space: nowrap; overflow: hidden; }
 .role > .chip-tag > :first-child { flex: none; }   /* the value (components.js chip): never squeezed */
 .role > .chip-tag .chip-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The mark of a row's next step (renderer/step-mark-chip.js): the icon and the words in the state's colour. */
+.step-mark { width: fit-content; min-height: 22px; padding: 0 var(--sp-2); font-weight: 600; white-space: nowrap; }
+.step-mark svg { width: 14px; height: 14px; flex: none; }
+.step-mark.tone-warn { background: var(--warn-soft); color: var(--warn); }
+.step-mark.tone-info { background: var(--info-soft); color: var(--info); }
+.step-mark.tone-info svg { animation: spin 1.6s linear infinite; }   /* the app is working (style.css @keyframes spin) */
+@media (prefers-reduced-motion: reduce) { .step-mark.tone-info svg { animation: none; } }
+.step-mark.tone-good { background: var(--good-soft); color: var(--good); }

@@ -48,9 +48,10 @@ export function tag(text, {title = '', onClick = null, busy = false} = {}) {
 // a tag a label. text: the value as a person writes it, never syntax (quotes, /regex/, codes: the screen turns those into meaning first, e.g. a group
 // "Whole word only"); such text is marked data-raw (renderer/chip-text.js) and the render tests fail on it. detail: a muted part after it ("C1", "German");
 // tone 'bad': a value that blocks (needs a visa); onRemove: an × to take it out (edit), its label names the value.
-export function chip(text, {detail = '', tone = '', onRemove = null, title = ''} = {}) {
+export function chip(text, {detail = '', tone = '', onRemove = null, title = '', glyph = ''} = {}) {
   const value = String(text ?? '').trim();
   const node = el('span', `chip-tag${tone ? ` tone-${tone}` : ''}${onRemove ? ' removable' : ''}`);
+  if (glyph) node.append(icon(glyph));
   node.append(el('span', 'chip-value', value));
   if (detail) node.append(el('span', 'chip-detail', detail));
   if (title) node.title = title;

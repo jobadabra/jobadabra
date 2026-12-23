@@ -109,7 +109,7 @@ test('a closed form asks each open question once, with Answer as its one main bu
   // Why-changed: it said 2 left with one already typed — owner, 22 Dec 2026, via coordinator 27, A140 "Answer, then Continue": a typed answer counts, so Continue comes once none is left.
   assert.match(asks.title, /The form closed · 1 left/, 'the notice period is typed: one question is left');
   for (const question of ['What is your notice period?', 'Do you need a visa?']) assert.equal(asks.text.split(question).length - 1, 1, `"${question}" shows once in the whole drawer`);
-  assert.match(asks.row, /2 questions, first: “What is your notice period\?”/, 'the row counts the questions and names the first (owner, 20 Dec 2026, the rows render)');
+  assert.match(asks.row, /2 questions/, 'the row counts the questions; its tooltip names the first (owner, 23 Dec 2026, the picture of the new rows)');
 });
 
 // A162 (owner, 22 Dec 2026, via coordinator 27, AskUserQuestion: "Yes, ship it (Recommended)"): a long title broke the header in two and cut the company to "Clin…".

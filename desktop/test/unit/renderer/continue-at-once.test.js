@@ -25,7 +25,7 @@ const {markSending, sending} = await import('../../../renderer/ready-sending.js'
 const buttons = () => [...doc.getElementById('ss-actions').querySelectorAll('button')], title = () => doc.getElementById('ss-next-title').textContent;
 const press = () => { const [button] = buttons(); if (button && !button.disabled) button.run({currentTarget: button}); };   // as a browser does: a button that is off hears nothing
 const row = item => rowOf({key: item.id, step: ['Continue', item.background.kept ? {} : {fresh: true}], title: item.title, company: item.company, logo: doc.createElement('span'), press: async () => {}}, () => {});
-const said = node => [node.querySelector('.ss-row-next').textContent, node.querySelector('button').disabled];
+const said = node => [node.querySelector('.step-mark .chip-value')?.textContent || '', node.querySelector('button').disabled];
 
 test('from the press on, every redraw says it is reopening with no Continue to press; once the app answers, the drawer is as its state says', async t => {
   t.after(closeLive);
@@ -38,7 +38,7 @@ test('from the press on, every redraw says it is reopening with no Continue to p
   for (let redraw = 0; redraw < 3; redraw++) {
     draw();
     assert.deepEqual([title(), buttons().map(button => button.textContent)], ['Reopening your filled form', []], 'the band says it; no button stands in for Continue (owner\'s pictures, 21 Dec 2026)');
-    assert.deepEqual(said(row(item)), ['Reopening the saved form…', true], 'its row says so too, where it is');
+    assert.deepEqual(said(row(item)), ['Reopening…', true], 'its row says so too, where it is');
     press();
   }
   assert.equal(presses, 1);
