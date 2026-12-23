@@ -14,6 +14,7 @@ import {leaveField} from './leave-field.js';
 import {CV_FILES} from '../renderer/cv-files.js';
 import {traceOf} from '../renderer/live-trace.js';
 import {watchPictures} from './live-quiet.js';
+import {reliability} from './reliability-records.js';
 
 const liveModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live.mjs')).href);
 
@@ -86,7 +87,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // Why (A226: 25 clicks in a row refused on the owner's Mac and no alert): each view's presses are counted, three dropped in a row are reported, and the count is logged when the view ends.
   const presses = new Map();
   const pressLine = (id, line) => {
-    if (!presses.has(id)) presses.set(id, createPressCount(why => reportProblem({key: id, signal: 'state', check: 'live-clicks-dropped', code: why})));
+    if (!presses.has(id)) presses.set(id, createPressCount(why => { reliability.mark(id, 'clicksDropped'); reportProblem({key: id, signal: 'state', check: 'live-clicks-dropped', code: why}); }));
     presses.get(id).add(line);
     log('apply', 'live view press', {session: id.slice(0, 16), ...line});
   };

@@ -21,6 +21,7 @@ import * as review from './review.js';
 import * as terminals from './terminals.js';
 import {startTracking} from './tab-expect.js';
 import {applicationReport, startApplicationReport} from './application-report.js';
+import {reliability, startReliabilityRecords} from './reliability-records.js';
 import {reportPresses} from './press-line.js';
 import {startKnockoutCounts} from './knockout-counts.js';
 import {startFactCounts} from './check-facts-counts.js';
@@ -96,7 +97,8 @@ export function registerTelemetryHandlers(ctx) {
     server.setAppliedHook(info => track('applied', info));
     startKnockoutCounts(track);
     startFactCounts(track);
-    startApplicationReport({track, bySchedule: id => scheduledKind(storage, id) === 'apply', formOf: id => review.allStates().find(state => state.id === id)});   // one event per application (lib/application-report.js)
+    startReliabilityRecords({storage, version: identity.version});   // one record per job, never sent (lib/reliability-records.js)
+    startApplicationReport({track, record: reliability.outcome, bySchedule: id => scheduledKind(storage, id) === 'apply', formOf: id => review.allStates().find(state => state.id === id)});   // one event per application (lib/application-report.js)
     // Sent only with Technical reports on (analytics.track says so); "See what's sent" lists it as it leaves, like every usage event.
     reportPresses(props => { analytics?.track('submit_press', props); });
     review.onState(applicationReport.form);

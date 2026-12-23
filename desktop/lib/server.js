@@ -4,6 +4,7 @@
 // every call still needs the extension token. This file is the HTTP routes (start); the pieces it re-exports:
 // server-hooks.js (what main.js plugs in), server-env.js (token, tickets, localEnv), server-contact.js (/extension/me),
 // server-pages.js (confirmation and page kind). Guarded by desktop/test/unit/extension/local-server.test.js and extension-cors.test.js.
+import {reliability} from './reliability-records.js';
 import {isFormOf} from './apply.js';
 import {sameJob} from '../renderer/same-job.js';
 import {ownJob, withOwnJob} from './session-job.js';
@@ -133,6 +134,7 @@ async function reportEvent(storage, event) {
   if (event.type === 'stopped') { stoppedHandler(event, stopHeard(event)); return; }
   if (event.type === 'started') { startedHandler(event); return; }   // the person started it again on one tab: its session leaves "Stopped" (lib/stop-all.js startForm)
   if (event.type === 'page') { pageHandler(event); return; }   // the page's step, as it happens (extension/page-mark.js)   // the extension stopped: no job lookup, nothing else to do (the person's Stop)
+  if (event.type === 'submit-refused') reliability.mark(event.session, 'refused');
   if (event.type === 'submit-pressed' || event.type === 'submit-refused') { personPressHandler(event); return; }   // at once, before any job lookup: an automatic send may be a moment away
   // The page the panel reports may be the posting's form (Ashby /application, Lever /apply), not the posting itself.
   const url = ownJob(event);

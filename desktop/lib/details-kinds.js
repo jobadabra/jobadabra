@@ -15,7 +15,7 @@ import {LEVELS, NOTE_JOIN, canonical, faithful, hasNumber} from '../renderer/que
 import {keyOf} from '../renderer/question-filter.js';
 
 export const COMPOSITE_KINDS = COMPOSITE;   // the kinds a saved line may carry
-export const ALLOW = {eligibility: ['per_country'], availability: [], languages: ['language']};
+export const ALLOW = {eligibility: ['per_country'], availability: [], languages: ['language'], declarations: []};
 const REWRITABLE = ['salary', 'duration', 'range', 'language'];   // a status per country or a link is read by code only
 export const MODEL = 'claude-haiku-5-5';
 const SCHEMA = {type: 'object', additionalProperties: false, required: ['items'], properties: {items: {type: 'array', items: {type: 'object', additionalProperties: false,

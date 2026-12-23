@@ -181,3 +181,25 @@ test('a yes/no about living in a region is typed from the saved home', async () 
   const { answer } = await fill(homed({ use: 'fill' }), { states: 'yes' }, { asked, env: saved(HOME_LINE) });
   assert.deepEqual([answer.value, answer.use], ['Yes', 'fill']);
 });
+
+// Owner, 23 Dec 2026: saved office days are reused, and a question that differs in a way that matters (another city, more days) is still asked: a second reading says which.
+test('an office-days answer is read a second time: typed when the saved line covers it, asked when it does not', async () => {
+  const OFFICE = { field: 'q', label: 'Can you work from our Exampleville office 4 days a week?', type: 'radio', options: ['Yes', 'No'], required: true };
+  const LINE_3 = 'Office 3 days a week, Exampleville: Yes';
+  const office = () => said({ value: 'Yes', category: 'office_commitment', fact: 'office_commitment', source: LINE_3 });
+  const covered = await fill(office(), { says: 'agrees', line: LINE_3 }, { asked: OFFICE, env: saved(LINE_3) });
+  assert.deepEqual([covered.answer.value, covered.answer.use, covered.checks.length], ['Yes', 'fill', 1]);
+  const more = await fill(office(), { says: 'contradicts', line: LINE_3 }, { asked: OFFICE, env: saved(LINE_3) });
+  assert.deepEqual([more.answer.value, more.answer.declares], ['', 'held']);
+});
+
+// What the model is told and given for fewer days than saved (how a real model judges it is not measured).
+test('the second reading is told that saved office days cover fewer days there, never more or another place', async () => {
+  const { KNOCKOUT_INSTRUCTIONS } = await import('../src/knockout-check.js');
+  assert.match(KNOCKOUT_INSTRUCTIONS, /leads to yes for fewer days in that same place; it never decides more days or another place/);
+  const two = { field: 'q', label: 'Can you work from our Exampleville office 2 days a week?', type: 'radio', options: ['Yes', 'No'], required: true };
+  const line = 'Office 3 days a week, Exampleville: Yes';
+  const { answer, checks } = await fill(said({ value: 'Yes', category: 'office_commitment', fact: 'office_commitment', source: line }), { says: 'agrees', line }, { asked: two, env: saved(line) });
+  assert.deepEqual([answer.value, answer.use], ['Yes', 'fill']);
+  assert.match(checks[0].messages[0].content, /2 days a week[^]*3 days a week|3 days a week[^]*2 days a week/);
+});

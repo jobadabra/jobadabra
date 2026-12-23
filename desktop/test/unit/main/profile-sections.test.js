@@ -32,7 +32,7 @@ for (const [name, make] of Object.entries(ADAPTERS)) {
     const contact = await page.appendHeading('📇 Contact details');
     await page.insertAfter(contact, ['Email: a@b.c']);
     await page.append(['Targets stay here']);
-    assert.deepEqual(await sections.read(storage, fetcher), {eligibility: [], availability: [], languages: []});
+    assert.deepEqual(await sections.read(storage, fetcher), {eligibility: [], availability: [], languages: [], declarations: []});
     await sections.save(storage, 'eligibility', [{label: 'Switzerland', value: 'B permit'}, {label: 'Sponsorship needed', value: 'No'}], fetcher);
     await sections.save(storage, 'languages', [{label: 'English', value: 'fluent'}], fetcher);
     assert.deepEqual((await sections.read(storage, fetcher)).eligibility, [{label: 'Switzerland', value: 'B permit'}, {label: 'Sponsorship needed', value: 'No'}]);

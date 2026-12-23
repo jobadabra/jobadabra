@@ -12,20 +12,26 @@ function whyNot(storage, question) {
   const entry = cached(storage)[keyOf(question)];
   if (!entry) return 'not judged';
   if (entry.reuse === 'consent') return 'consent';
+  if (entry.sensitive !== false) return 'sensitive';   // before 'one job': what is private is never brought anywhere else (#5285 review)
   if (entry.reuse !== 'reusable' || isJobOnly(entry)) return 'one job';
-  if (entry.sensitive !== false) return 'sensitive';
   if (entry.person_only === true) return 'only the person';
   return entry.marketPay === true ? 'this role pay' : '';
 }
 
 /**
  * One answer after it went into the page. `deps`: remember(storage, question, answer, undefined, options) saves it as a standard answer, `forms.answerMine(session, question, answer)` keeps it with its application,
- * `log(area, text, fields)`. -> {ok: true, saved: true} saved for next time; {ok: true, saved: false, here} kept with this application (`here`: false when that form has no one place for it, so nothing holds it; `error` when a save that should have happened failed).
+ * `declare(storage, question, answer)` keeps an office-days or declaration answer in Your details (lib/declarations.js), `log(area, text, fields)`. -> {ok: true, saved: true} saved for next time; {ok: true, saved: false, here} kept with this application (`here`: false when that form has no one place for it, so nothing holds it; `error` when a save that should have happened failed).
  * The log line carries the scope only, never a word of the question or of the answer (catch-problems-first: a stranger's failed save is found without asking them).
  */
-export async function keepAnswer(storage, question, answer, session, {remember, forms, log, options = {}}) {
+export async function keepAnswer(storage, question, answer, session, {remember, forms, log, declare, options = {}}) {
   const why = whyNot(storage, question), next = !why;
   let failed = '';
+  // Office days and declarations have their own place (owner, 23 Dec 2026). An agreement, a private trait or a question never judged (it may be one) never goes there.
+  if (declare && next === false && !['not judged', 'consent', 'sensitive'].includes(why)) {
+    const kept = await declare(storage, question, answer).catch(error => ({error: String(error?.message || error)}));
+    if (['office_days', 'declaration'].includes(kept.kind)) { log('answers', 'drawer answer kept', {scope: 'details', kind: kept.kind}); return {ok: true, saved: true}; }
+    failed = kept.error || '';
+  }
   if (next) {
     const result = await remember(storage, question, answer, undefined, options).catch(error => ({ok: false, error: String(error?.message || error)}));
     if (result?.ok !== false) { log('answers', 'drawer answer kept', {scope: 'next'}); return {ok: true, saved: true}; }
