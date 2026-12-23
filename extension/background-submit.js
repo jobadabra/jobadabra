@@ -82,7 +82,11 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const held = Object.keys(stops).filter(name => stops[name]), blocked = held.length > 0;
   // Background never presses Submit, so a file kept out stops nothing there; it is only named, for the row of a form handed to the person (lib/background-apply-words.js FILE_NOT_IN).
   const told = [...new Set([...held, ...keptOut])];
-  const safe = !!button && !button.disabled && button.getAttribute?.('aria-disabled') !== 'true' && (onTop === button || button.contains(onTop)) && !blocked && !globalThis.__jobadabraStopped;
+  // Why (23 Dec 2026, owner's app): a full form with "safe: false" and no name was a dead end the log could not explain. The button's own reason, as a fixed word ('' when it can be pressed).
+  const ours = el => { for (let up = el; up; up = up.parentElement || up.getRootNode?.().host) if (/^jobadabra/.test(up.id || '')) return true; return false; };
+  const send = !clean(control) ? 'not_named' : named.length === 0 ? 'not_found' : named.length > 1 ? 'two_or_more' : button.disabled || button.getAttribute?.('aria-disabled') === 'true' ? 'disabled'
+    : onTop === button || button.contains(onTop) ? '' : !onTop ? 'off_screen' : ours(onTop) ? 'covered_by_ours' : 'covered';
+  const safe = !send && !blocked && !globalThis.__jobadabraStopped;
   const factsOnly = all('[data-jobadabra-grounding=unknown], [data-jobadabra-guess]').length === 0 && fields.every(el => {
     if (['submit', 'button', 'reset'].includes(el.type)) return true;
     // Why (2026-10-28, found by the Full automation e2e): upload.js writes the input's own mark as dataset.jobadabraInputFile and only the slot's as data-jobadabra-file (read-back.js reads both); reading the slot's attribute on the input matched no CV, so every attachment handed the application over.
@@ -102,7 +106,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const current = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(evidence)))].map(value => value.toString(16).padStart(2, '0')).join('');
   if (action !== 'press') {
     const headings = all('h1, h2').map(el => clean(el.innerText)).filter(Boolean).slice(0, 6);
-    return {requiredComplete, safe, factsOnly, held: told, fileWhy, seal: current, snapshot: {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 800), inputs: fields.length}};
+    return {requiredComplete, safe, send, factsOnly, held: told, fileWhy, seal: current, snapshot: {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 800), inputs: fields.length}};
   }
   if (globalThis.__jobadabraStopped || !safe || !requiredComplete || !seal || seal !== current) return {ready: false};
   // Why (10 Nov 2026, owner: "Fix it now (Recommended)"): this check (since 18 Dec 2026 also inside shadow roots, where the tag may sit) runs in the page's own world (it reads Stop there), where page/submit-press.js does not exist, so the floor was skipped and the click was a bare

@@ -2,6 +2,7 @@
 // main.js passes in the services they share. Guard: test/unit/main/hosted-search.test.js and test/guards/rules/ipc.test.js.
 import {log as appLog} from './log.js';
 import {displayText} from '../i18n/display-values.js';
+import {PAUSE_AFTER_DAYS} from '../shared/app-core/always-on.js';
 import * as hosted from './hosted-search.js';
 import * as hostedGmail from './hosted-gmail.js';
 import {read as readKeychain} from './keychain.js';
@@ -39,7 +40,7 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
   ipcMain.handle('hostedMomentShown', async (_, name) => { if (DEMO) demoShown = true; else if (MOMENTS.includes(name)) moments.shown(name); return {ok: true}; });
   ipcMain.handle('hostedState', async () => {
     const [open, schedule] = await Promise.all([DEMO ? true : hosted.isOpen(storage), !DEMO && hosted.state(storage).on ? hosted.schedule(storage) : null]);   // together: one slow answer does not wait for the other
-    return {...hosted.state(storage), canRun: !DEMO && hosted.canRun(storage), canGetKey: DEMO ? demoFirst : hosted.canGetKey(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
+    return {...hosted.state(storage), awayDays: PAUSE_AFTER_DAYS, canRun: !DEMO && hosted.canRun(storage), canGetKey: DEMO ? demoFirst : hosted.canGetKey(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
   });
   // Picking "On our servers" with no key here: the free key, then whether our servers take a schedule (the site can only say so to an install with a key).
   ipcMain.handle('hostedKey', async () => {

@@ -406,6 +406,7 @@ export const messages = {
   "hostedMailOff": " E-Mail ist für diese Adresse aus; Treffer erscheinen weiterhin hier.",
   "hostedConfirm": "Tägliche Suche. Die Treffer warten, bis Sie den Link in unserer E-Mail an {email} drücken.{next}",
   "hostedDaily": "Sucht täglich und sendet E-Mails an {email}.{next}{mailOff}",
+  "hostedAway": " Die Suche läuft ohne die App {days} Tage weiter.",
   "hostedOnlyAsked": "Keine geplanten Suchen: Gewählt ist „{choice}“.{mailOff}",
   "hostedMissed": "Ihre Prüfung um {clock} lief nicht",
   "hostedMissedBody": "Ihr Mac war im Ruhezustand oder aus. Immer aktiv führt die Prüfung auf unseren Servern aus und sendet neue Treffer per E-Mail, auch wenn Ihr Mac aus ist.",
