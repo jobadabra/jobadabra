@@ -27,3 +27,11 @@ test('Continue filling: taken is ok, a page gone is a handoff, a field refused i
   await assert.rejects(trackHeld(async () => { throw new Error('boom'); }), /boom/);
   assert.deepEqual(ended(), [['held', 'ok', ''], ['held', 'handoff', 'gone'], ['held', 'failed', 'refused'], ['held', 'failed', 'failed'], ['held', 'failed', 'failed']]);
 });
+
+// A256 (23 Dec 2026): the owner's alert said "save: refused" and could not name why the page did not take the answer. A fixed code, never a question or an answer.
+test('A256 a refused held answer says which way it was refused, as a fixed code', async t => {
+  const ended = rig();
+  t.after(() => startFlowHealth(null));
+  for (const written of [[{ok: false, found: false}], [{ok: false, found: true, armed: true}], [{ok: false, found: true, armed: false}]]) await trackHeld(async () => ({ok: false, written}));
+  assert.deepEqual(ended().map(each => each[2]), ['not-found', 'menu-armed', 'not-taken']);
+});

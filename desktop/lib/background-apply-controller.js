@@ -29,6 +29,7 @@ import {extensionToken} from './server-env.js';
 import {notify as notifyDefault, hiddenStopAsked, setServedCopyGone, tellWindow} from './server-hooks.js';
 import {log as appLog} from './log.js';
 import {appliedMessageFor} from './applied-message.js';
+import {judgedWhileHeld} from './named-refusal.js';
 import {createCloudSide} from './background-apply-cloud.js';
 import {cloudAutoOf} from './cloud-auto.js';
 import {waitingMessageFor} from './waiting-message.js';
@@ -123,8 +124,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (!journal.journalOf(item.id).length) journal.start(item.id, state.mode);
     cache(item, state);
   };
-  // The person who is away: the app's own notification is not enough, so the chosen e-mail and Telegram hear it too (lib/waiting-message.js: one an hour, a burst is one message).
-  // It never breaks the hand-over: a failure to queue it is logged.
+  // The person who is away: the app's own notification is not enough, so the chosen e-mail and Telegram hear it too (lib/waiting-message.js: one an hour, a burst is one message). It never breaks the hand-over: a failure to queue it is logged.
   const tellAway = (item, note, reason = '', background = null) => {
     try {
       (waiting ||= waitingMessageFor(storage)).add({id: item.id, title: item.title, company: item.company, reason, ...(background ? {background} : {}), note, open: () => { const record = terminals.record(item.id); return !!record && !record.outcome; }});
@@ -358,7 +358,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (item && context?.owner && !owner) ({owner} = await browserOf().start({port, token: token()}));
     if (!item || !owner || context.owner !== owner) return null;
     const state = await store.read(item.url, {known: true});
-    if (!state || state.owner !== owner || state.session !== item.id || state.manualOverride) return null;
+    if (!state || state.owner !== owner || state.session !== item.id || state.manualOverride) return judgedWhileHeld(state, owner, item.id, answer, formSignature(body.sketch || {}));   // null; A256: a held form judged ready is not dropped
     const proof = uuid(), signature = formSignature(body.sketch || {});
     judgments.set(proof, {session: item.id, answer, signature, page: String(body.sketch?.url || ''), at: now()});   // page: the address the judge saw, for the send gate (lib/submit-proof.js sendAllowedAt)
     for (const [key, value] of judgments) if (now() - value.at > 120000) judgments.delete(key);

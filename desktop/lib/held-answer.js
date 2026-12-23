@@ -29,7 +29,7 @@ export async function answerHeld(item, answers, parts, {more = false} = {}) {
   writing.set(item.id, mine);
   try { return await mine; } finally { if (writing.get(item.id) === mine) writing.delete(item.id); }
 }
-async function writeHeld(item, answers, {store, owner, browser, cache, serial}, more) {
+async function writeHeld(item, answers, {store, owner, browser, cache, serial, keeper}, more) {
   if (!answersInPage(item)) return {ok: false, gone: true};
   const given = (Array.isArray(answers) ? answers : []).map(each => ({label: String(each?.label || '').slice(0, 1000), ...answerOf(each)}))
     .filter(each => each.label && (each.value || (each.key && (each.text || each.picks?.length || each.choose))));   // a tick without the text the person read is no tick
@@ -44,6 +44,8 @@ async function writeHeld(item, answers, {store, owner, browser, cache, serial}, 
   const sent = await browser().answer(item.id, given.map(each => ({...each, label: fullLabel(item.id, each.label)})), {more}).catch(() => null);
   if (!Array.isArray(sent)) return {ok: false, busy: true};
   const written = sent.map((each, at) => (given[at] ? {...each, label: given[at].label} : each));
+  // Why (A258): what the page took is saved now, so a crash or an update cannot lose it (a quit saves it too, a crash does not).
+  if (written.some(each => each.ok)) await keeper?.snap(item, {byPerson: true, handed: true});
   // Codex/27 on #4935: an answer a field refused is never dropped. The run goes on only when every answer went in; otherwise the form stays with the person and the drawer keeps what
   // they typed and names the fields that did not take it (the ones that did are already in the page).
   if (!written.length || written.some(each => !each.ok)) return {ok: false, written};
