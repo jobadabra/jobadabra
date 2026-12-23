@@ -5,6 +5,7 @@
 // Guarded by test/unit/main/question-base-facts.test.js and test/unit/main/queue-score.test.js.
 import * as contact from './contact.js';
 import * as sections from './profile-sections.js';
+import {CATALOG} from './fact-catalog.js';
 import * as missing from './missing-facts.js';
 import {tableOf} from './work-table.js';
 import {eligibilityOf, isCountryRow, nameOfCode} from '../renderer/work-eligibility.js';
@@ -22,6 +23,21 @@ export async function factsOf(storage, fetcher) {
   lines.push(...concluded);
   const gone = missing.listed(storage, [...own, ...lines].map(item => item.label));   // the facts of the catalogue nothing holds: asked once, as their own item (lib/missing-facts.js)
   return [...own, ...lines.filter(item => item.value), ...lines.filter(item => !item.value), ...gone].filter((item, at, all) => all.findIndex(each => each.label === item.label) === at);
+}
+
+/**
+ * Writes what the person typed on a form (`value`) as the fact `label` of Your details, only while that fact has no answer: one they gave is never changed here.
+ * Never a right to work: the table is its one place (owner, 21 Dec 2026). -> true when written.
+ * Why (23 Dec 2026): a form's "notice period" typed at Submit is a fact's, so it was not learned, and with the fact still empty it was kept nowhere and asked again.
+ */
+export async function fillFact(storage, label, value, fetcher) {
+  const found = await sections.read(storage, fetcher), is = line => String(line.label).trim().toLowerCase() === String(label).trim().toLowerCase();
+  const home = Object.keys(found).find(each => (found[each] || []).some(is)) || CATALOG.find(is)?.home;
+  if (!home || home === 'eligibility') return false;
+  const lines = found[home] || [], line = lines.find(is);
+  if (line && line.value && !/^❓/.test(String(line.value).trim())) return false;
+  await sections.save(storage, home, line ? lines.map(each => (each === line ? {...each, value} : each)) : [...lines, {label, value}], fetcher);
+  return true;
 }
 
 /** The work-eligibility table of the Profile saved in `storage` (lib/work-table.js). -> null when it cannot be read, so the person is asked. */

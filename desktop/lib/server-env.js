@@ -15,6 +15,7 @@ import * as pipeline from './pipeline.js';
 import * as viewCache from './view-cache.js';
 import {markUnconfirmed} from './desktop-ai-changes.js';
 import {isPermit, withoutPlaceless} from './placeless-permits.js';
+import {withoutContested} from './contested-answers.js';
 import {createAskCovered} from './ask-covered.js';
 import * as notion from './notion.js';   // Notion-only: the extension's Notion calls only when Notion is the store (notionTexts); this Mac's go through env.store
 import * as notionGate from './notion-gate.js';
@@ -167,7 +168,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     get PROFILE_TEXT() { return Promise.resolve(kept('profile', ids.NOTION_PROFILE_PAGE_ID)).then(text => withoutPlaceless(storage, markUnconfirmed(storage, text))); },
     get WORK_TABLE() { return workTable(storage); },   // Nationality and the zones, as codes (lib/work-table.js)
     onUnknownCountries: codes => askCountries(storage, codes).then(added => { if (added) { appLog('fill', `added ${added} country row(s) to Work eligibility, to be answered once`); tellWindow('moved', ['open questions']); } }),
-    get ANSWERS_TEXT() { return Promise.resolve(kept('answers', ids.NOTION_ANSWERS_PAGE_ID)).then(text => withoutPlaceless(storage, text)); },
+    get ANSWERS_TEXT() { return Promise.resolve(kept('answers', ids.NOTION_ANSWERS_PAGE_ID)).then(text => withoutContested(withoutPlaceless(storage, text))); },
     // The imported CV's jobs and schools (cv/cv.json) for the form AI. Never imported by a fill: no cv.json, no block, no AI call (cc, 11 Oct 2026).
     get CV_FACTS_TEXT() { return Promise.resolve(cvFactsOf(storage)); },
     savedLinesFor: (labels, saved) => savedLinesFor(storage, labels, saved),   // the line that answers a question an earlier fill left empty

@@ -32,6 +32,7 @@ import {watchSleep, startHeartbeat} from './awake.js';
 import {runState} from './run-state.js';
 import {isTwin} from './twin.js';
 import {startDailyCounts} from './learning-day.js';
+import {startLearnLater} from './learn-later.js';
 import {mailAfterSendParts, startMailAfterSend} from './mail-after-send.js';
 import {watchUnreached} from './unreached-forms.js';
 import {takeUpdateRecovery} from './update-apply-recovery.js';
@@ -168,6 +169,7 @@ export function registerBackgroundHandlers(ctx) {
     backupIfDue('due at start');
     setInterval(() => backupIfDue('weekly tick'), e2eMs('BACKUP_TICK', 6 * 3600 * 1000));
     startDailyCounts(storage, {demo: DEMO});
+    startLearnLater(storage, {demo: DEMO});
     // Catch-up share to the central pool: what a cut-short or offline run could not send (finds go out one by one as they happen).
     if (!DEMO && storage.settings().setupDone && poolShare.on(storage)) setTimeout(() => pipeline.run(storage, ['src.contribute', '--send'])
       .then(({code}) => appLog('pool', 'catch-up share at start', {code}), error => appLog('pool', 'catch-up share failed', {error: error.message})), 60000);
