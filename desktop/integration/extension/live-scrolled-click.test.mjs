@@ -22,9 +22,14 @@ test('A226: scroll, wait, click goes to the page and typing lands in the field',
   const server = http.createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(PAGE); });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const chrome = spawn(chromium.executablePath(), [`--user-data-dir=${profile}`, '--headless=new', '--remote-debugging-port=0', '--no-startup-window', '--no-first-run', '--no-default-browser-check',
-    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--window-size=1440,900', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], {stdio: 'ignore'});
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--window-size=1440,900', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], {stdio: 'ignore', detached: process.platform !== 'win32'});
   const gone = new Promise(resolve => chrome.on('close', resolve));
-  t.after(async () => { chrome.kill(); await gone; server.close(); fs.rmSync(profile, {recursive: true, force: true, maxRetries: 5, retryDelay: 200}); });
+  // Chrome's children write to the profile after the browser itself is gone (CI, 23 Dec 2026: ENOTEMPTY): the whole group is ended, and a leftover temp folder fails no test.
+  t.after(async () => {
+    if (process.platform === 'win32') chrome.kill(); else try { process.kill(-chrome.pid, 'SIGKILL'); } catch { /* already gone */ }
+    await gone; server.close();
+    try { fs.rmSync(profile, {recursive: true, force: true, maxRetries: 10, retryDelay: 200}); } catch { /* a temp folder the system clears */ }
+  });
   const port = await until(() => { try { return fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { return ''; } }, 'the debugging port');
   const tab = await (await fetch(`http://127.0.0.1:${port}/json/new?http://127.0.0.1:${server.address().port}/`, {method: 'PUT'})).json();
   const cdp = await openCdpSession(tab.webSocketDebuggerUrl);
