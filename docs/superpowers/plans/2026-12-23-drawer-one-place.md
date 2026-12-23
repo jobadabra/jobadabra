@@ -11,7 +11,7 @@ Owner, 23 Dec 2026, on the drawings, via coordinator 27: "Yes, build it (Recomme
 6. A legal statement is tickable in the drawer only when its whole text is there.
 
 ## Progress
-- [ ] 1/2 The drawer: one place and one button for each open item
+- [x] 1/2 The drawer: one place and one button for each open item (#5273)
 - [ ] 2/2 The page: the live view goes to the exact place (a field without a name or with a twin, the cover letter's box through its marks), and our own panel is hidden only while the live view shows the form
 
 ## Not in this plan
