@@ -13,8 +13,7 @@ import {GMAIL_THROUGH_TRUTO, READ_CALENDAR, TRUTO_REPO_SECRETS, cancel as cancel
 import {openOrThrow} from './open-outside.js';
 
 export const GMAIL_KEYCHAIN = {GMAIL_ADDRESS: 'jobadabra.gmail.address', GMAIL_APP_PASSWORD: 'jobadabra.gmail.app-password'};
-export const keychainItem = service => read(service, {exec: execFileSync}) || '';   // a test run or a twin reads none of the owner's (lib/keychain.js)
-const keychain = keychainItem;
+const keychain = service => read(service, {exec: execFileSync}) || '';   // a test run or a twin reads none of the owner's (lib/keychain.js)
 
 /** {connected, email} from the secret store alone, no sign-in: connected when both items are kept. `readItem(service)` defaults to this computer's store. */
 export function gmailState(readItem = keychain) {

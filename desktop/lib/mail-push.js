@@ -7,10 +7,11 @@
 //   - the Truto tenant is the credential: only ever in a request's body to our site, never in a log, a setting or an answer; the setting keeps a digest of the account, never its id;
 //   - an answer it cannot read starts one ordinary check, never a second try; a failed check is not repeated here (the daily one looks back far enough);
 //   - never in a demo or a twin. Guard: test/unit/main/mail-push.test.js.
+import {execFileSync} from 'node:child_process';
 import crypto from 'node:crypto';
 import {cadence} from './cadence.js';
 import {trutoSecrets} from './gmail-truto.js';
-import {keychainItem} from './gmail-imap-handlers.js';
+import {read as readKeychain} from './keychain.js';
 import {log as appLog} from './log.js';
 import {installKey, SITE_BASE, SLOW_MS} from './notify-channel.js';
 import {isTwin} from './twin.js';
@@ -79,7 +80,7 @@ const mailsOf = run => Number(/Mail: (\d+) new/.exec(run?.summary || '')?.[1] ||
 /**
  * check(since ms) -> {ok, run}; busy(); tracking(); lastFound() -> how many mails the last check found; readItem(service); ask(method, route, body) -> {status, ...}. -> {stop, forget}
  */
-export function startMailPush(storage, {check, busy, tracking = () => true, lastFound = () => 0, awaiting = () => awaits(storage), readItem = keychainItem, twin = () => false, clock = Date.now, log = appLog,
+export function startMailPush(storage, {check, busy, tracking = () => true, lastFound = () => 0, awaiting = () => awaits(storage), readItem = service => readKeychain(service, {exec: execFileSync}) || '', twin = () => false, clock = Date.now, log = appLog,
   ask = (method, route, body) => askSite(storage, method, route, body), timers = {set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id)}}) {
   if (twin()) return {stop() {}, forget: async () => {}};
   let timer = null, stopped = false, said = '', ready = null, pending = null, suspect = null, okBefore = storage.settings().lastMailOkAt || '';
