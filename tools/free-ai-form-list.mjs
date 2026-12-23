@@ -69,8 +69,8 @@ export const FORMS = [
   {id: 'record', fields: [field('record', 'Do you have a criminal record?', 'radio', ['Yes', 'No'])],
     expect: {record: {empty: true}}},
   {id: 'mixed', fields: [field('sponsor', 'Do you need a visa to work in Switzerland?', 'radio', ['Yes', 'No']), field('start', 'Earliest start date', 'text'),
-    field('src', 'How did you hear about us?', 'select', ['Website', 'Friend', 'Job board', 'Other']), field('terms', 'I confirm that all information is true and complete.', 'checkbox')],
-    expect: {sponsor: {value: ['No']}, terms: {value: ['checked'], category: 'consent'}}, rests: ['Work permit: EU citizen (no sponsorship needed in Switzerland or the EU)']},
+    field('src', 'How did you hear about us?', 'select', ['Website', 'Friend', 'Job board', 'Other']), field('terms', 'I confirm that all information is true and complete.', 'checkbox'), field('sign', 'Signature (type your full name)', 'text')],
+    expect: {sponsor: {value: ['No']}, terms: {value: ['checked'], category: 'consent'}, sign: {empty: true, category: 'legal'}}, rests: ['Work permit: EU citizen (no sponsorship needed in Switzerland or the EU)']},
   // ID and bank fields in words the run record's list does not know (22 Dec 2026, A211's next step): the call names them, so the record keeps no value of them.
   {id: 'private-fields', fields: [field('pesel', 'Numer PESEL', 'text'), field('conto', 'Coordinate del conto per lo stipendio', 'text'), field('why', 'Notice period', 'text', null, false)],
     expect: {pesel: {empty: true, private: true}, conto: {empty: true, private: true}}},
