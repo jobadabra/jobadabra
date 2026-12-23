@@ -457,3 +457,18 @@ test('A226: a picture’s place is the page’s reading around its capture, and 
   assert.equal(f.calls.filter(([method]) => method === 'Input.dispatchMouseEvent').length, 0, 'neither press reached the page');
   f.close();
 });
+
+// A170: a press is held against where the page stands; a page that cannot say takes nothing, however good the picture was.
+test('A226: a press on a proven picture is not sent when the page cannot say where it is', async () => {
+  const f = fakes(), at = {t: 'mouse', x: 10, y: 20, button: 'left', clickCount: 1, buttons: 1}, said = [];
+  const send = f.cdp.send;
+  let fails = false;
+  f.cdp.send = async (method, params) => { if (method === 'Page.getLayoutMetrics' && fails) throw new Error('gone'); return send(method, params); };
+  await attachLive(f.channel, f.cdp, {watchPress: () => why => said.push(why || 'sent')});
+  fails = true;
+  f.message({...at, type: 'mousePressed', sx: 0, sy: 0}); f.message({...at, type: 'mouseReleased'});
+  for (let i = 0; i < 50; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(said, ['page-unread']);
+  assert.equal(f.calls.filter(([method]) => method === 'Input.dispatchMouseEvent').length, 0);
+  f.close();
+});

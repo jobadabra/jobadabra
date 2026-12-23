@@ -394,11 +394,11 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   const movedSince = async message => {
     if (message.t !== 'mouse' || message.sx === undefined) return null;
     const proven = Number.isFinite(message.sx) && Number.isFinite(message.sy), now = await where();
-    if (proven && (!now || samePlace(now, {x: message.sx, y: message.sy}))) return null;   // a page that cannot say where it is takes nothing
+    if (proven && samePlace(now, {x: message.sx, y: message.sy})) return null;   // a page that cannot say where it is takes nothing
     swallowRelease = true;
     send('moved');
     picture().catch(fail);   // A226: what the person sees is brought up to the page at once, never left for the next repaint
-    return {why: proven ? 'page-scrolled' : 'picture-unsettled', ...(proven ? {pictureX: message.sx, pictureY: message.sy} : {}), ...(now ? {pageX: now.x, pageY: now.y} : {})};
+    return {why: !proven ? 'picture-unsettled' : now ? 'page-scrolled' : 'page-unread', ...(proven ? {pictureX: message.sx, pictureY: message.sy} : {}), ...(now ? {pageX: now.x, pageY: now.y} : {})};
   };
   // The page as it stands, with the place in it the guard above reads: the first thing a viewer is shown, and what a dropped press or an unproven frame brings.
   const picture = async () => {
