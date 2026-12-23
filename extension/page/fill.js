@@ -69,7 +69,7 @@
       .map(({fp, recipe, ok, why}) => ({kind: 'upload', fp, recipe: recipe || 0, ok, why: why || ''}))];
     // Wordings nobody knew (no text of yours: the slot's own title), for the service to give a meaning once.
     window.__jobadabraUnknownUploads = uploads.filter(item => item.why === 'wording unknown' && item.label).map(item => item.label);
-    return {given, resumeAttached, letterFileAttached};
+    return {given, resumeAttached, letterFileAttached, letterIn: letterFileAttached || !!given.cover_letter};   // letterIn: the file went in on this pass or an earlier one
   };
 
   // Collapse native radio options into their described question row.
@@ -184,6 +184,16 @@
     document.documentElement.toggleAttribute('data-jobadabra-letter-pending', Boolean(needsSetup || letterUploadFailed || textMissing));
   };
 
+  // What happened with the letter, for the log (fill-tab-inputs.js), none when the page asks for no letter: fixed words, no text of it.
+  const letterLine = (resume, coverLetter, uploads, fileIn) => {
+    const boxes = letterBoxes(), manual = manualLetterButton();
+    if (!manual && !boxes.length && !uploads.some(item => item.meaning === 'cover_letter')) return null;
+    const file = fileIn ? 'attached' : resume?.coverLetterFile ? 'not attached' : 'none';
+    if (!coverLetter) return {file, text: 'none'};
+    if (boxes.some(el => String(el.value || '').trim())) return {file, text: 'in the box'};
+    return {file, text: boxes.length ? 'box empty' : manual ? 'box not opened' : 'no box'};
+  };
+
   // Mark letter surfaces and report optional letter readiness after consents.
   const checkCoverLetter = (resume, coverLetter, uploads, letterFileAttached, todo) => {
     // Why (2026-10-27, owner): an optional letter is still important setup; employer requiredness must never hide the missing letter.
@@ -228,10 +238,10 @@
     if (armed.length) todo.unshift(`Click the ${armed.length} highlighted dropdown(s); each picks its answer when opened`);
     // The files (page/upload.js): each upload slot is operated by what it asks for; a miss is reported by fingerprint like any control's.
     const uploads = !(await gate()) ? [] : await window.__jobadabraUpload.fill({resume: resume?.data ? resume : null, coverLetter: resume?.coverLetterFile || null, own: resume?.ownFiles || []}).catch(() => []);
-    const {given, resumeAttached, letterFileAttached} = recordUploads(uploads, resume);
+    const {given, resumeAttached, letterFileAttached, letterIn} = recordUploads(uploads, resume);
     if (letterFileAttached) filled += 1;
     await gate();   // after the upload's own waits: a layer the page opened meanwhile
-    if (coverLetter && !held && !theirs.has(letterBoxes()[0]?.id || letterBoxes()[0]?.name) && await fillCoverLetter(coverLetter, letterFileAttached || !!given.cover_letter)) filled += 1;
+    if (coverLetter && !held && !theirs.has(letterBoxes()[0]?.id || letterBoxes()[0]?.name) && await fillCoverLetter(coverLetter, letterIn)) filled += 1;
     if (resume?.keptBoxes && await gate()) filled += putBackBoxes(resume.keptBoxes);
     await sleep(300);
     const after = auditFields(form, rowOf);
@@ -247,9 +257,7 @@
     const unfilledRequired = after.filter(row => row.required && !row.filled && !(row.field === 'resume' && resumeAttached)).length;
     const trace = buildTrace(after, all, answers, {rowOf, fromCvFields, contactFields, proposedOf, armedFields}, resumeAttached, resume);
     window.__jobadabraValueClass?.mark([...contact, ...answers]);   // each answered control's kind of value, never the value: the fill check and the repair see it (page/value-class.js)
-    // What happened with the letter, for the log (fill-tab-inputs.js): no text of it.
-    const letter = {file: letterFileAttached || given.cover_letter ? 'attached' : resume?.coverLetterFile ? 'not attached' : 'none', text: coverLetter ? (letterBoxes().some(el => String(el.value || '').trim()) ? 'in the box' : letterBoxes().length ? 'box empty' : manualLetterButton() ? 'box not opened' : 'no box') : 'none'};
-    const summary = {letter: manualLetterButton() || letterBoxes().length || uploads.some(item => item.meaning === 'cover_letter') ? letter : null, coverLetterStatus, reach, filled, unfilledRequired, starred: window.__jobadabraRequired.starred(document), contact: contact.length, resumeAttached, trace, operated: window.__jobadabraOperated || [], unknownUploads: window.__jobadabraUnknownUploads || [], todo: [...new Set([...todo, ...review, ...legal])].slice(0, 25)};
+    const summary = {letter: letterLine(resume, coverLetter, uploads, letterIn), coverLetterStatus, reach, filled, unfilledRequired, starred: window.__jobadabraRequired.starred(document), contact: contact.length, resumeAttached, trace, operated: window.__jobadabraOperated || [], unknownUploads: window.__jobadabraUnknownUploads || [], todo: [...new Set([...todo, ...review, ...legal])].slice(0, 25)};
     markReviewAnswers(answers, rowOf, contactFields, summary);
     const letterBox = letterBoxes()[0];
     if (coverLetter && letterBox?.value) markAttention(letterBox.id || letterBox.name, 'Cover letter');
