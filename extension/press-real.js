@@ -11,13 +11,14 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export async function pressNotTakenForReal({page, mouse, wait = sleep}) {
   const spots = ((await page(() => window.__jobadabraPressSpots?.() || []).catch(() => [])) || []).slice(0, MAX);
   const press = async ({x, y}) => {
-    if ((await page((px, py) => globalThis.__jobadabraSubmitPress?.markAt(px, py), [x, y]).catch(() => true)) === false) return false;   // the extension's own press, behind the press floor
+    if ((await page((px, py) => globalThis.__jobadabraAim?.hits(px, py) !== false && globalThis.__jobadabraSubmitPress?.markAt(px, py), [x, y]).catch(() => true)) === false) return false;   // the extension's own press, behind the press floor
     await mouse(x, y);
     return true;
   };
   let taken = 0;
   for (const spot of spots) {
-    if (!(await press(spot))) continue;
+    const now = await page(field => (window.__jobadabraPressSpotNow ? window.__jobadabraPressSpotNow(field) || false : null), [spot.field]).catch(() => null);
+    if (now === false || !(await press(now || spot))) continue;
     if (spot.step === 'opener') {
       await wait(SETTLE_MS);   // the list draws its options after the press
       const option = await page(field => window.__jobadabraPressOptionSpot?.(field) || null, [spot.field]).catch(() => null);

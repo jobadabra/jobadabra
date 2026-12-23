@@ -149,6 +149,12 @@
     if (!code || !names(pick)) return false;
     return code !== codeBefore || pick.getAttribute?.('aria-selected') === 'true' || options.filter(names).length === 1;
   };
+  // Is this element the value a closed menu shows, and no choice of a list? A design library names that text "option" too. Why (23 Dec 2026, a live form): the phone's "Switzerland +41" was taken for a
+  // choice of the city menu beside it; the press opened the country list, the city stayed empty, and the next press took a wrong country.
+  const shownValue = el => {
+    const menu = el.closest?.('[role=combobox], [aria-haspopup=listbox]'), list = el.closest?.('[role=listbox]');
+    return !!menu && !el.matches('[role=option]') && !(list && menu.contains(list)) && (menu.tagName === 'BUTTON' || menu.getAttribute('aria-expanded') !== 'true');
+  };
   // The option an answer names: its text, the start of it, or for a country or a calling code the only option that shows it in another writing (page/value-class.js fits).
   const optionNamed = (options, value) => {
     const wanted = norm(value), known = globalThis.window?.__jobadabraValueClass;
@@ -172,7 +178,7 @@
       const own = !params.option && back?.optionsOf ? back.optionsOf(trigger).filter(option => option.getClientRects().length && clean(option.textContent)) : [];
       if (own.length) { options = own; break; }
       // The innermost match with a text: an option drawn as <div role=option><span>text</span></div> is the div (the span is no match), a plain <li> its own leaf.
-      const found = [...doc.querySelectorAll(params.option || '[role=option], [role=listbox] li, [class*=option]')].filter(option => option.getClientRects().length && clean(option.textContent));
+      const found = [...doc.querySelectorAll(params.option || '[role=option], [role=listbox] li, [class*=option]')].filter(option => option.getClientRects().length && clean(option.textContent) && !shownValue(option));
       options = found.filter(option => !found.some(other => other !== option && option.contains(other)));
     }
     if (String(value).includes(SEVERAL) && options.length) return setSeveral(trigger, opener, String(value).split(SEVERAL), options, back);
@@ -245,6 +251,6 @@
     return results;
   }
 
-  const api = {yesNo, parseDate, formatDate, matchAnswer, titleOf, idsOf, setToggleGroup, setDate, setCustomSelect, refuses, fill, fingerprints, norm};
+  const api = {yesNo, parseDate, formatDate, matchAnswer, titleOf, idsOf, setToggleGroup, setDate, setCustomSelect, shownValue, refuses, fill, fingerprints, norm};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else window.__jobadabraControls = api;
 })();

@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Application: Support Engineer</title>
+<style>html{scroll-behavior:smooth} body{font:15px system-ui;margin:24px;max-width:640px;padding-bottom:900px} .field{margin:14px 0} label{display:block;font-weight:600} [role=combobox]{min-width:220px;height:32px;text-align:left} .popup{border:1px solid #888;position:absolute;background:#fff;width:240px} .popup input{display:block} [role=listbox]{margin:0;padding:0;list-style:none} [role=option]{height:24px}</style></head><body>
+<h1>Your application</h1>
+<!-- Two menus of one design library side by side (hand-made from the live shape, names made up). A closed menu shows its value in a piece whose class says "option". The city menu lists nothing until its
+     own search box is typed in. The country menu, once open, lies over its own button, and choosing another country cuts the number to that country's length. -->
+<form id="application" onsubmit="return false">
+<div class="field"><label for="first">First name *</label><input id="first" name="first_name" required></div>
+<div class="field"><label for="mail">Email *</label><input id="mail" name="email" type="email" required></div>
+<div class="field"><label for="city">Location *</label><button type="button" id="city" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-required="true"><span class="select-control__placeholder">Select your city</span></button></div>
+<div class="field"><label for="phone">Phone *</label><button type="button" id="phone-country" role="combobox" aria-haspopup="listbox" aria-expanded="false"><span class="select-control__option-text">United States +1</span></button>
+<input id="phone" name="phone" type="tel" required></div>
+<button type="submit">Submit application</button>
+</form>
+<script>(() => {
+  const cities = ['Zürich, Zurich, Switzerland', 'Zug, Zug, Switzerland', 'Geneva, Geneva, Switzerland'];
+  const countries = [['Seychelles', '+248', 7], ['Sierra Leone', '+232', 8], ['Singapore', '+65', 8], ['Slovakia', '+421', 9], ['Slovenia', '+386', 8], ['St. Helena', '+290', 5], ['St. Lucia', '+1', 10], ['Sweden', '+46', 9], ['Switzerland', '+41', 9], ['United States', '+1', 10]];
+  const nameOf = row => row[0] + ' ' + row[1], phone = document.getElementById('phone');
+  let popup = null;
+  const close = () => { popup?.box.remove(); popup?.button.setAttribute('aria-expanded', 'false'); popup = null; };
+  const open = (button, names, over, choose) => {
+    close();
+    const box = document.createElement('div'), search = document.createElement('input'), list = document.createElement('ul');
+    box.className = 'popup'; search.placeholder = 'Start typing'; list.setAttribute('role', 'listbox'); list.id = button.id + '-list';
+    const draw = () => list.replaceChildren(...names(search.value.trim().toLowerCase()).map(name => {
+      const row = document.createElement('li'), text = document.createElement('span');
+      row.setAttribute('role', 'option'); text.className = 'select-list__option-text'; text.textContent = name; row.append(text);
+      row.addEventListener('click', () => { close(); choose(name); });
+      return row;
+    }));
+    search.addEventListener('input', draw); draw();
+    box.append(search, list); document.body.append(box);
+    const at = button.getBoundingClientRect();
+    box.style.left = at.left + scrollX + 'px'; box.style.top = (over ? at.top + scrollY - 140 : at.bottom + scrollY + 2) + 'px';
+    popup = {box, button}; button.setAttribute('aria-expanded', 'true'); button.setAttribute('aria-controls', list.id); search.focus({preventScroll: true});
+  };
+  const show = (button, name) => { const text = document.createElement('span'); text.className = 'select-control__option-text'; text.textContent = name; button.replaceChildren(text); button.dataset.value = name; };
+  const city = document.getElementById('city'), country = document.getElementById('phone-country');
+  city.addEventListener('click', () => (popup?.button === city ? close() : open(city, typed => (typed ? cities.filter(name => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(typed)) : []), false, name => show(city, name))));
+  country.addEventListener('click', () => (popup?.button === country ? close() : open(country, typed => countries.map(nameOf).filter(name => name.toLowerCase().includes(typed)), true, name => {
+    const row = countries.find(item => nameOf(item) === name), digits = phone.value.replace(/\D/g, '').replace(/^41/, '');
+    show(country, name);
+    if (phone.value) phone.value = digits.slice(0, row[2]);
+    phone.focus();
+  })));
+  phone.addEventListener('input', () => { const row = phone.value.startsWith('+') && countries.find(item => phone.value.replace(/\s/g, '').startsWith(item[1])); if (row && row[0] !== 'St. Lucia') show(country, nameOf(row)); });
+  document.addEventListener('mousedown', event => { if (popup && !popup.box.contains(event.target) && !popup.button.contains(event.target)) close(); });
+})();</script>
+</body></html>

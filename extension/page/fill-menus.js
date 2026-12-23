@@ -26,7 +26,7 @@
   const ownList = () => String(menu?.getAttribute('aria-controls') || menu?.getAttribute('aria-owns') || '').split(/\s+/).map(id => id && window.__jobadabraRequired?.reference(menu, id)).find(Boolean);
   const optionNodes = () => {
     if (suggestCtx) return window.__jobadabraSuggest.appeared(suggestCtx.el, suggestCtx.before);
-    const all = Array.from(D.all(OPTION)).filter(o => o.offsetParent !== null && !o.querySelector(OPTION) && !/iti__/.test(o.className)), list = ownList();
+    const all = Array.from(D.all(OPTION)).filter(o => o.offsetParent !== null && !o.querySelector(OPTION) && !/iti__/.test(o.className) && !window.__jobadabraControls.shownValue(o)), list = ownList();
     const own = list ? all.filter(o => list.contains(o)) : [];
     return own.length ? own : all;
   };
@@ -164,6 +164,12 @@
     const [answer, ...rest] = String(fullAnswer).split(' && ').map(part => part.trim()).filter(Boolean);
     const el = D.byId(field) || D.one(`[name="${CSS.escape(field)}"]`);
     if (!el || answer === undefined) return false;
+    // A button menu already showing the answer is not pressed again: a press can land on a neighbour. Why (A260, 23 Dec 2026, live): a phone's country, set by the typed +41, was
+    // picked again, the press took "St. Helena +290", and that country's shorter format cut the number. -> 'shown', truthy: nothing waits for a press.
+    if (!rest.length && el.matches('button') && norm(el.textContent) === norm(answer)) {
+      el.setAttribute('data-jobadabra-picked', String(el.textContent).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''));   // the fill's own answer (page/read-back.js)
+      return 'shown';
+    }
     const control = comboControl(el); control.__jobadabraDisarm?.();   // armed again (Use in the app, a re-arm): the earlier answer's click handler goes
     control.style.outline = '3px solid #b87400';
     control.style.outlineOffset = '2px';
@@ -242,11 +248,10 @@
     const armed = Array.from(D.all('[data-jobadabra-armed]'));
     const control = Array.isArray(skip) ? armed.find(one => !skip.includes(one.dataset.jobadabraArmedId)) : armed[skip];
     if (!control) return null;
-    // Instant, not smooth: sites with smooth scrolling (Greenhouse) moved the menu after it was measured.
     control.scrollIntoView({block: 'center', behavior: 'instant'});
     await sleep(120);
-    const rect = control.getBoundingClientRect();
-    return {x: Math.round(rect.left + Math.min(40, rect.width / 2)), y: Math.round(rect.top + rect.height / 2),
+    const spot = window.__jobadabraAim.at(control, {left: 40});   // a list still open over the menu: the press is not made (page/aim.js hits)
+    return {x: -1, y: -1, ...spot,
       label: control.dataset.jobadabraArmed, id: control.dataset.jobadabraArmedId || ''};
   };
   // After the country menu is picked: where to type the national number (the widget adds the prefix).
