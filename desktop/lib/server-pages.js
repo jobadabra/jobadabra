@@ -183,7 +183,7 @@ export async function decidePageKind(storage, body, {decide = pageKind, client} 
 }
 
 
-/** No AI, or its call failed: an empty choice then says nothing about the page, unlike the AI's own "none of these" (Claude review on #5296: the page was told a form has no box for the person's words). */
+/** No AI, or its call failed: an empty choice then says nothing about the page, unlike the AI's own "none of these" (review of #5296: the page was told a form has no box for the person's words). */
 export const unanswered = found => (found.how === 'none' ? {unanswered: true} : {});
 /** Which sort of pick it was, for the log, never its text (A243): '' for none. */
 const pickKind = found => { if (!found.choice) return ''; if (found.catchAll) return 'catch-all'; return found.how === 'same' ? 'exact' : 'meaning'; };
