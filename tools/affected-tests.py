@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SKIP = {'node_modules', '.git', '.claude', 'dist', 'build', '__pycache__', '.venv', 'shared'}
 JS_EXT = ('.js', '.mjs', '.cjs')
-IMPORT_RE = re.compile(r"""(?:require\(\s*|\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)['"](\.[^'"]*)['"]""")
+IMPORT_RE = re.compile(r"""(?:require\(\s*|\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)['"`](\.[^'"`]*)['"`]""")
 # Why (4 Nov 2026, PR time 2/2): rename-guard runs tools/rename-inventory.mjs as a process; its reach and its text name nothing, and it was the only test the picker missed in 40 red PR runs.
 SCANNER_RE = re.compile(r'''readdirSync|globSync|git ls-files|git ls-tree|['"]ls-(?:files|tree)['"]|(?:execFile|exec|spawn)(?:Sync)?\([^\n]*['"]tools/''')   # the last: execFileSync('git', ['ls-files', ...]) (15 Oct 2026)
 # Why (7 Nov 2026, owner: "We should test only the touched parts"; ts 2/2): the one boolean above meant "reads the whole tree" for 219 unit tests that read one named folder through a helper (desktop/test/toast-scan.js
@@ -192,12 +192,17 @@ def resolve_js(base, spec):
     return None
 
 
+def imports_of(path):
+    """The files a JS file imports (tools/affected_reach.py imports, with this tool's reader and resolver)."""
+    return reach_tools.imports(path, IMPORT_RE.findall(read(path)), resolve_js, JS_EXT, ROOT)
+
+
 @functools.lru_cache(maxsize=None)
 def js_graph():
     files = walk(set(JS_EXT))
     edges = {}
     for p in files:
-        edges[p.resolve()] = {r for spec in IMPORT_RE.findall(read(p)) if (r := resolve_js(p, spec))}
+        edges[p.resolve()] = imports_of(p)
     return edges
 
 

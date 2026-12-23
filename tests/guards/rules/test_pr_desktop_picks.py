@@ -74,6 +74,11 @@ class PrDesktopPicks(unittest.TestCase):
         # (5) and a change that touches no test file does not pick them (the saving stays)
         self.assertNotIn('test/guards/rules/skips-name-a-capability.test.js', picks('desktop/lib/keychain.js'))
 
+    def test_a_test_that_imports_by_a_template_string_is_picked_for_the_files_it_matches(self):
+        # 24 Dec 2026, #5337 added two keys to the notification catalogues; their test loads them as `.../notification-notices/${locale}.js`, was picked by nothing, and went red on main.
+        picked = self.picker.select(['desktop/i18n/catalogs/notification-notices/de.js'])['desktop']
+        self.assertIn('test/unit/main/notification-notices-i18n.test.js', picked)
+
     def test_a_test_that_runs_a_tool_as_a_process_is_picked(self):
         self.assertIn('test/unit/main/rename-guard.test.js', self.picked)   # the one test missed in the replay: red on 2 PRs, 3 Nov 2026
 
