@@ -55,7 +55,7 @@ export function restartArgs(argv, folder = null) {
 export const BLOCKED = ['notionConnect', 'notionOAuth', 'saveSecret', 'startFreeAi', 'checkAnthropic', 'cloudOff',
   'telegramCloudOn', 'telegramCloudOff', 'telegramConnect', 'googleConnect', 'gmailConnect', 'gmailDisconnect', 'licenseRemove', 'applyWithClaude', 'apply',
   'applyOne', 'sessionRestart', 'sessionFillAgain', 'sessionAnswerHeld', 'sessionDraft', 'sessionReopen', 'sessionsStopExtension', 'sessionsCancelAll', 'sessionResume', 'updateInstall', 'updateCheck', 'betaSet', 'testSet', 'betaRollback', 'resetProfile', 'importProfile', 'importCv', 'buildCvDraft', 'buildCvSave', 'buildCvDownload',
-  'backupNow', 'checkMail', 'command', 'rescoreOutdated', 'tailorCv', 'tailorTop', 'readySend', 'readyRun', 'readyLive', 'readyOpen', 'readyVideo', 'readyDone', 'readyDeleteAll', 'readySettings', 'ivRecordStart',
+  'backupNow', 'checkMail', 'command', 'rescoreOutdated', 'tailorCv', 'tailorTop', 'readySend', 'readyRun', 'cloudOne', 'readyLive', 'readyOpen', 'readyVideo', 'readyDone', 'readyDeleteAll', 'readySettings', 'ivRecordStart',
   'ivTranscribe', 'ivSave', 'ivLink', 'ivReview', 'answerQuestion', 'cvApply', 'cvReview', 'cvCheckRun', 'cvCheckAi', 'matchCheck', 'saveStrategy', 'setStatus', 'setStage',
   'setAutomation', 'lookAround'];
 export function blocked(name) {

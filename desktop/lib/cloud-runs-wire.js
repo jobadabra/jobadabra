@@ -23,7 +23,7 @@ export function wireCloudRuns({storage, app = null, powerMonitor = null, build, 
     schedule: {...cloudMarks(storage, now), next: kind => (kind === 'apply' && !apply().autoConfirmedAt ? null : nextApplyAt(storage.settings(), kind, now())), pick: (kind, options) => prepared(storage, kind, jobs(), options)},
     site: given, ownKey: () => ownKeyFor(storage.settings(), keysOf(storage)),
     config: mode => ({...apply(), mode, chosenAt: new Date(now()).toISOString()}),
-    stamp: async (job, built) => { const {stage = '', eligible = null} = await kitInfo(job.url).catch(() => ({})), {autoConfirmedAt, allowIneligible, auto} = apply(), at = new Date(now()).toISOString();
+    stamp: async (job, built, named) => { const {stage = '', eligible = null} = await kitInfo(job.url).catch(() => ({})), {autoConfirmedAt: confirmed, allowIneligible, auto} = apply(), at = new Date(now()).toISOString(), autoConfirmedAt = named ? at : confirmed;   // a named send is confirmed by its own question
       return {stage, kit: {...built.kit, eligible}, item: {job: job.code, url: job.url, session: job.session, state: 'queued', manualOverride: false, mode: 'auto', chosenAt: at, autoConfirmedAt, queuedAt: now(), waitMin: auto?.waitMin ?? AUTO_DEFAULTS.waitMin, allowIneligible: allowIneligible === true}}; }});
   keepCloudRuns(storage, runs);
   if (app && realInstall()) {

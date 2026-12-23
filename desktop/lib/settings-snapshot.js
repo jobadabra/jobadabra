@@ -119,7 +119,7 @@ export const SKIP = {
   personal: ['answeredQuestions', 'contact', 'contactAsks', 'cvName', 'dailyMessage', 'dismissedQuestions', 'factWording', 'hiddenQuestions', 'installSource', 'keptTypos', 'linkedinImport',
     'listMeanings', 'mailNote', 'notionIds', 'notionKeptFolder', 'openQuestions', 'originFilled', 'profileId', 'questionWords', 'questionnaire', 'reachedViaFilled', 'salarySeed', 'telegramBot'],
   // Working state the app keeps for itself (queues, caches, a run's progress, an engine's last check): told by its own events, not a switch.
-  workingState: ['aiKeyRejected', 'aiPrevious', 'answerClarity', 'antigravity', 'claudeCode', 'cloudAuto', 'cloudRunRefused', 'cloudRuns', 'codex', 'cvChange', 'cvImport', 'cvInNotion', 'cvTemplateTold',
+  workingState: ['aiKeyRejected', 'aiPrevious', 'answerClarity', 'antigravity', 'claudeCode', 'cloudAuto', 'cloudOne', 'cloudOneLooked', 'cloudOnly', 'cloudRunRefused', 'cloudRuns', 'codex', 'cvChange', 'cvImport', 'cvInNotion', 'cvTemplateTold',
     'cvQueueRead', 'desktopAiChanges', 'draftSections', 'escalation', 'feedbackRepliesClosed', 'importedNotion', 'lastFocusReminder', 'letterInNotion', 'missingFacts', 'notifyJoin', 'notionMoveIn',
     'profileConflicts', 'profileUnsure', 'checkFacts', 'contactLinkRule', 'heldCopy', 'questionFormats', 'questionVerdicts', 'readySizeRefusals', 'refusedNeedsAllow', 'refusedNeedsIncognito', 'refusedOpenSwitch', 'refusedShowCheck', 'reportForm',
     'scheduledApply', 'scheduledReport', 'searchReport', 'setAside', 'telegramOffset', 'trialServer', 'updateRecovery', 'viewCache', 'zoneSuggestions'],

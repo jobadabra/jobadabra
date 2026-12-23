@@ -45,6 +45,7 @@ import {setFilters, wireFilterMenu} from './jobs-filter-menu.js';
 import {wireExport} from './jobs-export.js';
 import {countFor, soleFilter} from '../jobs-filters.js';
 import {markReady, refreshReady} from './jobs-ready.js';
+import {refreshOne} from './jobs-one.js';
 import {storeName} from '../store-words.js';
 import {jobWrites} from '../job-writes.js';
 import {jobPlace} from '../targets.js';
@@ -189,6 +190,7 @@ export function showJobsData(data) {
     shared.allJobs = data.jobs;
     noteOutdated(data.outdated);   // the scores from the previous strategy: Strategy's own count, kept by rescore-run.js (after the rows: its redraw reads them)
     markReady(data.jobs);   // the jobs the night filled, from the codes known so far
+    refreshOne(() => renderJobs());
     refreshReady(data.jobs, () => renderJobs());   // then the app's answer; the list is drawn again when it differs
     document.dispatchEvent(new Event('menu:refresh'));   // pages/nav.js: Interviews appears with the first application
         // Total / high fit / new / companies count job matches; opportunities that found you are "In conversation".
