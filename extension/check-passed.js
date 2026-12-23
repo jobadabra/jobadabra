@@ -82,7 +82,10 @@ export function createCheckPassed({owned, tell, go, write = async () => {}, hold
     if (!told) return '';
     decide('apply', solved ? 'the check was solved: the fill goes on' : 'the check is behind us: the fill goes on', {session, by});
     await go(tab.id);
-    if (Array.isArray(told.answers) && told.answers.length) await write(session, told.answers).catch(() => {});   // a field that took none is asked again by the judge or the read below
+    if (Array.isArray(told.answers) && told.answers.length) {
+      const placed = await write(session, told.answers).catch(() => []);
+      if (placed?.length) await tell(session, {action: 'check-answered', placed}).catch(() => null);   // the app keeps the others; their fields are still open, so the judge or the read below asks for them
+    }
     if (!(solved && row.check?.judged)) { await reader().readAgain(tab, await jobOf(tab)); return 'on'; }
     if (await judge(tab, row.frameId || 0, async () => !isStopped()).catch(() => false)) {
       if (!(await owned().inspect(session))?.manualRequired) done(tab.id);   // the judge writes no verdict of the run: without one the page stays covered (review on #5112)

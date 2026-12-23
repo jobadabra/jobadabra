@@ -22,7 +22,7 @@ function rig(t, background, extra = {}) {
   registerSessionHandlers({ipcMain: {handle: (name, run) => handlers.set(name, run)}, storage, appLog: (...line) => lines.push(line), review, learnUse: {remember: never, save: never}});
   const keeperOf = kept => createFormKeeper({kept, page: async () => null, send: async () => {}});
   const keeper = keeperOf(keptFormsFor(storage));
-  const step = payload => checkStep(payload, {item: {id, url}, owner: 'o', stopped: false, cache() {}, takeAnswers: keeper.takeAnswers, checks: {still() {}, passed() {}}, store: {afterCheck: async () => ({check: {again: 1, solved: true}})}});
+  const step = payload => checkStep(payload, {item: {id, url}, owner: 'o', stopped: false, cache() {}, waitingAnswers: keeper.waitingAnswers, checks: {still() {}, passed() {}}, store: {afterCheck: async () => ({check: {again: 1, solved: true}})}});
   const report = () => (review.report([terminals.get(id)], {url, session: id, tab: 4, boot: 'held', total: 2, left: 1, pending: [label], ...extra}).commands || []).filter(command => command.fill);
   report();
   terminals.record(id).background = background;
@@ -30,44 +30,50 @@ function rig(t, background, extra = {}) {
     restarted: () => { const kept = createKeptForms(path.join(dir, 'kept-forms')); return {kept, keeper: keeperOf(kept)}; }};
 }
 
-test('Use at a check keeps the answer and asks the page nothing; the pass hands over the last one, once', async t => {
+test('Use at a check keeps the answer and asks the page nothing; the pass hands over the last one, kept until it is written', async t => {
   const r = rig(t, AT_CHECK);
   assert.deepEqual(await r.use('Zurich'), {ok: true, afterCheck: true});
   assert.deepEqual(await r.use('Geneva'), {ok: true, afterCheck: true});
   assert.deepEqual(r.report(), [], 'the page is asked nothing while the check stands');
   assert.doesNotMatch(JSON.stringify(r.lines), /Geneva|Zurich/);
   assert.deepEqual(await r.step({action: 'check-still', acted: true}), {ok: true}, 'a check that still asks takes nothing');
-  assert.deepEqual(await r.step({action: 'check-passed', solved: true}), {ok: true, answers: [{label, value: 'Geneva'}]});
-  assert.deepEqual(await r.step({action: 'check-passed', solved: true}), {ok: true});
+  const pass = () => r.step({action: 'check-passed', solved: true}), given = [{label, value: 'Geneva'}];
+  assert.deepEqual(await pass(), {ok: true, answers: given});
+  assert.deepEqual(await pass(), {ok: true, answers: given}, 'a pass the extension refused (a Stop at that moment) lost nothing');
+  await r.use('Lausanne');
+  r.keeper.answersPlaced(id, given);
+  assert.deepEqual(r.keeper.waitingAnswers(id), [{label, value: 'Lausanne'}], 'a newer answer is not taken back by the older one\'s report');
+  r.keeper.answersPlaced(id, [{label, value: 'Lausanne'}]);
+  assert.deepEqual(await pass(), {ok: true}, 'written: never a second time');
 });
 
 test('it survives a restart of the app: handed over by the next pass, or typed as the person\'s own when the form is reopened, never both', async t => {
   const r = rig(t, AT_CHECK);
   await r.use('Geneva');
-  assert.deepEqual(r.restarted().keeper.takeAnswers(id), [{label, value: 'Geneva'}]);
+  assert.deepEqual(r.restarted().keeper.waitingAnswers(id), [{label, value: 'Geneva'}]);
   await r.use('Geneva');
   const {kept, keeper} = r.restarted();
   kept.save(id, url, {url, snapshot: {fields: [{id: 'loc', name: 'loc', type: 'text', label, value: 'Zurich'}], files: []}});
   await keeper.launch({session: id, url}, {restoredAt: 1}, 'queued');
   assert.deepEqual(kept.theirsFor(url)?.values.map(each => each.value), ['Geneva']);
-  assert.deepEqual(keeper.takeAnswers(id), [], 'not a second time after the check');
+  assert.deepEqual(keeper.waitingAnswers(id), [], 'not a second time after the check');
 });
 
 test('Cancel deletes it; a Stop keeps it, as the rest of the form', async t => {
   const r = rig(t, AT_CHECK);
   await r.use('Geneva');
   r.keeper.settle(id, {manualOverride: true, reason: 'stopped'});
-  assert.equal(r.restarted().keeper.takeAnswers(id).length, 1);
+  assert.equal(r.restarted().keeper.waitingAnswers(id).length, 1);
   await r.use('Geneva');
   r.keeper.settle(id, {manualOverride: true, reason: 'cancelled'});
-  assert.deepEqual(r.keeper.takeAnswers(id), []);
-  assert.deepEqual(r.restarted().keeper.takeAnswers(id), []);
+  assert.deepEqual(r.keeper.waitingAnswers(id), []);
+  assert.deepEqual(r.restarted().keeper.waitingAnswers(id), []);
 });
 
 test('an agreement is never kept: its tick is the person\'s own press', async t => {
   const agree = 'I accept the privacy notice', r = rig(t, AT_CHECK, {pending: [label, agree], manual: [agree]});
   assert.deepEqual(await r.use('Yes', agree), {ok: false});
-  assert.deepEqual(r.keeper.takeAnswers(id), []);
+  assert.deepEqual(r.keeper.waitingAnswers(id), []);
 });
 
 test('a question hand-over, or a check that came after a Submit, is not kept: the page is asked at once, as before', async t => {

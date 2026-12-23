@@ -53,7 +53,7 @@ test('an answer you give reaches the form through the extension; Claude\'s batch
   const send = read('pages/need-send.js');
   const at = send.indexOf('export async function sendAnswer');
   assert.ok(at >= 0, 'sendAnswer found');
-  const body = send.slice(at, at + 700);
+  const body = send.slice(at, send.indexOf('\n}\n', at));   // the whole function
   assert.match(body, /window\.pilot\.sessionFillField\(item\.id, label, value\)/);
   assert.match(body, /if \(resumeOffered\(\) && unavailable\) \{\s+queue\(/);
   const needs = read('pages/session-needs.js');

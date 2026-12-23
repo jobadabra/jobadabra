@@ -7,7 +7,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {createBackgroundSession} from '../../extension/background-session.mjs';
 import {createCheckPassed} from '../../extension/check-passed.js';
-import {checkStep} from '../lib/check-resume.js';
+import {createExtensionNews} from '../lib/background-news.js';
 import {createKeptForms, keptFormsFor} from '../lib/kept-forms.js';
 import {createFormKeeper} from '../lib/kept-forms-keeper.js';
 import * as review from '../lib/review.js';
@@ -29,9 +29,10 @@ test('journey: Use at a check, the app restarts, the person does the check: the 
     scripting: {executeScript: async ({args: [remember]}) => [{frameId: 0, documentId: 'd1', result: remember ? !solved : solved}]}};
   globalThis.chrome = chrome;
   const owned = createBackgroundSession({chrome, parseMark: address => new URL(address).hash.match(/jobpilotto-fill=([^&]+)/)?.[1] || ''});
-  const tell = (_, payload) => checkStep(payload, {item: {id, url}, owner: 'o1', stopped: false, cache() {}, takeAnswers: session => keeper.takeAnswers(session), checks: {still() {}, passed() {}},
-    store: {afterCheck: async () => ({check: {again: 1, solved: true}})}});
-  const checks = createCheckPassed({owned: () => owned, tell, go: async () => did.push('page let go'), write: async (session, answers) => did.push(answers), hold: async () => did.push('held'), done: () => {}, isStopped: () => false,
+  const news = createExtensionNews({store: {afterCheck: async () => ({check: {again: 1, solved: true}})}, checks: {still() {}, passed() {}}, log: () => {}, stopAsked: () => false, cache() {}, latest: new Map(), markManualFor: async () => ({}), now: Date.now,
+    keeper: {waitingAnswers: session => keeper.waitingAnswers(session), answersPlaced: (session, placed) => keeper.answersPlaced(session, placed)}});
+  const tell = (_, payload) => news.other(payload, {id, url}, 'o1');
+  const checks = createCheckPassed({owned: () => owned, tell, go: async () => did.push('page let go'), write: async (session, answers) => { did.push(answers); return answers; }, hold: async () => did.push('held'), done: () => {}, isStopped: () => false,
     jobOf: async () => url, note: () => {}, judge: async () => { did.push('judged'); return true; }, reader: () => ({askKind: async () => null, readAgain: async () => did.push('read')})});
   await owned.start({session: id, url, mode: 'fill'});
   await owned.requireManual(id, 'captcha_runtime');
@@ -52,5 +53,5 @@ test('journey: Use at a check, the app restarts, the person does the check: the 
   solved = true;
   assert.equal(await checks.look(id), 'on');
   assert.deepEqual(did, ['page let go', [{label, value: 'Geneva'}], 'judged']);
-  assert.deepEqual(keeper.takeAnswers(id), [], 'handed over once');
+  assert.deepEqual(keeper.waitingAnswers(id), [], 'written once, then no longer kept');
 });

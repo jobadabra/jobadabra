@@ -18,7 +18,7 @@ async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 
   const run = createBackgroundSession({chrome: globalThis.chrome, parseMark});
   await run.start({session: 's1', url: URL_, mode: 'auto'});
   const checks = createCheckPassed({sinceOurs, note: (area, message, fields) => logged.push([message, fields]), owned: () => run, go: async () => did.push('go'), hold: async () => did.push('hold'), done: () => did.push('done'), isStopped: () => stopped, jobOf: async () => 'job',
-    tell: async (_, payload) => { await onTell(); told.push(payload); return {ok: !refuse, ...(answers ? {answers} : {})}; }, write: async (session, given) => { did.push(['write', session, given]); }, judge: async () => { did.push('judge'); return judge; },
+    tell: async (_, payload) => { await onTell(); told.push(payload); return {ok: !refuse, ...(answers ? {answers} : {})}; }, write: async (session, given) => { did.push(['write', session, given]); return given; }, judge: async () => { did.push('judge'); return judge; },
     reader: () => ({askKind: async () => { did.push('look'); return page.kind; }, readAgain: async () => { did.push('read'); }})});
   await run.requireManual('s1', reason);
   await checks.held('s1', 7, judged);
@@ -180,6 +180,7 @@ test('A216: an answer given while the check stood is written once the page is le
   r.page.widget = true;
   assert.equal(await r.checks.look('s1'), 'on');
   assert.deepEqual(r.did, ['go', ['write', 's1', answers], 'judge', 'done']);
+  assert.deepEqual(r.told.at(-1), {action: 'check-answered', placed: answers}, 'only now the app lets go of them');
   const refused = await rig({reason: 'captcha_runtime', judged: true, answers, refuse: true});
   refused.page.widget = true;
   await refused.checks.look('s1');

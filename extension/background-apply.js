@@ -115,20 +115,21 @@ function isTick(label) {
   const panel = globalThis.__jobadabraPanelForm;
   return !!panel?.fields().some(field => panel.clean(field.label) === panel.clean(label) && (field.category === 'legal' || field.el?.type === 'checkbox' || field.el?.getAttribute?.('role') === 'checkbox'));
 }
-/** The answers the person gave in the app while a check stood (desktop/lib/after-check-answers.js), each into its one named field, once the check is passed and the page is let go. Never presses anything. */
+/** The answers the person gave in the app while a check stood (desktop/lib/after-check-answers.js), each into its one named field, once the check is passed and the page is let go. Never presses anything. -> the ones written. */
 async function writeAfterCheck(session, answers) {
-  let placed = 0;
+  const placed = [];
   for (const each of answers.slice(0, 30)) {
     const label = String(each?.label || '').slice(0, 1000), value = String(each?.value || '').slice(0, 4000);
-    const at = label && value && !isStopped() ? await owned().fieldIn(session, label) : null;
+    const at = label && value && !isStopped() ? await owned().fieldIn(session, label).catch(() => null) : null;
     if (!at) continue;
     const target = {tabId: at.tabId, documentIds: [at.documentId]};
     const [tick] = await chrome.scripting.executeScript({target, func: isTick, args: [at.label || label]}).catch(() => [{result: true}]);   // a page that cannot say is left alone
     if (tick?.result !== false) continue;
-    const result = await fillOne({tabId: at.tabId, target, top: at.frameId === 0, label: at.label || label, value, person: true, expires: Date.now() + 60000});
-    if (result.ok) placed++;
+    const result = await fillOne({tabId: at.tabId, target, top: at.frameId === 0, label: at.label || label, value, person: true, expires: Date.now() + 60000}).catch(() => null);
+    if (result?.ok) placed.push(each);
   }
-  decide('apply', 'answers given during the check are filled in', {session, given: answers.length, placed});
+  decide('apply', 'answers given during the check are filled in', {session, given: answers.length, placed: placed.length});
+  return placed;
 }
 // The hand-overs that end the run: its page stops too, so a fill already running there ends at its next stage. Any other one keeps the page, so a question can be answered in place.
 // The person's own step on a held page, a check or a sign-in (check-passed.js). `reader`: fill-flow.js's page readers, which imports this file, so it hands them over (initFillFlow).
