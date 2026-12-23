@@ -52,6 +52,7 @@ def slow_last(items, seconds):
 
 
 def label_of(area, name):
+    """The repo-relative path of one test (the check's own name for 'check'): what is shown, and the key of the durations file."""
     return f'{FOLDERS[area]}/{name}' if area in FOLDERS else name
 
 
