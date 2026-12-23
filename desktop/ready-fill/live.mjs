@@ -368,18 +368,25 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     await Promise.race([Promise.resolve(beforePress(message)).catch(fail), new Promise(done => { timer = setTimeout(done, LOOK_MS); })]).finally(() => clearTimeout(timer));
   };
   // Why (A170, safety, owner live on 0.9.93, 22 Dec 2026): the page scrolled after the picture the person pressed on, and the press hit Submit. A press says where its picture was (sx, sy);
-  // a page that stands elsewhere takes nothing, and the viewer is told. -> whether the press was dropped
+  // a page that stands elsewhere takes nothing, and the viewer is told. -> null when the press may go, else the two places (A226: the log held neither, so no cause could be named).
   const movedSince = async message => {
-    if (message.t !== 'mouse' || !Number.isFinite(message.sx) || !Number.isFinite(message.sy)) return false;
+    if (message.t !== 'mouse' || !Number.isFinite(message.sx) || !Number.isFinite(message.sy)) return null;
     const {cssVisualViewport: now} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
-    if (now && Math.abs((now.pageX || 0) - message.sx) <= 2 && Math.abs((now.pageY || 0) - message.sy) <= 2) return false;   // a page that cannot say where it is takes nothing
+    if (now && Math.abs((now.pageX || 0) - message.sx) <= 2 && Math.abs((now.pageY || 0) - message.sy) <= 2) return null;   // a page that cannot say where it is takes nothing
     swallowRelease = true;
     send('moved');
-    return true;
+    picture().catch(fail);   // A226: what the person sees is brought up to the page at once, never left for the next repaint
+    return {pictureX: message.sx, pictureY: message.sy, ...(now ? {pageX: now.pageX || 0, pageY: now.pageY || 0} : {})};
+  };
+  // The page as it stands, with the place in it the guard above reads: the first thing a viewer is shown, and what a dropped press brings.
+  const picture = async () => {
+    const {cssVisualViewport: view = {}} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
+    send('first', {data: (await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60})).data, w: view.clientWidth || 0, h: view.clientHeight || 0, sx: view.pageX || 0, sy: view.pageY || 0});
   };
   const lookFirst = async message => {   // -> whether the press goes no further: dropped, or the viewer drew a list instead
     const said = message.t === 'mouse' ? watchPress?.(cdp, message) : null;   // the Mac app's one log line per click (lib/press-log.js)
-    if (await movedSince(message)) { said?.('page-scrolled'); return true; }
+    const moved = await movedSince(message);
+    if (moved) { said?.('page-scrolled', moved); return true; }
     if (message.t === 'mouse' && await listUnder(message)) { said?.('list-drawn-here'); return true; }
     await pressSaid(message);
     said?.();
@@ -407,8 +414,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   const left = onOpen(state => { if (!closed) send('press', state); });
   channel.onClose(() => { closed = true; left?.(); clearTimeout(factsTimer); cdp.send('Page.stopScreencast').catch(() => {}); cdp.detach().catch(() => {}); });
   // Why (21 Dec 2026, the own window's test on a busy Mac): the listening came after the first picture and the read of the page's facts, so a press made as soon as the picture showed was lost.
-  const {cssVisualViewport: view = {}} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
-  send('first', {data: (await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60})).data, w: view.clientWidth || 0, h: view.clientHeight || 0, sx: view.pageX || 0, sy: view.pageY || 0});
+  await picture();
   await readFacts();
   if (closed) return;   // the viewer left meanwhile: its connection is gone
   await cdp.send('Page.startScreencast', {format: 'jpeg', quality: 60, everyNthFrame: 1});
