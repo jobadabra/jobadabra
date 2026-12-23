@@ -1,6 +1,7 @@
 // The "Form filled" notice, worded from the fill's outcome (renderer/fill-outcome.js): the same count the Applying card shows, never the raw tally.
 import {fillOutcome} from '../renderer/fill-outcome.js';
 import {t} from '../i18n/server-notices.js';
+import {OWN_STEPS} from './background-apply-words.js';
 
 export const STATE_WAIT_MS = 4000;   // the panel reports a moment after the fill ends: its count is the one the Applying card shows
 let waitMs = STATE_WAIT_MS;
@@ -101,3 +102,14 @@ export function saidBefore(session, title, items) {
   return reopened && items.some(item => item.title === title && item.target?.session === session.id);
 }
 
+
+// Why (A220, seen live 23 Dec 2026): the fill ends a moment before the page is judged, so this notice said "answers needed" for a form that only had the site's check, then the run said the check.
+/** Whether the background run announces this form's steps itself; not once the person has taken the form to their own window. */
+export const controllerSpeaks = session => !!session?.background && !OWN_STEPS.has(session.background.reason);
+
+/** Where the fill notice leads: its application, else its job, else Applying (a warning there opens Needs you, targets.js forTone). */
+export function noticeTarget(id, job) {
+  if (id) return {view: 'sessions', session: id};
+  const key = job?.code || job?.url;
+  return key ? {view: 'jobs', job: key} : {view: 'sessions'};
+}

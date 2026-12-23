@@ -8,6 +8,7 @@ import {joins, noteFew} from './daily-message.js';
 import * as fewJobs from './few-jobs.js';
 import * as github from './github.js';
 import {keep} from './notice-history.js';
+import {forTone} from '../renderer/targets.js';
 import * as notifyChannel from './notify-channel.js';
 import * as notifyWatch from './notify-watch.js';
 import * as pipeline from './pipeline.js';
@@ -65,7 +66,7 @@ export function createAppNotify(ctx) {
   // A192: a notice about a session keeps its job's address too, so a click still has somewhere to go once the session is over.
   const withJob = target => { const url = target?.session && !target.job && sessionRecord(target.session)?.url; return url ? {...target, job: url} : target; };
   function notify(title, body, aim = null, tone = 'info', {system = false, popup = null, kind = '', place = null, slot = '', step = ''} = {}) {
-    const target = withJob(aim);
+    const target = forTone(withJob(aim), tone);
     if (process.env.JOBADABRA_SMOKE) return {close() {}};
     if (!DEMO) remember({title, body, target: typeof target === 'function' ? place : target, tone, kind});   // before it is shown in any form
     const asked = popup && showPopup({message: title, detail: popup.text || body, buttons: [popup.yes, popup.no], defaultId: 0, cancelId: 1, glyph: popup.glyph, then: popup.then, popup: popup.name});
