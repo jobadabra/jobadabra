@@ -47,3 +47,7 @@
 /* A run that went well is the usual case: its state is quiet words, so the others stand out. */
 :is(.activity-panel, .actions-runs) .recent-row > .ui-pill.tone-good { padding: 0; border-color: transparent; background: none; }
 :is(.activity-panel, .actions-runs) .recent-row > .ui-pill.tone-good::before { content: '✓'; margin-right: var(--sp-1); }
+/* An ended Apply batch or scheduled Apply run (pages/activity-apply.js): its job rows stand on the panel itself, no box in a box, as the Gmail check's do. */
+:is(.activity-panel, .actions-runs) .run-result:has(> .ap-card:not([hidden]) > .apply-run-jobs) { border: 0; border-radius: 0; background: transparent; }
+.apply-run-jobs { margin-top: 0; }
+.apply-run-jobs + p { margin: var(--sp-3) 0 0; }

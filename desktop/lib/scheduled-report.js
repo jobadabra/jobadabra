@@ -46,6 +46,15 @@ export const tallyOf = (kinds, groups, sent = 0) => {
   return {unsure: groups.unsure.length, ready: said.includes('s') ? groups.submit.length : 0, sent, auto: said.includes('a') ? groups.auto.length : 0, needs: groups.needs.length};
 };
 
+const NAMED = 10;   // jobs named per group; the tally has the whole count
+/** The jobs behind the numbers, for the run's panel: [{group: 'sent' | 'unsure' | 'ready' | 'auto' | 'needs' | 'unread', title, company, url}], only the groups the report says. Pure. */
+export function jobsOf(kinds, groups, sent = [], unread = []) {
+  const said = saidBy(kinds), named = (group, list) => list.slice(0, NAMED).map(({title = '', company = '', url = ''}) => ({group, title, company, url}));
+  const of = list => list.map(({session, job}) => session || job);
+  return [...named('sent', sent), ...named('unsure', of(groups.unsure)), ...(said.includes('s') ? named('ready', of(groups.submit)) : []), ...(said.includes('a') ? named('auto', of(groups.auto)) : []),
+    ...named('needs', of(groups.needs)), ...named('unread', unread)];
+}
+
 const keyOf = (group, url) => `${group}:${createHash('sha1').update(String(url)).digest('hex').slice(0, 10)}`;
 /** One short key per job and group, so two reports compare without keeping addresses. A refilled place is another session, so a new key. Pure. */
 export const keysOf = (kinds, groups) => {
@@ -100,7 +109,7 @@ export function createScheduledReport(storage, {list = pipeline.jobs, sessions =
     const held = sessions.list().filter(session => !(session.background?.state === 'ready_for_review' && stale(session, started)));
     const settings = storage.settings?.();
     const groups = readyGroups(jobs, held, url => rowCheck(jobs.find(job => job.url === url), settings), {allowIneligible: applyOf(settings).allowIneligible});
-    const items = bookOf(storage).items.filter(item => ids.includes(item.run)), sent = items.filter(item => item.sent).length;
+    const items = bookOf(storage).items.filter(item => ids.includes(item.run)), sentItems = items.filter(item => item.sent), sent = sentItems.length;
     // Why (13 Dec 2026, the first run on our servers): its row said "this Mac". Read from the run's own record: a sent application has left the list by now.
     const ours = items.length > 0 && items.every(item => item.server);
     const named = unread ? [] : givenUp(jobs);   // the jobs were not read: named by a later report
@@ -109,7 +118,8 @@ export function createScheduledReport(storage, {list = pipeline.jobs, sessions =
     const kept = unread ? last : last.filter(each => !saidBy(kinds).includes(each[0]));   // the groups this report did not say stay as the last one said them
     strike({last: [...new Set([...kept, ...keys])]});
     const at = new Date(clock());
-    addRun({id: at.getTime(), kind: kinds.includes('ready') && !sent ? 'readyToSend' : 'applyForMe', trigger: 'schedule', where: ours ? 'cloud' : 'mac', startedAt: new Date(Math.min(...ids)).toISOString(), endedAt: at.toISOString(), ok: true, tally});
+    addRun({id: at.getTime(), kind: kinds.includes('ready') && !sent ? 'readyToSend' : 'applyForMe', trigger: 'schedule', where: ours ? 'cloud' : 'mac', startedAt: new Date(Math.min(...ids)).toISOString(), endedAt: at.toISOString(), ok: true, tally,
+      jobs: jobsOf(kinds, groups, sentItems.map(item => ({...sessions.record(item.id), url: item.url})), named)});
     await tell(tally, kinds, keys.filter(each => each.startsWith('u:') && !last.includes(each)).length);
   }
 

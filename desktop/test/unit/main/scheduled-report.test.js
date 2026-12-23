@@ -49,6 +49,7 @@ test('a run of 3 gives one report, and only once all 3 forms are filled', async 
   await w.report.look(); await w.report.look();
   assert.equal(w.at.runs.length, 1);
   assert.deepEqual(w.at.runs[0].tally, {unsure: 0, ready: 3, sent: 0, auto: 3, needs: 4});
+  assert.deepEqual(w.at.runs[0].jobs.map(each => each.group), ['ready', 'ready', 'ready', 'auto', 'auto', 'auto', 'needs', 'needs', 'needs', 'needs'], 'the jobs behind the numbers, for its panel');
   assert.deepEqual(runPill(w.at.runs[0]).slice(0, 2), ['Completed', 'good'], 'its Recent activity row, never "No result"');
   const said = notice(w.at.runs[0], 'en');
   assert.deepEqual([said.title, said.body], ['3 forms are ready for you to submit', '3 more jobs can be applied automatically. 4 need something from you.']);

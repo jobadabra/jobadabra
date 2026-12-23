@@ -12,7 +12,6 @@ import {$, message} from './core.js';
 import {drawResult} from './apply-result.js';
 import {resultView} from '../apply-result-model.js';
 import {heldForCheck} from '../batch-card.js';
-import {doneOf} from '../activity-batch.js';
 import {applyButtonLabel, applyDialogOutcome, applyDialogPick, applyDialogStart, confirmBeforeStart, createApplyStartGate, mergeHeld, openingMode, rememberPick, rememberBatch, batchDefaults} from '../apply-dialog-model.js';
 import {askFullAutomation, modeCards} from './apply-settings.js';
 import {offerOn} from '../tailor-offer.js';
@@ -182,7 +181,6 @@ export function wireApplyDialog({startedApplying, openJob}) {
     if (result.stopped) return;   // Stop, or the AI: its card says so
     if (result.error && !result.outcomes?.length && !result.check) { finish(result, openJob); return; }   // refused before any job: the dialog opens again on its .error
     if (result.check) { held = result; window.dispatchEvent(new CustomEvent('apply-batch', {detail: heldForCheck(shared.applyBatch, result)})); return; }   // the card (pages/batch-dock.js)   // needs the person: the card's Open shows the check (below)
-    shared.applyBatchDone = doneOf(result, n);   // how it ended, for Recent activity's batch row (renderer/activity-batch.js)
     window.dispatchEvent(new Event('apply-batch-changed'));
     finish(result, openJob);
     settings = (await window.pilot.state().catch(() => null))?.settings || settings;   // a first-Apply choice made meanwhile

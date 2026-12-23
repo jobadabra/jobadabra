@@ -22,6 +22,7 @@ import {barNow, markOpened, showKeptBar} from '../activity-bar.js';
 import {rerunKind} from './activity-problem-box.js';
 import {lastActivity, PANEL_HEIGHT, setPanelHeight, detailRunId, renderActivity, showMoreRuns} from './activity-render.js';
 import {showJumpToLatest, refreshActivity} from './activity-run-card.js';
+import {goApply} from './activity-apply.js';
 import {barLabel, openActivity, announceEnded, announceRuns, refreshCv, QUESTIONS, currentAnswers} from './activity-panel.js';
 let wasRunning = false;
 let lastPhases = '';   // every session card's time-based phase as last drawn (session-state.js tabPhases)
@@ -88,8 +89,9 @@ export async function init() {
   document.addEventListener('focus-rendered', () => { if (lastActivity && !$('activity-panel').hidden) renderActivity(lastActivity); });
   $('activity-warnings-fix').addEventListener('click', event => {
     event.preventDefault();
-    const {view, rerun, sites, go, score, pro, read} = event.currentTarget.dataset;
+    const {view, rerun, sites, go, score, pro, read, apply} = event.currentTarget.dataset;
     if (read) { runDetails.delete(read); renderActivity(lastActivity); }   // Read again: a run whose result was not on its page yet
+    else if (apply) { openActivity(false); goApply(apply, openView); }   // an Apply batch or scheduled Apply run (pages/activity-apply.js)
     else if (pro) pressGetPro();
     else if (score) void startScoreQueue({builtIn: score === 'built-in'});   // the person's pick after their AI's answers could not be used
     else if (go) ($('activity-card').querySelector('.run-card-view') || $('activity-go')).click();   // a clean run's next step: exactly its new jobs in Jobs, else the newest first

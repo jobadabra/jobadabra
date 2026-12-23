@@ -99,6 +99,7 @@ function paintPaused(run) {
 /** Show one finished run's pop-up. Invariant: called only for a run lib/app-notify.js announceRuns hands over, so a run is never announced twice. */
 export function announceEnded(run) {
   paintPaused(run);
+  if (run.batch) return;   // the Apply dialog and its toast said how the batch ended (pages/apply-result.js)
   if (run.tally?.waits) return;   // the window asks for the browser itself, once a day (pages/schedule-needs-browser.js), and Focus keeps its row
   if (run.tally) { toastMessage({...scheduledWords(run.tally, getLocale()), target: scheduledTarget(run.tally), tone: runTone(run), ...raised(run)}); return; }   // a scheduled Apply run: the same words as its system notice
   const kind = KIND[kindOf(run)] || KIND.search;

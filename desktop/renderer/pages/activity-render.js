@@ -3,7 +3,6 @@
 import '../../i18n/screens-pages.js';
 import {getLocale, t} from '../../i18n/index.js';
 import {stopTitle} from '../../i18n/ai-stop-words.js';
-import {scheduledTarget} from '../../i18n/scheduled-words.js';
 import {aiStop} from '../ai-stop.js';
 import {DEFAULT_SCHEDULE} from '../schedule-line.js';
 import {number as displayNumber} from '../../i18n/format.js';
@@ -40,7 +39,7 @@ import {showSearchStatus, duration, PHASES, stepWords, searchPhase, KIND, KITS_C
 import {showAwaitedResult, showQueuedBanner, withKept, byYou} from './activity-results.js';
 import {runRow} from './activity-row.js';
 import {showJumpToLatest, showRunJob, linked, refreshActivity} from './activity-run-card.js';
-import {openActivity, PANEL_KEY, panelMemory} from './activity-panel.js';
+import {PANEL_KEY, panelMemory} from './activity-panel.js';
 import {anyFilter, filterBy, listFilter} from '../run-filters.js';
 import {idOf, pickRun, queueWords} from '../run-pick.js';
 import {actionsShown, drawFilters, drawQueueNote, rowPicked, runsTabShown} from './runs-tab.js';
@@ -149,10 +148,8 @@ const quietWords = run => { const at = quietNews(run); return at ? t('pagesActiv
 /** The line under the card's title: while it runs only how long it has been silent, once it ended its result's own line, else the employers it added and its next step. */
 const cardLine = (run, summary) => (run?.live ? quietWords(run) : summary || [employersLine(run), nextLineOf(run)].filter(Boolean).join('. '));
 
-// A click on a run's row: its result in the pane, the row focused again after the redraw. A scheduled Apply run's report has no log to show, so it opens where the person acts (i18n/scheduled-words.js scheduledTarget): Applying → Ready to send, the jobs, or the schedules when the run waits for Jobadabra's browser (app.js listens).
+// A click on a run's row: its result in the pane, the row focused again after the redraw.
 function openRow(run) {
-  if (run.tally?.waits) { openActivity(false); document.dispatchEvent(new Event('open-schedules')); return; }
-  if (run.tally) { openActivity(false); if (scheduledTarget(run.tally).view === 'jobs') openView('jobs'); else document.dispatchEvent(new Event('open-ready-tab')); return; }
   shared.selectedRun = run.id; rowPicked(); renderActivity(lastActivity);
   $('activity-recent').querySelector('.recent-row.current')?.focus({preventScroll: true});
 }
@@ -378,7 +375,7 @@ export function renderActivity(fresh) {
   // Find new employers read better as a small card; anything else stays text. While its Notion page is still being
   // read, the card's own shape shows as skeleton bars, so the pane never looks half-built and then jumps.
   // A search lists only the jobs this run added (its "New job:" lines), never the digest's "since your last digest" (owner, 25 Oct 2026).
-  const {card, mail, insight, weekly, review, kits, sites, reading, unsaved, title, headline, asks, summary} = drawResultBottom({run, lines, shownText, tabs,
+  const {card, mail, insight, weekly, review, kits, sites, reading, unsaved, title, headline, asks, summary, apply} = drawResultBottom({run, lines, shownText, tabs,
     readingNow: !!run?.pageId && readingPages.has(run.pageId)});
   // A search that can't have found much yet suggests Find new employers, whatever its result card shows (renderer/onboarding.js employersAdvice).
   const advice = employersAdvice(run && {...run, kind: kindOf(run)}, {runs: lastActivity?.runs, settings: shared.state?.settings});
@@ -391,11 +388,11 @@ export function renderActivity(fresh) {
   }
   show($('activity-next'), !!advice);
   drawBrowserOffer($('activity-next'), run && {...run, kind: kindOf(run)}, {runs: lastActivity?.runs, settings: shared.state?.settings});   // the sites that refused it: read in the browser on a press
-  const plain = !run?.live && !card && !mail && !insight && !weekly && !review && !kits && !sites && run?.message;
+  const plain = !apply && !run?.live && !card && !mail && !insight && !weekly && !review && !kits && !sites && run?.message;
   $('activity-message').textContent = plain ? plainMessage(plain) : '';
   show($('activity-message'), !!plain && !reading);
   markFallback($('activity-message'), kindOf(run), plain && !reading ? plain : '');
-  const drew = !!card || !!mail || !!insight || !!weekly || !!review || !!kits || !!sites || reading || !!plain || !$('activity-result').hidden;
+  const drew = !!apply || !!card || !!mail || !!insight || !!weekly || !!review || !!kits || !!sites || reading || !!plain || !$('activity-result').hidden;
   if (emptyResult(kindOf(run), run, drew)) $('activity-panel').dataset.emptyResult = kindOf(run); else delete $('activity-panel').dataset.emptyResult;
   markFallback($('activity-result'), kindOf(run), $('activity-result').hidden ? '' : $('activity-result').textContent);
   // Warnings (Notion busy, a step skipped…) and a failed run's reason: the top of the run's result (pages/activity-result-top.js).
@@ -403,7 +400,7 @@ export function renderActivity(fresh) {
   const added = kindOf(run) === 'visits' ? Number(run?.new) || 0 : found;
   const top = drawResultTop({run, warnings, partial, added, asks, summary: cardLine(run, summary), links: jobLinks, hasLog: lines.length > 0,
     step: kindOf(run) === 'search' ? searchPhase(run?.step) : run?.step, count: tabs ? {done: shownTabs.done, total: shownTabs.total, percent: shownTabs.percent} : null,
-    title: title || resultWords(outcome(run || {}), kind?.name)});
+    title: title || resultWords(outcome(run || {}), kind?.name), go: apply?.next});
   // The top says the result: the header does not repeat it, nor the finding's card its headline (owner, 25 Oct 2026: one fact, said once).
   if (top.shown) $('activity-sub').textContent = subLine(false);
   if (headline) headline.hidden = top.clean;
