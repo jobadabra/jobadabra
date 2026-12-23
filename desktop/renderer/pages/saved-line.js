@@ -3,6 +3,7 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
+import {plainError} from '../run-warnings.js';
 import {actionButton} from './action-row.js';
 
 // The saved record's key for its one save (lib/details-review.js `taught`): only while it still holds what this line shows.
@@ -27,7 +28,7 @@ export function savedLine(saved) {
       const result = await Promise.resolve(window.pilot.answerQuestion(keyOf(saved.record), value, null, {})).catch(error => ({ok: false, error: String(error?.message || error)}));
       if (result?.ok) { saved.record = {...saved.record, answer: value}; draw(); return; }
       save.disabled = false;
-      said.textContent = result?.error || t('pagesCommon.tryAgain');   // what was typed stays
+      said.textContent = result?.error ? plainError(result.error) : t('pagesCommon.tryAgain');   // what was typed stays
     });
     input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) save.click(); if (event.key === 'Escape') { event.stopPropagation(); draw(); } });
     line.replaceChildren(el('span', '', saved.record.question), input, save, said);
