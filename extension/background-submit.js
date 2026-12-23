@@ -53,7 +53,10 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   button?.scrollIntoView?.({block: 'center', behavior: 'instant'});
   // At the document the point names the shadow host: follow it into each open shadow root to the control on top.
   const deepPoint = (x, y) => { let el = document.elementFromPoint(x, y); for (let inner = el?.shadowRoot?.elementFromPoint(x, y); inner && inner !== el; inner = el.shadowRoot?.elementFromPoint(x, y)) el = inner; return el; };
+  // Why (23 Dec 2026, seen on a real form): our own card in the corner sat over the button once it was scrolled into view, so a full form was never offered for Send. Ours takes no hit while we look; the page's layers still count.
+  const mine = [...document.querySelectorAll('[id^=jobadabra]')].filter(el => !el.inert); mine.forEach(el => { el.inert = true; });
   const rect = button?.getBoundingClientRect(), onTop = rect && deepPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  mine.forEach(el => { el.inert = false; });
   places.forEach(([box, left, top]) => { box.scrollLeft = left; box.scrollTop = top; });
   // Why (14 Dec 2026, owner: "Send it (Recommended)"): Full automation sends an answer the AI wrote from the person's facts, as it does the letter: the first Apply for me run on our servers filled 3 forms and
   // sent none over an optional open question. Why (21 Dec 2026, owner: "Yes, Ready to send (Recommended)"): a Background form with every required field filled was handed back as unfinished over one finished draft. Nothing is
@@ -82,10 +85,9 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const held = Object.keys(stops).filter(name => stops[name]), blocked = held.length > 0;
   // Background never presses Submit, so a file kept out stops nothing there; it is only named, for the row of a form handed to the person (lib/background-apply-words.js FILE_NOT_IN).
   const told = [...new Set([...held, ...keptOut])];
-  // Why (23 Dec 2026, owner's app): a full form with "safe: false" and no name was a dead end the log could not explain. The button's own reason, as a fixed word ('' when it can be pressed).
-  const ours = el => { for (let up = el; up; up = up.parentElement || up.getRootNode?.().host) if (/^jobadabra/.test(up.id || '')) return true; return false; };
+  // Why (23 Dec 2026, owner's app): a full form with "safe: false" and no name was a dead end the log could not explain. The button's own reason, as a fixed word ('' when it can be pressed); 'covered' means a layer of the page, never ours.
   const send = !clean(control) ? 'not_named' : named.length === 0 ? 'not_found' : named.length > 1 ? 'two_or_more' : button.disabled || button.getAttribute?.('aria-disabled') === 'true' ? 'disabled'
-    : onTop === button || button.contains(onTop) ? '' : !onTop ? 'off_screen' : ours(onTop) ? 'covered_by_ours' : 'covered';
+    : onTop === button || button.contains(onTop) ? '' : !onTop ? 'off_screen' : 'covered';
   const safe = !send && !blocked && !globalThis.__jobadabraStopped;
   const factsOnly = all('[data-jobadabra-grounding=unknown], [data-jobadabra-guess]').length === 0 && fields.every(el => {
     if (['submit', 'button', 'reset'].includes(el.type)) return true;
