@@ -32,6 +32,9 @@ import {errorLineOf, UNSAID_EXIT} from './run-failure.js';
 // stopRunning() has resolved, i.e. until each child has emitted 'exit': the quit and the exit-restart wait for it (lib/lifecycle.js, main.js), never a timed poll.
 const children = new Set();
 /** True while any engine child (a task or an untracked read) has not yet emitted 'exit'; the quit asks it before leaving. Takes nothing, reads `children`. */
+/** A failed private run: `willAskAgain`, the caller asks once more, so only the last try is reported; `silent`, who did not answer (a fixed word). */
+const unanswered = (errorKind, stdout, asksAgain) => ({willAskAgain: !!errorKind && asksAgain.includes(errorKind), silent: errorKind === 'NoAnswer' && /NoAnswer: Notion did not answer/.test(stdout) ? 'Notion' : ''});
+
 export const hasChildren = () => children.size > 0;
 const stopping = new WeakMap();   // child → its one stop: a reaper that calls stopRunning() again and again adds no listener and no timer
 /**
@@ -171,7 +174,7 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       const stopped = !timedOut && (endedByTime || stopping.has(child) || !!owner?.stopped);
       const errorKind = privateOutput && code ? errorKindOf(stdout) : '';
       // `asksAgain`: the caller asks once more after this kind of failure, so only the last try is reported. `silent`: who did not answer, a fixed word.
-      const willAskAgain = !!errorKind && asksAgain.includes(errorKind), silent = errorKind === 'NoAnswer' && /NoAnswer: Notion did not answer/.test(stdout) ? 'Notion' : '';
+      const {willAskAgain, silent} = unanswered(errorKind, stdout, asksAgain);
       const slept = crossedSleep(sleptBefore);   // the computer slept during this run, or is still waking: a failure may be the sleep's (lib/run-failure.js runFailure)
       if (code === 1 && !stopped && !timedOut && !errorKind && !errorLineOf(tail)) {
         engineLog.line(UNSAID_EXIT);

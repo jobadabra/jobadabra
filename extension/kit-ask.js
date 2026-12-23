@@ -9,24 +9,23 @@ export const KIT_WAITS = [3000, 3000];
  * Throws the app's own 401, `noApp` when there is no app, and KIT_UNREAD (`kitUnread`) when every try failed. `waiting()`: said once, before the first wait.
  */
 export async function readKit(first, again, {noApp, waits = KIT_WAITS, wait = ms => new Promise(done => setTimeout(done, ms)), waiting = () => {}, decide = () => {}}) {
-  let ask = first, retried = false, left = [...waits];
-  for (;;) {
-    try { return await ask; } catch (error) {
-      if (error.status === 401) throw error;
-      if (error.status === 404) return {};
-      // No status: the app was away. The first time it is asked again at once (the ask with the tab waits for an app that restarts).
-      if (!error.status) {
-        if (retried) throw new Error(noApp);
-        retried = true; ask = again(); continue;
-      }
-      if (!left.length) {
-        decide('fill', 'the kit could not be read: the fill stops, nothing typed', {status: error.status, why: String(error.message || '').slice(0, 120), tries: waits.length + 1});
+  const heard = ask => ask.catch(error => { if (error.status === 404) return {}; throw error; });
+  // No status: the app was away. It is asked once more at once (the ask with the tab waits for an app that restarts).
+  const withApp = ask => heard(ask).catch(error => {
+    if (error.status) throw error;
+    return heard(again()).catch(retry => { throw retry.status ? retry : new Error(noApp); });
+  });
+  for (let tried = 0; ; tried += 1) {
+    try { return await withApp(tried ? again() : first); } catch (error) {
+      if (!error.status || error.status === 401) throw error;
+      const why = {status: error.status, why: String(error.message || '').slice(0, 120)};
+      if (tried === waits.length) {
+        decide('fill', 'the kit could not be read: the fill stops, nothing typed', {...why, tries: waits.length + 1});
         throw Object.assign(new Error(KIT_UNREAD), {kitUnread: true, displayKey: 'error.kitUnread'});
       }
-      if (left.length === waits.length) waiting();
-      decide('fill', 'the kit could not be read: asked again shortly', {status: error.status, why: String(error.message || '').slice(0, 120)});
-      await wait(left.shift());
-      ask = again();
+      if (!tried) waiting();
+      decide('fill', 'the kit could not be read: asked again shortly', why);
+      await wait(waits[tried]);
     }
   }
 }

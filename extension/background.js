@@ -342,6 +342,12 @@ async function fillOpenedTab(tab, ...rest) {
     try { return await fillOpenedTabNow(tab, ...rest); } finally { fillsNow.delete(tab.id); }
   }, {onJoin: () => decide('fill', 'a fill is already running on this tab: this ask joins it', {tab: tab.id})});
 }
+// An automatic fill (the page was not asked for by you, just reached in an armed tab) fails quietly: logged, never a popup. An unread kit is said: nothing was typed, and nobody else tells.
+async function sayFailed(tabId, error, page, quiet) {
+  if (!error.kitUnread) return quiet ? undefined : note(tabId, displayText('notice.fillFailed',{reason:displayError(error,displayText)}), page);
+  await backgroundChallenge(tabId, 'kit_unread').catch(() => {});   // a hidden run has no panel: its row says so
+  return note(tabId, displayText('error.kitUnread'), page);
+}
 async function fillOpenedTabNow(tab, url, force = false, {fast = false, quiet = false, endsRun = true} = {}) {   // endsRun: whether this fill's end is the run's verdict; fillPage says false, it writes the fill's end on its page right after, so the pass only clears its step (#2800)
   await arm(tab.id);
   if (!fast) await new Promise(resolve => setTimeout(resolve, 1500)); // forms render after the load event
@@ -383,9 +389,7 @@ async function fillOpenedTabNow(tab, url, force = false, {fast = false, quiet = 
   } catch (error) {
     await progress(tab.id, '', page, endsRun ? 'done' : '');
     decide('fill', `failed: ${error.message}`, {url: page});
-    if (error.kitUnread) await backgroundChallenge(tab.id, 'kit_unread').catch(() => {});   // a hidden run has no panel: its row says so
-    // An automatic fill (the page was not asked for by you, just reached in an armed tab) fails quietly: logged, never a popup. An unread kit is said: nothing was typed, and nobody else tells.
-    if (!quiet || error.kitUnread) await note(tab.id, error.kitUnread ? displayText('error.kitUnread') : displayText('notice.fillFailed',{reason:displayError(error,displayText)}), page);
+    await sayFailed(tab.id, error, page, quiet);
     chrome.action.setBadgeText({tabId: tab.id, text: '!'}).catch(() => {});  // the tab may already be closed
     return {error: plainWhy(error),errorDisplay:plainWhyDisplay(error)};
   }

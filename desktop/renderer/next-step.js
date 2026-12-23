@@ -78,7 +78,7 @@ function closedStep(held, step, {form = null, drafts = {}}) {
 // ended. These endings have one step, the drawer's own: open the page and apply there. The account, a mail and the page's own instructions keep the steps they have (pipeline-stage.js turnAction).
 const NOTHING_FILLED = new Set(['other', 'no-form', 'site_broken', 'incomplete']);   // words-ok: our own ending ids (application-journey.js STUCK), not page knowledge
 // A run nothing can go on from: its posting is closed, or its saved record cannot be read (lib/run-unreadable.js), which only the person ends.
-const ONLY_STEP = {posting_gone: 'PostingClosed', run_unreadable: 'CancelRun'};   // words-ok: our own hand-off reason ids, not page knowledge
+const ONLY_STEP = {posting_gone: ['PostingClosed', {}], run_unreadable: ['CancelRun', {}], kit_unread: ['Continue', {kitUnread: true}]};   // kit_unread: nothing was filled, only trying again is left   // words-ok: our own hand-off reason ids, not page knowledge
 /** The site's own check is open on the filled form (A166): the row's one step, as in its drawer (A195, 22 Dec 2026: the row said Answer where the drawer said Solve the check). */
 const checkStands = (held, facts) => facts.form?.check === true && !facts.gone && !facts.closed && !held.submittedAt;
 /** The step of a page that stands behind a check or a sign-in, or null. */
@@ -97,8 +97,7 @@ function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
   if (held.reopeningNeeds) return ['Reopening', {}];   // A265: nothing is asked until its page is back
   if (pressedUnsure(held)) return turnAction(item, facts);   // a pressed Send: "was it sent?", or what the open form still asks (pipeline-stage.js)
-  if (Object.hasOwn(ONLY_STEP, reason)) return [ONLY_STEP[reason], {}];
-  if (reason === 'kit_unread') return ['Continue', {kitUnread: true}];   // words-ok: our own hand-off reason id; nothing was filled, so only trying again is left
+  if (Object.hasOwn(ONLY_STEP, reason)) return ONLY_STEP[reason];
   if (noPageYet(held, reason)) return goOn(held);
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
   const wall = wallStep(held, reason, now, facts);
@@ -130,9 +129,9 @@ export const buttonOf = ([step]) => (WORKING.has(step) ? '' : BUTTON_AS[step] ? 
 const LINE_AS = {CancelRun: 'StartAgain'};   // a step said in another step's words
 const namedLine = ({count, question}) => (count ? t('pagesNextStep.lineNamedMore', {count: count + 1, question}) : t('pagesNextStep.lineNamed', {question}));
 /** The row's one line for a step: what is left, with the first question by name when it is known. */
-export function lineOf([step, values]) {
+export const lineOf = step => (step[1].kitUnread ? t('helperTail.kitUnreadTitle') : stepLine(step));
+function stepLine([step, values]) {
   if (values.ending || step === 'OpenPage') return endingTitle(values.ending);
-  if (values.kitUnread) return t('helperTail.kitUnreadTitle');
   if (step === 'ReadDraft') return t(`pagesNextStep.lineReadDraft${values.count ? 'More' : ''}`, {question: values.question, count: values.count + 1});
   if (step === 'StillAsks') return t(`pagesNextStep.lineStillAsks${values.count > 1 ? 'More' : ''}`, values);
   if (values.siteCheck) return t('pagesNextStep.lineContinueCheck', {button: buttonOf([step])});
