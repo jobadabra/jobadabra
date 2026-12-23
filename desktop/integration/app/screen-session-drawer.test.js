@@ -65,7 +65,7 @@ test('the drawer has one primary button outside the list rows', live, () => {
 test('an unconfirmed attempt opens for verification before the person records an individual outcome', live, () => {
   const {listActions, title, day, attempt, answers, primaries} = probe.result.unsure;
   assert.deepEqual(listActions, ['Check submission']);
-  assert.equal(title, 'Was this sent?');
+  assert.equal(title, 'Was it sent?');
   assert.equal(day, sessionDay(OPENED), 'the sent day keeps its default, as on main');
   assert.match(attempt, /No confirmation came.*Details/s);   // the steps, with the press time, are behind Details (owner, 22 Dec 2026: "Yes, Details only after Send")
   assert.doesNotMatch(attempt, /Send pressed/);

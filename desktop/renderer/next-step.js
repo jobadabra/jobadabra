@@ -15,7 +15,7 @@ import {endingTitle} from './ending-words.js';
 import {formGone} from './handed-words.js';
 import {servedForm} from './server-form.js';
 import {leftForPerson} from './left-for-person.js';
-import {pressedUnsure, wasReady} from './ready-groups.js';
+import {pressedUnsure, runOf, wasReady} from './ready-groups.js';
 
 /** The sections of Needs you, in the order shown: a known single step, questions to answer, what to check or start again, then the jobs only checked. */
 export const SECTIONS = ['one', 'answer', 'restart', 'start', 'reopening'];
@@ -96,7 +96,7 @@ const noPageYet = (held, reason) => keptHere(held) || emptyThere(held) || reason
 function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
   if (held.reopeningNeeds) return ['Reopening', {}];   // A265: nothing is asked until its page is back
-  if (pressedUnsure(held)) return turnAction(item, facts);   // a pressed Send: "was it sent?", or what the open form still asks (pipeline-stage.js)
+  if (pressedUnsure(runOf(item))) return turnAction(item, facts);   // a pressed Send: "was it sent?", or what the open form still asks (pipeline-stage.js)
   if (Object.hasOwn(ONLY_STEP, reason)) return ONLY_STEP[reason];
   if (noPageYet(held, reason)) return goOn(held);
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)

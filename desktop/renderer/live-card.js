@@ -63,7 +63,7 @@ function serverCard(background, cancelling) {
 // ask for a check after the press, and only the person can do it. Why-changed (owner, 21 Dec 2026, live on 0.9.81: "I cannot click, cannot solve the captcha in this live preview"; "Can't we make the clicks propagate?"): it was only to be looked at.
 function unsureCard(background, cancelling) {
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65, A88; the pictures approved): a form still open after Send says what it still asks, a refused one says the site did not accept it, each with when Send was pressed (the person's own Send comes after reading that);
-  // every other case asks plainly "Was this sent?" with the press time. Neither draws a Submit: the person's own Send is on the page.
+  // every other case asks plainly "Was it sent?" with the press time. Neither draws a Submit: the person's own Send is on the page.
   const refused = pressedRefused(background), form = refused || pressedForm(background), at = background.submittedAt, when = at ? t('pagesApplying.pressedAt', {date: date(at, {day: 'numeric', month: 'short'}), time: new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : '';
   return {kind: 'unsure', live: !background.cloudAt, title: t(sendTitleKey(background)), meta: when, pill: cancelling ? pillOf(background, cancelling) : null, tone: 'warn', frame: '',
     note: t(pressNoteKey(background, refused, form)), input: !background.cloudAt, filling: '', marks: false,

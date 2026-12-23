@@ -64,7 +64,7 @@ test('the tab, the menu and the foot count exactly the rows shown', live, () => 
 
 test('a press lands on its step: Answer opens the drawer on the question, Verify outcome asks whether it was sent', live, () => {
   assert.deepEqual(screen.result.opened, {question: 'What is your notice period?', marked: 'one'});
-  assert.equal(screen.result.asked, 'Was this sent?');
+  assert.equal(screen.result.asked, 'Was it sent?');
   assert.deepEqual(screen.result.severe, []);
 });
 
