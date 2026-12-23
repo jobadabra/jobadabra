@@ -27,6 +27,8 @@ import {startScheduledApply} from './scheduled-apply.js';
 import {askInstalledTwice} from './two-installs-notice.js';
 import {startDailyMessage} from './daily-wire.js';
 import {watchOrphans} from './orphans.js';
+import {settleOwed} from './owed-sends.js';
+import {markAppliedOf} from './cloud-auto-wire.js';
 import {watchSleep, startHeartbeat} from './awake.js';
 
 import {runState} from './run-state.js';
@@ -52,6 +54,8 @@ export function registerBackgroundHandlers(ctx) {
     const interruptedByUpdate = takeUpdateRecovery(storage, updatedAtStart);
     if (updatedAtStart) backgroundApplyFor(storage).markUpdatedStart(interruptedByUpdate);   // before any poll can hand a held job over as "closed"
     moves.catch(() => {}).then(() => backgroundApplyFor(storage).sweepInterrupted()).then(() => tellContinuing(backgroundApplyFor(storage).continuing(), toWindow, backgroundApplyFor(storage).continuingOne())).catch(error => appLog('apply', `interrupted presses not checked: ${error.message}`));
+    // A confirmed Send the store did not take is written again until it does (lib/owed-sends.js), also after a restart: this timer's first round is 30 s after the start.
+    watchStalled(() => settleOwed(storage, markAppliedOf(storage)), {onError: error => appLog('extension', `unsaved Sends not looked at: ${error.message}`)});
     // Stalled press (2026-10-29, owner): a press with no reply 3 minutes on is handed to the person by the app's own timer, extension open or not (guard test/unit/main/stalled-press-wired.test.js).
     watchStalled(() => backgroundApplyFor(storage).sweepStalled(), {onError: error => appLog('apply', `stalled presses not checked: ${error.message}`)});
     syncCv();
