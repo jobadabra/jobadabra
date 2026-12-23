@@ -49,6 +49,9 @@ export function onlyOffered(trace, said, {emptied = [], unticked = false} = {}) 
   return shown.filter(row => ours.has(row.label)).length;
 }
 
+// The page's read back loses what the first fill knew. An ordinary answer it had a saved fact for, or had already read as not about the person, is not read again (app-core/src/demographic-check.js).
+const proofOf = said => said.proven || (said.fact && said.fact !== 'none' && said.category !== 'demographic' ? 'not personal' : undefined);
+
 /** Pure: a restored form's `found` ({answers, rest}) with what was said about its questions: `open` for the ones left, and no second check for a value the first fill typed itself after its own check. `emptied`: the fields the person emptied, marked on their question. */
 export function withQuestions(found, said, emptied = []) {
   const bare = new Set(matchAnswers(emptied.map(each => ({...each, answer: {}})), found.rest).answers.map(({field}) => field));
@@ -56,6 +59,6 @@ export function withQuestions(found, said, emptied = []) {
   const typed = new Map(said.filter(({answer}) => answer?.use === 'fill').map(each => [each.field, each.answer])), same = answer => typed.has(answer.field) && String(typed.get(answer.field).value).trim() === String(answer.value).trim();
   // Why (A80b, 21 Dec 2026): the page's read calls every answer 'normal', so a survey answer (age, gender) was asked again as a possible declaration, and one the AI gave no `declares` was then only offered. It declares nothing (declared-facts.js canDeclare).
   const surveyed = answer => same(answer) && typed.get(answer.field).category === 'demographic';
-  return {answers: found.answers.map(({recheck, ...answer}) => (surveyed(answer) ? {...answer, category: 'demographic', proven: typed.get(answer.field).proven} : {...answer, ...(recheck === undefined || same(answer) ? {} : {recheck}), ...(same(answer) && typed.get(answer.field).proven ? {proven: typed.get(answer.field).proven} : {})})), rest: found.rest,
+  return {answers: found.answers.map(({recheck, ...answer}) => (surveyed(answer) ? {...answer, category: 'demographic', proven: typed.get(answer.field).proven} : {...answer, ...(recheck === undefined || same(answer) ? {} : {recheck}), ...(same(answer) && proofOf(typed.get(answer.field)) ? {proven: proofOf(typed.get(answer.field))} : {})})), rest: found.rest,
     open: left.map(({field, each}) => ({...each, field, label: found.rest.find(asked => asked.field === field)?.label || each.label, answer: each.answer && {...each.answer, field}, ...(bare.has(field) ? {emptied: true} : {})}))};
 }
