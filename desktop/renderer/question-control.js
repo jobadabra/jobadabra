@@ -69,6 +69,15 @@ function choiceControl(control, options, {read, set, change, ariaLabel, chips, o
 }
 
 // format: {control, options}; value: the saved answer ('' = none); onChange(value). `exact` (several picks only): the value is their exact list (exactPicks), a long one in a menu. -> the control node (its .value reads the current answer).
+/** A one-line answer that shows a long value whole: a box one line high that grows with its text, then scrolls (A218, 22 Dec 2026). It takes no line breaks, as the form's field takes none. */
+export function lineBox(value = '', placeholder = '', ariaLabel = '') {
+  const node = Object.assign(el('textarea', 'line-box'), {value, placeholder, ariaLabel, rows: 1});
+  node.dataset.line = 'true';
+  node.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) event.preventDefault(); });
+  node.addEventListener('input', () => { if (/[\r\n]/.test(node.value)) node.value = node.value.replace(/\s*[\r\n]+\s*/g, ' '); });
+  return node;
+}
+
 /** Draw localized choice labels separately from canonical saved values and callback payloads. */
 export function answerControl(format, value, onChange, {placeholder = t('helperMore.yourAnswer'), ariaLabel = t('helperMore.answer'), chips = false, optionLabel = value => value, exact = false} = {}) {
   const control = format?.control || 'text', options = format?.options || [];
@@ -86,6 +95,9 @@ export function answerControl(format, value, onChange, {placeholder = t('helperM
     node = compositeControl(control, format, current, change, {ariaLabel, placeholder});
   } else if (control === 'number') {
     node = Object.assign(el('input', ''), {type: 'number', value: current, placeholder, ariaLabel, step: 'any'});
+    node.addEventListener('input', () => { current = node.value; onChange(current); });
+  } else if (control === 'line') {
+    node = lineBox(current, placeholder, ariaLabel);
     node.addEventListener('input', () => { current = node.value; onChange(current); });
   } else if (control === 'textarea') {
     node = Object.assign(el('textarea', ''), {value: current, placeholder, ariaLabel, rows: 3});

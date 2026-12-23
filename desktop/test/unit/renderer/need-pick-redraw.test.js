@@ -33,8 +33,8 @@ test('a redraw between the pick and Use keeps the pick: Use fills "2 months", no
 
 test('a typed answer in a text box survives a redraw too', () => {
   const first = proposedRow(item, 'Phone', {value: '', key: 'phone', from: 'x', source: 'empty'});
-  const box = first.querySelector('input'); box.value = '+41 79 1'; box.dispatch('input');
-  assert.equal(proposedRow(item, 'Phone', {value: '', key: 'phone', from: 'x', source: 'empty'}).querySelector('input').value, '+41 79 1');
+  const box = first.querySelector('.ss-ask-input'); box.value = '+41 79 1'; box.dispatch('input');
+  assert.equal(proposedRow(item, 'Phone', {value: '', key: 'phone', from: 'x', source: 'empty'}).querySelector('.ss-ask-input').value, '+41 79 1');
 });
 
 test('rowPicks: start from the fallback until the person picks; forget returns to it', () => {

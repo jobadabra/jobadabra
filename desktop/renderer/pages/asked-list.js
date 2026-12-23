@@ -98,7 +98,7 @@ function answerPart(row, send, typed, keep) {
   row.value = String(typed[item.label] ?? (item.kind === 'several' ? exactPicks.value(item.options.filter(option => item.suggested.split(' && ').includes(option))) : item.suggested) ?? '');
   const parts = [];
   // The form's own long-text box and date picker get the app's paragraph box and date picker (owner, 21 Dec 2026, asked via AskUserQuestion with the pictures: "Yes, ship it (Recommended)").
-  const input = answerControl({control: item.kind === 'text' && ['textarea', 'date', 'number'].includes(item.type) ? item.type : CONTROL[item.kind], options: item.options}, row.value, next => { row.value = next; keep?.(row.item, next, 'kept'); if (choice && next && send) send({value: next}, parts); },
+  const input = answerControl({control: item.kind === 'text' && ['textarea', 'date', 'number'].includes(item.type) ? item.type : item.kind === 'text' ? 'line' : CONTROL[item.kind], options: item.options}, row.value, next => { row.value = next; keep?.(row.item, next, 'kept'); if (choice && next && send) send({value: next}, parts); },
     {ariaLabel: item.shown, placeholder: t('pagesCommon.yourAnswer'), exact: item.kind === 'several'});
   if (item.kind === 'several') input.focus = () => input.querySelector('button').focus();   // a group of buttons takes no focus itself
   input.classList.add('ss-ask-input');
@@ -112,7 +112,7 @@ function answerPart(row, send, typed, keep) {
     send(answer, [...parts, use]);
   });
   use.classList.add('is-signal');   // the amber outline, as "Open in form": the quiet edge was invisible on the dark card (owner, 22 Dec 2026)
-  input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && input.tagName !== 'TEXTAREA' && item.kind !== 'several') use.click(); });   // Enter in a paragraph box is a new line, on an option it picks it
+  input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && (input.tagName !== 'TEXTAREA' || input.dataset.line) && item.kind !== 'several') use.click(); });   // Enter in a paragraph box is a new line, on an option it picks it
   return [input, use];
 }
 

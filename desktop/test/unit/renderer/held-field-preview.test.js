@@ -238,7 +238,7 @@ for (const [name, held] of [['a form stopped part-way', {state: 'needs_user_hand
 
 test('an answer typed while the page took answers is still there when it takes them again', t => {
   t.after(closeLive);
-  const asking = {...item, id: 'typed', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', pending: ['Salary', 'Notice period']}}, box = () => doc.querySelector('.ss-asked').querySelector('input');
+  const asking = {...item, id: 'typed', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', pending: ['Salary', 'Notice period']}}, box = () => doc.querySelector('.ss-asked').querySelector('.ss-ask-input');
   renderLive(asking, {});
   box().value = '95000';
   for (const run of box().listeners.input) run({target: box()});

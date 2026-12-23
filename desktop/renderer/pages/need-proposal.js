@@ -4,6 +4,7 @@
 // else, for a contact detail you have not given, from your CV (lib/contact-from-cv.js). "Use" fills it in the form through the
 // extension, then can keep a reusable answer after the form verifies it. Guarded by
 // test/unit/renderer/need-proposal.test.js.
+import {lineBox} from '../question-control.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
@@ -69,9 +70,9 @@ export function proposedRow(item, label, proposal) {
   const key = `${item.id}|${label}`, tried = lastAttempt(item, label, key);
   if (!counted.has(key)) { counted.add(key); noteUse(item.id, proposal.source, 'shown'); }
   // A menu: the form's own choices, the one that means the same picked (proposal-pick.js onChoices); otherwise a text box.
-  const input = proposal.options?.length ? el('select', 'ss-ask-input') : el('input', 'ss-ask-input');
+  const input = proposal.options?.length ? el('select', 'ss-ask-input') : lineBox('', t('pagesCommon.yourAnswer'));
   if (proposal.options?.length) input.append(el('option', '', proposal.waiting ? t('pagesStrategy.findingChoice') : ''), ...proposal.options.map(option => el('option', '', option)));
-  else { input.type = 'text'; input.placeholder = t('pagesCommon.yourAnswer'); }
+  else input.classList.add('ss-ask-input');
   input.value = picks.start(key, tried?.value || proposal.value);
   input.addEventListener('input', () => picks.note(key, input.value));   // a text box and a menu both fire input
   const note = el('span', 'ss-need-desc small', proposal.from);
