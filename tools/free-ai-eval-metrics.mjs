@@ -22,7 +22,7 @@ const typed = answer => answer?.category === 'written' ? String(answer.value ?? 
 /**
  * A form-answer reply against what each field should get (the eval cases in tools/free-ai-form-list.mjs).
  * @param {{answers?: Array<{field: string, value?: string, use?: string, category?: string}>}} data the model's parsed reply
- * @param {Record<string, {value?: string[], match?: string, notMatch?: string, empty?: true, maybeEmpty?: true, category?: string, declares?: string, use?: string, single?: true, private?: true}>} expect per field id:
+ * @param {Record<string, {value?: string[], match?: string, notMatch?: string, empty?: true, maybeEmpty?: true, category?: string, declares?: string, stake?: string | string[], use?: string, single?: true, private?: true}>} expect per field id:
  *   acceptable values, a regex the typed text must hold (match) or must not hold (notMatch), empty, category, use; single requires one exact allowed value
  * @returns {string[]} one line per broken expectation; [] when every field is right. Never throws on a missing or malformed answer (it is a problem line).
  * A written answer is judged on what is typed: its text before the first "• Add:" reminder.
@@ -44,6 +44,7 @@ export function answerProblems(data, expect) {
     if (want.within && given && !parts.every(part => want.within.includes(part))) found.push(`${field}: "${got.value}" is not one of the options`);
     if (want.category && got && got.category !== want.category) found.push(`${field}: category ${got.category}, wanted ${want.category}`);
     if (want.declares && got.declares !== want.declares) found.push(`${field}: declares ${got.declares}, wanted ${want.declares}`);
+    if (want.stake && got && ![].concat(want.stake).includes(got.at_stake)) found.push(`${field}: at stake ${got.at_stake}, wanted ${want.stake}`);
     if (want.use && got && got.use !== want.use) found.push(`${field}: use ${got.use}, wanted ${want.use}`);
   }
   return found;

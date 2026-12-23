@@ -7,13 +7,15 @@ import { CHECK_INSTRUCTIONS, settleDeclared } from '../src/declared-facts.js';
 import { answerForm, summary } from '../src/extension.js';
 
 const HOME = 'Home: Lausanne, Switzerland', URL_ = 'https://jobs.example.test/1';
+// The form's own ask may come twice (a sure guess is asked again, answer-missing.js); the check of a saved line is the one that wants verdicts.
+const isCheck = (request) => !request.output_config.format.schema.properties.answers;
 const fill = async (answer, { label = 'Do you live in Switzerland?', options = ['Yes', 'No'], type = 'radio', profile = `# Alex\n- ${HOME}`, location = '', states = 'yes' } = {}) => {
   const asked = [];
-  const client = { messages: { create: async (request) => { asked.push(request); if (asked.length > 1) return { usage: {}, content: [{ type: 'text', text: states === 'busy' ? '' : JSON.stringify({ verdicts: JSON.parse(request.messages[0].content).map(({ id }) => ({ id, states })) }) }] }; return { stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [],
+  const client = { messages: { create: async (request) => { asked.push(request); if (isCheck(request)) return { usage: {}, content: [{ type: 'text', text: states === 'busy' ? '' : JSON.stringify({ verdicts: JSON.parse(request.messages[0].content).map(({ id }) => ({ id, states })) }) }] }; return { stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [],
     answers: [{ field: 'a', value: 'Yes', confidence: 'high', note: '', category: 'knockout', use: 'fill', fact: 'home_location', declares: 'none', source: HOME, ...answer }] }) }] }; } } };
   const env = { PROFILE_TEXT: profile, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', SEARCH_TEXT: '', CV_FACTS_TEXT: '', store: { findJob: async () => ({ id: 1, title: 'Engineer', company: 'Northwind', url: URL_, location }), kit: async () => null } };
   const { answers } = await answerForm(env, { url: URL_, fields: [{ field: 'a', label, type, required: true, options }], page_text: 'Apply' }, client);
-  return { got: answers.map((a) => [a.value, a.use]), job: asked[0].messages[0].content, checked: asked[1] ? JSON.parse(asked[1].messages[0].content) : null };
+  return { got: answers.map((a) => [a.value, a.use]), job: asked[0].messages[0].content, checked: asked.some(isCheck) ? JSON.parse(asked.find(isCheck).messages[0].content) : null };
 };
 
 test('"do you live there", yes or no, in any language: typed when the saved home line is quoted', async () => {
@@ -38,7 +40,7 @@ test('the first call\'s word is not enough: a second question must find that the
   const { checked } = await fill({}, { label: 'Do you live where this role is?', location: 'Lausanne, Switzerland' });
   assert.deepEqual(checked, [{ id: 0, question: 'Do you live where this role is?', options: ['Yes', 'No'], answer: 'Yes', saved: HOME, job_place: 'Lausanne, Switzerland' }]);
   assert.deepEqual((await fill({ declares: 'stated', source: '' })).got, [['Yes', 'propose']], 'an AI that says "stated" itself');
-  assert.equal((await fill({ use: 'propose', fact: 'none' })).checked, null, 'nothing to check costs nothing');
+  assert.equal((await fill({ use: 'propose', fact: 'none' })).checked, null, 'a guess with no saved fact has no line to check');
   assert.match(CHECK_INSTRUCTIONS, /for a question that asks one of these, alone or together with where they live, judge "no"/);
 });
 

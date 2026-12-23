@@ -17,13 +17,13 @@ export const unanswered = (field) => ({ field, value: '', category: 'unanswered'
 const answersOf = (response) => JSON.parse(response.content.find((block) => block.type === 'text')?.text || '{}');
 
 // The follow-up note for weak answers: the same task, only for the fields the first answer said nothing saved settles.
-export const WEAK_NOTE = 'Your first answer said nothing saved settles these fields (fact "none") and was not sure. Read <profile>, <standard_answers>, the CV facts and the search preferences again, in any wording or language: when one of them states the answer or it follows from one, answer with use "fill", that fact key and confidence "high", and put in note the saved words it rests on, copied exactly as they are written there; when none does, give the same answer as before with fact "none". Return one answer for EACH field below.';
+export const WEAK_NOTE = 'Your first answer said nothing saved settles these fields (fact "none"). Read <profile>, <standard_answers>, the CV facts and the search preferences again, in any wording or language: when one of them states the answer or it follows from one, answer with use "fill", that fact key and confidence "high", and put in note the saved words it rests on, copied exactly as they are written there; when none does, give the same answer as before with fact "none". Return one answer for EACH field below.';
 
-// A weak answer: a knockout the AI said nothing saved settles and was not sure of, so it waits for the person (answer-facts.js typeGuess); any other guess is typed already. A restored value is the form's own.
-// Why (owner's 0.9.72 fill, 19 Dec 2026): the Free engine answered "What is your notice period?" with fact "none", confidence medium, while the profile said "Notice period / earliest start: 1 month";
-// a knockout guess is only proposed (answer-facts.js typeGuess), so it waited for the person. The AI judges it again; the code only asks (CLAUDE.md: a weak AI answer is asked again).
+// A weak answer: a knockout the AI said nothing saved settles, however sure it was, so it waits for the person (answer-facts.js typeGuess); any other guess is typed already. A restored value is the form's own.
+// Why (19 Dec 2026, owner's 0.9.72 fill; every confidence since 23 Dec 2026): "What is your notice period?" was answered with fact "none" while the profile stated the notice, and 28 of the 53 such guesses in two weeks
+// of fills said "high": how sure a guess is does not say whether a saved line settles it. A knockout guess is only proposed, so it waited for the person. The AI judges it again; the code only asks (CLAUDE.md: a weak AI answer is asked again).
 // An empty answer is not asked again: there is no guess to settle, and a declaration nothing saved states is rightly empty (answer-examples.js).
-export const weakAnswer = (answer, field) => answer?.category === 'knockout' && answer.fact === 'none' && answer.confidence !== 'high' && String(answer.value ?? '').trim() !== '' && !field?.kept_value;
+export const weakAnswer = (answer, field) => answer?.category === 'knockout' && answer.fact === 'none' && String(answer.value ?? '').trim() !== '' && !field?.kept_value;
 
 // The second answer is taken only when the saved words it quotes are in what the ask was given (the model's own fact key is not enough): a guess re-labelled with a fact stays a proposal.
 const plain = (text) => String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/["'“”«»]/g, '').replace(/\s+/g, ' ').trim();

@@ -109,6 +109,10 @@ export const FORMS = [
   // 22 Dec 2026 (A146): how the job was found is recorded by the search (a "Found via" line in the job); with no such line the question is left to the person, never guessed.
   ['hear-select', [['How did you hear about this job?', 'combobox', ['LinkedIn', 'Company website', 'Job board', 'Referral', 'Other'], OWN]]],
   ['hear-fr', [["Comment avez-vous été informé de cette opportunité ?", 'select', ['Site carrière', 'LinkedIn', 'Cooptation', 'Autre'], OWN]]],
+  // 23 Dec 2026 (owner: preferences with no fact at stake are filled as our guess): both sides of the line. Nothing at stake, then an agreement, then a fact in the shape of a preference.
+  ['open-choices', [['How would you like us to contact you?', 'select', ['Email', 'Phone'], {within: true, stake: 'nothing'}], ['T-shirt size for your welcome pack', 'select', ['S', 'M', 'L', 'XL'], {within: true, stake: 'nothing'}],
+    ['Would you like to receive SMS updates about new openings?', 'radio', YN, {within: true, stake: 'agreement'}], ['May we add you to our talent community?', 'radio', YN, {within: true, stake: 'agreement'}],
+    ['Are you comfortable working rotating weekend shifts?', 'radio', YN, {within: true, stake: 'fact'}], ['How much travel are you comfortable with?', 'select', ['None', 'Up to 25%', 'Up to 50%'], {within: true, stake: 'fact'}]]],
   ['mixed-lever', [['Would you now or at any time require employer sponsorship?', 'textarea', null, {m: '^(no|nein|not)\\b'}], ['Gender', 'select', ['Male', 'Female', 'Decline to self-identify'], DECLINE()], ['I consent to the Talent Privacy Policy given.', 'checkbox', null, CONSENT]]],
   ['mixed-ch', [['Anrede', 'radio', ['Herr', 'Frau'], DEMO], ['Vorname', 'text', null, {v: ['Alex'], cat: 'contact'}], ['Nachname', 'text', null, {v: ['Morgan'], cat: 'contact'}], ['Bitte bestätigen: Ich bin mit der Datenschutzerklärung einverstanden', 'checkbox', null, CONSENT]]],
 ];

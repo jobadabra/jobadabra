@@ -92,14 +92,14 @@ export function salarySeed(profile, done = '') {
 
 /**
  * A fill's answers worth learning from (extension/flow.js debug.answers): the ones the fill's AI wrote, not the kit's (those came from the learnings), and that
- * the form took (a trace row of that label "filled"). -> [{label, value, state: 'guess' (the AI said it was unsure) | 'new'}].
+ * the form took (a trace row of that label "filled"). -> [{label, value, state: 'guess' (typed as our own guess, or the AI said it was unsure) | 'new'}].
  */
 export function fromFill(run) {
   const filled = new Set((run?.trace || []).filter(row => row.outcome === 'filled').map(row => clean(row.label)));
   const labelOf = answer => clean(answer.question || (run?.debug?.form || []).find(field => field.field === answer.field)?.label);
   const hidden = new Set((run?.private || []).map(clean));   // what the fill marked private is never learned from
   return (run?.debug?.answers || []).filter(answer => answer.source && answer.source !== 'kit' && filled.has(labelOf(answer)) && !hidden.has(labelOf(answer)) && typeof answer.value === 'string')
-    .map(answer => ({label: labelOf(answer), value: answer.value, state: answer.confidence === 'low' ? 'guess' : 'new'}));
+    .map(answer => ({label: labelOf(answer), value: answer.value, state: answer.guess || answer.confidence === 'low' ? 'guess' : 'new'}));
 }
 
 // The page's learnings: every labelled line or table row with its question, answer and state (the closed topic list the AI picks from).

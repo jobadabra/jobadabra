@@ -30,6 +30,7 @@ import { pointersBlock } from './saved-pointers.js';
 import { settled as settledAnswer, settleKnockouts } from './knockout-check.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
+import { STAKE_RULE, STAKE_SCHEMA } from './open-choice.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
 import { settleDemographics } from './demographic-check.js';
 import { JOB_ANSWERS_SECTION, asKitAnswers, jobAnswersOf } from './job-answers.js';
@@ -172,11 +173,11 @@ const ANSWER_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['field', 'note', 'value', 'confidence', 'category', 'use', 'fact', 'link_box', 'first_heard', 'declares', 'source'],
+        required: ['field', 'note', 'value', 'confidence', 'category', 'use', 'fact', 'link_box', 'first_heard', 'declares', 'source', 'at_stake'],
         properties: {
           // Why (A71, 21 Dec 2026): note before value. A model asked with its thinking off gave "No", then reasoned in the note that "the answer is 'Yes'".
           field: { type: 'string' }, note: { type: 'string' }, value: { type: 'string' },
-          confidence: { type: 'string', enum: ['high', 'medium', 'low'] }, ...DECLARES_SCHEMA,
+          confidence: { type: 'string', enum: ['high', 'medium', 'low'] }, ...DECLARES_SCHEMA, ...STAKE_SCHEMA,
           category: { type: 'string', enum: ['knockout', 'legal', 'consent', 'demographic', 'contact', 'preference', 'office_commitment', 'normal', 'written'] },
           use: { type: 'string', enum: ['fill', 'propose'] },
           fact: { type: 'string', enum: FACT_KEYS },
@@ -201,13 +202,13 @@ For each form field you are given its id, label, type, whether it is required, a
 - combobox: its options are often not listed (the menu is closed); give the option wording the form most likely uses ("Yes", "No", a country or city name). When options are listed, copy one exactly.
 - checkbox: "checked" or "unchecked".
 ${FACT_RULE}
-${LINK_RULE}\n${PRIVATE_RULE}
+${LINK_RULE}\n${STAKE_RULE}\n${PRIVATE_RULE}
 ${PERMIT_RULE}
 ${DECLARATION_RULE} ${DECLARES_RULE}
 ${LEGAL_CHOICE_RULE}
 ${CONSENT_RULE}
 Base a proposal on what is stated (their country, their CV, that they chose to apply to this job) and on what the posting expects (its hours, place, duties). Leave a field out (no answer) when nothing given points to an answer: never invent employers, dates, numbers, links, tools, projects, skills, experience or personal details: an experience or skill claim that <profile>, <standard_answers> and the CV facts do not state is not typed (use: "propose"), it is a suggestion the applicant checks. A legal question (a signature, a date of signing, or a statement outside the consent rule) is never answered: return it with value "" and category "legal", so the applicant sees it is theirs to decide; never propose an answer to a demographic question or to a fact only the applicant can know (a criminal record, a registration with an office, their health). Voluntary demographic questions (gender, ethnicity, veteran, disability) are answered only from the applicant's saved survey answers (the voluntary surveys section of <profile>, or <standard_answers>; the answer saved for that very question beats a general one such as "decline all"); otherwise choose the "decline to answer" option if there is one. A demographic question with no saved answer and no decline option (a salutation Mr/Ms, Herr/Frau, a gender) is returned with value "" and category "demographic": never guess it from the applicant's name.
-category, in whatever language the form is: knockout = a question the employer can reject on by itself (work authorisation, visa or sponsorship, location, a required licence or language); office_commitment = a commitment to relocate, commute or work at an office or on-site (see the saved-fact rule); legal = a signature, a date of signing or a statement outside the consent rule; consent = an agreement, certification or acknowledgement the form asks to accept (the separate consent rule above); demographic = gender, ethnicity, disability, veteran or similar voluntary questions; contact = name, email, phone, address; preference = whether and how the applicant is kept informed (notifications by SMS or email, job alerts, a newsletter, a talent pool): a choice, not a legal consent, so give it your most plausible answer with use: "propose"; ${WRITTEN_RULE}; normal = anything else.
+category, in whatever language the form is: knockout = a question the employer can reject on by itself (work authorisation, visa or sponsorship, location, a required licence or language); office_commitment = a commitment to relocate, commute or work at an office or on-site (see the saved-fact rule); legal = a signature, a date of signing or a statement outside the consent rule; consent = an agreement, certification or acknowledgement the form asks to accept (the separate consent rule above); demographic = gender, ethnicity, disability, veteran or similar voluntary questions; contact = name, email, phone, address; preference = whether and how the applicant is kept informed (notifications by SMS or email, job alerts, a newsletter, a talent pool): a choice, not a legal consent, so give it your most plausible answer with use: "propose" (at_stake "agreement" for whether, "nothing" for only how); ${WRITTEN_RULE}; normal = anything else.
 ${ANSWER_EXAMPLES}
 confidence: high for the explicit consent reading under the consent rule above, or when the answer is stated in the profile or standard answers, medium when you inferred it, low when the applicant should check it. note: a few words on why, for medium and low and for every knockout question, written before you decide the value. When two saved facts disagree on the answer (<profile> says one thing, <standard_answers> another), use "propose" with confidence low and name both in the note: the applicant picks, neither is typed.
 
@@ -283,7 +284,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const known = new Set(fields.map((f) => f.field));
   // A proposal is never for a legal or demographic question, whatever the AI said (a hard floor beside its own rule). A knockout question
   // (residence, hours, availability) gets its most plausible answer, shown as "check it" and never typed: the owner confirms each (9 Oct 2026). Proposals are shown in the app, never typed (extension/flow.js).
-  // Any other guess is typed and marked guess: true (owner, 14 Oct 2026); a guessed contact detail, link or preference stays a proposal (answer-facts.js typeGuess).
+  // Any other guess is typed and marked guess: true (owner, 14 Oct 2026); a guessed contact detail, link or agreement stays a proposal (answer-facts.js typeGuess).
   // A typed name, e-mail, phone, address or home place must be in what this ask was given, never the signed-in account's (answer-facts.js floorUngrounded).
   const labelOf = Object.fromEntries(fields.map((f) => [f.field, f.label || '']));
   const priced = await applyPay(Array.isArray(result.answers) ? result.answers : [], result.pay_asks, fields, { fetchFn: env.fetchFn || globalThis.fetch });   // a salary in another currency or period, converted by the code

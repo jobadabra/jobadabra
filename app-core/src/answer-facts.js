@@ -3,6 +3,7 @@
 // Guarded by app-core/test/answer-facts.test.js; measured on real captures by desktop/e2e/answer-reask.mjs (12 Oct 2026: 70% of the required
 // fields the pool left were answers, many with the fact saved, e.g. the languages spoken, the work permit for a role in its own region).
 import { sameCountry } from './country-names.js';
+import { nothingAtStake } from './open-choice.js';
 
 // What the applicant saved that an answer can follow from. A fixed list: the AI names one, the code checks it; "none" = nothing saved settles it.
 export const FACT_KEYS = ['work_permit', 'sponsorship', 'home_location', 'relocation', 'work_mode', 'languages', 'salary', 'notice_period',
@@ -26,14 +27,15 @@ export const PRIVATE_RULE = `private_fields: the id of every field of this reque
 // Still only proposed (a salary the code could not convert safely, pay-convert.js, among them): a contact detail or a link (the identity and link floors below decide those), a preference (whether the applicant
 // is kept informed) and a knockout guess (owner, 9 Oct 2026; f519229: an unplaced sponsorship question typed "No sponsorship needed" on a
 // UK role): a knockout that follows from a saved fact is typed by the rule above, a guessed one is the employer's reason to reject; and a guess
-// the AI rates low (its scale: "low when the applicant should check it"; owner, 14 Oct 2026: "still proposing where we have a lower confidence"). Legal, demographic and own-words (written) questions keep their own rules: never touched here (12 Oct 2026: a floor here
+// the AI rates low (its scale: "low when the applicant should check it"; owner, 14 Oct 2026: "still proposing where we have a lower confidence"). A preference with nothing at stake is typed whatever its confidence
+// (owner, 23 Dec 2026: "Yes, fill them in"; open-choice.js); one that agrees to messages stays proposed. Legal, demographic and own-words (written) questions keep their own rules: never touched here (12 Oct 2026: a floor here
 // turned Lever's typed decline-to-answer into a proposal, which the demographic floor then dropped).
 const KEPT_PROPOSED = ['legal', 'demographic', 'written', 'contact', 'preference', 'knockout'];
 export function typeGuess(answer) {
   const guess = answer.use === 'propose' || answer.fact === 'none';
   if (!guess || answer.value === '' || ['legal', 'demographic', 'written'].includes(answer.category)) return answer;
-  const kept = KEPT_PROPOSED.includes(answer.category) || ['contact', 'home_location', 'links', 'salary'].includes(answer.fact) || answer.confidence === 'low'
-    || /^(https?:\/\/|www\.)\S+$/i.test(String(answer.value || '').trim());
+  const kept = /^(https?:\/\/|www\.)\S+$/i.test(String(answer.value || '').trim()) || (!nothingAtStake(answer)
+    && (KEPT_PROPOSED.includes(answer.category) || ['contact', 'home_location', 'links', 'salary'].includes(answer.fact) || answer.confidence === 'low'));
   return kept ? {...answer, use: 'propose'} : {...answer, use: 'fill', guess: true};
 }
 // A box is ticked only from a saved fact (16 Oct 2026): a lone checkbox is a statement the applicant agrees with, and a consent the AI read as an ordinary question (category "normal",
