@@ -10,6 +10,7 @@ import {accountNeed} from './apply-triage-mode.js';
 import {closedQuestions} from './live-card.js';
 import {leftClosed, openHere, pageGone} from './application-state.js';
 import {askedItems, readyDrafts} from './asked-items.js';
+import {shownQuestion} from './full-question.js';
 import {endingTitle} from './ending-words.js';
 import {formGone} from './handed-words.js';
 import {servedForm} from './server-form.js';
@@ -56,8 +57,10 @@ const goOn = (held, stopped = false) => ['Continue', {...(held.kept === true ? {
  */
 export function nextStep(item, facts = {}, now = Date.now()) {
   const step = stepOf(item, facts, now);
-  return pageGone(item, facts.closed) ? closedStep(item.background, step, facts) : step;
+  return namedWhole(pageGone(item, facts.closed) ? closedStep(item.background, step, facts) : step, item, facts);
 }
+// The step's question as a line says it: the whole wording when the report has it, else cut at a word with "…" (A231: the key's 120 letters were printed as if they were the question).
+const namedWhole = ([name, values], item, facts) => [name, values.question ? {...values, question: shownQuestion((facts.form || item.background)?.full, values.question)} : values];
 /**
  * The step of a form whose page is gone, as its drawer says it (live-card.js closedCard): Answer while a question the drawer has a box for is open, then Continue (A140, owner, 22 Dec 2026: "Answer, then Continue").
  * What only the page can take is asked once it is open again; a site's check is named as the reason, and only the person's press opens it (A136, owner, the same day: "Say why, wait for you").
@@ -145,7 +148,7 @@ export function readyStep(item, facts = {}) {
   if (wasReady(held) && held.state === 'ready_for_review' && !facts.sending && held.fileLeft) return fileStep(held);   // their own file first: it may not be in the form
   if (held.state === 'ready_for_review' && !facts.sending && fileOpen(held)) return ['CheckFiles', {}];   // a file of ours the form did not take: it would go without it
   const drafts = facts.sending ? [] : readyDrafts(held, facts.form);
-  if (drafts.length) return ['ReadDraft', {question: drafts[0], count: drafts.length - 1}];
+  if (drafts.length) return namedWhole(['ReadDraft', {question: drafts[0], count: drafts.length - 1}], item, facts);
   if (!wasReady(held) || held.state === 'ready_for_review') return [facts.sending ? 'Sending' : 'ReviewSend', {}];
   if (formGone(held)) return goOn(held);
   if (REOPENING.has(held.state)) return ['Reopening', {}];

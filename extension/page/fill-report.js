@@ -31,7 +31,7 @@
     const once = event => {
       if (!event.isTrusted) return;
       el.removeEventListener('input', once); el.removeEventListener('change', once);
-      if (window.__jobadabraCorrections.length < 40) window.__jobadabraCorrections.push(clean(label).slice(0, 500));
+      if (window.__jobadabraCorrections.length < 40) window.__jobadabraCorrections.push((window.__jobadabraCut || String)(clean(label)));
     };
     el.addEventListener('input', once); el.addEventListener('change', once);
   };

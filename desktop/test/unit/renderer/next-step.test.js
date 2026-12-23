@@ -296,3 +296,13 @@ test('A140: a closed form says Answer while a question is open, then Continue on
   assert.equal(buttonOf(nextStep(held('app_closed', {kept: true, pending: [file.label], asks: [file]}))), 'Continue', 'nothing the closed drawer can take');
   assert.equal(buttonOf(nextStep(held('incomplete_or_uncertain', {pending: ['Notice period']}), {drafts: {'Notice period': 'x'}})), 'Answer', 'an open page takes the answer itself: typed is not yet in it');
 });
+
+test('A231: the row names a long question whole, or cut at a word with "…", never mid-word', () => {
+  const whole = `I hereby certify that the answers given in this application are true and complete to the best of my knowledge. ${'I authorise the employer to verify them. '.repeat(3)}`.trim();
+  const key = whole.slice(0, 120), item = held('incomplete_or_uncertain');
+  const named = nextStep(item, {left: 1, form: {pending: [key], full: {[key]: whole}}});
+  assert.equal(named[1].question, whole);
+  const unknown = nextStep(item, {left: 1, form: {pending: [key]}});
+  assert.match(unknown[1].question, /\s?\S+…$/);
+  assert.ok(whole.startsWith(`${unknown[1].question.slice(0, -1)} `), 'the cut ends at a word');
+});
