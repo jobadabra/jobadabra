@@ -26,8 +26,11 @@ const labels = text => text.split('\n').flatMap(line => {
   return item ? [item[1]] : [];
 }).map(label => label.replace(/\*\*/g, '').trim().toLowerCase());
 
+// Office days & declarations is not one of them: nothing is asked at setup, a line appears only when the person confirms an answer (owner, 23 Dec 2026: "asked once, saved and reused").
+const FILLED_AT_SETUP = Object.keys(sections.SECTIONS).filter(key => key !== 'declarations');
+
 test('the Profile template has Your details\' three sections, each with its fact lines to fill', () => {
-  for (const title of Object.values(sections.SECTIONS)) {
+  for (const title of FILLED_AT_SETUP.map(key => sections.SECTIONS[key])) {
     const at = PROFILE.indexOf(`## ${title}`);
     assert.ok(at >= 0, `${title}: missing`);
     const body = PROFILE.slice(at).split('\n').slice(1).join('\n').split(/\n#{1,3} /)[0];
@@ -74,7 +77,7 @@ for (const [name, open] of Object.entries({
   test(`${name}: the template's Your details sections read back with their labels`, async () => {
     const {storage, fetcher} = open();
     const read = await sections.read(storage, fetcher);
-    for (const key of Object.keys(sections.SECTIONS)) assert.ok(read[key].length > 0, `${key}: no line read`);
+    for (const key of FILLED_AT_SETUP) assert.ok(read[key].length > 0, `${key}: no line read`);
     assert.ok(read.languages.some(line => /languages i can work in/i.test(line.label)));
   });
 }
