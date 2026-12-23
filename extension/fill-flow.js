@@ -18,6 +18,7 @@ import {aiStoppedOn, noteAiAnswer} from './ai-stopped.js';
 import {decide} from './log.js';
 import {ownSpan} from './fill-span.js';
 import {retireFill} from './one-fill.js';
+import {busyWhile} from './busy.js';
 import {fillOne} from './fill-one.js';
 import {permits} from './permit-wait-page.js';
 import {handoffKey} from './ready-handoff.js';
@@ -265,7 +266,8 @@ async function heldAfterSubmit(tab) {
   return true;
 }
 // Read one armed page through the guards, page decisions, fill and after-fill steps.
-export async function consider(tab, jobUrl) {
+export const consider = (tab, jobUrl) => busyWhile(() => considerPage(tab, jobUrl));
+async function considerPage(tab, jobUrl) {
   if (isStopped()) return;   // stopped by the person: nothing is read, pressed or filled until they press Apply again (stop.js)
   if (!(await backgroundMayFill(tab.id))) return;
   if (await heldAfterSubmit(tab)) return;   // invariant 5: the outcome of the person's Submit is the app's to judge, not a page to fill

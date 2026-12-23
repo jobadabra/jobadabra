@@ -4,7 +4,7 @@ import {displayText} from './display-cache.js'; import {stepBox} from './step-bo
 import {NO_APP, api, apiFor, fillTab, settings} from './flow.js';
 import {displayError} from './display-errors.js';
 import {plainWhy,plainWhyDisplay} from './ai-reply.js';
-import {oneFillPerTab, retireFill} from './one-fill.js';
+import {oneFillPerTab, retireFill} from './one-fill.js'; import {busyWhile} from './busy.js';
 import {decide, pushDecisions} from './log.js';
 import {PANEL_FILES} from './panel-files.js';
 import {logFieldsLine} from './fill-fields.js';
@@ -339,7 +339,7 @@ const fillsNow = new Set();
 async function fillOpenedTab(tab, ...rest) {
   return oneFillPerTab(tab.id, tab.url, async () => {
     fillsNow.add(tab.id);
-    try { return await fillOpenedTabNow(tab, ...rest); } finally { fillsNow.delete(tab.id); }
+    try { return await busyWhile(() => fillOpenedTabNow(tab, ...rest)); } finally { fillsNow.delete(tab.id); }
   }, {onJoin: () => decide('fill', 'a fill is already running on this tab: this ask joins it', {tab: tab.id})});
 }
 async function fillOpenedTabNow(tab, url, force = false, {fast = false, quiet = false, endsRun = true} = {}) {   // endsRun: whether this fill's end is the run's verdict; fillPage says false, it writes the fill's end on its page right after, so the pass only clears its step (#2800)

@@ -7,13 +7,16 @@ import {startFillVideo} from './fill-video.mjs';
 const FILL_HANG = 4;
 const FILL_BUTTON = /^(fill anyway|fill this form|fill again)$/i;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// The extension's own word on whether a read, a fill or a page move is under way (extension/busy.js). A worker that cannot be asked is not at work.
+const extensionBusy = async context => !!await context.serviceWorkers?.()[0]?.evaluate(() => globalThis.jobadabraBusy?.()).catch(() => false);
 
 // Pure: the outcome word from what the extension reported. `outcome` is the stand-in's {filled, left, role} or null; `panel` says whether the extension's panel appeared and offered Fill.
 // The extension's own fixed sentence for a posting that is closed or gone (extension/ladder/site-broken.js brokenNeed; desktop/test/unit/ready-fill/ready-fill.test.js keeps the two in step).
 export const CLOSED_NEED = /^This posting is (closed|gone)/;
-export function classify({outcome, panel, role, stuck = null}) {
+export function classify({outcome, panel, role, stuck = null, endedOn = ''}) {
   if (!outcome?.filled && stuck?.why === 'site_broken' && CLOSED_NEED.test(stuck.needs || '')) return {state: 'closed', wall: ''};   // the AI said the posting is closed: not "no form"
-  if (outcome && (outcome.role || role) === 'account') return {state: 'wall', wall: 'account'};   // a sign-in or sign-up page: phase 1 makes no account
+  // Why (23 Dec 2026): the extension types the email on a sign-in page too, so a count alone made that page a "prepared" form.
+  if (endedOn === 'account' || outcome && (outcome.role || role) === 'account') return {state: 'wall', wall: 'account'};   // a sign-in or sign-up page: phase 1 makes no account
   if (!outcome) return panel ? {state: 'failed', wall: 'no-record'} : {state: role === 'account' ? 'wall' : 'no-form', wall: role === 'account' ? 'account' : ''};
   if (!outcome.filled) return {state: 'no-form', wall: ''};
   return {state: outcome.left === 0 ? 'prepared' : 'partial', wall: ''};
@@ -53,14 +56,22 @@ export async function fillJob({context, standIn, job, fillSeconds = 120, record 
   const panel = await pressFill(page, standIn, job.url, undefined, settleMs);
   // Why (23 Dec 2026, A219, both of the owner's nights "no-record"): the AI's answer came 13 to 45 s before the form was given up, on a slow page. An ask in flight is progress: the wait is counted from
   // the last one, not from the press; FILL_HANG of it is the hang guard for a page that never stops asking.
-  for (let waited = 0, quiet = 0; panel && quiet < fillSeconds && waited < fillSeconds * FILL_HANG && !standIn.outcome(job.url); waited++) {
+  // Why (23 Dec 2026, two employers' logs): a pass on a posting reports "0 filled" while the extension is still on its way to the form or the sign-in page. A record that filled nothing is judged
+  // only once the extension says it is idle, twice running; still at work after fillSeconds is "ran out of time", never "no form".
+  let late = false;
+  for (let waited = 0, quiet = 0, idle = 0; panel && quiet < fillSeconds && waited < fillSeconds * FILL_HANG && !standIn.outcome(job.url)?.filled && idle < 2; waited++) {
     await wait(1000);
     quiet = standIn.asking?.() ? 0 : quiet + 1;
+    if (standIn.outcome(job.url)) {
+      idle = standIn.asking?.() || await extensionBusy(context) ? 0 : idle + 1;
+      if (!idle && (late = waited >= fillSeconds)) break;
+    }
     const asked = standIn.answered?.() || 0;
     if (waited % 5 === 4 && await onStep(asked ? 'answering' : 'filling', asked || null)) return stopped();   // every 5 s: the line moves, and a Stop is heard
   }
   if (await onStep('reading')) return stopped();
   await wait(settleMs);   // the record is written once, at the fill's end; the page settles and a later pass or update may follow
-  const outcome = standIn.outcome(job.url), verdict = classify({outcome, panel, role: standIn.role(job.url), stuck: standIn.stuck?.(job.url) ?? null});
+  const outcome = standIn.outcome(job.url), judged = classify({outcome, panel, role: standIn.role(job.url), stuck: standIn.stuck?.(job.url) ?? null, endedOn: standIn.endedOn?.() || ''});
+  const verdict = late && judged.state === 'no-form' ? {state: 'failed', wall: 'timeout'} : judged;
   return {page, ...verdict, filled: outcome?.filled || 0, left: outcome?.left || 0, humanCheck: await humanCheckIn(page), ms: Date.now() - started, video: await video()};
 }
