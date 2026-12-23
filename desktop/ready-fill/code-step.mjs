@@ -71,5 +71,5 @@ export async function pressCode(cdp, control, {targets = async () => []} = {}) {
   if (!found) return {ok: false, why: 'gone'};
   if (found.read.filled !== found.read.boxes) return {ok: false, why: 'empty'};
   await run(found.place, 'pressed');   // a code page loaded after the Send holds the fill's submit guard again (page/browser-submit-guard.js): this press is the person's own, so it gives way
-  return pressText(found.place.contextId ? cdp : found.place.cdp, found.read.button || control);
+  return pressText(found.place.cdp, found.read.button || control, found.place);
 }

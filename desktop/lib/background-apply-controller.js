@@ -105,7 +105,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
     record.background = {...testClock, ...(record.background?.server ? {server: record.background.server} : {}), mode: state.mode, state: state.state, receiptWriteFailed: receiptWriteFailed(record.background, state.state), submittedAt: state.submittedAt || 0, humanSubmittedAt: state.humanSubmittedAt || 0, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
       dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, reopeningNeeds: !!state.reopeningNeeds, ...news.card(item.id, state.state), unsurePress: !!state.unsurePress, refusedAt: state.refusedAt || 0, afterMissing: state.afterMissing || [], restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, ...(state.sendWaits ? {sendWaits: true} : {}), runAt: Math.max(state.resumedAt || 0, state.restoredAt || 0), ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.check ? {check: state.check} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
-    const words = stateWords(state);
+    const words = stateWords(record.background);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     placeFreed(before, state.state);
     if (state.state !== before) journal.note(item.id, journal.backgroundStep(state.state, words));   // the live step log: each new state once (lib/session-journal.js)
@@ -152,7 +152,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     log('apply', 'background application handed to the person', {session: item.id, mode: state.mode, reason, ...(state.afterPress ? {afterPress: state.afterPress} : {})});   // afterPress (form | moved): how often a Send ends on each, in the app log beside the judge's own line (A63/A65)
     if (!announce(item, reason, state)) return state;
     const note = NOTICES[reason] || 'Review and submit this application yourself.';
-    tellAway(item, note, reason, state);
+    tellAway(item, note, reason, {...state, codeAsked: item.background.codeAsked});
     return state;
   }
   const {dropFinished, releaseEnded} = createEndedRuns({terminals, latest, browserOf, store, log});   // ended runs leave the list (lib/background-ended.js)

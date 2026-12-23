@@ -113,6 +113,20 @@ test('a confirmation whose tab lost its job address still marks the job its sess
   assert.equal(marks.at(-1), 'https://jobs.example.test/other', 'a job the tab still holds is kept as it is');
 });
 
+// Owner's live case, 23 Dec 2026: the page's own words after a Send, with example names. The app keeps the model's fixed answer.
+test('a page that asks for the code it e-mailed is the site\'s stop with a code, never a confirmation', async () => {
+  const sent = [], ask = text => judgePage({messages: {create: async request => { sent.push(request); return {content: [{type: 'text', text}]}; }}},
+    {url: 'https://jobs.example.test/embed/apply', title: 'Apply', inputs: 19, text: "A verification code was sent to ada@example.com. To submit your application, enter the 8-character code to confirm you're a human."});
+  for (const answer of ['{"confirmation":false,"bot_check":true,"code_asked":true}', '{"confirmation":true,"bot_check":false,"code_asked":true}']) {
+    const {confirmation, botCheck, codeAsked} = await ask(answer);
+    assert.deepEqual([confirmation, botCheck, codeAsked], [false, true, true]);
+  }
+  assert.equal((await ask('{"confirmation":false,"bot_check":true,"code_asked":false}')).codeAsked, undefined);
+  const {system, output_config: {format: {schema}}} = sent[0];
+  assert.match(system, /code_asked=true when the page asks for a code it sent to the candidate/);
+  assert.ok(schema.required.includes('code_asked') && schema.properties.code_asked);
+});
+
 test('actual challenge evidence overrides a contradictory receipt answer and hands off without marking Applied', async () => {
   const client = {messages: {create: async () => ({content: [{type: 'text', text: '{"confirmation":true,"bot_check":true}'}]})}};
   const judged = await judgePage(client, {url: 'https://jobs.example.test/result', title: 'Check', text: 'Human verification challenge'});

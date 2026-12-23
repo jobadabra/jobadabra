@@ -15,7 +15,7 @@ const known = {livePage: async () => ({open: true}), liveOpen: async id => { cal
 globalThis.window.pilot = new Proxy(known, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive} = await import('../../../renderer/pages/session-live.js');
 await import('../../quiet-menu.js');
-const itemOf = id => ({id, kind: 'form', url: `https://jobs.example.test/${id}`, company: 'Northwind', title: 'Engineer', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'captcha_runtime', submittedAt: Date.now()}});
+const itemOf = id => ({id, kind: 'form', url: `https://jobs.example.test/${id}`, company: 'Northwind', title: 'Engineer', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'captcha_runtime', submittedAt: 5}});
 const tick = async () => { for (let i = 0; i < 8; i += 1) await new Promise(done => setImmediate(done)); };
 const actions = () => [...doc.getElementById('ss-actions').querySelectorAll('button')], named = words => [...doc.querySelectorAll('button')].find(one => one.textContent.trim() === words);
 const press = node => node.dispatch('click', {currentTarget: node});

@@ -3,6 +3,7 @@ import {activityHandoff, activityText} from '../i18n/activity-notices.js';
 import {t as serverText} from '../i18n/server-notices.js';
 import {HANDOFF, OWN_STEPS} from './background-apply-words.js';
 import {goesOnByItself} from './check-resume.js';
+import {codeWaits} from '../renderer/code-asked.js';
 import {employerOf, namedNotice} from './fill-notice.js';
 
 /**
@@ -13,7 +14,8 @@ export function createAnnounce(notify) {
   function announce(item, reason, state) {
     if (OWN_STEPS.has(reason)) return false;
     const target = {view: 'sessions', session: item.id};
-    if (/^captcha_/.test(reason)) notify(serverText('serverNotice.siteCheckTitle', {employer: employerOf(item)}), '', target, 'warn', {step: serverText('serverNotice.stepSolve')});   // words-ok: our own hand-off reason id
+    if (codeWaits({...state, codeAsked: item.background?.codeAsked})) notify(serverText('serverNotice.codeTitle', {employer: employerOf(item)}), '', target, 'warn', {step: serverText('serverNotice.stepCode')});
+    else if (/^captcha_/.test(reason)) notify(serverText('serverNotice.siteCheckTitle', {employer: employerOf(item)}), '', target, 'warn', {step: serverText('serverNotice.stepSolve')});   // words-ok: our own hand-off reason id
     else notify(activityText('needsYou'), namedNotice(item, activityHandoff(reason, undefined, {goesOn: goesOnByItself(state), afterSend: !!state.attempt})), target, 'warn');
     return true;
   }

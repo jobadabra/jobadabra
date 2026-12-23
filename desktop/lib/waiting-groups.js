@@ -3,6 +3,7 @@
 // plain-text parts: jobadabra-web api/mail-html.js fromTelegram), with a plain-text form for a Telegram send that refuses the HTML. Pure: no I/O.
 // Why (owner, 18 Dec 2026, via coordinator 27, asked via AskUserQuestion: "Grouped by what to do (Recommended)"; "too hard to read this message. Make it more readable … but also
 // improve formatting, text style"; of the e-mail: "this email the same"). Guard: test/unit/main/waiting-groups.test.js.
+import {codeWaits} from '../renderer/code-asked.js';
 import {companyName, shortTitle as cutTitle, TITLE_MAX} from './tg-text.js';
 
 // What the person does, by the reason the run was handed over (lib/background-apply-words.js NOTICES), most pressing first. Any other reason is placed as the Applying screen places its row (lib/waiting-place.js placeOf).
@@ -25,7 +26,7 @@ export const headingKey = group => `wait${group[0].toUpperCase()}${group.slice(1
  */
 export function groupWaiting(items = [], placeOf = () => 'answer') {
   const groups = new Map(ORDER.map(key => [key, []]));
-  for (const item of items) groups.get(GROUP_OF[item?.reason] || placeOf(item)).push(item);
+  for (const item of items) groups.get((!codeWaits(item?.background) && GROUP_OF[item?.reason]) || placeOf(item)).push(item);
   return ORDER.filter(key => groups.get(key).length).map(key => ({key, items: groups.get(key)}));
 }
 

@@ -4,6 +4,7 @@
 // Pure: no window, no I/O. Guard: test/unit/renderer/next-step.test.js.
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
+import {codeWaits} from './code-asked.js';
 import {fileStep, turnAction} from './pipeline-stage.js';
 import {askedHere, readinessOf} from './apply-readiness-view.js';
 import {accountNeed} from './apply-triage-mode.js';
@@ -69,7 +70,7 @@ const namedWhole = ([name, values], item, facts) => [name, values.question ? {..
  * What only the page can take is asked once it is open again; a site's check is named as the reason, and only the person's press opens it (A136, owner, the same day: "Say why, wait for you").
  */
 function closedStep(held, step, {form = null, drafts = {}}) {
-  if (step[0] === 'SolveCheck') return ['Continue', {siteCheck: true}];
+  if (step[0] === 'SolveCheck' || codeWaits(held)) return ['Continue', {siteCheck: true}];
   if (step[0] !== 'AnswerNamed') return ON_PAGE.has(step[0]) ? goOn(held) : step;
   const [next] = wasReady(held) ? [] : openHere(form || held, drafts);   // a form from Ready to send asks nothing on its closed card
   return next ? ['AnswerNamed', {question: next.label, count: leftClosed(form || held, drafts).length - 1}] : goOn(held);
@@ -83,6 +84,7 @@ const ONLY_STEP = {posting_gone: ['PostingClosed', {}], run_unreadable: ['Cancel
 const checkStands = (held, facts) => facts.form?.check === true && !facts.gone && !facts.closed && !held.submittedAt;
 /** The step of a page that stands behind a check or a sign-in, or null. */
 function wallStep(held, reason, now, facts) {
+  if (codeWaits(held)) return ['EnterCode', {here: true}];   // typed in the drawer (pages/code-step.js), not on the site
   if (isCheck(reason)) return ['SolveCheck', {}];
   if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
   if (reason === 'sign_in_required') return ['SignIn', {}];   // words-ok: our own hand-off reason id, not page knowledge
@@ -129,7 +131,7 @@ export const buttonOf = ([step]) => (WORKING.has(step) ? '' : BUTTON_AS[step] ? 
 const LINE_AS = {CancelRun: 'StartAgain'};   // a step said in another step's words
 const namedLine = ({count, question}) => (count ? t('pagesNextStep.lineNamedMore', {count: count + 1, question}) : t('pagesNextStep.lineNamed', {question}));
 /** The row's one line for a step: what is left, with the first question by name when it is known. */
-export const lineOf = step => (step[1].kitUnread ? t('helperTail.kitUnreadTitle') : stepLine(step));
+export const lineOf = step => (step[1].kitUnread ? t('helperTail.kitUnreadTitle') : step[1].here ? t('pagesReadyReview.codeTitle') : stepLine(step));
 function stepLine([step, values]) {
   if (values.ending || step === 'OpenPage') return endingTitle(values.ending);
   if (step === 'ReadDraft') return t(`pagesNextStep.lineReadDraft${values.count ? 'More' : ''}`, {question: values.question, count: values.count + 1});

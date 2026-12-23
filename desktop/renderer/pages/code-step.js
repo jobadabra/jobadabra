@@ -4,15 +4,13 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
+import {mayAskCode as mayAsk} from '../code-asked.js';
 import {icon} from '../icons.js';
 import {streaming} from '../live-view-state.js';
 import {actionButton} from './action-row.js';
 
 const w = (key, values) => t(`pagesReadyReview.${key}`, values);
 const LOOK_MS = 2000;   // while the step is on screen: the page may answer, ask for a new code or close by itself
-
-/** Whether this application was sent and its site then asked for something: a code, or a check. */
-const mayAsk = background => !!background?.submittedAt && ['needs_user_handoff', 'manual_submit_required'].includes(background.state) && background.reason === 'captcha_runtime';   // words-ok: our own hand-off reason id
 
 async function look(v, on) {
   if (v.codeLooking) return;

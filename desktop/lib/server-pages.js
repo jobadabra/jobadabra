@@ -1,6 +1,6 @@
 // Which page the extension is on: the open session of a job, the confirmation-page check that marks an application Applied, and the AI's
 // "what kind of page is this". Re-exported by server.js. Guarded by desktop/test/unit/main/confirmation.test.js, page-kind.test.js and targets.test.js.
-import {judged} from './code-step.js';   // a code sent from the drawer: did the site take it
+import {judged, noteCodeAsked} from './code-step.js';   // a code sent from the drawer: did the site take it
 import {sameJobId} from '../shared/app-core/job-id.js';
 import {startAttempt} from './flow-health.js';
 import {engineOf} from './ai/names.js';
@@ -81,6 +81,7 @@ export async function judgeConfirmation(storage, body, {judge = judgePage, clien
   appLog('extension', verdict.confirmation ? 'page after submit read as a confirmation' : `page after submit is not a confirmation${verdict.error ? `: ${verdict.error}` : ''}`,
     {host: verdict.host, path: verdict.path, inputs: verdict.inputs, ...(verdict.after ? {after: verdict.after} : {}), ...(verdict.usd != null ? {usd: verdict.usd} : {})});
   if (body?.background && verdict.botCheck) {
+    await noteCodeAsked(body.background.session, verdict);   // before the hand-over: its row and its notice say what the page asks
     await (background || backgroundApplyFor(storage)).handle({...body.background, action: 'manual', reason: 'captcha_runtime'});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     return {ok: true, confirmation: false, manual: true, reason: 'captcha_runtime'};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   }

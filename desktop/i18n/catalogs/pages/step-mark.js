@@ -12,6 +12,7 @@ const rows = {
   account: ['Account needed', 'Konto nötig', 'Compte requis', 'Account richiesto', 'Cuenta necesaria', 'Necesită cont', 'Нужен аккаунт'],
   confirm: ['Confirm email', 'E-Mail bestätigen', 'E-mail à confirmer', 'Conferma e-mail', 'Confirmar correo', 'Confirmă e-mailul', 'Подтвердите почту'],
   code: ['Code by email', 'Code per E-Mail', 'Code par e-mail', 'Codice via e-mail', 'Código por correo', 'Cod prin e-mail', 'Код из письма'],
+  codeInMail: ['Code in your email', 'Code in deiner E-Mail', 'Code dans votre e-mail', 'Codice nella tua e-mail', 'Código en tu correo', 'Cod în e-mailul tău', 'Код в вашей почте'],
   byEmail: ['Apply by email', 'Per E-Mail bewerben', 'Postuler par e-mail', 'Candidatura via e-mail', 'Solicitud por correo', 'Aplică prin e-mail', 'Отклик по почте'],
   file: ['Check the file', 'Datei prüfen', 'Fichier à vérifier', 'Controlla il file', 'Revisar el archivo', 'Verifică fișierul', 'Проверьте файл'],
   read: [{one: 'Read {count} answer', other: 'Read {count} answers'}, {one: '{count} Antwort lesen', other: '{count} Antworten lesen'}, {one: '{count} réponse à lire', many: '{count} réponses à lire', other: '{count} réponses à lire'}, {one: '{count} risposta da leggere', many: '{count} risposte da leggere', other: '{count} risposte da leggere'},
