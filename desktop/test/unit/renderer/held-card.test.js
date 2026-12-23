@@ -27,6 +27,9 @@ test('after the press: "Sent" only once confirmed, else the person is asked', ()
   assert.deepEqual(after('sent'), ['Sending your application', 'heldBusy']);
   for (const reason of ['answered', 'no_answer']) assert.deepEqual(after('sent', reason), ['Submission needs verification', 'unsure']);
   assert.deepEqual(after('sent', 'answered', true), ['Sent', '']);
+  assert.deepEqual(after('sent', 'moved_on'), ['Not confirmed yet', 'unsure']);
+  assert.deepEqual(after('sent', 'form_open'), ['The site still asks something', 'unsure']);
+  for (const reason of ['no_answer', 'moved_on', 'form_open']) assert.deepEqual(says(card('open', {facts: FULL, form: {held: true, check: true}, press: {state: 'sent', reason}})), ['Solve the check that you are human', 'heldCheck'], 'a standing check is all the card shows');
   assert.deepEqual(after('refused', 'attempt_already_reserved'), ['Submission needs verification', 'unsure']);
   assert.deepEqual(after('refused', 'blocked_status'), ['The site did not accept this application', 'heldLook']);
   assert.deepEqual(says(card('ended', {form: {held: false, ended: 'hold_over'}, press: {state: 'sent', reason: 'no_answer'}})), ['Submission needs verification', 'unsure'], 'a form that ended after its press still asks');

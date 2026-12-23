@@ -1,5 +1,6 @@
 // The controller's side of the cloud hand-over (lib/background-apply-cloud.js, cs 4/4): over the real store, which items the cloud may hold, the move of one, and the site's outcome written back with its mail and
 // its words. Guard: safety (an item sent is never acted on by the Mac again; a receipt is never overwritten).
+import {pressedForm, pressedMoved} from '../../../renderer/ready-groups.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
@@ -143,6 +144,17 @@ test('a Send on a form our server keeps open is written before it leaves: never 
   assert.equal((await r.side.take(row.session, {state: 'submitted', attempt: 'run-1'})).state, 'receipt_confirmed');
   assert.deepEqual(r.mails, [], 'their own Send: no "applied for you" mail');
   assert.equal(await r.side.heldPress(row.session, 'held_back'), null, 'a confirmed send is final');
+});
+
+test('what the page was after that Send is kept with it: moved on is Sent, not confirmed; the form still there is the person\'s; a later word replaces it', async () => {
+  const r = rig(), row = await r.add('m', 'fill'), {url} = r.records.get(row.session);
+  await r.store.handoff(url, row.session, '', 'filled_on_server');
+  assert.equal(pressedMoved(await r.side.heldPress(row.session, 'held_moved')), true, 'also when this computer never saw the press');
+  assert.equal(pressedMoved(await r.store.read(url)), true, 'after a restart too');
+  assert.equal(pressedForm(await r.side.heldPress(row.session, 'held_form')), true);
+  assert.equal(r.store.mayCarryOn(await r.store.read(url)), false);
+  const back = await r.side.heldPress(row.session, 'held_back');
+  assert.deepEqual([back.reason, back.afterPress, back.afterAt], ['filled_on_server', undefined, undefined]);
 });
 
 test('after "It was not sent" our server never presses that form again', async () => {

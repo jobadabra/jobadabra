@@ -65,6 +65,7 @@ test('only the site\'s own word takes a press back', () => {
   assert.equal(step('open', 'wait'), '', 'our Send is on its way');
   assert.equal(step('open', 'send', {reason: 'not_pressed'}), 'back');
   assert.equal(step('open', 'here', {state: 'refused', reason: 'other_host'}), 'back');
+  for (const next of ['moved', 'form']) assert.equal(step('ended', next, {state: 'sent', reason: 'x'}), next, 'what the page was is written too');
   assert.equal(step('ended', 'send'), 'back');
   assert.equal(step('ended', 'send', {untold: true}), '', 'a site that said nothing of a press proves nothing');
   for (const [next, press] of [['wait', {state: 'asking'}], ['ask', {state: 'sent', reason: 'no_answer'}], ['refused', {state: 'refused', reason: 'blocked_status'}]]) assert.equal(step('open', next, press), 'press');

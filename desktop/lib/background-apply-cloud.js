@@ -108,7 +108,7 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
     }),
     /** A filled form whose copy on our server is gone leaves the list, unless the person took it: then its reason is no longer one of `reasons`. */
     letGo: (session, reasons) => serial(async () => { const item = itemFor(session); if (item && !item.outcome && reasons.includes(item.background.reason)) terminals.remove(session); return true; }),
-    /** 'held_press' | 'held_back' (lib/background-press-events.js heldPress) for a form our server keeps open. -> the saved state, or null: not written, so nothing may be sent. */
+    /** 'held_press' | 'held_moved' | 'held_form' | 'held_back' (lib/background-press-events.js heldPress) for a form our server keeps open. -> the saved state, or null: not written, so nothing may be sent. */
     heldPress: (session, step) => serial(async () => {
       const item = itemFor(session), state = item ? await store.fromCloud(item.url, session, {state: step}).catch(() => null) : null;
       if (!state || state.ok === false) return null;

@@ -12,6 +12,7 @@ const FORM = 'https://jobs.example.test/apply/1', MOUSE = {t: 'mouse', type: 'mo
 const pageAt = (url, parent = null) => { const page = {on: (_name, fn) => { page.seen = fn; }, mainFrame: () => page.main, frames: () => [page.main, ...page.inner], inner: []}; page.main = {url: () => url, page: () => page, parentFrame: () => parent}; return page; };
 const sendOf = (page, url = `${FORM}/submit`, frame = page.main, method = 'POST') => ({url: () => url, method: () => method, isNavigationRequest: () => true, frame: () => frame});
 const answer = (status, request) => ({status: () => status, request: () => request});
+const settled = () => new Promise(done => { setImmediate(done); });   // the page after the send was read
 async function world(reply = async (_job, attempt) => ({ok: true, attempt})) {
   let at = 1000;
   const w = {asked: [], said: [], told: [], opened: [], page: pageAt(FORM), found: {button: true}, made: 5, wait: ms => { at += ms; }};
@@ -41,6 +42,7 @@ test('one press lets one request go, and after it the form sends nothing more: n
   w.press.answered(answer(303, first));
   await w.click();
   assert.equal(await w.send(), false);
+  await settled();
   assert.deepEqual([w.asked.length, w.opened, w.said], [1, [[FORM, 30000]], ['idle', 'asking', 'sent', 'sent answered']]);
 });
 
@@ -182,17 +184,18 @@ test('a hold that ended is not told as a failed reservation: nothing was sent, a
 });
 
 // The person's Send in the app's drawer (23 Dec 2026): one click on the page's own button, and the same gate as their press in the picture.
-async function sendWorld({clicks, find = true, confirmed = false} = {}) {
+async function sendWorld({clicks, find = true, confirmed = false, page = {}} = {}) {
   const w = await world();
   const listeners = [];
   w.page.on = (name, fn) => listeners.push(fn); w.page.off = (name, fn) => listeners.splice(listeners.indexOf(fn), 1);
   w.post = (url = `${FORM}/api`) => { for (const fn of [...listeners]) fn(sendOf(w.page, url)); };
-  w.press = createHeldPress({reserve: async (_job, attempt) => { w.asked.push(attempt); return {ok: true, attempt}; }, report: (_job, step) => { w.told.push(step); }, heardMs: 30,
-    opened: async frame => frame.made ?? w.made, confirm: async () => ({confirmed, check: false}),
-    find: async () => (find ? {frame: w.page.main, click: async () => clicks?.(w)} : null)});
+  w.press = createHeldPress({reserve: async (_job, attempt) => { w.asked.push(attempt); return {ok: true, attempt}; }, report: (_job, step) => { w.told.push(step); }, heardMs: 30, restMs: 1,
+    opened: async frame => frame.made ?? w.made, confirm: async (_page, _frame, was) => { w.reads = [...w.reads || [], was]; return {confirmed, check: false, ...w.shows}; },
+    find: async () => (find === 'check' ? {check: true} : find ? {frame: w.page.main, click: async () => clicks?.(w)} : null)});
+  w.shows = page;
   await w.press.hold('j1', w.page);
   w.view = w.press.view(w.page);
-  w.view.onOpen(step => w.said.push(`${step.state} ${step.reason}${step.confirmed ? ' confirmed' : ''}`.trim()));
+  w.view.onOpen(step => w.said.push('check' in step ? `check ${step.check}` : `${step.state} ${step.reason}${step.confirmed ? ' confirmed' : ''}`.trim()));
   return w;
 }
 
@@ -204,7 +207,7 @@ test('Send clicks once and the page\'s own request passes the gate: asking at on
   await going;
   w.press.answered(answer(303, sent));
   await new Promise(done => { setTimeout(done, 10); });
-  assert.deepEqual([w.said.slice(2), w.asked.length], [['asking', 'sent', 'sent answered', 'sent answered confirmed'], 1]);
+  assert.deepEqual([w.said.slice(2), w.asked.length], [['asking', 'sent', 'sent answered confirmed'], 1]);
   await w.view.onSend();
   assert.equal(w.asked.length, 1);
 });
@@ -231,4 +234,42 @@ test('"idle" is said only when nothing left the browser: else the person is aske
   const thanked = await sendWorld({confirmed: true, clicks: world => world.post()});
   await thanked.view.onSend();
   assert.deepEqual([thanked.said.at(-1), thanked.told.at(-1)], ['sent answered confirmed', {state: 'sent', reason: 'answered', confirmed: true}]);
+});
+
+const sendsOnce = async world => { world.sent = sendOf(world.page); assert.equal(await world.press.allow(world.sent), true); };
+
+// Owner, 21 Dec 2026: page moved on = Sent, "Not confirmed yet"; form still open = Needs you; else "Was it sent?".
+test('what the page shows after the send decides the word, and only a page that names what it needs lets the person press again', async () => {
+  for (const [page, said, again] of [[{after: 'moved'}, 'sent moved_on', false], [{after: 'form'}, 'sent form_open', false], [{after: ''}, 'sent answered', false], [{after: 'form', missing: ['Phone']}, 'idle not_taken', true]]) {
+    const w = await sendWorld({page, clicks: sendsOnce});
+    await w.view.onSend();
+    w.press.answered(answer(303, w.sent)); await settled();
+    assert.deepEqual([w.said.at(-1), w.reads], [said, [5]], 'the read is told which document is the old one');
+    assert.ok(!w.said.slice(0, -1).includes('sent answered'), 'the person is not asked while the page is still read');
+    await w.view.onSend();
+    assert.equal(w.said.filter(line => line === 'asking').length, again ? 2 : 1, said);
+    assert.equal(new Set(w.asked).size, 1, 'the same one attempt');
+  }
+});
+
+test('never past an unsolved check: Send clicks nothing, and the drawer goes on once it is solved', async () => {
+  let clicks = 0;
+  const w = await sendWorld({find: 'check', clicks: () => { clicks += 1; }, page: {check: true}});
+  await w.view.onSend();
+  assert.deepEqual([clicks, w.asked, w.said.slice(-2)], [0, [], ['check true', 'idle not_pressed']]);
+  const rested = () => new Promise(done => { setTimeout(done, 20); });
+  w.view.onEdited(); await rested();
+  assert.equal(w.said.at(-1), 'idle not_pressed', 'still there');
+  w.shows = {known: false}; w.view.onEdited(); await rested();
+  assert.equal(w.said.at(-1), 'idle not_pressed', 'a page that could not be read has not solved it');
+  w.shows = {after: 'moved'}; w.view.onEdited(); await rested();
+  assert.deepEqual([w.said.at(-1), w.told.at(-1), w.asked], ['check false', {check: false}, []], 'nothing was sent, so nothing is called sent');
+});
+
+test('a check that comes up after our click: its own traffic is not the application, a request to the employer may be', async () => {
+  for (const [url, said] of [['https://check.example.net/look', 'idle not_pressed'], [`${FORM}/api`, 'sent no_answer']]) {
+    const w = await sendWorld({page: {check: true}, clicks: world => world.post(url)});
+    await w.view.onSend();
+    assert.deepEqual(w.said.slice(-2), ['check true', said]);
+  }
 });

@@ -99,7 +99,7 @@ async function autoNight({batch, chromium, site, token, fetchImpl, log, told, ex
 async function personsPress({site, token, fetchImpl, log, egress}) {
   const {createHeldPress} = await import('./held-press.mjs');
   const {confirmationOf, submitOf} = await import('./held-send.mjs'), client = siteClient({site, token, fetchImpl});
-  return createHeldPress({find: page => submitOf(page, {client, extensionDir: EXTENSION_DIR}), confirm: (page, frame) => confirmationOf(page, frame, {client}), report: (job, step) => post(fetchImpl, site, token, 'press', {job, ...step}), reserve: (job, attempt) => post(fetchImpl, site, token, 'reserve', {job, attempt}), egress, tell: (_job, step) => log('held form: the person\'s Submit', step)});
+  return createHeldPress({find: page => submitOf(page, {client, extensionDir: EXTENSION_DIR}), confirm: (page, frame, was) => confirmationOf(page, frame, {client, was}), report: (job, step) => post(fetchImpl, site, token, 'press', {job, ...step}), reserve: (job, attempt) => post(fetchImpl, site, token, 'reserve', {job, attempt}), egress, tell: (_job, step) => log('held form: the person\'s Submit', step)});
 }
 
 // Pure: one press of a form (the night's first list, or a Fill again: the site counts its `turn` up). The container fills each press once, whatever the site

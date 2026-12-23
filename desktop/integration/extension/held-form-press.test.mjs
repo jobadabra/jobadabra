@@ -27,12 +27,13 @@ before(async () => { forms = await startForms(); });
 after(async () => { await forms?.close(); });
 
 // The server's two AI judgments at a Send (held-send.mjs), as a model would answer: the form's one sending button, then the thank-you page.
-const asked = [];
+const asked = [], SENT = {confirmation: true, after: 'other', bot_check: false};
+let shows = SENT;   // what the page after the send is, in the judge's words
 const ai = params => {
   const sent = JSON.stringify(params.messages), judging = sent.includes('Buttons and links');
   if (judging) asked.push('form'); else if (sent.includes('Visible fields:')) asked.push('after');   // the extension left in the page asks questions of its own: not counted
   const found = judging ? {answer: 'ready', blocked_kind: '', needs: '', needs_kind: '', step: 'final', next_control: '', submit_control: 'Submit Application', bot_check: false, login_wall: false, account_to_create: false, confidence: 0.99}
-    : {confirmation: true, after: 'other', bot_check: false};
+    : shows;
   return {content: [{type: 'text', text: JSON.stringify(found)}], stop_reason: 'end_turn'};
 };
 
@@ -77,12 +78,12 @@ held('a held form sends exactly once, after the person\'s press on its button; t
     assert.deepEqual([reserved, forms.posts.length - before], [[], 0]);
     await me.click(sendButton(page));
     at('the employer\'s page saying it was sent'); await page.locator('#done').waitFor({timeout: capOf(60000)});
-    await until('the viewer hearing it was answered', () => me.said.includes('sent answered'));
+    await until('the viewer hearing it arrived', () => me.said.includes('sent answered confirmed'));
     await me.click(sendButton(page)); await blocked(4);   // the page still shows its form: a second press sends nothing
     const told = () => reports.map(each => `${each.job} ${each.state} ${each.reason}`.trim());
     await until('the site hearing it arrived', () => reports.at(-1)?.confirmed === true);
-    assert.deepEqual([reserved, forms.posts.length - before, me.said.slice(-4)], [['j1'], 1, ['asking', 'sent', 'sent answered', 'sent answered confirmed']]);
-    assert.deepEqual(told().slice(-4), ['j1 asking', 'j1 sent', 'j1 sent answered', 'j1 sent answered']);
+    assert.deepEqual([reserved, forms.posts.length - before, me.said.slice(-3)], [['j1'], 1, ['asking', 'sent', 'sent answered confirmed']]);
+    assert.deepEqual(told().slice(-3), ['j1 asking', 'j1 sent', 'j1 sent answered']);
   } finally { await night.close(); }
 });
 
@@ -95,8 +96,20 @@ held('the app\'s Send clicks the form\'s own button once, the employer gets one 
     await until('the site hearing it arrived', () => reports.at(-1)?.confirmed === true);
     me.send();
     assert.deepEqual([reserved, forms.posts.length - before, asked], [['j1'], 1, ['form', 'after']]);
-    assert.deepEqual(me.said.slice(1), ['asking', 'sent', 'sent answered', 'sent answered confirmed']);
+    assert.deepEqual(me.said.slice(1), ['asking', 'sent', 'sent answered confirmed']);
   } finally { await night.close(); }
+});
+
+held('a page that went on without saying so is sent, not confirmed; a second Send does nothing', async () => {
+  shows = {confirmation: false, after: 'moved', bot_check: false};
+  const {night, page, reserved, reports} = await heldRun(true), before = forms.posts.length;
+  try {
+    const me = await viewer(page, night.press.view(page));
+    me.send();
+    await until('the site hearing the page went on', () => reports.at(-1)?.reason === 'moved_on');
+    me.send();
+    assert.deepEqual([reserved, forms.posts.length - before, me.said.slice(1)], [['j1'], 1, ['asking', 'sent', 'sent moved_on']]);
+  } finally { shows = SENT; await night.close(); }
 });
 
 held('an attempt already taken for this job sends nothing, says so, and leaves the form with its answers', async () => {
