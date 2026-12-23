@@ -6,7 +6,7 @@ For each field, in order: 1. stated by the person: fill. 2. follows from what th
 Never an invented fact. Private answers stay out. An answer typed for one job stays as typed.
 
 ## Progress
-- [x] 1/5 (#5295) Count what each form taught, and look in everything saved before asking
+- [x] 1/5 (#5295) Count what each form taught, and look in everything saved before asking (proof: desktop/test/unit/main/ask-sources.test.js @a45847e9)
 - [ ] 2/5 The screen: the right button, no file rows, no stray text (picture to the owner first)
 - [ ] 3/5 Preferences filled as our own guess; a stronger second reading for the rest
 - [ ] 4/5 One check before every write: no duplicate, overlapping or confusing record; an answer nobody could judge waits with its words kept
