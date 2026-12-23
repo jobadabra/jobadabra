@@ -82,9 +82,29 @@ test('a change to a box that is gone, a value that is no choice, a file or a pas
   await pollUntil(async () => me.heard.filter(m => m.kind === 'set').length >= 10, Boolean, {capMs: 5000, tickMs: 20});
 });
 
+test('the form\'s own column is told, and a look scrolls to the check beside the sending button and presses nothing', {timeout: 60000}, async t => {
+  const me = await opened(t);
+  await me.page.evaluate(() => {
+    document.body.insertAdjacentHTML('afterbegin', '<input aria-label="Search" style="position:absolute;right:0;top:0;width:90px">');
+    Object.assign(document.forms[0].style, {display: 'block', margin: '0 0 0 400px', width: '400px'});
+    for (const box of document.forms[0].querySelectorAll('input:not([type=radio]):not([type=checkbox]),select,textarea')) Object.assign(box.style, {display: 'block', width: '400px', boxSizing: 'border-box'});
+    document.querySelector('button').insertAdjacentHTML('beforebegin', '<div style="height:3000px"></div><iframe id="check" sandbox srcdoc="check" style="width:300px;height:70px"></iframe>');
+  });
+  await me.input({t: 'fields'});
+  const {area} = me.heard.findLast(m => m.kind === 'fields'), {width, left} = await me.page.evaluate(() => ({width: window.innerWidth, left: document.getElementById('name').getBoundingClientRect().left}));
+  assert.ok(Math.abs(area.x * width - left) < 3 && Math.abs(area.w * width - 400) < 3, JSON.stringify(area));
+  await me.input({t: 'look'});
+  const look = me.heard.findLast(m => m.kind === 'look'), top = await me.page.evaluate(() => document.getElementById('check').getBoundingClientRect().top);
+  assert.ok(top > 0 && top < 720, `the check is in view: ${top}`);
+  assert.ok(Math.abs(look.x * width - left) < 5, JSON.stringify(look));
+  assert.equal(me.sent(), 0);
+});
+
 test('a view that is not the person\'s own gets no list and changes nothing', {timeout: 60000}, async t => {
   const me = await opened(t, {listFields: false});
   await me.input({t: 'fields'});
   await me.input({t: 'set', id: '0:1', value: 'x'});
+  await me.input({t: 'look'});
+  assert.equal(me.heard.some(m => m.kind === 'look'), false);
   assert.deepEqual([me.list(), await me.page.inputValue('#name')], [undefined, 'Alex']);
 });

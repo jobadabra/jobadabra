@@ -1,6 +1,7 @@
 // The form of a held page as a list, for a phone: every question with its answer, read from the page itself, and the person's own change of one of them put back into the page.
 // Owner, 23 Dec 2026, on the phone's pictures: "Yes, with the 3 changes". Part of the live view (live.mjs), asked for by the viewer ({t: 'fields'}) and given only to the person's own view (held-press.mjs `listFields`).
-// Out: {kind: 'fields', fields: [{id, label, type, value, options?, required, left}]} when it changed; {kind: 'set', id, ok} after a change. In: {t: 'fields'}, {t: 'set', id, value}.
+// Out: {kind: 'fields', fields: [{id, label, type, value, options?, required, left}], area: {x, w} | null} when it changed; {kind: 'set', id, ok} after a change; {kind: 'look', x, w} after a look. In: {t: 'fields'}, {t: 'set', id, value}, {t: 'look'}.
+//   area: the form's own column, x and w as shares of the page's width, so a phone shows the form and not the whole desktop page; look: the page scrolled to where the site's check stands (owner, 23 Dec 2026: "Yes, with the 3 changes").
 //   type: text | long | number | email | tel | url | date | list (value: the option's) | choice (value: the option's place, '' for none) | tick (value: 'yes' or '') | page (answered in the live page: a site's own list, a file, a password).
 // Invariants: a change follows one message of the person and touches one field; it presses no button and no Enter, so nothing can be sent by it (held-press.mjs asks for a press); a password is never read; no answer is logged.
 // Guard: integration/extension/live-fields.test.mjs. TODO(AI): a frame that runs in its own process is not listed, only shown in the picture (2026-12-23)
@@ -28,6 +29,30 @@ ${FIELD_UNITS}
     const options = type === 'choice' ? u.map((x, i) => ({value: String(i), text: optionText(x)})) : type === 'list' ? [...e.options].filter(o => !o.disabled && !o.hidden).map(o => ({value: o.value, text: o.text.trim().slice(0, 200)})) : null;
     return {n, label: unitLabel(u), type, value: value.slice(0, ${MAX_TEXT}), ...(options ? {options} : {}), required: required(u), left: required(u) && !full, filled: full};
   });
+})()`;
+// The column the form stands in: the boxes and labels of the form with the most questions, else the widest frame (a form shown inside one). A search box in the page's header is no part of it.
+const AREA = `(() => {
+${FIELD_UNITS}
+  const forms = new Map();
+  for (const u of units) { const form = u[0].closest('form') || document.body; forms.set(form, [...(forms.get(form) || []), ...u]); }
+  const most = [...forms.values()].sort((a, b) => b.length - a.length)[0], W = innerWidth || 1;
+  const frame = [...document.querySelectorAll('iframe')].filter(shown).sort((a, b) => b.clientWidth - a.clientWidth)[0];
+  const rects = (most ? most.flatMap(e => [e, ...(e.labels || [])]) : frame ? [frame] : []).filter(shown).map(e => e.getBoundingClientRect());
+  if (!rects.length) return null;
+  const x = Math.max(0, Math.min(...rects.map(r => r.left))), end = Math.min(W, Math.max(...rects.map(r => r.right))), share = n => Math.round(n / W * 1e3) / 1e3;
+  return end - x > 40 ? {x: share(x), w: share(end - x)} : null;
+})()`;
+// Where a site's check stands, by structure only (that one stands is the form judge's word, held-press.mjs): the frame of another site nearest to the last button of the page's form, else that button. Scrolled to, never pressed.
+const LOOK = `(() => {
+${FIELD_UNITS}
+  const buttons = [...document.querySelectorAll('form button, form input[type=submit], button, input[type=submit]')].filter(shown), last = buttons.filter(b => b.closest('form')).at(-1) || buttons.at(-1);
+  const foreign = e => { try { return !e.contentDocument; } catch { return true; } }, middle = e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+  const frames = [...document.querySelectorAll('iframe')].filter(e => shown(e) && e.clientWidth >= 60 && e.clientHeight >= 40 && foreign(e));
+  const to = (last ? frames.sort((a, b) => Math.abs(middle(a) - middle(last)) - Math.abs(middle(b) - middle(last))) : frames)[0] || last;
+  if (!to) return null;
+  to.scrollIntoView({block: 'center', behavior: 'instant'});
+  const r = to.getBoundingClientRect(), W = innerWidth || 1;
+  return {x: r.left / W, w: r.width / W};
 })()`;
 // The box ready for the person's words: focused, all of it selected. A date box takes no typed text, so it is set as a page hears it. -> 'type' | 'done' | ''
 const TAKE = `function (n, value) {
@@ -65,8 +90,8 @@ export function createFieldList(cdp, {send, onEdited = () => {}}) {
   };
   const read = async (always = false) => {
     if (!asked) return;
-    const fields = await readAll(), text = JSON.stringify(fields);
-    if (always || text !== last) { last = text; send('fields', {fields}); }
+    const facts = {fields: await readAll(), area: await run(undefined, {expression: AREA}).catch(() => null) || null}, text = JSON.stringify(facts);
+    if (always || text !== last) { last = text; send('fields', facts); }
   };
   const set = async ({id, value}) => {
     const [, world, n] = /^(\d{1,9}):(\d{1,9})$/.exec(String(id)) || [];
@@ -84,11 +109,12 @@ export function createFieldList(cdp, {send, onEdited = () => {}}) {
     send('set', {id: String(id).slice(0, 24), ok});
     await read(true);   // what the page made of it, also when it refused the words
   };
+  const look = async () => { const at = await run(undefined, {expression: LOOK}).catch(() => null); if (at) send('look', at); };
   return {
     read: () => read(),
     handle(message) {
       if (message.t === 'fields') asked = true;
-      return turn = turn.catch(() => {}).then(() => (message.t === 'set' ? set(message) : read(true)));   // one change at a time: two answers typed at once would share the keyboard
+      return turn = turn.catch(() => {}).then(() => (message.t === 'set' ? set(message) : message.t === 'look' ? look() : read(true)));   // one change at a time: two answers typed at once would share the keyboard
     },
   };
 }

@@ -438,7 +438,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     if (message?.t === 'paste') { if (looking) await itsTurn(); return paste(message.text); }
     if (message?.t === 'ping') return channel.send({kind: 'pong', id: message.id});
     if (message?.t === 'send') return onSend?.();   // a held form only (held-press.mjs); it answers as {kind: 'press'}
-    if (message?.t === 'fields' || message?.t === 'set') return list?.handle(message);
+    if (['fields', 'set', 'look'].includes(message?.t)) return list?.handle(message);
     if (message?.t === 'choose') return choose(message);
     if (message?.t === 'file') return setFile(message);
     if (isPress(message)) {
