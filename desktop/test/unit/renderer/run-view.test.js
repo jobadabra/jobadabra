@@ -142,7 +142,7 @@ test('Run history opens without Notion; the other Reports tabs keep the Notion g
 
 test('a queued run: no empty log, a Cancel, and the row can be picked; the keyboard reaches queued rows too', () => {
   const render = read('pages/activity-render.js');
-  assert.match(render, /show\(\$\('activity-log'\), !run\?\.waiting\)/);
+  assert.match(render, /show\(\$\('activity-log'\), !!run && !run\.waiting && !noLog\);/, 'no log row before it starts, nor when it has no lines');
   assert.match(render, /show\(\$\('activity-unqueue'\), !!run\?\.waiting/);
   assert.doesNotMatch(render, /if \(run\.waiting\) return;/, 'a queued row opens its run');
   assert.match(read('pages/runs-tab.js'), /focus\(\{preventScroll: true\}\)/, 'Back to runs and a picked row move the focus');

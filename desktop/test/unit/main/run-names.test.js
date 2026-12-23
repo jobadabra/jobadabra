@@ -23,7 +23,7 @@ globalThis.Event ??= class { constructor(type) { this.type = type; } };
 globalThis.window.pilot = new Proxy({}, {get: () => async () => null});
 const {renderActivity} = await import('../../../renderer/pages/activity-render.js');
 const {shared} = await import('../../../renderer/pages/shared.js');
-const {KIND} = await import('../../../renderer/pages/activity-basics.js');
+const {KIND, rowWords} = await import('../../../renderer/pages/activity-basics.js');
 const {logOf, quietNews} = await import('../../../renderer/live-log.js');
 
 const START = '2026-12-13T15:58:00.000Z', at = minutes => Date.parse(START) + minutes * 60000;
@@ -82,4 +82,14 @@ test('the owner\'s panel: a Re-score of another copy, silent for 15 minutes, bes
   assert.match(doc.getElementById('activity-title').textContent, /Re-score/);
   assert.doesNotMatch(doc.getElementById('log').textContent, /Moved to Notion/);
   assert.match(doc.getElementById('activity-warnings-summary').textContent, /^No news since .+This app is not running it/);
+});
+
+test('a row in Run history says what came of the run first, then the task; a status is never said twice', () => {
+  const ran = {trigger: 'schedule', where: 'mac', startedAt: START, endedAt: START};
+  assert.deepEqual(rowWords({...ran, kind: 'prepare', ok: true, summary: 'Acme Robotics — Platform Engineer'}),
+    {what: 'Acme Robotics — Platform Engineer', task: KIND.prepare.name, where: ''});
+  assert.equal(rowWords({...ran, kind: 'mail', where: 'cloud', ok: true, summary: 'x', updates: ['one']}).where, 'our servers');
+  assert.match(rowWords({...ran, kind: 'search', ok: false, stopped: 'you'}).what, /^What it saved is kept/, 'its pill says "Stopped by you"');
+  assert.match(rowWords({...ran, kind: 'search', ok: false, interrupted: true}).what, /^Jobadabra was closed/);
+  assert.equal(rowWords({kind: 'mail', live: true, step: ''}).task, KIND.mail.name);
 });

@@ -1639,7 +1639,6 @@ main { min-width: 0; }
 :is(.activity-panel, .actions-runs) .run-icon { display: grid; place-items: center; color: var(--muted); }
 :is(.activity-panel, .actions-runs) .run-icon .icon { width: 20px; height: 20px; }
 :is(.activity-panel, .actions-runs) .run-words { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
-:is(.activity-panel, .actions-runs) .run-kind { font-weight: 600; }
 :is(.activity-panel, .actions-runs) .run-what { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(.activity-panel, .actions-runs) .run-github, :is(.activity-panel, .actions-runs) .run-link { color: var(--signal-ink); font-weight: 600; font-size: var(--fs-sm); cursor: pointer; }
 :is(.activity-panel, .actions-runs) .run-github:hover, :is(.activity-panel, .actions-runs) .run-link:hover { text-decoration: underline; }
@@ -1665,35 +1664,9 @@ main { min-width: 0; }
 /* The list header's filter: one kind of run at a time, at the right of the heading. */
 .ap-head .ap-filter { margin-left: auto; }
 .ap-head .ap-filter.is-active { color: var(--signal-ink); background: var(--signal-soft); border-color: var(--signal-line); }
-/* The warnings card: a circled alert, a headline that says what it means for you, its actions, and a fold. */
-.activity-warnings { align-items: flex-start; }
 .activity-partial { display: flex; gap: var(--sp-2); align-items: center; margin: 0; }   /* the one line under a result card when a few sources did not answer */
-/* Folded to its headline the card is one line tall: icon, words and chevron share its centre (with the icon pinned to
-   the top of an unfolded card, which is where the headline is). */
-.activity-warnings.is-folded { align-items: center; }
-.ap-warn-head { display: flex; align-items: center; gap: var(--sp-2); }   /* the icon sits in the title line: the text starts where a card's does */
-.ap-warn-icon { flex: none; display: inline-flex; color: var(--warn); }
-.ap-warn-icon .icon { width: 18px; height: 18px; }
-.ap-warn-words { flex: 1; min-width: 0; }
-.ap-warn-fold { flex: none; }
-.ap-warn-fold .icon { transition: transform .15s; }
-.activity-warnings:not(.is-folded) .ap-warn-fold .icon { transform: rotate(90deg); }
-.activity-warnings.is-folded .ap-warn-words > p, .activity-warnings.is-folded .ap-warn-words > .alert-actions,
-.activity-warnings.is-folded .ap-warn-words > ul { display: none; }
 :is(.activity-panel, .actions-runs) .ap-detail-actions { display: flex; align-items: center; gap: var(--sp-3); flex: none; }
 :is(.activity-panel, .actions-runs) .ap-detail-actions .activity-notion { margin: 0; }
-:is(.activity-panel, .actions-runs) .activity-warnings { margin: 0; }
-.run-problem .ap-warn-icon { color: var(--tone); }
-/* The same box as an email card (activity.js mailCardRow): its padding, corners and spacing, in every state. */
-:is(.activity-panel, .actions-runs) .activity-warnings, .run-problem { padding: var(--sp-4); border-radius: var(--r-lg); }
-:is(.activity-panel, .actions-runs) .ap-warn-words, .run-problem .ap-warn-words { display: grid; gap: var(--sp-2); }
-:is(.activity-panel, .actions-runs) .ap-warn-words > *, .run-problem .ap-warn-words > * { margin: 0; }
-:is(.activity-panel, .actions-runs) .ap-warn-head strong, .run-problem .ap-warn-head strong { font-size: var(--fs-lg); }
-:is(.activity-panel, .actions-runs) .activity-warnings p, .run-problem p { margin: 0; }
-:is(.activity-panel, .actions-runs) .activity-warnings #activity-warnings-hint { margin-top: 0; color: var(--ink-2); }   /* what happened and what to do read as one block, in one colour */
-/* The details under the actions: quiet bullets, one line each, with room between them. */
-:is(.activity-panel, .actions-runs) .activity-warnings ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); color: var(--ink-2); line-height: 1.5; }
-:is(.activity-panel, .actions-runs) .activity-warnings li + li { margin-top: var(--sp-1); }
 /* A small inline link's focus ring: still clearly visible, but not a box drawn around two words. */
 .alert-actions .link:focus-visible { outline-width: 2px; outline-offset: 1px; border-radius: var(--r-sm); }
 /* A Gmail check's card (renderer/mail-report.js): one surface whose bands are the parts of the check — what it did,
@@ -1932,8 +1905,6 @@ main { min-width: 0; }
 :is(.activity-panel, .actions-runs) .activity-log .log-copy { margin-left: auto; }   /* Copy sits on the right, before the arrow */
 :is(.activity-panel, .actions-runs) .activity-log summary:has(.log-copy:not([hidden]))::after { margin-left: 0; }
 :is(.activity-panel, .actions-runs) .activity-log .log { margin: 0 var(--sp-3) var(--sp-3); max-height: 260px; }
-:is(.activity-panel, .actions-runs) .activity-log.is-empty summary { cursor: default; color: var(--muted); }
-:is(.activity-panel, .actions-runs) .activity-log.is-empty summary::after { content: none; }
 :is(.activity-panel, .actions-runs) .activity-log .log-latest { display: block; margin: calc(-1 * var(--sp-2)) var(--sp-4) var(--sp-3) auto; }
 :is(.activity-panel, .actions-runs) .ap-foot { display: flex; align-items: center; gap: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--line);
   font-size: var(--fs-sm); flex-wrap: wrap; }

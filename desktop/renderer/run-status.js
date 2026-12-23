@@ -196,14 +196,19 @@ export function failureHead(run, name = '') {
   if (!run || run.live || run.waiting || run.skipped || (run.ok && !run.off)) return null;
   // Jobadabra was closed while it ran (lib/pipeline.js takeQueue): not an error, and its log is kept (owner, 7 Oct 2026: it read "stopped unexpectedly").
   if (run.interrupted) {
-    return {problem: 'interrupted', quiet: true, short: t('helperState.interrupted'), viewLog: true, title: t('helperState.interruptedTitle', {name: name || t('helperState.runTask')}),
+    return {problem: 'interrupted', quiet: true, short: t('helperState.interrupted'), title: t('helperState.interruptedTitle', {name: name || t('helperState.runTask')}),
       summary: t('helperState.interruptedSummary'), fix: {label: t('helperState.runAgain'), rerun: true}};
+  }
+  // Stop, pressed by you: the same words as its pill (it read "stopped unexpectedly", 23 Dec 2026).
+  if (run.stopped === 'you') {
+    return {problem: 'stopped', quiet: true, short: t('helperState.stoppedYou'), title: t('helperState.youStoppedTitle', {name: name || t('helperState.runTask')}),
+      summary: t('helperState.youStoppedSummary'), fix: {label: t('helperState.runAgain'), rerun: true}};
   }
   const problem = String(run.problem || '').trim();
   if (run.off && !problem) return notConnectedHead(run);   // #1661: Gmail not connected is not "stopped unexpectedly"
   // No reason recognised: say it stopped unexpectedly, offer to run it again and the log (the owner's fix #7, 6 Oct 2026: "Had problems" over a raw log).
   if (!problem) {
-    return {problem: 'unexpected', unexpected: true, quiet: true, short: t('helperState.unexpectedError'), viewLog: true,
+    return {problem: 'unexpected', unexpected: true, quiet: true, short: t('helperState.unexpectedError'),
       title: t('helperState.stoppedUnexpected', {name: run.kind === 'search' ? t('helperState.jobSearchTask') : name || t('helperState.runTask')}),
       summary: t('helperState.unexpectedSummary'), fix: {label: t('helperState.runAgain'), rerun: true}};
   }

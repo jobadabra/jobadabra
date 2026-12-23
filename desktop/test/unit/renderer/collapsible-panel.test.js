@@ -55,7 +55,6 @@ test('rows with their own chevron button toggle on the whole bar, with the point
   assert.match(read('components.js'), /export function toggleOnBar/);
   assert.match(read('components.css'), /\.is-bar-toggle \{ cursor: pointer; \}/);
   assert.match(read('pages/application-answers.js'), /toggleOnBar\(head, toggle\)/);
-  assert.match(read('pages/activity.js'), /toggleOnBar\(document\.querySelector\('#activity-warnings \.ap-warn-head'\)/);
 });
 test('long detail cards start closed, forms stay open; Work history starts open (owner, 18 Oct 2026, mockup 09)', () => {
   assert.match(read('pages/profile.js'), /foldProfilePanels\(\{closed: new Set\(\['setting-experience-sources', 'setting-details-profile'\]\)\}\)/);

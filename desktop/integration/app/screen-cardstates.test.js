@@ -85,7 +85,8 @@ before(() => {
       if (!/Queued/.test($('activity-recent').innerText)) problems.push('a queued run does not say Queued');
       shared.logLines = lines(40);
       activity.renderActivity({...base, queued: [], running: {id, kind: 'search', trigger: 'you', where: 'mac', startedAt, step: 'Scored 40 of 60 job(s)'}});
-      if (!$('activity-log').open) problems.push('the log of a running run is not open');
+      if ($('activity-log').open) problems.push('the log of a running run opened by itself');   // folded, live too (owner, 23 Dec 2026)
+      $('activity-log').open = true;
       if ($('log-live').hidden) problems.push('no Live tag while it runs');
       $('log').scrollTop = 0;
       $('log').dispatchEvent(new Event('scroll'));
