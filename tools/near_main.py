@@ -14,9 +14,14 @@ MODULES = ('desktop/node_modules', 'desktop/e2e/node_modules', 'app-core/node_mo
 
 
 def names(text):
-    """The failing test names in a run's output. A file that did not load is not a test name, so it can never be excused."""
-    found = {name for name, _ in NODE_RE.findall(text) if not name.endswith(('.js', '.mjs'))}
-    return found | {name for name in PY_RE.findall(text) if '_FailedTest' not in name}
+    """The failing test names in a run's output; empty when any failure is a whole file's (it did not load or finish): such a run can never be excused."""
+    found = {name for name, _ in NODE_RE.findall(text)} | set(PY_RE.findall(text))
+    return set() if any(name.endswith(('.js', '.mjs')) or '_FailedTest' in name for name in found) else found
+
+
+def excused_files(lines):
+    """The files named in judge()'s excused lines: they did not pass here, so the next push runs them again."""
+    return sorted({line.split(' · ')[0] for line in lines})
 
 
 def judge(failed, told, changed, rules, on_main):

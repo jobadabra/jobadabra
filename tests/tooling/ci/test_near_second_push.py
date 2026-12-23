@@ -75,6 +75,11 @@ class RedOnMain(unittest.TestCase):
         self.assertEqual(self.check(['t'], ['t'], changed=['desktop/test/a.test.js'])[0], ['desktop/test/a.test.js'])
         self.assertEqual(self.check([], [])[0], ['desktop/test/a.test.js'])
         self.assertEqual(self.check(['test/a.test.js'], ['test/a.test.js'])[0], ['desktop/test/a.test.js'], 'a file that did not load')
+        self.assertEqual(self.check(['t', 'test/a.test.js'], ['t'])[0], ['desktop/test/a.test.js'], 'a known red test must not hide a file that did not finish')
+
+    def test_an_excused_file_is_not_recorded_as_passed(self):
+        excused = ['desktop/test/a.test.js · reopens the tab (main abc)']
+        self.assertEqual(self.main.excused_files(excused), ['desktop/test/a.test.js'])
 
 
 class Queue(unittest.TestCase):

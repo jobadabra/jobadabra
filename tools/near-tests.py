@@ -350,7 +350,7 @@ def main(argv=None):
             pass
     held.close()
     if path:
-        not_run = left + undecided + uninstalled
+        not_run = left + undecided + uninstalled + near_main.excused_files(line.removeprefix('red on main too: ') for line in excused)
         near_record.save(path, near_record.after(record, head, main_commit, every_other, lambda item: label_of(*item), failed, not_run))
     say(f'ran {time.monotonic() - started - waited:.0f}s, waited {waited:.0f}s for another run')
     if left:
