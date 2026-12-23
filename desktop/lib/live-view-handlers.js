@@ -1,6 +1,7 @@
 // The app screen's thin connection to a hidden-browser session's live view (spec 2026-10-27-background-apply-execution, step B): the core is
 // desktop/ready-fill/live.mjs attachLive (any channel, any CDP session); here the channel is the window's IPC, so a phone viewer later reuses the
 // core with its own channel. Guards: test/guards/rules/ipc.test.js (every call handled), test/unit/ready-fill/live-view-handlers.test.js.
+import {createLeftWatch} from './page-left.js';
 import {createPressCount, watchPress} from './press-log.js';
 import {reportProblem} from './problem-report.js';
 import {t} from '../i18n/native.js';
@@ -64,11 +65,12 @@ export async function requiredLeft(page, id, openCdp = openCdpSession) {
  * Invariants: one view per session; input reaches only the session it names; a file is answered only from the person's CV or the app's own Open dialog;
  * a view belongs to the window that opened it (the app's, or the page's own window: lib/live-window.js), hears only that one's close, and the newest open takes the picture;
  * a Send says where it is through sendStep(session, {step: 'checking' | 'pressing', at, since}, or null once it is over), and a second press of it joins the first (`beingSent`: clicked, the site has not answered);
+ * formDone(session): the form's own report says nothing is left (lib/page-left.js compares the open page with it);
  * a form our server keeps open (`served(tell)`, lib/held-form-wiring.js) has its view, the person's hands and Send there, never here;
  * Submit presses only the judge's button, only after a fresh read of the page finds no required field empty (the person's press: never retried).
  */
 export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWindow, page, submitControl = async () => '', stop = () => false, getWindow = () => null, dialog, log = () => {}, onPerson = () => {},
-  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, clock = Date.now, served = null}) {
+  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, formDone = () => false, clock = Date.now, served = null}) {
   // Why (2026-10-28, Gitar on #2339, twice): a close or a newer open can land at ANY await of an open (the page's address, the CDP session, the attach). Each open takes
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
   const tokens = new Map();  // session -> the token of the open (or close) that is current
@@ -126,10 +128,11 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     if (stale(id, mine)) { await cdp.detach().catch(() => {}); return dropped; }
     const frames = openFrameTargets(address, openCdp);   // iframes in their own process, read for the page's facts
     let input = () => {}, ended = () => {};
-    const channel = {send: message => say('liveEvent', {session: id, message}), onMessage: fn => { input = fn; }, onClose: fn => { ended = fn; }};
+    const left = createLeftWatch({log: line => log('apply', 'live view: what the page still needs', {session: id.slice(0, 16), ...line}), formDone: () => formDone(id), alert: () => reportProblem({key: id, signal: 'state', check: 'ready-open-question', code: 'page-disagrees'})});
+    const channel = {send: message => { if (message.kind === 'needs') left.seen(message); say('liveEvent', {session: id, message}); }, onMessage: fn => { input = fn; }, onClose: fn => { ended = fn; }};
     const quiet = watchPictures(cdp);
     const panelBack = say === toWindow ? keepPanelAway(cdp) : () => {};   // the drawer's view only, before its first picture: the own window, away from the drawer, keeps our panel
-    const over = () => { panelBack(); quiet.stop(); ended(); frames.close(); };
+    const over = () => { panelBack(); quiet.stop(); left.stop(); ended(); frames.close(); };
     const view = {quiet, input: message => input(message), close: over,
       leave: async () => leaveField([cdp, ...(await frames.list().catch(() => [])).map(frame => frame.cdp)])};
     views.set(id, view);

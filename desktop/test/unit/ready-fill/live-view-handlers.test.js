@@ -16,7 +16,7 @@ function setup({page = async id => (id === 's1' ? 'ws://127.0.0.1:9/devtools/pag
   const storage = {path: name => path.join(root, name)};
   registerLiveViewHandlers({DEMO, storage, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: (channel, payload) => sent.push([channel, payload]),
     page, filling, getWindow: () => null, dialog: {showOpenDialog: async () => (picked ? {canceled: false, filePaths: [picked]} : {canceled: true, filePaths: []})},
-    openCdp: async url => { opened.push(url); await openGate?.(); let detached = false; const ons = {}; return {url, ons, on: (event, fn) => { ons[event] = fn; }, detach: async () => { if (!detached) closed.push(url); detached = true; }}; },   // idempotent like a real CDP session
+    openCdp: async url => { opened.push(url); await openGate?.(); let detached = false; const ons = {}; return {url, ons, send: async () => ({}), on: (event, fn) => { ons[event] = fn; }, detach: async () => { if (!detached) closed.push(url); detached = true; }}; },   // idempotent like a real CDP session
     // desktop/ready-fill/live.mjs:160: a closed channel detaches its CDP session
     attach: async (channel, cdp, options) => { if (failAttach) throw new Error('attach failed'); const row = {channel, cdp, options, inputs: []}; channel.onMessage(message => row.inputs.push(message)); channel.onClose(() => { closed.push('channel'); cdp.detach(); }); attached.push(row); await attachGate?.(); }});
   return {root, handles, sent, attached, closed, opened, call: (name, ...args) => handles.get(name)(null, ...args)};
@@ -392,4 +392,19 @@ test('the page hears that the drawer shows it, until the view is hidden, fails o
   await call('liveClose', own);
   fail = true;
   assert.deepEqual(await said(() => call('liveOpen', drawer)), ['shown', 'over'], 'a view that did not open');
+});
+
+// A259 (23 Dec 2026): the log must say what the bar shows, or the next wrong count is found only by a person.
+test('the page\'s own count goes to the log with its reasons, never a field\'s name', async () => {
+  const handles = new Map(), logs = [], seen = [];
+  let channel;
+  registerLiveViewHandlers({storage: {path: name => name}, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: (_, event) => seen.push(event.message), dialog: {}, log: (...args) => logs.push(args), page: async () => 'ws://127.0.0.1:9/devtools/page/A',
+    openCdp: async () => ({on() {}, send: async () => ({}), detach: async () => {}}), attach: async on => { channel = on; }});
+  await handles.get('liveOpen')(null, 's1');
+  channel.send({kind: 'needs', fields: 8, filled: 6, left: [{label: 'Country', why: 'empty'}, {label: 'Terms', why: 'unticked'}]});
+  assert.equal(seen.length, 1, 'the window hears it as before');
+  const line = logs.filter(([, text]) => /what the page still needs/.test(text));
+  assert.deepEqual(line.map(([, , fields]) => fields), [{session: 's1', left: 2, empty: 1, unticked: 1}]);
+  assert.doesNotMatch(JSON.stringify(logs), /Country|Terms/);
+  handles.get('liveClose')(null, 's1');
 });

@@ -84,6 +84,22 @@ test('a card that asks in the drawer names on its banner only the fields it does
   assert.deepEqual([banner().hidden, banner().textContent], [false, 'Also open on the page: 2 Portfolio']);
 });
 
+// A259 (23 Dec 2026, met live on 0.9.104): "2 questions left. Finish them here." stood over no question at all.
+test('the band says "here" only while every question left has its row below, and a page with nothing left clears it', t => {
+  t.after(closeLive);
+  const words = () => doc.getElementById('ss-question').textContent;
+  const at = (id, pending, left) => { const row = {...item, id, background: {...item.background, reason: 'incomplete_or_uncertain', readyAt: 1, pending}}; renderLive(row, {}); liveEvent({session: id, message: {kind: 'needs', fields: 8, filled: 8 - left.length, left: left.map(label => ({label, x: 0, y: 0, w: 1, h: 1}))}}); };
+  at('no-row', [], ['Country*', 'Location (City)*']);
+  assert.match(words(), /2 questions left/);
+  assert.doesNotMatch(words(), /Finish (it|them) here/);
+  at('one-row', ['Country'], ['Country', 'Location (City)*']);
+  assert.doesNotMatch(words(), /Finish (it|them) here/, 'one of the two has no row');
+  at('all-rows', ['Country', 'Location (City)'], ['Country', 'Location (City)']);
+  assert.match(words(), /Finish them here/);
+  at('no-row', [], []);
+  assert.doesNotMatch(words(), /questions? left/);
+});
+
 test('an absent held tab brings the recovery controls into view without reopening a form', async t => {
   let initialCheck;
   pageResult = new Promise(resolve => { initialCheck = resolve; });

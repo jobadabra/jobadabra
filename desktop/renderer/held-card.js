@@ -38,7 +38,7 @@ function opened({form, press}, facts) {
   if (form.check) return {kind: 'yours', title: step('lineSolveCheck'), row: ['heldCheck']};
   if (press.reason === 'not_taken') return {kind: 'yours', title: applying('formStillTitle'), text: applying('yoursNoteOne'), row: left ? ['heldFinish'] : ['heldSend']};
   if (!facts) return {kind: 'reopening', title: t('helperFlow.reopeningTitle'), text: applying('stepOpening')};   // no Send before the page said what it still needs
-  if (left) return {kind: 'yours', title: applying('answersLeft', {count: left}), text: applying(left === 1 ? 'yoursNoteOne' : 'yoursNote'), row: ['heldFinish']};
+  if (left) return {kind: 'yours', title: applying('answersLeft', {count: left}), text: applying('yoursAfter'), row: ['heldFinish']};
   if (press.reason) return {kind: 'yours', title: own('notYet'), text: own(press.reason === 'reserve_failed' ? 'noAnswer' : 'again'), row: ['heldSend']};
   return {kind: 'ready', title: t('pagesPipeline.ready'), text: applying('readyNote'), row: ['heldSend']};
 }

@@ -4,7 +4,7 @@
 // control that still asks the same question, as real input, and is read back; nothing here presses a button of the page.
 // Guard: integration/extension/form-answers.test.mjs (a real browser, a local form).
 
-import {HOLDS, SLOT_OF} from './live.mjs';
+import {HOLDS, SLOT_OF, mainWorlds} from './live.mjs';
 
 /* global document, getComputedStyle, HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, NodeFilter */
 /**
@@ -92,14 +92,6 @@ function inPage(ask) {
 
 const call = ask => `(${inPage.toString()})(${JSON.stringify(ask ?? null)})`;
 const run = async (place, ask) => (await place.cdp.send('Runtime.evaluate', {expression: call(ask), returnByValue: true, ...(place.contextId ? {contextId: place.contextId} : {})}))?.result?.value;
-
-/** The main world of each frame, by frame id: where the extension's fill kit lives (extension/fill-one.js), so a frame is read with the same labels and buttons as the page. A session's contexts are told when Runtime.enable starts. */
-async function mainWorlds(cdp) {
-  const worlds = new Map();
-  cdp.on?.('Runtime.executionContextCreated', event => { const context = event?.context; if (context?.auxData?.isDefault && context.auxData.frameId) worlds.set(context.auxData.frameId, context.id); });
-  await cdp.send('Runtime.enable').catch(() => null);
-  return worlds;
-}
 
 /** The documents a tab's form may stand in: the page, its own iframes, then those of another site (`targets`: lib/frame-targets.js list). `id` names one across reads of the same page. */
 async function places(cdp, targets) {
