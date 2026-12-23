@@ -27,6 +27,7 @@ function skeletons(on) {
     if (!read) continue;
     if (on) { read.dataset.loading = '1'; read.replaceChildren(loadingCard(t('pagesProfile.readingDetails'), [60, 80])); } else delete read.dataset.loading;
   }
+  document.dispatchEvent?.(new Event('details-reading'));   // the list's lines wait too (known-about-you.js)
 }
 
 function draw(sections, formats = {}) {
@@ -128,7 +129,7 @@ function drawWhich(aside = [], tidied = null) {
   last = {aside, tidied};
   if (!questionsNow().read && !queueAsked) { queueAsked = true; loadQuestions().then(() => drawWhich(last.aside, last.tidied)).catch(() => {}); }
   const items = questionsNow().details;   // Fill your details' list: the card's and the tab's count
-  drawToCheck({count: items.length, aside, tidied}, {
+  drawToCheck({count: 0, aside, tidied}, {   // the questions are lines of the list and the answers that help most (known-about-you.js, helpful-answers.js); this card keeps what was changed for you, with Undo
     onReview: () => import('./question-review.js').then(review => review.openQuestionReview({queue: 'details', start: items[0].key})),
     onUndoTidy: async undo => {
       undo.disabled = true;

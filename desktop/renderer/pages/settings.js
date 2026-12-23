@@ -109,8 +109,9 @@ export function openSetting(id) {
   settingsPage(card.closest('[data-settings-page]')?.dataset.settingsPage || 'overview');
   if (card.dataset.profilePanel) profileTab(card.dataset.profilePanel);   // a card on a Profile tab (Your details' sections): that tab, not the default
   if (card.classList.contains('conn-panel')) document.querySelectorAll('.conn-panel').forEach(panel => show(panel, panel === card));
-  setTimeout(() => card.scrollIntoView({behavior: 'smooth', block: 'start'}), 50);
-  arrived(card);
+  const at = card.closest('.known-topic') || card;   // About you: a card's lines, its editor opens from them
+  setTimeout(() => at.scrollIntoView({behavior: 'smooth', block: 'start'}), 50);
+  arrived(at);
 }
 // The card a link led to glows for a moment, so it's clear which one on the page was meant.
 function arrived(card) {

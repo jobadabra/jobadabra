@@ -1,6 +1,6 @@
 // App-owned activity notification copy; raw user/provider text is interpolated once and never translated.
 export default {
-  "learnedBody": "Next forms that ask the same will be filled for you. Read or fix them in Profile → What we learned.",
+  "learnedBody": "Next forms that ask the same will be filled for you. Read or fix them in Profile → About you.",
   "transcriptTitle": "Transcript ready",
   "transcriptBody": "{title}: name the speakers, pick the job, then Save.",
   "transcriptSaved": "{title}: already saved; name the speakers, pick the job, then Save.",

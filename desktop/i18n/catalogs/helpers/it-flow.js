@@ -160,7 +160,7 @@ export const messages = {
   "neededEveryForm": "Necessario in ogni modulo",
   "askedManyForms": "Richiesto da molti moduli",
   "applicationSetup": "Configurazione candidature",
-  "yourDetails": "I tuoi dati",
+  "yourDetails": "Su di te",
   "applicationForm": "Modulo di candidatura",
   "setAside": "Accantonata",
   "draft": "Bozza",

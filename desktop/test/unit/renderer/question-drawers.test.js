@@ -19,7 +19,7 @@ const LEARNED = [
 const LETTER = {key: 'setup:cover-letter', question: 'Set up your cover letter', priority: 'HIGH PRIORITY', hint: 'Your cover letter is a draft and needs your review and approval.',
   setup: {kind: 'cover-letter', state: 'draft', action: 'Review cover letter'}};
 let reply = {details: DETAILS, learned: LEARNED, letter: LETTER, hidden: [], consent: 0};
-const ids = ['tab-count-details', 'tab-count-answers', 'review-drawer-layer', 'review-drawer-backdrop', 'review-panel'];
+const ids = ['tab-count-details', 'review-drawer-layer', 'review-drawer-backdrop', 'review-panel'];
 for (const id of ids) { const node = globalThis.document.createElement('div'); node.id = id; body.append(node); }
 globalThis.localStorage = {getItem: () => null, setItem: () => {}};
 globalThis.window.pilot = new Proxy({
@@ -33,12 +33,11 @@ const review = await import('../../../renderer/pages/question-review.js');
 const $ = id => globalThis.document.getElementById(id);
 const count = id => Number(($(id).textContent.match(/\d+/) || ['0'])[0]);
 
-test('one count per drawer: its row, its Profile tab and the drawer header say the same number', async () => {
+test('one count per drawer: its row and the drawer header say the same number, the tab About you their sum', async () => {
   await loadQuestions({force: true});
   assert.match(rows().details.detail, /2 missing/);
   assert.match(rows().learned.detail, /3 to check/);
-  assert.equal(count('tab-count-details'), 2);
-  assert.equal(count('tab-count-answers'), 3);
+  assert.equal(count('tab-count-details'), 5, 'one tab for both drawers, one number: their sum');
   await review.openQuestionReview({queue: 'details'});
   assert.match($('review-panel').textContent, /Fill your details/);
   assert.match($('review-panel').textContent, /Question 1 of 2/);
@@ -110,9 +109,9 @@ test('each row hides at zero, and its tab count with it', async () => {
   reply = {details: [], learned: LEARNED.slice(0, 1), letter: null, hidden: [], consent: 0};
   await loadQuestions({force: true});
   assert.deepEqual(Object.keys(rows()), ['learned']);
-  assert.equal($('tab-count-details').hidden, true);
+  assert.equal(count('tab-count-details'), 1);
   reply = {details: [], learned: [], letter: null, hidden: [], consent: 0};
   await loadQuestions({force: true});
   assert.deepEqual(Object.keys(rows()), []);
-  assert.equal($('tab-count-answers').hidden, true);
+  assert.equal($('tab-count-details').hidden, true);
 });

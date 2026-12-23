@@ -13,7 +13,8 @@ import {questionsNow} from './jobs-questions.js';
 registerScreenData('jobs', () => jobsData({rows: jobsState.visible || [], total: (shared.allJobs || []).length, filters: jobsState.filters, statFilter: jobsState.statFilter,
   text: document.getElementById('filter-text')?.value || '', sort: document.getElementById('sort-by')?.value || '', mode: jobsState.mode, origin: job => (isInbound(job) ? 'inbound' : 'outbound'),
   searching: searchingNow(), lastSearchAt: shared.state?.settings?.lastSearchAt || ''}));
-registerScreenData('profile:answers', answersScreen);
+registerScreenData('profile:details', answersScreen);   // About you
+registerScreenData('profile:answers', answersScreen);   // the name the desktop AI's tool knows it by (lib/desktop-ai-tools.js SCREENS)
 registerScreenData('questions', () => (questionsNow().read ? questionsData(questionsNow()) : null));   // null until the app has read them once: the tool then says to open the app
 registerScreenData('strategy', () => (strategyState.lastStrategy ? {strategy: strategyState.lastStrategy} : null));
 registerScreenData('focus', () => focusData(focusItems()));

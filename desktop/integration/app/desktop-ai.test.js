@@ -101,7 +101,7 @@ test('a test run never starts the person\'s app (the end-to-end run, the smoke r
 
 test('the instruction says what the owner asked and promises nothing more; the words name the right app and paste key', () => {
   const text = instruction();
-  for (const part of [/Profile → What we learned/, /from my CV and my details/, /Never invent/, /skip that question/, /Never press Submit on any job/, /Do not change Settings/]) assert.match(text, part);
+  for (const part of [/Profile → About you/, /from my CV and my details/, /Never invent/, /skip that question/, /Never press Submit on any job/, /Do not change Settings/]) assert.match(text, part);
   assert.match(words('claude', 'win32').done(true), /Claude is open.*Ctrl\+V/);
   assert.match(words('openai', 'darwin').done(false), /Open ChatGPT yourself.*⌘V/);
   assert.match(words('claude').lead, /same checks/);

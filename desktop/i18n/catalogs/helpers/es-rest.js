@@ -109,7 +109,7 @@ export const messages = {
   "targetLevel": "Nivel deseado",
   "minimumSalary": "Salario mínimo",
   "workLanguages": "Idiomas de trabajo",
-  "editYourDetails": "Editar en Tus datos",
+  "editYourDetails": "Editar en «Sobre ti»",
   "levelsUnset": "Niveles sin definir · ",
   "estimatedLead": "Estimado · ",
   "addLevels": "Añadir niveles",

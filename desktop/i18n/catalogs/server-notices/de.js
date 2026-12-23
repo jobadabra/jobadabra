@@ -21,7 +21,7 @@ export const messages = {
   "thisJob": "diese Stelle",
   "learnedTitle": "Aus diesem Formular gelernt",
   "salaryTitle": "Gehaltsvorstellung ergänzt",
-  "salaryBody": "Aus deinem Strategie-Mindestwert für deine Orte. Prüfe sie unter Profil → Was wir gelernt haben.",
+  "salaryBody": "Aus deinem Strategie-Mindestwert für deine Orte. Prüfe sie unter Profil → Über dich.",
   "questionTitle": "Neue Frage einmal beantworten",
   "application": "Bewerbung",
   "waitingTitle": "Jobadabra wartet in Chrome auf dich",
@@ -31,8 +31,8 @@ export const messages = {
     "other": "{count} frühere Antworten, erneut gefragt von {company}: als Standardantworten gespeichert. Im Stellen-Drawer rückgängig machen."
   },
   "learnedBody": {
-    "one": "{count} Antwort aus {company} für künftige Formulare gespeichert. Prüfe sie unter Profil → Was wir gelernt haben.",
-    "other": "{count} Antworten aus {company} für künftige Formulare gespeichert. Prüfe sie unter Profil → Was wir gelernt haben."
+    "one": "{count} Antwort aus {company} für künftige Formulare gespeichert. Prüfe sie unter Profil → Über dich.",
+    "other": "{count} Antworten aus {company} für künftige Formulare gespeichert. Prüfe sie unter Profil → Über dich."
   },
   "questionBody": {
     "one": "{count} Frage von {company} hatte keine Standardantwort. Antworte unter Jobadabra → Jobs.",

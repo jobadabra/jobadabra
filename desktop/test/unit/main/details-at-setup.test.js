@@ -27,7 +27,7 @@ test('the setup step runs after a setup save that took the Profile', async () =>
 
 test('the save window says what the CV read gave, in counts only', async () => {
   const {detailsNote} = await import('../../../lib/details-at-setup.js');
-  assert.equal(detailsNote({saved: ['first_name', 'last_name'], left: ['location']}), '2 filled, 1 to check in Your details');
+  assert.equal(detailsNote({saved: ['first_name', 'last_name'], left: ['location']}), '2 filled, 1 to check in About you');
   assert.equal(detailsNote({saved: ['phone'], left: []}), '1 filled');
   assert.equal(detailsNote({}), 'nothing more in your CV');
   const fs = await import('node:fs');

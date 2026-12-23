@@ -160,7 +160,7 @@ export const messages = {
   "neededEveryForm": "Нужно в каждой форме",
   "askedManyForms": "Запрашивается во многих формах",
   "applicationSetup": "Настройка заявок",
-  "yourDetails": "Ваши данные",
+  "yourDetails": "О вас",
   "applicationForm": "Форма заявки",
   "setAside": "Отложено",
   "draft": "Черновик",

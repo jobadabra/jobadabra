@@ -15,7 +15,7 @@ export const instruction = (connected = false) => (connected
   ? ['Use the Jobadabra tools to answer my open questions.',
     'Never invent an answer: if you do not know it, skip that question.',
     'Never press Submit on any job. Do not change Settings.'].join('\n')
-  : ['Open the Jobadabra app and go to Profile → What we learned.',
+  : ['Open the Jobadabra app and go to Profile → About you.',
     'Answer each open question from my CV and my details in Jobadabra. Never invent an answer: if you do not know it, skip that question.',
     'Never press Submit on any job. Do not change Settings.'].join('\n'));
 

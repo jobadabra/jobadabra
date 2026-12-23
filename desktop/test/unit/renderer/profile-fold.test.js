@@ -21,7 +21,8 @@ const fakeCards = () => {
 test('class: every Profile tab has foldable cards in the markup, each with a title bar', () => {
   for (const tab of TABS) assert.ok(panels.some(panel => panel.tab === tab) || tab === 'experience', `${tab} has no foldable card`);
   const all = [...html.matchAll(/class="setting panel[^"]*" id="([^"]+)" data-profile-panel="(\w+)"/g)].map(([, id]) => id);
-  assert.deepEqual(all.filter(id => !panels.some(panel => panel.id === id)), [], 'a Profile card without a title bar cannot fold');
+  const whole = ['setting-share', 'setting-asks', 'setting-answers'];   // About you (23 Dec 2026): a topic of the list folds by its own Show all
+  assert.deepEqual(all.filter(id => !whole.includes(id) && !panels.some(panel => panel.id === id)), [], 'a Profile card without a title bar cannot fold');
 });
 
 test('Collapse all folds every card of the open tab and leaves the other tabs as they were; Expand all opens them again', () => {
@@ -41,7 +42,7 @@ test('the bar sits at the bottom of the Profile page with both buttons, and the 
   const profile = read('pages/profile.js');
   assert.match(profile, /foldProfilePanels\(/);
   assert.match(profile, /initFoldBar\(\)/);
-  assert.match(profile, /showFoldBar\(\);[\s\S]{0,80}if \(name === 'answers'\)/, 'the bar follows the tab that opens');
+  assert.match(profile, /showFoldBar\(\);[\s\S]{0,80}if \(name === 'details'\)/, 'the bar follows the tab that opens');
   assert.match(read('pages/experience-profile.js'), /registerCard\(box, tab\)/, 'the Experience cards fold with the rest');
   assert.match(read('components.css'), /\.foldbar \{ position: sticky; bottom: 0;/);
 });

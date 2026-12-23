@@ -11,6 +11,7 @@ import dialogsOne from './catalogs/screens/dialogs-one.js';
 import dialogsTwo from './catalogs/screens/dialogs-two.js';
 import attributes from './catalogs/screens/attributes.js';
 import external from './catalogs/screens/external.js';
+import aboutYou from './catalogs/screens/about-you.js';
 import platform from './catalogs/screens/platform.js';
 import './screens-pages.js';
 import './screens-helpers.js';
@@ -18,7 +19,7 @@ import './notice-history.js';   // the menu bell's static words
 
 // Catalog columns are explicitly ordered; locale identifiers never come from translated content.
 const locales = ['en', 'de', 'fr', 'it', 'es', 'ro', 'ru'];
-for (const {namespace, messages} of [common, welcome, main, profile, automation, connections, settings, dialogsOne, dialogsTwo, attributes, external]) {
+for (const {namespace, messages} of [common, welcome, main, profile, automation, connections, settings, dialogsOne, dialogsTwo, attributes, external, aboutYou]) {
   for (const [column, locale] of locales.entries()) {
     registerMessages(locale, namespace, Object.fromEntries(Object.entries(messages).map(([key, values]) => [key, values[column]])));
   }

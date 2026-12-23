@@ -3,12 +3,15 @@
 // saving stay exactly as they were), a quiet Edit opens the editor in place, and Done leaves an editor with no change; with changes the Profile page's one
 // bar decides, and Save all / Discard all close the editors. Contact and Links read as columns (mockup 05: icon · small grey label · value); the fact cards as a calm two-column summary (renderer/fact-summary.js). Guarded by test/unit/renderer/details-read.test.js.
 import '../../i18n/screens-pages.js';
+import '../../i18n/screens.js';
 import {t} from '../../i18n/index.js';
 import {CARD_EDIT, el} from '../components.js';
 import {chipLine, doneButton, factColumns, isEditing, setEditing} from '../card-shell.js';
 import {checkBadge, checkCount, eligibilityView, languagesView, summaryView} from '../fact-summary.js';
 import {icon} from '../icons.js';
 import {factOf} from '../fact-line.js';
+import {splitPermit} from '../question-values.js';
+import {eligibilityOf, isAsked} from '../work-eligibility.js';
 
 const $ = id => document.getElementById(id);
 const value = key => String(document.querySelector(`[data-contact="${key}"]`)?.value || '').trim();
@@ -58,6 +61,27 @@ export function linksView(read = value, visible = shown) {
 
 const linesOf = key => [...(document.querySelector(`[data-facts="${key}"]`)?.querySelectorAll('.fact-line') || [])]
   .map(row => ({...factOf(row), used: Number(row.dataset.used) || 0, check: Boolean(row.querySelector('.ui-pill.tone-warn')), earlier: Boolean(row.querySelector('.ui-pill.tone-info'))}));
+
+const PERMITS = {'yes, freely': 'helperMore.permitFreely', 'yes, with a permit': 'helperMore.permitWith', 'no, needs sponsorship': 'helperMore.permitNeeds'};
+const inWords = line => (line.kind === 'per_country' && PERMITS[splitPermit(line.value).status] ? t(PERMITS[splitPermit(line.value).status]) : line.value);
+/** One section's lines for About you's list (pages/known-about-you.js): {label, value in words, from (its note), check, focus: its control}. An unanswered zone or Nationality is listed empty. */
+export function factRows(key) {
+  const nodes = [...(document.querySelector(`[data-facts="${key}"]`)?.querySelectorAll('.fact-line') || [])];
+  const concluded = key === 'eligibility' ? eligibilityOf(nodes.map(factOf)).rows.filter(row => row.from === 'nationality') : [];   // a zone the nationality opens is answered, not "Not set" (#2322)
+  // Where a line is from: only what is known. A declaration says when it was confirmed and where it was used; another line's note is for the AI and stays in its editor.
+  const from = (line, node) => (key === 'declarations' ? [line.note, Number(node.dataset.used) ? t('pagesCounts.declUsed', {count: Number(node.dataset.used)}) : ''].filter(Boolean).join(' ') : '');
+  return nodes.map(node => {
+    const line = factOf(node), own = concluded.find(row => row.label === line.label), asked = isAsked(line.value);
+    return {label: line.label, value: own ? inWords({...own, kind: 'per_country'}) : asked ? '' : inWords(line), from: own || node.dataset.suggested ? t('screenAboutYou.fromNationality') : from(line, node), check: Boolean(node.querySelector('.ui-pill.tone-warn, .ui-pill.tone-info')), focus: () => node.querySelector('[data-fact-value]')};
+  }).filter(line => line.label);
+}
+/** Contact's and Professional links' fields for the same list, one line each, only those their form shows. */
+export function contactRows() {
+  const line = (card, label, key) => ({card, label, value: value(key), from: '', check: Boolean(document.querySelector(`[data-contact="${key}"][data-proposed]`)), focus: () => document.querySelector(`[data-contact="${key}"]`)});
+  const named = CONTACT_ROWS.flatMap(([label, keys]) => (keys.includes('first_name') ? [[label, 'first_name', keys]] : keys.map(key => [label, key, [key]])));
+  return [...named.filter(([, key]) => shown(key)).map(([label, key, keys]) => ({...line('setting-contact', label, key), value: keys.map(value).filter(Boolean).join(' ')})),
+    ...[['LinkedIn', 'linkedin'], ['GitHub', 'github'], [t('pagesFieldsStatus.website'), 'website']].filter(([, key]) => shown(key)).map(([label, key]) => line('setting-links', label, key))];
+}
 
 function drawFacts(key) {
   const into = document.querySelector(`[data-facts-read="${key}"]`);
@@ -109,7 +133,7 @@ export function initDetailsRead(counts) {
     if (!node) continue;
     node.querySelector(CARD_EDIT)?.addEventListener('click', () => editDetailsCard(card.id));
     const done = doneButton(node, card.count);
-    done.addEventListener('click', () => card.draw());
+    done.addEventListener('click', () => { card.draw(); document.dispatchEvent(new Event('details-changed')); });   // About you's list shows the card's lines again
     node.querySelector('[data-done-slot]')?.replaceChildren(done);
     dones.set(card.id, done);
   }

@@ -1,6 +1,7 @@
 // Settings → Profile → Your details' fact sections over IPC (lib/profile-sections.js): read them (the facts move in on the first open and again
 // when new fact answers wait: lib/profile-move.js moveDue, copy and backup first), save them with Contact, and the owner's pick for "Which is right?". Registered by
 // lib/contact-handlers.js. Guarded by test/unit/main/details-facts.test.js and test/guards/rules/ipc.test.js.
+import {DEMO_SHARE, answeredShare} from './answered-share.js';
 import {displayText} from '../i18n/display-values.js';
 import * as sections from './profile-sections.js';
 import {withUses} from './declarations.js';
@@ -97,6 +98,7 @@ export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected,
     if (DEMO || !connected()) return {...await open(), settling: false};
     try { return {ok: true, sections: withUses(storage, await sections.read(storage)), formats: {}, tidied: tidied(), conflicts: [], setAside: [], settling: true}; } catch (failed) { return {ok: false, error: failed.message, sections: empty(), conflicts: [], setAside: []}; }
   });
+  ipcMain.handle('answeredShare', () => (DEMO ? (storage.settings().demoShare === undefined ? DEMO_SHARE : storage.settings().demoShare) : answeredShare(storage)));
   ipcMain.handle('undoDetailsTidy', async () => {
     if (DEMO) return {ok: true};
     const gate = needsNotion('profile');

@@ -2,7 +2,7 @@ import {readScreenSource} from '../../static-screen-source.js';
 // The review drawer (owner's mockup, 17 Oct 2026: "THIS IS TOO CROWDED/OVERWHELMING... Move the questionnaire out of the Jobs page"), here What we learned's
 // (owner, 28 Oct 2026: two drawers; test/unit/renderer/question-drawers.test.js holds the two side by side): Jobs shows a compact card whose count is the drawer's (never the
 // set-aside ones), and the questions are answered one at a time in a drawer (pages/question-review.js) that shares the job drawer's overlay slot. Every way in
-// (Jobs' card, Profile → What we learned, ⌘K) opens it.
+// (Jobs' card, Profile → About you, ⌘K) opens it.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
@@ -50,7 +50,7 @@ test('the drawer: Question 1 of 3, a suggested answer told apart from a missing 
   await open();
   assert.equal($('review-drawer-layer').hidden, false);
   assert.match(panel().textContent, /Question 1 of 3/);
-  assert.equal(panel().querySelector('#review-learned-tab')?.textContent, 'What we learned', 'the header opens the What we learned tab while a question is open too');
+  assert.equal(panel().querySelector('#review-learned-tab')?.textContent, 'About you', 'the header opens the About you tab while a question is open too');
   assert.ok(panel().querySelector('.qr-answer.is-suggested'), 'a proposal is a suggestion');
   assert.match(panel().textContent, /Suggested from saved answer/);
   assert.match(panel().querySelector('.qr-source').textContent, /Notice period \/ earliest start/);
@@ -80,12 +80,12 @@ test('a draft is kept when the drawer closes; Confirm & next saves, says where, 
   await flush();
   assert.deepEqual(calls, [['salary', '9000']]);
   assert.match(panel().textContent, /Question 2 of 2/);
-  assert.match(panel().textContent, /✓ Saved to What we learned/);
+  assert.match(panel().textContent, /✓ Saved to About you/);
   panel().querySelector('#qr-back').click();
   panel().querySelector('#qr-confirm').click();   // accept the suggested start date
   await flush();
   assert.deepEqual(calls[1], ['start', '1 December 2026']);
-  assert.match(panel().textContent, /Saved to Your details → 💶 Availability & compensation/);
+  assert.match(panel().textContent, /Saved to About you → 💶 Availability & compensation/);
 });
 
 // Why (2 Nov 2026, owner: "we don't have an option to dismiss a question"): one visible action with one wording; a dismissed question leaves the drawer and its count, is listed
@@ -153,11 +153,11 @@ test('it shares the job drawer\'s overlay slot: opening it closes a job or Recen
   review.closeQuestionReview();
 });
 
-test('every way in opens the same drawer: Jobs\' card, Profile → What we learned, ⌘K', () => {
+test('every way in opens the same drawer: Jobs\' card, Profile → About you, ⌘K', () => {
   const read = file => readScreenSource(new URL(`../../../renderer/pages/${file}`, import.meta.url), 'utf8');
   assert.match(read('question-review.js'), /\$\('learned-review'\)\?\.addEventListener\('click', \(\) => openQuestionReview\(\{queue: 'learned'\}\)\)/);
   assert.match(read('application-answers.js'), /const openDrawer = start => [^\n]*openQuestionReview\(\{queue: 'learned', start\}\)/);
-  assert.match(read('application-answers.js'), /answers-review-go[\s\S]{0,200}openDrawer\(\)/);
+  assert.match(read('helpful-answers.js'), /answers-review-go[\s\S]{0,260}openQuestionReview\(/);
   assert.match(read('nav.js'), /'Check what we learned'[\s\S]{0,300}openQuestionReview\(\{queue: 'learned'\}\)/);
 });
 
@@ -229,7 +229,7 @@ test('navigator: a Your details item says what it asks; from 9 questions the lis
     panel().querySelector('#qr-nav').click();
     assert.equal(Boolean(menu().querySelector('.ui-menu-search')), search);
     assert.equal(rows()[0].querySelector('.ui-pill').textContent, 'Pick the right one');
-    assert.match(rows()[0].querySelector('.ui-menu-detail').textContent, /Your details → Work permit/);
+    assert.match(rows()[0].querySelector('.ui-menu-detail').textContent, /About you → Work permit/);
     menu().querySelector('.ui-menu-row').click();
   }
   globalThis.window.pilot.openQuestions = async () => ({details: [], learned: LIST.map(q => ({...q})), hidden: HIDDEN, consent: 2});

@@ -19,7 +19,7 @@ export function toSave(proposals, contact = {}) {
 
 // The save window's line for the step's result (desktop/renderer/pages/wizard.js): counts only, never a value.
 export const detailsNote = ({saved = [], left = []} = {}) => !saved.length && !left.length ? 'nothing more in your CV'
-  : `${saved.length} filled${left.length ? `, ${left.length} to check in Your details` : ''}`;
+  : `${saved.length} filled${left.length ? `, ${left.length} to check in About you` : ''}`;
 
 // -> {saved: [key], left: [key]} (left: proposed but not saved) ; never throws (a failed read leaves Your details as the draft wrote them, and says why in the log).
 export async function detailsFromCvAtSetup(storage, {client, log = () => {}, contactSaved = () => {}, profile = '', fetcher} = {}) {

@@ -32,7 +32,9 @@ export function shortTitle(text, most = 56) {
 }
 
 /** Show the current employer for a job's question, or the stored source in the global queue. */
-export const sourceOf = (q, job = null) => (q.setup ? t('helperFlow.applicationSetup') : q.details ? q.details.where || t('helperFlow.yourDetails')
+/** A stored place ('Your details → Availability', lib/answer-home.js) as the person sees it: both are the tab About you. The stored words stay as they are: the desktop AI's tools and older logs name them. */
+export const placeWords = where => String(where || '').replace(/(?:your )?(?:Your details|What we learned)\b/g, t('helperFlow.yourDetails'));
+export const sourceOf = (q, job = null) => (q.setup ? t('helperFlow.applicationSetup') : q.details ? placeWords(q.details.where) || t('helperFlow.yourDetails')
   : [job ? job.company : q.company, t('helperFlow.applicationForm')].filter(Boolean).join(' · '));
 
 // Its state in the list: [words, tone] for pill(). Answered questions leave the queue, so these are the ones still open.

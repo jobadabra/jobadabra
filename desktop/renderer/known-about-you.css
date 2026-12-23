@@ -1,0 +1,58 @@
+/* Profile → About you (pages/known-about-you.js, pages/helpful-answers.js): the ring, the questions that help most, and the one list by topic. Rows are one grid down the whole list. */
+.known-share-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-4); align-items: center; }
+.known-share-words h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-xl); }
+.known-share-words p { margin: 0; }
+.known-ring { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--good) 0 var(--known), var(--signal-solid) var(--known) var(--guessed), var(--line-strong) var(--guessed)); }
+.known-ring > b { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); font-size: var(--fs-2xl); }
+.known-legends { display: grid; gap: var(--sp-1); font-size: var(--fs-md); }
+.known-legend { display: flex; align-items: center; gap: var(--sp-2); }
+.known-legend i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }
+.known-legend.is-known i { background: var(--good); }
+.known-legend.is-guessed i { background: var(--signal-solid); }
+.known-legend b { min-width: 28px; text-align: right; }
+
+.known-asks-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding-bottom: var(--sp-3); }
+.known-asks-head h3 { margin: 0; font-size: var(--fs-card-title); }
+.known-asks-head p { margin: 0; }
+.known-ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: var(--sp-4); align-items: center; padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
+.known-ask b, .known-ask .small { display: block; }
+.known-ask-side { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-3); }
+.known-ask-side .segmented { flex-wrap: nowrap; flex-direction: row; }
+.known-ask-side .segmented button { min-width: 56px; }
+.known-ask-side > :is(input, textarea) { width: 260px; }
+
+.setting:is(.known, .known-asks) { gap: 0; }
+#answers-body { padding-bottom: var(--sp-3); }
+#answers-body:empty { display: none; }
+#known-notes { display: grid; gap: var(--sp-3); padding-top: var(--sp-3); }
+.known-topic { padding-bottom: var(--sp-2); }
+.known-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); padding-bottom: var(--sp-3); }
+.known-head h3 { margin: 0; font-size: var(--fs-card-title); }
+#known-toolbar { flex: 1 1 520px; display: flex; gap: var(--sp-3); align-items: center; }
+#known-toolbar .search-box { flex: 1; min-width: 160px; }
+#known-toolbar .segmented { flex: none; }
+.known-lead { margin: 0; padding-bottom: var(--sp-3); }
+.known-topic { border-top: 1px solid var(--line); }
+.known-topic-head { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) 0 var(--sp-1); }
+.known-topic-head h4 { margin: 0; flex: 1; font-size: var(--fs-lg); }
+.known-topic-head .icon { width: 16px; height: 16px; color: var(--muted); }
+.known-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.25fr) 112px minmax(0, .95fr) 92px; gap: var(--sp-4); align-items: center; min-height: 46px; padding: var(--sp-1) 0 var(--sp-1) 28px; }
+.known-row + .known-row, .qa-edit + .known-row { border-top: 1px solid var(--line); }
+.known-words { display: flex; flex-direction: column; min-width: 0; }
+.known-words b, .known-value { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.known-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.known-row > .ui-pill { justify-self: start; }
+.known-row > button { justify-self: end; }
+.known .qa-edit { padding-left: 28px; }
+/* Your details' own editors live under their topic's lines: not seen until one opens, then no box of their own inside the card. */
+.known-topic .setting.panel { display: none; }
+.known-topic .setting.panel.is-editing { display: block; margin: 0 0 var(--sp-3); padding: var(--sp-2) 0 0 28px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.known-topic .setting.panel .panel-top { display: none; }
+.known-topic .is-editing .card-editor { padding-top: var(--sp-2); }
+.known-topic.is-empty:not(:has(.is-editing)) { display: none; }
+@media (max-width: 1000px) {
+  .known-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 104px 88px; }
+  .known-row > :nth-child(4) { display: none; }
+  .known-share-row { grid-template-columns: auto minmax(0, 1fr); }
+  .known-legends { grid-column: 1 / -1; }
+}

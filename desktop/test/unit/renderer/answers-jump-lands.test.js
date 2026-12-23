@@ -2,6 +2,7 @@
 // Confirmed since 28 Oct 2026): the drawer's Saved answers and a question's "covered by" → Confirmed; a plain open → All. One loop over the jumps, asserting the selected tab.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {knownCard, viewButton} from '../../known-page.js';
 import {install} from '../../tiny-dom.js';
 
 const body = install();
@@ -13,20 +14,18 @@ const answers = await import('../../../renderer/pages/application-answers.js');
 const JUMPS = [
   ['Saved answers (drawer header, done state)', () => answers.searchAnswers('', 'confirmed'), 'confirmed'],
   ['a question\'s covered-by link', () => answers.searchAnswers('Notice period', 'confirmed'), 'confirmed'],
-  ['a jump naming New', () => answers.searchAnswers('', 'new'), 'new'],
+  ['a jump naming New', () => answers.searchAnswers('', 'new'), 'check'],
   ['a plain open of the tab', () => answers.searchAnswers(''), 'all'],
 ];
 
 for (const [name, jump, want] of JUMPS) {
   test(`${name} lands on ${want}`, async () => {
-    const node = globalThis.document.createElement('div');
-    node.id = 'answers-body';
+    const node = knownCard();
     body.replaceChildren(node);
     jump();
     await answers.loadApplicationAnswers();
     await answers.loadApplicationAnswers();   // the page loads the tab again right after opening it: the jump still stands
-    const active = node.querySelectorAll('.segmented button').find(button => button.classList.contains('is-active'));
-    assert.equal(active?.dataset.view, want);
+    assert.ok(viewButton(node, want).classList.contains('is-active'));
   });
 }
 

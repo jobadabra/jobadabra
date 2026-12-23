@@ -106,7 +106,7 @@ export default {
   "nav57": "AI citește preferințele și propune valori clare",
   "nav58": "Înregistrează un apel (toți au fost de acord)",
   "nav59": "Completează datele din CV",
-  "nav60": "Completează câmpurile goale din Profil → Datele tale, pentru verificare",
+  "nav60": "Completează câmpurile goale din Profil → Despre tine, pentru verificare",
   "openName": "Deschide {name}",
   "removeQueued": "Elimină {name} din coadă",
   "openJob": "Deschide locul de muncă: {title} · {company}",

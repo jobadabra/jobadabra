@@ -19,7 +19,7 @@ before(() => {
     document.addEventListener('details-sorting', event => { if (!event.detail?.on) settled = true; });
     document.querySelector('.nav[data-view="settings"][data-settings="profile"]').click();
     await kit.until(() => settled, 'Your details to finish settling');
-    await kit.until(() => document.querySelector('#setting-contact .cv-proposals-badge'), 'the CV proposals offered (positive control)');
+    await kit.until(() => document.querySelector('.cv-proposals-badge'), 'the CV proposals offered (positive control)');
     const {showContact} = await import('./pages/profile.js');
     const {showProposals} = await import('./pages/contact-proposals.js');
     const {showFacts} = await import('./pages/details-facts.js');

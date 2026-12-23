@@ -21,7 +21,7 @@ export const messages = {
   "thisJob": "this job",
   "learnedTitle": "Learned from this form",
   "salaryTitle": "Salary expectation added",
-  "salaryBody": "From your Strategy minimum, for your places. Check it in Profile → What we learned.",
+  "salaryBody": "From your Strategy minimum, for your places. Check it in Profile → About you.",
   "questionTitle": "New question to answer once",
   "application": "Application",
   "waitingTitle": "Jobadabra is waiting for you in Chrome",
@@ -31,8 +31,8 @@ export const messages = {
     "other": "{count} answers you gave before, asked again by {company}: kept as standard answers. Undo in the job's drawer."
   },
   "learnedBody": {
-    "one": "{count} answer from {company} kept for the next forms. Check them in Profile → What we learned.",
-    "other": "{count} answers from {company} kept for the next forms. Check them in Profile → What we learned."
+    "one": "{count} answer from {company} kept for the next forms. Check them in Profile → About you.",
+    "other": "{count} answers from {company} kept for the next forms. Check them in Profile → About you."
   },
   "questionBody": {
     "one": "{count} question from {company} had no standard answer. Answer in Jobadabra → Jobs.",

@@ -106,7 +106,7 @@ export default {
   "nav57": "La IA lee tus preferencias y propone valores normalizados",
   "nav58": "Grabar una llamada (todos dieron su consentimiento)",
   "nav59": "Rellenar mis datos desde el CV",
-  "nav60": "Rellena los campos vacíos de Perfil → Tus datos para revisarlos",
+  "nav60": "Rellena los campos vacíos de Perfil → Sobre ti para revisarlos",
   "openName": "Abrir {name}",
   "removeQueued": "Quitar {name} de la cola",
   "openJob": "Abrir oferta: {title} · {company}",

@@ -106,7 +106,7 @@ export default {
   "nav57": "L’IA lit vos préférences et propose des valeurs normalisées",
   "nav58": "Enregistrer un appel (accord de tous)",
   "nav59": "Remplir mes informations depuis mon CV",
-  "nav60": "Remplir les champs vides de Profil → Vos informations pour vérification",
+  "nav60": "Remplir les champs vides de Profil → À propos de vous pour vérification",
   "openName": "Ouvrir {name}",
   "removeQueued": "Retirer {name} de la file",
   "openJob": "Ouvrir l’offre : {title} · {company}",

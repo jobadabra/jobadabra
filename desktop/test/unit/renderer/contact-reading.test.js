@@ -28,7 +28,7 @@ test('before the read answers, the marked boxes are hidden behind a skeleton; af
 
 // Fields that are empty by design (optional, never "the data"), with why.
 const EMPTY_BY_DESIGN = {'letter-feedback': 'an optional "ask for a change" line'};
-const TABS = ['cv', 'details', 'experience', 'answers', 'letter'];
+const TABS = ['cv', 'details', 'experience', 'letter'];
 
 test('class: on every Profile tab, no editable text field is drawn empty before its read: it sits in a skeleton box or is empty by design', () => {
   const found = Object.fromEntries(TABS.map(tab => [tab, []]));

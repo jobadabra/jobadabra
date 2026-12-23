@@ -18,4 +18,5 @@ export function reading(on, root = document, group = 'contact') {
     node.parentNode.insertBefore(card, node);
     skeletons.set(node, card);
   }
+  document.dispatchEvent?.(new Event('details-reading'));   // About you's list shows the same skeleton in place of its lines (pages/known-about-you.js)
 }

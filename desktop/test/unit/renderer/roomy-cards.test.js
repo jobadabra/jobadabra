@@ -97,7 +97,8 @@ test('class: divided summary tiles are one column at every width, no rule gives 
 
 // Profile tabs restyled from the mockups (owner approved 18 Oct 2026: Your details 05, Experience 09/06, CV 08, Application answers 02/04/10, Cover letter 07): the class is every panel of those tabs;
 // a new one fails until it has the roomy header. Every Profile tab is in ROOMY_TABS now; a new tab joins it.
-const ROOMY_TABS = {details: 7, experience: 3, cv: 1, answers: 1, letter: 2};   // answers: one card since 28 Oct 2026 (no Profile facts used in forms)
+const LISTS = ['setting-share', 'setting-asks', 'setting-answers'];   // About you's own three (the drawing the owner approved, 23 Dec 2026): a ring, questions, one list; no tile header
+const ROOMY_TABS = {details: 7, experience: 3, cv: 1, letter: 2};   // answers: one card since 28 Oct 2026 (no Profile facts used in forms)
 test('class: every panel of a restyled Profile tab is .panel.roomy with the cardHead shape (teal tile, title over its lead), no lead line outside the header', () => {
   const html = read('index.html');
   for (const [tab, least] of Object.entries(ROOMY_TABS)) {
@@ -106,6 +107,7 @@ test('class: every panel of a restyled Profile tab is .panel.roomy with the card
     for (const part of cards) {
       const id = part.match(/id="([^"]+)"/)[1];
       assert.match(part.split('\n')[0], /class="setting panel roomy[ "]/, id);
+      if (LISTS.includes(id)) continue;
       assert.match(part, /<div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="[\w-]+"><\/i><\/span><div class="card-words"><h3>[^<]+(<span[^>]*>[^<]*<\/span>)?<\/h3><p class="muted small">[^<]+(<button type="button" class="link"[^>]*>[^<]+<\/button>[^<]*)?<\/p><\/div><\/div>/, id);   // Why (PR #2356, owner 28 Oct 2026): a lead may carry one text link to another Profile tab (What we learned → Your portrait)
       assert.doesNotMatch(part.split(/(?=<div class="setting[ "])/)[0], /panel-lead/, `${id}: the lead is in the header`);
     }

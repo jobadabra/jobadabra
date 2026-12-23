@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import {outline} from '../../../lib/store/markdown-page.js';
 import {pageBar, pressSave} from '../../page-bar.js';
+import {answered, knownCard, lines, viewButton} from '../../known-page.js';
 import {install} from '../../tiny-dom.js';
 
 const body = install();
@@ -33,28 +34,25 @@ const TABS = {answers: {load: 'loadApplicationAnswers', file: 'application-answe
   preferences: {load: 'loadPreferences', file: 'job-preferences', body: 'preferences-body'}};   // Strategy's Job preferences (was this page's tab)
 
 for (const [store, items] of Object.entries({sqlite: LOCAL, notion: NOTION})) {
-  test(`${store}: What we learned shows one list of confirmed answers, no site rules, no textarea and no ❓; an edit is one block edit`, async () => {
+  test(`${store}: About you lists the confirmed answers, no site rules, no textarea and no ❓; an edit is one block edit`, async () => {
     const sent = [];
     const calls = {textOutline: async name => ({ok: true, items: items[name], store, link: null}),
       textEdit: async (name, changes) => { sent.push([name, changes]); return {ok: true, items: items[name], store}; }};
     globalThis.window.pilot = new Proxy(calls, {get: (all, key) => all[key] || (() => null)});   // any other call: nothing
-    const node = globalThis.document.createElement('div');
-    node.id = 'answers-body';
-    body.replaceChildren(node);
+    const card = knownCard(), node = card.querySelector('#answers-body');
+    body.replaceChildren(card);
     const {loadApplicationAnswers} = await import('../../../renderer/pages/application-answers.js');
     await loadApplicationAnswers();
-    node.querySelectorAll('.segmented button').find(button => button.dataset.view === 'all').click();
-    const text = node.textContent;
-    assert.equal(node.querySelectorAll('textarea').length, 0, 'no textarea');
+    viewButton(card, 'all').click();
+    const text = card.textContent;
+    assert.equal(card.querySelectorAll('textarea').length, 0, 'no textarea');
     assert.ok(!text.includes('❓'), 'no ❓ on screen');
     // Owner, 28 Oct 2026: no Saved answers box, no Website-specific questions; an unanswered line is never "Not set" here (it is New once a form asks it).
     assert.doesNotMatch(text, /Website-specific questions|Saved answers|portfolio/i);
-    const list = node.querySelector('.qa-learned');
-    assert.ok(!list.querySelectorAll('.qa-value').some(value => value.textContent === 'Not set'), 'no row "Not set"');
-    assert.ok(list.querySelectorAll('.qa-group').length, 'section headers drawn');
-    assert.equal(list.querySelectorAll('.qa-row button.qa-add').length, 0, 'no per-row button on a confirmed answer');
-    list.querySelector('.qa-row .qa-chevron').listeners.click[0]();
-    const field = node.querySelector('.qa-edit input');
+    assert.ok(answered(card).length, 'answered lines');
+    assert.deepEqual(answered(card).filter(line => line.value === 'Not set').map(line => line.label), [], 'none "Not set"');
+    lines(card)[0].node.children[4].click();
+    const field = card.querySelector('.qa-edit input');
     field.value = 'Yes, EU citizen';
     field.dispatch('input');
     assert.equal((await pageBar(node)).hidden, false, 'the save bar shows a draft');

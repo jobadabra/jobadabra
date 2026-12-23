@@ -105,7 +105,7 @@ export default {
   "nav57": "Die KI liest deine Jobwünsche und schlägt bereinigte Werte vor",
   "nav58": "Gespräch aufnehmen (alle haben zugestimmt)",
   "nav59": "Meine Angaben aus dem Lebenslauf übernehmen",
-  "nav60": "Leere Felder unter Profil → Deine Angaben zum Prüfen ausfüllen",
+  "nav60": "Leere Felder unter Profil → Über dich zum Prüfen ausfüllen",
   "openName": "{name} öffnen",
   "removeQueued": "{name} aus der Warteschlange entfernen",
   "openJob": "Stellenseite öffnen: {title} · {company}",

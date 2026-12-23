@@ -48,6 +48,7 @@
 <link rel="stylesheet" href="ready-review.css">
 <link rel="stylesheet" href="setup-steps.css">
 <link rel="stylesheet" href="ai-plan.css">
+<link rel="stylesheet" href="known-about-you.css">
   <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
 </head>
 <body>
@@ -910,9 +911,8 @@
 
           <div class="tabs" role="tablist">
             <button role="tab" data-profile-tab="cv" class="is-active" data-i18n="screenStaticExternal.cv">CV</button>
-            <button role="tab" data-profile-tab="details"><span data-i18n="screenCommon.yourDetails" data-i18n-slot>Your details</span><span class="ui-pill tone-warn tab-count" id="tab-count-details" hidden></span></button>
             <button role="tab" data-profile-tab="experience" data-i18n="screenCommon.experience">Experience</button>
-            <button role="tab" data-profile-tab="answers"><span data-i18n="screenStaticProfile.text240" data-i18n-slot>What we learned</span><span class="ui-pill tone-info tab-count" id="tab-count-answers" hidden></span></button>
+            <button role="tab" data-profile-tab="details"><span data-i18n="screenAboutYou.tab" data-i18n-slot>About you</span><span class="ui-pill tone-info tab-count" id="tab-count-details" hidden></span></button>
             <button role="tab" data-profile-tab="letter" data-i18n="screenStaticProfile.text241">Cover letter</button>
             <button role="tab" data-profile-tab="portrait" data-i18n="screenStaticProfile.text242">Your portrait</button>
           </div>
@@ -977,12 +977,78 @@
               <div class="panel-actions"><span class="muted small" id="exp-count"></span></div></div>
             <div class="exp-roles" id="exp-roles"></div>
           </div>
+          <div class="setting panel roomy known-share" id="setting-share" data-profile-panel="details" hidden></div>
+          <div class="setting panel roomy known-asks" id="setting-asks" data-profile-panel="details" data-wanted="0" hidden></div>
           <div class="setting panel roomy to-check" id="setting-which" data-profile-panel="details" data-wanted="0" hidden>
             <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="help"></i></span><div class="card-words"><h3><span data-i18n="screenStaticProfile.text271" data-i18n-slot>To check</span><span id="which-count"></span></h3><p class="muted small" data-i18n="screenStaticProfile.text272">Details said two ways, unclear or not answered yet. Review them one at a time; what a pick replaces is set aside, not deleted.</p></div></div>
               <div class="panel-actions" id="which-list"></div></div>
             <div id="facts-tidied"></div>
             <div id="facts-set-aside"></div>
           </div>
+          <div class="setting panel roomy known" id="setting-answers" data-profile-panel="details" hidden>
+            <div class="known-head"><h3 data-i18n="screenAboutYou.title">Everything we know about you</h3><div id="known-toolbar"></div>
+              <button class="secondary with-icon" id="answers-add"><i data-icon="plus"></i><span data-i18n="screenStaticProfile.text305" data-i18n-slot>Add answer</span></button></div>
+            <p class="muted small known-lead"><span data-i18n="screenAboutYou.lead" data-i18n-slot>Confirm or change any answer: every form uses them. How it all reads together is in</span> <button type="button" class="link" data-open-profile-tab="portrait" data-i18n="screenStaticProfile.text242">Your portrait</button>.</p>
+            <p class="message" id="contact-panel-message"></p>
+            <p class="message" id="facts-message"></p>
+            <div class="outline-body" id="answers-body"></div>
+            <div id="known-waiting"></div>
+            <section class="known-topic" data-known-topic="work">
+              <header class="known-topic-head"><i data-icon="globe"></i><h4 data-i18n="screenAboutYou.topicWork">Right to work</h4><span class="muted small" data-known-count></span><button type="button" class="secondary small-btn" data-known-all hidden></button></header>
+              <div data-known-rows></div>
+          <div class="setting panel roomy" id="setting-eligibility" data-profile-panel="details">
+            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="shield"></i></span><div class="card-words"><h3 data-i18n="screenStaticProfile.text287">Work eligibility</h3><p class="muted small" data-i18n="screenStaticProfile.text288">Where you may work: EU / EEA + Switzerland, the UK and the US, and countries a form asked about.</p></div></div>
+              <button type="button" class="secondary small-btn with-icon card-edit" aria-label="Edit work eligibility" data-i18n-aria-label="screenStaticAttributes.text71"><i data-icon="edit"></i><span data-i18n="screenCommon.edit">Edit</span></button></div>
+            <div class="card-read" data-facts-read="eligibility"></div>
+            <div class="card-editor">
+            <div class="form-grid cols-2" data-facts="eligibility"></div>
+            <span class="card-done-slot" data-done-slot></span>
+            </div>
+          </div>
+            </section>
+            <section class="known-topic" data-known-topic="pay">
+              <header class="known-topic-head"><i data-icon="coins"></i><h4 data-i18n="screenAboutYou.topicPay">Pay and availability</h4><span class="muted small" data-known-count></span><button type="button" class="secondary small-btn" data-known-all hidden></button></header>
+              <div data-known-rows></div>
+          <div class="setting panel roomy" id="setting-availability" data-profile-panel="details">
+            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="coins"></i></span><div class="card-words"><h3 data-i18n="screenStaticProfile.text289">Availability &amp; compensation</h3><p class="muted small" data-i18n="screenStaticProfile.text290">Notice period, start date and the salary you tell employers (your search minimum stays in Strategy).</p></div></div>
+              <button type="button" class="secondary small-btn with-icon card-edit" aria-label="Edit availability and compensation" data-i18n-aria-label="screenStaticAttributes.text72"><i data-icon="edit"></i><span data-i18n="screenCommon.edit">Edit</span></button></div>
+            <div class="card-read" data-facts-read="availability"></div>
+            <div class="card-editor">
+            <div class="form-grid cols-2" data-facts="availability"></div>
+            <span class="card-done-slot" data-done-slot></span>
+            </div>
+          </div>
+            </section>
+            <section class="known-topic" data-known-topic="how">
+              <header class="known-topic-head"><i data-icon="sliders"></i><h4 data-i18n="screenAboutYou.topicHow">Where and how you work</h4><span class="muted small" data-known-count></span><button type="button" class="secondary small-btn" data-known-all hidden></button></header>
+              <div data-known-rows></div>
+          <div class="setting panel roomy" id="setting-declarations" data-profile-panel="details">
+            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="check"></i></span><div class="card-words"><h3 data-i18n="screenStaticProfile.declTitle">Office days &amp; declarations</h3><p class="muted small" data-i18n="screenStaticProfile.declText">Asked once, then filled in for you.</p></div></div>
+              <button type="button" class="secondary small-btn with-icon card-edit" aria-label="Edit office days and declarations" data-i18n-aria-label="screenStaticProfile.declEdit"><i data-icon="edit"></i><span data-i18n="screenCommon.edit">Edit</span></button></div>
+            <div class="card-read" data-facts-read="declarations"></div>
+            <div class="card-editor">
+            <div class="form-grid cols-2" data-facts="declarations"></div>
+            <span class="card-done-slot" data-done-slot></span>
+            </div>
+          </div>
+            </section>
+            <section class="known-topic" data-known-topic="languages">
+              <header class="known-topic-head"><i data-icon="chat"></i><h4 data-i18n="screenAboutYou.topicLanguages">Languages</h4><span class="muted small" data-known-count></span><button type="button" class="secondary small-btn" data-known-all hidden></button></header>
+              <div data-known-rows></div>
+          <div class="setting panel roomy" id="setting-languages" data-profile-panel="details">
+            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="globe"></i></span><div class="card-words"><h3 data-i18n="screenCommon.languages">Languages</h3><p class="muted small" data-i18n="screenStaticProfile.text291">The languages you speak, with your level.</p></div></div>
+              <button type="button" class="secondary small-btn with-icon card-edit" aria-label="Edit languages" data-i18n-aria-label="screenStaticAttributes.text73"><i data-icon="edit"></i><span data-i18n="screenCommon.edit">Edit</span></button></div>
+            <div class="card-read" data-facts-read="languages"></div>
+            <div class="card-editor">
+            <div class="form-grid cols-2" data-facts="languages"></div>
+            <span class="card-done-slot" data-done-slot></span>
+            </div>
+          </div>
+            </section>
+            <div id="known-more"></div>
+            <section class="known-topic" data-known-topic="contact">
+              <header class="known-topic-head"><i data-icon="user"></i><h4 data-i18n="screenAboutYou.topicContact">Contact and links</h4><span class="muted small" data-known-count></span><button type="button" class="secondary small-btn" data-known-all hidden></button></header>
+              <div data-known-rows></div>
           <div class="setting panel roomy" id="setting-contact" data-profile-panel="details">
             <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="user"></i></span><div class="card-words"><h3 data-i18n="screenStaticProfile.text273">Contact</h3><p class="muted small" data-i18n="screenStaticProfile.text274">Your personal details for application forms; empty ones come from your CV for you to check.</p></div></div>
               <button type="button" class="secondary small-btn with-icon card-edit" aria-label="Edit contact" data-i18n-aria-label="screenStaticAttributes.text63"><i data-icon="edit"></i><span data-i18n="screenCommon.edit">Edit</span></button></div>
@@ -1003,7 +1069,6 @@
             </div>
             <span class="card-done-slot" data-done-slot></span>
             </div>
-            <p class="message" id="contact-panel-message"></p>
           </div>
           <div class="setting panel roomy" id="setting-links" data-profile-panel="details">
             <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="link"></i></span><div class="card-words"><h3 data-i18n="screenStaticProfile.text282">Professional links</h3><p class="muted small" data-i18n="screenStaticProfile.text283">Links to your online profiles, automatically included where relevant.</p></div></div>
@@ -1018,42 +1083,9 @@
             <span class="card-done-slot" data-done-slot></span>
             </div>
           </div>
-          <div class="setting panel roomy" id="setting-eligibility" data-profile-panel="details">
-            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="shield"></i></span><div class="card-words"><h3 data-i18n="screenStaticProfile.text287">Work eligibility</h3><p class="muted small" data-i18n="screenStaticProfile.text288">Where you may work: EU / EEA + Switzerland, the UK and the US, and countries a form asked about.</p></div></div>
-              <button type="button" class="secondary small-btn with-icon card-edit" aria-label="Edit work eligibility" data-i18n-aria-label="screenStaticAttributes.text71"><i data-icon="edit"></i><span data-i18n="screenCommon.edit">Edit</span></button></div>
-            <div class="card-read" data-facts-read="eligibility"></div>
-            <div class="card-editor">
-            <div class="form-grid cols-2" data-facts="eligibility"></div>
-            <span class="card-done-slot" data-done-slot></span>
-            </div>
-          </div>
-          <div class="setting panel roomy" id="setting-availability" data-profile-panel="details">
-            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="coins"></i></span><div class="card-words"><h3 data-i18n="screenStaticProfile.text289">Availability &amp; compensation</h3><p class="muted small" data-i18n="screenStaticProfile.text290">Notice period, start date and the salary you tell employers (your search minimum stays in Strategy).</p></div></div>
-              <button type="button" class="secondary small-btn with-icon card-edit" aria-label="Edit availability and compensation" data-i18n-aria-label="screenStaticAttributes.text72"><i data-icon="edit"></i><span data-i18n="screenCommon.edit">Edit</span></button></div>
-            <div class="card-read" data-facts-read="availability"></div>
-            <div class="card-editor">
-            <div class="form-grid cols-2" data-facts="availability"></div>
-            <span class="card-done-slot" data-done-slot></span>
-            </div>
-          </div>
-          <div class="setting panel roomy" id="setting-languages" data-profile-panel="details">
-            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="globe"></i></span><div class="card-words"><h3 data-i18n="screenCommon.languages">Languages</h3><p class="muted small" data-i18n="screenStaticProfile.text291">The languages you speak, with your level.</p></div></div>
-              <button type="button" class="secondary small-btn with-icon card-edit" aria-label="Edit languages" data-i18n-aria-label="screenStaticAttributes.text73"><i data-icon="edit"></i><span data-i18n="screenCommon.edit">Edit</span></button></div>
-            <div class="card-read" data-facts-read="languages"></div>
-            <div class="card-editor">
-            <div class="form-grid cols-2" data-facts="languages"></div>
-            <span class="card-done-slot" data-done-slot></span>
-            </div>
-            <p class="message" id="facts-message"></p>
-          </div>
-          <div class="setting panel roomy" id="setting-declarations" data-profile-panel="details">
-            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="check"></i></span><div class="card-words"><h3 data-i18n="screenStaticProfile.declTitle">Office days &amp; declarations</h3><p class="muted small" data-i18n="screenStaticProfile.declText">Asked once, then filled in for you.</p></div></div>
-              <button type="button" class="secondary small-btn with-icon card-edit" aria-label="Edit office days and declarations" data-i18n-aria-label="screenStaticProfile.declEdit"><i data-icon="edit"></i><span data-i18n="screenCommon.edit">Edit</span></button></div>
-            <div class="card-read" data-facts-read="declarations"></div>
-            <div class="card-editor">
-            <div class="form-grid cols-2" data-facts="declarations"></div>
-            <span class="card-done-slot" data-done-slot></span>
-            </div>
+            </section>
+            <p class="muted" id="known-empty" hidden></p>
+            <div id="known-notes"></div>
           </div>
           <div class="setting panel roomy" id="setting-details-profile" data-profile-panel="details">
             <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="file-text"></i></span><div class="card-words"><h3><span data-i18n="screenStaticProfile.text292" data-i18n-slot>Voluntary surveys</span> <span class="ui-pill tone-neutral" data-i18n="screenCommon.optional">Optional</span></h3><p class="muted small" data-i18n="screenStaticProfile.text293">Standing answers for equal-opportunity questions (age, gender, disability…), so forms don't ask each time.</p></div></div><span id="details-profile-edit"></span></div>
@@ -1084,12 +1116,6 @@
           <div id="setting-portrait" data-profile-panel="portrait" hidden>
             <p class="muted small portrait-subtitle" data-i18n="screenStaticProfile.text302">How you come across, written by AI from everything we know. Updated as we learn.</p>
             <div id="portrait-body"></div>
-          </div>
-          <div class="setting panel roomy" id="setting-answers" data-profile-panel="answers" hidden>
-            <div class="panel-top"><div class="summary-head card-head"><span class="ui-tile tone-teal"><i data-icon="file"></i></span><div class="card-words"><h3 data-i18n="screenStaticProfile.text303">What we learned about you</h3><p class="muted small"><span data-i18n="screenStaticProfile.text304" data-i18n-slot>What your form fills taught us about you: your situation, preferences and views. Forms reuse them on any job; each answer shows the forms it came from, and salary starts from your Strategy minimum. Confirm or change any answer. Everything we know about you is in</span> <button type="button" class="link" data-open-profile-tab="portrait" data-i18n="screenStaticProfile.text242">Your portrait</button>.</p></div></div>
-              <div class="panel-actions"><button class="secondary with-icon" id="answers-add"><i data-icon="plus"></i><span data-i18n="screenStaticProfile.text305" data-i18n-slot>Add answer</span></button></div></div>
-            <!-- Why (PR B2b, owner 28 Oct 2026): learnings come from form fills (and the salary seed from Strategy), so the lead names where each came from (one lead line: test/unit/renderer/roomy-cards.test.js). the lead's "Your portrait" opens that Profile tab (PR #2334 built it; spec 2026-10-28-your-portrait-design.md; handler in pages/profile.js) -->
-            <div class="outline-body" id="answers-body"></div>
           </div>
         </div>
         <div class="settings-page" data-settings-page="automation" hidden>
@@ -1507,7 +1533,7 @@
               <button class="secondary is-signal" data-add-extension data-i18n="screenStaticConnections.text463">Add to Chrome</button></li>
             <li><span class="conn-step-words"><b data-i18n="screenStaticConnections.text464">It connects by itself</b>
               <span class="muted" data-i18n="screenStaticConnections.text465">Keep this app open: the extension shows here as connected within 30 seconds.</span>
-              <span class="muted small" data-i18n="screenStaticConnections.text466">Autofill uses Settings → Your details and your CV.</span></span>
+              <span class="muted small" data-i18n="screenStaticConnections.text466">Autofill uses Profile → About you and your CV.</span></span>
               <button class="secondary is-signal" id="ext-connect" hidden data-i18n="screenStaticConnections.text467">Connect the extension</button></li>
           </ol>
         </details>

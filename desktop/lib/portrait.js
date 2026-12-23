@@ -12,7 +12,7 @@ import {usdOf} from './cover-letter.js';
 import {WRITING_RULES} from '../shared/app-core/writing-rules.js';
 
 const PAGE = 'portrait';
-const TAB = {details: 'details', cv: 'cv', learned: 'answers', strategy: 'details', history: 'details', voice: 'letter'};   // the Profile tab where a source can be corrected
+const TAB = {details: 'details', cv: 'cv', learned: 'details', strategy: 'details', history: 'details', voice: 'letter'};   // the Profile tab where a source can be corrected
 
 // TODO(AI): count interview reviews and outcomes once the 'history' part exists, PR D1c (28 Oct 2026)
 

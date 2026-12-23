@@ -13,11 +13,11 @@ const panels = [...html.matchAll(/id="([\w-]+)"[^>]*data-profile-panel="(\w+)"/g
 const panelOf = id => panels.find(([each]) => each === id)?.[1];
 
 // Why (#2334, owner 28 Oct 2026): Your portrait is the sixth and last Profile tab (spec 2026-10-28-your-portrait-design.md: "its own Profile tab"); the tab list is the owner-approved order, so a new tab is added here on purpose, never by bumping a count.
-test('six tabs, CV first, then Your details, Your portrait last; no Preferences tab (owner, 17 Oct 2026; 28 Oct 2026: Application answers is "What we learned")', () => {
-  assert.deepEqual(tabs, [['cv', 'CV'], ['details', 'Your details'], ['experience', 'Experience'], ['answers', 'What we learned'], ['letter', 'Cover letter'], ['portrait', 'Your portrait']]);
+test('five tabs, CV first, Your portrait last; Your details and What we learned are one, About you (owner, 23 Dec 2026: "Yes, build it (Recommended)")', () => {
+  assert.deepEqual(tabs, [['cv', 'CV'], ['experience', 'Experience'], ['details', 'About you'], ['letter', 'Cover letter'], ['portrait', 'Your portrait']]);
 });
 
-test('the CV parts sit on CV, your details on Your details', () => {
+test('the CV parts sit on CV, your details on About you', () => {
   for (const id of ['setting-cv', 'setting-cvcheck', 'cv-changed']) assert.equal(panelOf(id), 'cv', id);
   for (const id of ['setting-contact', 'setting-links']) assert.equal(panelOf(id), 'details', id);
 });

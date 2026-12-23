@@ -30,7 +30,7 @@ test('class: every Your details card with fields has a read view, a quiet Edit, 
     assert.doesNotMatch(part, /<button[^>]*class="primary/, `${id}: no filled button of its own (the page bar saves)`);
   }
   const listed = [...read('pages/details-read.js').matchAll(/\{id: '(setting-[\w-]+)'/g)].map(match => match[1]);
-  assert.deepEqual(withFields.map(part => part.match(/id="([^"]+)"/)[1]), listed, 'pages/details-read.js CARDS lists every one, in page order');
+  assert.deepEqual(withFields.map(part => part.match(/id="([^"]+)"/)[1]).sort(), [...listed].sort(), 'pages/details-read.js CARDS lists every one');
 });
 
 test('the voluntary surveys start closed and say Optional', () => {

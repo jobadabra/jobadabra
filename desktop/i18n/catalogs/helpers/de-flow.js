@@ -160,7 +160,7 @@ export const messages = {
   "neededEveryForm": "Von jedem Formular benötigt",
   "askedManyForms": "Von vielen Formularen gefragt",
   "applicationSetup": "Bewerbungseinrichtung",
-  "yourDetails": "Ihre Angaben",
+  "yourDetails": "Über dich",
   "applicationForm": "Bewerbungsformular",
   "setAside": "Zurückgestellt",
   "draft": "Entwurf",

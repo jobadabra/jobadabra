@@ -160,7 +160,7 @@ export const messages = {
   "neededEveryForm": "Necesar în fiecare formular",
   "askedManyForms": "Cerut de multe formulare",
   "applicationSetup": "Configurarea candidaturilor",
-  "yourDetails": "Datele tale",
+  "yourDetails": "Despre tine",
   "applicationForm": "Formular de candidatură",
   "setAside": "Lăsată deoparte",
   "draft": "Ciornă",

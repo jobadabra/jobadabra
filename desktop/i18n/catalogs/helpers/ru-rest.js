@@ -109,7 +109,7 @@ export const messages = {
   "targetLevel": "Желаемый уровень",
   "minimumSalary": "Минимальная зарплата",
   "workLanguages": "Рабочие языки",
-  "editYourDetails": "Изменить в ваших данных",
+  "editYourDetails": "Изменить в разделе «О вас»",
   "levelsUnset": "Уровни не заданы · ",
   "estimatedLead": "Оценка · ",
   "addLevels": "Добавить уровни",

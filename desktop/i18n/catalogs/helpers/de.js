@@ -28,7 +28,7 @@ export const messages = {
   "nothingReview": "Nichts zu prüfen.",
   "viewDetails": "Details ansehen",
   "fromDetails": "Aus deinen Angaben",
-  "editDetails": "In deinen Angaben bearbeiten",
+  "editDetails": "In „Über dich“ bearbeiten",
   "loadingStore": "Wird aus deinem Speicher gelesen…",
   "addEnter": "Hinzufügen, dann Enter",
   "preparation": "Vorbereitung",

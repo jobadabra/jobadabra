@@ -21,7 +21,7 @@ export const messages = {
   "thisJob": "acest job",
   "learnedTitle": "Informații învățate din acest formular",
   "salaryTitle": "Așteptare salarială adăugată",
-  "salaryBody": "Din minimul tău Strategie, pentru locurile tale. Verifică în Profil → Ce am învățat.",
+  "salaryBody": "Din minimul tău Strategie, pentru locurile tale. Verifică în Profil → Despre tine.",
   "questionTitle": "Întrebare nouă la care să răspunzi o dată",
   "application": "Candidatură",
   "waitingTitle": "Jobadabra te așteaptă în Chrome",
@@ -32,9 +32,9 @@ export const messages = {
     "other": "{count} de răspunsuri date anterior, cerute din nou de {company}: păstrate ca răspunsuri standard. Anulează din panoul jobului."
   },
   "learnedBody": {
-    "one": "{count} răspuns din {company} păstrat pentru formularele viitoare. Verifică în Profil → Ce am învățat.",
-    "few": "{count} răspunsuri din {company} păstrate pentru formularele viitoare. Verifică în Profil → Ce am învățat.",
-    "other": "{count} de răspunsuri din {company} păstrate pentru formularele viitoare. Verifică în Profil → Ce am învățat."
+    "one": "{count} răspuns din {company} păstrat pentru formularele viitoare. Verifică în Profil → Despre tine.",
+    "few": "{count} răspunsuri din {company} păstrate pentru formularele viitoare. Verifică în Profil → Despre tine.",
+    "other": "{count} de răspunsuri din {company} păstrate pentru formularele viitoare. Verifică în Profil → Despre tine."
   },
   "questionBody": {
     "one": "{count} întrebare din {company} nu avea răspuns standard. Răspunde în Jobadabra → Joburi.",

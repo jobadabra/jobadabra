@@ -362,7 +362,7 @@ export function paletteCommands() {
   // A Profile section is hidden only because its tab is closed: still listed, and its entry opens that tab first (17 Oct 2026: CV and Your details split).
   const openTab = () => document.querySelector('[data-profile-tab].is-active')?.dataset.profileTab;
   const onClosedTab = section => !!section.dataset.profilePanel && section.dataset.profilePanel !== openTab() && hiddenAt(section) === section
-    && !hiddenAt(section.parentElement);
+    && (!hiddenAt(section.parentElement) || hiddenAt(section.parentElement).dataset.profilePanel === section.dataset.profilePanel);
   // A connection's card (Settings → Connections → Manage: Chrome extension, Telegram, ...) is hidden until chosen: listed too, its entry opens it (settings.js openSetting).
   // A parked feature's card (data-parked, src/features.py PARKED) is never listed: it stays hidden until the feature is back; nor is a service nothing needs (settings.js serviceListed).
   const onClosedPanel = section => section.classList.contains('conn-panel') && !section.dataset.parked && serviceListed(section.id.replace(/^setting-/, '')) && hiddenAt(section) === section && !hiddenAt(section.parentElement);
@@ -390,7 +390,7 @@ export function paletteCommands() {
       if (section.dataset.profilePanel) profileTab(section.dataset.profilePanel);
       if (section.classList.contains('conn-panel')) openSetting(section.id.replace(/^setting-/, ''));
       if (section.tagName === 'DETAILS') section.open = true;
-      section.scrollIntoView({block: 'start'});
+      (section.closest('.known-topic') || section).scrollIntoView({block: 'start'});   // About you: a card's lines, its editor opens from them
     };
     const place = add('Settings', title, '', `settings ${page}`, open, {alias: section.dataset.keywords || '', path: pathOf(...placeOf(section, page), title)});   // data-keywords: the words a person types for it ("email" finds Notifications)
     cards.set(section.id, place);

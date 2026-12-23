@@ -16,12 +16,12 @@ const MARK = 'proposal-pill';
 const box = field => document.querySelector(`#setting-contact [data-contact="${field}"]`);
 const BADGE = 'cv-proposals-badge';
 
-// The Contact card's title says what the CV holds: "4 from CV · check" for boxes already filled (the person said yes), else the one action "Review 1 from your CV" for the
+// The head of Contact and links (About you's list; the Contact card's title before 23 Dec 2026) says what the CV holds: "4 from CV · check" for boxes already filled (the person said yes), else the one action "Review 1 from your CV" for the
 // proposals still waiting (mockup 05). Never a lone line under the card.
 let waiting = [];
 const emptyBox = field => { const input = box(field); return Boolean(input && !input.dataset.proposed && !input.value.trim() && !hiddenByForm(input)); };
 function syncBadge() {
-  const title = document.querySelector('#setting-contact .card-words h3');
+  const title = document.querySelector('[data-known-topic="contact"] .known-topic-head');
   const left = document.querySelectorAll('#setting-contact [data-proposed]').length;
   const offer = waiting.filter(each => emptyBox(each.field));
   title?.querySelector(`.${BADGE}`)?.remove();
@@ -29,13 +29,13 @@ function syncBadge() {
   if (!left) {
     const review = Object.assign(el('button', `secondary small ${BADGE}`, t('pagesDynamicCvData.m99', {"length": offer.length})), {type: 'button', title: t('pagesLettersData.cvEmptyGuidance')});
     review.addEventListener('click', () => askToFill(waiting.filter(each => emptyBox(each.field))));
-    title.append(review);
+    title.querySelector('h4').after(review);
     return;
   }
   const badge = pill(t('pagesDynamicCvData.m100', {"left": left}), 'warn');
   badge.classList.add(BADGE);
   badge.title = t('pagesLettersData.filledReviewSave');
-  title.append(badge);
+  title.querySelector('h4').after(badge);
 }
 
 // A value the CV only hints at is the person's to agree (owner, 2 Nov 2026: "if we have low confidence… we don't do any filling before the user's agreement and happening under his eyes"):

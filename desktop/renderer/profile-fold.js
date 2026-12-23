@@ -5,7 +5,7 @@ import {t} from '../i18n/index.js';
 import {number} from '../i18n/format.js';
 import {collapsiblePanel} from './components.js';
 
-export const TABS = ['cv', 'details', 'experience', 'answers', 'letter'];
+export const TABS = ['cv', 'details', 'experience', 'letter'];
 // Tell the bar that a card folded, opened or was drawn.
 export const foldsChanged = () => document.dispatchEvent(new Event('profile-folds-changed'));
 const registry = new Map();   // node -> {tab, set(folded), isFolded()}
@@ -48,6 +48,7 @@ function titleBar(panel) {
 // Make every Profile panel a foldable card; ids in `closed` start folded (long detail cards), the rest open unless the person left them folded.
 export function foldProfilePanels({closed = new Set()} = {}) {
   for (const panel of document.querySelectorAll('.setting.panel[data-profile-panel]')) {
+    if (panel.closest('.known')) continue;   // About you's list and the editors inside it: a topic folds by its own Show all
     const bar = titleBar(panel);
     if (!bar) continue;
     const handle = collapsiblePanel(panel, panel.id, {collapsed: closed.has(panel.id)});
@@ -74,7 +75,7 @@ export function showFoldBar() {
   const bar = document.getElementById('profile-foldbar'), tab = openTab();
   if (!bar || !tab) return;
   const {cards, open} = countTab(registry, tab);
-  bar.hidden = cards === 0;
+  bar.hidden = cards < 2;   // one card folds by its own arrow
   const count = bar.querySelector('.foldbar-count');
   if (count) count.textContent = t('helperTail.foldOpen', {open: number(open), total: number(cards)});
 }

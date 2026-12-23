@@ -31,9 +31,9 @@ const hooks = {onReview: () => calls.push('review'), onUndoTidy: undo => calls.p
 const say = n => `${n} missing`;
 const text = id => document.getElementById(id).textContent;
 
-test('the card is the first part of the Your details tab', () => {
+test('the card stands above the list on About you', () => {
   const details = [...html.matchAll(/<div class="setting panel roomy[^"]*" id="([^"]+)" data-profile-panel="details"/g)].map(match => match[1]);
-  assert.equal(details[0], 'setting-which');
+  assert.ok(details.indexOf('setting-which') < details.indexOf('setting-answers') && details.includes('setting-which'), details.join());
   assert.match(html, /id="setting-which" data-profile-panel="details" data-wanted="0" hidden/, 'starts hidden: showOnTab shows it on its own tab only');
 });
 

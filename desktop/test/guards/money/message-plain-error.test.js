@@ -44,7 +44,7 @@ function ancestors(html, id) {
   return null;
 }
 
-test('"Your details" answers in its own panel ("Fill from my CV", a failed load), never in the save bar that is hidden when nothing changed', () => {
+test('About you answers in its own card ("Fill from my CV", a failed load), never in the save bar that is hidden when nothing changed', () => {
   const proposals = read('../../../renderer/pages/contact-proposals.js');
   const profile = read('../../../renderer/pages/profile.js');
   const press = proposals.slice(proposals.indexOf('export async function loadProposals'), proposals.indexOf('// After Apply'));
@@ -61,8 +61,8 @@ test('"Your details" answers in its own panel ("Fill from my CV", a failed load)
   for (const slot of slots) {
     const above = ancestors(html, slot);
     assert.ok(above, `#${slot} is in the page`);
-    const panel = above.findIndex(each => each.id === 'setting-contact');
-    assert.ok(panel >= 0, `#${slot} sits in the "Your details" panel`);
+    const panel = above.findIndex(each => each.id === 'setting-answers');
+    assert.ok(panel >= 0, `#${slot} sits in the About you list's card, never inside an editor that is closed`);
     const hidden = above.slice(panel + 1).filter(each => each.hidden).map(each => each.id || each.tag);
     assert.deepEqual(hidden, [], `#${slot} sits inside a hidden part of the panel (${hidden.join(' > ')})`);
   }

@@ -21,7 +21,7 @@ import {loadQuestions, questionsNow} from './jobs-questions.js';
 import {$} from './core.js';
 import {fromDetailsLine} from '../answered-from-details.js';
 import {alsoKeys} from '../question-wordings.js';
-import {askWords, questionNav, shortTitle, sourceOf} from '../question-nav.js';
+import {askWords, placeWords, questionNav, shortTitle, sourceOf} from '../question-nav.js';
 import {plainError} from '../run-warnings.js';
 import {consentHelp} from './consent-setting.js';
 
@@ -57,7 +57,7 @@ function header() {
   title.append(el('h2', '', named.title), el('p', 'muted', named.lead));
   // Why (28 Oct 2026, owner: "Saved answers… It's getting dropped"): the header's way out is "What we learned", the whole Profile tab (was Saved answers, 19 Oct).
   const saved = Object.assign(el('button', 'secondary with-icon qr-saved-btn'), {type: 'button', id: 'review-learned-tab'});
-  saved.append(icon('bookmark'), el('span', '', t('pagesCommon.learned')));
+  saved.append(icon('bookmark'), el('span', '', t('helperFlow.yourDetails')));
   saved.addEventListener('click', () => manageAnswers('', 'all'));
   top.append(el('span', 'qr-head-icon', icon(state.kind === 'details' ? 'user' : 'sparkle')), title, ...(state.kind === 'learned' ? [saved] : []), close);
   head.append(top);
@@ -211,7 +211,7 @@ async function answer(q, value) {
   drafts.delete(draftKeyOf(q));
   keepDrafts();
   document.dispatchEvent(new Event('question-answered'));   // the answer may have gone to a Your details line: that page reads its lines again (details-facts.js)
-  state.saved = value ? t('pagesDynamicProfileReady.m307', {"value1": result.homeName || t('pagesCommon.learned')}) : '✓ Done';
+  state.saved = value ? t('pagesDynamicProfileReady.m307', {"value1": placeWords(result.homeName || 'What we learned')}) : '✓ Done';
   if (state.aside) { state.setAside = state.setAside.filter(each => each !== q); state.aside = null; }
   else { state.queue = state.queue.filter(each => each.key !== q.key); state.at = Math.min(state.at, Math.max(state.queue.length - 1, 0)); }
   // The finish card counts the other open questions: read them without this answer. Why (15 Nov 2026, #4424/#4425 Gitar): a failed read is logged and named on the card,

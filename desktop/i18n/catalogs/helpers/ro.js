@@ -28,7 +28,7 @@ export const messages = {
   "nothingReview": "Nimic de revizuit.",
   "viewDetails": "Vezi detalii",
   "fromDetails": "Din Datele tale",
-  "editDetails": "Editează în Datele tale",
+  "editDetails": "Editează în „Despre tine”",
   "loadingStore": "Se citește din spațiul tău de stocare…",
   "addEnter": "Adaugă, apoi Enter",
   "preparation": "Pregătire",

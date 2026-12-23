@@ -63,8 +63,7 @@ function renderQuestions({details = [], learned = [], letter = null, notLearned 
   const shown = JSON.stringify([details.length, learned.length, letter?.setup?.state || '', error, now.fromDetails]);
   if (shown === questionsShown) return;
   questionsShown = shown;
-  drawCount('tab-count-details', error ? 0 : details.length, countText.details);
-  drawCount('tab-count-answers', error ? 0 : learned.length, countText.learned);
+  drawCount('tab-count-details', error ? 0 : details.length + learned.length, countText.learned);
 }
 
 // A letter was drafted, approved or its availability changed: the derived setup action must refresh immediately.

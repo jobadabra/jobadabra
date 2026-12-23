@@ -28,7 +28,7 @@ export const messages = {
   "nothingReview": "Nada que revisar.",
   "viewDetails": "Ver detalles",
   "fromDetails": "De Tus datos",
-  "editDetails": "Editar en Tus datos",
+  "editDetails": "Editar en «Sobre ti»",
   "loadingStore": "Leyendo de tu almacenamiento…",
   "addEnter": "Añade y pulsa Intro",
   "preparation": "Preparación",

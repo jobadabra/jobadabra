@@ -9,8 +9,8 @@ Never an invented fact. Private answers stay out. An answer typed for one job st
 - [x] 1/6 (#5295) Count what each form taught, and look in everything saved before asking (proof: desktop/test/unit/main/ask-sources.test.js @a45847e9)
 - [x] 2/6 (#5299) The screen: the right button, no file rows, no stray text (proof: desktop/test/unit/renderer/answers-layout.test.js @de0d910)
 - [x] 3/6 Preferences filled as our own guess; a sure guess with no saved fact is asked once more (proof: app-core/test/open-choice.test.js)
-- [ ] 4/6 One check before every write: no duplicate, overlapping or confusing record; an answer nobody could judge waits with its words kept
-- [ ] 5/6 One tab "About you" in place of Your details and What we learned, as drawn; a render to the owner before the commit
+- [x] 4/6 (#5306) One check before every write: no duplicate, overlapping or confusing record; an answer nobody could judge waits with its words kept (proof: desktop/test/unit/main/learn-later.test.js @566185d5)
+- [x] 5/6 One tab "About you" in place of Your details and What we learned, as drawn; a render to the owner before the commit (proof: desktop/integration/app/about-you-keeps-answers.test.js)
 - [ ] 6/6 The questions list, with that screen: optional fields, "it depends", skip for good; an answer reaches the open forms waiting on it
 - [ ] After the count of past applications, with its price: the 51 reusable old questions with no linked answer. The AI step needs the owner's yes
 

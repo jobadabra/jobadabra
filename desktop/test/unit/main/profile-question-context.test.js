@@ -10,6 +10,7 @@ import {itemsOf, keepUnsure, move} from '../../../lib/profile-move.js';
 import * as review from '../../../lib/details-review.js';
 import {openShown} from '../../../lib/question-lists.js';
 import {fakeNotion} from '../../fake-notion.js';
+import {knownCard} from '../../known-page.js';
 import {install} from '../../tiny-dom.js';
 
 const PROFILE = ['## Preferences', 'Relocation: EU only', 'Relocation: EU only', 'Relocation: Canada only', 'A saved line without a label'];
@@ -114,7 +115,9 @@ test('a stale cached home picker cannot reappear when the store is offline; orig
   const env = await setup('sqlite');
   await move(env.storage, {ai});
   const body = install();
-  for (const id of ['answers-body', 'questions', 'questions-count', 'questions-details', 'questions-error', 'questions-retry', 'questions-review', 'questions-manage']) {
+  const card = knownCard();
+  body.append(card);
+  for (const id of ['questions', 'questions-count', 'questions-details', 'questions-error', 'questions-retry', 'questions-review', 'questions-manage']) {
     const node = globalThis.document.createElement('div'); node.id = id; body.append(node);
   }
   const cached = [{...legacy(), question: 'Where does this line go?', details: {kind: 'where', line: 'Relocation: EU only'}}];
@@ -128,6 +131,6 @@ test('a stale cached home picker cannot reappear when the store is offline; orig
   await jobs.loadQuestions({force: true});
   assert.equal(jobs.questionsNow().details.length + jobs.questionsNow().learned.length, 0);
   await answers.loadApplicationAnswers();
-  assert.match(globalThis.document.getElementById('answers-body').textContent, /Relocation/);
-  assert.ok(!globalThis.document.getElementById('answers-body').textContent.includes('Where does this line go?'));
+  assert.match(card.textContent, /Relocation/);
+  assert.ok(!card.textContent.includes('Where does this line go?'));
 });

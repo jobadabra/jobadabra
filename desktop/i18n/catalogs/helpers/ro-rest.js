@@ -109,7 +109,7 @@ export const messages = {
   "targetLevel": "Nivel dorit",
   "minimumSalary": "Salariu minim",
   "workLanguages": "Limbi de lucru",
-  "editYourDetails": "Editează în Datele tale",
+  "editYourDetails": "Editează în „Despre tine”",
   "levelsUnset": "Niveluri nesetate · ",
   "estimatedLead": "Estimat · ",
   "addLevels": "Adaugă niveluri",

@@ -27,6 +27,7 @@ const NOT_A_CARD = {
   'pages/settings.js': 'Delete for good / Cancel confirm on Data & backup',
   'job-drawer/tab-description.js': 'the job drawer\'s description editor, not a Profile or Strategy card',
   'pages/live-stage.js': 'the live view\'s choose-one and file prompts: Cancel declines the page\'s own question, not a save step',
+  'pages/helpful-answers.js': 'one question answered on the spot (the drawing the owner approved, 23 Dec 2026): Save sends this one answer, as the question drawer does; it holds no card draft',
   'pages/jobs-pick.js': 'the Jobs list\'s Select bar (7 Dec 2026): Cancel leaves selection mode, nothing is saved',
 };
 // Cards still on their own Save, each with the session moving it onto the page bar (UI redesign A-D, 18 Oct 2026).

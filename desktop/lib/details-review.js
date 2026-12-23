@@ -120,7 +120,7 @@ export async function pending(storage, {fetcher, now = new Date(), ai = {}} = {}
   for (const conflict of conflicts) {
     const values = [...new Map(conflict.choices.map(each => [same(each.value), each.value])).values()];
     out.push(item('which', {topic: conflict.topic}, {question: `${conflict.topic.replace(/^./, letter => letter.toUpperCase())}: which is right?`, format: choice(values),
-      hint: conflict.choices.map(each => `${each.value} on your ${PAGES[each.page] || each.page}`).join(' · '), details: {where: HOME_NAMES[conflict.home], fact: conflict.choices.find(each => each.label)?.label || conflict.topic}}));
+      hint: conflict.choices.map(each => `${each.value} on ${each.page === 'answers' ? 'About you' : `your ${PAGES[each.page] || each.page}`}`).join(' · '), details: {where: HOME_NAMES[conflict.home], fact: conflict.choices.find(each => each.label)?.label || conflict.topic}}));
   }
   // Why (PR B2, owner 28 Oct 2026: New / Confirmed / Two answers): a learning a form fill wrote (lib/learnings.js) is checked in What we learned: as it is
   // (Confirm) or changed (Save change); two answers: pick the right one. Either save writes it without its state: confirmed. -> whether it was one.

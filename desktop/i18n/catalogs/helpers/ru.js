@@ -28,7 +28,7 @@ export const messages = {
   "nothingReview": "Нечего проверять.",
   "viewDetails": "Подробнее",
   "fromDetails": "Из ваших данных",
-  "editDetails": "Изменить в ваших данных",
+  "editDetails": "Изменить в разделе «О вас»",
   "loadingStore": "Чтение из вашего хранилища…",
   "addEnter": "Добавьте и нажмите Enter",
   "preparation": "Подготовка",

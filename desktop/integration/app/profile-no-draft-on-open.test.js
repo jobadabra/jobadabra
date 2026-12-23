@@ -22,9 +22,9 @@ before(() => {
     document.querySelector('.nav[data-view="settings"][data-settings="profile"]').click();
     await kit.until(() => document.querySelector('[data-settings-page="profile"]:not([hidden])'), 'the Profile page');
     await kit.until(() => settled, 'Your details to finish settling');
-    await kit.until(() => document.querySelector('#setting-contact .cv-proposals-badge'), 'the CV proposals offered on the Contact card (positive control)');
+    await kit.until(() => document.querySelector('.cv-proposals-badge'), 'the CV proposals offered at Contact and links (positive control)');
     await kit.until(() => document.querySelector('[data-facts="eligibility"] .fact-line'), 'Work eligibility drawn');
-    out.offer = document.querySelector('#setting-contact .cv-proposals-badge').textContent;
+    out.offer = document.querySelector('.cv-proposals-badge').textContent;
     out.sure = {phone: document.querySelector('[data-contact="phone"]').value, toast: document.getElementById('toasts')?.innerText.replace(/\s+/g, ' ').trim() || ''};
     out.filledOnOpen = document.querySelectorAll('#setting-contact [data-proposed]').length;
     out.profileOpen = {bars: bars(), dots: dots()};
@@ -44,14 +44,14 @@ before(() => {
     settled = false;
     document.querySelector('.nav[data-view="settings"][data-settings="profile"]').click();
     await kit.until(() => settled, 'Your details to settle on the second open');   // the open's own paint of the boxes is done before the person presses
-    await kit.until(() => document.querySelector('#setting-contact .cv-proposals-badge'), 'the offer again');
-    document.querySelector('#setting-contact button.cv-proposals-badge').click();
+    await kit.until(() => document.querySelector('.cv-proposals-badge'), 'the offer again');
+    document.querySelector('button.cv-proposals-badge').click();
     await kit.until(() => document.querySelector('dialog[open]'), 'the question that lists what will change');
     out.dialog = {text: document.querySelector('dialog[open]').innerText.replace(/\s+/g, ' ').trim(), bars: bars(), filled: document.querySelectorAll('#setting-contact [data-proposed]').length};
     document.querySelector('dialog[open] button[value="no"]').click();
     await kit.until(() => !document.querySelector('dialog[open]'), 'Not now closes it');
     out.notNow = {bars: bars(), filled: document.querySelectorAll('#setting-contact [data-proposed]').length};
-    document.querySelector('#setting-contact button.cv-proposals-badge').click();
+    document.querySelector('button.cv-proposals-badge').click();
     await kit.until(() => document.querySelector('dialog[open]'), 'the question again');
     document.querySelector('dialog[open] button[value="fill"]').click();
     await kit.until(() => bars().length, 'the bar after Fill them in').catch(error => { throw new Error(`${error.message} | ${JSON.stringify({dialogs: document.querySelectorAll('dialog[open]').length, filled: document.querySelectorAll('#setting-contact [data-proposed]').length, badge: document.querySelector('.cv-proposals-badge')?.textContent, salutation: document.querySelector('[data-contact="salutation"]')?.value, all: [...document.querySelectorAll('.page-save-bar')].map(bar => bar.hidden + bar.innerText)})}`); });
@@ -64,8 +64,8 @@ before(() => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     document.querySelector('.nav[data-view="settings"][data-settings="profile"]').click();
     await kit.until(() => document.querySelector('[data-facts="eligibility"] .qa-nationality'), 'Work eligibility drawn');
-    await kit.until(() => document.querySelector('#setting-contact .cv-proposals-badge'), 'the offer');
-    document.querySelector('[data-profile-tab="answers"]')?.click();
+    await kit.until(() => document.querySelector('.cv-proposals-badge'), 'the offer');
+    document.querySelector('[data-profile-tab="details"]')?.click();
     document.querySelector('[data-profile-tab="cv"]')?.click();
     document.querySelector('.nav[data-view="focus"]').click();
     await kit.until(() => document.querySelector('.view[data-view="focus"]:not([hidden])') || document.querySelector('dialog[open]'), 'Focus, or a question');
@@ -91,7 +91,7 @@ before(() => {
 
 test('Profile opened and left with no edit: no unsaved change, no dot, no question', {skip: needsElectron.skip}, () => {
   const {result} = seen;
-  assert.match(result.offer, /^Review 1 from your CV$/, 'positive control: only the unsure proposal (the salutation) is offered on the Contact card');
+  assert.match(result.offer, /^Review 1 from your CV$/, 'positive control: only the unsure proposal (the salutation) is offered at Contact and links');
   assert.equal(result.filledOnOpen, 0, 'opening Profile marks no box as a draft');
   assert.equal(result.sure.phone, '+44 20 7946 0000', 'a value the CV states plainly (sure) is filled in');
   assert.match(result.sure.toast, /Filled in from your CV.*Phone: \+44 20 7946 0000/, 'and said in a pop-up, listing what changed');
@@ -103,7 +103,7 @@ test('Profile opened and left with no edit: no unsaved change, no dot, no questi
   assert.deepEqual([result.dialog.bars, result.dialog.filled], [[], 0], 'asking changes nothing');
   assert.deepEqual([result.notNow.bars, result.notNow.filled], [[], 0], 'Not now changes nothing');
   assert.equal(result.afterPress.filled > 0, true, 'only "Fill them in" fills the boxes');
-  assert.match(result.afterPress.bars[0], /^1 unsaved change in Your details/, 'and only that yes makes a draft');
+  assert.match(result.afterPress.bars[0], /^1 unsaved change in About you/, 'and only that yes makes a draft');
 });
 
 test('Strategy opened and left with no edit: no unsaved change, no question', {skip: needsElectron.skip}, () => {

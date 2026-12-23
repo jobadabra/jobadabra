@@ -42,6 +42,8 @@ import {loadProposals} from './contact-proposals.js';
 import {contactChangedIn, contactDirty, contactRead, factsChangedIn, registerDetails} from './details-drafts.js';
 import {guardLeave} from './nav.js';
 import {profileBar} from './profile-save-bar.js';
+import {openKnown} from './known-about-you.js';
+import './helpful-answers.js';
 import {mountProfileMenu} from './profile-menu.js';
 import {showFacts} from './details-facts.js';
 import {initDetailsRead, linksView} from './details-read.js';
@@ -56,7 +58,7 @@ import {showNotify} from './notify-settings.js';
 const openJobPreferences = () => { document.querySelector('.nav[data-view=strategy]')?.click(); setTimeout(() => $('strategy-job-prefs')?.scrollIntoView({block: 'start'}), 300); };
 export function profileTab(name, {byDefault = false} = {}) {
   if (!byDefault) pick();   // a person's pick (or a deep link) wins over a default that arrives late (tab-choice.js)
-  if (name === 'knowledge') name = 'answers';   // Form knowledge is a section of Application answers since 16 Oct 2026 (owner)
+  if (['knowledge', 'answers'].includes(name)) name = 'details';   // About you since 23 Dec 2026 (owner): Your details and What we learned are one tab, under the first one's name
   // The Preferences tab is gone (owner, 17 Oct 2026: "General Preferences links can open Strategy"): its old name opens Strategy → Job preferences.
   if (name === 'profiletext') { openJobPreferences(); return; }
   if (![...document.querySelectorAll('[data-profile-tab]')].some(tab => tab.dataset.profileTab === name)) name = 'cv';
@@ -67,7 +69,7 @@ export function profileTab(name, {byDefault = false} = {}) {
   });
   showStoreParts();
   showFoldBar();
-  if (name === 'answers') loadApplicationAnswers();
+  if (name === 'details') { openKnown(); loadApplicationAnswers(); }
   else if (name === 'experience') loadExperience();
   else if (name === 'letter') { loadLetterStyle(); loadLetter(); }
   else if (name === 'portrait') loadPortrait();

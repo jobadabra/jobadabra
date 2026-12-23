@@ -27,7 +27,7 @@ test('the connected line says when it was last used, or that it was not used yet
 test('instruction v2 is the short one once connected and keeps the safety sentence; the old one stays for the copy press', () => {
   assert.match(instruction(true), /^Use the Jobadabra tools to answer my open questions\./);
   assert.match(instruction(true), /Never press Submit on any job\. Do not change Settings\./);
-  assert.match(instruction(), /go to Profile → What we learned/);
+  assert.match(instruction(), /go to Profile → About you/);
   assert.match(instruction(), /Never press Submit on any job\. Do not change Settings\./);
 });
 

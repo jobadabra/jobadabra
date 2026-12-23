@@ -3,7 +3,7 @@ export const messages = {
   en: {
     m99: "Review {length} from your CV",
     m100: "{left} from CV · check",
-    m101: "{value1}. Check them in Your details.",
+    m101: "{value1}. Check them in About you.",
     m102: "Couldn't read your CV: {value1}.",
     m103: " {fromCv} found in your CV: open your Profile, review them, fill them in and save.",
     m105: "Your CV changed{value1}: review what it changes.",
@@ -47,7 +47,7 @@ export const messages = {
   de: {
     m99: "Angaben aus deinem Lebenslauf prüfen: {length}",
     m100: "Aus dem Lebenslauf: {left} · prüfen",
-    m101: "{value1}. Prüfe sie unter Deine Angaben.",
+    m101: "{value1}. Prüfe sie unter „Über dich“.",
     m102: "Dein Lebenslauf konnte nicht gelesen werden: {value1}.",
     m103: " Im Lebenslauf gefundene Angaben: {fromCv}. Öffne dein Profil, prüfe, ergänze und speichere sie.",
     m105: "Dein Lebenslauf wurde geändert{value1}: Prüfe die Auswirkungen.",
@@ -91,7 +91,7 @@ export const messages = {
   fr: {
     m99: "Éléments du CV à vérifier : {length}",
     m100: "Depuis le CV : {left} · vérifier",
-    m101: "{value1}. Vérifiez dans Vos informations.",
+    m101: "{value1}. Vérifiez dans « À propos de vous ».",
     m102: "Impossible de lire votre CV : {value1}.",
     m103: " Éléments trouvés dans le CV : {fromCv}. Ouvrez le profil, vérifiez, complétez et enregistrez.",
     m105: "Votre CV a changé{value1} : vérifiez les conséquences.",
@@ -135,7 +135,7 @@ export const messages = {
   it: {
     m99: "Dati del CV da rivedere: {length}",
     m100: "Dal CV: {left} · verifica",
-    m101: "{value1}. Verifica in I tuoi dati.",
+    m101: "{value1}. Verifica in «Su di te».",
     m102: "Impossibile leggere il CV: {value1}.",
     m103: " Dati trovati nel CV: {fromCv}. Apri il profilo, verifica, compila e salva.",
     m105: "Il CV è cambiato{value1}: verifica le conseguenze.",
@@ -179,7 +179,7 @@ export const messages = {
   es: {
     m99: "Datos del CV para revisar: {length}",
     m100: "Del CV: {left} · revisar",
-    m101: "{value1}. Revisa en Tus datos.",
+    m101: "{value1}. Revisa en «Sobre ti».",
     m102: "No se pudo leer tu CV: {value1}.",
     m103: " Datos encontrados en el CV: {fromCv}. Abre el perfil, revisa, completa y guarda.",
     m105: "Tu CV cambió{value1}: revisa las consecuencias.",
@@ -223,7 +223,7 @@ export const messages = {
   ro: {
     m99: "Date din CV de verificat: {length}",
     m100: "Din CV: {left} · verifică",
-    m101: "{value1}. Verifică în Datele tale.",
+    m101: "{value1}. Verifică în „Despre tine”.",
     m102: "CV-ul nu a putut fi citit: {value1}.",
     m103: " Date găsite în CV: {fromCv}. Deschide profilul, verifică, completează și salvează.",
     m105: "CV-ul s-a schimbat{value1}: verifică efectele.",
@@ -267,7 +267,7 @@ export const messages = {
   ru: {
     m99: "Сведений из резюме для проверки: {length}",
     m100: "Из резюме: {left} · проверьте",
-    m101: "{value1}. Проверьте в ваших сведениях.",
+    m101: "{value1}. Проверьте в разделе «О вас».",
     m102: "Не удалось прочитать резюме: {value1}.",
     m103: " Найдено в резюме: {fromCv}. Откройте профиль, проверьте, заполните и сохраните.",
     m105: "Резюме изменилось{value1}: проверьте, что поменялось.",

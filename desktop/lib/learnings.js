@@ -229,21 +229,26 @@ async function learnNow(storage, {answers, client, owned = [], job = {}, fetcher
   const typed = wait ? wanted.filter(each => !each.state) : [];
   waiting.keep(storage, typed, {url});   // before the call: a busy AI, a store that is away or a closed app loses no word of theirs
   const all = {counts: {same: 0, extended: 0, conflicts: 0, added: 0}, evidence: [], judged: [], unplaced: [], owned: [], waiting: 0, usage: null}, lists = [...new Set([...owned, ...STRATEGY_OWNED])];
+  let settled = 0;
   for (let at = 0; at < wanted.length; at += MAX_ITEMS) {
     const some = wanted.slice(at, at + MAX_ITEMS);
     let done;
     try { done = await placeSome(storage, some, {client, owned: lists, job, fetcher, propose, contest}); } catch (error) {
       if (!typed.length) throw error;
       log('learnings', 'the check did not run; what was typed waits', {error: String(error?.message || error).slice(0, 200), waiting: typed.length});
+      if (error?.judged) waiting.settle(storage, {silent: some.filter(each => typed.includes(each))});   // the AI answered, only the write failed: a try; a busy AI is none
       break;
     }
-    for (const name of Object.keys(all.counts)) all.counts[name] += done.counts[name];
+    if (!done.missing) for (const name of Object.keys(all.counts)) all.counts[name] += done.counts[name];   // a write the page refused taught nothing yet
     for (const name of ['evidence', 'judged', 'unplaced', 'owned']) all[name].push(...done[name]);
     all.usage = done.usage;
     const mine = some.filter(each => typed.includes(each));
-    waiting.settle(storage, {placed: done.missing ? [] : mine.filter(each => done.judged.includes(each.label)), silent: mine.filter(each => !done.judged.includes(each.label))});
+    // Why (review of #5306): an answer judged but not written (the page changed meanwhile) counts as a try too, else it was asked about every half hour for ever, on the person's AI credit.
+    const placed = done.missing ? [] : mine.filter(each => done.judged.includes(each.label));
+    waiting.settle(storage, {placed, silent: mine.filter(each => !placed.includes(each))});
+    settled += placed.length;
   }
-  all.waiting = typed.filter(each => !all.judged.includes(each.label)).length;
+  all.waiting = typed.length - settled;
   return all;
 }
 
@@ -255,7 +260,7 @@ async function placeSome(storage, wanted, {client, owned, job, fetcher, propose,
   const heading = sections(outline).find(section => section.title === HEADING)
     || (block => (block ? {after: block.id} : null))(outline.find(block => /^heading_/.test(block.type) && clean(block.text) === HEADING));
   const {changes, evidence, proposals, counts, unplaced} = plan(wanted, learnings, verdicts, {after: heading?.after || null, contest});
-  const {missing} = changes.length ? await applyEdits(page, outline, changes) : {missing: []};
+  const {missing} = changes.length ? await applyEdits(page, outline, changes).catch(error => { throw Object.assign(error, {judged: true}); }) : {missing: []};
   if (proposals.length) propose(proposals);
   // Decisions, not content: counts and verdict names, never a question or an answer (lib/log.js).
   log('learnings', `judged ${verdicts.size} of ${wanted.length} answer(s): ${counts.added} learned, ${counts.extended} widened, ${counts.conflicts} with two answers, ${counts.same} confirmed again, ${unplaced.length} left a surer record alone`,

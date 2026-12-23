@@ -31,6 +31,7 @@ test('German history translates authored undo guidance and preserves unknown rea
   setLocale('de');
   try {
     const strip = changesStrip(rows, 'claude', () => {});
+    assert.match(strip.textContent, /Über dich/, 'a change stored under the tab\'s old name reads with today\'s');
     assert.doesNotMatch(strip.textContent, /It moved to Your details/);
     assert.ok(strip.textContent.includes('My <custom> explanation'));
     assert.equal(JSON.stringify(rows), before);

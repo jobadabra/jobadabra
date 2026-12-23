@@ -1,6 +1,7 @@
 // Real Profile tab and answer-filter transitions survive data loads and a renderer's session memory.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {knownCard, viewButton} from '../../known-page.js';
 import {install} from '../../tiny-dom.js';
 const body = install();
 const {window, document} = globalThis;
@@ -17,21 +18,22 @@ const {settingsPage} = await import('../../../renderer/pages/settings.js');
 const {loadApplicationAnswers} = await import('../../../renderer/pages/application-answers.js');
 globalThis.setInterval = interval;
 const node = (tag, dataset, id) => { const item = document.createElement(tag); Object.assign(item.dataset, dataset); if (id) item.id = id; body.append(item); return item; };
-const tabs = ['cv', 'details', 'experience', 'answers', 'letter'].map(name => node('button', {profileTab: name}));
-node('div', {}, 'answers-body');
+const tabs = ['cv', 'details', 'experience', 'letter'].map(name => node('button', {profileTab: name}));
+const card = knownCard();
+body.append(card);
 for (const id of ['claude-auto-line', 'claude-auto', 'contact-cv', 'contact-panel-message']) node('div', {}, id);
 
-test('Profile → What we learned → New stays selected on a data refresh and reopening Profile', async () => {
+test('Profile → About you (by its old name too) → To check stays selected on a data refresh and reopening Profile', async () => {
   profileTab('answers');
   await loadApplicationAnswers();
-  document.querySelectorAll('#answers-body .segmented button').find(button => button.dataset.view === 'new').click();
+  viewButton(card, 'check').click();
   await loadApplicationAnswers();
-  assert.equal(document.querySelector('#answers-body .segmented .is-active')?.dataset.view, 'new', 'data refresh preserves New');
+  assert.ok(viewButton(card, 'check').classList.contains('is-active'), 'data refresh preserves To check');
   settingsPage('profile');
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(tabs.find(tab => tab.classList.contains('is-active'))?.dataset.profileTab, 'answers', 'async Profile initialization preserves the tab');
-  assert.equal(memory.get('jobadabra.profile-tab'), 'answers');
-  assert.equal(memory.get('jobadabra.answers-view'), 'new');
+  assert.equal(tabs.find(tab => tab.classList.contains('is-active'))?.dataset.profileTab, 'details', 'async Profile initialization preserves the tab');
+  assert.equal(memory.get('jobadabra.profile-tab'), 'details');
+  assert.equal(memory.get('jobadabra.answers-view'), 'check');
 });
 
 test('a new renderer restores Profile and another page; absent, stale and malformed destinations fall back safely', async () => {
