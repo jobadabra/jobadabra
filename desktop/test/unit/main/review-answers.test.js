@@ -8,18 +8,18 @@ import {FLOWS} from '../../../lib/flow-health.js';
 import {changedSince} from '../../../ready-fill/form-answers.mjs';
 
 const row = (label, value, extra = {}) => ({id: `page:${label}`, label, kind: 'text', value, readable: true, required: true, ...extra});
-const ROWS = [row('Name', 'Ada Example'), row('Permit', 'Yes'), row('Level', '', {readable: false}), row('Website', '', {required: false})];
+const ROWS = [row('Name', 'Ada Example'), row('Permit', 'Yes'), row('Level', '', {readable: false, shape: 'menu-input'}), row('Website', '', {required: false})];
 function setup({rows = ROWS, address = 'ws://127.0.0.1:9/devtools/page/A', ready = true, put = {ok: true}, gate = null} = {}) {
-  const told = [], logs = [], edits = [], sets = [], backs = [], files = [], handles = new Map(), pressed = [];
+  const told = [], problems = [], logs = [], edits = [], sets = [], backs = [], files = [], handles = new Map(), pressed = [];
   let now = rows;
   const cdp = {send: async () => ({}), on() {}, detach: async () => {}}, page = async () => { if (address === 'silent') throw new Error('busy'); return address; };
   const core = {readAnswers: async () => now, pageFacts: async () => ({left: now.filter(one => one.required && one.readable && !one.value)}), setFile: async (_, ask, file, {onSlot}) => { onSlot({slot: 'cv'}); return {ok: true}; }, changedSince, setAnswer: async (_, ask) => { sets.push(ask); await gate; return put; }};
   const review = createReviewAnswers({page, kept: () => ({answers: [{field: 'f1', label: 'name', answer: {value: 'Ada Example'}}, {field: 'f2', label: 'Phone', answer: {value: '+41 00'}}, {field: 'f3', label: 'Gone', answer: {value: ''}}]}),
     savedAt: () => 5, ready: () => ready, keepEdit: async id => edits.push(id), keepFile: (...kept) => files.push(kept), handBack: async id => { backs.push(id); return true; }, log: (...said) => logs.push(said), openCdp: async () => cdp, core,
-    start: (flow, route) => ({step: () => {}, end: (outcome, reason) => told.push([flow, route, outcome, reason])})});
+    start: (flow, route) => ({step: () => {}, end: (outcome, reason) => told.push([flow, route, outcome, reason])}), report: said => problems.push(said)});
   registerLiveViewHandlers({storage: {path: name => name}, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow() {}, page, openCdp: async () => cdp, review,
     submitControl: async (_, press) => (press ? press() : 'Submit'), core: {pageFacts: async () => ({left: []}), pressText: async (_, text) => { pressed.push(text); return {ok: true}; }}});
-  return {review, told, logs, edits, sets, pressed, backs, files, change: next => { now = next; }, call: (name, ...args) => handles.get(name)(null, ...args)};
+  return {review, told, problems, logs, edits, sets, pressed, backs, files, change: next => { now = next; }, call: (name, ...args) => handles.get(name)(null, ...args)};
 }
 
 test('the review shows the page\'s answers, an earlier step\'s as saved, and what is still open', async () => {
@@ -27,8 +27,10 @@ test('the review shows the page\'s answers, an earlier step\'s as saved, and wha
   assert.deepEqual([read.rows.length, read.open, read.savedAt], [5, ['Start date'], 5]);
   assert.deepEqual(read.saved.map(one => [one.label, one.value, one.saved]), [['Phone', '+41 00', true]], 'a question the open page asks is never shown from the saved copy');
   await s.review.read('s1');
-  assert.deepEqual(s.told, [['background', 'review', 'failed', 'review-answer-unread']], 'told once');
-  assert.ok(!/Ada|\+41/.test(JSON.stringify([s.logs, s.told])), 'no answer in the log or the report');
+  // Why-changed (23 Dec 2026, coordinator 27, owner: "Yes"): looking at a filled form is no send, so an answer that cannot be read is its own kind of problem, never a failed send.
+  assert.deepEqual([s.told, s.problems], [[], [{key: 's1', signal: 'state', check: 'review-unread', code: 'menu-input'}]], 'told once, and no failed send');
+  assert.ok(s.logs.some(([, , line]) => line?.kinds?.join() === 'menu-input required'), 'the log says which kind of field was unread');
+  assert.ok(!/Ada|\+41/.test(JSON.stringify([s.logs, s.problems])), 'no answer in the log or the report');
 });
 
 // Owner's QA on 0.9.85 (#5117, part 3): the page of a form in Ready to send asked something new, and the form stayed there although it could not be sent.

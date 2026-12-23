@@ -49,6 +49,15 @@ function inPage(ask) {
     for (let box = e, up = 0; pick && box && up < 6; box = box.parentElement, up += 1) { const line = String(box.innerText || '').split('\n').map(flat).find(each => plain(each).slice(0, 160) === pick); if (line) return line; }
     return '';
   };
+  // A choice the person made themselves carries no mark of ours: the menu draws it as a chip beside its empty box. Looked for only in the box's own area (no other field lives there).
+  const CHIP = '[class*=single-value], [class*=multi-value]';
+  const chips = e => {
+    for (let box = e.parentElement, up = 0; box && up < 4 && [...box.querySelectorAll('input:not([type=hidden]):not([aria-hidden=true]), select, textarea')].every(each => each === e); box = box.parentElement, up += 1) {
+      const found = [...box.querySelectorAll(CHIP)].filter(one => !one.parentElement.closest(CHIP)).map(one => flat(one.innerText)).filter(Boolean);
+      if (found.length) return found.join(' · ');
+    }
+    return '';
+  };
   // clean-code-ok: Why (21 Dec 2026): one line per kind of control, each returning at once; a split would only scatter that list.
   const said = unit => {
     const [e] = unit;
@@ -63,12 +72,12 @@ function inPage(ask) {
       : {kind: 'choice', value: e.value === '' ? '' : flat(e.selectedOptions[0]?.text), options: [...e.options].filter(one => !one.disabled && one.value !== '').map(one => flat(one.text))};
     if (e.isContentEditable) return {kind: 'page', value: String(e.innerText || '').trim()};
     // Text typed in a search box whose list is still open is no answer until a choice is picked (A147).
-    if (menu(e)) { const value = (e.tagName === 'INPUT' && e.getAttribute('aria-expanded') === 'true' ? '' : flat(e.value)) || beside(e); return {kind: 'page', value, readable: !!value}; }
+    if (menu(e)) { const value = (e.tagName === 'INPUT' && e.getAttribute('aria-expanded') === 'true' ? '' : flat(e.value)) || beside(e) || chips(e); return {kind: 'page', value, readable: !!value, ...(value ? {} : {shape: e.tagName === 'INPUT' ? 'menu-input' : e.tagName === 'BUTTON' ? 'menu-button' : 'menu-box'})}; }
     return {kind: e.tagName === 'TEXTAREA' ? 'long' : e.type === 'number' ? 'number' : ['date', 'month', 'week', 'time', 'datetime-local'].includes(e.type) ? 'date' : 'text', value: String(e.value), type: e.type};
   };
   const row = (unit, at) => {
     const {readable = true, ...answer} = said(unit), locked = unit.every(e => e.disabled || e.readOnly), file = unit[0].type === 'file';
-    return {at, label: label(unit), required: required(unit), readable: file && !answer.value ? required(unit) === false : readable, ...answer, ...(locked ? {kind: 'page'} : {})};
+    return {at, label: label(unit), required: required(unit), readable: file && !answer.value ? required(unit) === false : readable, ...(file && !answer.value ? {shape: 'file'} : {}), ...answer, ...(locked ? {kind: 'page'} : {})};
   };
   if (!ask) return units.map(row).filter(each => each.label);
   const unit = units[ask.at], [e] = unit || [];
