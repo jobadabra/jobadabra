@@ -10,6 +10,8 @@ const LABEL = 'Do you hold a forklift licence?', LINE = 'Forklift licence: yes, 
 const field = { field: 'q', label: LABEL, type: 'radio', options: ['Yes', 'No'], required: true };
 const reply = (body, usage = { billing: 'subscription' }) => ({ stop_reason: 'end_turn', usage, content: [{ type: 'text', text: JSON.stringify(body) }] });
 const said = (over) => ({ field: 'q', note: '', value: 'No', confidence: 'high', category: 'knockout', use: 'fill', fact: 'other_saved', link_box: 'none', declares: 'none', source: '', ...over });
+// What a second reading was asked about: the home reading sends the list itself (declared-facts.js), the knockout reading puts it beside the saved lines.
+const askedIn = (request) => { const sent = JSON.parse(request.messages[0].content); return sent.answers || sent; };
 /** `verdict`: what the second reading says ({says, line}), an error, or 'silent'. */
 async function fill(answer, verdict = { says: 'agrees', line: LINE }, { asked = field, env = {}, test: testing = false, job = null, page = '' } = {}) {
   const checks = [], traces = [];
@@ -17,7 +19,7 @@ async function fill(answer, verdict = { says: 'agrees', line: LINE }, { asked = 
     if (request.output_config.format.schema.properties.answers) return reply({ eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers: [answer] });
     checks.push(request);
     if (verdict instanceof Error) throw verdict;
-    return reply(verdict === 'no list' ? { other: 1 } : { verdicts: verdict === 'silent' ? [] : JSON.parse(request.messages[0].content).answers.map(({ id }) => ({ id, ...verdict })) });
+    return reply(verdict === 'no list' ? { other: 1 } : { verdicts: verdict === 'silent' ? [] : askedIn(request).map(({ id }) => ({ id, ...verdict })) });
   } } };
   const { answers } = await answerForm({ PROFILE_TEXT: `# Alex Doe\n- ${LINE}\n- Languages: English C2`, ANSWERS_TEXT: '- Driving licence: (guess)', CV_FACTS_TEXT: '', store: { findJob: async () => job, kit: async () => null }, onAnswer: (trace) => traces.push(trace), ...env },
     { url: 'https://forms.example.test/a', fields: [asked], page_text: page, test: testing }, client);
@@ -121,4 +123,61 @@ test('a wrong one an older build kept is never typed back: another answer is off
 test('the person\'s own answer is never questioned or replaced, whatever the saved lines say', async () => {
   const { answer, calls } = await reopen(older({ mine: true }), { says: 'contradicts' });
   assert.deepEqual([answer.value, answer.use, calls], ['No', 'fill', { form: 0, check: 0 }]);
+});
+
+// Owner, 23 Dec 2026 ("Yes, saved facts only"): a knock-out on where the person lives or on relocation is typed when a saved fact gives the answer and the second reading agrees, even when the
+// first reading only suggested it. Every other suggested knock-out stays a suggestion.
+const MOVE = { field: 'q', label: 'Are you willing to relocate to Exampleville?', type: 'radio', options: ['Yes', 'No'], required: true };
+const MOVE_LINE = 'Open to relocating to Exampleville: yes';
+const HOME = { field: 'q', label: 'Are you currently living in Exampleland?', type: 'radio', options: ['Yes', 'No'], required: true };
+const HOME_LINE = 'I live in Sampletown, Exampleland';
+const saved = (line) => ({ PROFILE_TEXT: `# Alex Doe\n- ${line}` });
+const moved = (over) => said({ value: 'Yes', use: 'propose', fact: 'relocation', source: MOVE_LINE, ...over });
+const homed = (over) => said({ value: 'Yes', use: 'propose', fact: 'home_location', source: HOME_LINE, ...over });
+
+test('a suggested relocation answer is typed when the second reading agrees on a saved line', async () => {
+  const { answer, checks } = await fill(moved(), { says: 'agrees', line: MOVE_LINE }, { asked: MOVE, env: saved(MOVE_LINE) });
+  assert.deepEqual([answer.value, answer.use, checks.length], ['Yes', 'fill', 1]);
+});
+
+test('relocation: no saved line, an unsure reading or no reply leaves it suggested; a contradicting line asks the person', async () => {
+  for (const [verdict, line] of [[{ says: 'agrees', line: MOVE_LINE }, 'Languages: English C2'], [{ says: 'unsure', line: MOVE_LINE }, MOVE_LINE], ['silent', MOVE_LINE], [new Error('busy'), MOVE_LINE]]) {
+    const { answer } = await fill(moved(), verdict, { asked: MOVE, env: saved(line) });
+    assert.deepEqual([answer.value, answer.use], ['Yes', 'propose'], JSON.stringify([String(verdict), line]));
+  }
+  const { answer } = await fill(moved(), { says: 'contradicts', line: MOVE_LINE }, { asked: MOVE, env: saved(MOVE_LINE) });
+  assert.deepEqual([answer.value, answer.declares], ['', 'held']);
+});
+
+test('relocation asked in the negative: the second reading gets the question word for word and its answer', async () => {
+  const label = 'Are you NOT willing to relocate to Exampleville?';
+  const { answer, checks } = await fill(moved(), { says: 'contradicts', line: MOVE_LINE }, { asked: { ...MOVE, label }, env: saved(MOVE_LINE) });
+  assert.equal(answer.value, '');
+  assert.deepEqual(JSON.parse(checks[0].messages[0].content).answers, [{ id: 0, question: label, options: ['Yes', 'No'], answer: 'Yes' }]);
+});
+
+test('a suggested answer about where the person lives is typed when the second reading says the saved line states it', async () => {
+  const { answer, checks } = await fill(homed(), { states: 'yes' }, { asked: HOME, env: saved(HOME_LINE) });
+  assert.deepEqual([answer.value, answer.use, checks.length], ['Yes', 'fill', 1]);
+});
+
+test('residence: a line nobody saved, a reading that does not state it, or no reply leaves it suggested', async () => {
+  for (const [verdict, source] of [[{ states: 'yes' }, 'I live in Otherville, Elsewhere'], [{ states: 'yes' }, ''], [{ states: 'no' }, HOME_LINE], [{ states: 'unsure' }, HOME_LINE], ['silent', HOME_LINE]]) {
+    const { answer } = await fill(homed({ source }), verdict, { asked: HOME, env: saved(HOME_LINE) });
+    assert.deepEqual([answer.value, answer.use], ['Yes', 'propose'], JSON.stringify([verdict, source]));
+  }
+});
+
+test('a guess about home or a move (no saved fact) is never typed, and no other suggested knock-out is promoted', async () => {
+  for (const over of [{ fact: 'none' }, { fact: 'other_saved' }, { fact: 'start_date' }]) {
+    const { answer, checks } = await fill(moved(over), { says: 'agrees', line: MOVE_LINE }, { asked: MOVE, env: saved(MOVE_LINE) });
+    assert.deepEqual([answer.use, checks.length], ['propose', 0], over.fact);
+  }
+});
+
+// Seen live 16 Dec 2026, before the saved-home rule (#5007): "do you live in <region>?" came back empty beside a saved home. A stated yes/no about a region is typed.
+test('a yes/no about living in a region is typed from the saved home', async () => {
+  const asked = { ...HOME, label: 'Are you currently residing in Europe?' };
+  const { answer } = await fill(homed({ use: 'fill' }), { states: 'yes' }, { asked, env: saved(HOME_LINE) });
+  assert.deepEqual([answer.value, answer.use], ['Yes', 'fill']);
 });

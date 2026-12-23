@@ -297,8 +297,8 @@ export function pollBackgroundApply(config) {
     for (const end of result.closes || []) await owned().closeSession(end.session).catch(() => false);   // a read the app ended without a report (Cancel, a timeout, #2624)
     for (const handoff of result.handoffs || []) {
       const row = await owned().inspect(handoff.session);
-      if (!row || row.resumedAt >= asked) continue;   // the person's step took this form back after the app wrote this answer
-      await owned().requireManual(handoff.session, handoff.reason);
+      // A step of the person's that took this form back after `asked` overtook the app's answer. Judged inside the rows' queue: a pass landing after the read above was undone, and its form stayed held (A223).
+      if (!row || !await owned().requireManual(handoff.session, handoff.reason, asked)) continue;
       if (ENDS_RUN.has(handoff.reason) && !row.pageHeld) await holdPage(row);
       if (handoff.reveal && !row.revealedAt) await owned().reveal(handoff.session);
       checks.look(handoff.session).catch(() => decide('apply', 'the page after a check could not be looked at', {session: handoff.session}));   // not awaited: an AI look must not hold the poll

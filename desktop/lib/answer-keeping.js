@@ -5,9 +5,17 @@ import {cached, isJobOnly} from './question-verdicts.js';
 import {keyOf} from '../renderer/question-filter.js';
 
 /** Whether the app's own verdict lets an answer to `question` be reused on other applications. Never on a guess: no verdict, no saving. */
-export function reusable(storage, question) {
+export const reusable = (storage, question) => !whyNot(storage, question);
+
+/** Why an answer to `question` is not reused, in fixed words for the log; '' when it is. */
+function whyNot(storage, question) {
   const entry = cached(storage)[keyOf(question)];
-  return entry?.reuse === 'reusable' && entry.sensitive === false && entry.person_only !== true && entry.marketPay !== true && !isJobOnly(entry);
+  if (!entry) return 'not judged';
+  if (entry.reuse === 'consent') return 'consent';
+  if (entry.reuse !== 'reusable' || isJobOnly(entry)) return 'one job';
+  if (entry.sensitive !== false) return 'sensitive';
+  if (entry.person_only === true) return 'only the person';
+  return entry.marketPay === true ? 'this role pay' : '';
 }
 
 /**
@@ -16,7 +24,7 @@ export function reusable(storage, question) {
  * The log line carries the scope only, never a word of the question or of the answer (catch-problems-first: a stranger's failed save is found without asking them).
  */
 export async function keepAnswer(storage, question, answer, session, {remember, forms, log, options = {}}) {
-  const next = reusable(storage, question);
+  const why = whyNot(storage, question), next = !why;
   let failed = '';
   if (next) {
     const result = await remember(storage, question, answer, undefined, options).catch(error => ({ok: false, error: String(error?.message || error)}));
@@ -24,6 +32,6 @@ export async function keepAnswer(storage, question, answer, session, {remember, 
     failed = result.error || 'not saved';
   }
   const here = Boolean(session) && forms.answerMine(session, question, answer) === true;
-  log('answers', failed ? 'drawer answer not saved for next time' : here ? 'drawer answer kept' : 'drawer answer held nowhere', {scope: 'job'});
+  log('answers', failed ? 'drawer answer not saved for next time' : here ? 'drawer answer kept' : 'drawer answer held nowhere', {scope: 'job', why: why || (failed ? 'save failed' : '')});
   return failed ? {ok: true, saved: false, here, error: failed} : {ok: true, saved: false, here};
 }
