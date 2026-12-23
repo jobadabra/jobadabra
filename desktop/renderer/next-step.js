@@ -18,7 +18,7 @@ import {leftForPerson} from './left-for-person.js';
 import {pressedUnsure, wasReady} from './ready-groups.js';
 
 /** The sections of Needs you, in the order shown: a known single step, questions to answer, what to check or start again, then the jobs only checked. */
-export const SECTIONS = ['one', 'answer', 'restart', 'start'];
+export const SECTIONS = ['one', 'answer', 'restart', 'start', 'reopening'];
 // Every step and its section. Why a map and no fallback: a new step without a section fails its test instead of landing in a wrong place.
 // Why (21 Dec 2026, via coordinator 27): a refused application is something to check, with no question to answer in the app, so it sits under Check or restart.
 // Why-changed: Apply sat under Check or restart (owner, 21 Dec 2026) — owner, 22 Dec 2026, asked with choices: "Own section", a last one, "Not started yet" (A117: beside interrupted applications it read as one of them).
@@ -26,8 +26,9 @@ const SECTION_OF = {SolveCheck: 'one', SignIn: 'one', RenewLinkedin: 'one', Make
   Answer: 'answer', AnswerNamed: 'answer', AnswerIt: 'answer', FinishForm: 'answer', StillAsks: 'answer', FormStillOpen: 'answer',
   ConfirmSent: 'restart', Refused: 'restart', Continue: 'restart', ReopenForm: 'restart', StartAgain: 'restart', ReadPage: 'restart', PostingClosed: 'restart', OpenPage: 'restart', OpenBrowser: 'restart', Apply: 'start', CancelRun: 'restart'};
 export const STEPS = Object.keys(SECTION_OF);
-/** The section of a step (a name of STEPS): 'one' | 'answer' | 'restart' | 'start'. Throws for a step it does not know. */
+/** The section of a step (a name of STEPS): 'one' | 'answer' | 'restart' | 'start' | 'reopening'. Throws for a step it does not know. */
 export function sectionOf(step) {
+  if (step === 'Reopening') return 'reopening';   // the app's own work (A265): no button, so it is not one of STEPS
   if (!Object.hasOwn(SECTION_OF, step)) throw new Error(`next-step: no section for the step ${step}`);
   return SECTION_OF[step];
 }
@@ -88,6 +89,7 @@ const checkStands = (held, facts) => facts.form?.check === true && !facts.gone &
 const noPageYet = (held, reason) => keptHere(held) || reason === 'not_started';   // words-ok: our own hand-off reason id, not page knowledge
 function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
+  if (held.reopeningNeeds) return ['Reopening', {}];   // A265: nothing is asked until its page is back
   if (pressedUnsure(held)) return turnAction(item, facts);   // a pressed Send: "was it sent?", or what the open form still asks (pipeline-stage.js)
   if (Object.hasOwn(ONLY_STEP, reason)) return [ONLY_STEP[reason], {}];
   if (noPageYet(held, reason)) return goOn(held);

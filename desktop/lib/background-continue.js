@@ -35,3 +35,10 @@ export function continuesAfterRestart(state, stage, {now = 0} = {}) {
 
 /** Pure: whether this job may run in Background only: its own limit says so, or says something this version cannot read. No limit at all is none. */
 export const backgroundOnly = state => state.maxAutomation !== undefined && state.maxAutomation !== 'full';
+
+// Why (A265, owner, 23 Dec 2026, 0.9.104 → 0.9.105): a job that waited for the person jumped to "Filling" while a restart reopened its page. It stays theirs until the new page is judged.
+const REOPENS_AS = new Set(['queued', 'preflight', 'filling']);   // words-ok: our own state ids
+/** `requeued` with `reopeningNeeds` when `state`, as the restart found it, waited for the person. */
+export const keepsNeeds = state => ((state.manualOverride ? state.state === 'needs_user_handoff' : state.state === 'ready_for_review' && !state.readyToSendAt) ? {reopeningNeeds: true} : {});   // words-ok: our own state ids
+/** Pure: the mark goes with the first state that is no longer the reopening itself. */
+export const reopeningEnded = state => (state.reopeningNeeds && !REOPENS_AS.has(state.state) ? {...state, reopeningNeeds: false} : state);

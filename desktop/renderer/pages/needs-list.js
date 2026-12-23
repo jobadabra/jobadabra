@@ -17,6 +17,7 @@ const word = (key, values) => t(`pagesNextStep.${key}`, values);
 /** A section's head: the first says the gain ("4 jobs need just one step from you"), the others their name and count. */
 function headOf(name, count) {
   const head = el('div', 'ready-group-head');
+  if (name === 'reopening') return null;   // A265: the app's own work, under no heading and in no count
   head.append(el('h2', '', name === 'one' ? word('oneTitle', {count}) : word(`${name}Title`)));
   if (name !== 'one') head.append(pill(String(count), 'warn'));
   if (name === 'answer') head.append(el('span', 'muted', word('answerLead')));
@@ -104,7 +105,7 @@ export function paintNeeds(box, entries, failed) {
     const card = el('section', 'card ready-group ap-now'), list = el('ol', 'ss-list');
     card.dataset.section = name;
     list.append(...rows.map(entry => rowOf({...entry, identity: identityOf(entry, names)}, failed, true)));
-    card.append(headOf(name, rows.length), list);
+    card.append(...[headOf(name, rows.length), list].filter(Boolean));
     return card;
   }));
 }
