@@ -425,3 +425,50 @@ test('A226: a dropped press says where its picture and the page stood, and a fre
   assert.deepEqual(fresh.map(m => [m.data, m.sy]), [['now', 2137]]);
   assert.equal(f.calls.filter(([method]) => method === 'Input.dispatchMouseEvent').length, 0, 'the press still never reaches the page');
 });
+
+// A226 (23 Dec 2026): the screencast says scroll 0 while the page stands at 900. A picture's place is the page's own reading, the same before and after its capture; else null, and a press on it goes nowhere.
+test('A226: a picture’s place is the page’s reading around its capture, and a scroll in between proves none', async () => {
+  const f = fakes(), at = {t: 'mouse', x: 10, y: 20, button: 'left', clickCount: 1, buttons: 1}, said = [];
+  const send = f.cdp.send;
+  let pageY = 0, scrollDuringShot = 0;
+  f.cdp.send = async (method, params) => {
+    if (method === 'Page.getLayoutMetrics') return {cssVisualViewport: {pageX: 0, pageY, clientWidth: 800, clientHeight: 600}};
+    if (method === 'Page.captureScreenshot') { pageY += scrollDuringShot; return {data: 'shot'}; }
+    return send(method, params);
+  };
+  await attachLive(f.channel, f.cdp, {watchPress: () => why => said.push(why || 'sent')});
+  const frame = () => f.emit('Page.screencastFrame', {data: 'x', sessionId: 1, metadata: {scrollOffsetY: 0, timestamp: Date.now() / 1000 + 1}});
+  const last = () => f.sent.filter(m => m.kind === 'frame' || m.kind === 'first').at(-1);
+  const turns = async () => { for (let i = 0; i < 50; i++) await new Promise(resolve => setImmediate(resolve)); };
+  pageY = 900;
+  await frame();
+  assert.deepEqual([last().sy], [null], 'the page moved since the last reading: no place for this frame');
+  await frame();
+  assert.deepEqual([last().sy], [900], 'still, read before and after: the page’s own place, not the screencast’s 0');
+  await f.emit('Page.screencastFrame', {data: 'old', sessionId: 2, metadata: {timestamp: 1}});
+  assert.equal(last().sy, null, 'captured before the reading it would borrow');
+  scrollDuringShot = 100;
+  f.message({...at, type: 'mousePressed', sx: null, sy: null}); f.message({...at, type: 'mouseReleased'});
+  await turns();
+  assert.deepEqual(said, ['picture-unsettled']);
+  assert.equal(last().sy, null, 'a scroll while the fresh picture was taken: it carries no place');
+  f.message({...at, type: 'mousePressed', sx: 0, sy: 900}); f.message({...at, type: 'mouseReleased'});
+  await turns();
+  assert.equal(f.calls.filter(([method]) => method === 'Input.dispatchMouseEvent').length, 0, 'neither press reached the page');
+  f.close();
+});
+
+// A170: a press is held against where the page stands; a page that cannot say takes nothing, however good the picture was.
+test('A226: a press on a proven picture is not sent when the page cannot say where it is', async () => {
+  const f = fakes(), at = {t: 'mouse', x: 10, y: 20, button: 'left', clickCount: 1, buttons: 1}, said = [];
+  const send = f.cdp.send;
+  let fails = false;
+  f.cdp.send = async (method, params) => { if (method === 'Page.getLayoutMetrics' && fails) throw new Error('gone'); return send(method, params); };
+  await attachLive(f.channel, f.cdp, {watchPress: () => why => said.push(why || 'sent')});
+  fails = true;
+  f.message({...at, type: 'mousePressed', sx: 0, sy: 0}); f.message({...at, type: 'mouseReleased'});
+  for (let i = 0; i < 50; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(said, ['page-unread']);
+  assert.equal(f.calls.filter(([method]) => method === 'Input.dispatchMouseEvent').length, 0);
+  f.close();
+});

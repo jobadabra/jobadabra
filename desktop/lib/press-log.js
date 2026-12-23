@@ -26,7 +26,7 @@ export function watchPress(cdp, message, report, {wait = ms => new Promise(done 
   const line = async (why, places) => {
     const was = await before;
     const said = {sent: !why, why: word(why), tag: word(was?.tag), role: word(was?.role), expanded: word(was?.expanded)};
-    const place = {scrollX: number(was?.scrollX), scrollY: number(was?.scrollY), scale: number(was?.scale), zoom: number(message.zoom)};
+    const place = {scrollX: number(was?.scrollX), scrollY: number(was?.scrollY), scale: number(was?.scale), zoom: number(message.zoom), ...(message.picture ? {picture: word(message.picture), ageMs: number(message.ageMs), viewScale: number(message.viewScale)} : {})};
     // A226: a dropped press also says where its picture stood and where the page stood, as numbers only.
     if (why) return report({...said, ...place, ...Object.fromEntries(['pictureX', 'pictureY', 'pageX', 'pageY'].filter(key => places && key in places).map(key => [key, number(places[key])]))});
     await wait(LIST_MS);
@@ -35,4 +35,22 @@ export function watchPress(cdp, message, report, {wait = ms => new Promise(done 
     return report({...said, expandedAfter: word(now?.expanded), listOpened: opened, ...place});
   };
   return (why = '', places) => line(why, places).catch(() => {});
+}
+
+export const DROPPED_IN_A_ROW = 3;
+const HELD = ['filling', 'sending', 'not-taking-input'];
+/** One live view's presses, sent against dropped. -> {add(line), summary()}; `alert(why)` is called once, at the third drop with no sent press between. Counts and codes only. */
+export function createPressCount(alert = () => {}) {
+  let sent = 0, dropped = 0, inARow = 0, told = false;
+  return {
+    add({sent: went, why}) {
+      if (went) { sent += 1; inARow = 0; return; }
+      if (why === 'list-drawn-here') return;   // the viewer drew the list itself: nothing was lost
+      dropped += 1;
+      if (HELD.includes(why)) return;   // the app holds the page on purpose (a fill or a Send runs, the card says so): counted, never an alarm
+      inARow += 1;
+      if (inARow >= DROPPED_IN_A_ROW && !told) { told = true; alert(why); }
+    },
+    summary: () => ({sent, dropped}),
+  };
 }

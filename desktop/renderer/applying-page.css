@@ -56,9 +56,8 @@
 .ss-row-next.is-filling { color: var(--muted); }
 .ss-row-next.is-needs { color: var(--warn); font-weight: 600; }
 .ss-row-next.is-needs.is-bad { color: var(--bad); }
-.ss-question-text { overflow-wrap: anywhere; white-space: pre-line; }
-.ss-question-preview { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--sp-1); }
-.ss-question-preview:not(.is-open) .ss-question-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* A named question in the list: one line, cut at a word with "…" (the clamp breaks between words); the whole text is in the tooltip (A231). */
+.ss-question-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
 #ap-stage-empty { margin-top: var(--sp-2); }
 /* Needs you (pages/needs-list.js): the row's one button at its end, all of one width so they read as a column. */
 #ap-needs-sections .ss-row { display: flex; align-items: center; gap: var(--sp-3); }

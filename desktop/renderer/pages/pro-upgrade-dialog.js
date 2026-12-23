@@ -9,6 +9,7 @@ import {openSetting} from './settings.js';
 import {PRO_FEATURES, openWaitlist} from './plan-waitlist.js';
 import {promoLink} from './plan-promo.js';
 import {reloadPlan} from './plan.js';
+import {bindProPress} from './pro-press.js';
 import {proGate} from '../pro-gate.js';
 import {PROMISE} from '../pro-promise.js';
 
@@ -46,3 +47,4 @@ export function openProGate(state = shared.licenseState || {}) {
   if (gate === 'buy') openSetting('plan'); else openUpgradeDialog();
   return true;
 }
+bindProPress(() => openProGate());

@@ -398,7 +398,7 @@ export const messages = {
   "hostedOffLine": "Turn it on to get new matches every morning at {email}, even when your Mac is off.",
   "hostedReady": "Searches start as soon as you turn it on. Matches go to {email}.",
   "hostedInactive": "Paused: you have not opened Jobadabra for 14 days. Resume to get matches again.",
-  "hostedTrialOver": "Your free trial is over. Pro is a {promise}. Always on keeps running on your AI credit; top-ups are one-time too.",
+  "hostedTrialOver": "Free trial over: Always on paused searches on our servers. Get Pro to continue. Pro is a {promise}.",
   "hostedBudget": "Paused: the free AI in your trial is used up. Pro is a {promise}. Always on keeps running on your AI credit; top-ups are one-time too.",
   "hostedGuard": "Paused: it reached this month's limit. It continues next month.",
   "hostedPaused": "Paused. Resume to get matches again.",

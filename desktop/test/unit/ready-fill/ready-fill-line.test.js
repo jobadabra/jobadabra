@@ -108,3 +108,19 @@ test('a form still waits 3 s for the record at the fill\'s end when no settle ti
     assert.equal((await run).state, 'prepared');
   } finally { mock.timers.reset(); }
 });
+
+test('nothing filled and the extension still at work at the fill limit is "ran out of time", never "no form"', async () => {
+  const {fillJob} = await import('../../../ready-fill/fill-job.mjs');
+  const page = {evaluate: async () => false, goto: async () => {}, close: async () => {}, waitForFunction: async () => { throw new Error('no panel'); }};
+  const standIn = {started: () => true, outcome: () => ({filled: 0, left: 0}), role: () => '', asking: () => 0, answered: () => 0};   // no AI ask under way: a page that never finishes loading
+  const settle = async () => { for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve)); };
+  mock.timers.enable({apis: ['setTimeout']});
+  try {
+    let result = null;
+    const context = {newPage: async () => page, serviceWorkers: () => [{evaluate: async () => true}]};
+    const run = fillJob({context, standIn, job: {id: 'j1', url: 'https://boards.example.com/j1'}, record: () => null, fillSeconds: 5, settleMs: 0}).then(done => { result = done; });
+    for (let second = 0; second < 40 && !result; second++) { await settle(); mock.timers.tick(1000); }
+    await settle(); mock.timers.tick(0); await run;
+    assert.deepEqual([result.state, result.wall], ['failed', 'timeout']);
+  } finally { mock.timers.reset(); }
+});

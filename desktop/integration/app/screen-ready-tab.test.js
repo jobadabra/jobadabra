@@ -42,25 +42,27 @@ before(() => {
       + `Use the sample identifier ${'ExampleServiceIdentifier'.repeat(8)} in your example.`;
     heardStored({url: 'https://jobs.ready-tab.example/roles/2', read: {...later.read, match: {missing: [{kind: 'answer', label: question}], unjudged: 0, unnamed: 0}}});
     document.querySelector('[data-applying-tab="needs"]').click();   // the Needs-you-first jobs sit under the pipeline's Needs you tab (17 Dec 2026), hidden while Ready to send shows
-    const row = await kit.until(() => {
+    await kit.until(() => {
       const candidate = document.querySelector('#ap-needs-sections .ss-row[data-key$="/roles/2"]');
       return candidate?.querySelector('.ss-row-next')?.textContent.includes(question) && candidate;
     }, 'the long question on the row');
     const section = document.getElementById('ap-needs-sections');
     section.style.width = '500px';
     const bounds = section.getBoundingClientRect();
-    const label = row.querySelector('.ss-row-next'), toggle = row.querySelector('button[aria-expanded]');
-    const collapsed = label.clientHeight, startsClosed = toggle?.getAttribute('aria-expanded') === 'false';
-    toggle?.click();
-    const button = row.querySelector('.ss-row-do').getBoundingClientRect();
+    // The list may be drawn again as it settles: the row there is now is the one hovered (its keyboard focus: needs-question-line.test.js).
+    let label = null;
+    const tip = await kit.until(() => {
+      const now = document.querySelector('#ap-needs-sections .ss-row[data-key$="/roles/2"] .ss-row-next');
+      if (now !== label) { label = now; label?.dispatchEvent(new window.MouseEvent('mouseover', {bubbles: true})); }
+      return label?.isConnected && document.querySelector('.ui-tooltip:not([hidden])');
+    }, 'the tooltip of the long question');
+    const shown = tip.getBoundingClientRect(), line = label.getBoundingClientRect(), answer = label.closest('.ss-row'), button = answer.querySelector('.ss-row-do').getBoundingClientRect();
     seen.preview = {
-      width: bounds.width, edge: bounds.right, button: button.right, startsClosed,
-      expands: toggle?.getAttribute('aria-expanded') === 'true' && label.clientHeight > collapsed,
-      fits: label.getBoundingClientRect().right <= button.left && label.scrollWidth <= label.clientWidth && label.scrollHeight === label.clientHeight,
-      complete: label.textContent.includes(question),
+      width: bounds.width, edge: bounds.right, button: button.right,
+      oneLine: line.height < parseFloat(window.getComputedStyle(label).lineHeight || 24) * 1.5, fits: line.right <= button.left, noMore: ![...answer.querySelectorAll('button')].some(each => /^(more|show less)$/i.test(each.textContent.trim())),
+      whole: tip.textContent.includes(question), bounded: shown.width <= 481 && shown.right <= window.innerWidth,
     };
-    toggle?.click();
-    seen.preview.collapses = toggle?.getAttribute('aria-expanded') === 'false' && label.clientHeight === collapsed;
+    label.dispatchEvent(new window.MouseEvent('mouseout', {bubbles: true}));
     section.style.width = '';
     document.querySelector('[data-applying-tab="ready"]').click();   // back to Ready to send: a check that now finds nothing to do still lists nothing there
     heardStored({url: later.url, read: later.read});   // what the app sends when its own next try worked
@@ -103,11 +105,12 @@ test('a job already applied to is not offered, and a form the AI could not compa
   assert.equal(moved, true, 'its comparison done, it still is not listed in Ready to send');
 });
 
-test('a long question expands before Answer, wraps in the narrow list and folds again', live, () => {
-  const {width, edge, button, startsClosed, expands, fits, complete, collapses} = screen.result.preview;
+// Why-changed: the row no longer expands with More — the owner, 23 Dec 2026: "very texty/longy... breaks the UI look and feel".
+test('a long question is one line before Answer in the narrow list, and its tooltip says it whole', live, () => {
+  const {width, edge, button, oneLine, fits, noMore, whole, bounded} = screen.result.preview;
   assert.equal(width, 500);
   assert.ok(button <= edge, `the Answer button ends at ${button}, the list at ${edge}`);
-  assert.deepEqual({startsClosed, expands, fits, complete, collapses}, {startsClosed: true, expands: true, fits: true, complete: true, collapses: true});
+  assert.deepEqual({oneLine, fits, noMore, whole, bounded}, {oneLine: true, fits: true, noMore: true, whole: true, bounded: true});
 });
 
 test('an application opened from the menu shows on Applications, and the palette entry comes back to the tab', live, () => {

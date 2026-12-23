@@ -243,6 +243,7 @@ function outcomeOf(run, fresh) {
 }
 // Why a run did not finish as asked (stopped, interrupted, not connected, a problem, the AI limit, failed), or ''. Split out of outcomeOf as a pure move.
 function problemOf(run) {
+  if (run.skipped) return run.skipped;
   if (run.stopped === 'you') return t('pagesExtraCommon.stoppedByYou');
   // Closed while it ran (lib/pipeline.js INTERRUPTED): said as such, as its box does (7 Oct 2026: the row read "Unexpected error")
   if (run.interrupted) return t('pagesExtraCommon.interrupted');

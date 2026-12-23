@@ -22,6 +22,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
   const {acceptConsents, ...person} = batch.contact || {}, off = acceptConsents === true ? null : {acceptConsents: false};   // the person's "Consent boxes" switch (lib/ready-batch.js); anything but a clear "on" leaves consents to them
   const passes = new Map(), roles = new Map(), stuck = new Map(), started = new Map(), said = new Map(), asked = [];   // said: per job, the AI's answers with the question each was for (the morning's Open in Chrome replays them)
   let answered = 0;   // the AI answers asked since the form now filling started (forms fill one at a time: the live line's count)   // passes: per job, the counts of each fill pass (a second pass fills only what the first left)
+  let ended = '';
   let asking = 0;   // the AI asks (answers, page kind) not answered yet
   const open = async ask => { asking++; try { return await ask(); } finally { asking--; } };
   const answers = {
@@ -69,6 +70,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       if (route === '/extension/event' && parsed?.type === 'stuck' && parsed.url) stuck.set(key(parsed.url), {why: String(parsed.why || ''), needs: String(parsed.needs || '')});   // the fill's own dead end: its reason and the fixed sentence, no page text
       if (route === '/extension/review' && parsed?.url) roles.set(key(parsed.url), String(parsed.role || ''));
       const found = answers[route] ? await answers[route](server.address().port, url, parsed) : {};
+      if (route === '/extension/page-kind' && found?.role) ended = found.role;
       response.writeHead(200, HEADERS); response.end(JSON.stringify(found));
     });
   });
@@ -79,6 +81,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     outcome: url => { const list = passes.get(key(url)); return list?.length ? {filled: list.reduce((sum, pass) => sum + pass.fields, 0), left: list.at(-1).unfilled, role: roles.get(key(url)) || '', usd: list.reduce((sum, pass) => sum + pass.usd, 0)} : null; },
     started: url => started.get(key(url)) || 0,
     role: url => roles.get(key(url)) || '',
+    endedOn: () => ended,   // what the AI called the last page it judged since the reset (forms fill one at a time)
     stuck: url => stuck.get(key(url)) || null,
     answered: () => answered,
     asking: () => asking,
@@ -89,7 +92,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     // A form added to the night while it runs (a 2nd Fill again joins the line): its kit and files are served like the others.
     add: job => { if (!batch.jobs.some(each => each.id === job.id)) batch.jobs.push(job); jobs.set(key(job.url), job); },
     // Before a form fills (again): what an earlier pass of it reported is forgotten, so its outcome is this fill's.
-    reset: url => { landed.delete(bare(url)); for (const map of [passes, roles, stuck, started, said]) map.delete(key(url)); answered = 0; },
+    reset: url => { landed.delete(bare(url)); for (const map of [passes, roles, stuck, started, said]) map.delete(key(url)); answered = 0; ended = ''; },
     close: () => new Promise(resolve => server.close(resolve)),
   };
 }

@@ -398,7 +398,7 @@ export const messages = {
   "hostedOffLine": "Einschalten, um jeden Morgen neue Treffer an {email} zu erhalten, auch wenn Ihr Mac aus ist.",
   "hostedReady": "Die Suche beginnt beim Einschalten. Treffer gehen an {email}.",
   "hostedInactive": "Pausiert: Jobadabra seit 14 Tagen nicht geöffnet. Fortsetzen, um wieder Treffer zu erhalten.",
-  "hostedTrialOver": "Ihr kostenloser Test ist vorbei. Pro ist ein {promise}. Immer aktiv läuft mit Ihrem KI-Guthaben weiter; auch Aufladungen sind einmalig.",
+  "hostedTrialOver": "Testphase vorbei: Always on hat die Suchen auf unseren Servern pausiert. Hol dir Pro, um fortzufahren. Pro ist ein {promise}.",
   "hostedBudget": "Pausiert: Die kostenlose Test-KI ist aufgebraucht. Pro ist ein {promise}. Immer aktiv läuft mit Ihrem KI-Guthaben weiter; auch Aufladungen sind einmalig.",
   "hostedGuard": "Pausiert: Monatslimit erreicht. Nächsten Monat geht es weiter.",
   "hostedPaused": "Pausiert. Fortsetzen, um wieder Treffer zu erhalten.",

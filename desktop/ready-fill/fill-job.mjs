@@ -7,13 +7,16 @@ import {startFillVideo} from './fill-video.mjs';
 const FILL_HANG = 4;
 const FILL_BUTTON = /^(fill anyway|fill this form|fill again)$/i;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// The extension's own word on whether a read, a fill or a page move is under way (extension/busy.js). A worker that cannot be asked is not at work.
+const extensionBusy = async context => !!await context.serviceWorkers?.()[0]?.evaluate(() => globalThis.jobadabraBusy?.()).catch(() => false);
 
-// Pure: the outcome word from what the extension reported. `outcome` is the stand-in's {filled, left, role} or null; `panel` says whether the extension's panel appeared and offered Fill.
 // The extension's own fixed sentence for a posting that is closed or gone (extension/ladder/site-broken.js brokenNeed; desktop/test/unit/ready-fill/ready-fill.test.js keeps the two in step).
 export const CLOSED_NEED = /^This posting is (closed|gone)/;
-export function classify({outcome, panel, role, stuck = null}) {
+// Pure: the outcome word from what the extension reported. `outcome` is the stand-in's {filled, left, role} or null; `panel` says whether the extension's panel appeared and offered Fill.
+export function classify({outcome, panel, role, stuck = null, endedOn = ''}) {
   if (!outcome?.filled && stuck?.why === 'site_broken' && CLOSED_NEED.test(stuck.needs || '')) return {state: 'closed', wall: ''};   // the AI said the posting is closed: not "no form"
-  if (outcome && (outcome.role || role) === 'account') return {state: 'wall', wall: 'account'};   // a sign-in or sign-up page: phase 1 makes no account
+  // Why (23 Dec 2026): the extension types the email on a sign-in page too, so a count alone made that page a "prepared" form.
+  if (endedOn === 'account' || outcome && (outcome.role || role) === 'account') return {state: 'wall', wall: 'account'};   // a sign-in or sign-up page: phase 1 makes no account
   if (!outcome) return panel ? {state: 'failed', wall: 'no-record'} : {state: role === 'account' ? 'wall' : 'no-form', wall: role === 'account' ? 'account' : ''};
   if (!outcome.filled) return {state: 'no-form', wall: ''};
   return {state: outcome.left === 0 ? 'prepared' : 'partial', wall: ''};
@@ -38,6 +41,24 @@ async function pressFill(page, standIn, address, seconds = 25, settleMs = 3000) 
   }, FILL_BUTTON.source).catch(() => false);
 }
 
+// Wait for the fill's record on one job's tab. -> {stopped: the owner stopped it, late: still at work after fillSeconds with nothing filled}; never throws.
+// Why (23 Dec 2026, A219, both of the owner's nights "no-record", and two employers' "no-form" the same day): the AI's answer came 13 to 45 s before the form was given up, and a pass on a
+// posting reports "0 filled" while the extension is still on its way to the form or the sign-in page. So progress is counted from the last AI ask, and a record that filled nothing is judged
+// only once the extension says it is idle, twice running; FILL_HANG of fillSeconds is the hang guard for a page that never stops asking.
+async function waitForFill({context, standIn, url, panel, fillSeconds, onStep}) {
+  for (let waited = 0, quiet = 0, idle = 0, empty = 0; panel && !standIn.outcome(url)?.filled && idle < 2; waited++) {
+    const record = !!standIn.outcome(url);
+    if (empty >= fillSeconds || waited >= fillSeconds * FILL_HANG) return {late: record && !idle};   // still at work after an empty record: the run's cap, whether or not an ask is under way
+    if (!record && quiet >= fillSeconds) break;
+    await wait(1000);
+    quiet = standIn.asking?.() ? 0 : quiet + 1;
+    if (standIn.outcome(url)) { empty++; idle = standIn.asking?.() || await extensionBusy(context) ? 0 : idle + 1; }
+    const asked = standIn.answered?.() || 0;
+    if (waited % 5 === 4 && await onStep(asked ? 'answering' : 'filling', asked || null)) return {stopped: true};   // every 5 s: the line moves, and a Stop is heard
+  }
+  return {};
+}
+
 // Why (7 Nov 2026, ts 5/7, owner: "windows unit tests are still very slow"): settleMs is the two settle waits (the panel's buttons, the record at the fill's end), 3 s each; ready-fill-line.test.js spent 3 s per form (15 s a file) on them with a stand-in that has settled already, so a test passes 0. A night never does.
 // context: the night's Playwright context; standIn: createStandIn(); job: {id, url}. -> the outcome plus the tab and the fill's video ({path, bytes, secs} or null).
 // record(page): starts the fill's video (Watch the fill, owner 18 Oct 2026: every form the night opens, 3 minutes at most); it stops once the outcome is read, before the tab is held.
@@ -51,16 +72,11 @@ export async function fillJob({context, standIn, job, fillSeconds = 120, record 
   try { await page.goto(formUrl(job.url), {waitUntil: 'domcontentloaded', timeout: 30000}); } catch { return {page, state: 'failed', wall: 'unreachable', filled: 0, left: 0, humanCheck: false, ms: Date.now() - started, video: await video()}; }
   if (await onStep('form')) return stopped();
   const panel = await pressFill(page, standIn, job.url, undefined, settleMs);
-  // Why (23 Dec 2026, A219, both of the owner's nights "no-record"): the AI's answer came 13 to 45 s before the form was given up, on a slow page. An ask in flight is progress: the wait is counted from
-  // the last one, not from the press; FILL_HANG of it is the hang guard for a page that never stops asking.
-  for (let waited = 0, quiet = 0; panel && quiet < fillSeconds && waited < fillSeconds * FILL_HANG && !standIn.outcome(job.url); waited++) {
-    await wait(1000);
-    quiet = standIn.asking?.() ? 0 : quiet + 1;
-    const asked = standIn.answered?.() || 0;
-    if (waited % 5 === 4 && await onStep(asked ? 'answering' : 'filling', asked || null)) return stopped();   // every 5 s: the line moves, and a Stop is heard
-  }
+  const waited = await waitForFill({context, standIn, url: job.url, panel, fillSeconds, onStep});
+  if (waited.stopped) return stopped();
   if (await onStep('reading')) return stopped();
   await wait(settleMs);   // the record is written once, at the fill's end; the page settles and a later pass or update may follow
-  const outcome = standIn.outcome(job.url), verdict = classify({outcome, panel, role: standIn.role(job.url), stuck: standIn.stuck?.(job.url) ?? null});
+  const outcome = standIn.outcome(job.url), judged = classify({outcome, panel, role: standIn.role(job.url), stuck: standIn.stuck?.(job.url) ?? null, endedOn: standIn.endedOn?.() || ''});
+  const verdict = waited.late && judged.state === 'no-form' ? {state: 'failed', wall: 'timeout'} : judged;
   return {page, ...verdict, filled: outcome?.filled || 0, left: outcome?.left || 0, humanCheck: await humanCheckIn(page), ms: Date.now() - started, video: await video()};
 }

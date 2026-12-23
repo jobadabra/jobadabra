@@ -20,7 +20,8 @@ PERMIT_RULE = """- permit_asks: list every form question about the right to work
 "work_right" when yes means the candidate may work there, "sponsorship" when yes means they need an employer's sponsorship or visa, "citizen_of" \
 when yes means they are a citizen or national of one of the countries it lists (never residency or the right to work; worded in the negative, yes still \
 means they are one), "other" for anything else about it. countries: the ISO 3166 alpha-2 codes of the countries the question is about; when it names none, those of the job's own \
-location; [] when neither says. A region such as the EU is every member country. searched: true only when every one of those countries is a \
+location; [] when neither says. A question about the country the candidate lives in now (\"where you reside\", \"your current location\", \"country of residence\", in any words) is \
+about that country, never the job's: countries = the country of the home address the profile states, named true; [] when it states none. A region such as the EU is every member country. searched: true only when every one of those countries is a \
 country of the candidate's search places (given with the job). yes and no: the listed option that means yes and the one that means no, copied \
 exactly; "Yes" and "No" in the form's language for a text box."""
 

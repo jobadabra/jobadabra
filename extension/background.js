@@ -4,7 +4,7 @@ import {displayText} from './display-cache.js'; import {stepBox} from './step-bo
 import {NO_APP, api, apiFor, fillTab, settings} from './flow.js';
 import {displayError} from './display-errors.js';
 import {plainWhy,plainWhyDisplay} from './ai-reply.js';
-import {oneFillPerTab, retireFill} from './one-fill.js';
+import {oneFillPerTab, retireFill} from './one-fill.js'; import {alsoBusy} from './busy.js';
 import {decide, pushDecisions} from './log.js';
 import {PANEL_FILES} from './panel-files.js';
 import {logFieldsLine} from './fill-fields.js';
@@ -335,7 +335,7 @@ const NO_ANSWER = 'no answer in the kit, Profile or your details';
 
 // fast: the page is already there (the panel's Fill): no wait for it to render.
 // Fills running now, by tab: an update waits for them (a reload mid-fill ended Claude's answers and reset the panel, 8 Oct 2026).
-const fillsNow = new Set();
+const fillsNow = new Set(); alsoBusy(() => fillsNow.size > 0);
 async function fillOpenedTab(tab, ...rest) {
   return oneFillPerTab(tab.id, tab.url, async () => {
     fillsNow.add(tab.id);

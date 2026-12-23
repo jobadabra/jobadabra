@@ -7,6 +7,7 @@
 import {awakeNow} from './awake.js';
 import {killTree} from './kill-tree.js';
 import {HEARTBEAT_MS, isDataLine, isProgressStep, keepRunLine, quietText, taskName} from './pipeline-lines.js';
+import {skippedBy} from '../renderer/run-skipped.js';
 
 // Crawls share one SQLite file: run them one at a time, like the workflow's concurrency group. In order, except a task queued `first`
 // (7 Oct 2026: the light scoring run after Find jobs using your browser waited behind a 15-minute Find new employers queued before it).
@@ -175,6 +176,8 @@ export function tracked(storage, kind, trigger, onLine, work, resume, summarize,
       const notionUrl = result?.notion_url || log.map(line => line.match(/^Cronjob run logged: (\S+)/)?.[1]).filter(Boolean).pop() || null;
       Object.assign(record, {endedAt: new Date().toISOString(), ok, notionUrl, runId: result?.run_id || null, ...(result?.ai ? {ai: result.ai} : {}),
         log: log.slice(-400), ...(endedByTime ? {endedByTime: true} : {}), ...(newEmployers == null ? {} : {newEmployers}), ...summarize(record, log, {ok: !!ok && !ticket.stopped, stopped: !!ticket.stopped})});   // the outcome is handed over: the record does not hold it yet (Claude review of #4713)
+      const skipped = skippedBy(log);
+      if (skipped) { ok = false; Object.assign(record, {ok: false, skipped, summary: skipped, result: skipped}); }
       if (ticket.stopped) {   // the app's own work can return normally after Stop: still not a success
         ok = false;
         Object.assign(record, {ok: false, stopped: 'you', summary: 'Stopped by you. What it saved is kept; the next run continues from there.'});

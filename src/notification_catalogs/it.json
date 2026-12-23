@@ -92,7 +92,12 @@
     "one": "{count} feedback da rivedere",
     "other": "{count} feedback da rivedere"
   },
-  "trial.over": "La prova gratuita è terminata: Always on ha sospeso le nuove ricerche. Passa a Pro per continuare.",
+  "trial.place.computer": "questo computer",
+  "trial.place.github": "GitHub",
+  "trial.skip.search": "Prova gratuita terminata: questa ricerca non è stata eseguita su {place}. Passa a Pro per continuare.",
+  "trial.skip.kit": "Prova gratuita terminata: la candidatura per {job} non è stata preparata. Passa a Pro per continuare.",
+  "trial.skip.score": "Prova gratuita terminata: nessun annuncio è stato valutato su {place}. Passa a Pro per continuare.",
+  "trial.skip.employers": "Prova gratuita terminata: nessun nuovo datore di lavoro è stato controllato su {place}. Passa a Pro per continuare.",
   "notice.nextStep": "Prossimo passo",
   "insight.title": "Approfondimento",
   "insight.confidence": "Attendibilità: {confidence}",

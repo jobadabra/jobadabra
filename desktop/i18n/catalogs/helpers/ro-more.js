@@ -398,7 +398,7 @@ export const messages = {
   "hostedOffLine": "Activează pentru oferte noi în fiecare dimineață la {email}, chiar și cu Mac-ul oprit.",
   "hostedReady": "Căutările încep la activare. Ofertele ajung la {email}.",
   "hostedInactive": "În pauză: nu ai deschis Jobadabra de 14 zile. Reia pentru a primi oferte.",
-  "hostedTrialOver": "Perioada gratuită s-a încheiat. Pro este o {promise}. Mereu activ continuă cu creditul IA; și reîncărcările sunt unice.",
+  "hostedTrialOver": "Perioada de probă s-a încheiat: Always on a întrerupt căutările pe serverele noastre. Treci la Pro pentru a continua. Pro este o {promise}.",
   "hostedBudget": "În pauză: IA gratuită din probă s-a epuizat. Pro este o {promise}. Mereu activ continuă cu creditul IA; reîncărcările sunt unice.",
   "hostedGuard": "În pauză: limita lunară a fost atinsă. Continuă luna viitoare.",
   "hostedPaused": "În pauză. Reia pentru a primi oferte.",

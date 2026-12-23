@@ -95,7 +95,12 @@
     "one": "{count} Feedbackpunkt zum Prüfen",
     "other": "{count} Feedbackpunkte zum Prüfen"
   },
-  "trial.over": "Deine kostenlose Testphase ist vorbei: Always on hat neue Suchen pausiert. Hol dir Pro, um fortzufahren.",
+  "trial.place.computer": "diesem Computer",
+  "trial.place.github": "GitHub",
+  "trial.skip.search": "Testphase vorbei: Diese Suche lief nicht auf {place}. Hol dir Pro, um fortzufahren.",
+  "trial.skip.kit": "Testphase vorbei: Die Bewerbung für {job} wurde nicht vorbereitet. Hol dir Pro, um fortzufahren.",
+  "trial.skip.score": "Testphase vorbei: Auf {place} wurden keine Jobs bewertet. Hol dir Pro, um fortzufahren.",
+  "trial.skip.employers": "Testphase vorbei: Auf {place} wurden keine neuen Arbeitgeber geprüft. Hol dir Pro, um fortzufahren.",
   "notice.nextStep": "Nächster Schritt",
   "insight.title": "Erkenntnis",
   "insight.confidence": "Sicherheit: {confidence}",

@@ -103,7 +103,12 @@
     "other": "{count} de feedbackuri de revizuit",
     "few": "{count} feedbackuri de revizuit"
   },
-  "trial.over": "Perioada gratuită de probă s-a încheiat: Always on a întrerupt căutările noi. Treci la Pro pentru a continua.",
+  "trial.place.computer": "acest computer",
+  "trial.place.github": "GitHub",
+  "trial.skip.search": "Perioada de probă s-a încheiat: această căutare nu a rulat pe {place}. Treci la Pro pentru a continua.",
+  "trial.skip.kit": "Perioada de probă s-a încheiat: candidatura pentru {job} nu a fost pregătită. Treci la Pro pentru a continua.",
+  "trial.skip.score": "Perioada de probă s-a încheiat: joburile nu au fost evaluate pe {place}. Treci la Pro pentru a continua.",
+  "trial.skip.employers": "Perioada de probă s-a încheiat: nu au fost verificați angajatori noi pe {place}. Treci la Pro pentru a continua.",
   "notice.nextStep": "Pasul următor",
   "insight.title": "Observație",
   "insight.confidence": "Încredere: {confidence}",

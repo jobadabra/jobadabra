@@ -367,3 +367,12 @@ test('input while a Send checks and presses is held, and passes again once the c
   await first;
   assert.equal(await s.handles.get('liveInput')(null, 's1', {t: 'key', key: 'a'}), true, 'a check the site shows now is the person\'s');
 });
+
+// Claude review of #5283: the viewer's own drops were counted under a shortened id, apart from the sent presses, and their count was never logged.
+test('A226: the viewer’s dropped presses are counted with the session’s others, and logged when its view closes', async () => {
+  const handles = new Map(), logs = [], id = 'a-session-id-longer-than-sixteen';
+  registerLiveViewHandlers({storage: {path: name => name}, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: () => {}, dialog: {}, log: (...args) => logs.push(args), page: async () => null});
+  handles.get('liveTrace')(null, id, {press: 'picture-moved'});
+  handles.get('liveClose')({}, id);
+  assert.deepEqual(logs.filter(([, what]) => what === 'live view presses').map(([, , fields]) => fields), [{session: id, sent: 0, dropped: 1}]);
+});
