@@ -408,3 +408,20 @@ test('a press on a picture the page has since scrolled away from never reaches t
   for (let i = 0; i < 50; i++) await settle();
   assert.equal(mice(), 2, 'a press on the page as it stands goes through');
 });
+
+// A226 (owner's app.log, 23 Dec 2026): every press after a scroll was dropped while fresh pictures arrived, and the log held neither of the two places. A drop now says both, and the viewer gets a
+// fresh picture that carries the place the guard reads, at once.
+test('A226: a dropped press says where its picture and the page stood, and a fresh picture follows at once', async () => {
+  const f = fakes(), at = {t: 'mouse', x: 10, y: 20, button: 'left', clickCount: 1, buttons: 1}, said = [];
+  const send = f.cdp.send;
+  f.cdp.send = async (method, params) => (method === 'Page.getLayoutMetrics' ? {cssVisualViewport: {pageX: 0, pageY: 2137, clientWidth: 800, clientHeight: 600}}
+    : method === 'Page.captureScreenshot' ? {data: 'now'} : send(method, params));
+  await attachLive(f.channel, f.cdp, {watchPress: () => (why, place) => said.push([why, place])});
+  const before = f.sent.filter(m => m.kind === 'first').length;
+  f.message({...at, type: 'mousePressed', sx: 0, sy: 2041}); f.message({...at, type: 'mouseReleased'});
+  for (let i = 0; i < 50; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(said, [['page-scrolled', {pictureX: 0, pictureY: 2041, pageX: 0, pageY: 2137}]]);
+  const fresh = f.sent.filter(m => m.kind === 'first').slice(before);
+  assert.deepEqual(fresh.map(m => [m.data, m.sy]), [['now', 2137]]);
+  assert.equal(f.calls.filter(([method]) => method === 'Input.dispatchMouseEvent').length, 0, 'the press still never reaches the page');
+});
