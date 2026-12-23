@@ -4,6 +4,8 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {plainError} from '../run-warnings.js';
+import {answerControl} from '../question-control.js';
+import {formatFor} from '../question-kind.js';
 import {actionButton} from './action-row.js';
 
 // The saved record's key for its one save (lib/details-review.js `taught`): only while it still holds what this line shows.
@@ -20,9 +22,11 @@ export function savedLine(saved) {
     line.replaceChildren(el('span', '', t('pagesReadyTab.savedNext', {what: `${question.replace(/[\s:]+$/, '')} · ${answer}`})), ...(home ? [] : [change]));
   };
   const edit = () => {
-    const input = Object.assign(el('input', ''), {type: 'text', value: saved.record.answer, ariaLabel: saved.record.question}), said = el('span', 'ss-ask-missed');
+    let typed = saved.record.answer;
+    const format = /^(yes|no)$/i.test(typed) ? formatFor({marked: {kind: 'yes_no'}}) : {control: 'line'}, said = el('span', 'ss-ask-missed');   // a saved Yes or No is changed with its two buttons
+    const input = answerControl(format, typed, next => { typed = next; }, {ariaLabel: saved.record.question});
     const save = actionButton(t('pagesCommon.save'), 'secondary', async () => {
-      const value = input.value.trim();
+      const value = typed.trim();
       if (!value || value === saved.record.answer) { draw(); return; }
       save.disabled = true;
       const result = await Promise.resolve(window.pilot.answerQuestion(keyOf(saved.record), value, null, {})).catch(error => ({ok: false, error: String(error?.message || error)}));
@@ -30,9 +34,9 @@ export function savedLine(saved) {
       save.disabled = false;
       said.textContent = result?.error ? plainError(result.error) : t('pagesCommon.tryAgain');   // what was typed stays
     });
-    input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) save.click(); if (event.key === 'Escape') { event.stopPropagation(); draw(); } });
+    input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && event.target?.tagName !== 'BUTTON') save.click(); if (event.key === 'Escape') { event.stopPropagation(); draw(); } });
     line.replaceChildren(el('span', '', saved.record.question), input, save, said);
-    input.focus();
+    (input.querySelector('button') || input).focus();
   };
   draw();
   return line;

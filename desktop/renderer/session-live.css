@@ -71,7 +71,7 @@ body:has(.live-view.is-expanded:not([hidden])) .find-bar { top: auto; bottom: va
 .ss-asked > .ss-need.is-used .ss-need-num { background: var(--good-soft); color: var(--good); }
 .ss-ask-done b { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ss-ask-saved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-block: var(--sp-1); overflow-wrap: anywhere; }   /* where the answer was kept, and its Change */
-.ss-ask-saved input { flex: 1 1 200px; min-width: 0; }
+.ss-ask-saved .line-box { flex: 1 1 200px; min-width: 0; }
 .ss-ask-chose { flex-basis: 100%; overflow-wrap: anywhere; }   /* the option the form took, on its own line under the answer */
 .ss-asked .ss-ask-line { gap: var(--sp-2); }
 .ss-asked .ss-ask-input:is(input, select, textarea.line-box) { flex: 1 1 160px; min-width: 0; max-width: none; }

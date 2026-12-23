@@ -29,8 +29,9 @@ test('Change saves that very record and the line then says the new words; a refu
   globalThis.window.pilot = {answerQuestion: async (...args) => { calls.push(args); return reply; }};
   const saved = {record: record()}, line = savedLine(saved);
   line.querySelector('a').click();
-  const input = line.querySelector('input');
+  const input = line.querySelector('textarea');
   input.value = 'Go and Python';
+  input.dispatch('input');
   const press = async () => { line.querySelector('button').click(); await new Promise(resolve => setImmediate(resolve)); };
   await press();
   assert.equal(input.value, 'Go and Python');
@@ -40,6 +41,22 @@ test('Change saves that very record and the line then says the new words; a refu
   assert.deepEqual(JSON.parse(calls[1][0].slice('details:taught:'.length)), {page: 'answers', label: 'Main programming language', value: 'Mostly Go'});
   assert.equal(calls[1][1], 'Go and Python');
   assert.match(line.textContent, /Go and Python/);
+});
+
+test('a saved Yes or No is changed with its two buttons, not a text box', async () => {
+  const calls = [];
+  globalThis.window.pilot = {answerQuestion: async (...args) => { calls.push(args); return {ok: true}; }};
+  const line = savedLine({record: {question: 'Willing to travel', answer: 'Yes'}});
+  line.querySelector('a').click();
+  assert.equal(line.querySelector('textarea'), null);
+  const press = async word => { line.querySelectorAll('button').find(node => node.textContent.trim() === word).click(); await new Promise(resolve => setImmediate(resolve)); };
+  const yes = line.querySelectorAll('button').find(node => node.textContent.trim() === 'Yes');
+  line.querySelector('.segmented').dispatch('keydown', {key: 'Enter', target: yes});
+  assert.ok(line.querySelectorAll('button').some(node => node.textContent.trim() === 'No'), 'Enter on a choice picks it, it does not close the editor');
+  await press('No');
+  await press('Save');
+  assert.equal(calls[0][1], 'No');
+  assert.match(line.textContent, /Willing to travel · No/);
 });
 
 test('a toast that can wait comes only once the others are gone', () => {
