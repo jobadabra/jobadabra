@@ -27,7 +27,7 @@ test('turn-on carries the chosen hours; the default is 4 and "Only when I ask" i
   const settings = store({schedule: {search: 12}});
   assert.equal((await turnOn(settings, {email: 'me@example.com'}, {fetcher: mine.fetcher})).ok, true);
   assert.deepEqual(hours(mine.calls), [12]);
-  assert.equal(state(settings).hoursSent, 12);
+  assert.equal(state(settings).hoursHeld, 12);
 });
 
 test('a change while on is sent once; the same hours again, and any change while off, send nothing', async () => {
@@ -48,8 +48,8 @@ test('a change while on is sent once; the same hours again, and any change while
 
 // Owner, 13 Dec 2026, asked whether our servers should stop too: "Yes, stop them there too (Recommended)". Replaces the rule of 11 Nov (Off stayed on this Mac).
 test('"Only when I ask" reaches our servers once, also for a person who chose it before this version', async () => {
-  for (const hoursSent of [6, 0]) {
-    const mine = site(), settings = store({schedule: {search: 0}, hostedSearch: {on: true, hoursSent}});
+  for (const hoursHeld of [6, 0]) {
+    const mine = site(), settings = store({schedule: {search: 0}, hostedSearch: {on: true, hoursHeld}});
     assert.equal((await pushSchedule(settings, {fetcher: mine.fetcher})).ok, true);
     assert.equal((await pushSchedule(settings, {fetcher: mine.fetcher})).skipped, true);
     assert.deepEqual(hours(mine.calls), [0]);
@@ -67,15 +67,23 @@ test('turned on with "Only when I ask": the 0 goes with it', async () => {
 });
 
 test('a site that does not know 0 hours yet is asked again at the next start', async () => {
-  const mine = site({knowsOff: false}), settings = store({schedule: {search: 0}, hostedSearch: {on: true, hoursSent: 6}});
+  const mine = site({knowsOff: false}), settings = store({schedule: {search: 0}, hostedSearch: {on: true, hoursHeld: 6}});
   await pushSchedule(settings, {fetcher: mine.fetcher});
   await pushSchedule(settings, {fetcher: mine.fetcher});
   assert.deepEqual(hours(mine.calls), [0, 0]);
 });
 
 test('a refused push is not remembered, so the next start sends it again', async () => {
-  const settings = store({schedule: {search: 6}, hostedSearch: {on: true, hoursSent: 4}});
+  const settings = store({schedule: {search: 6}, hostedSearch: {on: true, hoursHeld: 4}});
   const refused = async () => Response.json({ok: false, error: 'no'}, {status: 500});
   assert.equal((await pushSchedule(settings, {fetcher: refused})).ok, false);
-  assert.equal(state(settings).hoursSent, 4);
+  assert.equal(state(settings).hoursHeld, 4);
+});
+
+// Until 23 Dec 2026 the site kept a trial's daily limit instead of the hours chosen, so a person who bought Pro stayed daily: every install sends its hours once more.
+test('hours sent before the site kept the chosen number are sent once more, then not again', async () => {
+  const mine = site(), settings = store({schedule: {search: 4}, hostedSearch: {on: true, hoursSent: 4}});
+  assert.equal((await pushSchedule(settings, {fetcher: mine.fetcher})).ok, true);
+  assert.equal((await pushSchedule(settings, {fetcher: mine.fetcher})).skipped, true);
+  assert.deepEqual(hours(mine.calls), [4]);
 });
