@@ -51,6 +51,8 @@ export const reviewMeta = review => (review.state === 'read' ? w('meta', {count:
 export const reviewTitle = () => w('title');
 /** Whether Send may be pressed: the answers were read from the page, and no required question is open. `review`: ready-review.js readyReview, or none yet. */
 export const canSend = review => review?.state === 'read' && !review.left.length && !review.busy;
+/** Whether a press on `id`'s Send may still send: a button kept from before a redraw sends nothing once a question is open again or another application is shown. `v`: the open view. */
+export const stillReady = (v, id) => v?.id === id && showsReview(v.item, v.card) && canSend(v.review);
 /**
  * Send, with the answers the person read. -> main's answer; a form that changed in between is read again, what changed is marked, and nothing was sent.
  */

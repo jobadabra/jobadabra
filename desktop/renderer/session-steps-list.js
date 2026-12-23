@@ -57,18 +57,18 @@ function derivedSteps(item, state, submitted, time, go) {
   for (const step of item.earlier || []) if (EARLIER[step.what]) steps.push({tone: 'done', text: EARLIER[step.what](step, time)});
   const stuck = stuckStep(item);
   if (stuck) steps.push({tone: 'warn', text: stuck});
-  const total = Number(state?.total) || 0, left = Math.max(0, Number(state?.left) || 0);
+  const total = Number(state?.total) || 0, one = oneCount(state) || {total, left: Math.max(0, Number(state?.left) || 0)};
   if (total && !state.account) {
-    steps.push({tone: 'done', text: t('helperState.readFormFields', {count: total})});
     // A98 (owner, 22 Dec 2026, "Required + CV upload (Recommended)"): the panel's one count when its report carries it, so the steps, the drawer and the panel say one N of M.
-    const one = oneCount(state) || {total, left};
+    // A234 (23 Dec 2026, seen live: 12, 9 of 11, 10 and 2 in one drawer): every line here says that one count.
+    steps.push({tone: 'done', text: t('helperState.readFormFields', {count: one.total})});
     steps.push({tone: 'done', text: t('helperState.filledOf', {done: one.total - one.left, total: one.total})});
     const suggested = (state.proposals || []).filter(proposal => proposal?.value).length;
     if (suggested) steps.push({tone: 'done', text: t('helperState.answersSuggested', {count: suggested})});
   }
   if (submitted) steps.push({tone: 'done', text: t('helperState.submittedMarked')});
   else if (item.status === 'running' && (item.note || t('helperState.workingEllipsis')) !== steps.at(-1).text) steps.push({tone: 'now', text: item.note || t('helperState.workingEllipsis')});   // never the line just said (an email posting's note is its warning)
-  else if (total && !state.account) steps.push({tone: 'now', text: yourTurnWords(item, left, go)});
+  else if (total && !state.account) steps.push({tone: 'now', text: yourTurnWords(item, one.left, go)});
   return steps;
 }
 

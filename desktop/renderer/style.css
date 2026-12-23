@@ -24,7 +24,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--signal); fon
 /* A button's words stay on one line (owner, 18 Oct 2026: "the Accept button is too fat"; docs/rules/desktop-ui.md "Read views, lists, buttons and choices"; e2e/lib/design-rules.mjs fat-button). */
 button.primary, button.secondary, button.ghost, button.danger, button.danger-outline { white-space: nowrap; }
 button:disabled { opacity: .5; cursor: default; }
-button.primary:disabled { opacity: 1; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line-strong); }   /* readable grey, not a faded orange (AA ≥ 4.5:1) */
+button.primary:disabled, button.primary[aria-disabled="true"] { opacity: 1; cursor: default; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line-strong); }   /* readable grey, not a faded orange (AA ≥ 4.5:1) */
 label { display: block; font-weight: 600; font-size: var(--fs-md); margin: 12px 0 4px; color: var(--label); }
 input, select, textarea { width: 100%; accent-color: var(--signal); font: var(--fs-base) var(--font-sans); color: var(--ink); background: var(--field);
   border: 1px solid var(--field-line); border-radius: var(--r-md); padding: 8px 10px; }

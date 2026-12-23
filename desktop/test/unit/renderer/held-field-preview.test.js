@@ -53,14 +53,15 @@ test('Open in form shows the held view and focuses its screen without opening or
   assert.deepEqual(scrolled.at(-1).options, {block: 'nearest', inline: 'nearest'});
 });
 
-test('Finish the form opens and expands the preview without a second Watch live press', async t => {
+// A field the page shows empty and no question names: the footer keeps the one way to it, under the same name as the rows' (owner, 23 Dec 2026).
+test('Finish in live preview opens and expands the preview without a second Watch live press', async t => {
   t.after(closeLive);
   calls.length = 0;
   renderLive(item, {});
   liveEvent({session: item.id, message: {kind: 'needs', fields: 2, filled: 1, left: [{label: 'Work location', x: 0, y: 0, w: 1, h: 1}]}});
   assert.deepEqual([...doc.querySelector('.live-view').querySelectorAll('button')].filter(button => button.textContent === 'Watch live'), [], 'one way to the page: the main button');
   assert.equal(doc.querySelector('.live-view').hidden, true, 'no box of words where the picture would be: the band says the state (owner, 21 Dec 2026)');
-  const show = [...doc.getElementById('ss-actions').querySelectorAll('button')].find(button => button.textContent === 'Finish the form');
+  const show = [...doc.getElementById('ss-actions').querySelectorAll('button')].find(button => button.textContent === 'Finish in live preview');
   assert.ok(show);
   calls.length = 0;
   show.click();
@@ -219,7 +220,8 @@ test('a form that asks something new later keeps each answer once, with no quest
 
 // Codex review on #5006: these two open forms take no answer from the app (answers-in-page.js), yet the drawer drew answer boxes and its one button only put the cursor in a box.
 for (const [name, held] of [['a form stopped part-way', {state: 'needs_user_handoff', reason: 'stopped'}], ['a ready form with a required field emptied since', {state: 'ready_for_review', readyAt: 1}]]) {
-  test(`${name} names its open questions without a box, and its one button opens the form`, async t => {
+  // Why-changed: Finish the form in the footer — owner, 23 Dec 2026, on the pictures, via coordinator 27, "Yes, build it (Recommended)": each question has its own "Finish in live preview", and the footer is Send, off until nothing is left (none in Full automation, which sends by itself).
+  test(`${name} names its open questions without a box, each with the way to its field, and Send waits`, async t => {
     t.after(closeLive);
     const open = {...item, id: `names-${held.state}`, background: {mode: 'fill', ...held, pending: ['Salary', 'Notice period']}}, list = () => doc.querySelector('.ss-asked');
     renderLive(open, {});
@@ -227,12 +229,16 @@ for (const [name, held] of [['a form stopped part-way', {state: 'needs_user_hand
       if (facts) liveEvent({session: open.id, message: {kind: 'needs', fields: 4, filled: 2, left: ['Salary', 'Notice period'].map(label => ({label, x: 0, y: 0, w: 1, h: 1}))}});
       assert.deepEqual([...list().querySelectorAll('.ss-need-title')].map(node => node.textContent), ['Salary', 'Notice period']);
       assert.deepEqual([...list().querySelectorAll('input')], [], 'no box that nothing reads');
-      assert.deepEqual([...doc.getElementById('ss-actions').querySelectorAll('button')].map(button => button.textContent), ['Finish the form']);
+      assert.deepEqual([...doc.getElementById('ss-actions').querySelectorAll('button')].map(button => button.textContent), ['Send']);
+      assert.deepEqual([...list().querySelectorAll('button')].map(button => button.textContent), ['Finish in live preview', 'Finish in live preview']);
     }
+    const shown = [];
+    renderLive(open, {showInPage: label => shown.push(label)});
     calls.length = 0;
     doc.getElementById('ss-actions').querySelector('button').click();
+    list().querySelectorAll('button')[1].click();
     await Promise.resolve();
-    assert.deepEqual(calls, [['open', open.id]]);
+    assert.deepEqual([calls, shown], [[], ['Notice period']], 'Send does nothing yet; the row goes to its field');
   });
 }
 
@@ -248,16 +254,19 @@ test('an answer typed while the page took answers is still there when it takes t
   assert.equal(box().value, '95000');
 });
 
-test('when only the page can take what is left, the one button opens the form (Full automation too)', async t => {
+test('when only the page can take what is left, its row has the one button (Full automation too, which has no Send)', async t => {
   t.after(closeLive);
   const ask = {label: 'Languages', type: 'checkbox-group', options: ['English', 'French', 'German'], multiple: true};
   const open = {...item, id: 'several', background: {mode: 'auto', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', pending: ['Languages'], asks: [ask], choices: [ask]}};
-  renderLive(open, {});
-  assert.deepEqual([...doc.getElementById('ss-actions').querySelectorAll('button')].map(button => button.textContent), ['Finish the form']);
+  const shown = [];
+  renderLive(open, {showInPage: label => shown.push(label)});
+  assert.equal(doc.getElementById('ss-actions').querySelector('button'), null);
   calls.length = 0;
-  doc.getElementById('ss-actions').querySelector('button').click();
+  const [go, ...more] = doc.querySelector('.ss-asked').querySelectorAll('button');
+  assert.deepEqual([go.textContent, more.length], ['Finish in live preview', 0]);
+  go.click();
   await Promise.resolve();
-  assert.deepEqual(calls, [['open', open.id]], 'nothing is written and nothing goes on');
+  assert.deepEqual([shown, calls], [['Languages'], []], 'nothing is written and nothing goes on');
 });
 
 // Issue #5016: the drawer drew the agreement's box, but its write refused every tick, so the box reset and the person had to open the form to agree.

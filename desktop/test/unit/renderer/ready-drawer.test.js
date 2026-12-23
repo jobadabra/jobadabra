@@ -40,6 +40,27 @@ test('Send is off until the answers are read and while a required one is empty; 
   assert.deepEqual([!!button('Send'), doc.getElementById('ss-next-title').textContent], [false, 'Sending your application'], 'sent once: nothing left to press again, and the band says so');
 });
 
+// 27 on the built drawer, 23 Dec 2026: Send "can't be pressed by mouse, keyboard or an old copy while a question is open". Mouse and keyboard: integration/app/drawer-answer-button.test.js.
+test('a Send kept from before a redraw sends nothing once a question is open again, or once another application is shown', async t => {
+  t.after(closeLive);
+  read = {ok: true, rows: [ROW], saved: [], open: []};
+  submit = {ok: false, error: 'no'};
+  const sent = () => calls.filter(([name]) => name === 'liveSubmit').length, ready = itemOf('old'), asks = {...ready, background: {...ready.background, state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', pending: ['Salary']}};
+  renderLive(ready, {}); await tick();
+  const old = button('Send'), pressOld = old.run;   // its own handler: this test's small page has no outerHTML, so drawActions would keep the node and swap the handler
+  assert.equal(!!old.disabled, false, 'positive control: it can be pressed');
+  calls.length = 0;
+  renderLive(asks, {}); await tick();
+  pressOld({}); await tick();
+  assert.deepEqual([sent(), doc.getElementById('ss-next-title').textContent], [0, '1 question left'], 'nothing sent, and the drawer does not say it is sending');
+  renderLive(itemOf('other'), {}); await tick();
+  pressOld({}); await tick();
+  assert.equal(sent(), 0, 'never the other application');
+  renderLive(ready, {problem: () => {}}); await tick();
+  button('Send').run({}); await tick();
+  assert.equal(sent(), 1, 'positive control: the ready form\'s own Send still asks main to send');
+});
+
 test('an empty required answer, or a page that did not answer, keeps Send off', async t => {
   t.after(closeLive);
   read = {ok: true, rows: [{...ROW, value: ''}], saved: [], open: ['Email']};

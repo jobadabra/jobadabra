@@ -195,7 +195,7 @@ export function renderNextStep(item) {
 function drawStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
-    const card = renderLive(item, {toast: toastMessage, showInPage: label => showInForm(item, label), showCheck: () => showCheck(item), formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), renewLinkedin, skip: () => skipSession(item), cancel: () => cancelSession(item), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item.id, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), notSent: () => removeSession(item, 'notSent'), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
+    const card = renderLive(item, {toast: toastMessage, showInPage: label => showInForm(item, label), showCheck: () => showCheck(item), findCheck: () => window.pilot.reviewFocus(item.id, '', item.url, sessionCompany(item), 'check'), formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), renewLinkedin, skip: () => skipSession(item), cancel: () => cancelSession(item), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item.id, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), notSent: () => removeSession(item, 'notSent'), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
     if (card.saved) window.pilot.cloudOneLooked?.(item.id)?.catch(() => {});   // a filled form of a named server run was looked at: only then is "Fill and send" offered
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
@@ -203,6 +203,7 @@ function drawStep(item) {
     // Why (18 Dec 2026, QA N07; 21 Dec 2026, the review of a ready form; 22 Dec 2026, A118: a card with answers kept here has no page either): an unresolved send stays in verification even if old field actions are still cached; and a card with questions left (A01, the 0.9.71 retest) asks them all
     // itself (asked-list.js), so the needs list under it would ask each one a second time. So does the review of a form ready to send (ready-review.js), which lists every answer.
     renderCards(item, {checks, forYou, audit, done, review: true, asking: false, gone: card.kind === 'closed' || !!card.saved || card.kind === 'unsure' || !!(card.asks || card.names) || showsReview(item, card)});
+    if (card.live && card.kind !== 'held') show($('ss-needs-card'), false);   // the drawer's own list and band say what is left: no "Nothing left to answer" under a check or a letter, and no bar
     return;
   }
   closeLive();

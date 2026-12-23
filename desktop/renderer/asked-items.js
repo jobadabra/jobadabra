@@ -18,16 +18,6 @@ export const readyDrafts = (held, form) => (held?.state !== 'ready_for_review' ?
 /** What the drawer's boxes hold now, by question, for the next drawing. An untouched empty box is not an answer: a draft that arrives later still shows (A205); a box the person cleared is kept as cleared by its own keep. */
 export const typedIn = answers => Object.fromEntries((answers || []).filter(one => one.value).map(one => [one.question, one.value]));
 
-/** A field's label as a button's short name: without its bracketed parts and its end marks ("Expected annual salary (GBP) *" → "Expected annual salary"); a label that is all brackets keeps itself. */
-export function shortQuestion(label) {
-  const short = String(label || '').replace(/\s*[([{][^)\]}]*[)\]}]/g, ' ').replace(/[\s*:?.!¿¡]+$/u, '').replace(/\s+/g, ' ').trim();
-  return short || String(label || '').trim();
-}
-
-const NAME_MAX = 28;   // letters of a question that still read as a button's name ("Answer Expected annual salary")
-/** The short name of a question for its button, or '' when it is too long for one: the button then says only Answer, as the question itself stands right above it (owner, 21 Dec 2026: "button to wide. Overflows"). */
-export const buttonName = label => { const short = shortQuestion(label); return [...short].length <= NAME_MAX ? short : ''; };
-
 // The form's own control (extension/page/open-asks.js `asks`), when one answer typed or picked here cannot fill it: several answers, a file, a password, a lone checkbox, a control the app does
 // not know, or a list too long to be sent whole. Why (Codex review on #5006): "Languages" was drawn as one choice and written after the first pick, so a run could go on with half an answer.
 const PAGE_TYPES = new Set(['file', 'password', 'checkbox', '']);

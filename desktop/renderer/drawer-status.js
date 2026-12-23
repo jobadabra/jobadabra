@@ -80,7 +80,7 @@ const receivedWords = background => (background.receiptAt ? word('sentNoteAt', {
 const sentWords = (background, card) => (card?.kind === 'receipt' ? {title: card.title, text: card.note} : {title: word('sentTitle'), text: background.state === 'receipt_confirmed' ? receivedWords(background) : ''});
 
 // The headline and sentence of each kind; any other kind (a bot check, a sign-in, a closed form) keeps its card's own (live-card.js).
-function words(kind, {background, card, send, facts, names, count}) {
+function words(kind, {background, card, send, facts, names, count, pageLeft}) {
   // The receipt's own words (#5118) say whether the Applied record is still being saved, or could not be.
   if (kind === 'sent') return sentWords(background, card);
   if (kind === 'sending') return {title: word('sendingTitle'), text: word(SEND_WORDS[send.step])};
@@ -90,7 +90,7 @@ function words(kind, {background, card, send, facts, names, count}) {
   // Why (owner, 21 Dec 2026: everything happens in the app, and Send is a later step): a form with answers left never says to submit it yourself.
   // Why-changed: the title named every question left — owner, 22 Dec 2026, via coordinator 27, A138 ("too long/verbose", "too hard to read"): only the count; the names are the numbered list under it.
   if (kind === 'yours' && card?.kind === 'review' && card.step !== 'signIn') {
-    return {title: names.length ? word('answersLeft', {count: names.length}) : card.title, text: card.asks && background.mode === 'auto' ? card.note : word(names.length === 1 ? 'yoursNoteOne' : 'yoursNote')};   // Full automation sends after the last answer: said before it
+    return {title: names.length ? word('answersLeft', {count: names.length}) : card.title, text: card.asks && background.mode === 'auto' ? card.note : word(pageLeft || !names.length ? 'yoursAfter' : names.length === 1 ? 'yoursNoteOne' : 'yoursNote')};   // Full automation sends after the last answer: said before it
   }
   // Why: a site's check is solved by the person on the page, and nothing here says what comes next unless the band does (the card's own hint).
   if (card?.kind === 'check' && card.submit?.hint) return {title: card.title, text: `${card.note} ${card.submit.hint}.`};
@@ -98,17 +98,17 @@ function words(kind, {background, card, send, facts, names, count}) {
 }
 
 /**
- * `card`: live-card.js liveCard's answer; `facts`: what the open page said ({fields, filled}); `count`: the panel's one count from its report ({total, left}, A98) or null; `names`: the questions still to answer; `pressedAt`: when this window pressed Send and main has not said so yet.
+ * `card`: live-card.js liveCard's answer; `facts`: what the open page said ({fields, filled}); `count`: the panel's one count from its report ({total, left}, A98) or null; `names`: the questions still to answer; `pageLeft`: one of them is finished in the live preview, so the band does not say "here"; `pressedAt`: when this window pressed Send and main has not said so yet.
  * -> {kind, tone, icon, moving, working, title, text, since, path: [{label, mark, time}]}. `working`: the app is at work, so nothing on the page may look like the person's turn.
  */
-export function drawerStatus({background = {}, card = null, submitted = false, pressedAt = 0, facts = null, names = [], count = null} = {}) {
+export function drawerStatus({background = {}, card = null, submitted = false, pressedAt = 0, facts = null, names = [], count = null, pageLeft = false} = {}) {
   const send = sendOf(background, pressedAt), kind = kindOf(background, card, send, submitted, names);
   const spam = kind === 'refused' && ['spam', 'check_failed'].includes(afterPressOf(background)), failedCheck = kind === 'refused' && afterPressOf(background) === 'check_failed';
   const pressed = ['sent', 'unknown', 'refused'].includes(kind) || pressedUnsure(background) || afterSendCheck(background) ? clock(background.humanSubmittedAt || background.submittedAt || background.refusedAt) : '';   // the person's own confirmed press is the one that counted, not an earlier refused one
   const labels = [word(kind === 'reopening' ? 'pathReopening' : 'pathFilled'), word('pathPressed'), word(failedCheck ? 'pathCheckFailed' : spam ? 'pathSpam' : 'pathAnswer')];
   // busy: an answer is still awaited, the site's on a Send or the store's on saving it: a spinner until it is known (owner, 22 Dec 2026: "can we show a loading state/spinner in the drawer?").
   const busy = kind === 'sending' || (!submitted && card?.kind === 'receipt' && !background.receiptWriteFailed);
-  return {kind, ...LOOKS[kind], busy, working: WORKING.has(kind), ...words(kind, {background, card, send, facts, names, count}), since: kind === 'sending' ? send.at || 0 : 0,
+  return {kind, ...LOOKS[kind], busy, working: WORKING.has(kind), ...words(kind, {background, card, send, facts, names, count, pageLeft}), since: kind === 'sending' ? send.at || 0 : 0,
     path: marks(kind, background, send).map((mark, at) => ({label: labels[at], mark, time: at === 1 ? pressed : ''}))};
 }
 

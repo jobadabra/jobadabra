@@ -162,7 +162,9 @@ export function liveCard(background = {}, facts = null, options = {}) {
     note: t(background.receiptWriteFailed ? 'pagesApplying.receiptSaveFailed' : 'pagesApplying.receiptSaving'), input: false, frame: '', filling: '', submit: null, marks: false};
   const card = cardOf(background, facts, options);
   // A form from Ready to send says that stage in its pill, whatever it waits on (owner, 18 Dec 2026, via coordinator 27, "Only forward"): never "Needs you" beside its Ready to send row.
-  return wasReady(background) && card.pill ? {...card, pill: [t('pagesPipeline.ready'), 'neutral']} : card;
+  // `later`: the person's own Send comes after what is left, so the footer shows it, off; Full automation sends by itself, and after a Send there is none to wait for.
+  const later = background.mode !== 'auto' && !background.submittedAt;
+  return {...card, ...(later ? {later} : {}), ...(wasReady(background) && card.pill ? {pill: [t('pagesPipeline.ready'), 'neutral']} : {})};
 }
 /** Pure: the card of the application `item` (`pageOpen`: the drawer found the hidden page of a reopening form open, so it offers Watch live); the drawer passes what its open page said (`facts`, `closed`), a row of the list what it knows, so both read one state. */
 export const sessionCard = (item, {facts = null, asks = 0, open = 0, left, closed = false, linkOff = null, pageOpen = false, check = false, count = null} = {}) => liveCard(item.background || {}, facts, {asks, open, left, check, count, note: item.note || '', stuck: item.stuck, linkOff, cancelling: !!item.cancelling,
@@ -239,10 +241,11 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   return reviewCard(background, facts, {left, filled, note, cancelling, count});   // A98: the panel's one count, when its report carries it, is the drawer's N of M
 }
 
-/** A card that asks something (liveCard `asks`): one main button, to the next thing asked, or Continue on a closed form with nothing left to answer here; the rest waits in the ⋯ (owner, 19 Dec 2026, "Build it (Recommended)" on the render). */
+/** A card that asks something (liveCard `asks`): Send, off until nothing is left, or Continue on a closed form with nothing left to answer here; the rest waits in the ⋯ (owner, 19 Dec 2026, "Build it (Recommended)" on the render). */
+const laterRow = card => (card.later ? ['sendLater'] : []);
 const askButtons = (card, window) => {
   const held = card.kind === 'review';   // the page is still open: Show it (and Show in a window) can open it
-  return {row: [held ? 'answerNext' : card.open ? 'answerHere' : 'continueFilling'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), ...(held ? ['openBrowser'] : []), 'skip']};
+  return {row: held ? laterRow(card) : [card.open ? 'answerHere' : 'continueFilling'], menu: [...(held ? ['showIt'] : []), ...(held && window ? ['showWindow'] : []), ...(held ? ['openBrowser'] : []), 'skip']};
 };
 
 // The kinds whose buttons never depend on anything else. One button, never two ways to choose from (owner, 20 Dec 2026, via coordinator 27: the next step is "very clear at any point").
@@ -258,7 +261,7 @@ const KIND_BUTTONS = {
 
 /**
  * Pure: the drawer's buttons for a card, by name, where each one goes: `row` (the action row, the first one primary) or `menu` (the drawer's ⋯). `window`: Show in a window is offered here.
- * Names: removeJob, cancelRun, solveCheck, signIn, finishForm, renewLinkedin, stop, submit, hint, showIt, sent, unsure, lookAtForm, wasNotSent, fillAgain, answerNext, answerHere, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
+ * Names: removeJob, cancelRun, signIn, finishForm, renewLinkedin, stop, submit, sendLater, hint, showIt, sent, unsure, lookAtForm, wasNotSent, fillAgain, answerHere, continueFilling, openBrowser, skip, showWindow. pages/session-live.js renderLive draws exactly these.
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {
@@ -268,8 +271,11 @@ export function liveButtons(card, {window = false} = {}) {
   const row = card.kind === 'filling' || card.stop ? ['stop'] : card.submit?.on ? ['submit'] : card.submit?.hint && !card.show ? ['hint'] : [];
   // The way on named after its step (next-step.js); each opens the live page large. The hint beside it says how it is sent after that.
   const step = card.kind === 'check' ? 'solveCheck' : card.kind === 'review' ? card.step : '';
+  // Why-changed: the footer said Answer, Finish the form or Solve the check beside the same thing above it — owner, 23 Dec 2026, on the pictures, via coordinator 27, "Yes, build it (Recommended)": each open item has one place and one
+  // button (its row, or the live view a check opens by itself), and the footer is Send, off until nothing is left. A form with fields left that no row names keeps its one way in here: finishForm.
   if (step === 'signIn') row.length = 0;   // nothing to submit before the sign-in
-  if (step) row.unshift(step);
+  if (step === 'solveCheck' || (step === 'finishForm' && card.names)) row.splice(0, row.length, ...laterRow(card));
+  else if (step) row.unshift(step);
   const menu = [];
   // Open in my browser: the one way on of a form our servers filled; for any other card it waits in the ⋯ (owner, 17 Dec 2026: "only the most relevant shows, the rest is hidden").
   (card.kind === 'served' ? row : menu).push('openBrowser');
