@@ -148,7 +148,7 @@ export const messages = {
   "couldntRead": "No se pudo leer",
   "kitUnread": "no se pudieron leer tus respuestas preparadas, así que no hay nada rellenado",
   "kitUnreadTitle": "No se pudieron leer sus respuestas preparadas",
-  "kitUnreadNote": "No se pudieron leer sus respuestas preparadas para este empleo, así que no se rellenó nada. Pulse Continuar para volver a intentarlo.",
+  "kitUnreadNote": "No se rellenó nada. Pulse Continuar para volver a intentarlo.",
   "triageNoLoad": "la página no cargó o no se pudo leer",
   "triageFrame": "el formulario está en un marco",
   "triageUnknown": "no se pudo saber qué página es",

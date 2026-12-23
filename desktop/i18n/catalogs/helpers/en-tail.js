@@ -148,7 +148,7 @@ export const messages = {
   "couldntRead": "Couldn't read",
   "kitUnread": "your prepared answers couldn’t be read, so nothing is filled",
   "kitUnreadTitle": "Your prepared answers could not be read",
-  "kitUnreadNote": "Your prepared answers for this job could not be read, so nothing was filled. Press Continue to try again.",
+  "kitUnreadNote": "Nothing was filled. Press Continue to try again.",
   "triageNoLoad": "the page didn't load or couldn't be read",
   "triageFrame": "the form is in a frame",
   "triageUnknown": "couldn't tell what this page is",

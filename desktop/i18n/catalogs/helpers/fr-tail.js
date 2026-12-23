@@ -148,7 +148,7 @@ export const messages = {
   "couldntRead": "Illisible",
   "kitUnread": "vos réponses préparées n’ont pas pu être lues : rien n’est rempli",
   "kitUnreadTitle": "Vos réponses préparées n’ont pas pu être lues",
-  "kitUnreadNote": "Vos réponses préparées pour ce poste n’ont pas pu être lues, donc rien n’a été rempli. Appuyez sur Continuer pour réessayer.",
+  "kitUnreadNote": "Rien n’a été rempli. Appuyez sur Continuer pour réessayer.",
   "triageNoLoad": "page non chargée ou illisible",
   "triageFrame": "le formulaire est dans un cadre",
   "triageUnknown": "impossible de dire ce qu'est cette page",

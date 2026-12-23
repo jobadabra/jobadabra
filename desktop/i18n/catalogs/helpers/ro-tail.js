@@ -148,7 +148,7 @@ export const messages = {
   "couldntRead": "Nu s-a putut citi",
   "kitUnread": "răspunsurile pregătite nu au putut fi citite, așa că nu e nimic completat",
   "kitUnreadTitle": "Răspunsurile pregătite nu au putut fi citite",
-  "kitUnreadNote": "Răspunsurile pregătite pentru acest job nu au putut fi citite, așa că nu s-a completat nimic. Apasă Continuă pentru a încerca din nou.",
+  "kitUnreadNote": "Nu s-a completat nimic. Apasă Continuă pentru a încerca din nou.",
   "triageNoLoad": "pagina nu s-a încărcat sau nu s-a putut citi",
   "triageFrame": "formularul este într-un cadru",
   "triageUnknown": "nu s-a putut stabili ce pagină este",

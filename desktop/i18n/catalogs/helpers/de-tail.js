@@ -148,7 +148,7 @@ export const messages = {
   "couldntRead": "Nicht lesbar",
   "kitUnread": "deine vorbereiteten Antworten waren nicht lesbar, deshalb ist nichts ausgefüllt",
   "kitUnreadTitle": "Ihre vorbereiteten Antworten konnten nicht gelesen werden",
-  "kitUnreadNote": "Ihre vorbereiteten Antworten für diese Stelle konnten nicht gelesen werden, deshalb wurde nichts ausgefüllt. Drücken Sie auf Fortsetzen, um es erneut zu versuchen.",
+  "kitUnreadNote": "Es wurde nichts ausgefüllt. Drücken Sie auf Fortsetzen, um es erneut zu versuchen.",
   "triageNoLoad": "Seite nicht geladen oder nicht lesbar",
   "triageFrame": "das Formular liegt in einem Frame",
   "triageUnknown": "die Seite ließ sich nicht einordnen",

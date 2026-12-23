@@ -6,7 +6,7 @@ import {t} from '../i18n/index.js';
 import {lineOf} from './next-step.js';
 
 /** Each meaning and its one icon (icons.js). */
-export const MEANS = {question: 'chat', fields: 'edit', check: 'shield', signin: 'key', email: 'mail', file: 'paperclip', read: 'eye', byHand: 'external', unsure: 'help', refused: 'x-circle', filled: 'send', working: 'refresh'};
+export const MEANS = {question: 'chat', fields: 'edit', check: 'shield', signin: 'key', email: 'mail', file: 'paperclip', read: 'eye', byHand: 'external', unsure: 'help', unfilled: 'alert', refused: 'x-circle', filled: 'send', working: 'refresh'};
 // Every step with a mark: [meaning, words, tone]. A step that is not here is said by its button alone (UNMARKED), and the guard fails for one that is in neither.
 const MARKS = {
   Answer: ['question', 'questions'], AnswerNamed: ['question', 'questions'], StillAsks: ['question', 'questions'], AnswerIt: ['question', 'asks'],
@@ -22,8 +22,10 @@ const MARKS = {
 export const UNMARKED = ['Continue', 'StartAgain', 'ReopenForm', 'Apply', 'CancelRun', 'ReviewSend'];
 /** How many a step asks: AnswerNamed and ReadDraft count those after the one they name. */
 const countOf = ([step, values]) => (['AnswerNamed', 'ReadDraft'].includes(step) ? (values.count || 0) + 1 : values.count || 1);
+// A Continue whose fill stopped before it typed anything (extension/kit-ask.js): its button says the press, this says why the row is here.
+const UNFILLED = ['unfilled', 'nothingFilled'];
 /** What the site stands behind wins over the step itself: Continue and Apply on such a job still say so. */
-const markFor = ([step, values]) => (values.siteCheck || values.check ? MARKS.SolveCheck : values.account ? MARKS.SignIn : MARKS[step]);
+const markFor = ([step, values]) => (values.kitUnread ? UNFILLED : values.siteCheck || values.check ? MARKS.SolveCheck : values.account ? MARKS.SignIn : MARKS[step]);
 
 /** `step`: [name, values] of next-step.js. -> {icon, text, tone, tip}, `tip` the whole sentence; null when the step's button says everything. */
 export function markOf(step) {

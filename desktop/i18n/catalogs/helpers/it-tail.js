@@ -148,7 +148,7 @@ export const messages = {
   "couldntRead": "Non leggibile",
   "kitUnread": "risposte preparate non leggibili, quindi non è compilato nulla",
   "kitUnreadTitle": "Impossibile leggere le risposte preparate",
-  "kitUnreadNote": "Non è stato possibile leggere le risposte preparate per questo lavoro, quindi non è stato compilato nulla. Premi Continua per riprovare.",
+  "kitUnreadNote": "Non è stato compilato nulla. Premi Continua per riprovare.",
   "triageNoLoad": "pagina non caricata o illeggibile",
   "triageFrame": "il modulo è in un frame",
   "triageUnknown": "non è chiaro che pagina sia",
