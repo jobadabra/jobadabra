@@ -3,15 +3,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {loadJsdom, openPage} from '../../app-core/test/helpers/page.js';
+import {loadJsdom, openPage} from './helpers/page.js';
 import {siteCheckIn} from '../../extension/background-submit.js';
-import {createBackgroundApplyController} from '../lib/background-apply-controller.js';
-import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
+import {createBackgroundApplyController} from '../../desktop/lib/background-apply-controller.js';
+import {createBackgroundApplyStore} from '../../desktop/lib/background-apply-store.js';
 
 const JSDOM = await loadJsdom();
 // The recorder drops the badge's frame and its address's query: both are put back as the invisible check draws them.
-const recorded = () => fs.readFileSync(new URL('../e2e/recorded/chosen-picklist-judged-1/form.html', import.meta.url), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '')
-  .replace('<div class="grecaptcha-logo"></div>', '<div class="grecaptcha-logo"><iframe width="256" height="60" src="https://check.example.org/anchor?size=invisible"></iframe></div>');
+const recorded = () => fs.readFileSync(new URL('../../desktop/e2e/recorded/chosen-picklist-judged-1/form.html', import.meta.url), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '')
+  .replace('<div class="grecaptcha-logo"></div>', '<div class="grecaptcha-logo"><iframe width="256" height="60" src="https://www.recaptcha.net/recaptcha/enterprise/anchor?ar=1&amp;size=invisible"></iframe></div>');
 
 /** What the extension reads on `html`: whether a check of the site's stands unsolved (the flag it sends with `ready`). */
 function readCheck(html) {

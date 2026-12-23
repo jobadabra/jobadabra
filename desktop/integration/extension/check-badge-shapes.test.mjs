@@ -14,8 +14,12 @@ const CORNER = 'position:fixed;bottom:14px;right:-186px;width:256px;height:60px'
 const frame = (kind, width, height) => `<iframe src="${CHECK}anchor${kind}" width="${width}" height="${height}" frameborder="0"></iframe>`;
 const box = (style, inner, extra = '') => `<div style="${style}"><div>${inner}</div>${extra}<textarea name="g-recaptcha-response" style="display:none"></textarea></div>`;
 const INVISIBLE = '?size=invisible&k=fictional', NORMAL = '?size=normal&k=fictional';
+// Seen on a public job posting's page (23 Dec 2026, loaded once; the site key and per-load values removed): the badge's own style and its frame's address.
+const SEEN = 'width:256px;height:60px;display:block;transition:right 0.3s;position:fixed;bottom:14px;right:-186px;box-shadow:gray 0px 0px 5px;border-radius:2px;overflow:hidden';
+const SEEN_FRAME = 'https://www.recaptcha.net/recaptcha/enterprise/anchor?ar=1&co=fictional&hl=en&size=invisible&cb=fictional';
 // [what, the box, whether it is a check the person solves]
 const SHAPES = [
+  ['the badge as a live posting draws it', box(SEEN, `<iframe src="${SEEN_FRAME.replace(/&/g, '&amp;')}" width="256" height="60" frameborder="0"></iframe>`), false],
   ['the invisible check\'s corner badge', box(CORNER, frame(INVISIBLE, 256, 60)), false],
   ['the badge in the other corner', box('position:fixed;bottom:14px;left:4px;width:256px;height:60px', frame(INVISIBLE, 256, 60)), false],
   ['an open picture puzzle in a pinned frame from another site', box(MIDDLE, frame('', 400, 580)), true],
