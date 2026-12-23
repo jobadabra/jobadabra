@@ -6,7 +6,7 @@ import {t} from '../../i18n/index.js';
 import {applyStarting, createRowApply} from './jobs-apply-row.js';
 import '../../i18n/focus-cards.js';
 import {ai} from '../ai-name.js';
-import {chip, el, holdMenu, isInteractiveTarget, moreButton, pill, tag} from '../components.js';
+import {chip, el, holdMenu, isInteractiveTarget, liveDot, moreButton, pill, tag} from '../components.js';
 import {resumeOffered} from '../claude-help.js';
 import {readOf, triageChip} from './jobs-triage.js';
 import {readinessItem} from './jobs-readiness-menu.js';
@@ -75,6 +75,7 @@ async function tailorNow(job) {
 
 // Work in progress on a job (redrafting its kit, tailoring its CV), shown on its row while the menu is closed.
 const busyNotes = new Map();
+const toServer = new Set();   // jobs on their way to our servers (⋯, jobs-one.js): the row's status says so until they answered, about 30 s
 const claudeStarted = new Set();
 
 document.addEventListener('sessions-loaded', () => renderStuck());
@@ -165,7 +166,7 @@ export function renderJobs() {
     else if (!inQueue) fit.title = !parts.fit ? t('pagesJobsHelp.noScore') : scoring ? t('pagesJobsHelp.scoring') : job.fit == null ? unscoredWhy(job) : `${old ? `${press ? staleTip : t('pagesJobsHelp.oneOld')} ` : ''}${fitTooltip(job.fit, canOpen ? t('pagesControlStatus.clickWhy') : '')}`;
     const live = sessionFor(job.url), atWork = workOf(job, live, {starting: applyStarting(job.url)}), work = atWork?.follows ? atWork : null;   // session-step.js: the same step as its Applying row
     const verify = pressedUnsure(live?.background);
-    const [statusLabel, statusTone] = atWork ? [atWork.label, atWork.tone] : [statusPill(job).label, statusPill(job).tone];
+    const sending = toServer.has(job.url), [statusLabel, statusTone] = sending ? [t('pagesReadyReports.sendingServer'), 'info'] : atWork ? [atWork.label, atWork.tone] : [statusPill(job).label, statusPill(job).tone];
 
     const role = el('div', 'role');
     const titleLine = el('div', 'title-line');
@@ -202,6 +203,7 @@ export function renderJobs() {
 
     const status = el('div', 'status-cell');
     status.append(pill(statusLabel, statusTone));
+    if (sending) status.firstChild.prepend(liveDot('live'));
     if (gain) status.append(gain.possible && canTailor(job) ? gainButton(gain, {run: () => tailorNow(job), busy: tailoringNow(job)}) : gainPill(gain));
     // The kit's eligibility verdict: a badge, with the reason on hover.
     if (job.ineligible) {
@@ -333,7 +335,7 @@ export function renderJobs() {
       title: t('pagesJobsHelp.jobPageHelp')});
     if (!isInbound(job) && !wasSent(job)) menu.push(readinessItem(job, openJobPanel));
     menu.push({icon: 'external', label: isInbound(job) ? t('pagesJobs.openMessage') : t('pagesCommon.openPosting'), run: () => window.pilot.openExternal(job.url), title: isInbound(job) ? t('pagesJobsHelp.messageOrigin') : t('pagesJobs.jobPosting')});
-    menu.push(...modes, ...oneItems(job, {open: !!live, ask: confirmPopup, after: () => refreshSessions(), failed: why => toastMessage(t('pagesCloudConsent.oneFailed'), why, jobPlace(job), 'bad')}));
+    menu.push(...modes, ...oneItems(job, {open: !!live || toServer.has(job.url), ask: confirmPopup, during: async work => { toServer.add(job.url); renderJobs(); try { return await work(); } finally { toServer.delete(job.url); renderJobs(); } }, after: () => refreshSessions(), failed: (why, target = jobPlace(job)) => toastMessage(t('pagesCloudConsent.oneFailed'), why, target, 'bad')}));
     // Why (13 Nov 2026, owner): one way in for everything that happens on a job (a message, an update, employer feedback): the Add dialog's
     // "Add job activity", opened on this job. No separate "Add employer feedback" / "Read feedback" items: the feedback reads in Messages.
     menu.push({icon: 'chat', label: t('pagesJobs.addActivity'), title: t('pagesJobs.addActivityHint'), run: () => openLogFor(job.url, job.title)});

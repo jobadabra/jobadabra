@@ -3,16 +3,22 @@
 // Invariants: an item sent is never acted on by the Mac again (the store refuses its claims, `ready` and `reserve`); an outcome never overwrites a receipt; a refused or failed send puts the item back where it was.
 // A job with a file the person chose by hand never goes (`ownFile`): that file stays on this computer (lib/kept-files.js), so the server would send the kit's in its place (20 Dec 2026, #4984).
 // Guard: test/unit/main/background-apply-cloud.test.js.
-import {namedNotice} from './fill-notice.js';
+import {namedNotice, noticeName} from './fill-notice.js';
 import {endOf} from './held-copy.js';
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
+import '../i18n/screens-pages.js';
+import {t} from '../i18n/index.js';
+import {servedForm, servedTitle} from '../renderer/server-form.js';
+import {jobPlace} from '../renderer/targets.js';
 
 const RETRY = Object.freeze({ok: false, retry: true});   // take(): the store write failed, the outcome is still owed
+/** Whether a page our server handed back holds anything that was filled. */
+const hasAnswers = ({snapshot = {}}) => !!snapshot.files?.length || !!snapshot.fields?.some(field => field.value || field.shown || field.checked);
 const BEFORE_PRESS = new Set(['queued', 'preflight', 'filling', 'ready_for_review', 'waiting_to_submit']);   // the store's states before a press (background-apply-store.js)
 
 /**
  * deps: {store, terminals, serial, cache(item, state), closeSession(id), itemFor(session), notify, tellAway(item, note, reason), applied() -> the applied-mail sender, log, now, ownFile(url, session) -> whether the person chose a file for this job by hand}.
- * -> {candidates(), send(session), unsend(session), take(session, outcome)}, and for a scheduled run {adopt(job, config), adoptFilled(job, config), release(job), letGo(session, reasons)}; each never throws.
+ * -> {candidates(), send(session), unsend(session), take(session, outcome)}, and for a scheduled run {adopt(job, config), adoptFilled(job, config), tellServed(session), tellNotTaken(job), release(job), letGo(session, reasons)}; each never throws.
  */
 export function createCloudSide({store, terminals, serial, cache, closeSession, itemFor, notify, tellAway, applied, log, now, ownFile = () => false, keeper = null}) {
   const going = state => !!state && state.mode === 'auto' && !state.manualOverride && (BEFORE_PRESS.has(state.state) || state.state === 'cloud');
@@ -68,8 +74,18 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
       const state = queued?.session === job.session ? await store.handoff(job.url, job.session, '', config.reason).catch(() => null) : null;
       if (!state || state.ok === false) return null;
       const saved = !!handoff && !!keeper?.keepServed(job.session, job.url, handoff);
-      return enlist(job, state, saved ? {...server, saved, savedAt: keeper.savedAt?.(job.session) || 0} : server);
+      const {empty, ...facts} = server, nothing = !saved && (empty || (!!handoff && !hasAnswers(handoff)));   // "answers are put back" is said only of answers there are
+      return enlist(job, state, saved ? {...facts, saved, savedAt: keeper.savedAt?.(job.session) || 0} : {...facts, ...(nothing && config.reason === 'server_needs_you' ? {empty: true} : {})});   // words-ok: our own hand-off reason id
     }),
+    /** A job the person named came back from our server: told once, by its card's own title and the job's name; the card says the rest (owner's rule: a toast is short). */
+    tellServed: session => {
+      const item = itemFor(session);
+      if (!servedForm(item?.background)) return;
+      const {title, tone} = servedTitle(item.background, !!item.background.server?.saved && !!keeper?.has(session, item.url));
+      notify(title, noticeName(null, item), {view: 'sessions', session}, tone);
+    },
+    /** A job the person named that our server never started, or that could not be listed again: it is a plain job of the list, and they are told. */
+    tellNotTaken: job => notify(t('pagesCloudConsent.oneFailed'), `${noticeName(job)}. ${t('pagesCloudConsent.openToRetry')}`, jobPlace(job), 'bad'),
     /**
      * The server gave a job back unsent: its record ends as cancelled (applying again starts afresh) and it leaves the list. One the person ended meanwhile stays theirs. -> false only when the store could not be read or written.
      * Read by its address, not from the list: a crash between the store and the list would leave the record marked `cloud`, and that job could never be applied to again.

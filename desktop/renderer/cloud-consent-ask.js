@@ -14,6 +14,17 @@ export async function turnOnAsked(given = {}, {pilot = window.pilot, ask = openQ
   return said ? pilot.hostedOn({...given, agreed: first.needsConsent, ...(said === 'copy' ? {agreedCopy: true} : {})}) : {ok: false, cancelled: true};
 }
 
+/** The app's word for a yes of askCloudConsent: 'yes-copy' when its words said the 7 more days too. Pure. */
+export const saidYes = yes => (yes === 'copy' ? 'yes-copy' : 'yes');
+
+/** The same question for one job the person sent to our servers without that yes (Always on is on already). -> null when they said no (nothing is kept, nothing is sent), else the app's answer to the yes: {ok} or {ok: false, error}. */
+export async function agreeFirst({pilot = window.pilot, ask = openQuestion} = {}) {
+  const consent = await pilot.cloudConsent().catch(error => ({ok: false, error: error.message}));
+  if (!consent?.open) return {ok: false, error: consent?.error || ''};   // the site does not take a yes now
+  const yes = await ask({on: true, copy: consent.copy?.open === true});
+  return yes ? pilot.cloudConsent(saidYes(yes)).catch(error => ({ok: false, error: error.message})) : null;
+}
+
 const word = key => t(`pagesCloudConsent.${key}`);
 /** What the card shows: null (nothing), or {line, button, agreed, refused} (`button` is '' after a yes: "Turn off and delete" takes it back): after a yes, `refused` is why our servers would still not take a run (the line then says that). A no our servers have not confirmed is said so, also while they cannot be reached: the copies are not called deleted. Pure. */
 export const consentLine = (on, consent) => (on && consent?.owed ? {line: word('stopFailed'), button: word('allow'), agreed: false} : !on || !consent?.open ? null : consent.agreed ? {line: refusedWords(consent.refused) || word('rowOn'), button: '', agreed: true, refused: consent.refused || ''} : {line: word('rowOff'), button: word('allow'), agreed: false});
