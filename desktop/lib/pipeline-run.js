@@ -117,9 +117,10 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
   const ticket = ticketRunning();
   const owner = ticket && (told === ticket.tee || (inTask && ticket.kind === inTask)) ? ticket : null;   // inTask: a command a run of that kind starts with its own line handler (visits.js engineJson): Stop ends it too (25 Oct 2026)
   if (owner?.stopped) { engineLog.end({code: null, seconds: 0, runId}); return Promise.resolve({code: null, stdout: '', result: null, runId, timedOut: false}); }
-  const start = aboutFile => new Promise((resolve, reject) => {
+  const start = (aboutFile, chains = null) => new Promise((resolve, reject) => {
+    const originsFile = chains?.kitsFile(runId) || '';   // what each kit answer rested on: for this computer's record only (lib/answer-chain.js)
     const child = spawn(python(), ['-m', ...args], {cwd: REPO, detached: process.platform !== 'win32', env: {...pipelineEnv(storage), ...extraEnv,
-      JOBADABRA_RUN_ID: runId, JOBADABRA_RESULT_FILE: resultFile, JOBADABRA_TIME_UP_FILE: path.join(os.tmpdir(), `jp-timeup-${runId}`), ...(aboutFile ? {JOBADABRA_ABOUT_YOU_FILE: aboutFile} : {})}});
+      JOBADABRA_RUN_ID: runId, JOBADABRA_RESULT_FILE: resultFile, JOBADABRA_TIME_UP_FILE: path.join(os.tmpdir(), `jp-timeup-${runId}`), ...(aboutFile ? {JOBADABRA_ABOUT_YOU_FILE: aboutFile} : {}), ...(originsFile ? {JOBADABRA_KIT_ORIGINS_FILE: originsFile} : {})}});
     children.add(child);
     onChild?.(child);   // a caller that must end this one command by itself (Cancel sign-in), by the child's own handle
     owner?.children.add(child);
@@ -135,7 +136,7 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       hardKill = setTimeout(() => killTree(child, {signal: 'SIGKILL'}), LIMITS.killAfterMs);   // a step that ignores SIGTERM is not left running
     }, stopAfterMs) : null;
     child.on('exit', () => { clearTimeout(stopper); clearTimeout(hardKill); });
-    child.on('close', () => { try { fs.unlinkSync(timeUpFile); } catch {} try { if (aboutFile) fs.unlinkSync(aboutFile); } catch {} });
+    child.on('close', () => { try { fs.unlinkSync(timeUpFile); } catch {} try { if (aboutFile) fs.unlinkSync(aboutFile); } catch {} try { if (originsFile) chains.takeKits(originsFile); } catch {} });
     let stdout = '', buffer = '', lastOutputAt = awakeNow(), timedOut = '', killTimer = null, rowUrl = '';
     const startedAwake = awakeNow(), sleptBefore = sleptMs();   // the watchdog's clock leaves out the time the computer slept (lib/awake.js)
     const watch = isWatched(args[0]) ? setInterval(() => {
@@ -190,8 +191,10 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
   // Why (owner, 28 Oct 2026, D1b; 12 Dec 2026, the fit score): a run that drafts kits or scores jobs gets the CV with the Experience bank from About you, in a file of its own for this run.
   // Loaded only for such a run: the store imports this file, and About you's CV reading pulls in the CV and form modules (an import cycle at load).
   if (!draftsKits(args) && !scoresJobs(args)) return start('');
-  return import('./about-you.js').then(about => about.writeBundle(storage, 'kit', path.join(os.tmpdir(), `jp-about-you-${runId}.json`)), () => '').then(file => {
-    if (!owner?.stopped) return start(file);
+  const about = import('./about-you.js').then(module => module.writeBundle(storage, 'kit', path.join(os.tmpdir(), `jp-about-you-${runId}.json`))).catch(() => '');
+  const chains = draftsKits(args) ? import('./answer-chain.js').then(module => module.answerChainsFor(storage)).catch(() => null) : null;
+  return Promise.all([about, chains]).then(([file, kept]) => {
+    if (!owner?.stopped) return start(file, kept);
     try { if (file) fs.unlinkSync(file); } catch {}
     engineLog.end({code: null, seconds: 0, runId});
     return {code: null, stdout: '', result: null, runId, timedOut: false};

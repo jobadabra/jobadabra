@@ -10,6 +10,7 @@ import {chip, el, holdMenu, isInteractiveTarget, moreButton, pill, tag} from '..
 import {resumeOffered} from '../claude-help.js';
 import {readOf, triageChip} from './jobs-triage.js';
 import {readinessItem} from './jobs-readiness-menu.js';
+import {oneItems} from './jobs-one.js';
 import {accountChip, euRightsChip} from '../account-chip.js';
 import {columnOf} from '../jobs-board-rules.js';
 import {isInbound} from '../origin.js';
@@ -332,7 +333,7 @@ export function renderJobs() {
       title: t('pagesJobsHelp.jobPageHelp')});
     if (!isInbound(job) && !wasSent(job)) menu.push(readinessItem(job, openJobPanel));
     menu.push({icon: 'external', label: isInbound(job) ? t('pagesJobs.openMessage') : t('pagesCommon.openPosting'), run: () => window.pilot.openExternal(job.url), title: isInbound(job) ? t('pagesJobsHelp.messageOrigin') : t('pagesJobs.jobPosting')});
-    menu.push(...modes);
+    menu.push(...modes, ...oneItems(job, {open: !!live, ask: confirmPopup, after: () => refreshSessions(), failed: why => toastMessage(t('pagesCloudConsent.oneFailed'), why, jobPlace(job), 'bad')}));
     // Why (13 Nov 2026, owner): one way in for everything that happens on a job (a message, an update, employer feedback): the Add dialog's
     // "Add job activity", opened on this job. No separate "Add employer feedback" / "Read feedback" items: the feedback reads in Messages.
     menu.push({icon: 'chat', label: t('pagesJobs.addActivity'), title: t('pagesJobs.addActivityHint'), run: () => openLogFor(job.url, job.title)});

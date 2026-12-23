@@ -463,10 +463,10 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * cs 4/4 (model A): hands an item that has not pressed to the cloud. -> the saved `cloud` state, or null when it cannot press any more (handed over, pressed, receipt), is not Full automation, or is another session's.
    * The item keeps its own stamp (mode, chosenAt, autoConfirmedAt); the Mac then never claims, readies or reserves it again, and the next start's quit sweep leaves it (state is not BEFORE_PRESS).
    */
-  async function sendToCloud(url, session) {
+  async function sendToCloud(url, session, {fillOnly = false} = {}) {   // `fillOnly`: only a one-job run marks a Fill item (background-apply-cloud.js adopt)
     return serial(url, async app => {
       const state = await load(app);
-      if (!state || state.session !== session || state.mode !== 'auto' || state.notSentAt || state.manualOverride || !BEFORE_PRESS.has(state.state) || limited(app, state) || await openPress(app)) return null;   // a limited job is never sent from our servers either
+      if (!state || state.session !== session || state.mode !== (fillOnly ? 'fill' : 'auto') || state.notSentAt || state.manualOverride || !BEFORE_PRESS.has(state.state) || limited(app, state) || await openPress(app)) return null;   // a limited job is never sent from our servers either
       return save(app, {...state, state: 'cloud', was: state.state, cloudAt: realNow()});
     });
   }
