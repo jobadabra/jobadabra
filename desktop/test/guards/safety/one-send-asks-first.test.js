@@ -1,0 +1,237 @@
+// Guard: safety — one application has one owner and one Send: with Always on, this computer never presses Submit without our site's permit, and says how each Send ended until the site has heard it.
+// The app's own store and lock client; the site is a stand-in with the route's own rules (jobadabra-web api/ready-lock.js), the engine and the page's button are fakes.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {jobCode} from '../../../lib/job-code.js';
+import {lock} from '../../../lib/ready-site.js';
+import {attemptOf, createSendOwner, endWord} from '../../../lib/send-owner.js';
+
+const URL = 'https://jobs.example.test/one', JOB = jobCode(URL), OWNER = 'hidden-browser';
+const judged = {answer: 'ready', step: 'final', submitControl: 'Send application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p1'};
+const config = {mode: 'auto', chosenAt: '2026-12-23T10:00:00Z', autoConfirmedAt: '2026-12-23T10:00:01Z', auto: {waitMin: 0}};
+
+/** The site: one lock and one attempt for the job. `down`: it does not answer. */
+function fakeSite() {
+  const site = {down: false, lock: null, sent: null, calls: [], turn: 1_700_000_000};
+  const no = (error, more = {}) => ({ok: false, status: 409, error, ...more}), yes = more => ({ok: true, ...more});
+  site.call = async (_storage, body) => {
+    if (site.down) return {ok: false, error: 'Could not reach Jobadabra just now.'};
+    site.calls.push(body);
+    if (body.do === 'take') { if (site.lock?.owner === 'server') return no('server'); site.lock = {owner: 'computer', turn: ++site.turn}; return yes({turn: site.turn}); }
+    if (body.do === 'answer') { if (!site.sent) return no('no send'); Object.assign(site.sent, {ended: 'person_not_sent', state: 'not_submitted'}); return yes(); }
+    if (body.do === 'told') { if (site.sent?.attempt === body.attempt && !site.sent.ended) site.sent.ended = body.ended; return yes(); }
+    if (site.lock?.owner !== 'computer' || site.lock.turn !== body.turn) return no('old_turn');
+    if (body.do === 'give') { site.lock = null; return yes(); }
+    if (body.do === 'renew') return yes({turn: body.turn});
+    const {sent} = site;
+    if (!sent || (sent.attempt === body.attempt && sent.ended === 'not_taken') || (body.person && sent.attempt !== body.attempt && ['person_not_sent', 'not_taken'].includes(sent.ended))) site.sent = {attempt: body.attempt, ended: ''};
+    return site.sent.attempt === body.attempt && !site.sent.ended ? yes({attempt: body.attempt}) : no('already', {sent: {state: site.sent.state || 'unknown', ended: site.sent.ended}});
+  };
+  return site;
+}
+
+function rig({mode = 'auto', alwaysOn = true, site = fakeSite(), letGo = async () => ({ok: false})} = {}) {
+  const sections = new Map([['job-1:📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], kept = {}, clock = {now: Date.parse('2026-12-23T12:00:00Z')};
+  const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch)};
+  const call = async (_s, entity, method, args) => {
+    if (entity === 'applications' && method === 'get') return args.url === URL ? {id: 'job-1', url: URL, stage: 'Kit ready', fit: 90} : null;
+    if (method === 'section') return sections.get(`${args.app_id}:${args.name}`) || '';
+    if (method === 'set_section') { sections.set(`${args.app_id}:${args.name}`, args.markdown); return null; }
+    if (entity === 'events' && method === 'list') return events.filter(e => !args.kind || e.kind === args.kind);
+    if (entity === 'events' && method === 'add') { events.push(args); return args; }
+    if (entity === 'matches') return null;
+    throw new Error(`unexpected ${entity}.${method}`);
+  };
+  let n = 0;
+  const start = () => { const sendOwner = createSendOwner(storage, {site: site.call, on: () => alwaysOn, there: () => false, letGo, now: () => clock.now, log: () => {}});   // a new one is the app started again
+    return {sendOwner, store: createBackgroundApplyStore(storage, {call, now: () => clock.now, realNow: () => clock.now, uuid: () => `attempt-${++n}`, sendOwner, log: () => {}})}; };
+  const fill = async (store, session) => {
+    await store.queue(URL, session, mode, {...config, mode});
+    assert.equal((await store.claim(URL, session, OWNER)).ok, true);
+    await store.ready(URL, session, OWNER, judged);
+  };
+  const auto = (store, session) => store.reserve(URL, session, OWNER, judged, config);
+  return {site, kept, clock, start, fill, auto};
+}
+const settled = () => new Promise(resolve => setTimeout(resolve, 5));
+
+test('Full automation: no answer from our site means no press; the Send goes out once it answers, also after a restart', async () => {
+  const r = rig(), {store} = r.start();
+  await r.fill(store, 's1');
+  r.site.down = true;
+  const held = await r.auto(store, 's1');
+  assert.deepEqual([held.submit, held.reason, held.state], [false, 'waiting', 'waiting_to_submit']);
+  assert.equal((await store.read(URL)).sendWaits, true, 'the card says that it waits');
+  r.site.down = false;
+  r.clock.now += 60_000;
+  const again = r.start();
+  assert.equal((await r.auto(again.store, 's1')).submit, true);
+  const state = await again.store.read(URL);
+  assert.deepEqual([state.state, state.sendWaits], ['submitting', undefined]);
+  assert.equal(r.site.sent.attempt, attemptOf({session: 's1'}), 'the same attempt, however often it was asked');
+});
+
+test('a permit whose answer got lost is found again, not refused as a second Send', async () => {
+  const r = rig(), {store} = r.start();
+  await r.fill(store, 's1');
+  await settled();
+  const real = r.site.call; let lost = 0;
+  r.site.call = async (...args) => { const got = await real(...args); if (args[1].do === 'send' && !lost++) return {ok: false}; return got; };
+  const {store: next} = r.start();
+  assert.equal((await r.auto(next, 's1')).submit, false);
+  r.clock.now += 60_000;
+  assert.equal((await r.auto(next, 's1')).submit, true);
+});
+
+test('the person\'s Send with our site silent presses nothing, says so, and never goes out later by itself', async () => {
+  const r = rig({mode: 'fill'}), {store} = r.start(); let pressed = 0;
+  await r.fill(store, 's1');
+  r.site.down = true;
+  assert.deepEqual(await store.personPress(URL, 's1', async () => { pressed++; return {ok: true}; }), {ok: false, why: 'silent'});
+  const state = await store.read(URL);
+  assert.deepEqual([pressed, state.state, state.sendWaits], [0, 'ready_for_review', true]);
+  r.site.down = false;
+  assert.equal((await r.auto(store, 's1')).submit, false, 'only their own press sends it');
+  assert.equal((await store.personPress(URL, 's1', async () => { pressed++; return {ok: true}; })).ok, true);
+  assert.equal(pressed, 1);
+});
+
+test('our server already sent it: this computer never presses, and the person is asked', async () => {
+  for (const mode of ['auto', 'fill']) {
+    const r = rig({mode}), {store} = r.start(); let pressed = 0;
+    r.site.sent = {attempt: 'the-servers', ended: 'no_word'};
+    await r.fill(store, 's1');
+    const got = mode === 'auto' ? await r.auto(store, 's1') : await store.personPress(URL, 's1', async () => { pressed++; return {ok: true}; });
+    assert.equal(!!(got.submit || got.ok), false);
+    assert.equal(pressed, 0);
+    assert.equal((await store.read(URL)).reason, 'submission_outcome_unknown');
+  }
+});
+
+test('after the person\'s "It was not sent" their own Send goes, also when the site heard it late', async () => {
+  const r = rig({mode: 'fill'}), {store} = r.start();
+  await r.fill(store, 's1');
+  await store.personPress(URL, 's1', async () => ({ok: true}));
+  await store.handoff(URL, 's1', OWNER, 'submission_outcome_unknown');
+  await settled();
+  assert.equal(r.site.sent.ended, 'no_word');
+  r.site.down = true;
+  await store.notSent(URL);
+  await settled();
+  assert.equal(r.kept.sendWords.length, 1, 'kept until the site has heard it');
+  r.site.down = false;
+  const {store: next} = r.start();
+  await r.fill(next, 's2');
+  assert.equal((await next.personPress(URL, 's2', async () => ({ok: true}))).ok, true);
+  assert.equal(r.kept.sendWords.length, 0);
+});
+
+test('a press that did not happen leaves the same Send open; a confirmed one is told and the job given back', async () => {
+  const r = rig({mode: 'fill'}), {store} = r.start();
+  await r.fill(store, 's1');
+  assert.equal((await store.personPress(URL, 's1', async () => ({ok: false, why: 'covered'}))).why, 'covered');
+  await settled();
+  assert.equal(r.site.sent.ended, 'not_taken');
+  assert.equal((await store.personPress(URL, 's1', async () => ({ok: true}))).ok, true);
+  await store.humanReceipt(URL, 's1', OWNER, r.clock.now);
+  await settled();
+  assert.deepEqual([r.site.sent.ended, r.site.lock], ['confirmed', null]);
+});
+
+test('our server holds the form: Full automation leaves it to the person, whose Send closes that copy first', async () => {
+  const site = fakeSite(), closed = [];
+  const r = rig({site, letGo: async (_s, job) => { closed.push(job); site.lock = null; return {ok: true}; }}), {store} = r.start();
+  site.lock = {owner: 'server', turn: 9};
+  await r.fill(store, 's1');
+  assert.equal((await r.auto(store, 's1')).submit, false);
+  const state = await store.read(URL);
+  assert.deepEqual([state.mode, state.state, closed.length], ['fill', 'ready_for_review', 0]);
+  assert.equal((await store.personPress(URL, 's1', async () => ({ok: true}))).ok, true);
+  assert.deepEqual(closed, [JOB]);
+});
+
+test('a job handed to our server is given back before it is marked, and the server\'s own turn is never undone', async () => {
+  const r = rig(), {store, sendOwner} = r.start();
+  await r.fill(store, 's1');
+  await settled();
+  assert.equal(r.site.lock.owner, 'computer');
+  assert.equal((await store.sendToCloud(URL, 's1')).state, 'cloud');
+  assert.equal(r.site.lock, null);
+  r.site.lock = {owner: 'server', turn: 9};
+  await sendOwner.renew();
+  assert.deepEqual(r.site.lock, {owner: 'server', turn: 9});
+});
+
+test('the lock moved on while this computer slept: its old turn sends nothing, by itself or by the person', async () => {
+  for (const mode of ['auto', 'fill']) {
+    const r = rig({mode}), {store} = r.start(); let pressed = 0;
+    const send = () => (mode === 'auto' ? r.auto(store, 's1') : store.personPress(URL, 's1', async () => { pressed++; return {ok: true}; }));
+    await r.fill(store, 's1');
+    await settled();
+    const old = r.site.lock.turn;
+    r.clock.now += 10 * 60_000;
+    r.site.lock = {owner: 'server', turn: old + 1};   // 3 minutes of silence, and our server took it
+    const got = await send();
+    assert.equal(!!(got.submit || got.ok), false);
+    assert.deepEqual([pressed, r.site.sent, r.site.lock], [0, null, {owner: 'server', turn: old + 1}]);
+    assert.equal(r.site.calls.filter(call => call.do === 'send').at(-1).turn, old, 'it asked with the turn it had, and was refused');
+  }
+});
+
+test('a Send pressed with its result unknown never becomes free because time ran out or the app started again', async () => {
+  const r = rig({mode: 'fill'}), {store} = r.start(); let pressed = 0;
+  const press = async () => { pressed++; return {ok: true}; };
+  await r.fill(store, 's1');
+  assert.equal((await store.personPress(URL, 's1', press)).ok, true);
+  r.clock.now += 24 * 3600_000;
+  r.site.lock = null;   // the lock ran out long ago
+  const {store: next} = r.start();
+  assert.equal((await next.interrupted(URL, 's1', {quit: true})).reason, 'submission_outcome_unknown');
+  assert.equal((await next.personPress(URL, 's1', press)).ok, false);
+  await settled();
+  assert.equal(r.site.sent.ended, 'no_word');
+  // Another run of the same job, as from a computer whose own record was lost: the site alone still refuses it.
+  const other = rig({mode: 'auto', site: r.site}), {store: fresh} = other.start();
+  await other.fill(fresh, 's9');
+  assert.equal((await other.auto(fresh, 's9')).submit, false);
+  assert.equal((await fresh.read(URL)).reason, 'submission_outcome_unknown');
+  assert.equal(pressed, 1);
+});
+
+test('without Always on nothing is asked and the Send goes as before; only the job\'s code ever leaves', async () => {
+  const off = rig({alwaysOn: false}), {store} = off.start();
+  await off.fill(store, 's1');
+  assert.equal((await off.auto(store, 's1')).submit, true);
+  await store.receipt(URL, 's1', (await store.read(URL)).attempt, true);
+  await settled();
+  assert.deepEqual([off.site.calls.length, off.kept.sendWords], [0, undefined], 'nor is it told how the Send ended');
+  const on = rig(), started = on.start();
+  await on.fill(started.store, 's1');
+  await on.auto(started.store, 's1');
+  assert.ok(on.site.calls.length > 1);
+  assert.doesNotMatch(JSON.stringify(on.site.calls), /example\.test|Send application/);
+});
+
+test('through the app\'s own call to the site: each refusal arrives with why, and a site in trouble is no answer', async () => {
+  const storage = {settings: () => ({}), saveSettings: () => {}, secret: () => 'JPF1.00000000-0000-4000-8000-000000000000.fictional'};
+  let answer; const asked = [];
+  const fetcher = async (url, init) => { asked.push([new globalThis.URL(url).pathname, init.method]); const {do: what} = JSON.parse(init.body), [status, body] = what === 'take' ? [200, {ok: true, turn: 7}] : answer; return new Response(JSON.stringify(body), {status}); };
+  const why = async (status, body) => { answer = [status, body]; return (await createSendOwner(storage, {site: (from, given) => lock(from, given, {fetcher}), on: () => true, there: () => false, log: () => {}}).ask(URL, attemptOf({session: 's1'}))).why || ''; };
+  assert.equal(await why(200, {ok: true}), '');
+  assert.equal(await why(409, {ok: false, error: 'already', sent: {state: 'not_submitted', ended: 'person_not_sent'}}), 'person');
+  assert.equal(await why(409, {ok: false, error: 'already', sent: {state: 'unknown', ended: 'not_taken'}}), 'person');
+  assert.equal(await why(409, {ok: false, error: 'already', sent: {state: 'unknown', ended: 'no_word'}}), 'sent');
+  assert.equal(await why(503, {}), 'silent');
+  assert.deepEqual([...new Set(asked.map(String))], ['/api/ready/lock,POST']);
+});
+
+test('the site hears how a Send ended in its own words', () => {
+  const unknown = {siteAttempt: 'a', state: 'needs_user_handoff', reason: 'submission_outcome_unknown'};
+  assert.equal(endWord({...unknown, afterPress: 'moved'}), 'moved_on');
+  assert.equal(endWord({...unknown, afterPress: 'form'}), 'form_open');
+  assert.equal(endWord(unknown), 'no_word');
+  assert.equal(endWord({siteAttempt: 'a', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', refusedPress: 'x', attempt: ''}), 'not_taken');
+  assert.equal(endWord({siteAttempt: 'a', state: 'submitting'}), '');
+  assert.equal(endWord({state: 'receipt_confirmed'}), '', 'a Send that asked nobody is told to nobody');
+});
