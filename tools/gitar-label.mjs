@@ -4,7 +4,7 @@
 // Why (28 Oct 2026; measured again 30 Oct 2026): a head often gets no Gitar review (9 of 60 PRs: an unchanged verdict after a push is only a new comment), so only the
 // verdict line of its own comment says approved; a verdict older than the head commit is stale and gets no label.
 // Design (13 Nov 2026, gl4; owner, asked via AskUserQuestion: "Simplify to one signal (Recommended)": "the label reads only Gitar's check run on the head. Running = 'reviewing'; done = the verdict Gitar wrote
-//   after that run started; no run = last verdict + '· not re-reviewed' (or 'not started'). This deletes the merge-walk, the ask-detection and its 15-minute timer instead of adding a case."). The symptom of
+//   after that run started; no run = last verdict + '· not re-reviewed' (or no label). This deletes the merge-walk, the ask-detection and its 15-minute timer instead of adding a case."). The symptom of
 //   benchmarks #38 ("reviewing" beside ✅ Approved) came back on #4031 after 10 fix PRs in 10 days (#3191, #3513, #3785, #3790, #3822, #3873, #3890, #4020, #4025, #4032), each adding a second way to decide
 //   "did Gitar look at this head": the head's run (reviewing), a walk to the commit before a merge of main (the verdict), a "Gitar review" comment and its timer (reviewing). Two of them disagreed on #4031.
 //   One signal: Gitar's check run on the head commit: none | running | completed (startedAt). One owner: wantedLabels(), a pure function of that run, the verdict of Gitar's newest "Code Review" comment (its
@@ -12,7 +12,7 @@
 //     run running ......................................... Gitar: reviewing
 //     run completed, verdict edited at or after its start .. <verdict> (changes requested | approved with suggestions | approved)
 //     no run on the head, or a verdict older than the run .. <last verdict> · not re-reviewed (the same suffix for every verdict; owner, 13 Nov 2026: "Last verdict + not re-reviewed (Recommended)")
-//     no verdict on any push ............................... Gitar: not started
+//     no verdict on any push ............................... no Gitar label (Gitar is no longer used; owner, 23 Dec 2026)
 //   A verdict edited AFTER the run completed (Gitar closing a finding when a session replies in a thread, on the same head) stays the head's verdict, shown plain: it is Gitar's judgement of a head it ran on,
 //   so the label does not bound the edit by the run's end (Gitar on #4048 offered completedAt + a slack; that would call a genuine "finding closed, now approved" edit "not re-reviewed" and adds a case). The case the
 //   owner saw (#4020) is the other one: an edit with NO run on the head.
@@ -35,6 +35,7 @@ export const LABELS = {
 };
 // Gray, our side of the conversation (owner, 28 Oct 2026: "when we acknowledged and working on the feedback, a secondary label, a gray one"; "what's the latest status from Gitar and what's our current action").
 export const WAITING = {name: 'Gitar: reviewing', color: '9ca3af', description: 'Gitar is reviewing the newest push: its check is running on it'};
+// Why-changed (owner, 23 Dec 2026): no longer put on a PR, Gitar is not used; still listed in ALL so a PR that carries it loses it.
 // Why (11 Nov 2026, owner: "the gh labels are not representing the Gitar review state"; #3779, #3781, #3780 read "reviewing" for 7+ min while Gitar had not started: it reviews a PR when it opens, not a push to an open PR): "reviewing" is true only while Gitar's check RUN on the head is running (an empty check suite exists on every push, so it proves nothing; 13 Nov 2026, gl4: a run that has ended is no longer "reviewing"); no run = not reviewed: the last verdict with " · not re-reviewed", or "not started" when Gitar never gave one (13 Nov 2026, owner).
 export const NOT_STARTED = {name: 'Gitar: not started', color: 'f97316', description: 'Gitar has given no verdict on this PR yet; one "Gitar review" comment starts it'};
 // Why (13 Nov 2026, owner: "Last verdict + not re-reviewed (Recommended)"; web #635 red hidden by "not started", #4026 "approved with suggestions" hidden the same way; Gitar had locked those PRs after the sessions' thread replies, so no re-review could be asked): the last verdict stays visible, with this suffix, until Gitar judges the new push. It replaces 28 Oct's "an old approval never stays green": the suffix says the verdict is old.
@@ -85,13 +86,13 @@ export function newestRun(runs) {
   return {running: newest.status !== 'COMPLETED', startedAt: some.map(r => r.startedAt).filter(Boolean).sort().at(-1) || null};
 }
 
-/** The labels a PR should hold: ONE Gitar label for the newest push, then "working" when it applies. `kind`: the verdict of Gitar's newest Code Review comment (or null), `verdictTime` its last edit; `run`: Gitar's
+/** The labels a PR should hold: at most one Gitar label for the newest push, then "working" when it applies. `kind`: the verdict of Gitar's newest Code Review comment (or null), `verdictTime` its last edit; `run`: Gitar's
  * check run on the head (`{running, startedAt}` or null). "working" (when since, its time) stays only if it was set after the head's push and Gitar has not approved the head: a push or a later approval ends it
  * (owner, 28 Oct 2026: "if the PR is approved on a subsequent commit, we should clear this gray label"). Why (#2386, Gitar): judged from times, not from the push event, which a Gitar comment run could cancel. */
 export function wantedLabels({kind = null, verdictTime = null, run = null, workingSince = null, headTime}) {
   const t = Date.parse;
   const current = !!run && !run.running && !!kind && (run.startedAt == null || t(verdictTime) >= t(run.startedAt));   // the verdict Gitar wrote at or after the head's run started
-  const names = [run?.running ? WAITING.name : current ? LABELS[kind].name : kind ? OLD_LABELS[kind].name : NOT_STARTED.name];
+  const names = [run?.running ? WAITING.name : current ? LABELS[kind].name : kind ? OLD_LABELS[kind].name : null].filter(Boolean);
   if (workingSince && t(workingSince) >= t(headTime) && !(current && kind === 'approved' && t(verdictTime) >= t(workingSince))) names.push(WORKING.name);
   return names;
 }
