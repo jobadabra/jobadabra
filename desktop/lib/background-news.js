@@ -27,6 +27,6 @@ export function createExtensionNews({store, checks, log, stopAsked, cache, lates
   }
   // Only a job still waiting to send is held: one handed over or ended since keeps no flag.
   const FILLS = new Set(['queued', 'preflight', 'filling']);   // words-ok: our own states: a new fill, so what an earlier page asked is over
-  const codeOf = (id, state) => { if (FILLS.has(state)) forgetCode(id); return {codeAsked: codeAsked(id)}; };
+  const codeOf = (id, state) => { if (FILLS.has(state)) forgetCode(id); return codeAsked(id) ? {codeAsked: true} : {}; };
   return {card: (id, state) => (state === 'waiting_to_submit' && typing.has(id) ? {typing: true} : codeOf(id, state)), note, other};
 }
