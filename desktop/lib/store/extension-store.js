@@ -4,7 +4,7 @@
 import * as engine from './engine.js';
 import {jobKey, runRecord} from '../../shared/app-core/extension.js';
 import {withHeld} from '../../shared/app-core/fill-values.js';
-import {byQueryId, queryIdsOf} from '../../shared/app-core/job-id.js';
+import {byQueryId, queryIdsOf, sameJobId} from '../../shared/app-core/job-id.js';
 import {KIT_SECTION, kitOf} from './kit-section.js';
 import {JOB_ANSWERS_SECTION, jobAnswersOf} from '../../shared/app-core/job-answers.js';
 
@@ -54,7 +54,9 @@ export function extensionStore(storage, {call = engine.call} = {}) {
      */
     async receiptRun(url, at) {
       const rows = (await store('agent_runs', 'list', {transcript: false})) || [], key = jobKey(url);   // the transcript is not needed: only `outcome` and `fields` are written
-      const row = rows.find(each => each.url === url || (key && String(each.url || '').includes(key)));   // newest first: the newest row of this job under either URL (the row holds the extension's own URL, `url` the list's canonical one)
+      // Why (23 Dec 2026, owner's lost Sent): the fill logs the page's spelling of the address, the job is kept under another; only their id is the same. An id that rows of two addresses share names none.
+      const byId = new Set(rows.map(each => each.url).filter(own => own && own !== url && sameJobId(own, url)));
+      const row = rows.find(each => each.url === url || (key && String(each.url || '').includes(key)) || (byId.size === 1 && byId.has(each.url)));   // newest first: the newest row of this job under either URL (the row holds the extension's own URL, `url` the list's canonical one)
       if (!row) return {ok: false, skipped: true};
       const was = row.fields || {};
       await store('agent_runs', 'update', {run_id: row.id, fields: {outcome: 'Submitted', fields: {...was, status: 'Submitted', job_stage: 'Applied', data: {...(was.data || {}), submitted_at: at}}}});

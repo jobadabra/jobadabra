@@ -161,7 +161,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (['submitted', 'unknown'].includes(state)) await side.relist(job);
     const saved = await side.take(job.session, state === 'submitted' ? {state, attempt: entry.run} : state === 'unknown' ? {state} : {state: 'not_submitted', reason: NEEDS}, server);
     if (saved?.retry) return false;
-    if (state === 'submitted') await markApplied(job.url, 'Apply for me on our servers: the page\'s own confirmation').catch(error => log('scheduled run: Applied not saved', {error: String(error?.message || error).slice(0, 120)}));
+    if (state === 'submitted') await markApplied(job.url, 'Apply for me on our servers: the page\'s own confirmation', {job}).catch(error => log('scheduled run: Applied not saved', {error: String(error?.message || error).slice(0, 120)}));
     return true;
   }
 
@@ -290,7 +290,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (step !== 'sent') return !!noted;
     const saved = await side.take(session, {state: 'submitted', attempt: found.entry.run});
     if (!saved || saved.retry) return false;
-    await markApplied(found.job.url, 'Your Send on our servers: the page\'s own confirmation').catch(error => log('held form: Applied not saved', {error: String(error?.message || error).slice(0, 120)}));
+    await markApplied(found.job.url, 'Your Send on our servers: the page\'s own confirmation', {job: found.job}).catch(error => log('held form: Applied not saved', {error: String(error?.message || error).slice(0, 120)}));
     return true;
   }
 

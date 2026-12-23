@@ -57,7 +57,7 @@ test('a failed Applied write leaves the confirmed receipt visible and Send unava
   const at = Date.parse('2026-12-21T12:00:00Z');
   const item = {id: 'fictional', url, startedAt: '2026-12-21T12:00:00Z', background: {mode: 'fill', state: 'submitting', readyToSendAt: 1}};
   const notices = [];
-  const sessions = {record: id => id === item.id ? item : null, list: () => [item], report: (id, notice) => notices.push({id, ...notice})};
+  const sessions = {get: id => id === item.id ? item : null, record: id => id === item.id ? item : null, list: () => [item], report: (id, notice) => notices.push({id, ...notice})};
   const background = createBackgroundApplyController({}, {
     now: () => at, started: at, stop: () => false, config: () => ({mode: 'fill'}), log: () => {},
     browser: {start: async () => ({owner: 'fictional-owner'})}, token: () => 'fictional',

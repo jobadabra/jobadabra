@@ -4,6 +4,7 @@
 // Split out of pipeline.js (a pure move); pipeline.js re-exports everything.
 import {copyMessage, copyFields} from '../i18n/display-copy.js';
 import {answerChainsFor} from './answer-chain.js';
+import {markOwed, settledSend} from './owed-sends.js';
 import {markCancelled, markFinished, markFormOnly, markNotSent} from './job-flags.js';
 import {jobFrom, jobFromResult} from './job-line.js';
 import {log as appLog} from './log.js';
@@ -36,7 +37,7 @@ export const jobs = sharedRead('engine jobs', async (storage, limit = 200, run =
   const readAt = new Date().toISOString();   // before the read: a list is as old as its first question to the store, not its answer (lib/shown-list.js)
   const {code, stdout} = await run(storage, ['src.desktop', 'jobs', '--limit', String(limit)], line => { if (/was updated while it was open/.test(line)) outdated = true; });
   if (code !== 0) throw new Error(outdated ? OUTDATED_LINE : 'Could not read the job list');
-  return viewCache.withHeldWrites(storage, markFormOnly(storage, markCancelled(storage, markNotSent(storage, markFinished(storage, {...JSON.parse(stdout.trim().split('\n').pop()), readAt})))));   // Why (#2758; 13 and 21 Dec 2026): the app's own recent writes, the person's "It was not sent" and cancels, the questions only a form takes, and when the store was asked, for every caller of the list (view-cache.js, job-flags.js)
+  return markOwed(storage, viewCache.withHeldWrites(storage, markFormOnly(storage, markCancelled(storage, markNotSent(storage, markFinished(storage, {...JSON.parse(stdout.trim().split('\n').pop()), readAt}))))));   // Why (#2758; 13, 21 and 23 Dec 2026): a confirmed Send still to be saved, the app's own recent writes, the person's "It was not sent" and cancels, the questions only a form takes, and when the store was asked, for every caller of the list (view-cache.js, job-flags.js)
 }, {keyOf: (storage, limit) => limit ?? 200});
 
 // The Calendar's jobs: Applications rows only (src/desktop.py calendar), a fraction of the full list's read.
@@ -188,6 +189,7 @@ export const unapply = afterWrite(async (storage, url) => {
   const {stdout} = await run(storage, ['src.desktop', 'unapply', url]);
   const result = JSON.parse(stdout.trim().split('\n').pop() || '{"ok":false}');
   if (result.ok && result.notion === 'updated') viewCache.statusChanged(storage, url, 'saved', 'Kit ready');
+  if (result.ok) settledSend(storage, url);   // the person took it back: an owed Send of it is not written later
   return result;
 });
 // The owner says an Applied was wrong (the extension inferred a submission that never happened): the engine puts the
@@ -195,6 +197,7 @@ export const unapply = afterWrite(async (storage, url) => {
 export const notSubmitted = afterWrite(async (storage, url) => {
   const {stdout} = await run(storage, ['src.desktop', 'not-submitted', url]);
   const result = JSON.parse(stdout.trim().split('\n').pop() || '{"ok":false}');
+  if (result.ok) settledSend(storage, url);   // the person's word: it was not sent
   if (result.ok && result.notion === 'updated') viewCache.statusChanged(storage, url, 'applied', 'Applying');
   return result;
 });
@@ -208,6 +211,7 @@ export const deleteJob = afterWrite(async (storage, url) => {
   const {stdout} = await run(storage, ['src.desktop', 'delete', url]);
   let result; try { result = JSON.parse(stdout.trim().split('\n').pop() || '{}'); } catch { return {ok: false, error: 'The app could not read the answer.'}; }
   if (result.ok) answerChainsFor(storage).forget(url);
+  if (result.ok) settledSend(storage, url);
   if (result.ok) viewCache.jobDeleted(storage, url);   // out of the saved list, and held out of the reads while Notion lists it late
   return result;
 });
