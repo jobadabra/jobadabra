@@ -95,6 +95,7 @@ function words(kind, {background, card, send, facts, names, count, pageLeft}) {
   if (kind === 'unknown') return {title: card?.title || '', text: word('unsureNote')};
   // Why (owner, 21 Dec 2026: everything happens in the app, and Send is a later step): a form with answers left never says to submit it yourself.
   // Why-changed: the title named every question left — owner, 22 Dec 2026, via coordinator 27, A138 ("too long/verbose", "too hard to read"): only the count; the names are the numbered list under it.
+  if (kind === 'yours' && card?.full && !names.length) return {title: card.title, text: `${card.submit.hint}.`};
   if (kind === 'yours' && card?.kind === 'review' && card.step !== 'signIn') {
     return {title: names.length ? word('answersLeft', {count: names.length}) : card.title, text: card.asks && background.mode === 'auto' ? card.note : leftNote(names, pageLeft)};   // Full automation sends after the last answer: said before it
   }
