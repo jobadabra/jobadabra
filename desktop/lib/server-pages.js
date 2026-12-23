@@ -183,6 +183,9 @@ export async function decidePageKind(storage, body, {decide = pageKind, client} 
 }
 
 
+/** Which sort of pick it was, for the log, never its text (A243): '' for none. */
+const pickKind = found => { if (!found.choice) return ''; if (found.catchAll) return 'catch-all'; return found.how === 'same' ? 'exact' : 'meaning'; };
+
 // Which of a page's own buttons means what the extension needs (a cookie banner's "reject non-essential", the extension/visit.js fallback
 // when its words know none of them), in any language: lib/option-pick.js, kept per meaning and set of buttons. Labels only, never a value.
 export async function pickChoice(storage, body, {client} = {}) {
@@ -199,7 +202,7 @@ export async function pickChoice(storage, body, {client} = {}) {
     return {ok: true, forgotten: dropped};
   }
   const found = await pickOption(storage, {label, value, options, searchable, tried, consent: body?.consent === true}, {client: client === undefined ? aiClient(storage, {lane: 'page'}) : client});
-  const kind = !found.choice ? '' : found.catchAll ? 'catch-all' : found.how === 'same' ? 'exact' : 'meaning';   // which sort of pick, never its text (A243)
+  const kind = pickKind(found);
   appLog('extension', `button by meaning: ${found.choice ? 'picked' : found.searches?.length ? 'search' : 'none'}`, {meaning: value.slice(0, 40), how: found.how, ...(kind ? {kind} : {}), buttons: options.length, ...(searchable ? {searches: found.searches?.length || 0, tried: tried.length} : {})});
   return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(found.catchAll ? {catchAll: true} : {}), ...(searchable ? {searches: found.searches || []} : {})};
 }

@@ -29,6 +29,14 @@ const CONSENT_INSTRUCTIONS = `The saved setting authorizes only agreeing to a co
 const keyOf = (value, choices, label = '') => `${norm(label)}|${norm(value)}|${choices.map(norm).sort().join('|')}`;
 // The page contradicted the kept answer (the banner is still there after its button was pressed): dropped, asked again next time.
 export const forgetOption = (storage, {label = '', value = '', options = []}) => forget(storage, FILE, keyOf(value, (options || []).map(String).filter(option => option.trim()), label));
+/** What the AI is told and the shape it must answer in: an agreement, a search box, or a plain list. */
+const askOf = (choices, {consent, searchable}) => {
+  const shape = (system, more) => ({system, schema: {type: 'object', additionalProperties: false, required: ['choice', ...Object.keys(more)], properties: {choice: {type: 'string', enum: [...choices, '']}, ...more}}});
+  if (consent) return shape(CONSENT_INSTRUCTIONS, {agreement: {type: 'boolean'}});
+  return searchable ? shape(`${INSTRUCTIONS}\n${SEARCH_INSTRUCTIONS}`, {catch_all: {type: 'boolean'}, searches: {type: 'array', items: {type: 'string'}}}) : shape(INSTRUCTIONS, {});
+};
+/** What to type next: short texts, none already typed, at most 3 (validated here: the page types them for real). */
+const nextSearches = (said, typed) => [...new Set((Array.isArray(said.searches) ? said.searches : []).map(text => String(text).replace(/\s+/g, ' ').trim()).filter(text => text && text.length <= 60 && !typed.some(done => norm(done) === norm(text))))].slice(0, 3);
 // → {choice, how: 'same' | 'ai' | 'kept' | 'none'}; choice '' when none fits (or no AI to ask).
 // searchable, tried: a search box and what was already typed in it (above); then the answer may carry `searches`, never kept (the list a search shows changes).
 export async function pickOption(storage, {label = '', value, options, searchable = false, tried = [], consent = false}, {client, log = () => {}} = {}) {
@@ -42,16 +50,15 @@ export async function pickOption(storage, {label = '', value, options, searchabl
   if (!client) return {choice: '', how: 'none'};
   const started = Date.now();
   try {
-    const response = await client.messages.create({model: MODEL, max_tokens: 8000, system: consent ? CONSENT_INSTRUCTIONS : searchable ? `${INSTRUCTIONS}\n${SEARCH_INSTRUCTIONS}` : INSTRUCTIONS,
+    const {system, schema} = askOf(choices, {consent, searchable});
+    const response = await client.messages.create({model: MODEL, max_tokens: 8000, system,
       messages: [{role: 'user', content: JSON.stringify({question: String(label).slice(0, 200), answer: String(value).slice(0, 200), choices, ...(searchable ? {tried: typed} : {})})}],
-      output_config: {format: {type: 'json_schema', schema: {type: 'object', additionalProperties: false, required: consent ? ['choice', 'agreement'] : searchable ? ['choice', 'catch_all', 'searches'] : ['choice'],
-        properties: {choice: {type: 'string', enum: [...choices, '']}, ...(consent ? {agreement: {type: 'boolean'}} : {}), ...(searchable ? {catch_all: {type: 'boolean'}, searches: {type: 'array', items: {type: 'string'}}} : {})}}}}});
+      output_config: {format: {type: 'json_schema', schema}}});
     if (response.stop_reason === 'refusal') throw new Error('AI refused the choice');
     if (response.stop_reason === 'max_tokens') throw new Error('answer cut short');
     const said = JSON.parse(response.content?.find(block => block.type === 'text')?.text || '{}');
     const picked = (!consent || said.agreement === true) && choices.includes(said.choice) ? said.choice : '';
-    // What to type next: short texts, none already typed, at most 3 (validated here: the page types them for real).
-    const searches = searchable && !picked ? [...new Set((Array.isArray(said.searches) ? said.searches : []).map(text => String(text).replace(/\s+/g, ' ').trim()).filter(text => text && text.length <= 60 && !typed.some(done => norm(done) === norm(text))))].slice(0, 3) : [];
+    const searches = searchable && !picked ? nextSearches(said, typed) : [];
     if (!searchable && !consent) keep(storage, FILE, kept, key, picked);
     log('fill', picked ? 'a menu choice picked by meaning' : searches.length ? 'a menu choice to search for' : 'no menu choice means the same', {choices: choices.length, ...(searchable ? {searches: searches.length, tried: typed.length} : {}), ms: Date.now() - started});
     return {choice: picked, how: 'ai', ...(searchable && picked && said.catch_all === true ? {catchAll: true} : {}), ...(searchable ? {searches} : {})};   // catchAll: the list does not hold the answer, so its own words belong in the box beside it (A244)

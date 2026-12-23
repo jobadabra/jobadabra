@@ -57,6 +57,13 @@ const givenUp = new Map();
 export const forgetGivenUp = tabId => { givenUp.delete(tabId); };
 export const gaveUpOn = tabId => [...(givenUp.get(tabId) || [])];   // the labels of the menus this tab's fill stopped waiting on (fill-flow.js hands a required one to the person)
 const giveUp = (tabId, label) => { if (!givenUp.has(tabId)) givenUp.set(tabId, new Set()); givenUp.get(tabId).add(label); };
+// Did the page pick what it was asked for? (8 Oct 2026: an automatic click selected the item after "Suisse".) A yes/no, never the value; null: nothing was picked.
+// Why (A243, 23 Dec 2026, seen live): an option the app's AI chose as meaning the same was called "another choice", so the drawer said the form took nothing while it held it. A catch-all is still no match here.
+const tookAsked = (picked, last) => { const plain = text => String(text).trim().toLowerCase(); return !picked || !last ? null : last.same === true || last.kind === 'meaning' || plain(last.asked) === plain(last.got); };
+/** Which sort of pick it was and what the list took (A243); nothing when nothing was picked. */
+const pickedAs = (picked, last) => (picked && last ? {kind: last.kind || '', chose: last.got || ''} : {});
+/** The app's answer for a menu's choices: the option, and for a search box also what to type in it next (page/fill-menus.js searchFor). */
+const chosenOf = (reply, searchable) => (searchable ? {choice: reply?.choice || '', ...(reply?.catchAll === true ? {catchAll: true} : {}), searches: Array.isArray(reply?.searches) ? reply.searches.slice(0, 3) : []} : reply?.choice || '');
 async function clickCombosNow(tabId) {
   let gaveUp = false, lastStep = null, steps = 0;   // a step timed out: the work still running behind it stops at its next step (the debugger is detached below)
   const bound = (label, fn) => (...args) => { if (gaveUp) return Promise.reject(new Error('given up')); steps += 1; const at = Date.now(); lastStep = {label, at, done: 0}; const mine = lastStep; return within(STEP_MS[label], label, () => fn(...args)).finally(() => { mine.done = Date.now(); if (Date.now() - at > 1500) decide('fill', 'a dropdown step was slow', {step: label, ms: Date.now() - at}).catch(() => {}); }); };
@@ -79,7 +86,7 @@ async function clickCombosNow(tabId) {
   }));
   const choose = bound('choose', async ({label, asked, choices, searchable = false, tried = [], consent = false}) => {
     const config = await settings().catch(() => null), reply = config ? await apiFor(tabId, config, '/extension/pick-choice', {method: 'POST', body: JSON.stringify({label, value: asked, options: choices, searchable, tried, consent})}).catch(() => null) : null;
-    return searchable ? {choice: reply?.choice || '', ...(reply?.catchAll === true ? {catchAll: true} : {}), searches: Array.isArray(reply?.searches) ? reply.searches.slice(0, 3) : []} : reply?.choice || '';   // a search box: also what to type in it next (page/fill-menus.js searchFor)
+    return chosenOf(reply, searchable);
   });
   const skip = [];   // the ids of the menus passed over in this pass (page/fill-menus.js __jobadabraNextCombo): never a count, a disarmed one shifted the rest
   try {
@@ -101,11 +108,9 @@ async function clickCombosNow(tabId) {
       const {picked, last} = outcome;
       if (outcome.capped && !outcome.picked) giveUp(tabId, spot.label);
       if (outcome.capped) decide('fill', 'a dropdown kept the wait going: stopped waiting', {tab: tabId, field: spot.label.slice(0, 60), ms: Date.now() - started}).catch(() => {});
-      // Why (A243, 23 Dec 2026, seen live): an option the app's AI chose as meaning the same was called "another choice", so the drawer said the form took nothing while it held it. A catch-all is still no match here.
-      // Did the page pick what it was asked for? (8 Oct 2026: an automatic click selected the item after "Suisse".) A yes/no, never the value.
-      const matched = !picked || !last ? null : last.same === true || last.kind === 'meaning' || String(last.asked).trim().toLowerCase() === String(last.got).trim().toLowerCase();
+      const matched = tookAsked(picked, last);
       // What was observed for this menu (fill card reasons: opened, found, selectedAfter, trusted), never assumed.
-      results.push({label: spot.label, picked, matched, ...(picked && last ? {kind: last.kind || '', chose: last.got || ''} : {}), ms: Date.now() - started, opened: last?.opened ?? null, found: last?.found ?? null, selectedAfter: last?.selectedAfter ?? null, trusted: last?.trusted ?? null});
+      results.push({label: spot.label, picked, matched, ...pickedAs(picked, last), ms: Date.now() - started, opened: last?.opened ?? null, found: last?.found ?? null, selectedAfter: last?.selectedAfter ?? null, trusted: last?.trusted ?? null});
       if (!picked && last && last.found === false) decide('fill', 'a menu showed no choice that matched', {tab: tabId, field: spot.label.slice(0, 60), choices: last.choices || [], peek: last.peek || ''}).catch(() => {});   // the form's wording, not the answer
       if (!picked) skip.push(spot.id);
     }

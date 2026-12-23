@@ -186,12 +186,14 @@
   /** Whether a list shows a catch-all whose words are in no box yet (unsaid, or a known box that is still empty): the kept form does not keep that choice as an answer (desktop/ready-fill/live.mjs), so a reopened form asks it again. */
   const wordsOut = el => unsaid(el) || !!el.dataset?.jobadabraOwes && D.all('[data-jobadabra-owed]').some(box => JSON.parse(box.dataset.jobadabraOwed)[0] === el.dataset.jobadabraOwes && window.__jobadabraRequired?.owed(box) && !String(box.value || '').trim());
   const stateOf = el => (el && unsaid(el) ? 'mismatch' : readState(el));
+  // A choice as it stands: none, another than the fill picked, or kept.
+  const choiceState = (el, value, shown) => { if (!value) return 'empty'; return pickedOther(el, shown()) ? 'mismatch' : 'committed'; };
   const readState = el => {
     if (!el) return 'empty';
     if (el.type === 'file') return fileState(el);
     if (el.type === 'checkbox' || el.type === 'radio') return el.checked ? 'committed' : 'empty';
-    if (el.tagName === 'SELECT') return !chosen(el) ? 'empty' : pickedOther(el, el.options[el.selectedIndex]?.text) ? 'mismatch' : 'committed';
-    if (el.getAttribute('role') === 'combobox') { const value = comboValue(el); return !value ? 'empty' : pickedOther(el, comboShown(el, value)) ? 'mismatch' : 'committed'; }
+    if (el.tagName === 'SELECT') return choiceState(el, chosen(el), () => el.options[el.selectedIndex]?.text);
+    if (el.getAttribute('role') === 'combobox') { const value = comboValue(el); return choiceState(el, value, () => comboShown(el, value)); }
     const state = boxState(el);
     if (state !== 'empty' || el.type === 'password' || el.tagName === 'TEXTAREA') return state;
     const chip = chipOf(el);

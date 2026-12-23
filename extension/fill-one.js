@@ -6,7 +6,7 @@ import {isStopped} from './stop-state.js';
 /** One log line for how it ended: a fixed `why` and `kind`, never the answer (A164, A216). */
 function note(result, label) {
   decide('fill', result.picked ? (result.matched === false ? 'a menu click selected another choice than asked, asked from the app' : 'a menu picked for you, asked from the app') : result.ok ? 'filled one field asked from the app' : result.armed ? 'a menu armed for your click, asked from the app' : 'could not fill one field asked from the app',
-    {field: label.slice(0, 60), translated: !!result.translated, ...(result.picked ? {matched: result.matched !== false, ...(result.pick ? {pick: result.pick} : {})} : {}), ...(result.details ? {details: result.details.ok} : {}), ...(!result.ok && result.why ? {why: result.why} : {}), ...(!result.ok && result.kind ? {kind: result.kind} : {})}); 
+    {field: label.slice(0, 60), translated: !!result.translated, ...(result.picked ? {matched: result.matched !== false, ...(result.pick ? {pick: result.pick} : {})} : {}), ...(result.details ? {details: result.details.ok} : {}), ...(!result.ok && result.why ? {why: result.why} : {}), ...(!result.ok && result.kind ? {kind: result.kind} : {})});
 }
 
 /**
@@ -31,6 +31,15 @@ async function sayInOwnBox({tabId, target, label, value, chose, write}) {
  * `top`: the target is the tab's top frame (a menu armed with the choice is then picked at once, as the fill does). `busy()`: this tab's own fill is still running. Logged without the value.
  * -> {ok, armed, picked?, matched?, pick? ('exact' | 'meaning' | 'catch-all'), chose? (the option the menu holds, when it is not the answer's own words), details? (sayInOwnBox), translated?}; {ok: false} once `expires` passed or after a Stop.
  */
+/** What the menu press came to for this field: `mine`, its row of clickCombos, read back from the page; a catch-all's words then go in the box beside it (A244). */
+async function menuTook(result, mine, {tabId, target, own, value, person, write}) {
+  const [read] = await chrome.scripting.executeScript({target, world: 'MAIN', args: [own, value],
+    func: (l, v) => window.__jobadabraOneKept?.(l, v)});
+  const other = mine.kind === 'catch-all', ok = (mine.matched === true || other) && read?.result === true;
+  const took = {...result, ok, armed: false, picked: true, matched: mine.matched, ...(mine.kind ? {pick: mine.kind} : {}), ...(ok && ['meaning', 'catch-all'].includes(mine.kind) ? {chose: mine.chose} : {})};
+  const details = ok && other && person ? await sayInOwnBox({tabId, target, label: own, value, chose: mine.chose, write}) : null;
+  return details ? {...took, details, ok: details.ok} : took;   // words missing from the form: the answer is not in yet, so the run does not go on
+}
 export async function fillOne({tabId, target, top = true, label, value, person = false, expires = Infinity, busy = () => false}) {
   const write = (name, words) => Date.now() >= expires || isStopped() ? Promise.resolve({ok: false}) : chrome.scripting.executeScript({target, world: 'MAIN', args: [name, words, person],   // person: their own press, which alone ends a draft's mark (A205)
     func: (l, v, p) => (window.__jobadabraFillOne ? window.__jobadabraFillOne(l, v, p) : {ok: false, missing: true})}).then(([frame]) => frame?.result || {ok: false});
@@ -51,14 +60,7 @@ export async function fillOne({tabId, target, top = true, label, value, person =
     const same = text => String(text || '').replace(/^[\s*]+|[\s*:]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
     const own = result.label || label;   // the field's own words: a label saved before may be cut (A114)
     const mine = combos.find(combo => combo.picked && same(combo.label) === same(own));
-    if (mine) {
-      const [read] = await chrome.scripting.executeScript({target, world: 'MAIN', args: [own, value],
-        func: (l, v) => window.__jobadabraOneKept?.(l, v)});
-      const other = mine.kind === 'catch-all', ok = (mine.matched === true || other) && read?.result === true;
-      result = {...result, ok, armed: false, picked: true, matched: mine.matched, ...(mine.kind ? {pick: mine.kind} : {}), ...(ok && ['meaning', 'catch-all'].includes(mine.kind) ? {chose: mine.chose} : {})};
-      const details = ok && other && person ? await sayInOwnBox({tabId, target, label: own, value, chose: mine.chose, write}) : null;
-      if (details) { result.details = details; result.ok = details.ok; }   // words missing from the form: the answer is not in yet, so the run does not go on
-    }
+    if (mine) result = await menuTook(result, mine, {tabId, target, own, value, person, write});
   }
   note(result, label);
   return result;
