@@ -50,21 +50,21 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
   ipcMain.handle('hostedOn', async (_, given) => {
     if (DEMO) return {ok: true};
     // The question about the data comes first (lib/cloud-consent-site.js): the window asks and calls again with the version the person agreed to.
-    const key = await hosted.ensureKey(storage), asks = key.ok ? await consent.askFirst(storage) : 0;
-    if (asks && given?.agreed !== asks) return {ok: false, needsConsent: asks};
+    const key = await hosted.ensureKey(storage), {version: asks, copy} = key.ok ? await consent.askFirst(storage) : {version: 0, copy: false};
+    if (asks && given?.agreed !== asks) return {ok: false, needsConsent: asks, copy};
     const was = mail.modeOf(storage);
     const done = await turnOnShared(storage, given || {});   // the Notifications address (#1711); one typed in the setup step becomes it
-    if (done.ok && asks) { const kept = await consent.answer(storage, true); if (!kept.ok) appLog('cloud', 'the yes was not kept: asked again at the next start', {status: kept.status || 0}); }
+    if (done.ok && asks) { const kept = await consent.answer(storage, true, {copy: copy && given.agreedCopy === true}); if (!kept.ok) appLog('cloud', 'the yes was not kept: asked again at the next start', {status: kept.status || 0}); }
     if (done.ok && was !== 'always') mail.alwaysOnTurnedOn(storage).catch(() => {});   // every mail switch turns on (lib/mail-choices.js); never holds the setup up
     if (done.ok) hosted.pullInbox(storage, engine).then(pulled => { if (pulled.added) toWindow('hostedArrived', pulled); }).catch(() => {});
     return done.error ? {...done, error: displayText(done, done.error)} : done;
   });
-  // Always on is on already: {open, agreed, answered} for the one question at start and for Settings; with an answer ('yes' | 'no') it is kept.
+  // Always on is on already: {open, agreed, answered} for the one question at start and for Settings; with an answer ('yes' | 'yes-copy' (the words also said the 7 more days) | 'no', or 'copy-yes' | 'copy-no' to that question alone) it is kept.
   ipcMain.handle('cloudConsent', async (_, said) => {
     // a picture of the open state, before the cloud is open anywhere; 'ask': open and never asked, for the window test of the question at start
     if (DEMO) return {ok: true, open: !!process.env.JOBADABRA_DEMO_CLOUD, agreed: cloudYes(storage), answered: process.env.JOBADABRA_DEMO_CLOUD !== 'ask'};
     if (!said) return {ok: true, ...await consent.consentState(storage)};
-    const done = said === 'yes' ? await consent.answer(storage, true) : await erased(() => consent.answer(storage, false));
+    const done = said.startsWith('copy-') ? await consent.answerCopy(storage, said === 'copy-yes') : said.startsWith('yes') ? await consent.answer(storage, true, {copy: said === 'yes-copy'}) : await erased(() => consent.answer(storage, false));
     return done.error ? {...done, error: displayText(done, done.error)} : {ok: true, unchecked: done.unchecked || 0};
   });
   ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : erased(() => hosted.turnOff(storage))));

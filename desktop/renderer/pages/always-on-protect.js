@@ -35,20 +35,31 @@ export function openProtect() {
   dialog.showModal();
 }
 
-/** The question before Always on "on our servers" turns on, or (`on`) for a person who has it on already, who keeps the search with a no. -> true only for Agree; Cancel, Escape and the cross are no. */
-export function askCloudConsent({on = false} = {}) {
+/** The question before Always on "on our servers" turns on, or (`on`) for a person who has it on already, who keeps the search with a no. `copy`: "How long we keep it" also says the 7 more days. -> true only for Agree ('copy' when it said them); Cancel, Escape and the cross are no. */
+export function askCloudConsent({on = false, copy = false} = {}) {
   const dialog = $('aon-protect-dialog');
   if (!dialog || dialog.open) return Promise.resolve(false);
   const row = ([id, tone]) => {
     const node = el('li', `aon-measure tone-${tone}`, el('div', 'aon-measure-head', el('b', '', t(`pagesCloudConsent.${id}`))));
-    node.append(el('p', 'muted', t(`pagesCloudConsent.${on && id === 'erase' ? 'eraseOn' : id}Text`)));
+    const words = t(`pagesCloudConsent.${on && id === 'erase' ? 'eraseOn' : id}Text`);
+    node.append(el('p', 'muted', copy && id === 'long' ? t('pagesHeldCopy.longText', {rest: words}) : words));
     node.dataset.measure = id;
     return node;
   };
   fill({title: t(`pagesCloudConsent.${on ? 'titleOn' : 'title'}`), lead: t(`pagesCloudConsent.${on ? 'leadOn' : 'lead'}`), rows: CONSENT.map(row), yes: t(`pagesCloudConsent.${on ? 'agreeOnly' : 'agree'}`), no: t(`pagesCloudConsent.${on ? 'keepSearch' : 'cancel'}`)});
-  return new Promise(resolve => {
-    dialog.returnValue = '';
-    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'agree'), {once: true});
-    dialog.showModal();
-  });
+  return answered(dialog).then(yes => yes && (copy ? 'copy' : true));
+}
+
+const answered = dialog => new Promise(resolve => {
+  dialog.returnValue = '';
+  dialog.addEventListener('close', () => resolve(dialog.returnValue === 'agree'), {once: true});
+  dialog.showModal();
+});
+
+/** The one question about 7 more days, for a person who agreed to our servers before those words (owner, 23 Dec 2026). -> true only for "Keep 7 more days"; closing it is no answer, so 24 hours. */
+export function askHeldCopy() {
+  const dialog = $('aon-protect-dialog'), word = key => t(`pagesHeldCopy.${key}`);
+  if (!dialog || dialog.open) return Promise.resolve(false);
+  fill({title: word('title'), lead: word('text'), rows: [], yes: word('keep'), no: word('day')});
+  return answered(dialog);
 }

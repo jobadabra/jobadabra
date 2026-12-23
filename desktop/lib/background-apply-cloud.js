@@ -4,6 +4,7 @@
 // A job with a file the person chose by hand never goes (`ownFile`): that file stays on this computer (lib/kept-files.js), so the server would send the kit's in its place (20 Dec 2026, #4984).
 // Guard: test/unit/main/background-apply-cloud.test.js.
 import {namedNotice} from './fill-notice.js';
+import {endOf} from './held-copy.js';
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
 
 const RETRY = Object.freeze({ok: false, retry: true});   // take(): the store write failed, the outcome is still owed
@@ -66,7 +67,7 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
       const state = queued?.session === job.session ? await store.handoff(job.url, job.session, '', config.reason).catch(() => null) : null;
       if (!state || state.ok === false) return null;
       const saved = !!handoff && !!keeper?.keepServed(job.session, job.url, handoff);
-      return enlist(job, state, saved ? {...server, saved} : server);
+      return enlist(job, state, saved ? {...server, saved, savedAt: keeper.savedAt?.(job.session) || 0} : server);
     }),
     /**
      * The server gave a job back unsent: its record ends as cancelled (applying again starts afresh) and it leaves the list. One the person ended meanwhile stays theirs. -> false only when the store could not be read or written.
@@ -89,6 +90,21 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
     }),
     /** Whether a listed form still has its copy on this computer (30 days, lib/kept-forms.js): such a card outlives our server's copy. */
     savedServed: session => { const item = itemFor(session); return !!item?.background?.server?.saved && !!keeper?.has(session, item.url); },
+    /** Where a form our server filled stands now (lib/held-copy.js endOf), '' when the store cannot say. */
+    servedEnd: (job, waits) => serial(async () => {
+      const item = itemFor(job.session);
+      try { return endOf({state: await store.read(job.url), listed: !!item, outcome: item?.outcome}, job.session, waits); } catch (error) { return store.noApplication(error) && !item ? 'cancelled' : ''; }
+    }),
+    savedHere: job => !!keeper?.has(job.session, job.url),
+    /** Our server's last page of a form the person did not touch here since it came: kept in place of the earlier one. What they changed here stays. -> whether this computer has the form. */
+    keepAgain: (job, handoff) => serial(async () => {
+      const item = itemFor(job.session), server = item?.background?.server || {}, mine = !!keeper?.has(job.session, job.url);
+      if (!item) return false;
+      if (mine && keeper.savedAt?.(job.session) !== server.savedAt) return true;
+      if (!keeper?.keepServed(job.session, job.url, handoff)) return mine;
+      tell(job.session, {...server, saved: true, savedAt: keeper.savedAt?.(job.session) || 0});
+      return true;
+    }),
     /** A filled form whose copy on our server is gone leaves the list, unless the person took it: then its reason is no longer one of `reasons`. */
     letGo: (session, reasons) => serial(async () => { const item = itemFor(session); if (item && !item.outcome && reasons.includes(item.background.reason)) terminals.remove(session); return true; }),
     /** 'held_press' | 'held_back' (lib/background-press-events.js heldPress) for a form our server keeps open. -> the saved state, or null: not written, so nothing may be sent. */
