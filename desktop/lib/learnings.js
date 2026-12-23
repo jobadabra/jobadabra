@@ -98,15 +98,18 @@ export function salarySeed(profile, done = '') {
   return minimum && place && sig !== done ? {answers: [{label: SEED_LABEL, value: minimum, state: 'new'}], place, sig} : null;
 }
 
+// Why (27, seen live on 0.9.105, 23 Dec 2026): a restart gave six kept forms their answers back, and each was judged again as new: 6 AI calls and 3 records with no new word from anyone.
+// 'the earlier fill': how the extension names an answer the app gave back (extension/answer-chain.js withQuote).
+const GIVEN_BACK = new Set(['kit', 'the earlier fill']);
 /**
- * A fill's answers worth learning from (extension/flow.js debug.answers): the ones the fill's AI wrote, not the kit's (those came from the learnings), and that
+ * A fill's answers worth learning from (extension/flow.js debug.answers): the ones the fill's AI wrote, not the kit's (those came from the learnings) nor those given back from an earlier fill (they were judged then), and that
  * the form took (a trace row of that label "filled"). -> [{label, value, state: 'guess' (typed as our own guess, or the AI said it was unsure) | 'new'}].
  */
 export function fromFill(run) {
   const filled = new Set((run?.trace || []).filter(row => row.outcome === 'filled').map(row => clean(row.label)));
   const labelOf = answer => clean(answer.question || (run?.debug?.form || []).find(field => field.field === answer.field)?.label);
   const hidden = new Set((run?.private || []).map(clean));   // what the fill marked private is never learned from
-  return (run?.debug?.answers || []).filter(answer => answer.source && answer.source !== 'kit' && filled.has(labelOf(answer)) && !hidden.has(labelOf(answer)) && typeof answer.value === 'string')
+  return (run?.debug?.answers || []).filter(answer => answer.source && !GIVEN_BACK.has(answer.source) && filled.has(labelOf(answer)) && !hidden.has(labelOf(answer)) && typeof answer.value === 'string')
     .map(answer => ({label: labelOf(answer), value: answer.value, state: answer.guess || answer.confidence === 'low' ? 'guess' : 'new'}));
 }
 
@@ -215,13 +218,26 @@ function inTurn(storage, work) {
   return next;
 }
 
-async function learnNow(storage, {answers, client, owned = [], job = {}, fetcher, propose = () => {}, url = '', wait = true, contest = true}) {
+// Adds one call's result to the whole. A write the page refused taught nothing yet, so it is not counted.
+function addTo(all, done) {
+  if (!done.missing) for (const name of Object.keys(all.counts)) all.counts[name] += done.counts[name];
+  for (const name of ['evidence', 'judged', 'unplaced', 'owned']) all[name].push(...done[name]);
+  all.usage = done.usage;
+}
+
+// The answers of one form worth learning from, one per question: no human challenge, no field id, no heading.
+function wantedOf(answers) {
   // Why (QA N05): a fill trace can include a human challenge, which belongs in the form only.
   const given = (answers || []).filter(each => !isSecretQuestion(each.label))
     .map(each => ({label: clean(each.label).replace(/[\s*:]+$/, ''), value: clean(each.value), state: each.state || ''}));
   // Why (3 Nov 2026, owner: "Saved: Summary"): a value that is its own label or another field's label is a heading, never an answer to learn.
   const wanted = [...new Map(given.filter(each => each.label.length > 1 && each.value && each.value.length <= MAX_ANSWER && !looksLikeFieldId(each.label)
     && !labelAsValue(each.label, each.value, given.map(other => other.label))).map(each => [each.label, each])).values()];
+  return wanted;
+}
+
+async function learnNow(storage, {answers, client, owned = [], job = {}, fetcher, propose = () => {}, url = '', wait = true, contest = true}) {
+  const wanted = wantedOf(answers);
   if (!client || !wanted.length) {   // never silent: a fill that taught nothing says why (A254: 133 calls, no line)
     log('learnings', `nothing learned: ${wanted.length ? 'no AI is set up' : 'no answers to learn from'}`, {answers: (answers || []).length});
     return null;
@@ -229,21 +245,24 @@ async function learnNow(storage, {answers, client, owned = [], job = {}, fetcher
   const typed = wait ? wanted.filter(each => !each.state) : [];
   waiting.keep(storage, typed, {url});   // before the call: a busy AI, a store that is away or a closed app loses no word of theirs
   const all = {counts: {same: 0, extended: 0, conflicts: 0, added: 0}, evidence: [], judged: [], unplaced: [], owned: [], waiting: 0, usage: null}, lists = [...new Set([...owned, ...STRATEGY_OWNED])];
+  let settled = 0;
   for (let at = 0; at < wanted.length; at += MAX_ITEMS) {
     const some = wanted.slice(at, at + MAX_ITEMS);
     let done;
     try { done = await placeSome(storage, some, {client, owned: lists, job, fetcher, propose, contest}); } catch (error) {
       if (!typed.length) throw error;
       log('learnings', 'the check did not run; what was typed waits', {error: String(error?.message || error).slice(0, 200), waiting: typed.length});
+      if (error?.judged) waiting.settle(storage, {silent: some.filter(each => typed.includes(each))});   // the AI answered, only the write failed: a try; a busy AI is none
       break;
     }
-    for (const name of Object.keys(all.counts)) all.counts[name] += done.counts[name];
-    for (const name of ['evidence', 'judged', 'unplaced', 'owned']) all[name].push(...done[name]);
-    all.usage = done.usage;
+    addTo(all, done);
     const mine = some.filter(each => typed.includes(each));
-    waiting.settle(storage, {placed: done.missing ? [] : mine.filter(each => done.judged.includes(each.label)), silent: mine.filter(each => !done.judged.includes(each.label))});
+    // Why (review of #5306): an answer judged but not written (the page changed meanwhile) counts as a try too, else it was asked about every half hour for ever, on the person's AI credit.
+    const placed = done.missing ? [] : mine.filter(each => done.judged.includes(each.label));
+    waiting.settle(storage, {placed, silent: mine.filter(each => !placed.includes(each))});
+    settled += placed.length;
   }
-  all.waiting = typed.filter(each => !all.judged.includes(each.label)).length;
+  all.waiting = typed.length - settled;
   return all;
 }
 
@@ -255,7 +274,7 @@ async function placeSome(storage, wanted, {client, owned, job, fetcher, propose,
   const heading = sections(outline).find(section => section.title === HEADING)
     || (block => (block ? {after: block.id} : null))(outline.find(block => /^heading_/.test(block.type) && clean(block.text) === HEADING));
   const {changes, evidence, proposals, counts, unplaced} = plan(wanted, learnings, verdicts, {after: heading?.after || null, contest});
-  const {missing} = changes.length ? await applyEdits(page, outline, changes) : {missing: []};
+  const {missing} = changes.length ? await applyEdits(page, outline, changes).catch(error => { throw Object.assign(error, {judged: true}); }) : {missing: []};
   if (proposals.length) propose(proposals);
   // Decisions, not content: counts and verdict names, never a question or an answer (lib/log.js).
   log('learnings', `judged ${verdicts.size} of ${wanted.length} answer(s): ${counts.added} learned, ${counts.extended} widened, ${counts.conflicts} with two answers, ${counts.same} confirmed again, ${unplaced.length} left a surer record alone`,
