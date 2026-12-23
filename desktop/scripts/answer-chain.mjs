@@ -33,7 +33,7 @@ function main(args) {
   const at = args.indexOf('--data'), named = at >= 0 ? args.splice(at, 2)[1] : '', [job, ...words] = args, question = words.join(' ');
   const jobs = createAnswerChains(path.join(folderOf(named), 'answer-chains')).list().filter(each => !job || has(each.jobUrl, job));
   if (!jobs.length) return [`No record${job ? ` for "${job}"` : ''}. It starts with the first fill after this version, and is kept 30 days.`];
-  if (!job || jobs.length > 1) return jobs.map(each => { const counts = countsOf(each); return `${day(each.at)} · ${each.jobUrl} · filled ${counts.filled}, changed by you ${counts.corrected}`; });
+  if (!job || jobs.length > 1) return jobs.map(each => { const counts = Object.keys(each.fields || {}).length ? countsOf(each) : null; return `${day(each.at)} · ${each.jobUrl} · ${counts ? `filled ${counts.filled}, changed by you ${counts.corrected}` : 'not filled yet (kit only)'}`; });
   const fields = Object.values(jobs[0].fields).filter(each => !question || has(each.question, question));
   const kit = jobs[0].kit, drafted = (kit?.answers || []).filter(each => (question ? has(each.question, question) : !Object.keys(jobs[0].fields).length));   // a kit's own answers: with the question asked for, or before the first fill
   if (!fields.length && !drafted.length) return [`No question with "${question}" on this job.`];

@@ -182,9 +182,6 @@ export async function decidePageKind(storage, body, {decide = pageKind, client} 
       ...(answer.stillDrawing ? {stillDrawing: true} : {}), ...(answer.botCheck ? {botCheck: true} : {})};   // stillDrawing: the extension reads again (ladder/still-drawing.js); a check in front of the page: the extension hands it to the person (fill-flow.js)
 }
 
-
-/** No AI, or its call failed: an empty choice then says nothing about the page, unlike the AI's own "none of these" (review of #5296: the page was told a form has no box for the person's words). */
-export const unanswered = found => (found.how === 'none' ? {unanswered: true} : {});
 /** Which sort of pick it was, for the log, never its text (A243): '' for none. */
 const pickKind = found => { if (!found.choice) return ''; if (found.catchAll) return 'catch-all'; return found.how === 'same' ? 'exact' : 'meaning'; };
 
@@ -197,7 +194,7 @@ export async function pickChoice(storage, body, {client} = {}) {
   const value = String(body?.value || '').slice(0, 80), label = String(body?.label || '').slice(0, 80);
   const searchable = body?.searchable === true, tried = (Array.isArray(body?.tried) ? body.tried : []).map(text => String(text).slice(0, 80)).slice(0, 3);   // a search box, and what was typed in it (lib/option-pick.js)
   if ((!options.length && !searchable) || !value) return {ok: true, choice: ''};
-  const {pickOption, forgetOption} = await import('./option-pick.js');
+  const {pickOption, forgetOption, unanswered} = await import('./option-pick.js');
   if (body?.forget) {   // the button was pressed and the banner is still there: the kept answer was wrong (lib/kept-decisions.js)
     const dropped = forgetOption(storage, {label, value, options});
     appLog('extension', `button by meaning: kept answer ${dropped ? 'forgotten' : 'not kept'}: the page still shows it`, {meaning: value.slice(0, 40), buttons: options.length});
