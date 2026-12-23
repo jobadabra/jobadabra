@@ -29,3 +29,19 @@ export function oneWorded(actions, {equal = false} = {}) {
   if (main !== buttons[0]) { main.remove(); actions.prepend(main); }
   for (const button of buttons) if (button !== main) asIcon(button, button.dataset.glyph || 'external');
 }
+
+/** A button while its press works: disabled, `say(text)` shows what is happening (an icon button: a spinner, the text as its tooltip and name), `done()` puts everything back. No button: does nothing. */
+export function whileWorking(button) {
+  if (!button) return {say() {}, done() {}};
+  const words = button.querySelector('span') || button, before = words.textContent;
+  const drawn = [...button.children], {title} = button, name = button.getAttribute('aria-label');
+  const icons = button.classList.contains('row-icon');
+  button.disabled = true;
+  if (icons) button.replaceChildren(Object.assign(document.createElement('span'), {className: 'spinner small'}));
+  const say = text => { if (icons) { button.title = text; button.setAttribute('aria-label', text); } else words.textContent = text; };
+  const done = () => {
+    if (icons) { button.replaceChildren(...drawn); button.title = title; button.setAttribute('aria-label', name); } else words.textContent = before;
+    button.disabled = false;
+  };
+  return {say, done};
+}

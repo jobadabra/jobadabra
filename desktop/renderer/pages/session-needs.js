@@ -10,7 +10,7 @@ import {renderSteps} from './session-steps.js';
 import {replyOf, splitLabel, unbold} from '../session-message.js';
 import {checkingTabs, chromePaused, chromeSilent, chromeWaiting, dockLinkSession, pageLine, silentPill, tabClosed, tabNotFound, stepShown} from '../session-state.js';
 import {icon} from '../icons.js';
-import {MAIN, asIcon, oneWorded, withGlyph} from '../row-actions.js';
+import {MAIN, asIcon, oneWorded, whileWorking, withGlyph} from '../row-actions.js';
 import {sameQuestion} from '../labels.js';
 import {answerOptions} from '../answer-options.js'; import {clearAnswers, queue, sendAnswer} from './need-send.js'; import {choiceButtons, choiceChips} from './need-choice.js'; import {proposalFor, proposedRow} from './need-proposal.js'; import {markKnockout} from './need-knockout.js';
 import {shared} from './shared.js';
@@ -240,15 +240,12 @@ export async function explainExtension(row) {
 }
 // While Chrome is being brought to the form: the button says so at once, then what's taking time.
 export async function opening(button, work, {held = false} = {}) {
-  const words = button?.querySelector('span') || button;
-  const before = words?.textContent;
-  if (button) button.disabled = true;
-  if (words) words.textContent = t('pagesSession.opening');
-  const slow = held ? null : setTimeout(() => { if (words) words.textContent = t('pagesSession.lookingTab'); }, 2000);
+  const {say, done} = whileWorking(button);
+  say(t('pagesSession.opening'));
+  const slow = held ? null : setTimeout(() => say(t('pagesSession.lookingTab')), 2000);
   try { return await work(); } finally {
     clearTimeout(slow);
-    if (words) words.textContent = before;
-    if (button) button.disabled = false;
+    done();
   }
 }
 // Plain "Open in Chrome": one attempt. Chrome comes forward on that job's form tab; when no tab is it, the form opens again.

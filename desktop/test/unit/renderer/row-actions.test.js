@@ -5,7 +5,7 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
-const {oneWorded, withGlyph} = await import('../../../renderer/row-actions.js');
+const {oneWorded, whileWorking, withGlyph} = await import('../../../renderer/row-actions.js');
 const {el} = await import('../../../renderer/components.js');
 const row = (...buttons) => { const box = el('div'); box.append(...buttons); return box; };
 const button = (words, glyph) => { const node = el('button', 'secondary', words); return glyph ? withGlyph(node, glyph) : node; };
@@ -32,4 +32,21 @@ test('two equal answers to one question keep their words, neither in orange', ()
   const box = row(button('Yes'), button('No'));
   oneWorded(box, {equal: true});
   assert.deepEqual(drawn(box), [['Yes', '', false], ['No', '', false]]);
+});
+
+test('an icon button keeps its icon after a press: a spinner and the words while it works, then all as before', () => {
+  const box = row(button('Fill it in'), button('Review in form'));
+  oneWorded(box);
+  const [main, review] = box.querySelectorAll('button'), icon = review.children[0];
+  const working = whileWorking(review);
+  working.say('Opening…');
+  assert.deepEqual([review.disabled, review.title, review.getAttribute('aria-label'), review.children[0].className], [true, 'Opening…', 'Opening…', 'spinner small']);
+  working.done();
+  assert.deepEqual([review.disabled, review.title, review.getAttribute('aria-label')], [false, 'Review in form', 'Review in form']);
+  assert.equal(review.children[0], icon, 'the icon is back');
+  const worded = whileWorking(main);
+  worded.say('Opening…');
+  assert.equal(main.textContent, 'Opening…');
+  worded.done();
+  assert.equal(main.textContent, 'Fill it in');
 });
