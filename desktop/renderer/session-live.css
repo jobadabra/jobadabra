@@ -63,14 +63,14 @@ body:has(.live-view.is-expanded:not([hidden])) .find-bar { top: auto; bottom: va
 .ss-asked .ss-need-title { white-space: normal; overflow: visible; }
 .ss-need-open { justify-self: start; display: inline-flex; align-items: center; gap: var(--sp-2); }
 /* An answered row is smaller than an open one: a quiet name, the answer and its done state on one line. */
-.ss-asked > .ss-need.is-kept, .ss-asked > .ss-need.is-used:not(.is-tick) { padding-block: var(--sp-1); }
+.ss-asked > .ss-need.is-kept, .ss-asked > .ss-need.is-used:not(.is-tick) { padding-block: var(--sp-2); }
 .ss-asked > .ss-need.is-used:not(.is-tick) .ss-need-body { gap: 0; }
 .ss-asked > .ss-need.is-used:not(.is-tick) .ss-need-title { font-weight: 500; font-size: var(--fs-sm); color: var(--muted); }
 .ss-ask-said { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); color: var(--ink-2); }
 .ss-ask-done { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
 .ss-asked > .ss-need.is-used .ss-need-num { background: var(--good-soft); color: var(--good); }
 .ss-ask-done b { white-space: pre-wrap; overflow-wrap: anywhere; }
-.ss-ask-saved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-block: var(--sp-1); overflow-wrap: anywhere; }   /* where the answer was kept, and its Change */
+.ss-ask-saved { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); overflow-wrap: anywhere; }   /* where the answer was kept, and its Change */
 .ss-ask-saved .line-box { flex: 1 1 200px; min-width: 0; }
 .ss-ask-chose { flex-basis: 100%; overflow-wrap: anywhere; }   /* the option the form took, on its own line under the answer */
 .ss-asked .ss-ask-line { gap: var(--sp-2); }
