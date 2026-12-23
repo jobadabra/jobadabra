@@ -36,8 +36,8 @@ import {readableLog} from '../human-log.js';
 import {renderActionsPage} from './runs-page.js';
 import {toastMessage} from './startup.js';
 import {showStop} from '../stop-task.js';
-import {showSearchStatus, clockTime, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, iconOf, nameOf, WHO, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
-import {showAwaitedResult, showQueuedBanner, keepStatusBar, withKept} from './activity-results.js';
+import {showSearchStatus, clockTime, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, iconOf, nameOf, rowWords, WHO, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
+import {showAwaitedResult, showQueuedBanner, keepStatusBar, withKept, byYou} from './activity-results.js';
 import {runRow} from './activity-row.js';
 import {showJumpToLatest, showRunJob, linked, refreshActivity} from './activity-run-card.js';
 import {barLabel, openActivity, PANEL_KEY, panelMemory} from './activity-panel.js';
@@ -229,7 +229,7 @@ export function renderActivity(fresh) {
   const keepFocus = $('activity-recent').contains(document.activeElement);
   $('activity-recent').replaceChildren(...groupRuns(recent).flatMap(group => [
     Object.assign(document.createElement('li'), {className: 'recent-group', textContent: group.label}),
-    ...group.runs.map(run => { const item = document.createElement('li'); item.append(runRow(run, {current: isCurrentRow(run, picked, shown), open: openRow, remove: unqueue})); return item; })]));
+    ...group.runs.map(run => { const item = document.createElement('li'); item.append(runRow(run, {words: rowWords(run), iconName: iconOf(run), kindName: KIND[kindOf(run)].name, mine: byYou(run), current: isCurrentRow(run, picked, shown), open: openRow, remove: unqueue})); return item; })]));
   const applyRows = placeBatch($('activity-recent'), {open: () => openView('sessions')});   // the Apply batch is no run: its row is drawn beside them (owner, 18 Dec 2026)
   if (keepFocus) $('activity-recent').querySelector('.recent-row.current')?.focus({preventScroll: true});
   if (!recent.length) {

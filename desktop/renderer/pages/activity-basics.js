@@ -10,7 +10,7 @@ import {billingLabel} from '../ai-engine-view.js';
 import {costText, dollars} from '../ai-cost.js';
 import {resumeOffered} from '../claude-help.js';
 import {AI_BUSY, groupWarnings, humanError, limitedJobs, plainError, sentences} from '../run-warnings.js';
-import {aiLimitHead, failedOutcome, freeLine, stoppedHead, deliveryHead, notConnectedHead, waitedHead, unsavedRun, queueScoreResult} from '../run-status.js';
+import {aiLimitHead, failedOutcome, failureHead, freeLine, stoppedHead, deliveryHead, notConnectedHead, waitedHead, unsavedRun, queueScoreResult} from '../run-status.js';
 import {el} from '../components.js';
 import {parseRunMessage} from '../run-cards.js';
 import {parseVisits} from '../visits-card.js';
@@ -34,7 +34,7 @@ import {renderRunCard} from './activity-run-card.js';
 import {renderMailCard} from './activity-mail.js';
 import {renderInsightCard, renderInterviewCard, renderKitsCard, renderWeeklyCard} from './activity-cards.js';
 import {storeName} from '../store-words.js';
-import {WORDS} from '../run-result-card.js';
+import {resultWords, WORDS} from '../run-result-card.js';
 import {runCommand} from './actions.js';
 import {MACHINE_LINE} from '../run-lines.js';
 import {lastChecks} from '../service-status.js';
@@ -343,4 +343,12 @@ export function cardFor(run, text) {
   if (sites) return target => renderVisitsCard({...sites, since: run?.startedAt}, target);
   return null;
 }
-
+/** The row's two lines, in words: `what` came of it (or what it does now, or waits for), and the task's own line (and where it ran, when not here). */
+export function rowWords(run) {
+  const name = nameOf(run);
+  if (run.live) return {where: '', what: [t('pagesDynamicActivity.m25'), run.note, searchPhase(run.step) || 'starting'].filter(Boolean).join(' · '), task: name};
+  if (run.waiting) return {where: '', what: [run.note, t('pagesDynamicActivity.m26', {"after": run.after})].filter(Boolean).join(' · '), task: name};
+  // Stopped or interrupted: its pill says that already, so the line says what it means for you.
+  const said = (run.stopped === 'you' || run.interrupted ? failureHead(run, name)?.summary : '') || resultWords(outcome(run), KIND[kindOf(run)].name) || capital(outcome(run));
+  return {what: [run.note, said].filter(Boolean).join(' · '), task: name, where: run.where === 'mac' ? '' : WHERE[run.where] || ''};
+}

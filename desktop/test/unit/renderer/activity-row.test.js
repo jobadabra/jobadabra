@@ -9,12 +9,12 @@ test('the result is the row\'s bold line, the task the quiet one under it', () =
   const row = read('pages/activity-row.js');
   assert.match(row, /first = el\('b', 'run-what', what\), second = el\('span', 'muted run-task'\);[\s\S]*second\.append\(el\('span', 'run-kind', task\)/);
   assert.match(row, /words\.append\(first, second\)/);
-  assert.match(row, /resultWords\(outcome\(run\), KIND\[kindOf\(run\)\]\.name\)/, 'its kind is not said again in front of the result');
+  assert.match(read('pages/activity-basics.js'), /resultWords\(outcome\(run\), KIND\[kindOf\(run\)\]\.name\)/, 'its kind is not said again in front of the result');
 });
 
 test('the icon tile and the pill take the same state, and scores have their own icon', () => {
   const row = read('pages/activity-row.js'), basics = read('pages/activity-basics.js');
-  assert.match(row, /`run-icon tone-\$\{status\[1\]\}`, icon\(iconOf\(run\)\)/);
+  assert.match(row, /`run-icon tone-\$\{status\[1\]\}`, icon\(iconName\)/);
   assert.match(basics, /export const iconOf = run => \(run\?\.scoreQueue \|\| run\?\.mode === 'score' \? 'target' : KIND\[kindOf\(run\)\]\.line\);/);
 });
 
