@@ -29,7 +29,14 @@ function fakeSite(clock) {
       return answered({ok: true, held: !!row && row.jobs.length > 0 && row.state !== 'deleted'});
     },
     runsRead: async () => answered({ok: true, runs: copy([...site.runs.values()].filter(row => row.jobs.length)), attempts: copy(site.attempts)}),
-    stop: async (_s, code) => { if (site.net === 'lost') return {ok: false, error: 'offline'}; site.stopped.push(code); return {ok: true}; },
+    stop: async (_s, code) => {
+      if (site.net === 'lost') return {ok: false, error: 'offline'};
+      site.stopped.push(code);
+      if (!site.strict) return {ok: true};   // strict: jobadabra-web api/ready-line.js stop(): by the job's code alone, whatever run holds it live; 404 when none does
+      const live = [...site.runs.values()].filter(row => ['queued', 'running'].includes(row.state) && row.jobs.some(each => each.job === code));
+      for (const row of live) row.jobs = row.jobs.filter(each => each.job !== code);
+      return live.length ? {ok: true} : {ok: false, status: 404};
+    },
     handoff: async (_s, code) => answered({ok: true, url: url(code), snapshot: {fields: []}}),
   };
   return site;
@@ -412,4 +419,60 @@ test('a named run without the yes, refused by our server, or for a job with an a
   r.records.set('mine', {id: 'mine', url: url(3)});
   assert.equal((await r.runs.one(url(3), false, [job(3)])).ok, false, 'an open application is never filled a second time beside itself');
   assert.equal(r.site.posts.length, 2);
+});
+
+// A272 (seen 23 Dec 2026): Cancel on a form whose server run had ended, then a new server fill of the same job: "stopped" within a second. The first Stop was answered 404, so it was told again, by the job's code, into the new run.
+const liveIn = (r, task) => [...r.site.runs.values()].filter(row => row.task === task && row.state === 'queued').flatMap(row => row.jobs.map(each => each.job));
+async function filledThenCancelled(r, {offline = false} = {}) {
+  await r.runs.one(url(1), false, r.jobs.apply);
+  Object.assign(r.site.start('fill', ['prepared']), {state: 'finished'});
+  r.now += HOUR;
+  await r.runs.back({all: true});
+  const session = [...r.records.keys()][0];
+  if (offline) r.site.net = 'lost';
+  await r.runs.stopFor(session);
+  await r.store.handoff(url(1), session, '', 'cancelled');
+  r.records.delete(session);
+}
+
+test('A272: a Stop for a run that is over is answered once, never told again, and the job\'s next run stays alive', async () => {
+  const r = rig({jobs: {apply: [job(1)]}});
+  r.site.strict = true;
+  await filledThenCancelled(r);
+  assert.deepEqual(await r.runs.one(url(1), false, r.jobs.apply), {ok: true});
+  await r.runs.back();
+  assert.deepEqual([r.site.stopped, liveIn(r, 'fill')], [['J1'], ['J1']]);
+});
+
+test('A272: a Stop pressed with no network is told before the job goes out again, never after; while it cannot be told, the job does not go', async () => {
+  const r = rig({jobs: {apply: [job(1)]}});
+  r.site.strict = true;
+  await filledThenCancelled(r, {offline: true});
+  assert.deepEqual(await r.runs.one(url(1), false, r.jobs.apply), {ok: false, code: 'no-answer'});
+  assert.equal(r.site.posts.length, 1);
+  r.site.net = 'ok';
+  assert.deepEqual(await r.runs.one(url(1), false, r.jobs.apply), {ok: true});
+  await r.runs.back();
+  assert.deepEqual([r.site.stopped, liveIn(r, 'fill')], [['J1'], ['J1']]);
+});
+
+test('A272: "no such run" while the hand-over is unanswered is not the end: it may still arrive, so the Stop is told again', async () => {
+  const r = rig({jobs: {apply: [job(1)]}});
+  r.site.strict = true;
+  r.site.net = 'late';
+  await r.runs.one(url(1), false, r.jobs.apply);
+  const session = [...r.records.keys()][0];
+  r.site.net = 'ok';
+  r.site.runs.clear();   // not arrived yet: the site knows nothing of it
+  await r.runs.stopFor(session);
+  assert.equal(r.settings.cloudRuns.entries[0].jobs[0].heard, undefined);
+});
+
+test('A272: a Stop by address reaches the newest run of the job, not an earlier one still in the book', async () => {
+  const r = rig({jobs: {apply: [job(1)]}});
+  r.site.strict = true;
+  await filledThenCancelled(r);
+  await r.runs.one(url(1), false, r.jobs.apply);
+  assert.equal(await r.runs.stopForUrl(url(1)), true);
+  assert.deepEqual([r.site.stopped, liveIn(r, 'fill')], [['J1', 'J1'], []]);
 });

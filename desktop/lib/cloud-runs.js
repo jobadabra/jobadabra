@@ -78,7 +78,9 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
   }
 
   // `named`: the one job the person picked themselves, started at once (the site takes no other kind while its lock is on, api/ready-named.js).
-  async function send(kind, slot, task, chosen, why, waits = 0, named = false) {
+  async function send(kind, slot, task, picked, why, waits = 0, named = false) {
+    const unsettled = await stillToStop(picked.map(job => job.code)), chosen = picked.filter(job => !unsettled.has(job.code));
+    if (!chosen.length) return 0;   // a Stop of an earlier run is still to be told: that job does not go out again before it is
     const {batch} = await build(chosen), complete = new Map(batch.jobs.map(job => [job.id, job]));
     const key = `${kind}:${slot}`, tries = book().tries[key] || 0, at = now();
     const entry = {run: runName(slot, tries), kind, task, slot, at, state: 'handing', ...(waits ? {waits} : {}), jobs: chosen.filter(job => complete.has(job.code)).map(job => ({code: job.code, url: job.url, title: job.title || '', company: job.company || '', session: uuid()}))};
@@ -124,6 +126,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     const job = jobs.find(each => each.url === url);
     if (!job) return {ok: false, code: 'not-ready'};
     refused = null;
+    if ((await stillToStop([job.code])).size) return {ok: false, code: 'no-answer'};
     const sent = await send('one', now(), send_ ? 'auto' : 'fill', [job], 'named', 0, true);
     if (sent) return {ok: true};
     return refused ? {ok: false, code: refused.code || 'refused', error: refused.error || ''} : {ok: false, code: book().entries.some(entry => entry.kind === 'one' && entry.state !== 'filled') ? 'no-answer' : 'not-ready'};
@@ -213,7 +216,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
 
   // What one run in the book is due for, the computer being here.
   async function visit(entry, all) {
-    for (const job of entry.jobs.filter(each => each.stopped && !each.heard)) await tellStop(job.code);   // a Stop pressed with no network is told again
+    for (const job of entry.jobs.filter(each => each.stopped && !each.heard)) await tellStop(entry, job.code);   // a Stop pressed with no network is told again
     if (entry.state === 'free') await release(entry);
     else if (entry.kind === 'one' && entry.state === 'sent') await watch(entry);
     else if (['handing', 'sent'].includes(entry.state)) { if (entry.back || entry.slot <= now() || !allowed() || schedule.next(entry.kind) === null) await ask(entry); }
@@ -235,22 +238,33 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
 
   /** Whether this computer's own timer must leave this run alone: the server has it, or nobody knows yet. */
   const elsewhere = (kind, slot) => book().entries.some(entry => entry.kind === kind && entry.slot === slot && entry.state !== 'filled');
-  const jobOf = fits => { for (const entry of book().entries) { const job = entry.jobs.find(fits); if (job) return {entry, job}; } return null; };
+  const jobOf = fits => { for (const entry of [...book().entries].sort((one_, two) => two.at - one_.at)) {   // the newest run of the job first: an earlier one may still be in the book (A272)
+    const job = entry.jobs.find(fits); if (job) return {entry, job}; } return null; };
   const holds = session => !!jobOf(job => job.session === session);
 
   /** The person's Stop, Cancel or Applied on a job the server has: it stops that job. A press that already happened is still told. -> whether it was one of these. */
   async function stopOne(fits) {
     const found = jobOf(fits);
     if (!found || (found.entry.task !== 'auto' && found.entry.kind !== 'one')) return false;
-    put({...found.entry, jobs: found.entry.jobs.map(job => (job === found.job ? {...job, stopped: true} : job))});
-    await tellStop(found.job.code);
+    const marked = {...found.entry, jobs: found.entry.jobs.map(job => (job === found.job ? {...job, stopped: true} : job))};
+    put(marked);
+    await tellStop(marked, found.job.code);
     return true;
   }
-  async function tellStop(code) {
+  // A Stop belongs to one run (A272), and the site's Stop names only the job: whatever run holds it live is stopped. So it is told again only until the site answers, and never once a later run holds the job.
+  async function tellStop(entry, code) {
+    const heard = () => { if (book().entries.some(each => same(each, entry))) put({...fresh(entry), jobs: fresh(entry).jobs.map(job => (job.code === code ? {...job, heard: true} : job))}); };
+    if (book().entries.some(each => each.at > entry.at && each.jobs.some(job => job.code === code && !job.stopped))) { heard(); return; }
     const told = await site.stop(storage, code).catch(() => ({ok: false}));
-    if (!told.ok) { log('scheduled run: the Stop did not reach the site', {status: told.status || 0}); return; }
-    const found = jobOf(job => job.code === code && job.stopped);
-    if (found) put({...found.entry, jobs: found.entry.jobs.map(job => (job === found.job ? {...job, heard: true} : job))});
+    // 404 (no such run) and 409 (already pressed) are the site's answer: nothing is left to tell. Not while the hand-over itself has no answer: it may still arrive.
+    const over = [404, 409].includes(told.status) && fresh(entry).state !== 'handing';
+    if (told.ok || over) heard(); else log('scheduled run: the Stop did not reach the site', {status: told.status || 0});
+  }
+  /** Tells the Stops these jobs still owe, before any of them goes to the server again. -> the codes whose Stop could not be told. */
+  async function stillToStop(codes) {
+    const owed = () => book().entries.flatMap(entry => entry.jobs.filter(job => job.stopped && !job.heard && codes.includes(job.code)).map(job => [entry, job.code]));
+    for (const [entry, code] of owed()) await tellStop(entry, code);
+    return new Set(owed().map(([, code]) => code));
   }
 
   /** The filled form our server kept for this application (Open in my browser puts it back), or null. */
@@ -295,5 +309,5 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     return book().entries.filter(entry => entry.task === 'auto' && ['held', 'handing', 'sent'].includes(entry.state)).reduce((sum, entry) => sum + entry.jobs.length, 0);
   });
 
-  return {leave, back, one, looked, elsewhere, holds, handoff, codeOf, heldPress, beforeDelete, afterDelete, stopFor: session => stopOne(job => job.session === session), stopForUrl: url => stopOne(job => job.url === url)};
+  return {leave, back, one, looked, elsewhere, holds, handoff, codeOf, heldPress, beforeDelete, afterDelete, stillToStop, stopFor: session => stopOne(job => job.session === session), stopForUrl: url => stopOne(job => job.url === url)};
 }
