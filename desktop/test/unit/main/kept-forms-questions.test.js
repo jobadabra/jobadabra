@@ -1,5 +1,6 @@
 // Guard: data — a form restored after a restart asks the person the same questions as before: its kept answers come back, and no question appears or disappears by itself.
 // Plays the real answer route (app-core/src/extension.js) over the real kept forms (lib/kept-forms.js); only the AI is stood in, with fictional answers.
+import {DEMOGRAPHIC_INSTRUCTIONS} from '../../../../app-core/src/demographic-check.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,7 +19,7 @@ const FIRST = [said('first', 'Ada'), said('years', '6'), said('notice', '1 month
 
 /** One fill through the real route. `ai`: what the AI answers. -> {open: the questions left to the person, asked: the fields the AI was asked, typed: what the page now holds}. */
 async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = '', touched = [], failPart = 0, fields: FORM = FIELDS, permit = null, covered = null, counts = []} = {}) {
-  const asked = [], judged = [];
+  const asked = [], judged = [], readings = [];
   let running = 0, together = 0;
   const reply = said => ({stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1, billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify(said)}]});
   const aiClient = {messages: {create: async (request, options) => {
@@ -33,18 +34,24 @@ async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = 
       if (part === failPart) throw new Error('the AI is busy');
       return reply({touched: ids});
     }
+    // The second reading of who the person is (demographic-check.js): their saved line states it.
+    if (request.system === DEMOGRAPHIC_INSTRUCTIONS) {
+      const {answers} = JSON.parse(request.messages[0].content);
+      readings.push(...answers);
+      return reply({verdicts: answers.map(each => ({id: each.id, personal: each.question !== 'First name', line: 'Survey answers: as saved', says: 'saved'}))});
+    }
     const fields = JSON.parse(request.messages[0].content.match(/<form_fields>\n(.*)\n<\/form_fields>/s)[1]).map(each => each.field);
     asked.push(...fields);
     return reply({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers: ai.filter(each => fields.includes(each.field))});
   }}};
-  const env = {EXTENSION_TOKEN: 'fictional', aiClient, PROFILE_TEXT: `Name: Ada\nPython: 6 years\nNotice: ${notice}${more}`, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: {findJob: async () => null},
+  const env = {EXTENSION_TOKEN: 'fictional', aiClient, PROFILE_TEXT: `Name: Ada\nSurvey answers: as saved\nPython: 6 years\nNotice: ${notice}${more}`, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: {findJob: async () => null},
     ...(covered ? {askCovered: covered} : {}), onNightAnswers: said => { counts.push(said); }, nightAnswers: (page, fields) => kept.answersFor(page, fields, job), onKeptChecked: (page, checked) => { kept.markChecked(page, checked, job); }, onAsked: (page, what) => { kept.noteAsked(page, what, job); }, ...(permit ? {isPermit: permit} : {})};
   const response = await handleExtension(new Request('http://127.0.0.1/extension/answer', {method: 'POST', headers: {Authorization: 'Bearer fictional', 'content-type': 'application/json'}, body: JSON.stringify({url, fields: FORM})}), env);
   const body = await response.json();
   assert.equal(response.status, 200, JSON.stringify(body));
   const typed = Object.fromEntries(body.answers.filter(each => each.use === 'fill' && each.value).map(each => [each.field, each.value]));
   assert.equal('context' in body, false, 'what the answers rest on never leaves the app');
-  return {asked, judged, together, typed, proposed: Object.fromEntries(body.answers.filter(each => each.use === 'propose').map(each => [each.field, each.value])), open: FORM.map(each => each.field).filter(field => !typed[field])};
+  return {asked, judged, readings, together, typed, proposed: Object.fromEntries(body.answers.filter(each => each.use === 'propose').map(each => [each.field, each.value])), open: FORM.map(each => each.field).filter(field => !typed[field])};
 }
 // The page as the hidden tab holds it when the app goes away: what was typed, the open questions empty.
 const snapshot = typed => ({url: PAGE, storage: {cookies: [], origins: []}, snapshot: {files: [], fields: FIELDS.map(({field, label}) => ({id: field, name: field, type: 'text', label, value: typed[field] || '', ...(typed[field] === '' ? {emptied: true} : {})}))}});   // '' = the person emptied it (live.mjs `emptied`)
@@ -164,6 +171,7 @@ for (const [when, typed] of [['on the page', true], ['not on the page yet', fals
     const {first, kept} = await surveyAgain(typed, declares), again = await fill(kept, survey(declares), {fields: SURVEY});
     assert.deepEqual([again.typed, again.proposed], [first.typed, {}]);
     assert.deepEqual(again.asked, [], 'an answer already checked is not asked again');
+    assert.deepEqual(again.readings, [], 'nor read again: its saved line is still there');
   });
 }
 

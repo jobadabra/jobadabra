@@ -1,5 +1,6 @@
 // The journey of A80b (21 Dec 2026, met live), from the restart to the page: a form's survey answers, filled from what the person saved, are filled again after an update restarted the app.
 // The extension's own page scripts, the page reader, the kept forms and the answer route; only the AI is stood in. Fictional answers, no Submit.
+import {DEMOGRAPHIC_INSTRUCTIONS} from '../src/demographic-check.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,6 +20,8 @@ test('scenario: a survey question filled from the saved answers, then an update:
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-survey-'));
   let kept = createKeptForms(folder), calls = 0;
   const aiClient = {messages: {create: async request => {
+    // The second reading of who the person is (demographic-check.js): their line states it. `calls` counts the form asks.
+    if (request.system === DEMOGRAPHIC_INSTRUCTIONS) return {stop_reason: 'end_turn', usage: {billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify({verdicts: JSON.parse(request.messages[0].content).answers.map(x => ({id: x.id, line: 'Communities: None of the above', says: 'saved'}))})}]};
     calls += 1;
     const [{field}] = JSON.parse(request.messages[0].content.match(/<form_fields>\n(.*)\n<\/form_fields>/s)[1]);
     return {stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1, billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [],

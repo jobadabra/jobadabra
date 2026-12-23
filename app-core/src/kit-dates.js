@@ -27,7 +27,8 @@ export function settleOld(answers, kit, { now = Date.now() } = {}) {
 // Only what filling a form needs: never the job analysis or the JSON's other internals.
 export function kitForForm(kit, now) {
   return {
-    answers: markOld(kit.answers, { now }).filter((a) => a.field).map(({ field, question, answer, needs_review, category, declares, old }) => ({ field, question, answer, needs_review: !!needs_review, category: category || '', ...(declares ? { declares } : {}), ...(old ? { old } : {}) })),
+    // A drafted answer about who the person is never types itself: the fill asks for it and checks it (demographic-check.js).
+    answers: markOld(kit.answers, { now }).filter((a) => a.field && a.category !== 'demographic').map(({ field, question, answer, needs_review, category, declares, old }) => ({ field, question, answer, needs_review: !!needs_review, category: category || '', ...(declares ? { declares } : {}), ...(old ? { old } : {}) })),
     cover_letter: kit.cover_letter || '',
     check_before_sending: kit.check_before_sending || [],
   };
