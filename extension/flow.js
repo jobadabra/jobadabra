@@ -13,7 +13,7 @@ import {askEnded, askStarted} from './ladder/silence.js';
 import {ASKING_MAX, PATIENCE, clickCombo} from './combo-click.js';
 import {selectForReplacement} from './text-replace.js';
 import {keysFor} from './fill-verify.js';
-import {kitForForm, kitStance, withoutOurMarks} from './tab-pages.js';
+import {kitForForm, kitStance, oldValues, withoutOurMarks} from './tab-pages.js';
 import {driving} from './input-gap.js';
 import {PAGE_FILES} from './page-files.js';
 import {hasEarly, keepEarly} from './early-answers.js';
@@ -351,7 +351,8 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   // eligibility stop is not asked again (2 Oct 2026: a ready kit still waited 10-30 s and re-checked eligibility).
   const {withKit} = kitStance({kitAnswers, hasKit});
   const kitRead = kitAnswers, kitStopped = [];   // the kit as it was written, for the record of how each answer came about (answer-chain.js)
-  kitAnswers = withoutOurMarks(kitAnswers, question => kitStopped.push(question) && decide('fill', 'kit answer held back: it holds our own mark', {question, tab: tab.id}).catch(() => {}));   // A229
+  await chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, world: 'MAIN', func: values => { window.__jobadabraOldValues = values; }, args: [oldValues(kitAnswers)]}).catch(() => {});   // A230: taken off the page, asked again
+  kitAnswers = withoutOurMarks(kitAnswers, (question, why) => kitStopped.push({question, reason: why.replace(' ', '_')}) && decide('fill', 'kit answer held back', {question, why, tab: tab.id}).catch(() => {}));   // A229, A230
   // Everything about this fill, for debugging and improving the extension (saved with the run in Notion).
   const debug = {version: chrome.runtime.getManifest().version, browser: navigator.userAgent, steps: [], errors: []};
   let stepAt = Date.now();

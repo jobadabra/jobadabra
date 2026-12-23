@@ -18,8 +18,6 @@ import {addressNow, stillOnPage} from './one-fill.js';
 import {armRecordUpdate, runUpdateBody} from './ladder/record-update.js';
 import {mayAcceptConsents} from './fill-settings.js';
 
-const AI_SOURCE = 'Claude (on the page)';   // how a fill's trace names an answer the AI gave there
-
 // Why a field was left that is the extension's fault, not missing data (desktop/lib/reports.js reports these).
 const WRITTEN = 'written';   // page/fill.js's reason for an open question the AI read as the person's own words (category written)
 const KIND_REASON = /^(legal|demographic|the AI gave no answer)/;   // words-ok: our own trace reasons (page/fill.js): a kind the AI returned with no value, kept from the later pass like written
@@ -104,7 +102,7 @@ function applicableAnswers(answers, questions, contactFields) {
   return answers.flatMap(answer => {
     const field = questions.get(answer.field);
     if (!field || (field.filled && !contactFields?.has(answer.field))) return [];
-    return [withQuote({...answer, field: field.field, question: answer.question || field.label}, AI_SOURCE)];
+    return [withQuote({...answer, field: field.field, question: answer.question || field.label})];
   });
 }
 
@@ -251,7 +249,7 @@ export async function reportFill({tab, config, summary, debug, ai, aiError, useA
     .then(done => { if (done?.url) chrome.storage.session.set({[`run:${tab.id}`]: done.url}); if (done?.id) keepRun(tab, done.id, job); return done; }).catch(() => null);
   // How each answer came about, with its values: to the app on this computer only, never the run record (it may be the person's Notion) or a Worker. Not waited for.
   if (usesApp(config)) apiFor(tab.id, config, '/extension/answer-chain', {method: 'POST', body: JSON.stringify({url: job, pageUrl: tab.url, private: runBody.private,
-    fields: chainOf({page: chosen, trace: runBody.trace, values, kit: kitRead, stopped: kitStopped, hasKit, sent: debug.sentToClaude, ai, aiError, useAI, aiSource: AI_SOURCE})})}).catch(() => {});
+    fields: chainOf({page: chosen, trace: runBody.trace, values, kit: kitRead, stopped: kitStopped, hasKit, sent: debug.sentToClaude, ai, aiError, useAI})})}).catch(() => {});
   // The record was sent: a box the page empties after this and the retype types again updates it once (ladder/record-update.js): the log line, and that run's row when the store gave an id.
   let sentTrace = runBody.trace;
   armRecordUpdate(tab.id, {page: tab.url, trace: sentTrace, resumeName: (me?.resume || config.resume)?.name || '', inPage, decide, onUpdate: async next => {

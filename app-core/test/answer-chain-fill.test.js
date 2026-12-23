@@ -1,7 +1,7 @@
 // How each answer of a fill came about (extension/page/answer-chain.js on a real page, put together by extension/answer-chain.js): places in order, why each was taken or not, and the AI's fact.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chainOf as chainFrom } from '../../extension/answer-chain.js';
+import { AI_SOURCE as AI, chainOf } from '../../extension/answer-chain.js';
 import { answersFrom, promptMark } from '../src/answer-from.js';
 import { loadJsdom, openPage } from './helpers/page.js';
 
@@ -9,8 +9,7 @@ const JSDOM = await loadJsdom(), skip = JSDOM ? false : 'jsdom is not installed 
 const box = (id, label) => `<div class="field"><label for="${id}">${label}</label><input id="${id}" name="${id}" type="text"></div>`;
 const open = () => openPage(JSDOM, `<form>${box('first_name', 'First name')}${box('rate', 'Day rate')}${box('notice', 'Notice period')}${box('hobby', 'Favourite hobby')}<button>Send</button></form>`);
 const fill = (window, answers, kept = []) => window.__jobadabraExtensionFill(answers, { first_name: 'Ada' }, kept && { keptAnswers: kept }, '', false);
-const AI = 'Claude (on the page)', RATE = { field: 'rate', question: 'Day rate', value: '❓', source: 'kit', confidence: 'high' };
-const chainOf = (given) => chainFrom({ aiSource: AI, ...given });
+const RATE = { field: 'rate', question: 'Day rate', value: '❓', source: 'kit', confidence: 'high' };
 const NOTICE = { field: 'notice', question: 'Notice period', value: '2 months', source: AI, use: 'fill', fact: 'notice_period', category: 'normal', confidence: 'high', quote: 'Notice: 2 months' };
 const plainly = (value) => JSON.parse(JSON.stringify(value));   // lists made in the test page are of another realm
 const of = (chain, question) => chain.find((each) => each.question.startsWith(question));
@@ -46,6 +45,12 @@ test('a field the person cleared, a kit answer held for the AI, and an answer gi
   assert.equal(of(chain, 'Notice').won.place, 'the earlier fill');
   assert.equal(of(chain, 'Favourite').looked[0].result, 'rejected');
   assert.equal(of(chain, 'Favourite').looked.at(-1).reason, 'the AI is off');
+});
+
+test('a kit answer held back before the page says why: our own mark, or a start date that has passed', { skip }, async () => {
+  const window = open(), { trace } = await fill(window, []), kit = [{ question: 'Day rate', answer: '❓' }, { question: 'Notice period', answer: 'From 1 March 2020' }];
+  const chain = chainOf({ page: window.__jobadabraTakeChain(), trace, kit, stopped: [{ question: 'Day rate', reason: 'our_mark' }, { question: 'Notice period', reason: 'old_date' }] });
+  assert.deepEqual([short(of(chain, 'Day rate').looked)[0], short(of(chain, 'Notice').looked)[0]], [['kit', 'rejected', 'our_mark'], ['kit', 'rejected', 'old_date']]);
 });
 
 test('a broken record never stops the fill', { skip }, async () => {

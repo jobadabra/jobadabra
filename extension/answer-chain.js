@@ -1,5 +1,7 @@
 // Puts together how each answer of one fill came about, for the app on this computer only: what the page saw (page/answer-chain.js), what the kit held, what the AI said and rested on, and what the page kept.
 // Invariants: values go to the app's own route on this computer and nowhere else: never the run record (it may be the person's Notion), a log, or a Worker; a fill never waits for it. Guard: app-core/test/answer-chain-fill.test.js.
+/** How a fill's trace names an answer the AI gave on the page. */
+export const AI_SOURCE = 'Claude (on the page)';
 const KIT = 'kit', DETAILS = ['your details', 'your CV'];
 const ORDER = [/^you\b/, /^the earlier fill$/, /^kit$/, /^your (details|CV)/, /^AI$/];
 const rank = step => { const at = ORDER.findIndex(each => each.test(step.place)); return at < 0 ? ORDER.length : at; };
@@ -11,12 +13,13 @@ function kitStep({field, question}, kit, hasKit, stopped) {
   if (!hasKit) return {place: KIT, result: 'nothing', reason: 'this job has no kit'};
   const held = (kit || []).find(each => each.field === field || plain(each.question) === plain(question));
   if (!held) return {place: KIT, result: 'nothing', reason: 'the kit has no such question'};
-  if (stopped.some(each => each && plain(held.question || held.field).startsWith(plain(each)))) return {place: KIT, result: 'rejected', reason: 'our_mark'};
+  const stop = stopped.find(each => each.question && plain(held.question || held.field).startsWith(plain(each.question)));
+  if (stop) return {place: KIT, result: 'rejected', reason: stop.reason, value: held.answer};
   return String(held.answer || '').trim() ? {place: KIT, result: 'rejected', reason: 'about you or your right to work: checked by the AI, never typed from the kit', value: held.answer} : {place: KIT, result: 'nothing', reason: 'the kit left it empty'};
 }
 
-/** An answer of the answer call under the name `aiSource`; the saved line it quoted, if any, is kept as `quote`. */
-export const withQuote = ({source, ...answer}, aiSource) => ({...answer, ...(source ? {quote: source} : {}), source: aiSource});
+/** An answer of the answer call, named as the AI's; the saved line it quoted, if any, is kept as `quote`. */
+export const withQuote = ({source, ...answer}) => ({...answer, ...(source ? {quote: source} : {}), source: AI_SOURCE});
 
 /** The AI's word on a question it gave no answer to. */
 function aiStep(field, {useAI, sent, ai, aiError}) {
@@ -27,20 +30,20 @@ function aiStep(field, {useAI, sent, ai, aiError}) {
 const rested = ai => ({model: ai?.by?.model || '', prompt: ai?.by?.prompt || '', ...(ai?.by?.read?.length ? {note: `it read: ${ai.by.read.join(', ')}`} : {})});
 
 // An answer of the answer call: the AI's own, or one the app gave back from an earlier fill of this form (`kept_fields`), which the page cannot tell apart.
-function named(step, field, ai, aiSource) {
-  if (step.place !== aiSource) return step;
+function named(step, field, ai) {
+  if (step.place !== AI_SOURCE) return step;
   if ((ai?.kept_fields || []).includes(field)) return {...step, place: 'the earlier fill'};
   return {...step, ...rested(ai), place: 'AI', note: [ai?.by?.from?.[field] && `the line is in: ${ai.by.from[field]}`, step.note, rested(ai).note].filter(Boolean).join(' · ')};
 }
 
 /**
- * Pure. `page`: __jobadabraTakeChain's rows; `trace`: the settled table; `values`: [{label, value}] the page holds; `kit`: the kit's answers as written, `stopped`: the questions of those that held our own mark; `sent`: the fields the AI was asked. -> one entry per question:
+ * Pure. `page`: __jobadabraTakeChain's rows; `trace`: the settled table; `values`: [{label, value}] the page holds; `kit`: the kit's answers as written, `stopped`: those held back before the page, {question, reason: our_mark | old_date}; `sent`: the fields the AI was asked. -> one entry per question:
  * {question, field, type, required, looked: [{place, result: 'found'|'nothing'|'rejected', reason, value, fact, ...}], won, outcome, reason, wrote, kept}.
  */
-export function chainOf({page, trace, values, kit = [], stopped = [], hasKit = false, sent = [], ai = null, aiError = '', useAI = true, aiSource = ''}) {
+export function chainOf({page, trace, values, kit = [], stopped = [], hasKit = false, sent = [], ai = null, aiError = '', useAI = true}) {
   const seen = queueOf(page, each => each.question), held = queueOf(values, each => each.label);
   return (trace || []).filter(row => row?.label).map(row => {
-    const mine = seen(row.label) || {field: '', looked: [], won: null}, of = step => named(step, mine.field, ai, aiSource);
+    const mine = seen(row.label) || {field: '', looked: [], won: null}, of = step => named(step, mine.field, ai);
     const looked = mine.looked.map(of), has = test => looked.some(step => test(step.place));
     if (row.type !== 'file') {
       if (!has(place => place === KIT)) looked.push(kitStep({field: mine.field, question: row.label}, kit, hasKit || kit.length > 0, stopped));

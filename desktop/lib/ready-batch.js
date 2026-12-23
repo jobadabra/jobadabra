@@ -2,6 +2,7 @@
 // the tailored CV and the cover letter PDF as the extension would upload them). Everything it reads comes in as a function, so a test needs no store, no Electron and no Notion. Guard: test/unit/ready-fill/ready-batch.test.js.
 import {DEFAULT_MIN_FIT, DEFAULT_PER_NIGHT, MAX_PER_NIGHT, complete} from './ready.js';
 import {chosen} from './ai/index.js';
+import {markOld} from '../shared/app-core/kit-dates.js';
 
 const open = job => ['unreviewed', 'saved'].includes(job.status) && !!job.url && !!job.code;
 const best = (a, b) => (b.status === 'saved') - (a.status === 'saved') || (b.fit ?? -1) - (a.fit ?? -1);
@@ -35,7 +36,8 @@ export async function buildBatch(jobs, deps, {now = new Date(), readyBy = '07:30
     if (!kit) { skipped.push({code: job.code, why: 'application not prepared'}); continue; }
     if (!mine?.resume?.data) { skipped.push({code: job.code, why: 'no CV file'}); continue; }
     if (!Object.keys(contact).length) contact = mine.contact || {};
-    sent.push({id: job.code, url: job.url, title: job.title || '', company: job.company || '', fit: job.fit ?? null, kit: {answers: kit.answers || []}, letter: kit.cover_letter || '',
+    sent.push({id: job.code, url: job.url, title: job.title || '', company: job.company || '', fit: job.fit ?? null, kit: {answers: markOld(kit.answers || [], {now: now.getTime()}).filter(each => !each.old)},   // a past start date, or an older kit's unread number, is asked by the night's AI (A230)
+      letter: kit.cover_letter || '',
       cv: mine.resume.data, letterPdf: mine.coverLetterFile?.data || ''});
   }
   const {night, fillAt} = nightOf(now);

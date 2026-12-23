@@ -7,7 +7,7 @@ import {createBackgroundApplyController} from '../../../lib/background-apply-con
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 
 const URL_ = 'https://jobs.example.test/1', NOW = Date.parse('2026-12-14T09:00:00Z');
-async function rig(mode = 'auto') {
+async function rig(mode = 'auto', log = () => {}) {
   const sections = new Map([['📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), records = new Map(), notices = [], titles = [], away = [];
   const call = async (_storage, entity, method, args) => {
     if (entity === 'applications' && method === 'get') return {id: 'app', url: URL_, stage: 'Kit ready'};
@@ -19,7 +19,7 @@ async function rig(mode = 'auto') {
     startForm: item => { records.set(item.id, {...item, startedAt: new Date(NOW).toISOString()}); return records.get(item.id); }};
   const controller = createBackgroundApplyController({}, {store: createBackgroundApplyStore({}, {call, now: () => NOW, stopped: () => false}), terminals, now: () => NOW, started: NOW - 1000, uuid: () => 'session1-0000', stop: () => false,
     browser: {ready: () => true, start: async () => ({owner: 'o1'}), wake: async () => true, pageSocket: async () => null, closeSession: async () => true, reveal: async () => true}, waiting: {add: item => away.push(item.id)},
-    config: () => ({mode, chosenAt: 'c1', autoConfirmedAt: '2026-12-01T00:00:00Z', auto: {waitMin: 0}}), token: () => 't', notify: (title, body) => { titles.push(title); notices.push(body); }, log: () => {}});
+    config: () => ({mode, chosenAt: 'c1', autoConfirmedAt: '2026-12-01T00:00:00Z', auto: {waitMin: 0}}), token: () => 't', notify: (title, body) => { titles.push(title); notices.push(body); }, log});
   assert.equal((await controller.enqueue([{url: URL_, title: 'Nurse', company: 'Demo Klinik'}], mode)).ok, true);
   await controller.handle({action: 'poll', owner: 'o1'});
   const id = [...records.keys()][0];
@@ -60,5 +60,16 @@ test('A220: a form the page judgment hands to the person is said once, by the ru
     await r.manual('needs_user');
     assert.equal(r.notices.length, 1, botCheck ? 'the check' : 'answers');
     assert.match(r.titles[0], botCheck ? /check/i : /answers needed/);
+  }
+});
+
+// Why (23 Dec 2026, A221): a filled form was handed over as `captcha_runtime` while the judge's own answer said no bot check, and no line said which of the two had reported it.
+test('a check reported at Ready says who saw it: the page\'s own read, the judge, or both', async () => {
+  for (const [siteCheck, botCheck, by] of [[true, false, 'page'], [false, true, 'judge'], [true, true, 'both']]) {
+    const lines = [], r = await rig('fill', (_, words, fields) => lines.push([words, fields]));
+    const {proof} = await r.controller.judgment({background: {session: r.id, owner: 'o1'}, sketch: {url: URL_}}, {answer: 'ready', confidence: 1, step: 'final', submitControl: 'Send', botCheck});
+    const answer = await r.controller.handle({action: 'ready', owner: 'o1', session: r.id, proof, requiredComplete: true, safe: true, factsOnly: true, siteCheck});
+    assert.equal(answer.reason, 'captcha_runtime');
+    assert.deepEqual(lines.filter(([words]) => words === 'a site check was reported at Ready').map(([, fields]) => fields), [{session: r.id, by}]);
   }
 });
