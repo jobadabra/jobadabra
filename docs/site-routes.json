@@ -693,6 +693,14 @@
    "kind": "app"
   },
   {
+   "path": "/api/gmail/push",
+   "kind": "app"
+  },
+  {
+   "path": "/api/gmail/push/changes",
+   "kind": "app"
+  },
+  {
    "path": "/agent/bundle",
    "kind": "app",
    "methods": ["POST"]

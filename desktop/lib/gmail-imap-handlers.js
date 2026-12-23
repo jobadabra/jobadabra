@@ -5,6 +5,7 @@
 import {featureUsed} from './feature-steps.js';
 import {execFileSync} from 'node:child_process';
 import {read} from './keychain.js';
+import {forgetMailPush} from './mail-push.js';
 import * as hostedGmail from './hosted-gmail.js';
 import {googleSecrets} from './google-keys.js';
 import {trackFlow} from './flow-health.js';
@@ -12,7 +13,8 @@ import {GMAIL_THROUGH_TRUTO, READ_CALENDAR, TRUTO_REPO_SECRETS, cancel as cancel
 import {openOrThrow} from './open-outside.js';
 
 export const GMAIL_KEYCHAIN = {GMAIL_ADDRESS: 'jobadabra.gmail.address', GMAIL_APP_PASSWORD: 'jobadabra.gmail.app-password'};
-const keychain = service => read(service, {exec: execFileSync}) || '';   // a test run or a twin reads none of the owner's (lib/keychain.js)
+export const keychainItem = service => read(service, {exec: execFileSync}) || '';   // a test run or a twin reads none of the owner's (lib/keychain.js)
+const keychain = keychainItem;
 
 /** {connected, email} from the secret store alone, no sign-in: connected when both items are kept. `readItem(service)` defaults to this computer's store. */
 export function gmailState(readItem = keychain) {
@@ -107,6 +109,7 @@ function registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openEx
     return code === 0 && answer?.ok ? {ok: true, email: answer.email, recent: Number(answer.recent) || 0, more: answer.more === true} : {ok: false, code: answer?.code || 'failed'};
   });
   ipcMain.handle('gmailDisconnect', async () => {
+    await forgetMailPush();   // first: with the connection gone, the site could no longer stop Google's messages (lib/mail-push.js); a refused Disconnect registers again by itself
     const {code, stdout} = await run(['src.sources.gmail_truto', 'forget']);
     const answer = answerOf(stdout);
     // Removed from the repo too once Truto ended it. Unlike the app password, a copy left in the repo reads nothing: Truto's connection is gone, so the

@@ -71,14 +71,16 @@ export const scoreQueueArgs = (storage, max = 60, {send = false} = {}) => dailyA
 export const syncMatchesArgs = () => ['src', 'daily', '--mode', 'today', '--log-run', '--enrich-max', '0', '--score-max', '0', '--auto-kit-max', '0'];
 // Gmail and Calendar check (src/ai/mail.py): confirmations, replies, rejections and interviews -> Notion.
 // `updates` = what it recorded (the lines it prints under "Updates:"), shown in the app and the notification.
-export function mailArgs(storage, now = Date.now(), {sinceLast = false} = {}) {
+export function mailArgs(storage, now = Date.now(), {sinceLast = false, since: from = 0} = {}) {
   const settings = storage.settings();
   const telegram = deliveryReady(storage);
   // Look back far enough to cover the time since the last check (the Mac may have been off), 2 to 14 days.
   const since = settings.lastMailOkAt ? (now - Date.parse(settings.lastMailOkAt)) / 86400000 : 0;
   const days = Math.min(14, Math.max(2, Math.ceil(since) + 1));
   // sinceLast: the check after a sent application asks only for mail since the last one that read it, so it costs few Truto calls (lib/mail-after-send.js).
-  const after = sinceLast && since > 0 && since < 14 ? ['--after', String(Math.floor(Date.parse(settings.lastMailOkAt) / 1000))] : [];
+  // since (ms): the check a push started (lib/mail-push.js). The last check's own time is when it ENDED, so mail that came while it ran would be passed over: the earlier of the two counts.
+  const start = Math.min(Date.parse(settings.lastMailOkAt || 0), from || Infinity);
+  const after = (sinceLast || from) && since > 0 && since < 14 ? ['--after', String(Math.floor(start / 1000))] : [];
   return ['src.ai.mail', '--days', String(days), ...after, ...(telegram ? ['--send'] : []), '--log-run'];
 }
 // What started a run, for its Notion ⏰ Search runs row (GitHub runs say Schedule or Manual).
