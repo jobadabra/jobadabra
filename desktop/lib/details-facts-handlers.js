@@ -3,6 +3,7 @@
 // lib/contact-handlers.js. Guarded by test/unit/main/details-facts.test.js and test/guards/rules/ipc.test.js.
 import {displayText} from '../i18n/display-values.js';
 import * as sections from './profile-sections.js';
+import {withUses} from './declarations.js';
 import {move, moveDue, openConflicts, resolve} from './profile-move.js';
 import {judgeNew} from './details-review.js';
 import {claudeAi} from './question-ai.js';
@@ -27,7 +28,10 @@ const DEMO_FACTS = {eligibility: [{label: 'Nationality', value: 'United Kingdom'
     {label: 'Salary expectation, US', value: '150000 USD/year', kind: 'salary'}, {label: 'Earliest start date', value: '1 January 2027'},
     {label: 'Open to remote work?', value: 'Yes. Remote roles: CHF 140,000, EUR 105,000, GBP 120,000, USD 150,000 per year, depending on the employer\'s country.'}],
   languages: [{label: 'English', value: 'B2', kind: 'language'}, {label: 'Romanian', value: 'native', kind: 'language'}, {label: 'Russian', value: 'B1', kind: 'language'},
-    {label: 'Languages I can work in (note)', value: 'No French, German or Italian.'}]};
+    {label: 'Languages I can work in (note)', value: 'No French, German or Italian.'}],
+  declarations: [{label: 'Office 3 days a week, London', value: 'Yes', note: 'Confirmed 23 Dec 2026.', used: 3},
+    {label: 'Held a public official role', value: 'No', note: 'Confirmed 23 Dec 2026.', used: 2},
+    {label: 'Holds a board seat or directorship', value: 'No', note: 'Confirmed 23 Dec 2026.', used: 1}]};
 // What the AI read in the older lines (lib/eligibility-older.js): fictional, for the screenshots.
 const DEMO_OLDER = [];
 const DEMO_WHICH = [{home: 'availability', topic: 'notice period', choices: [{label: 'Notice period', value: '2 months', page: 'profile'}, {label: 'Notice period / earliest start', value: '3 months', page: 'answers'}]}];
@@ -81,7 +85,7 @@ export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected,
       const found = await sections.read(storage);
       writeRights(storage, found.eligibility);   // the engine's copy follows the Profile, also after an edit made in Notion itself
       if (changed || Date.now() - started > 2000) log('profile', 'Your details settled', {ms: Date.now() - started, changed});   // (only when something moved or it was slow) timing and a count, never a value
-      return {ok: !error, error, changed, sections: found, formats: await kinds.formatsOf(storage, found, ai()), tidied: tidied(), conflicts: await openConflicts(storage).catch(() => storage.settings().profileConflicts || []), setAside: list(storage).filter(each => each.source === 'profile')};
+      return {ok: !error, error, changed, sections: withUses(storage, found), formats: await kinds.formatsOf(storage, found, ai()), tidied: tidied(), conflicts: await openConflicts(storage).catch(() => storage.settings().profileConflicts || []), setAside: list(storage).filter(each => each.source === 'profile')};
     } catch (failed) { return {ok: false, error: failed.message, sections: empty(), conflicts: [], setAside: []}; }
   };
   ipcMain.handle('detailsFacts', () => opening ||= open().finally(() => { opening = null; }));
@@ -91,7 +95,7 @@ export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected,
   ipcMain.handle('zoneSuggestions', async (_event, names) => (DEMO ? {} : suggestZones(storage, names, {ai: ai()}).catch(() => ({}))));
   ipcMain.handle('detailsFactsNow', async () => {
     if (DEMO || !connected()) return {...await open(), settling: false};
-    try { return {ok: true, sections: await sections.read(storage), formats: {}, tidied: tidied(), conflicts: [], setAside: [], settling: true}; } catch (failed) { return {ok: false, error: failed.message, sections: empty(), conflicts: [], setAside: []}; }
+    try { return {ok: true, sections: withUses(storage, await sections.read(storage)), formats: {}, tidied: tidied(), conflicts: [], setAside: [], settling: true}; } catch (failed) { return {ok: false, error: failed.message, sections: empty(), conflicts: [], setAside: []}; }
   });
   ipcMain.handle('undoDetailsTidy', async () => {
     if (DEMO) return {ok: true};

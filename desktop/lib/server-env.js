@@ -1,6 +1,7 @@
 // What the extension's requests are answered with: its token, the Applied-session bookkeeping, the Apply-with-Claude tickets, the version
 // check, and localEnv (the environment the shared worker code runs in) with the learning after a fill. Re-exported by server.js.
 // Guarded by desktop/test/unit/extension/local-server.test.js, automation.test.js, app.test.js and cover-letter.test.js.
+import {noteUse} from './declarations.js';
 import {noteSent} from './sent-jobs.js';
 import {employerOf} from './fill-notice.js';
 import {savedAgain} from './saved-again.js';
@@ -226,7 +227,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     },
     // Each AI answer for a form's questions (app-core/src/extension.js answerForm): counts and field ids only, in the log; counts only to the site.
     ownerValues: OWNER_VALUES,   // the e2e harness's list of the owner's own values (answers matching it are never typed); null outside the harness
-    onAnswerCall: call => { captureAnswer(call); },
+    onAnswerCall: call => { captureAnswer(call); noteUse(storage, call.url, call.answers); },
     isPermit: label => isPermit(storage, label),   // a permit or sponsorship question is never kept open by a restore (A157, app-core/src/kept-open.js)
     askCovered: createAskCovered(storage),   // nor one a saved answer covers, once a run (A161)
     nightAnswers: (url, fields) => nightAnswers(url, fields, jobOfTab(url)) || keptFormsFor(storage).answersFor(url, fields, jobOfTab(url)),   // Ready to send's answers, or a restarted session's own kept form; only this tab's own job (#4905)

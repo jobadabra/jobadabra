@@ -62,3 +62,17 @@ test('the log line says why an answer is not saved for next time, in fixed words
   assert.equal(await why({...SURE, person_only: true}), 'only the person');
   assert.equal(await why({...SURE, marketPay: true}), 'this role pay');
 });
+
+test('an office-days or declaration answer is kept in Your details: saved for next time and said so; an agreement or a private trait is never brought there', async () => {
+  const run = async (entry, kind = 'declaration') => {
+    const lines = [], brought = [];
+    const storage = {settings: () => ({questionVerdicts: {[keyOf('Q')]: entry}})};
+    const result = await keepAnswer(storage, 'Q', 'a', 's1', {remember: async () => ({ok: true}), forms: {answerMine: () => true}, declare: async () => { brought.push(1); return {kind}; }, log: (...args) => lines.push(args)});
+    return {result, brought: brought.length, fields: lines[0][2]};
+  };
+  assert.deepEqual(await run({...SURE, person_only: true}), {result: {ok: true, saved: true}, brought: 1, fields: {scope: 'details', kind: 'declaration'}});
+  assert.deepEqual((await run({...SURE, reuse: 'one_job'}, 'office_days')).fields, {scope: 'details', kind: 'office_days'});
+  assert.deepEqual(await run({...SURE, reuse: 'one_job'}, 'none'), {result: {ok: true, saved: false, here: true}, brought: 1, fields: {scope: 'job', why: 'one job'}});
+  assert.equal((await run({...SURE, reuse: 'consent'})).brought, 0);
+  assert.equal((await run({...SURE, sensitive: true})).brought, 0);
+});

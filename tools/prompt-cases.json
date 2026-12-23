@@ -32,6 +32,12 @@
       "cases": ["app-core/test/knockout-check.test.js"],
       "prompts": {"app-core/src/knockout-check.js": ["KNOCKOUT_INSTRUCTIONS"]}
     },
+    "declarations": {
+      "live": false,
+      "about": "Whether the person's confirmed answer is an office-days or declaration fact to keep (owner, 23 Dec 2026). Offline stub-client checks: kept by meaning, an agreement, broken or missing reply keeps nothing. A real model's reading is not measured.",
+      "cases": ["desktop/test/unit/main/declarations.test.js"],
+      "prompts": {"desktop/lib/declarations.js": ["INSTRUCTIONS"]}
+    },
     "salary-market": {
       "live": false,
       "about": "Which salary fact of Your details is for a job's market (lib/salary-markets.js; owner's 0.9.71 retest A11): a London job and \"Salary expectation, United Kingdom\"; offline checks with a stub client that only a listed label is kept and the AI sees no amount.",
