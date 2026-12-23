@@ -35,6 +35,9 @@ const CHECK_PAGE = `<!doctype html><title>check</title><body style="margin:0"><i
 const THANKS = page('Thank you', '<p>We received your application.</p>');
 
 let standIn, context, profile, worker, job;
+// The check's page is held until its frame stands over the form: a frame is there before its page is (main went red on it, 23 Dec 2026).
+let arrive;
+const checkPageArrives = new Promise(resolve => { arrive = resolve; });
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function world() {
@@ -67,7 +70,8 @@ before(async () => {
   standIn = await createStandIn({contact: CONTACT, jobs: [{id: 'form', url: `${HOST}/form`, title: 'Analyst', company: 'Lakeside Payments', kit: {answers: []}, cv: PDF, letterPdf: ''}]},
     {answer: () => ({answers: [], usd: 0}), background: body => job.controller.handle(body), pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/account-judge': judge, '/extension/confirmation': confirmation}});
   ({context, worker, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, owned: true, extraArgs: ['--site-per-process'], storage: {backgroundOwner: OWNER}}));
-  await context.route(url => [HOST, new URL(CHECK).origin].includes(url.origin), route => {   // the fictional employer and the check's own site: nothing reaches a network
+  await context.route(url => [HOST, new URL(CHECK).origin].includes(url.origin), async route => {   // the fictional employer and the check's own site: nothing reaches a network
+    if (new URL(route.request().url()).origin === new URL(CHECK).origin) await checkPageArrives;
     const url = new URL(route.request().url());
     return route.fulfill({contentType: 'text/html; charset=utf-8', body: url.origin === new URL(CHECK).origin ? CHECK_PAGE : url.pathname === '/thanks' ? THANKS : FORM});
   });
@@ -95,6 +99,7 @@ async function liveOn(tab) {
   await attachLive({send: () => {}, onMessage: fn => { input = fn; }, onClose: () => {}}, await context.newCDPSession(tab));
   const send = message => { if (liveCard(job.background()).input) input(message); };
   return {
+    move: (x, y) => send({t: 'mouse', type: 'mouseMoved', x, y}),
     click: (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) send({t: 'mouse', type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1}); },
     wheel: deltaY => send({t: 'mouse', type: 'mouseWheel', x: 700, y: 300, deltaX: 0, deltaY}),
     key: key => { send(keyMessage({key, keyCode: key.toUpperCase().charCodeAt(0)})); send(keyMessage({key, keyCode: key.toUpperCase().charCodeAt(0)}, true)); },
@@ -110,9 +115,13 @@ test('a check in another site\'s frame after Submit: the person\'s clicks, wheel
   const tab = context.pages().find(each => each.url().startsWith(job.url)), cdp = await context.newCDPSession(tab), hand = await liveOn(tab);
   assert.equal((await job.controller.submitControl('check123', () => pressText(cdp, SUBMIT))).ok, true, 'the person\'s Submit in the drawer');
   await until('the check stands over the form', () => tab.frames().length === 2);
+  arrive();
   const check = tab.frames()[1], typed = () => check.evaluate(() => document.getElementById('typed').value), scrolled = () => tab.evaluate(() => document.scrollingElement.scrollTop);
   // The person's three ways in: a click into the check's box and a key in it, then the wheel down and up again.
   const works = async (when, key, value) => {
+    // A person clicks a box they see. Chrome can send input to another site's frame only once that frame is drawn: a move, which presses nothing, shows it has.
+    await check.locator('#typed').waitFor();
+    await until(`${when}: the pointer is over the check's box`, () => { hand.move(240, 70); return check.evaluate(() => document.getElementById('typed').matches(':hover')); });
     hand.click(240, 70);
     await until(`${when}: the click is in the check's box`, () => check.evaluate(() => document.activeElement?.id === 'typed'));
     hand.key(key);
