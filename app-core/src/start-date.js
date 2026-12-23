@@ -63,8 +63,9 @@ export function applyStart(answers, starts, { now = Date.now() } = {}) {
 
 const isoDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '').trim());
 
-// Why (QA on 0.9.65, 18 Dec 2026, #06: "Your earliest start date" offered as 1 November 2026, a saved date already past): a start date the answer names that is before today is
-// asked again, never typed or offered for Use. The AI reads the date out of its answer (start_asks date); the code only compares it with today (UTC), never a word of the question.
+// Why (QA on 0.9.65, 18 Dec 2026, #06, and A230, 23 Dec 2026, a kit drafted earlier typed a date already past: "Your earliest start date" offered as 1 November 2026, a saved date already past): a start date the answer names that is before today is
+// asked again, never typed or offered for Use. The AI that wrote the answer reads the date out of it (the answer call's start_asks date, or a drafted kit's start_date, kit-dates.js);
+// the code only compares it with today (UTC), never a word of the question.
 export function passed(date, now) {
   if (!isoDay(date)) return false;
   const day = Date.parse(`${date}T00:00:00Z`);
