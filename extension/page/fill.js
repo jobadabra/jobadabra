@@ -231,7 +231,7 @@
     filled += fillAnswerChoices(answers, rowOf, armed, todo, review);
     const answered = new Set([...answers.map(a => a.field), ...theirs]);
     // Why (A277, 23 Dec 2026): a decline clicked before the AI had answered kept the person's own saved answer out; so did one clicked over an answer proposed to them.
-    const undecided = new Set([...asked, ...Object.keys(proposedOf)]);
+    const undecided = new Set([...(asked || []), ...Object.keys(proposedOf)]);
     const declinesWait = armDemographics(open, answers, answered, armed, undecided);
     armPhoneCountry(form, profile, answers, answered, armed, theirs);
     armProfileMenus(open, profile, answers, answered, armed);

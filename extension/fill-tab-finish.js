@@ -115,7 +115,9 @@ async function finishEligibility({tab, config, cacheKey, summary, force, later},
   if (!ai.eligible && !force && config.checkEligibility !== false) return {...summary, ineligible: true, partly: true, note: ai.eligibility_note || '', usd: ai.usd, ...verdictFields({ai})};
 }
 
-// The AI could not judge what an older kit holds for the open fields: those answers are offered on the page, never typed. A failure here leaves the first pass as it is.
+// The AI could not judge what an older kit holds for the open fields: those answers are offered on the page, never typed.
+// Why (A277, 24 Dec 2026): after a failed ask a voluntary menu is not declined either, with offers or without. The person may have saved an answer to it and only the AI could have said so; a decline clicked now
+// would stand in its way on the next fill too. It stays empty, as any question of an ask that failed.
 async function offerUnjudged(run, open) {
   const offers = (run.offers || []).filter(offer => open.some(field => field.field === offer.field));
   if (offers.length) await fillExtraAnswers(run, null, offers, open).catch(() => {});

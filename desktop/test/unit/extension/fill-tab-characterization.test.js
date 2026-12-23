@@ -40,6 +40,13 @@ test('kit answers are mapped with review confidence and no AI call for covered f
   assert.equal(got.result.card.kit, true);
 });
 
+// A277 (24 Dec 2026): a decline is an answer about the person. With the ask failed nobody knows whether they saved another one, so the page is told not to give it, and no later pass does.
+test('the AI fails: the first pass is told which questions were asked, and no pass declines them afterwards', async () => {
+  const got = await run({}, {form: [{...QUESTION, label: 'Gender', type: 'combobox'}], aiError: true});
+  assert.deepEqual(got.fills.map(fill => fill[5]), [['q']]);
+  assert.ok(got.result.aiError, 'the person is told that the AI did not answer');
+});
+
 // Claude review on #4991: an older kit says nothing about declarations (`declares` missing), so what can be one by the form's shape is typed only when an AI judged it; the rest is typed as before.
 test('an older kit: a choice is asked of the AI, and with the AI off, or failing, offered and never typed; one marked a declaration is not even offered', async () => {
   const form = [{...QUESTION, label: 'Can you travel?', type: 'select', options: ['Yes', 'No']}];

@@ -33,7 +33,7 @@ test('a ready form whose "No" came from another job comes back answered from the
     for (const file of [...PAGE_FILES, ...PANEL]) await page.addScriptTag({content: fs.readFileSync(new URL(`extension/${file}`, root), 'utf8')});
     return {page, cdp: await context.newCDPSession(page), asked: await page.evaluate(() => window.__jobadabraDescribeForm())};
   };
-  const fill = (page, answers, theirs = null) => page.evaluate(([given, own]) => window.__jobadabraExtensionFill(given, {}, null, '', false, own).then(() => true), [answers, theirs]);
+  const fill = (page, answers) => page.evaluate(given => window.__jobadabraExtensionFill(given, {}, null, '', false).then(() => true), answers);
   const report = page => page.evaluate(() => { const panel = window.__jobadabraPanelForm; return window.__jobadabraReviewPayload({list: panel.fields()}, [], {agree: panel.AGREE, find: panel.find}); });
   const pressed = page => page.locator('.ashby-application-form-field-entry', {hasText: WORK}).locator('[aria-pressed=true]').allTextContents();
   try {
@@ -57,7 +57,7 @@ test('a ready form whose "No" came from another job comes back answered from the
       body: JSON.stringify({url: `${APPLY}#jobpilotto-fill=s1`, fields: second.asked.filter(row => row.label === WORK)})}), env, {});
     const {answers} = await response.json();
     assert.deepEqual(calls, ['form'], 'the table answers: no second reading');
-    await fill(second.page, answers.map(each => ({...each, source: 'the AI'})), kept.theirsFor(JOB)?.values);
+    await fill(second.page, answers.map(each => ({...each, source: 'the AI'})));
 
     at('what the person sees');
     assert.deepEqual(await pressed(second.page), ['Yes'], 'the table answers it: the old "No" is gone');
