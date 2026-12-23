@@ -11,7 +11,7 @@ const file = (name, base64) => (base64 ? {data: base64, name, type: 'application
 // batch: {contact, jobs: [{id, url, title, company, kit, cv, letterPdf}]}. The read task (read-night.mjs) adds `background(body)`, its answer to the extension's background poll, and `pageKind(body)`, the AI's page kind;
 // a fill night passes `pageKind` too (night.mjs) and no `background`, so its poll is refused. The auto night (auto-night.mjs) adds `routes`: {route: body => answer} for the form judge and the confirmation.
 // -> {port, close, outcome(url), asked}
-export async function createStandIn(batch, {answer = null, background = null, pageKind = null, routes = {}} = {}) {
+export async function createStandIn(batch, {answer = null, background = null, pageKind = null, pickChoice = null, routes = {}} = {}) {
   // A page the extension reports belongs to the job whose form it is (the posting, its form address, or a page below it, the way the app matches):
   // every lookup and every count is kept under that job's address, so a press on Apply or a next step stays on the same job.
   // `landed`: the addresses the night's own tab reached for a job (a redirect). A job's own form always wins over another job's landed address.
@@ -41,6 +41,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     },
     '/extension/background-apply': (port, url, body) => (background ? background(body) : {ok: false}),
     '/extension/page-kind': (port, url, body) => (pageKind ? open(() => pageKind(body)) : {}),
+    '/extension/pick-choice': (port, url, body) => (pickChoice ? open(() => pickChoice(body)) : {}),
     '/extension/kit': (port, url) => { const job = jobs.get(key(url)); return job ? {job: {title: job.title, company: job.company, url: job.url}, kit: job.kit || null} : {error: 'not tracked'}; },
     ...Object.fromEntries(Object.entries(routes).map(([route, handle]) => [route, (port, url, body) => handle(body)])),
   };

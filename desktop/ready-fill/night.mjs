@@ -11,6 +11,7 @@ import {answererFor, siteClient} from './night-ai.mjs';
 import {endNight, openNightBrowser} from './night-browser.mjs';
 import {net} from './no-submit.mjs';
 import {createStandIn} from './stand-in.mjs';
+import {menuChoiceAnswer} from './menu-choice.mjs';
 
 export const EXTENSION_DIR = process.env.EXTENSION_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'extension');
 // Pure: what a job cost us, micro-USD: the container's seconds (standard-1: 4 GiB memory + 8 GB disk + CPU, measured ≈ $0.000012 a second) plus the AI the extension reported.
@@ -109,7 +110,8 @@ export const NIGHT_FAILED = 'the night could not start';   // the word the card 
 async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fillSeconds, extraArgs, launchOptions, held, record, settleMs, press = null}) {
   // Why (23 Dec 2026, A219): without the page's kind the extension never opens a form that sits in a frame on an employer's page ("no form", 0 fields): asked as the person's computer and a read night ask it.
   const {pageKindAnswer} = await import('./read-night.mjs');
-  const standIn = await createStandIn(batch, {answer: await answererFor({batch, site, token, fetchImpl}), pageKind: pageKindAnswer(siteClient({site, token, fetchImpl}))});
+  const client = siteClient({site, token, fetchImpl});
+  const standIn = await createStandIn(batch, {answer: await answererFor({batch, site, token, fetchImpl}), pageKind: pageKindAnswer(client), pickChoice: menuChoiceAnswer(client, batch.contact)});
   let profile = '', context = null;
   try { ({context, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, extraArgs, launchOptions})); }
   catch (error) { await standIn.close().catch(() => {}); throw error; }   // a setup that fails closes what it opened (the browser and profile: night-browser.mjs; the stand-in here), so the process can end
