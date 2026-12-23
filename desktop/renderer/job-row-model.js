@@ -25,7 +25,7 @@ export const rejectionWords = verdict => (verdict === 'Unclear' ? t('helperTail.
 /**
  * The row's parts for one job. Every row has the same slots (an inbound reply is built like a job match: owner, 2 Nov 2026, "there should not be much
  * difference between inbound jobs and normal jobs"); a slot with nothing to say says N/A. Returns {candidate, triage, fit, who, rejection}:
- * triage: true = the apply read ("Not checked" until read), only for a candidate; false = the slot says N/A (nothing to apply to);
+ * triage: true = the apply read ("Not checked" until read), only for a candidate; false = nothing is drawn (nothing to apply to);
  * fit: true = the score ring (a score, or the wait for one), for a candidate or any scored job; false = the ring says N/A;
  * who: {name, blank} the employer, else (an opportunity that found you) the sender's agency or company; no name = a blank avatar and N/A;
  * rejection: the chip's words, or ''.

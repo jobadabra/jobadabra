@@ -1,0 +1,37 @@
+// What a job's row shows of its next step, on every screen: a small icon and two or three words when there is something particular to do or know, else nothing. The whole sentence is the tooltip (next-step.js lineOf).
+// Why (owner, 23 Dec 2026, of "Goes on with your saved answers and CV" on a row): "what is that text/label/badge... ? COnfusing", "Let's use icons if that means something very specific all the times".
+// So one icon has one meaning on every row. Pure: no window, no I/O. Guard: test/unit/renderer/step-mark.test.js.
+import '../i18n/screens-pages.js';
+import {t} from '../i18n/index.js';
+import {lineOf} from './next-step.js';
+
+/** Each meaning and its one icon (icons.js). */
+export const MEANS = {question: 'chat', fields: 'edit', check: 'shield', signin: 'key', email: 'mail', file: 'paperclip', read: 'eye', byHand: 'external', unsure: 'help', refused: 'x-circle', filled: 'send', working: 'refresh'};
+// Every step with a mark: [meaning, words, tone]. A step that is not here is said by its button alone (UNMARKED), and the guard fails for one that is in neither.
+const MARKS = {
+  Answer: ['question', 'questions'], AnswerNamed: ['question', 'questions'], StillAsks: ['question', 'questions'], AnswerIt: ['question', 'asks'],
+  FormStillOpen: ['fields', 'fields'], FinishForm: ['fields', 'fields'], Tick: ['fields', 'tick'],
+  SolveCheck: ['check', 'check'], SignIn: ['signin', 'signIn'], RenewLinkedin: ['signin', 'linkedin'], MakeAccount: ['signin', 'account'],
+  ConfirmEmail: ['email', 'confirm'], EnterCode: ['email', 'code'], ApplyByEmail: ['email', 'byEmail'],
+  CheckFile: ['file', 'file'], CheckFileAny: ['file', 'file'], CheckFiles: ['file', 'file'],
+  ReadDraft: ['read', 'read'], ReadPage: ['read', 'page'], OpenPage: ['byHand', 'byHand'], OpenBrowser: ['byHand', 'byHand'], FrontTab: ['byHand', 'tab'],
+  ConfirmSent: ['unsure', 'sent'], Refused: ['refused', 'refused', 'bad'], PostingClosed: ['refused', 'closed', 'bad'], ReviewSubmit: ['filled', 'filled', 'good'],
+  Sending: ['working', 'sending', 'info'], Reopening: ['working', 'reopening', 'info'],
+};
+/** The steps whose button says everything; ReviewSend's status is already "Ready to send". */
+export const UNMARKED = ['Continue', 'StartAgain', 'ReopenForm', 'Apply', 'CancelRun', 'ReviewSend'];
+/** How many a step asks: AnswerNamed and ReadDraft count those after the one they name. */
+const countOf = ([step, values]) => (['AnswerNamed', 'ReadDraft'].includes(step) ? (values.count || 0) + 1 : values.count || 1);
+/** What the site stands behind wins over the step itself: Continue and Apply on such a job still say so. */
+const markFor = ([step, values]) => (values.siteCheck || values.check ? MARKS.SolveCheck : values.account ? MARKS.SignIn : MARKS[step]);
+
+/** `step`: [name, values] of next-step.js. -> {icon, text, tone, tip}, `tip` the whole sentence; null when the step's button says everything. */
+export function markOf(step) {
+  const known = markFor(step);
+  if (!known) return null;
+  const [means, words, tone = 'warn'] = known;
+  if (step[0] === 'Reopening' && step[1].fresh) return {icon: MEANS[means], text: t('pagesCommon.starting'), tone, tip: ''};   // nothing was kept: no saved form is reopened
+  return {icon: MEANS[means], text: t(`pagesStepMark.${words}`, {count: countOf(step)}), tone, tip: lineOf(step)};
+}
+/** The tooltip of a step's button: what the press does, for a step with no mark; '' for one whose mark says it. */
+export const buttonTip = step => (markFor(step) ? '' : lineOf(step));
