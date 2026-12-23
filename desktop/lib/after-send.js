@@ -8,7 +8,7 @@ export const afterWord = word => (WORDS.has(word) ? word : '');
 
 /**
  * The after-Send fields a saved run keeps: the word while the outcome is unknown (handed over, or being filled again after it, lib/unsure-restore.js), and when the page was read.
- * A refused application filled again after a restart still says it was refused, never "Was this sent?".
+ * A refused application filled again after a restart still says it was refused, never "Was it sent?".
  */
 export function keptAfter(state, {afterPress, afterAt}) {
   const handed = state.reason === UNKNOWN && state.state === 'needs_user_handoff';

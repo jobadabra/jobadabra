@@ -19,7 +19,7 @@ export const messages = {
     sentTitle: 'Sent', sendingTitle: 'Sending your application', sentNoteAt: 'The site received it at {time}.', sendingButton: 'Sending…', sendChecking: 'Checking the form', sendPressing: 'Pressing Send', sendWaiting: 'Waiting for the site’s answer', sentNote: 'The site received it.', pathFilled: 'Filled', pathPressed: 'Send pressed', pathSpam: 'Refused', pathAnswer: 'Site’s answer',
     stepOpening: 'Opening the page', stepAnswers: 'Putting back your answers', stepAnswersCount: 'Putting back your answers, {done} of {total}', stepChecking: 'Checking', pathReopening: 'Reopening', answersLeft: {one: '{count} question left', other: '{count} questions left'}, yoursAfter: 'Send comes after.', yoursNoteOne: 'Finish it here. Send comes after.', yoursNote: 'Finish them here. Send comes after.', readyNote: 'Read the answers, then press Send.', unsureNote: 'No confirmation came. Check the employer’s e-mail or portal, and do not send it again until you know.',
     formStillNote: "Send was pressed, but the site kept the form open, so it was probably not sent. Answer on the page, then press its Send yourself. Jobadabra will not send it again by itself.",
-    wasItSent: "Was this sent?",
+    wasItSent: "Was it sent?",
     attemptedOn: 'Attempted {date} · No confirmation received',
     unknownDate: 'date unknown',
     readinessOnly: 'Readiness only · Application not started',

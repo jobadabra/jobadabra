@@ -57,7 +57,7 @@ def move(stores, event_id, target, now=None):
         stores.applications.update(record['id'], {'company': changes['company'][:200]})
         record['company'] = changes['company'][:200]
     interview_at = event.get('interview_at') or changes.get('interview_at')
-    fields = mail.advance(stores, record, event['kind'], interview_at, now)
+    fields = mail.advance(stores, record, event['kind'], interview_at, now, at=event['at'])
     stores.events.update(event_id, {'app_id': record['id'], 'needs_you': False, 'changes': mail.changes_of(
         fields, {'from': changes.get('from', ''), 'subject': changes.get('subject', '')})})
     moved = ' → '.join(f"{name}: {after}" for name, (_, after) in fields.items() if name in ('Stage', 'Next interview'))

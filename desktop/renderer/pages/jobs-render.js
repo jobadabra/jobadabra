@@ -58,7 +58,7 @@ import {heldOrder, queueRuns} from './score-queue.js';
 import {staleTip} from '../rescore-words.js';
 import {ringPress} from './rescore-run.js';
 import {paintPickBar, pickBox} from './jobs-pick.js';
-import {pressedUnsure} from '../ready-groups.js';
+import {pressedUnsure, runOf} from '../ready-groups.js';
 
 // Applying, with no session open for it: one to settle, an item of the Jobs attention bar (renderer/jobs-notices.js).
 const stuck = job => isStuck(job, entry => sessionList.some(item => pageKey(item.url) === pageKey(entry.url)));
@@ -166,7 +166,7 @@ export function renderJobs() {
     if (press?.busy) fit.title = press.label;
     else if (!inQueue) fit.title = !parts.fit ? t('pagesJobsHelp.noScore') : scoring ? t('pagesJobsHelp.scoring') : job.fit == null ? unscoredWhy(job) : `${old ? `${press ? staleTip : t('pagesJobsHelp.oneOld')} ` : ''}${fitTooltip(job.fit, canOpen ? t('pagesControlStatus.clickWhy') : '')}`;
     const live = sessionFor(job.url), atWork = workOf(job, live, {starting: applyStarting(job.url)}), work = atWork?.follows ? atWork : null;   // session-step.js: the same step as its Applying row
-    const verify = pressedUnsure(live?.background);
+    const verify = pressedUnsure(runOf(live));
     const sending = toServer.has(job.url), [statusLabel, statusTone] = sending ? [t('pagesReadyReports.sendingServer'), 'info'] : atWork ? [atWork.label, atWork.tone] : [statusPill(job).label, statusPill(job).tone];
 
     const role = el('div', 'role');
@@ -227,7 +227,7 @@ export function renderJobs() {
     // Notion is the source of truth: if it can't be written, nothing changes and the user is told.
     const setStatus = next => async () => {
       const current = sessionFor(job.url);
-      if (pressedUnsure(current?.background)) return openSession(current.id);  // Why (18 Dec 2026, QA N07): a menu opened before the receipt was lost must still lead to verification.
+      if (pressedUnsure(runOf(current))) return openSession(current.id);  // Why (18 Dec 2026, QA N07): a menu opened before the receipt was lost must still lead to verification; so must one opened before a Send in the person's own Chrome.
       const result = await setStatusOnCopies(job, next, (url, status) => window.pilot.setStatus(url, status));   // a merged row stands for every copy of its posting (pages/jobs-copies.js)
       if (!result.ok) { toastMessage(t('pagesJobs.statusNotChanged'), result.error || t('pagesCommon.wrong'), jobPlace(job), 'bad'); return; }
       const stage = result.stage || job.stage;   // what Notion now holds (a dismissed job in process becomes Closed)

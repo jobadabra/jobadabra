@@ -227,7 +227,7 @@ const KEPT = [
   ['sign-in', held('k6', {reason: 'sign_in_required'}), 'Sign in on the site', ['Sign in']],
   ['sending', held('k7', {state: 'submitting', reason: '', submittedAt: 5}), 'Sending your application', ['Sending…']],
   ['the receipt being saved', held('k8', {state: 'receipt_confirmed', reason: ''}), 'Submission confirmed', ['Saving to Sent…']],
-  ['was this sent?', held('k9', PRESSED), 'Was this sent?', ['(its own answers)']],
+  ['was it sent?', held('k9', PRESSED), 'Was it sent?', ['(its own answers)']],
   ['the site refused it', held('k10', {...PRESSED, afterPress: 'refused'}), 'The site did not accept this application', ['Look at the form', 'It wasn’t sent']],
   ['the form is still open after Send', held('k11', {...PRESSED, afterPress: 'form', pending: ['Salary']}), 'The site still asks something', ['(its own answers)']],
   ['filled on our server', held('k12', {reason: 'filled_on_server', server: {until: 9e12}}), 'Filled on our servers. Only Submit is left', ['Open in my browser']],

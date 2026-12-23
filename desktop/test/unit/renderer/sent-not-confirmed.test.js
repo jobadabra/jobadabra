@@ -56,7 +56,7 @@ test('the drawer of a form still open after Send names what it asks, and draws n
   const form = pressed('form', {afterPress: 'form'});
   assert.equal(sessionCard(form, {asks: 2}).names, 2);
   assert.equal(sessionCard(form, {asks: 0}).names, undefined, 'nothing to name: the plain card');
-  assert.equal(sessionCard(pressed('unknown'), {asks: 2}).names, undefined, 'an unknown outcome asks "Was this sent?", no list');
+  assert.equal(sessionCard(pressed('unknown'), {asks: 2}).names, undefined, 'an unknown outcome asks "Was it sent?", no list');
 });
 
 test('the drawer of a refused application says it was not sent, spam only when the page said so (A88)', async () => {

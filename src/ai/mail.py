@@ -48,7 +48,7 @@ from .mail_read import (  # noqa: F401 — re-exported: callers and tests use `m
     save_state, verified_feedback,
 )
 from .mail_record import (  # noqa: F401 — re-exported: callers and tests use `mail.<name>`
-    MOVED, MOVED_FIELDS, _events_index, _moment, _near, _plain, _stage_for, _value, advance,
+    MOVED, MOVED_FIELDS, _events_index, _moment, _near, _plain, _stage_for, _value, advance, fill_sent_days,
     changes_of, changes_readable, gmail_link, record,
 )
 from .mail_since import Since
@@ -120,6 +120,13 @@ def _send_updates(lines, stats, send_items, send):
             out(cards.card(cards.words('mail.title'), cards.words('mail.updates', count=len(some)), blocks(some), emoji='📧'))
 
 
+def _fill_days(stores, apps, index, now, dry_run):
+    """Recent confirmed jobs without the day they were sent get it (src/ai/mail_record.py fill_sent_days); said in the log when it did."""
+    filled = 0 if dry_run else fill_sent_days(stores, apps, index, now)
+    if filled:
+        print(f'Gmail: {filled} confirmed application(s) got the day they were sent')
+
+
 def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None, calendar=True, dry_run=False,
         now=None, state_path=STATE_FILE, stats=None, on_new=None, always_report=False, stores=None, send_reminder=None, send_items=None):
     """always_report: a check answers even when there's nothing new. Off for the mail workflow, which the app
@@ -133,6 +140,7 @@ def run(tracker, google, *, client=None, model=DEFAULT_MODEL, days=2, send=None,
     state = load_state(state_path, ledger_key(stores))
     apps = applications(stores)
     index = _events_index(stores)
+    _fill_days(stores, apps, index, now, dry_run)
     if client is None:
         from . import engine
         client = engine.client(action='mail')

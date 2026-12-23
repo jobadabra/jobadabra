@@ -6,7 +6,7 @@ import {MAIL_NEEDS} from './account-mail.js';
 import {aboutToSend, dockBucket, isLive, isSubmitted, sessionReview, sessionState} from './session-state.js';
 import {readSessionMessage} from './session-message.js';
 import {formGone as appClosedForm} from './handed-words.js';
-import {filledAhead, pressedForm, pressedRefused, pressedMoved, pressedUnsure, wasReady} from './ready-groups.js';
+import {filledAhead, pressedForm, pressedMoved, pressedRefused, pressedUnsure, runOf, wasReady} from './ready-groups.js';
 import {closedQuestions} from './live-card.js';
 import {askedItems} from './asked-items.js';
 
@@ -32,7 +32,7 @@ export function pipelineStage(item, gone = () => false, formReady = false, pause
   if (isSubmitted(item) || item?.background?.state === 'receipt_confirmed') return 'sent';
   if (pressedMoved(item?.background)) return 'sent';   // the page went on after Send: Sent, "not confirmed yet" (A63/A65)
   if (wasReady(item?.background)) return 'ready';   // reached Ready to send and nothing is left for the person (owner, 21 Dec 2026: ready-groups.js wasReady)
-  if (pressedUnsure(item?.background)) return 'needs';   // "Did you send this application?" is the person's answer
+  if (pressedUnsure(runOf(item))) return 'needs';   // "Did you send this application?" is the person's answer
   if (appClosedForm(item?.background)) return 'needs';   // the app closed with its hidden browser: no page waits at Ready, the person fills it again
   if (filledAhead(item?.background)) return 'ready';
   if (item?.background?.reopeningNeeds) return 'needs';   // A265: it waited for the person and only its page is being reopened
@@ -81,7 +81,7 @@ const stillAsks = questions => (questions.length ? ['StillAsks', {question: ques
  * @returns {[string, object]}
  */
 export function turnAction(item, {gone = false, ready = false, left = 0, paused = false, form = null} = {}) {
-  const held = item?.background || {};
+  const held = runOf(item) || {};
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65): after a Send the form is still there: the row says what it still asks (the page's own questions), never a second automatic send. Anything else is the person's question "was it sent?".
   if (pressedRefused(held)) return ['Refused', {}];
   if (pressedUnsure(held)) return pressedForm(held) ? stillAsks(askedOn(item, form).map(one => one.label)) : ['ConfirmSent', {}];

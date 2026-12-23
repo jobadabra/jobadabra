@@ -51,6 +51,7 @@ import {cvFactsText} from '../shared/app-core/cv-facts.js';
 import {configForPrompt} from './config-text.js';
 import {factsOf, askCountries, workTable} from './base-facts.js';
 import {confirmedInChrome} from './press-line.js';
+import {sendOwnerFor} from './send-owner.js';
 import {oweSend, owedLater, settledSend} from './owed-sends.js';
 import {OWNER_VALUES} from './owner-guard-env.js';   // test harness only: null in a user's app
 
@@ -213,6 +214,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       // button's own end, without pressing anything.
       submitted(job.url);
       confirmedInChrome(job.url);
+      sendOwnerFor(storage).chromeEnded(job.url, 'confirmed');
       // Why (14 Dec 2026, live test): nothing pressed in the window did this, so nothing there read the list again: three jobs our servers had sent stood under "Can be applied automatically" with an Apply button.
       tellWindow('moved', ['applied']);
       // The fill's row says it was submitted (what the recap reads): the same row in every Apply mode. A row that cannot be stamped never undoes Applied.

@@ -1,6 +1,6 @@
 """Writing side of the Gmail check: the events index, the stage ladder (advance, forward only), an event's changes and record().
 Guarded by tests/test_mail_stages.py and tests/unit/ai/test_event_dedupe.py."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import sys
 
 from ..notion import ledger
@@ -58,9 +58,32 @@ def _value(row, key):
     return _field(row, key) or None
 
 
-def advance(stores, row, kind, interview_at=None, now=None, *, by_app=None, feedback_text='', out=None):
+def _sent_day(row, kind, at):
+    """The day a confirmed application was sent, for a job that has none: the confirmation's own day. {} when it is known, or nothing confirms it."""
+    moment = _when(at or '') if kind == 'Confirmation received' and not _field(row, 'applied_on') else None
+    return {'applied_on': moment.astimezone(TZ).date().isoformat(), 'date_approximate': True} if moment else {}
+
+
+FILL_DAYS = 14   # an older record keeps its empty day: a day now would move it to another week's count, or to No response
+
+
+def fill_sent_days(stores, rows, index, now=None):
+    """A job confirmed in the last FILL_DAYS that an earlier version left without the day it was sent gets it (A285): without one it is
+    missing from "Sent in the last 7 days". The first confirmation's day counts, also for the limit. -> how many."""
+    filled, oldest = 0, ((now or datetime.now(timezone.utc)).astimezone(TZ) - timedelta(days=FILL_DAYS)).date().isoformat()
+    for row in rows:
+        days = [_sent_day(row, kind, at) for kind, at, *_ in index[1].get(row['id'].replace('-', ''), [])]
+        day = min((each for each in days if each), key=lambda each: each['applied_on'], default=None)
+        if day and day['applied_on'] >= oldest:
+            stores.applications.update(row['id'], day)
+            row.update(day)
+            filled += 1
+    return filled
+
+
+def advance(stores, row, kind, interview_at=None, now=None, *, by_app=None, feedback_text='', out=None, at=None):
     """Move a job forward for one email (Stage forward only, Next interview, flags). Returns {field: [before, after]},
-    by the names in MOVED. `out`, when given, is filled with that mapping too: a caller that reports what ran keeps it
+    by the names in MOVED. `at`: when the mail came, the day a confirmed job was sent when it has none. `out`, when given, is filled with that mapping too: a caller that reports what ran keeps it
     without a second read. `row` (the job's record) is updated in place."""
     key, by_app = row['id'].replace('-', ''), by_app or {}
     changes = {}
@@ -82,9 +105,10 @@ def advance(stores, row, kind, interview_at=None, now=None, *, by_app=None, feed
     if kind == 'Confirmation received':
         changes['confirmation_email'] = True
     before = {name: _value(row, name) for name in changes}
-    if changes:
-        stores.applications.update(row['id'], changes)
-        row.update(changes)
+    written = {**changes, **_sent_day(row, kind, at)}   # Why (A285, 23 Dec 2026): a job nobody marked Applied was moved past it with no day, and left the Sent list
+    if written:
+        stores.applications.update(row['id'], written)
+        row.update(written)
     fields = {MOVED[name]: [before[name], _value(row, name)] for name in changes}
     if out is not None:
         out.update(fields)
@@ -176,13 +200,13 @@ def record(stores, row, kind, at, source, source_id, note, index, interview_at=N
         known.add(source_id)  # this job already has that event (same kind, same interview): nothing new to write
         return None
     if existing:  # an interview logged without its time: this item gives it (Changes, Next interview)
-        moved = advance(stores, row, kind, interview_at, now, by_app=by_app, feedback_text=feedback_text, out=fields)
+        moved = advance(stores, row, kind, interview_at, now, by_app=by_app, feedback_text=feedback_text, out=fields, at=at)
         changes = {**(event.get('changes') or {}), **changes_of(moved, email)}
         stores.events.update(event['id'], {'changes': changes, 'interview_at': interview_at})
         known.add(source_id)
         return kind if moved else None
     by_app.setdefault(key, []).append((kind, at, event['id'], source_id))
-    moved = advance(stores, row, kind, interview_at, now, by_app=by_app, feedback_text=feedback_text, out=fields)
+    moved = advance(stores, row, kind, interview_at, now, by_app=by_app, feedback_text=feedback_text, out=fields, at=at)
     adopted = {'source_id': source_id, 'at': at}
     if twin and twin[0] in guessed:  # the watcher's guess ("Stage changed in Notion") was this item: it says so now
         adopted.update({'source': source, 'note': note[:1900]})

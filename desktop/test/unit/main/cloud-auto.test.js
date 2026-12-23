@@ -22,7 +22,7 @@ function rig({sites = {}, skipCode: firstSkip = '', eligible = true, takeFails =
   };
   const answer = (name, fallback) => async (...args) => { calls.push(name); marks.push(name); const own = sites[name]; return typeof own === 'function' ? own(...args) : own || fallback; };
   const site = {autoSend: async (_, batch) => { marks.push('post'); calls.push(['post', batch]); const own = sites.post; return typeof own === 'function' ? own(batch) : own || {ok: true, batch: 'b1', queued: batch.jobs.length}; },
-    autoRun: answer('run', {ok: true}), autoStop: answer('stop-night', {ok: true}), stop: async (_, job) => { calls.push(['stop', job]); return sites.stop || {ok: true}; }, readTake: answer('take', {ok: true, reads: [], submits: [], pendingSubmits: 0})};
+    autoRun: answer('run', {ok: true}), runsRead: async () => (typeof sites.runs === 'function' ? sites.runs() : sites.runs || {ok: true, runs: [], attempts: ['a', 'b'].map(name => ({job: `code-${name}`, state: 'unknown', ended: ''}))}), autoStop: answer('stop-night', {ok: true}), stop: async (_, job) => { calls.push(['stop', job]); return sites.stop || {ok: true}; }, readTake: answer('take', {ok: true, reads: [], submits: [], pendingSubmits: 0})};
   const jobs = entries.map(entry => ({code: `code-${entry.url.slice(-1)}`, url: entry.url, title: entry.title, company: entry.company}));
   const build = async list => { beforeBuild(); return {batch: {night: '2026-11-11', fillAt: 'x', contact: {name: 'Ada'}, facts: {}, jobs: list.filter(job => ![skipCode].flat().includes(job.code)).map(job => ({id: job.code, url: job.url, title: job.title, company: job.company, fit: 90, kit: {answers: []}, letter: '', cv: attachments[job.code] || 'pdf', letterPdf: ''}))}, skipped: []}; };
   const auto = createCloudAuto({storage, eligible: () => eligible, allowed: () => true, side, jobs: () => jobs, build, kitInfo: async () => ({stage: 'Kit ready', eligible: true}), waitMin: () => 7, site, markApplied: async url => { applied.push(url); return {ok: true}; },
@@ -138,7 +138,7 @@ test('the give-up after 5 minutes keeps the item when the store write fails, and
   assert.deepEqual(r.storage.settings().cloudAuto.sent, {});
 });
 
-test('a wait with no news is told as unknown after 5 minutes, never as "not sent"', async () => {
+test('a wait with no news is told as unknown after 5 minutes when the site has an attempt nobody could confirm, never as "not sent"', async () => {
   const r = rig();
   await r.auto.handOver('the app quits');
   r.advance(60000);
@@ -160,7 +160,7 @@ test('the person\'s Stop reaches the site for that job only, by session or by ad
 
 test('code review: the item is recorded before the site hears of it; a build that throws puts them back; nothing alarms after a Stop; "already" is no end', async () => {
   let seenAtPost = null;
-  const r = rig({sites: {post: batch => { seenAtPost = Object.keys(r.storage.settings().cloudAuto?.sent || {}); return {ok: true, batch: 'b', queued: batch.jobs.length}; }}});
+  const r = rig({sites: {runs: {ok: true, runs: [], attempts: [{job: 'code-b', state: 'unknown', ended: ''}]}, post: batch => { seenAtPost = Object.keys(r.storage.settings().cloudAuto?.sent || {}); return {ok: true, batch: 'b', queued: batch.jobs.length}; }}});
   await r.auto.handOver('the app quits');
   assert.deepEqual(seenAtPost, ['code-a', 'code-b'], 'recorded before the post, so a cut-off quit strands nothing');
   assert.equal(r.storage.settings().cloudAuto.sent['code-a'].started, true);
@@ -205,6 +205,37 @@ test('retro #3697: an item already in the cloud whose kit is gone at the retry i
   assert.deepEqual(r.calls.filter(call => call[0] === 'stop'), [['stop', 'code-b']], 'the earlier post may have queued it: the site is told to drop it first');
   assert.deepEqual(r.marks.filter(mark => mark.startsWith('back')), ['back s-b'], 'then it goes back to the Mac');
   assert.deepEqual(Object.keys(r.storage.settings().cloudAuto.sent), ['code-a'], 'only the item the site holds is out');
+});
+
+test('an outcome that never arrived is what the site\'s record of the Send says: sent, or nothing was pressed', async () => {
+  const r = rig({sites: {runs: {ok: true, runs: [], attempts: [{job: 'code-a', state: 'submitted', ended: 'confirmed'}]}}});
+  await r.auto.handOver('the app quits');
+  r.advance(6 * 60000);
+  assert.equal(await r.auto.takeBack(), false);
+  assert.deepEqual(r.taken.map(([session, outcome]) => [session, outcome.state]), [['s-a', 'submitted'], ['s-b', 'not_submitted']]);
+  assert.deepEqual(r.applied, ['https://jobs.example.test/a'], 'the job is Applied');
+});
+
+test('while the site does not say how a Send ended nobody guesses: the item waits, and is asked again', async () => {
+  let runs = {ok: false, error: 'offline'};
+  const r = rig({sites: {runs: () => runs}});
+  await r.auto.handOver('the app quits');
+  r.advance(6 * 60000);
+  assert.equal(await r.auto.takeBack(), true);
+  assert.equal(r.taken.length, 0);
+  runs = {ok: true, runs: [], attempts: []};
+  assert.equal(await r.auto.takeBack(), false);
+  assert.deepEqual(r.taken.map(([, outcome]) => outcome.state), ['not_submitted', 'not_submitted']);
+});
+
+test('after the person\'s Stop nothing is told when nothing was pressed, but a Send that crossed the Stop is', async () => {
+  const r = rig({sites: {runs: {ok: true, runs: [], attempts: [{job: 'code-a', state: 'unknown', ended: ''}]}}});
+  await r.auto.handOver('the app quits');
+  await r.auto.stopFor('s-a');
+  await r.auto.stopFor('s-b');
+  r.advance(6 * 60000);
+  assert.equal(await r.auto.takeBack(), false);
+  assert.deepEqual(r.taken.map(([session, outcome]) => [session, outcome.state]), [['s-a', 'unknown']]);
 });
 
 test('retro #3697: when the site does not confirm the Stop (404 "nothing is filling" is also a finished night) the item stays out and the wait ends as "check": never a second press, never stranded', async () => {

@@ -40,6 +40,35 @@ class MailOnTheMemoryStoreTests(MailCase):
         self.run_check(FakeGoogle([email('m1', 'Your application at Acme')]), [])
         self.assertEqual(len(self.s.events.list(source_id='m1')), 1)
 
+    def test_a_confirmed_application_nobody_marked_applied_gets_the_day_it_was_sent(self):
+        # A285 (owner's app, 23 Dec 2026): the app could not save "Applied", the confirmation mail moved the job on, and with no
+        # "Applied on" it left "Sent in the last 7 days" (desktop/renderer/pages/applying-page.js justSent) and every weekly count.
+        zeta = self.s.applications.create({'url': 'https://x.test/zeta', 'title': 'SRE', 'company': 'Zeta'}, 'Applying')
+        mail_on = email('m7', 'Thank you for applying to Zeta')
+        self.run_check(FakeGoogle([mail_on]), [[result(0, 0, 'Confirmation received', company='Zeta')]])
+        row = self.s.applications.get(zeta['url'])
+        self.assertEqual((row['stage'], row['applied_on']), ('Confirmation received', mail_on['date'][:10]))
+        self.assertEqual(self.s.applications.get(self.acme['url'])['applied_on'], '2026-09-20', 'a known day stays')
+
+    def test_a_confirmed_application_left_without_its_day_gets_it_at_the_next_check(self):
+        # The same bug's rows on installs that already have them: no hand repair.
+        zeta = self.s.applications.create({'url': 'https://x.test/zeta', 'title': 'SRE', 'company': 'Zeta'}, 'Rejected')
+        lead = self.s.applications.create({'url': 'https://x.test/lead', 'title': 'SRE', 'company': 'Lead'}, 'Screening')
+        self.s.events.add(zeta['id'], 'Confirmation received', '2026-09-24T10:00:00+00:00', source='Gmail', source_id='c1')
+        self.s.events.add(zeta['id'], 'Confirmation received', '2026-09-26T10:00:00+00:00', source='Gmail', source_id='c2')
+        self.run_check(FakeGoogle([]), [])
+        self.assertEqual(self.s.applications.get(zeta['url'])['applied_on'], '2026-09-24', 'the first confirmation')
+        self.assertFalse(self.s.applications.get(lead['url']).get('applied_on'), 'a recruiter you talk to: never applied')
+
+    def test_an_old_confirmed_application_keeps_its_stage_and_its_empty_day(self):
+        # Owner's coordinator, 24 Dec 2026: a day given now would move old records to another week, or to "No response", unasked.
+        old = self.s.applications.create({'url': 'https://x.test/old', 'title': 'SRE', 'company': 'Old'}, 'Confirmation received')
+        self.s.events.add(old['id'], 'Confirmation received', (NOW - timedelta(days=60)).isoformat(), source='Gmail', source_id='c60')
+        self.s.events.add(old['id'], 'Confirmation received', (NOW - timedelta(days=2)).isoformat(), source='Gmail', source_id='c2')
+        self.run_check(FakeGoogle([]), [])
+        row = self.s.applications.get(old['url'])
+        self.assertEqual((row['stage'], row.get('applied_on') or ''), ('Confirmation received', ''))
+
     def test_an_email_about_no_known_job_is_a_question_on_no_job(self):
         google = FakeGoogle([email('m2', 'Thanks for applying to Zeta')])
         _, sent = self.run_check(google, [[result(0, -1, 'Confirmation received', company='Zeta')]])
