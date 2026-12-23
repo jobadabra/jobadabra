@@ -72,6 +72,10 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
     tellMorning(rows);
     if ((rows.jobs || []).some(each => each.submitted_at && !each.cleared_at)) await settleSubmitted(rows, await jobs());
   };
+  // One job the person named, filled on our servers (`send`: and sent): the two items in a job's ⋯ menu (renderer/pages/jobs-one.js).
+  ipcMain.handle('cloudOne', async (_, {url, send = false} = {}) => cloudRuns.one(String(url || ''), send === true, await jobs()));
+  ipcMain.handle('cloudOneState', async () => { const {one = false, filled = false} = storage.settings().cloudOne || {}; return {ok: true, one, send: one && filled && !!storage.settings().cloudOneLooked}; });
+  ipcMain.handle('cloudOneLooked', (_, session) => { cloudRuns.looked(String(session || '')); return {ok: true}; });
   // Which jobs the night filled and left ready to submit (ready-rows.js readyToSubmit): the Jobs list marks them. Light, no job read unless a form was submitted; a kept answer for 30 s.
   // Why (13 Dec 2026): the hidden card on Actions was the only caller of readyState, so with its code gone the Jobs list's read settles the night, without waiting for it.
   let codesAt = 0, codesKept = null;
@@ -113,7 +117,9 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
   const cloudAuto = wireCloudAuto({storage, app, build, jobs: cached, log: (message, extra) => appLog('ready', message, extra)});
   // The next run of each schedule (sa 10/10, lib/cloud-runs.js) goes at the same moments, with a yes only.
   const cloudRuns = wireCloudRuns({storage, app, powerMonitor, build, jobs: cached, kitInfo: url => kitInfoOf(extensionStore(storage), url), log: (message, extra) => appLog('ready', message, extra), markApplied: markAppliedOf(storage)});
-  startAutoSend((why, leaving) => Promise.all([autoSend.check(why), leaving ? cloudAuto.handOver(why) : null, leaving ? cloudRuns.leave(why) : null, leaving ? backgroundApplyFor(storage).keepForms().catch(() => 0) : null]), {app, powerMonitor});   // keepForms: the filled forms the hidden browser holds, kept on disk (lib/kept-forms.js)
+  // Our servers take only jobs the person names for this install (the site says so with the consent, settings.cloudOnly): nothing is handed over by itself (owner, 23 Dec 2026).
+  const named = () => !!storage.settings().cloudOnly;
+  startAutoSend((why, leaving) => Promise.all([named() ? null : autoSend.check(why), leaving && !named() ? cloudAuto.handOver(why) : null, leaving ? cloudRuns.leave(why) : null, leaving ? backgroundApplyFor(storage).keepForms().catch(() => 0) : null]), {app, powerMonitor});   // keepForms: the filled forms the hidden browser holds, kept on disk (lib/kept-forms.js)
   // What a press would do (lib/ready-fill-now.js): send at once, ask first (forms of this night still wait for you; or only opened jobs are left), or nothing to fill.
   const planFor = async ({again = false, confirmed = false, refill = true} = {}) => {
     const all = await jobs(), mine = settings(), rows = await site.rows(storage).catch(() => ({}));

@@ -53,8 +53,9 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
      */
     adopt: (job, config) => serial(async () => {
       if (terminals.byUrl(job.url) || ownFile(job.url, job.session)) return null;
-      const queued = await store.queue(job.url, job.session, 'auto', {...config, mode: 'auto'}).catch(() => null);
-      const state = queued?.session === job.session ? await store.sendToCloud(job.url, job.session).catch(() => null) : null;
+      const mode = config.mode === 'fill' ? 'fill' : 'auto';   // a run that only fills is never recorded as one that may send
+      const queued = await store.queue(job.url, job.session, mode, {...config, mode}).catch(() => null);
+      const state = queued?.session === job.session ? await store.sendToCloud(job.url, job.session, {fillOnly: mode === 'fill'}).catch(() => null) : null;
       return state ? enlist(job, state) : null;
     }),
     /**

@@ -48,7 +48,7 @@ function waitingCard(background, linkOff, cancelling, pageOpen = false) {
 /** The card of an application our servers have or gave back (lib/cloud-runs.js), or null: no page here to draw or press. Stop while they have it (pages/session-live.js draws it for every 'waiting' card), Open in my browser once they gave it back. Pure. */
 function serverCard(background, cancelling) {
   const base = {live: false, meta: '', pill: pillOf(background, cancelling), frame: '', input: false, filling: '', submit: null, marks: false};
-  if (background.state === 'cloud') return {...base, kind: 'waiting', title: t('pagesCloudConsent.cloudTitle'), tone: 'info', note: t('pagesCloudConsent.cloudNote')};
+  if (background.state === 'cloud') return {...base, kind: 'waiting', title: t(background.mode === 'fill' ? 'pagesCloudConsent.fillingTitle' : 'pagesCloudConsent.cloudTitle'), tone: 'info', note: t(background.mode === 'fill' ? 'pagesCloudConsent.fillingNote' : 'pagesCloudConsent.cloudNote')};
   if (!servedForm(background) || !HANDOFF.has(background.state)) return null;
   // Why (A118, owner, 22 Dec 2026, on the picture: "Yes, with both changes"): answers kept here go on in the app (Continue), so no Open in my browser. Whether a copy is kept is read at each draw, and only a fill that never presses marks it saved.
   const saved = background.kept === true && background.server?.saved === true;

@@ -16,6 +16,7 @@ export const cloudRunsOf = storage => registry.get(storage) || null;
 export const keepCloudRuns = (storage, runs) => { registry.set(storage, runs); return runs; };
 
 export const START_AFTER_MS = 15 * 60 * 1000;    // the server starts this long after the time: a computer that is on looks every 10 minutes, so it always asks first
+export const ONE_WAIT_MS = 30 * 60 * 1000;   // a job the person named is not taken back before this: they are at the computer, watching it
 export const AHEAD_MS = 23 * 60 * 60 * 1000;     // the site deletes what it holds after 24 h: a run further away would lose its data before it starts
 const COPY_MS = 24 * 60 * 60 * 1000;
 const TASK = {apply: 'auto', ready: 'fill'};   // in this order, as the schedule: Apply for me takes the best jobs first
@@ -44,7 +45,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
   const put = entry => write({entries: [...book().entries.filter(each => !same(each, entry)), entry]});
   const drop = entry => write({entries: book().entries.filter(each => !same(each, entry))});
   const fresh = entry => book().entries.find(each => same(each, entry)) || entry;   // a Stop may have marked a job while the site was asked
-  let tail = Promise.resolve(), refusedHere = false;   // refusedHere: this session's hand-over was refused, and the app never closed
+  let tail = Promise.resolve(), refusedHere = false, refused = null;   // refusedHere: this session's hand-over was refused, and the app never closed
   const serial = work => { const value = tail.then(work); tail = value.catch(() => {}); return value; };
   const safe = (what, work) => serial(work).catch(error => { log(`scheduled run: ${what} failed`, {error: String(error?.message || error).slice(0, 160)}); return null; });
 
@@ -60,7 +61,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (sent.ok && sent.state !== 'deleted') { put({...fresh(entry), state: 'sent'}); log('scheduled run handed to the server', {kind: entry.kind, why, jobs: count}); return count; }
     // Only the site's own refusal says that it holds nothing. No answer (the network went with the lid) or a 5xx may mean that it does: the run stays out, and the next look asks.
     if (sent.ok || (sent.status >= 400 && sent.status < 500)) {
-      if (!sent.ok) { storage.saveSettings({cloudRunRefused: {kind: entry.kind, code: sent.code || '', slot: entry.slot}}); refusedHere = true; }
+      if (!sent.ok) { refused = sent; if (entry.kind !== 'one') { storage.saveSettings({cloudRunRefused: {kind: entry.kind, code: sent.code || '', slot: entry.slot}}); refusedHere = true; } }
       await release(entry); log('scheduled run not taken by the server', {kind: entry.kind, why, status: sent.status || 0});
       return 0;
     }
@@ -73,13 +74,17 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (slot === null || slot > now() + AHEAD_MS || book().entries.some(entry => entry.kind === kind && entry.state !== 'filled')) return 0;
     let waits = 0;   // jobs left here for want of a tailored CV or letter: the run's report says so
     const chosen = await schedule.pick(kind, {except, onWait: () => { waits++; }});
-    if (!chosen.length) return 0;   // also when all of them wait: the server gets no run, so this computer does it when it is back
+    return chosen.length ? send(kind, slot, task, chosen, why, waits) : 0;   // none, also when all of them wait: the server gets no run, so this computer does it when it is back
+  }
+
+  // `named`: the one job the person picked themselves, started at once (the site takes no other kind while its lock is on, api/ready-named.js).
+  async function send(kind, slot, task, chosen, why, waits = 0, named = false) {
     const {batch} = await build(chosen), complete = new Map(batch.jobs.map(job => [job.id, job]));
     const key = `${kind}:${slot}`, tries = book().tries[key] || 0, at = now();
     const entry = {run: runName(slot, tries), kind, task, slot, at, state: 'handing', ...(waits ? {waits} : {}), jobs: chosen.filter(job => complete.has(job.code)).map(job => ({code: job.code, url: job.url, title: job.title || '', company: job.company || '', session: uuid()}))};
     if (!entry.jobs.length) return 0;
-    const items = await Promise.all(entry.jobs.map(async job => ({...complete.get(job.code), ...(task === 'auto' ? await stamp(job, complete.get(job.code)) : {})})));
-    const ai = ownKey(), draft = {...batch, task, run: entry.run, night: entry.run.slice(0, 10), fillAt: new Date(Math.max(slot, at) + START_AFTER_MS).toISOString(), jobs: items};
+    const items = await Promise.all(entry.jobs.map(async job => ({...complete.get(job.code), ...(task === 'auto' ? await stamp(job, complete.get(job.code), named) : {})})));
+    const ai = ownKey(), draft = {...batch, task, run: entry.run, night: entry.run.slice(0, 10), fillAt: new Date(named ? at : Math.max(slot, at) + START_AFTER_MS).toISOString(), jobs: items, ...(named ? {named: true} : {})};
     const fitted = fitBatch(withOwnAi(draft, ai)), fitting = new Set(fitted.batch.jobs.map(job => job.id));
     for (const {code, why: reason} of fitted.skipped) log('scheduled run: job left on this computer', {kind, job: code, reason});
     entry.jobs = entry.jobs.filter(job => fitting.has(job.code));
@@ -87,9 +92,9 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     const refusal = sizeRefusal(storage, fitted.batch);
     if (refusal) { log('scheduled run not sent', {kind, why, error: refusal.error}); return 0; }
     write({entries: [...book().entries, entry], tries: {[key]: tries + 1, ...Object.fromEntries(Object.entries(book().tries).filter(([name]) => name !== key && Number(name.split(':')[1]) > at - COPY_MS))}});
-    if (task === 'auto') {
+    if (task === 'auto' || named) {   // marked as the server's, so this computer never fills or presses it meanwhile
       const marked = [];
-      for (const job of entry.jobs) if (await side.adopt(job, config('auto'))) marked.push(job);
+      for (const job of entry.jobs) if (await side.adopt(job, config(task))) marked.push(job);
       entry.jobs = marked;
       if (!marked.length) { drop(entry); return 0; }
       put(entry);
@@ -101,7 +106,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
 
   /** The computer leaves (lock, sleep, shutdown, quit). */
   const leave = why => safe('hand-over', async () => {
-    if (!allowed()) return 0;
+    if (!allowed() || storage.settings().cloudOnly) return 0;   // only named jobs for this install: nothing goes by itself
     const urls = new Set();
     let jobs = 0;
     write({entries: book().entries.map(({back: _asked, ...entry}) => entry)});   // a run not taken back yet when the computer leaves again stays the server's
@@ -112,12 +117,34 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     return jobs;
   });
 
+  /** The person named one job: fill it there (`send`: and press Submit). -> {ok} or {ok: false, code, error?}. */
+  const one = (url, send_, jobs) => safe('named run', async () => {
+    if (!allowed()) return {ok: false, code: 'consent'};
+    if (book().entries.some(entry => entry.kind === 'one' && entry.state !== 'filled')) return {ok: false, code: 'busy'};
+    const job = jobs.find(each => each.url === url);
+    if (!job) return {ok: false, code: 'not-ready'};
+    refused = null;
+    const sent = await send('one', now(), send_ ? 'auto' : 'fill', [job], 'named', 0, true);
+    if (sent) return {ok: true};
+    return refused ? {ok: false, code: refused.code || 'refused', error: refused.error || ''} : {ok: false, code: book().entries.some(entry => entry.kind === 'one' && entry.state !== 'filled') ? 'no-answer' : 'not-ready'};
+  });
+  // A named job stays the server's while the person watches it: taken back only when stopped, the yes is gone, or nothing started it in time.
+  async function watch(entry) {
+    const waiting = allowed() && now() - entry.at < ONE_WAIT_MS && !entry.jobs.every(job => job.stopped);
+    if (!waiting) { await ask(entry); return; }
+    const got = await site.runsRead(storage, new Date(entry.at - COPY_MS).toISOString());
+    const row = got.ok && got.runs.find(each => each.run === entry.run && each.task === entry.task);
+    if (row && row.state !== 'queued') put({...fresh(entry), state: 'held'});
+  }
+  /** The person has a filled form of a named run in front of them: only then is "Fill and send" offered. */
+  const looked = session => { const found = jobOf(job => job.session === session); if (found?.entry.kind === 'one' && found.entry.state === 'filled') storage.saveSettings({cloudOneLooked: true}); };
+
   async function ask(entry) {
     const got = await site.runTakeBack(storage, {task: entry.task, run: entry.run});
     if (!got.ok || typeof got.held !== 'boolean') return;   // nobody here does it on a guess
     if (!got.held) { log('scheduled run taken back', {kind: entry.kind}); await release({...fresh(entry), state: 'free'}); return; }
-    schedule.used(entry.kind, entry.slot, entry.jobs.map(job => job.url));
-    if (entry.task === 'auto') report.began(report.expect(entry.kind, entry.jobs), entry.jobs.map(job => job.url), {server: true, waits: entry.waits});   // its one report waits until each of them has ended
+    if (entry.kind !== 'one') schedule.used(entry.kind, entry.slot, entry.jobs.map(job => job.url));
+    if (entry.task === 'auto' && entry.kind !== 'one') report.began(report.expect(entry.kind, entry.jobs), entry.jobs.map(job => job.url), {server: true, waits: entry.waits});   // its one report waits until each of them has ended
     put({...fresh(entry), state: 'held'});
   }
 
@@ -149,16 +176,29 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
   }
   // What the server told of one form, as the window draws it (renderer/server-form.js).
   const formFacts = (entry, row, told, reason) => ({sentAt: entry.at, endedAt: Date.parse(told.at) || 0, until: Date.parse(row.at) + COPY_MS, why: reason === NEEDS ? whyOf(told) : '', left: told.left || 0});
+  // One form of an ended run comes into Applying. -> 'back' (in the list) | 'again' (may be picked again) | 'done' (the person stopped their named job) | 'later' (the store could not be read).
+  async function bringBack(entry, row, job) {
+    const named = entry.kind === 'one';
+    // A named job is in the list as the server's: it is let go first. One stopped there just leaves; one that ended with nothing still comes back to the person, never silently.
+    if (named && !await side.release(job)) return 'later';
+    if (named && job.stopped) return 'done';
+    const told = (row && row.state !== 'deleted' ? row.jobs : []).find(each => each.job === job.code), reason = reasonOf(told) || (named ? NEEDS : undefined);
+    if (!reason) return 'again';
+    const filled = await site.handoff(storage, job.code).catch(() => null);   // the page to keep here (A118); none: the card offers Open in my browser, as before
+    const facts = formFacts(entry, row || {at: new Date(entry.at).toISOString()}, told || {}, reason);
+    return await side.adoptFilled(job, {...config('fill'), reason}, facts, filled?.ok ? filled : null) ? 'back' : 'again';
+  }
   // A Ready to send run that ended: its forms come into Applying, the rest may be picked again.
   async function collectFilled(entry, row) {
-    const back = [], again = [], forms = row && row.state !== 'deleted' ? row.jobs : [];
+    const back = [], again = [], named = entry.kind === 'one';
     for (const job of entry.jobs) {
-      const told = forms.find(each => each.job === job.code), reason = reasonOf(told);
-      const filled = reason ? await site.handoff(storage, job.code).catch(() => null) : null;   // the page to keep here (A118); none: the card offers Open in my browser, as before
-      if (reason && await side.adoptFilled(job, {...config('fill'), reason}, formFacts(entry, row, told, reason), filled?.ok ? filled : null)) back.push(job); else again.push(job.url);
+      const came = await bringBack(entry, row, job);
+      if (came === 'later') return;
+      if (came === 'back') back.push(job); else if (came === 'again') again.push(job.url);
     }
-    schedule.again(again);
-    if (back.length) { report.began(report.expect(entry.kind, back), back.map(job => job.url), {server: true, waits: entry.waits}); put({...entry, state: 'filled', until: Date.parse(row.at) + COPY_MS, jobs: back}); } else drop(entry);
+    if (!named) schedule.again(again);
+    if (back.length && !named) report.began(report.expect(entry.kind, back), back.map(job => job.url), {server: true, waits: entry.waits});
+    if (back.length) put({...entry, state: 'filled', until: (Date.parse(row?.at) || entry.at) + COPY_MS, jobs: back}); else drop(entry);
     log('scheduled run: forms are back', {kind: entry.kind, forms: back.length, again: again.length});
   }
 
@@ -171,21 +211,25 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (kept.length) put({...entry, jobs: kept}); else drop(entry);
   }
 
+  // What one run in the book is due for, the computer being here.
+  async function visit(entry, all) {
+    for (const job of entry.jobs.filter(each => each.stopped && !each.heard)) await tellStop(job.code);   // a Stop pressed with no network is told again
+    if (entry.state === 'free') await release(entry);
+    else if (entry.kind === 'one' && entry.state === 'sent') await watch(entry);
+    else if (['handing', 'sent'].includes(entry.state)) { if (entry.back || entry.slot <= now() || !allowed() || schedule.next(entry.kind) === null) await ask(entry); }
+    else if (entry.state === 'filled') {
+      const seen = await copies.look(entry, {all});
+      if (seen !== entry) put(seen);
+      if (now() > seen.until) await expire(seen);
+    }
+    if (fresh(entry).state === 'held') await collect(fresh(entry));
+  }
+
   /** The computer is here: `all` when the person is back, else only what is due. Asks who does each run, collects results, and lets go of forms whose copy on our server is gone. */
   const back = ({all = false} = {}) => safe('take-back', async () => {
     if (refusedHere) { refusedHere = false; storage.saveSettings({cloudRunRefused: null}); }   // the app never closed: it does the run itself, there is nothing to say
     if (all) write({entries: book().entries.map(entry => ({...entry, back: true}))});
-    for (const entry of book().entries) {
-      for (const job of entry.jobs.filter(each => each.stopped && !each.heard)) await tellStop(job.code);   // a Stop pressed with no network is told again
-      if (entry.state === 'free') await release(entry);
-      else if (['handing', 'sent'].includes(entry.state)) { if (entry.back || entry.slot <= now() || !allowed() || schedule.next(entry.kind) === null) await ask(entry); }
-      else if (entry.state === 'filled') {
-        const seen = await copies.look(entry, {all});
-        if (seen !== entry) put(seen);
-        if (now() > seen.until) await expire(seen);
-      }
-      if (fresh(entry).state === 'held') await collect(fresh(entry));
-    }
+    for (const entry of book().entries) await visit(entry, all);
     return book().entries.length;
   });
 
@@ -197,7 +241,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
   /** The person's Stop, Cancel or Applied on a job the server has: it stops that job. A press that already happened is still told. -> whether it was one of these. */
   async function stopOne(fits) {
     const found = jobOf(fits);
-    if (!found || found.entry.task !== 'auto') return false;
+    if (!found || (found.entry.task !== 'auto' && found.entry.kind !== 'one')) return false;
     put({...found.entry, jobs: found.entry.jobs.map(job => (job === found.job ? {...job, stopped: true} : job))});
     await tellStop(found.job.code);
     return true;
@@ -251,5 +295,5 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     return book().entries.filter(entry => entry.task === 'auto' && ['held', 'handing', 'sent'].includes(entry.state)).reduce((sum, entry) => sum + entry.jobs.length, 0);
   });
 
-  return {leave, back, elsewhere, holds, handoff, codeOf, heldPress, beforeDelete, afterDelete, stopFor: session => stopOne(job => job.session === session), stopForUrl: url => stopOne(job => job.url === url)};
+  return {leave, back, one, looked, elsewhere, holds, handoff, codeOf, heldPress, beforeDelete, afterDelete, stopFor: session => stopOne(job => job.session === session), stopForUrl: url => stopOne(job => job.url === url)};
 }

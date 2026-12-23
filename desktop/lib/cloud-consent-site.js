@@ -22,6 +22,7 @@ const keepCopy = (storage, answer) => storage.saveSettings({heldCopy: {version: 
  * -> {open, agreed, answered, owed, refused, copy: {open, answered}}: whether the question can be asked now, what the person said to the current words, and whether the site still has to confirm a no. No answer from the site is "not open": nothing is asked on a guess. */
 export async function consentState(storage, options = {}) {
   const got = await hosted.call(storage, ROUTE, options);
+  if (got.ok) storage.saveSettings({cloudOnly: got.only === true, cloudOne: {one: got.one === true, filled: got.filled === true}});
   return {open: got.ok && got.open === true && got.version === CONSENT_VERSION, agreed: cloudYes(storage), refused: !got.ok ? 'unknown' : got.open === true ? String(got.refused || '') : 'off', answered: answered(storage), owed: owesNo(storage), copy: copyOf(storage, got)};
 }
 
