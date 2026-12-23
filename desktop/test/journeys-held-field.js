@@ -16,6 +16,8 @@ import {settleKept} from '../../app-core/src/kept-recheck.js';
 
 import {keepAnswer} from '../lib/answer-keeping.js';
 import {keyOf} from '../renderer/question-filter.js';
+import {askedItems} from '../renderer/asked-items.js';
+import {pickChoice} from '../lib/server-pages.js';
 
 test('scenario: Open in form passes the exact checklist label to the held session, even with another job tab at the same URL', async t => {
   terminals._reset();
@@ -35,6 +37,28 @@ test('scenario: Open in form passes the exact checklist label to the held sessio
   const moved = await handlers.get('reviewFocus')({}, 'held', 'Work location', url);
   assert.equal(moved.went, 'window');
   assert.equal(opened.length, 1, 'the old hidden tab is not used after a move to its own window');
+});
+
+test('scenario: Finish in live preview passes the place of one of two fields with the same name, of one with no name and of the letter, and nothing else the window says', async t => {
+  terminals._reset();
+  t.after(() => terminals._reset());
+  const handlers = new Map(), places = [], url = 'https://jobs.example.test/northwind';
+  registerApplyHandlers({DEMO: false, ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, storage: {settings: () => ({})}, background: {
+    reveal: async (_session, _label, _what, place) => { places.push(place); return {ok: true, found: true}; },
+  }});
+  terminals.startForm({id: 'held', url, company: 'Northwind'});
+  terminals.record('held').background = {mode: 'fill', state: 'needs_user_handoff'};
+  const items = askedItems({pending: ['Employer', 'Employer', 'A required field'], asks: [{key: 'e-1', label: 'Employer', type: 'text'}, {key: 'e-2', label: 'Employer', type: 'text'}]});
+  for (const place of [...items.map(item => item.place), {letter: true}, null, {key: 'x'.repeat(90), unnamed: 'many', letter: 'yes', selector: '#send'}]) await handlers.get('reviewFocus')({}, 'held', 'Employer', url, 'Northwind', '', place);
+  assert.deepEqual(places, [{key: 'e-1'}, {key: 'e-2'}, {unnamed: 1}, {letter: true}, null, {key: 'x'.repeat(40)}]);
+});
+
+// A256 (23 Dec 2026, seen live): the list took its own "Other" for "Company careers page", which was called another choice, so the answer counted as refused and the job never reached Send.
+test('scenario: the app tells the page that a menu choice is only the list\'s own "Other", never that it means the answer', async () => {
+  const said = answer => ({messages: {create: async () => ({stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify({searches: [], ...answer})}]})}}), storage = {settings: () => ({}), readText: () => '', writeText: () => {}};
+  const ask = {label: 'How did you hear about us?', value: 'Company careers page', options: ['Podcast', 'Other'], searchable: true, tried: ['Company careers page']};
+  assert.deepEqual(await pickChoice(storage, ask, {client: said({choice: 'Other', catch_all: true})}), {ok: true, choice: 'Other', catchAll: true, searches: []});
+  assert.deepEqual(await pickChoice(storage, ask, {client: said({choice: 'Podcast', catch_all: false})}), {ok: true, choice: 'Podcast', searches: []});
 });
 
 test('scenario: a held form reconnects to its existing browser before the app has an owner', async () => {
@@ -198,11 +222,11 @@ test('scenario: "Solve the check" asks the held page itself to show its check, a
     browser: {start: async () => ({owner: 'fixture'}), reveal: async (...asked) => { shown.push(asked); return true; }}});
   registerApplyHandlers({DEMO: false, ipcMain: {handle: (name, fn) => handlers.set(name, fn)}, storage: {settings: () => ({})}, background});
   const press = (...rest) => handlers.get('reviewFocus')({}, 'check', ...rest);
-  assert.deepEqual([(await press('', url, 'Northwind', 'check')).taken, shown.at(-1)], [true, ['check', '', 'check']]);
+  assert.deepEqual([(await press('', url, 'Northwind', 'check')).taken, shown.at(-1)], [true, ['check', '', 'check', null]]);
   await press('Notice period', url, 'Northwind');
-  assert.deepEqual(shown.at(-1), ['check', 'Notice period', '']);
+  assert.deepEqual(shown.at(-1), ['check', 'Notice period', '', null]);
   await press('', url, 'Northwind', 'submit');
-  assert.deepEqual(shown.at(-1), ['check', '', ''], 'only the check can be asked for');
+  assert.deepEqual(shown.at(-1), ['check', '', '', null], 'only the check can be asked for');
 });
 
 // A201, 22 Dec 2026 (met live on 0.9.97): the page waited for a consent its site had not marked required, and the drawer had no box for it.
