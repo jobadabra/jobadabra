@@ -1,8 +1,7 @@
 // Completes one tab's fill passes, verifies the settled controls and records the original run report.
 // Invariants: see extension/fill-flow.js.
 import {keepRun, privateLabels} from './run-row.js';
-import {chainOf, withQuote} from './answer-chain.js';
-import {recorded} from './fill-tab-inputs.js';
+import {chainOf, recorded, withQuote} from './answer-chain.js';
 import {answerFieldType, apiFor, answersOrDropped, clickCombos, debuggerTurn} from './flow.js';
 import {MENU_REASONS, OLD_MENU_REASON, applyCombos} from './menu-reason.js';
 import {HELD, layerOnTop} from './dialog-after-fill.js';

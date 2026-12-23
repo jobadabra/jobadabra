@@ -55,3 +55,6 @@ export function chainOf({page, trace, values, kit = [], stopped = [], hasKit = f
       won, outcome: row.outcome, reason: row.reason || '', wrote: won?.value || '', kept: held(row.label)?.value || ''};
   });
 }
+
+/** One answer as the run record keeps it: what was asked for that field and where it came from. */
+export const recorded = ({field, question, value, source, confidence, note}) => ({field, question, value, source, confidence, note});
