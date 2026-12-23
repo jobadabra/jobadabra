@@ -390,6 +390,7 @@ export default {
   "read.stopped": "stopped: press Read again when you want it to go on",
   "error.appStatus": "the app answered {status}",
   "error.unreadable": "its answer couldn't be read",
+  "error.kitUnread": "Your prepared answers for this job could not be read, so nothing was filled. Press Fill again.",
   "error.unexpected": "something unexpected went wrong (details are in the log)",
 
   "read.filtersNotSet": "filters not set",

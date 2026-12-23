@@ -98,6 +98,7 @@ function stepOf(item, facts, now) {
   if (held.reopeningNeeds) return ['Reopening', {}];   // A265: nothing is asked until its page is back
   if (pressedUnsure(held)) return turnAction(item, facts);   // a pressed Send: "was it sent?", or what the open form still asks (pipeline-stage.js)
   if (Object.hasOwn(ONLY_STEP, reason)) return [ONLY_STEP[reason], {}];
+  if (reason === 'kit_unread') return ['Continue', {kitUnread: true}];   // words-ok: our own hand-off reason id; nothing was filled, so only trying again is left
   if (noPageYet(held, reason)) return goOn(held);
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
   const wall = wallStep(held, reason, now, facts);
@@ -131,6 +132,7 @@ const namedLine = ({count, question}) => (count ? t('pagesNextStep.lineNamedMore
 /** The row's one line for a step: what is left, with the first question by name when it is known. */
 export function lineOf([step, values]) {
   if (values.ending || step === 'OpenPage') return endingTitle(values.ending);
+  if (values.kitUnread) return t('helperTail.kitUnreadTitle');
   if (step === 'ReadDraft') return t(`pagesNextStep.lineReadDraft${values.count ? 'More' : ''}`, {question: values.question, count: values.count + 1});
   if (step === 'StillAsks') return t(`pagesNextStep.lineStillAsks${values.count > 1 ? 'More' : ''}`, values);
   if (values.siteCheck) return t('pagesNextStep.lineContinueCheck', {button: buttonOf([step])});

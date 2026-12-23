@@ -22,7 +22,7 @@ export const DEAD_END = {'no-form': 'no-form', incomplete: 'nothing-filled', oth
 // The background run's own hand-off codes (lib/background-apply-store.js, extension/background-apply.js). Any other one is the person's turn.
 export const ENDED_BY_PERSON = new Set(['stopped', 'cancelled', 'mode_changed', 'mode_changed_or_not_opted_in']);   // words-ok: our own hand-off reason ids, not page knowledge
 export const FAILED = new Set(['no_form', 'no_progress', 'incomplete_or_uncertain', 'page_changed_or_incomplete', 'submission_outcome_unknown', 'attempt_already_reserved', 'browser_session_unavailable',
-  'judgment_unavailable', 'page_unavailable', 'page_moved', 'submit_not_pressed']);   // words-ok: our own hand-off reason ids, not page knowledge
+  'judgment_unavailable', 'page_unavailable', 'page_moved', 'submit_not_pressed', 'kit_unread']);   // words-ok: our own hand-off reason ids, not page knowledge
 export const HANDED = new Set(['manual_submit_required', 'needs_user_handoff']);
 export const CHECKED = 'incomplete_or_uncertain';   // words-ok: our own hand-off reason id: the form check found the form not ready for Submit
 /** Our own reason id as its reported word. Pure. */

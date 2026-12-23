@@ -27,7 +27,7 @@ import {isUnreadable, unreadableRun} from './run-unreadable.js';
 export const BACKGROUND_SECTION = 'Background Apply';
 // The reasons of the person's own buttons that take a form out of the hidden browser. Invariant: none of them ever replaces `submitting` (A34, 21 Dec 2026: "Open in my browser" during the press opened a second form to send).
 const OPENED = new Set(['opened_in_browser', 'opened_in_window']), TAKES_AWAY = new Set([...OPENED, 'cancelled']);   // words-ok: our own hand-off reason ids
-const FILL_ENDS = new Set(['incomplete_or_uncertain', 'captcha_runtime', 'captcha_preflight', 'judgment_unavailable', 'no_progress', 'no_form']);   // words-ok: our own hand-off reason ids. The app's own fill came to its end: no press, and not the person's word
+const FILL_ENDS = new Set(['incomplete_or_uncertain', 'captcha_runtime', 'captcha_preflight', 'judgment_unavailable', 'no_progress', 'no_form', 'kit_unread']);   // words-ok: our own hand-off reason ids. The app's own fill came to its end: no press, and not the person's word
 const LET_GO_REASONS = new Set(['stopped', 'cancelled', 'not_sent']);   // the person let the form go: a later press report never turns it into a press
 const TERMINAL = new Set(['manual_submit_required', 'needs_user_handoff', 'receipt_confirmed', 'submitting']);
 // Why (10 Nov 2026, cs 4/4, owner: "Phased: A now"): an item the cloud holds can still press, so it is not TERMINAL (queue() still refuses another mode over it), but the Mac's own claim, ready, checkpoint and reserve never act on it.

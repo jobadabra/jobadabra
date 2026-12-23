@@ -322,9 +322,9 @@ export async function askEarly(tab, connection, jobUrl = '') {
   if (hasEarly(tab.id, tab.url)) return false;
   const config = await withFillSettings(connection, tab.id);
   const job = await jobQuery(tab, (jobUrl || tab.url).split('#')[0]);
-  const [kit, me] = await Promise.all([apiFor(tab.id, config, `/extension/kit?${job}`).catch(() => ({})),
+  const [kit, me] = await Promise.all([apiFor(tab.id, config, `/extension/kit?${job}`).catch(error => (error?.status === 404 ? {} : null)),
     apiFor(tab.id, config, `/extension/me?${job}`).catch(() => null)]);
-  if (kitStance({kitAnswers: kit?.kit?.answers || [], hasKit: !!kit?.kit}).withKit) return false;
+  if (!kit || kitStance({kitAnswers: kit.kit?.answers || [], hasKit: !!kit.kit}).withKit) return false;   // null: the kit could not be read, so nothing is asked early
   await prepareAnswerPage(tab, config);
   const form = await readForm(tab), {open} = await openQuestions(tab, form, [], me, config);
   // A menu that lists its choices only while open is read by the fill (page/menu-lists.js), never here: asked now, its question would go out without them, so the fill asks.
