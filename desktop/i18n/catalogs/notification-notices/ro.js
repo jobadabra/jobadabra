@@ -25,5 +25,7 @@ export default {
   "whereMac": "De pe Mac-ul tău: doar când este activ și aplicația este deschisă. Altfel nu se trimite niciun e-mail.",
   "wherePc": "De pe PC-ul tău: doar când este activ și aplicația este deschisă. Altfel nu se trimite niciun e-mail.",
   "whereAlwaysMac": "Prin Always on: conform programului, chiar și cu Mac-ul oprit.",
-  "whereAlwaysPc": "Prin Always on: conform programului, chiar și cu PC-ul oprit."
+  "whereAlwaysPc": "Prin Always on: conform programului, chiar și cu PC-ul oprit.",
+  "whereDailyMac": "În e-mailul zilnic, chiar și cu Mac-ul oprit.",
+  "whereDailyPc": "În e-mailul zilnic, chiar și cu PC-ul oprit."
 };

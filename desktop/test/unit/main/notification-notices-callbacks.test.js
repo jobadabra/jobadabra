@@ -78,7 +78,7 @@ test('mail read clones Mac UI delivery guidance while cached notes and upstream 
   responses.push({ok: true, rows: [upstreamRow], news: [{id: 'tips', name: 'Original news Mac', when: 'Original schedule', on: true}]});
   setLocale('de'); const answer = await invoke('mailChoices');
   assert.equal(answer.where, 'Von Ihrem Mac: nur, wenn Ihr Mac wach und die App geöffnet ist. Andernfalls wird keine E-Mail gesendet.');
-  assert.equal(answer.macWhere, answer.where); assert.equal(answer.rows[0].where, answer.where);
+  assert.equal(answer.applyWhere, answer.where); assert.equal(answer.rows[0].where, answer.where);
   assert.equal(answer.rows[0].name, upstreamRow.name); assert.equal(answer.rows[0].when, upstreamRow.when);
   assert.deepEqual(answer.news, [{id: 'tips', name: 'Original news Mac', when: 'Original schedule', on: true}]);
   assert.equal(answer.note, kept.mailNote); assert.ok(!JSON.stringify(kept).includes('Von Ihrem'));
@@ -138,7 +138,7 @@ test('Windows delivery variants use explicit locale keys without rewriting upstr
     const always = await invoke('mailChoices');
     assert.equal(always.mode, 'always');
     if (locale === 'en') assert.match(always.where, /your PC off/); else assert.equal(always.where, messages.whereAlwaysPc);
-    assert.equal(always.macWhere, view.where); delete kept.cloud;
+    assert.equal(always.applyWhere, view.where); delete kept.cloud;
   }
 });
 

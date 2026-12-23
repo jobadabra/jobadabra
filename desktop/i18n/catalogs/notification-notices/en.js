@@ -25,5 +25,7 @@ export default {
   "whereMac": null,
   "wherePc": null,
   "whereAlwaysMac": null,
-  "whereAlwaysPc": null
+  "whereAlwaysPc": null,
+  "whereDailyMac": null,
+  "whereDailyPc": null
 };

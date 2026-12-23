@@ -372,3 +372,24 @@ test('automationOn: nothing while the switches are hidden or e-mail is off, and 
   assert.equal(await automationOn(person, fetcher, true), false);
   assert.equal(person.settings().mailAutomationOnAt, undefined);
 });
+
+test('the site\'s word that the phone waits for a confirmed address reaches the row, only while e-mail is on', async () => {
+  const rows = ROWS.map(row => (row.id === 'app-needs-you' ? {...row, phone: true, confirm: true} : {...row, confirm: 'yes'}));
+  const asks = async settings => (await read(storage({settings}), site([{ok: true, rows}]))).rows.filter(row => row.confirm).map(row => row.id);
+  assert.deepEqual(await asks(ON), ['app-needs-you']);
+  assert.deepEqual(await asks({}), []);
+});
+
+// Why (23 Dec 2026): the switches said "If it isn't, no e-mail is sent" while our site already mailed the daily message with the Mac off.
+test('where a mail comes from: the daily e-mail once this app has joined it, today\'s sentence until then; the reminder always from this computer', async () => {
+  const joined = {...ON, dailyMessage: {joins: {email: true}}}, always = {cloud: {repo: 'a/b'}}, answer = {ok: true, rows: ['app-matches', 'app-needs-you', 'app-applied', 'app-reminder', 'app-weekly'].map(id => ({id, name: id, when: '', choice: '', suggested: {mac: 'mail', always: 'mail'}}))};
+  const seen = async settings => { const got = await read(storage({settings}), site([answer])); return {lead: got.from, apply: got.applyFrom, ...Object.fromEntries(got.rows.map(row => [row.id, row.from]))}; };
+  const old = await seen(ON), mac = await seen(joined), on = await seen({...joined, ...always}), oldOn = await seen({...ON, ...always});
+  assert.deepEqual([old.lead, old.apply, old['app-needs-you'], old['app-applied']], ['mac', 'mac', 'mac', 'mac'], 'not joined: today\'s sentence');
+  assert.deepEqual([oldOn.lead, oldOn.apply, oldOn['app-matches']], ['always', 'mac', 'always']);
+  assert.deepEqual([mac.lead, mac.apply, mac['app-needs-you'], mac['app-applied'], mac['app-reminder'], mac['app-weekly']], ['daily', 'daily', 'daily', 'daily', 'mac', 'mac']);
+  assert.deepEqual([on.lead, on.apply, on['app-needs-you'], on['app-applied'], on['app-reminder']], ['always', 'daily', 'daily', 'daily', 'mac']);
+  const {applyWhere} = await read(storage({settings: joined}), site([answer]));
+  assert.match(applyWhere, /^In the daily e-mail, even with your (Mac|PC) off\.$/);
+  assert.equal((await seen({dailyMessage: {joins: {email: true}}})).lead, 'mac', 'e-mail off since: no daily e-mail is promised');
+});
