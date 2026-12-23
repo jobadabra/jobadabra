@@ -186,6 +186,12 @@ test('the rule takes a chosen place only when the form asks where the role is, n
   assert.match(PERMIT_RULE, /waits_on:[^.]*for this role/);
 });
 
+// A241 (23 Dec 2026): "Are you authorized to work in the country you currently reside in?" was left asked with the home and the table both saved: the rule gave no country for it.
+test('A241: the rule reads the country lived in from the saved home address; a residence question names it', async () => {
+  const { PERMIT_RULE } = await import('../src/work-answer.js');
+  assert.match(PERMIT_RULE, /country the applicant lives in now[^]*home address <profile> states, named true; \[\] when it states none/);
+});
+
 // A207, 22 Dec 2026: the card said "no answer in the kit, Profile or your details" though the person's rows were all saved: they just differ between the job's countries.
 test('a question held because the countries disagree says so; a missing row or one country does not', () => {
   const swiss = table('yes, freely'), ask3 = (countries, named = false) => applyPermits([guess], [{ ...read, countries, named }], [radio], swiss).answers[0];
