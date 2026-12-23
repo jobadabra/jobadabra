@@ -21,8 +21,10 @@ const WALLS = [/^\.(github|claude|gitar|codex|agents)\//, /^(CLAUDE|AGENTS)\.md$
   /^desktop\/lib\/(submit-proof|easy-apply-limits|background-apply-store|scheduled-apply)\.js$/, /(^|\/)(package(-lock)?\.json|[^/]*\.lock|manifest\.json|requirements[^/]*\.txt)$/, /secret|keychain|credential|(^|[-_/])token/i];
 /** The calling repository's own walls: one regular expression a line (the workflow's `walls` input). A line that is no expression throws, so a typo stops the run and never opens a path. */
 export const ownWalls = (text = process.env.NOTES_WALLS || '') => text.split('\n').map(line => line.trim()).filter(Boolean).map(line => new RegExp(line));
-/** True when `path` is one the job must leave to a session: the shared walls, then the calling repository's `own`. */
-export const walled = (path, own = ownWalls()) => [...WALLS, ...own].some(wall => wall.test(path));
+/** True when `path` is one the job must leave to a session: the shared walls, then `own`, the calling repository's. */
+export const walledBy = (path, own) => [...WALLS, ...own].some(wall => wall.test(path));
+/** walledBy with this run's own walls. One argument only: it is given to Array.filter, whose second argument is the index. */
+export const walled = path => walledBy(path, ownWalls());
 
 const NEAR = 5;   // lines apart
 /** One finding is often noted twice (two reviews of one PR; in a thread and in the review's text): notes on the same PR and file within a few lines are one entry for the AI, so it is fixed once and each gets the answer. -> arrays of notes. */
