@@ -62,8 +62,8 @@ def stop(process):
     if hasattr(os, 'killpg'):
         try:
             os.killpg(process.pid, 9)
-        except ProcessLookupError:
-            pass
+        except (ProcessLookupError, PermissionError):   # already gone: macOS answers "not permitted" for a group that has only finished processes left
+            process.kill()
     else:
         process.kill()
     process.wait()
