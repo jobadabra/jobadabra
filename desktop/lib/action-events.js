@@ -30,7 +30,7 @@ export const ACTIONS = Object.freeze({
   linkedinJobsOn: 'linkedin_jobs_on', linkedinJobsOff: 'linkedin_jobs_off', easyApplyOn: 'easy_apply_on', easyApplyOff: 'easy_apply_off',
   linkedinMessagesSet: 'linkedin_messages_set', linkedinMessagesReadNow: 'linkedin_messages_read',
   gmailDisconnect: 'gmail_disconnected', googleDisconnect: 'google_disconnected', desktopAiConnect: 'desktop_ai_connected', desktopAiDisconnect: 'desktop_ai_disconnected',
-  desktopAiUndo: 'desktop_ai_undo', notifySave: 'notify_saved', mailChoiceSet: 'mail_choice_set', setAutomation: 'automation_set', poolShareSet: 'pool_share_set',
+  desktopAiUndo: 'desktop_ai_undo', notifySave: 'notify_saved', mailChoiceSet: 'mail_choice_set', phoneTelegramSet: 'form_link_telegram_set', setAutomation: 'automation_set', poolShareSet: 'pool_share_set',
   setAiEngine: 'ai_engine_set', startFreeAi: 'free_ai_started', setAiFallback: 'ai_fallback_set', setOpenRouterModel: 'openrouter_model_set',
   extensionInstall: 'extension_install', moveToNotion: 'moved_to_notion', keepOnThisMac: 'kept_on_mac',
   // Plan and the app

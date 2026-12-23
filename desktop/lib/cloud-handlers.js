@@ -14,6 +14,7 @@ import {notificationLanguage} from './notification-language.js';
 import {log as appLog} from './log.js';
 import {registerHostedHandlers} from './hosted-handlers.js';
 import * as mail from './mail-choices.js';
+import * as phoneTelegram from './phone-telegram.js';
 import {settle} from './quit-always-on.js';
 import {openOutside} from './open-outside.js';
 
@@ -88,6 +89,7 @@ export function registerCloudHandlers(ctx) {
   // The bot itself stays in Telegram (@BotFather → /deletebot removes it). Logged, never the token.
   handleImportant('telegramDisconnect', 'Disconnecting Telegram', async () => {
     if (DEMO) return {ok: false, error: 'Demo mode: Telegram is not changed.'};
+    await phoneTelegram.turnOff(storage).catch(() => {});   // our server forgets the key first (lib/phone-telegram.js); not confirmed: asked again
     const bot = storage.settings().telegramBot || '', buttons = !!storage.settings().telegramCloud;
     if (buttons) await telegramCloud.turnOff(storage);
     storage.setSecret('TELEGRAM_BOT_TOKEN', '');
@@ -112,6 +114,7 @@ export function registerCloudHandlers(ctx) {
       const bot = await telegram.api(token, 'getMe');
       toWindow('telegramWaiting', bot.username);
       const {chatId} = await telegram.pair(token, undefined, undefined, notificationLanguage(storage));
+      await phoneTelegram.turnOff(storage).catch(() => {});   // another bot: the yes was for the one before
       storage.setSecret('TELEGRAM_BOT_TOKEN', token);
       storage.saveSettings({telegramChatId: chatId, telegramBot: bot.username, telegramOffset: null});
       restartTelegram();

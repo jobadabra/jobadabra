@@ -26,6 +26,7 @@ export const FIELDS = {
   // Always on
   always_on: {area: 'always', from: ['cloud', 'hostedSearch'], read: ({settings}) => (settings.cloud?.repo ? 'github' : settings.hostedSearch?.on ? 'servers' : 'off')},
   always_on_gmail: {area: 'always', from: ['alwaysOnGmail'], read: ({settings}) => settings.alwaysOnGmail?.on !== false},
+  form_link_telegram: {area: 'inbox', from: ['phoneTelegram'], read: ({settings}) => settings.phoneTelegram?.agreed === 1},
   cloud_consent: {area: 'always', from: ['cloudConsent'], read: ({settings}) => !!settings.cloudConsent?.at},
   // Search
   search_every_h: {area: 'search', from: ['schedule'], read: ({settings}) => count(cadence(settings).search)},

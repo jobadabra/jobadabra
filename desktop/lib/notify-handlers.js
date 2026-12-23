@@ -9,6 +9,7 @@ import {createNotifyMoments} from './notify-moments.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as consent from './email-consent.js';
 import * as mail from './mail-choices.js';
+import * as phoneTelegram from './phone-telegram.js';
 import {cvAddress, view as consentView} from './email-from-cv.js';
 import {LINE, FAILED} from '../renderer/email-consent-words.js';
 import {readDetailsWith} from './install-names.js';
@@ -29,7 +30,8 @@ const demoRows = (storage, state = process.env.JOBADABRA_DEMO_MAIL || '') => {
   if (has('off')) return {ok: true, hidden: true, rows: []};
   const mode = has('suggested') || has('mac') ? 'mac' : mail.modeOf(storage), going = !has('suggested'), joined = going && !has('old');   // the demo profile has Always on: its rows follow it, so the status beside Find jobs and the switch agree
   const asked = row => (row.id === 'app-needs-you' && (has('phone') || has('confirm')) ? {...row, phone: true, confirm: has('confirm')} : row);
-  return {ok: true, mode, ...mail.leadsOf(mode, joined), emailing: going, news: DEMO_NEWS.map(item => ({...item})), rows: DEMO_ROWS.map(row => mail.viewOf(asked(row), mode, going, joined)).filter(row => row.shown)};
+  const chat = row => (row.id === 'app-needs-you' && (has('telegram') || has('telegram-on')) ? {...row, phone: true, telegram: {on: has('telegram-on')}} : row);
+  return {ok: true, mode, ...mail.leadsOf(mode, joined), emailing: going, news: DEMO_NEWS.map(item => ({...item})), rows: DEMO_ROWS.map(row => chat(mail.viewOf(asked(row), mode, going, joined))).filter(row => row.shown)};
 };
 
 const MOMENTS = ['confirm', 'stopped', 'waited', 'lost', 'match', 'reply', 'recruiter'];
@@ -79,8 +81,16 @@ export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
     const result = typeof on !== 'boolean' ? {ok: false, error: 'That e-mail is not one of the switches.'}
       : await mail.choose(storage, row, on, {address: on ? String(address).trim().toLowerCase() || channel.emailOf(storage) || await cvAddress(storage) : '', name: String(name), save});
     log('notify', result.ok ? 'mail switch saved' : 'mail switch not saved', {row: String(row), on: !!on, addressSaved: !!result.addressSaved, error: result.error || ''});
+    void phoneTelegram.settle(storage).catch(() => {});   // the row off: its link in Telegram ends too
     return notificationReply(result);
   });
+  // The link to a kept-open form in Telegram too (lib/phone-telegram.js): on only after the window asked its question and the person said yes.
+  ipcMain.handle('phoneTelegramSet', async (_, on) => {
+    if (DEMO) return {ok: true};
+    if (on !== true) return phoneTelegram.turnOff(storage);
+    return phoneTelegram.turnOn(storage, async () => (await mail.read(storage)).rows?.some(row => row.telegram));
+  });
+  if (!DEMO) phoneTelegram.keepSettled(storage);
   // The e-mail consent line (lib/email-consent.js): the CV's address and where it is still asked; giving it saves the CV's address through the one way to the site (channel.save), which stores the consent.
   ipcMain.handle('emailConsentView', async () => DEMO ? {address: 'alex.example@example.com', consented: false, wording: LINE, askCv: true, askAlwaysOn: true} : consentView(storage));
   ipcMain.handle('emailConsentAsked', async (_, place) => { if (!DEMO) consent.asked(storage, place); });
@@ -118,6 +128,7 @@ export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
   ipcMain.handle('notifySave', async (_, choice) => {
     if (DEMO) return {ok: true};
     const result = await join.saveOrJoin(storage, {...(choice || {}), consentVia: undefined, consentGiven: undefined});
+    void phoneTelegram.settle(storage).catch(() => {});   // Telegram or e-mail off: the key goes from our server
     void dailyChoiceSaved();   // e-mail off: our site forgets the daily list now
     return saved(result, (choice?.by || []).join(','), !!choice?.email);
   });
