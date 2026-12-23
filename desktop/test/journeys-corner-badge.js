@@ -9,11 +9,15 @@ import {createBackgroundApplyController} from '../lib/background-apply-controlle
 import {createBackgroundApplyStore} from '../lib/background-apply-store.js';
 
 const JSDOM = await loadJsdom();
-const recorded = () => fs.readFileSync(new URL('../e2e/recorded/chosen-picklist-judged-1/form.html', import.meta.url), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
+// The recorder drops the badge's frame and its address's query: both are put back as the invisible check draws them.
+const recorded = () => fs.readFileSync(new URL('../e2e/recorded/chosen-picklist-judged-1/form.html', import.meta.url), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '')
+  .replace('<div class="grecaptcha-logo"></div>', '<div class="grecaptcha-logo"><iframe width="256" height="60" src="https://check.example.org/anchor?size=invisible"></iframe></div>');
 
 /** What the extension reads on `html`: whether a check of the site's stands unsolved (the flag it sends with `ready`). */
 function readCheck(html) {
   const {window} = openPage(JSDOM, html);
+  // jsdom lays nothing out: the badge and its frame get the place a 1024 x 768 window draws them at.
+  window.Element.prototype.getBoundingClientRect = function () { return this.matches('.grecaptcha-badge') ? {width: 256, height: 60, left: 954, right: 1210, top: 694, bottom: 754} : {width: 256, height: 60, left: 0, right: 256, top: 0, bottom: 60}; };
   try {
     for (const file of ['i18n-format.js', 'panel-i18n.js', 'panel-form.js']) window.eval(fs.readFileSync(new URL(`../../extension/${file}`, import.meta.url), 'utf8'));
     globalThis.__jobadabraPanelForm = window.__jobadabraPanelForm;

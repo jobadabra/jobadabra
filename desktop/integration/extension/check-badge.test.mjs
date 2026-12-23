@@ -24,7 +24,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Roo
 const field = (id, label, type = 'text') => `<p><label for="${id}">${label} *</label> <input id="${id}" name="${id}" type="${type}" required></p>`;
 const page = (title, body) => `<!doctype html><html lang="en"><head><title>${title}</title></head><body><h1>${title}</h1>${body}</body></html>`;
 // The badge as the recorded pages draw it (desktop/e2e/recorded/chosen-picklist-judged-1); Submit is caught, counted and answered by a check drawn over the form.
-const BADGE_BOX = `<div style="position:fixed;bottom:14px;right:-186px;width:256px;height:60px;overflow:hidden"><div><iframe src="${BADGE}" width="256" height="60" title="check"></iframe></div>
+const BADGE_BOX = `<div style="position:fixed;bottom:14px;right:-186px;width:256px;height:60px;overflow:hidden"><div><iframe src="${BADGE}anchor?size=invisible" width="256" height="60" title="check"></iframe></div>
 <textarea name="g-recaptcha-response" style="display:none"></textarea></div>`;
 const FORM = page('Apply for Analyst', `<form id="form">${field('first_name', 'First name')}${field('last_name', 'Last name')}${field('email', 'Email', 'email')}
 <p><label for="resume">Resume *</label> <input id="resume" name="resume" type="file" required></p><button type="submit">${SUBMIT}</button></form>${BADGE_BOX}
