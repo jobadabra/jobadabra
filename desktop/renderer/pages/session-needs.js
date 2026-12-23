@@ -316,6 +316,8 @@ export async function showInForm(item, label, button) {
   else if (result?.went !== 'tab') toastMessage(t('pagesSession.openedJob'), t('pagesDynamicSessionReports.m355', {"label": label}), NO_PLACE.outside, 'info');
   else toastMessage(t('pagesSession.scrollYourself'), t('pagesDynamicSessionReports.m356', {"label": label}), NO_PLACE.outside, 'warn');
 }
+/** An answer that did not go into the form: refused, or kept until the site's check is done (need-send.js sendAnswer). */
+const sayUnsent = (sent, item) => toastMessage(t(sent.kept ? 'pagesSession.keptForCheck' : 'pagesSession.fillFailed'), sent.error || '', sessionPlace(item), sent.kept ? 'info' : 'bad');
 export function needRow(need, item) {
   const key = `${item.id}|${need.text}`, li = el('li', `ss-need is-${need.kind}`);
   li.dataset.key = key;
@@ -344,7 +346,7 @@ export function needRow(need, item) {
     const field = need.label ? unbold(need.label) : agreeLabel(need);
     const answer = async value => {   // your own answer (a saved one, or typed): into the form's field
       const sent = await sendAnswer(item, key, field, value, `${name}: ${value}`);
-      if (sent.ok) doneRow(li, key, sent.outcome); else toastMessage(t('pagesSession.fillFailed'), sent.error, sessionPlace(item), 'bad');
+      if (sent.ok) doneRow(li, key, sent.outcome); else sayUnsent(sent, item);
     };
     const pick = chosen => {
       if (chosen.kind === 'saved') { answer(chosen.value); return; }
@@ -428,7 +430,7 @@ export function askRow(need, item) {
     if (!value) { input.placeholder = t('pagesSession.writeFirst'); input.focus(); return; }
     fill.disabled = true;
     const sent = await sendAnswer(item, key, need.question, value, `"${need.question}": ${value}`, value !== saved);
-    if (!sent.ok) { fill.disabled = false; toastMessage(t('pagesSession.fillFailed'), sent.error, sessionPlace(item), 'bad'); return; }
+    if (!sent.ok) { fill.disabled = false; sayUnsent(sent, item); return; }
     handled.set(key, sent.outcome);
     keep();
     done(sent.outcome);

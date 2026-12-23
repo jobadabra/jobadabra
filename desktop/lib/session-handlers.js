@@ -49,6 +49,8 @@ import {jobCode} from './job-page-handlers.js';
 import {draftKeeping} from './draft-keeping.js';
 import {keptFormsFor} from './kept-forms.js';
 import {trackHeld, trackUse} from './answer-flow.js';
+import {isAgreement, keepAnswer} from './after-check-answers.js';
+import {atCheck} from '../renderer/at-check.js';
 
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };   // a job's site, '' for no address
 
@@ -250,6 +252,12 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     const row = terminals.get(id);
     if (!row) return {ok: false, error: 'This session is no longer in the list.'};
     appLog('review', 'fill one field asked from the session page', {id, field: label.slice(0, 60)});
+    if (atCheck(row.background)) {   // nothing is typed while a check stands: kept for this job, and written once the person passed it (A216)
+      const whole = review.fullLabel(id, label), state = review.allStates().find(item => item.id === String(id));
+      if (isAgreement(state, whole) || !keepAnswer(keptFormsFor(storage), id, whole, value)) return {ok: false};
+      appLog('review', 'an answer is kept until the check is passed', {id});
+      return {ok: true, afterCheck: true};
+    }
     const outcome = await trackUse(() => review.waitForFill(id, label, value));   // lib/answer-flow.js: a Use the page did not take is counted (A122)
     if (outcome === 'unavailable') return {ok: false, unavailable: true};
     if (outcome !== 'filled') return {ok: false};

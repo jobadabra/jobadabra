@@ -88,3 +88,27 @@ test('A180: an answer placed from the drawer takes down the "Needs you" words th
     assert.equal(held.need, left, need);
   }
 });
+
+test('A216: an answer kept during the check goes into its field once the check shows as done; nothing before', async t => {
+  const {page: held, local} = install(t, {reason: 'captcha_runtime', labels: ['Location']});
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    const body = JSON.parse(init?.body || '{}');
+    sent.push(body.action);
+    return {ok: true, status: 200, json: async () => ({ok: true, ...(body.action === 'check-passed' ? {answers: [{label: 'Location', value: 'Geneva'}, {label: 'Not on this form', value: 'x'}, {label: 'I accept the terms', value: 'Yes'}, {label: 'Privacy notice', value: 'Yes'}]} : {})})};
+  });
+  const all = await sessions(), {setBackgroundReader} = await import('../../../../extension/background-apply.js');
+  let read = null;
+  setBackgroundReader({askKind: async () => null, readAgain: async () => { read = [...held.written]; }});
+  local.backgroundApplySessions[SESSION].check = {doc: 'doc-1', judged: false};
+  const captcha = {el: {}, filled: false, label: 'check', captcha: true}, fields = [captcha, {label: 'Location'}, {label: 'I accept the terms', el: {type: 'checkbox'}}, {label: 'Privacy notice', category: 'legal'}];   // words-ok: a made-up page's field
+  held.__jobadabraPanelForm.fields = () => fields;
+  held.__jobadabraPanelForm.isSyntheticCaptcha = field => field.captcha === true;   // words-ok: the panel reader's own name
+  held.__jobadabraHeldCheck = new Set([captcha.el]);
+  await all.checkLook(SESSION);
+  assert.deepEqual([held.written, held.__jobadabraStopped, sent.includes('check-passed')], [[], true, false]);
+  captcha.filled = true;
+  await all.checkLook(SESSION);
+  assert.deepEqual(held.written, [['Location', 'Geneva']], 'and no agreement is ticked by itself');
+  assert.deepEqual(read, [['Location', 'Geneva']], 'before the form is read again');
+});

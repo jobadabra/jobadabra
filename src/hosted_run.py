@@ -177,6 +177,9 @@ def postings_or_none(env, urls):
         return {}
 
 
+WATCH_S = 13 * 60   # from the run's start: the runner Worker gives up at 14 min, and what a stopped search saved is still handed over
+
+
 def run(site, token, folder, search=None):
     """One hosted run in `folder`. -> the result body that was posted. `search` is the engine process (a test swaps it)."""
     site, started = site.rstrip('/'), time.time()
@@ -189,23 +192,25 @@ def run(site, token, folder, search=None):
         raise
     env = environment(folder, site, token, started=started)
     status, matches, reason = 'failed', [], '' if configured else 'no search settings were pushed for this person'
+    late = False   # stopped at its time limit
     profile = folder / 'config' / 'profile.md'
     if configured and profile.exists() and not profile.read_text().strip():   # nothing can be scored, so nothing would reach the person: no crawl is paid for
         configured, reason = False, 'no profile was sent for this person, so no job could be scored'
     if configured:
         try:
             before = read_matches(env)
-            done, reason = (search(env), '') if search else run_reason.watched([sys.executable, '-m', 'src', 'daily', *SEARCH_ARGS], env, 14 * 60)
-            if done == 0:
+            done, reason = (search(env), '') if search else run_reason.watched([sys.executable, '-m', 'src', 'daily', *SEARCH_ARGS], env, max(60, WATCH_S - (time.time() - started)))
+            late = run_reason.late(reason)
+            if done == 0 or late:   # Why (23 Dec 2026, A228): a search stopped at its limit handed over none of the jobs it had saved
                 after = read_matches(env)
                 matches = new_matches(before, after, postings_or_none(env, [m.get('url') for m in after if m.get('url') not in {b.get('url') for b in before}]))
-                status = 'failed' if reason and not matches else 'ok'   # jobs added and none scored is told as a failure; the state is kept, so the next search scores them
+                status = 'failed' if late or (reason and not matches) else 'ok'   # jobs added and none scored is told as a failure; the state is kept, so the next search scores them
                 push_state(site, token, folder)
-        except (subprocess.SubprocessError, OSError, ValueError) as error:
+        except (subprocess.SubprocessError, OSError, ValueError, sqlite3.Error) as error:
             print(f'hosted run failed: {type(error).__name__}: {error}', file=sys.stderr)
             # a store read that crashed in its own process says why in its output, not in the error about that process
             reason = run_reason.reason_of(error.stderr.splitlines(), error.returncode) if getattr(error, 'stderr', None) else run_reason.masked(f'{type(error).__name__}: {error}')
-    if configured:
+    if configured and not late:   # a stopped run hands over at once: the pass may take MAIL_S, and the next run reads the mail
         read_mail(env, site)
     body = {'status': status, 'matches': matches, **({'error': reason} if status == 'failed' and reason else {})}
     _call(f'{site}/api/hosted/result', token, 'POST', json.dumps(body).encode())
