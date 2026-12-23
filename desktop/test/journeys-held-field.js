@@ -1,5 +1,6 @@
 // A held form's desktop field shortcut follows its session's browser and never reopens a posting.
 import assert from 'node:assert/strict';
+import {markedKept, theirsOf} from '../lib/kept-theirs.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -209,4 +210,12 @@ test('scenario: a form that waits only for a consent asks that one question in t
   const state = {left: 0, pending: [], missing: [], manual: [], needs: label, asks: [{key: 'k1', label, type: 'checkbox', agreement: true, required: false, text: label, links: []}]};
   const [one, ...others] = askedItems(state);
   assert.deepEqual([one.label, one.kind, one.suggested || '', others.length], [label, 'tick', '', 0]);
+});
+
+// A229 (seen live 23 Dec 2026): the earlier fill put our own open-question mark back on the form.
+test('scenario: A229, a kept mark is left out of what a refill puts back, whoever wrote it', () => {
+  const each = (field, label, value, mine = false) => ({field, label, answer: {value, mine, declares: 'none', use: 'fill'}});
+  const kept = {answers: [each('q1', 'Expected day rate', '❓'), each('q2', 'Notice', 'One month (guess)', true), each('q3', 'Company', 'Acme', true)], cleared: []};
+  assert.deepEqual(theirsOf(kept).map(value => value.field), ['q3']);
+  assert.deepEqual(markedKept(kept), ['Expected day rate', 'Notice']);
 });

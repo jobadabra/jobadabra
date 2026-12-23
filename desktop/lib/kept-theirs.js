@@ -107,10 +107,10 @@ export function keptTheirs(old, read, {byPerson = false, others = []} = {}) {
 const judged = ({answer}) => answer.mine === true || !!answer.declares;
 // A declaration left for the person ('held', app-core/src/declared-facts.js) is offered, never filled, like a field they cleared.
 const offered = ({answer}) => answer.mine !== true && answer.declares === 'held';
-/** A kept form's values for the page (extension/page/fill-theirs.js): [{field, label, value, mine, once?}] (once: read only once, by a build before app-core/src/knockout-check.js) and, for a field only to be offered (cleared, or a held declaration), {field, label, cleared: true}. */
 const ourMark = each => APP_WORDS.test(String(each.answer.value));
 /** The fields of a kept form whose value is one of our own marks (A229): never put back on a page. */
 export const markedKept = kept => (kept?.answers || []).filter(ourMark).map(each => String(each.label || each.field).slice(0, 80));
+/** A kept form's values for the page (extension/page/fill-theirs.js): [{field, label, value, mine, once?}] (once: read only once, by a build before app-core/src/knockout-check.js) and, for a field only to be offered (cleared, or a held declaration), {field, label, cleared: true}. */
 export const theirsOf = kept => [...(kept?.answers || []).filter(each => each.answer.value !== '' && !ourMark(each) && each.answer.use !== 'propose' && judged(each))
   .map(each => (offered(each) ? {field: each.field, label: each.label, cleared: true, held: true} : {field: each.field, label: each.label, value: each.answer.value, mine: each.answer.mine === true, ...(each.answer.draft ? {draft: each.answer.draft} : {}), ...(each.answer.mine !== true && each.answer.declares === 'none' ? {once: true} : {})})),
   ...(kept?.cleared || []).map(({field, label}) => ({field, label, cleared: true}))];
