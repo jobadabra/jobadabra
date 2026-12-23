@@ -21,7 +21,7 @@ import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, PRIVATE_RULE, PRIVATE_SCHEMA, floorBoxGuess, floorInventedFigure, floorJobSource, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay, payPathOf } from './pay-convert.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
-import { answerRoute } from './answer-route.js';
+import { answerRoute, promptMark } from './answer-route.js';
 import { PERMIT_ASKS_SCHEMA, PERMIT_RULE, applyPermits } from './work-answer.js';
 import { filledBlock } from './filled-fields.js';   // what the form already answers: context (A157)
 import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
@@ -356,7 +356,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
       ...heldKinds(all, known), ...stillMissing.map(unanswered)],
     cover_letter: kit?.cover_letter || '', private_fields: (result.private_fields || []).filter((id) => fields.some((f) => f.field === id)),
     usd: Math.round((costOf(usage) + costOf(declared.usage || {}) + costOf(knockouts.usage || {})) * 10000) / 10000,
-    billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
+    by: { model: String(response.model || '').slice(0, 40), prompt: promptMark(INSTRUCTIONS) }, billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
   };
 }
 

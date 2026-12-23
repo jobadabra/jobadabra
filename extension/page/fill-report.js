@@ -148,6 +148,7 @@
     if (outcome === 'filled' && fromCvFields.has(row.field)) reason = 'from your CV: check it';   // not in your saved details: the CV states it (owner, 27 Oct 2026)
     if (outcome === 'filled' && answer?.draft && row.type !== 'file') reason = answer.draft === 'outline' ? 'outline: add your own details' : 'drafted: review it';   // typed, but the person has not read it yet (owner, 16 Oct 2026)
     markTraceRow(row, answer, label, source, outcome, context);
+    window.__jobadabraFillKit.chain?.settled({row, label: label.slice(0, TRACE_LABEL_MAX), type: rowOf[row.field]?.type || row.type || '', answer, source, outcome, known: knownKey(row)});
     const choices = traceChoices(row, rowOf);
     const shown = row.type === 'file' && row.field === 'cover_letter' && outcome === 'filled' ? window.__jobadabraLetterGiven || '' : source;   // which letter went in
     return {label: label.slice(0, TRACE_LABEL_MAX), required: !!row.required, type: rowOf[row.field]?.type || (row.type === 'file' || D.byId(row.field) ? row.type : ''), source: shown, outcome, reason,

@@ -63,6 +63,7 @@ export const routes = {
     response: {ok: 'boolean?', jobs: 'any?', closes: 'any?', handoffs: 'any?', checks: 'any?'}},
   '/extension/linkedin-session': {auth: 'token', handles: [L('linkedin-handlers.js')], request: {cookies: 'array'}, response: {}},
   '/extension/fill-settings': {auth: 'token', handles: [L('fill-settings.js')], request: {carry: 'object?'}, response: {ok: 'boolean', checkEligibility: 'boolean', clickDropdowns: 'boolean', acceptConsents: 'boolean', testMode: 'boolean'}},
+  '/extension/answer-chain': {auth: 'token', handles: [L('answer-chain.js')], request: {url: 'string', pageUrl: 'string', private: 'array?', fields: 'array?', held: 'array?'}, response: {}},
   '/extension/linkedin-pending': {auth: 'token', handles: [L('linkedin-handlers.js')], request: {}, response: {revoke: 'boolean', refresh: 'boolean'}},
   '/extension/linkedin-refresh': {auth: 'token', handles: [L('linkedin-handlers.js')], request: {cookies: 'array?', held: 'boolean?'}, response: {}},
   '/extension/ready-handoff': {auth: 'token', handles: [L('ready-handlers.js')], request: {url: 'string'}, response: {handoff: 'any?'}},
@@ -75,7 +76,7 @@ export const routes = {
   // Served by app-core/src/extension.js (in the app too: desktop/lib/server.js handleExtension).
   '/extension/me': {auth: 'token', by: 'worker', method: 'GET', handles: [L('server-contact.js'), L('session-job.js')], readIn: ['extension/fill-settings.js'], request: {url: 'string', session: 'string?'}, response: {contact: 'any?', resume: 'any?', ownFiles: 'array?', keptBoxes: 'array?', acceptConsents: 'boolean?'}},
   '/extension/kit': {auth: 'token', by: 'worker', method: 'GET', handles: ['app-core/src/extension.js', L('session-job.js')], request: {url: 'string', session: 'string?'}, response: {kit: 'any?', job: 'any?'}},
-  '/extension/answer': {auth: 'token', by: 'worker', open: true, readIn: ['extension/fill-tab-finish.js', 'extension/fill-tab-inputs.js'], handles: ['app-core/src/extension.js'], request: {url: 'string', fields: 'array', page_text: 'string?', test: 'boolean?'}, response: {answers: 'array?', eligible: 'boolean?', error: 'string?'}},
+  '/extension/answer': {auth: 'token', by: 'worker', open: true, readIn: ['extension/fill-tab-finish.js', 'extension/fill-tab-inputs.js', 'extension/answer-chain.js'], handles: ['app-core/src/extension.js', 'app-core/src/answer-route.js'], request: {url: 'string', fields: 'array', page_text: 'string?', test: 'boolean?'}, response: {answers: 'array?', eligible: 'boolean?', error: 'string?', by: 'object?', kept_fields: 'array?'}},
   '/extension/review-answer': {auth: 'token', by: 'worker', handles: ['app-core/src/extension.js'], request: {url: 'string', question: 'string', text: 'string'}, response: {ok: 'boolean?', error: 'string?'}},
   '/extension/run': {auth: 'token', by: 'worker', open: 'a run record (fill-tab-finish.js runBody)', handles: ['app-core/src/extension.js', 'app-core/src/extension-run-record.js'], request: {url: 'string?', update: 'string?', held: 'array?', private: 'array?'}, response: {url: 'string?', id: 'string?'}},
   '/extension/applied': {auth: 'token', by: 'worker', calledBy: 'the daily workflow (apply mode), by URL: no sender in extension/', handles: ['app-core/src/extension.js'], request: {url: 'string', why: 'string?', evidence: 'object?'}, response: {}},

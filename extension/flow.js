@@ -147,7 +147,8 @@ export async function withFillSettings(config, tabId = null) {
 export const APP = 'http://127.0.0.1:47111';
 export const NOT_CONNECTED = "the Jobadabra app didn't accept this extension, even after reconnecting";
 export const NO_APP = "can't reach the Jobadabra app: is it open?";
-const usesApp = config => !config.workerUrl || config.workerUrl.startsWith(APP);
+/** Whether this connection is the app on this computer, and not a Worker: what may hold the person's answers goes to the app only. */
+export const usesApp = config => !config.workerUrl || config.workerUrl.startsWith(APP);
 // Connect to the app (the Settings button, and by itself whenever the app turns the token down).
 export async function pair() {
   const response = await fetch(`${APP}/extension/pair`);
@@ -349,14 +350,15 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   // matches this form's fields: the form's own questions are only visible now, so Claude answers those after the fill, but the
   // eligibility stop is not asked again (2 Oct 2026: a ready kit still waited 10-30 s and re-checked eligibility).
   const {withKit} = kitStance({kitAnswers, hasKit});
-  kitAnswers = withoutOurMarks(kitAnswers, question => decide('fill', 'kit answer held back: it holds our own mark', {question, tab: tab.id}).catch(() => {}));   // A229
+  const kitRead = kitAnswers, kitStopped = [];   // the kit as it was written, for the record of how each answer came about (answer-chain.js)
+  kitAnswers = withoutOurMarks(kitAnswers, question => kitStopped.push(question) && decide('fill', 'kit answer held back: it holds our own mark', {question, tab: tab.id}).catch(() => {}));   // A229
   // Everything about this fill, for debugging and improving the extension (saved with the run in Notion).
   const debug = {version: chrome.runtime.getManifest().version, browser: navigator.userAgent, steps: [], errors: []};
   let stepAt = Date.now();
   const step = name => { const now = Date.now(); debug.steps.push({step: name, ms: now - stepAt}); stepAt = now; };
   onStep('Reading the form…');
   const run = {tab, config, useAI, force, kitAnswers, hasKit, onStep, reuse, coverLetter, early, startedAt, askedAnyway, job, event, withKit, debug, step,
-    inPage, readForm, openQuestions, askAnswers, cacheKey, usesApp, withLetterFile, judged};
+    inPage, readForm, openQuestions, askAnswers, cacheKey, usesApp, withLetterFile, judged, kitRead, kitStopped};
   const gate = await prepareFillPage(run);
   if (gate) return gate;
   run.answers = kitAnswers.map(a => ({field: a.field, value: a.answer, question: a.question, source: 'kit',
