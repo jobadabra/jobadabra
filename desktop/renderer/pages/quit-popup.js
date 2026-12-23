@@ -23,6 +23,13 @@ function notice({name, text}) {
   return box;
 }
 
+const titleOf = ({waiting, idle, selling, on}) => (waiting ? ['waitTitle', 'clock'] : idle ? ['doneTitle', 'clock'] : selling ? ['offTitle', 'cloud'] : on ? ['onTitle', 'cloud'] : ['workingTitle', 'clock']);
+function leadOf({waiting, selling, on}, offer, every) {
+  if (waiting) return word('waitText');
+  if (selling) return word(offer.kind === 'setup' ? 'setupText' : 'offText', {every, days: offer.days});
+  return on ? word('onText', {days: offer.days}) : '';
+}
+
 /** One pop-up: {id, rows, offer} from the app. `say(said, more)` answers the app. -> {dialog, tell(state), close()}. */
 export function openQuitPopup(view, {pilot = window.pilot, limit = LIMIT_MS, ask} = {}) {
   const {offer} = view, say = (said, more = {}) => Promise.resolve(pilot.quitPopup({id: view.id, said, ...more})).catch(() => null);
@@ -74,10 +81,10 @@ export function openQuitPopup(view, {pilot = window.pilot, limit = LIMIT_MS, ask
       const name = el('h2', '', word('brokeTitle', {what: state.broke})), head = el('div', 'dialog-head', el('span', 'dialog-icon', icon('alert'))); name.id = 'quit-title'; head.append(name);
       return [head, el('p', 'dialog-lead', word('brokeText'))];
     }
-    const on = state.always === 'turned', [title, glyph] = state.waiting ? [word('waitTitle'), 'clock'] : !rows.length ? [word('doneTitle'), 'clock'] : selling ? [word('offTitle'), 'cloud'] : on ? [word('onTitle'), 'cloud'] : [word('workingTitle'), 'clock'];
-    const mark = el('span', 'dialog-icon', icon(glyph)), name = el('h2', '', title), head = el('div', 'dialog-head', mark); name.id = 'quit-title'; head.append(name);
+    const on = state.always === 'turned', said = {waiting: state.waiting, idle: !rows.length, selling, on}, [title, glyph] = titleOf(said);
+    const mark = el('span', 'dialog-icon', icon(glyph)), name = el('h2', '', word(title)), head = el('div', 'dialog-head', mark); name.id = 'quit-title'; head.append(name);
     if (on && !state.waiting) head.append(pill(word('on'), 'good'));
-    const lead = state.waiting ? word('waitText') : selling ? word(offer.kind === 'setup' ? 'setupText' : 'offText', {every, days: offer.days}) : on ? word('onText', {days: offer.days}) : '';
+    const lead = leadOf(said, offer, every);
     return lead ? [head, el('p', 'dialog-lead', lead)] : [head];
   };
   const work = () => {
@@ -92,14 +99,20 @@ export function openQuitPopup(view, {pilot = window.pilot, limit = LIMIT_MS, ask
     const node = el('div', 'task-row'), words = el('span'); words.append(el('b', '', word('onTitle')), el('small', '', word(state.always === 'github' ? 'onRowGithub' : 'onRow'))); node.append(words, pill(word('on'), 'good'));
     return node;
   };
-  function paint() {
-    const selling = !state.waiting && !state.broke && rows.length > 0 && (offer.kind === 'off' || offer.kind === 'setup') && state.always === offer.kind;
-    const held = dialog.contains(document.activeElement) ? document.activeElement.dataset.quit : '', typingNow = document.activeElement === email;
-    const idle = !state.waiting && !state.broke && !rows.length;   // A239: nothing left to stop, so Quit is the main button (owner, 23 Dec 2026)
-    const keepButton = button(selling || idle ? 'secondary' : 'primary', word(idle ? 'stayOpen' : 'keep'), keep), quitButton = button(idle ? 'primary' : 'secondary', word(state.waiting ? 'quitNow' : (state.always === 'turned' || !rows.length) && !state.broke ? 'quit' : 'quitAnyway'), () => leave('quit'));
+  // A239: with nothing left to stop (`idle`), Quit is the main button (owner, 23 Dec 2026).
+  const footer = ({selling, idle}) => {
+    const quitWord = state.waiting ? 'quitNow' : (state.always === 'turned' || !rows.length) && !state.broke ? 'quit' : 'quitAnyway';
+    const keepButton = button(selling || idle ? 'secondary' : 'primary', word(idle ? 'stayOpen' : 'keep'), keep), quitButton = button(idle ? 'primary' : 'secondary', word(quitWord), () => leave('quit'));
     keepButton.dataset.quit = 'keep'; quitButton.dataset.quit = 'quit';
     const foot = el('div', 'dialog-foot'); foot.append(...(selling ? [keepButton, quitButton, turnButton()] : idle ? [keepButton, quitButton] : [quitButton, keepButton]));
-    const already = !state.waiting && !state.broke && rows.length > 0 && (state.always === 'on' || state.always === 'github');
+    return {foot, keepButton, quitButton};
+  };
+  function paint() {
+    const plain = !state.waiting && !state.broke, some = plain && rows.length > 0;
+    const selling = some && (offer.kind === 'off' || offer.kind === 'setup') && state.always === offer.kind;
+    const held = dialog.contains(document.activeElement) ? document.activeElement.dataset.quit : '', typingNow = document.activeElement === email;
+    const {foot, keepButton, quitButton} = footer({selling, idle: plain && !rows.length});
+    const already = some && (state.always === 'on' || state.always === 'github');
     dialog.replaceChildren(...[...heading({selling}), state.notice && notice(state.notice), selling && state.typing && field, ...work(), already && onRow(), foot].filter(Boolean));
     if (typingNow && selling) email.focus();
     else if (document.activeElement !== email) (held === 'quit' ? quitButton : keepButton).focus();   // Enter never turns anything on and never quits unless the person moved there
