@@ -80,12 +80,12 @@ test('it must hold on two readings 5 s apart, a minute for a reopened form; one 
 
 test('the answer codes of Ready to send are next-step.js\'s own answer section', () => {
   const answer = STEPS.filter(step => sectionOf(step) === 'answer').map(step => step.replace(/(?!^)[A-Z]/g, letter => `-${letter}`).toLowerCase());
-  assert.deepEqual(CHECKS['ready-open-question'].filter(code => code !== 'fields-left').sort(), [...answer, 'refused'].sort());   // a refused one has nothing to answer, and still never sits in Ready to send
+  assert.deepEqual(CHECKS['ready-open-question'].filter(code => !['fields-left', 'page-disagrees'].includes(code)).sort(), [...answer, 'refused'].sort());   // a refused one has nothing to answer, and still never sits in Ready to send
 });
 
 test('every code of a step is a step the app knows', () => {
   const steps = new Set([...STEPS, 'WasItSent'].map(step => step.replace(/(?!^)[A-Z]/g, letter => `-${letter}`).toLowerCase()));
-  for (const check of ['ready-open-question', 'sent-asked-no-press', 'step-without-page']) for (const code of CHECKS[check]) assert.ok(code === 'fields-left' || steps.has(code), code);   // the other checks say their own words
+  for (const check of ['ready-open-question', 'sent-asked-no-press', 'step-without-page']) for (const code of CHECKS[check]) assert.ok(['fields-left', 'page-disagrees'].includes(code) || steps.has(code), code);   // the other checks say their own words
 });
 
 // Why (A55, A66, and the rows of Filling nobody works on): the four checks that read what the window draws, not one row's step. Each planted failure is told once with its code; a healthy draw stays silent.

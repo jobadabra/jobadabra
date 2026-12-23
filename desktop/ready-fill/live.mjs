@@ -58,20 +58,24 @@ const PAGE_FACTS = `(() => {
   const units = [], radios = new Map();
   for (const e of all) { if (e.type === 'radio' && e.name) { if (!radios.has(e.name)) { radios.set(e.name, []); units.push(radios.get(e.name)); } radios.get(e.name).push(e); } else units.push([e]); }
   const required = u => u.some(e => e.required || e.getAttribute('aria-required') === 'true' || globalThis.__jobadabraRequired?.owed?.(e) || (globalThis.__jobadabraRequired?.untied?.(e) && globalThis.__jobadabraRequired.marked(e)));   // a star drawn over a label tied to no box (A145)
-  // Why (A244, 23 Dec 2026, seen live: "Ready to submit" beside "Finish the form"): a list may show its choice beside its own empty box, so a list is read as the panel reads it (extension/page/read-back.js);
+  // Why (A244 and A259, 23 Dec 2026, seen live: "Ready to submit" beside "Finish the form"): a list may show its choice beside its own empty box, so a list is read as the panel reads it (extension/page/read-back.js);
   // and a box's grey hint was given as its name ("Start typing..." is not a label on the open form): the title before it is, or none.
-  const read = globalThis.__jobadabraReadBack, listed = e => !!read?.stateOf && e.getAttribute('role') === 'combobox';
-  const filled = u => u.some(e => (listed(e) ? read.stateOf(e) === 'committed' : e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.type === 'file' ? e.files.length > 0 : String(e.value).trim() !== ''));
+  // A259 (23 Dec 2026, seen live: such a choice asked again, and Send refused): a reader that fails says not filled, never a guess; so does a choice the site marks wrong, and text typed in a list still open (A147).
+  const read = globalThis.__jobadabraReadBack, listed = e => e.getAttribute('role') === 'combobox', typed = e => String(e.value).trim() !== '';
+  const says = e => { try { return read.stateOf(e) === 'committed' && (e.type === 'file' || e.getAttribute('aria-invalid') !== 'true'); } catch { return false; } };
+  const holds = e => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.type === 'file' ? e.files.length > 0 || says(e) : listed(e) ? (read ? says(e) : typed(e) && e.getAttribute('aria-expanded') !== 'true') : typed(e) || (e.tagName === 'INPUT' && says(e)));
+  const filled = u => u.some(holds);
+  const why = u => (['checkbox', 'radio'].includes(u[0].type) ? 'unticked' : u[0].type === 'file' ? 'no-file' : typed(u[0]) ? 'typed' : u[0].getAttribute('aria-invalid') === 'true' ? 'invalid' : 'empty');   // for the app's log: a reason, never what the field holds
   const labelOf = e => { const l = e.labels?.[0]?.cloneNode(true); l?.querySelectorAll('select,option,input,textarea,button').forEach(x => x.remove()); return (l?.textContent || e.getAttribute('aria-label') || globalThis.__jobadabraLabelBefore?.(e) || e.name || '').replace(/\\s+/g, ' ').trim().slice(0, 120); };   // 120: the cut the page's finder knows (background-session.mjs namedField)
   const W = innerWidth || 1, H = innerHeight || 1, r4 = n => Math.round(n * 1e4) / 1e4;
   const box = u => { const rs = u.map(e => e.getBoundingClientRect()), x = Math.min(...rs.map(r => r.left)), y = Math.min(...rs.map(r => r.top));
     return {x: r4(x / W), y: r4(y / H), w: r4((Math.max(...rs.map(r => r.right)) - x) / W), h: r4((Math.max(...rs.map(r => r.bottom)) - y) / H)}; };
   const a = document.activeElement;
   const unitLabel = u => (u.length > 1 && u[0].closest('fieldset')?.querySelector('legend')?.textContent.replace(/\\s+/g, ' ').trim().slice(0, 120)) || labelOf(u[0]);   // a radio group: its question
-  return {address: (location.host + location.pathname).slice(0, 200), fields: units.length, filled: units.filter(filled).length, left: units.filter(u => required(u) && !filled(u)).map(u => ({label: unitLabel(u), ...box(u)})), active: a && all.includes(a) ? labelOf(a) : ''};
+  return {address: (location.host + location.pathname).slice(0, 200), fields: units.length, filled: units.filter(filled).length, left: units.filter(u => required(u) && !filled(u)).map(u => ({label: unitLabel(u), why: why(u), ...box(u)})), active: a && all.includes(a) ? labelOf(a) : ''};
 })()`;
 /**
- * The page's facts for the viewer ({address, fields, filled, left: [{label, x, y, w, h}], active}; the address never has its query), or null when the page cannot be read.
+ * The page's facts for the viewer ({address, fields, filled, left: [{label, why, x, y, w, h}], active}; the address never has its query), or null when the page cannot be read.
  * frames (optional): {worlds: Map kept across reads, targets: async () => [{id, cdp}]} for iframes that run in their own process (see withFrames).
  */
 export async function pageFacts(cdp, frames = {}) {
@@ -80,8 +84,22 @@ export async function pageFacts(cdp, frames = {}) {
   return main ? withFrames(cdp, main, frames) : null;
 }
 
+const MAINS = new WeakMap();   // CDP session -> the main worlds it was told of: Runtime.enable tells them once per session, however many readers ask
+/** The main world of each frame, by frame id: where the extension's fill kit and form reader live (extension/fill-one.js), so a frame is read with the same labels, buttons and picks as the page. */
+export async function mainWorlds(cdp) {
+  if (MAINS.has(cdp)) return MAINS.get(cdp);
+  const worlds = new Map();
+  MAINS.set(cdp, worlds);
+  cdp.on?.('Runtime.executionContextCreated', event => { const context = event?.context; if (context?.auxData?.isDefault && context.auxData.frameId) worlds.set(context.auxData.frameId, context.id); });
+  await cdp.send('Runtime.enable').catch(() => null);
+  return worlds;
+}
 // One isolated world per frame, kept in `worlds` (a read every 500 ms must not add a world each time); a stale id (the frame navigated) is dropped and made once more.
-async function readInWorld(cdp, worlds, frameId) {
+async function readInWorld(cdp, worlds, frameId, mains) {
+  if (mains.has(frameId)) {
+    const contextId = mains.get(frameId);
+    try { return (await cdp.send('Runtime.evaluate', {expression: PAGE_FACTS, returnByValue: true, contextId})).result?.value; } catch { if (mains.get(frameId) === contextId) mains.delete(frameId); }   // the frame moved on: its isolated world is read
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
     let contextId = worlds.get(frameId);
     if (!contextId) { ({executionContextId: contextId} = await cdp.send('Page.createIsolatedWorld', {frameId, worldName: 'jobadabra-facts'})); worlds.set(frameId, contextId); }
@@ -96,10 +114,10 @@ async function readInWorld(cdp, worlds, frameId) {
 // A frame that cannot be read is skipped.
 async function withFrames(cdp, main, {worlds = new Map(), targets = async () => []} = {}) {
   const tree = await cdp.send('Page.getFrameTree').catch(() => null);
-  const children = tree?.frameTree?.childFrames || [];
+  const children = tree?.frameTree?.childFrames || [], mains = children.length ? await mainWorlds(cdp) : new Map();
   const separate = await targets().catch(() => []);
   for (const id of worlds.keys()) if (!children.some(({frame}) => frame.id === id)) worlds.delete(id);
-  const sources = [...children.map(({frame}) => ({id: frame.id, read: () => readInWorld(cdp, worlds, frame.id)})),
+  const sources = [...children.map(({frame}) => ({id: frame.id, read: () => readInWorld(cdp, worlds, frame.id, mains)})),
     ...separate.map(target => ({id: target.id, read: async () => (await target.cdp.send('Runtime.evaluate', {expression: PAGE_FACTS, returnByValue: true})).result?.value}))];
   if (!sources.length) return main;
   const size = await cdp.send('Runtime.evaluate', {expression: '[innerWidth || 1, innerHeight || 1]', returnByValue: true}).catch(() => null);
@@ -115,7 +133,7 @@ async function withFrames(cdp, main, {worlds = new Map(), targets = async () => 
       const [fw, fh] = [x1 - x0, y1 - y0];
       merged.fields += facts.fields;
       merged.filled += facts.filled;
-      merged.left.push(...facts.left.map(box => ({label: box.label, x: r4((x0 + box.x * fw) / W), y: r4((y0 + box.y * fh) / H), w: r4(box.w * fw / W), h: r4(box.h * fh / H)})));
+      merged.left.push(...facts.left.map(box => ({label: box.label, ...(box.why ? {why: box.why} : {}), x: r4((x0 + box.x * fw) / W), y: r4((y0 + box.y * fh) / H), w: r4(box.w * fw / W), h: r4(box.h * fh / H)})));
       if (!merged.active) merged.active = facts.active;
     } catch { /* this frame cannot be read: the form judge's ready still gates Submit */ }
   }

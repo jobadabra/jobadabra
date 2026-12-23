@@ -339,8 +339,9 @@ function watchButton(v, card) {
 }
 // The band's status, with the questions still open by name: the form's own list, or else the fields the page shows empty.
 function statusOf(v, item, card, form, drafts) {
-  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, count: oneCount(form), names: openNames(form, {drafts, boxes: (v.facts?.left || []).map(box => box.label), letter: letterDropped(item.background, form) || !!letterLeft(item.id)}),   // A135: the letter counts too
-    pageLeft: !!v.asks?.pageLeft()});
+  const boxes = (v.facts?.left || []).map(box => box.label), listed = v.asks ? new Set(askedItems(form).map(one => keyOf(one.label))) : new Set();
+  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, count: oneCount(form), names: openNames(form, {drafts, boxes, letter: letterDropped(item.background, form) || !!letterLeft(item.id)}),   // A135: the letter counts too
+    pageLeft: !v.asks || !!v.asks.pageLeft() || boxes.some(label => !listed.has(keyOf(label)))});   // A259: "here" only while every question left has its row below
 }
 /** The marks on the live picture where fields are left, and the line that names those the list does not. `form`: the form's report. */
 function paintMarks(v, card, form) {
