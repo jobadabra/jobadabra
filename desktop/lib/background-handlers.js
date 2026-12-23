@@ -165,9 +165,9 @@ export function registerBackgroundHandlers(ctx) {
       if (storage.settings().setupDone && backup.due(storage.settings())) backupNow(why);
       else appLog('data', 'backup not due', {decidedBy: why});
     };
-    startDailyCounts(storage, {demo: DEMO});
     backupIfDue('due at start');
     setInterval(() => backupIfDue('weekly tick'), e2eMs('BACKUP_TICK', 6 * 3600 * 1000));
+    startDailyCounts(storage, {demo: DEMO});
     // Catch-up share to the central pool: what a cut-short or offline run could not send (finds go out one by one as they happen).
     if (!DEMO && storage.settings().setupDone && poolShare.on(storage)) setTimeout(() => pipeline.run(storage, ['src.contribute', '--send'])
       .then(({code}) => appLog('pool', 'catch-up share at start', {code}), error => appLog('pool', 'catch-up share failed', {error: error.message})), 60000);
