@@ -28,6 +28,7 @@ import {drawerStatus} from '../drawer-status.js';
 import {bandShown, statusBand} from './drawer-band.js';
 import {closeLive, renderLive} from './session-live.js';
 import {showsReview} from './ready-drawer.js';
+import {findCheck} from './live-parts.js';
 import {paintEnding} from './session-ending.js';
 import {renewLinkedin} from './linkedin-consent.js';
 import {storeName} from '../store-words.js';
@@ -195,7 +196,7 @@ export function renderNextStep(item) {
 function drawStep(item) {
   // A hidden-browser session (spec 2026-10-27-background-apply-execution, step B) has no Chrome tab of the person's: its card is the live page.
   if (item.background && !isSubmitted(item)) {
-    const card = renderLive(item, {toast: toastMessage, showInPage: label => showInForm(item, label), showCheck: () => showCheck(item), findCheck: () => window.pilot.reviewFocus(item.id, '', item.url, sessionCompany(item), 'check'), formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), renewLinkedin, skip: () => skipSession(item), cancel: () => cancelSession(item), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item.id, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), notSent: () => removeSession(item, 'notSent'), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
+    const card = renderLive(item, {toast: toastMessage, showInPage: label => showInForm(item, label), showCheck: () => showCheck(item), findCheck: () => findCheck(item, sessionCompany(item)), formState: id => reviewStates.get(id), redraw: () => renderNextStep(item), open: () => restartSession(item), again: () => fillAgainSession(item), renewLinkedin, skip: () => skipSession(item), cancel: () => cancelSession(item), sent: () => submittedButton(item, t('pagesSession.iSubmitted'), 'primary'), unsure: () => sentQuestion(item.id, {sent: day => markSubmitted(item, day), notSent: () => removeSession(item, 'notSent')}), notSent: () => removeSession(item, 'notSent'), problem: (title, text) => toastMessage(title, text, sessionPlace(item), 'bad')});
     if (card.saved) window.pilot.cloudOneLooked?.(item.id)?.catch(() => {});   // a filled form of a named server run was looked at: only then is "Fill and send" offered
     show($('ss-full-toggle'), false); $('ss-full').hidden = true;
     const {checks, needs: forYou, audit, done} = readSessionMessage(item.question);
