@@ -3,6 +3,7 @@
 import {FREE_BASE} from './ai-free.js';
 import {UNAVAILABLE, call as callWith, keyOf} from './hosted-search.js';
 import {siteOffForUser, siteOffReason} from './recipes.js';
+import {isTwin} from './twin.js';
 import {read as keychainRead} from './keychain.js';
 import {installId} from './pool-share.js';
 import {installToken} from './install-token.js';
@@ -125,3 +126,26 @@ export const runsRead = async (storage, since, options) => call(storage, `/api/r
 /** Stops these jobs of the auto night one by one (the whole-night stop would also end a readiness night). -> {ok}: true only when every one was stopped. */
 export const autoStop = async (storage, jobs, options) => ({ok: (await Promise.all((jobs || []).map(job => stop(storage, job, options)))).every(result => result.ok)});
 
+// A form our server keeps open for its person (lib/held-form.js). Off for everyone until the plan's last part is approved: only JOBADABRA_HELD_FORMS=1 opens it, and never the live-test twin, which holds a copy of the owner's key.
+export const heldFormsOn = () => process.env.JOBADABRA_HELD_FORMS === '1' && !isTwin() && !siteOffForUser();
+/** What the site says of this job's held form and its one press -> {ok, form, press} or {ok: false, status?, error}. The install's key alone; never throws. */
+export async function heldForm(storage, job, options = {}) {
+  const none = {ok: true, form: {held: false, ended: 'not_held'}};
+  if (!heldFormsOn()) return none;
+  const got = await callWith(storage, `/api/ready/form?job=${encodeURIComponent(job)}`, {...options, key: await keyFor(storage, options)});
+  return got.status === 404 ? none : got;   // the route answers 200 for every form, also one that is over: a 404 is a site that holds no forms (agreed with the site's side, 23 Dec 2026), not a connection to try again
+}
+/** Opens its live view, the key in a header and never in the address -> {send(object), close()}; `closed` is heard once, also for a connection that never opened (then it throws too). */
+export async function heldSocket(storage, job, {message, closed}, {WebSocketClass = globalThis.WebSocket, timeout = 15000, ...options} = {}) {
+  const key = heldFormsOn() ? await keyFor(storage, options) : '';
+  if (!key) throw new Error('no key for the held form');
+  const socket = new WebSocketClass(`${FREE_BASE.replace(/\/api\/ai$/, '').replace(/^http/, 'ws')}/api/ready/live?job=${encodeURIComponent(job)}`, {headers: {'x-api-key': key}});
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { reject(new Error('the live view did not open')); socket.close(); }, timeout);
+    socket.addEventListener('open', () => { clearTimeout(timer); resolve(); });
+    socket.addEventListener('error', () => { clearTimeout(timer); reject(new Error('the live view was refused')); });
+    socket.addEventListener('close', () => { clearTimeout(timer); reject(new Error('the live view closed')); closed(); });
+    socket.addEventListener('message', event => { let given; try { given = JSON.parse(event.data); } catch { return; } message(given); });
+  });
+  return {send: given => { if (socket.readyState === 1) socket.send(JSON.stringify(given)); }, close: () => socket.close()};
+}

@@ -129,3 +129,26 @@ test('an outcome for a job whose Application record is gone is dropped, not retr
   assert.equal(await r.side.take(a.session, {state: 'submitted', attempt: 'att'}), null);
   assert.deepEqual(r.mails, []);
 });
+
+test('a Send on a form our server keeps open is written before it leaves: never filled again until the site says nothing was sent', async () => {
+  const r = rig(), row = await r.add('h', 'fill'), {url} = r.records.get(row.session);
+  await r.store.handoff(url, row.session, '', 'filled_on_server');
+  assert.equal(r.store.mayCarryOn(await r.store.read(url)), true, 'before the press, Continue may fill it here');
+  assert.equal((await r.side.heldPress(row.session, 'held_press')).reason, 'submission_outcome_unknown');
+  assert.equal(r.store.mayCarryOn(await r.store.read(url)), false, 'a job that may have been sent is not filled again');
+  assert.ok(await r.side.heldPress(row.session, 'held_press'), 'a second Send, after the server said nothing had gone');
+  const back = await r.side.heldPress(row.session, 'held_back');
+  assert.deepEqual([back.reason, back.cloudAt, back.heldWas, r.store.mayCarryOn(back)], ['filled_on_server', undefined, undefined, true]);
+  await r.side.heldPress(row.session, 'held_press');
+  assert.equal((await r.side.take(row.session, {state: 'submitted', attempt: 'run-1'})).state, 'receipt_confirmed');
+  assert.deepEqual(r.mails, [], 'their own Send: no "applied for you" mail');
+  assert.equal(await r.side.heldPress(row.session, 'held_back'), null, 'a confirmed send is final');
+});
+
+test('after "It was not sent" our server never presses that form again', async () => {
+  const r = rig(), row = await r.add('n', 'fill'), {url} = r.records.get(row.session);
+  await r.store.handoff(url, row.session, '', 'filled_on_server');
+  await r.side.heldPress(row.session, 'held_press');
+  assert.equal((await r.store.notSent(url)).reason, 'not_sent');
+  assert.equal(await r.side.heldPress(row.session, 'held_press'), null);
+});

@@ -37,6 +37,7 @@ import {registerOfficeHandlers} from './office-handlers.js';
 import {backgroundBrowserAddon} from './background-browser-download.js';
 import {fillingHidden} from './lifecycle.js';
 import {registerBackgroundBrowserHandlers} from './background-browser-handlers.js';   // Jobadabra's browser, downloaded on use
+import {heldFormsFor} from './held-form-wiring.js';
 import {registerLiveViewHandlers, requiredLeft} from './live-view-handlers.js';
 import {beingSent} from '../renderer/session-state.js';
 import {setSend} from './send-step.js';
@@ -80,7 +81,7 @@ export function registerSetupHandlers(ctx) {
   };
   sweepOldWindows(storage);
   let liveViews = null;   // the live view's handlers: a closing window gives its stream up through them
-  liveViews = registerLiveViewHandlers({DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: heldPage,   // a hidden-browser session's held tab, in the app
+  liveViews = registerLiveViewHandlers({served: tell => heldFormsFor(storage, {tell, log: (what, data) => appLog('apply', what, data)}), DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: heldPage,   // a hidden-browser session's held tab, in the app
     // submitControl with `press`: the person's Send, held as a press (store.personPress).
     submitControl: (id, press) => backgroundApplyFor(storage).submitControl(id, press), stop: id => stopSession(storage, id),
     onPerson: (id, acted) => { parts()?.browser().checkTried(id, acted).catch(() => appLog('apply', 'check: the person could not be said to the page', {session: id})); },

@@ -11,7 +11,7 @@ import {PRE_READY} from './update-apply-recovery.js';
 import {log as appLog} from './log.js';
 import {createPressLines} from './press-line.js';
 import {createStoreLane} from './background-apply-lane.js';
-import {createPressEvents, RESERVED} from './background-press-events.js';
+import {createPressEvents, heldPress, RESERVED} from './background-press-events.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, withMax} from '../renderer/max-automation.js';
 import {leftForPerson} from '../renderer/left-for-person.js';
 import {wasReady} from '../renderer/ready-groups.js';
@@ -486,9 +486,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    */
   async function fromCloud(url, session, outcome) {
     return serial(url, async app => {
-      const state = await load(app);
-      if (!state || state.session !== session || state.receiptAt) return null;
-      const pressed = ['submitted', 'unknown'].includes(outcome?.state);
+      const state = await load(app); if (!state || state.session !== session || state.receiptAt) return null;
+      const pressed = ['submitted', 'unknown'].includes(outcome?.state), held = /^held_/.test(outcome?.state) ? {next: heldPress(state, outcome.state, realNow())} : null;
+      if (held) return held.next && save(app, held.next);
       if (state.state !== 'cloud' && !(pressed && state.state === 'needs_user_handoff' && !state.attempt && state.cloudAt > 0)) return null;
       if (outcome.state === 'submitted') return save(app, {...state, state: 'receipt_confirmed', manualOverride: false, via: 'cloud', cloudAttempt: String(outcome.attempt || '').slice(0, 80), receiptAt: realNow()});
       return manual(app, state, outcome.state === 'unknown' ? 'submission_outcome_unknown' : String(outcome?.reason || 'needs_user').slice(0, 80));

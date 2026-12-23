@@ -56,15 +56,16 @@ export async function requiredLeft(page, id, openCdp = openCdpSession) {
 }
 
 /**
- * Register livePage(session) -> {open, error?}, liveOpen(session) -> {ok, closed?, error?}, liveInput(session, message), liveClose(session), liveSubmit(session) and liveStop(session). page(session) -> the held tab's loopback CDP address
+ * Register livePage(session) -> {open, error?, held? (lib/held-form.js look)}, liveOpen(session) -> {ok, closed?, error?}, liveInput(session, message), liveClose(session), liveSubmit(session) and liveStop(session). page(session) -> the held tab's loopback CDP address
  * or null; submitControl(session) -> the page's own sending button the form judge named while its ready stands, else ''; stop(session) marks that one stopped.
  * Invariants: one view per session; input reaches only the session it names; a file is answered only from the person's CV or the app's own Open dialog;
  * a view belongs to the window that opened it (the app's, or the page's own window: lib/live-window.js), hears only that one's close, and the newest open takes the picture;
  * a Send says where it is through sendStep(session, {step: 'checking' | 'pressing', at, since}, or null once it is over), and a second press of it joins the first (`beingSent`: clicked, the site has not answered);
+ * a form our server keeps open (`served(tell)`, lib/held-form-wiring.js) has its view, the person's hands and Send there, never here;
  * Submit presses only the judge's button, only after a fresh read of the page finds no required field empty (the person's press: never retried).
  */
 export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWindow, page, submitControl = async () => '', stop = () => false, getWindow = () => null, dialog, log = () => {}, onPerson = () => {},
-  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, clock = Date.now}) {
+  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, clock = Date.now, served = null}) {
   // Why (2026-10-28, Gitar on #2339, twice): a close or a newer open can land at ANY await of an open (the page's address, the CDP session, the attach). Each open takes
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
   const tokens = new Map();  // session -> the token of the open (or close) that is current
@@ -73,9 +74,15 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   const opened = new Set();   // sessions whose view was shown once: the first opening starts at the first field, every later one keeps the place
   const viewers = new Map();   // session -> the window that asked for the current view (its webContents)
   const sayTo = sender => (liveWindow?.owns(sender) ? (channel, payload) => { if (!sender.isDestroyed()) sender.send(channel, payload); } : toWindow);
+  // A held form's state and facts reach the drawer too while its picture is in the page's own window: the card and its Send are in the drawer.
+  const there = DEMO ? null : served?.((id, message) => {
+    const viewer = sayTo(viewers.get(id));
+    viewer('liveEvent', {session: id, message});
+    if (viewer !== toWindow && ['state', 'needs'].includes(message.kind)) toWindow('liveEvent', {session: id, message});
+  });
   const stale = (id, mine) => tokens.get(id) !== mine;
   const retire = id => { const view = views.get(id); views.delete(id); view?.close(); };
-  const close = id => { tokens.set(id, Symbol('live')); pressed.delete(id); retire(id); };
+  const close = id => { tokens.set(id, Symbol('live')); pressed.delete(id); there?.close(id); retire(id); };
   const resolveFile = async choice => {
     if (choice === 'cv') { const file = storage.path('cv.pdf'); return fs.existsSync(file) ? file : null; }
     if (choice !== 'pick') return null;
@@ -86,6 +93,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // A browser that does not answer (busy, its 2 s read ran out) is "cannot tell" (open: null), never "closed" (review of [ap] 7/7): only a browser that lists no such tab says closed.
   ipcMain.handle('livePage', async (_, session) => {
     if (DEMO) return {open: false, demo: true, error: 'The demo app has no hidden browser.'};
+    if (there?.has(String(session || ''))) return {open: null, held: await there.look(String(session))};
     const address = await page(String(session || '')).catch(() => undefined);
     const at = savedAt(String(session || ''));
     const result = address === undefined ? {open: null} : address ? {open: true} : {open: false, error: CLOSED};
@@ -97,6 +105,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     if (DEMO) return {ok: false, error: 'The demo app has no hidden browser.'};
     const mine = Symbol('live');
     tokens.set(id, mine); viewers.set(id, event?.sender); retire(id);
+    if (there?.has(id)) { await there.open(id); return {ok: true}; }   // its events say where it stands: connecting, open, offline or over
     const dropped = {ok: false, error: 'The live page was closed before it opened.'};
     const address = await page(id).catch(() => undefined);
     if (stale(id, mine)) return dropped;
@@ -154,6 +163,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // held: the window says why nothing happened (A96)
   ipcMain.handle('liveInput', (_, session, message) => {
     const id = String(session || '');
+    if (there?.has(id)) return there.input(id, message) || {held: true};
     if (filling(id) || sends.has(id)) {
       if (isClick(message)) kept(id, sends.has(id) ? 'sending' : 'filling');
       return {held: true, ...(sends.has(id) ? {sending: true} : {})};
@@ -167,6 +177,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   ipcMain.handle('liveClose', async (event, session) => {
     const id = String(session || ''), view = views.get(id);
     if (viewers.get(id) !== event?.sender) return true;
+    there?.close(id);
     tokens.set(id, Symbol('live')); views.delete(id);   // closed from this moment, also for an open under way
     await view?.leave?.();
     view?.close();
@@ -194,6 +205,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // Why (seen live by the owner, 21 Dec 2026, 0.9.84): the checks before the click took many seconds with nothing said; a second press meanwhile answered "Not submitted", while the first was on its way.
   ipcMain.handle('liveSubmit', (_, session, shown) => {
     const id = String(session || '');
+    if (there?.has(id)) return there.send(id);
     if (sends.has(id)) return sends.get(id);
     if (!DEMO && beingSent(id)) return {ok: true, sending: true};   // clicked already, the site has not answered: nothing is pressed again
     const at = clock();
