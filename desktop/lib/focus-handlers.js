@@ -5,6 +5,7 @@ import {trackEnding} from './ending-flow.js';
 import {cloudAutoOf} from './cloud-auto.js';
 import {copyMessage, copyFields} from '../i18n/display-copy.js';
 import {focusDisplayReply} from './pipeline-commands.js';
+import {sendOwnerFor} from './send-owner.js';
 import {jobId} from './daily-parts.js';
 import * as autoPrep from './auto-prep.js';
 import * as notionGate from './notion-gate.js';
@@ -66,7 +67,7 @@ export function registerFocusHandlers(ctx) {
     appLog('applied', `asked from the app (you): ${job}`);
     const result = await pipeline.setStatus(storage, job, status, on).catch(error => ({ok: false, error: error.message}));
     appLog('applied', `asked from the app (you): ${job} -> ${result?.ok ? 'marked applied' : result?.error || 'failed'}`);
-    if (result?.ok) { track('applied', {how: 'manual'}); cloudAutoOf(storage)?.stopForUrl(job); server.sessionSubmitted(job); }   // the job is Applied: its sessions are over, as for a submit the extension saw
+    if (result?.ok) { track('applied', {how: 'manual'}); cloudAutoOf(storage)?.stopForUrl(job); server.sessionSubmitted(job); sendOwnerFor(storage).chromeEnded(job, 'yes'); }   // the job is Applied: its sessions are over, as for a submit the extension saw
     return result;
   });
   // Undo of a dismissal: the job's earlier stage. Neither schedule may start it by itself afterwards (owner via 27, 21 Dec 2026: Undo must "never start a fill by itself"), so it leaves them first.

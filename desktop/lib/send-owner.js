@@ -100,6 +100,25 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
   const tell = (url, attempt, ended) => { const job = jobCode(url); if (attempt && ended) owe(job, {do: 'told', job, attempt, ended}); };
   /** The person's "It was not sent". */
   const saidNo = (url, at) => { const job = jobCode(url); if (asks(job)) owe(job, {do: 'answer', job, sent: false, at}); };
+  const inChrome = () => storage?.settings?.()?.chromeSends || {};
+  /**
+   * The person's Submit in their own Chrome cannot be held back, so the site is told at once, or when it is back: from then on nobody else sends the job, also while no confirmation came. `press` names it: {session, press}.
+   * A second press while the first is still open is the same Send to the site.
+   */
+  function chromePressed(url, {session, press}) {
+    const job = jobCode(url);
+    if (!asks(job) || inChrome()[job]) return;
+    const attempt = attemptOf({session: `chrome:${session}`, notSentAt: press});
+    storage.saveSettings({chromeSends: Object.fromEntries([...Object.entries(inChrome()), [job, attempt]].slice(-MAX_OWED))});
+    owe(job, {do: 'told', job, attempt, ended: 'no_word'});
+  }
+  /** What settled that press: 'confirmed' (the page), 'yes' or 'no' (the person's answer, or the page's own refusal). Nothing when no press in Chrome is open: a hidden form's receipt marks a job Applied too, and its Send has its own words. */
+  function chromeEnded(url, how) {
+    const job = jobCode(url), {[job]: attempt, ...rest} = inChrome();
+    if (!attempt) return;
+    storage.saveSettings({chromeSends: rest});
+    owe(job, how === 'confirmed' ? {do: 'told', job, attempt, ended: 'confirmed'} : {do: 'answer', job, sent: how === 'yes', at: now()});
+  }
   /** This computer starts to fill the job: our server does not start it meanwhile. No answer is fine here: only the Send waits for one. */
   const hold = async url => { const job = jobCode(url); if (asks(job)) await take(job); };
   /** This computer is done with it, or hands it to our server. */
@@ -120,7 +139,7 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     tell(url, state.siteAttempt, endWord(state));
     if (state.state === 'receipt_confirmed' || (state.state === 'needs_user_handoff' && ENDS_HERE.has(state.reason))) give(url);
   }
-  return {ask, tell, saidNo, hold, give, renew, saved};
+  return {ask, tell, saidNo, chromePressed, chromeEnded, hold, give, renew, saved};
 }
 
 const owners = new WeakMap();

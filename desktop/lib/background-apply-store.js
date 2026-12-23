@@ -141,7 +141,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return await save(app, {...state, ...checkAfter(state, reason), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     } finally { if (lowers && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app); }
   };
-  const {reserveFor, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines});
+  const {reserveFor, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines, sendOwner});
 
   const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, sendOwner, now, realNow, uuid});
   /** The stored run. `known`: what this app last wrote of it will do (nothing is decided on it). */
@@ -426,6 +426,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return next && save(app, next);
   });
   async function notSent(url) {
+    sendOwner.chromeEnded(url, 'no');   // a Send in their own Chrome is answered by the same "It was not sent"
     return serial(url, async app => {
       const state = await load(app);
       // Their answer while it is filled again (unsurePress) ends that run too: the window removes the session and closes its page, so a run left active would hold the job for good.
