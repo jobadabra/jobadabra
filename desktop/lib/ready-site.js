@@ -151,3 +151,7 @@ export async function heldSocket(storage, job, {message, closed}, {WebSocketClas
   });
   return {send: given => { if (socket.readyState === 1) socket.send(JSON.stringify(given)); }, close: () => socket.close()};
 }
+const LOCK_ANSWER_MS = 8000;
+/** The site's lock on one application, {do: take | renew | give | send | told | answer, job, …} (lib/send-owner.js): as long as a person waits at a pressed Send, then no answer. Never throws. */
+export const lock = async (storage, body, {fetcher = globalThis.fetch, ...options} = {}) => { const within = (url, init) => fetcher(url, {...init, signal: AbortSignal.timeout(LOCK_ANSWER_MS)});
+  return callWith(storage, '/api/ready/lock', {method: 'POST', body, ...options, fetcher: within, key: await keyFor(storage, {fetcher: within})}); };

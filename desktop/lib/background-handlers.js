@@ -19,6 +19,7 @@ import * as viewCache from './view-cache.js';
 import {backgroundApplyFor, watchStalled} from './background-apply-controller.js';
 import {e2eMs} from './e2e-timing.js';
 import {log as appLog} from './log.js';
+import {sendOwnerFor} from './send-owner.js';
 import {resumeDelay, scheduleResume} from './resume-queue.js';
 import {networkUp} from './network-up.js';
 import {serversRunSearch} from './one-place.js';
@@ -54,6 +55,7 @@ export function registerBackgroundHandlers(ctx) {
     moves.catch(() => {}).then(() => backgroundApplyFor(storage).sweepInterrupted()).then(() => tellContinuing(backgroundApplyFor(storage).continuing(), toWindow, backgroundApplyFor(storage).continuingOne())).catch(error => appLog('apply', `interrupted presses not checked: ${error.message}`));
     // Stalled press (2026-10-29, owner): a press with no reply 3 minutes on is handed to the person by the app's own timer, extension open or not (guard test/unit/main/stalled-press-wired.test.js).
     watchStalled(() => backgroundApplyFor(storage).sweepStalled(), {onError: error => appLog('apply', `stalled presses not checked: ${error.message}`)});
+    watchStalled(() => sendOwnerFor(storage).renew(), {every: 60000, onError: error => appLog('apply', `the jobs held here were not renewed: ${error.message}`)});   // one owner per application (lib/send-owner.js): the site lets go after 3 minutes of silence
     syncCv();
     // Recent activity from Notion ⏱️ Search runs (every run's row, wherever it ran), every 15 s.
     let notionTimer;

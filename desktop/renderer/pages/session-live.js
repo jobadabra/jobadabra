@@ -396,7 +396,7 @@ function drawCard(item, on = view?.on) {
   paintFold(review || status.kind === 'ready' ? 0 : filledCount(form));
   checkOpens(v, card, {find: v.on?.findCheck || on?.findCheck, current: () => view === v && !isAway(v.id), watch: found => { keepPlaceFor = found ? v.id : ''; dispatch(v, {type: 'watch'}); keepPlaceFor = ''; }});
   clearInterval(clock);
-  if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') { const head = $('ss-question').querySelector('.status-title'); if (head) head.textContent = liveCard(item.background, v.facts).title; } }, 1000);
+  if (card.kind === 'countdown' && !item.background.sendWaits) clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') { const head = $('ss-question').querySelector('.status-title'); if (head) head.textContent = liveCard(item.background, v.facts).title; } }, 1000);
   return card;
 }
 /**
