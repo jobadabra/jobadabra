@@ -10,6 +10,7 @@
 //  3. pageRole is the structure rule: it answers only when no AI kind exists (desktop/test/unit/main/page-kind.test.js).
 
 import {buttonPhrase} from './alias-schema.js';
+import {OUR_MARK} from './our-marks.js';
 
 // The fill mark, which may carry the session the app opened the tab for: #jobpilotto-fill=<id> (spec 2026-10-12-tab-owned.md). Always the last part of the address.
 const MARK_RE = /#jobpilotto-fill(?:=([A-Za-z0-9_-]{1,64}))?$/;
@@ -323,4 +324,9 @@ export function readTabs(tabs = [], kept = {}) {
     if (fromUrl && kept[tab.id] !== fromUrl) mark[tab.id] = fromUrl;
   }
   return {reading, mark};
+}
+
+/** The kit's answers without the ones holding our own mark (A229): such a question is unanswered, so the answer call asks it. Says which, never the value. */
+export function withoutOurMarks(kitAnswers = [], say = () => {}) {
+  return kitAnswers.filter(each => !OUR_MARK.test(String(each.answer ?? '')) || (say(String(each.question || each.field || '').slice(0, 80)), false));
 }

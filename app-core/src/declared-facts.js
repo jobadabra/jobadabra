@@ -23,7 +23,7 @@ A line that says where the applicant lives states one thing: where they live now
 Answer every id.`;
 
 const CHOICES = ['select', 'radio', 'combobox'];
-const APP_WORDS = /\((?:new|guess|two answers:[^()]*)\)|❓/i;   // our own marks on the answers page (desktop/renderer/answers-model.js withState, open questions), never page wording
+export const APP_WORDS = /\((?:new|guess|two answers:[^()]*)\)|❓/i;   // our own marks on the answers page (desktop/renderer/answers-model.js withState, open questions), never page wording
 // Words and figures only: the AI copies a line with its bullet, table bars, bold or quote marks, or without them (measured 20 Dec 2026: every quote of a saved answer came with its "- ").
 const plain = (text) => String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 

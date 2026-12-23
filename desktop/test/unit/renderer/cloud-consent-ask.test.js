@@ -24,3 +24,9 @@ test('a no our servers have not confirmed: the row says so and that the app keep
   assert.match(view.line, /have not confirmed the deletion yet, so an application they already have may still be sent\. Jobadabra keeps asking/);
   assert.equal(consentLine(true, {open: false, agreed: false, owed: false}), null);
 });
+
+test('the 7 more days are agreed to only when the question said them: the light offer, which shows no question, never does', async () => {
+  const turn = async said => { const calls = [], heard = []; await turnOnAsked({}, {ask: async given => { heard.push(given); return said; }, pilot: {hostedOn: async given => { calls.push(given); return given.agreed ? {ok: true} : {ok: false, needsConsent: 1, copy: true}; }}}); return {last: calls.at(-1), heard}; };
+  assert.deepEqual(await turn('copy'), {last: {agreed: 1, agreedCopy: true}, heard: [{copy: true}]});
+  assert.deepEqual((await turn(true)).last, {agreed: 1});
+});

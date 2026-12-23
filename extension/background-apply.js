@@ -110,9 +110,30 @@ async function pickHeld(session, ask) {
 /** The page's own stop flag (page/fill.js refuses while it is set): cleared in one document for the person's answer, set again in every frame as a hand-over leaves it. */
 const pageGo = target => chrome.scripting.executeScript({target, world: 'MAIN', func: () => { delete window.__jobadabraStopped; }}).catch(() => {});
 const pageHold = tabId => chrome.scripting.executeScript({target: {tabId, allFrames: true}, world: 'MAIN', func: () => { window.__jobadabraStopped = true; }}).catch(() => {});
+/** In the page: whether the field named `label` is an agreement, or any box to tick: only the person's own press ticks one (tickHeld). */
+function isTick(label) {
+  const panel = globalThis.__jobadabraPanelForm;
+  return !!panel?.fields().some(field => panel.clean(field.label) === panel.clean(label) && (field.category === 'legal' || field.el?.type === 'checkbox' || field.el?.getAttribute?.('role') === 'checkbox'));
+}
+/** The answers the person gave in the app while a check stood (desktop/lib/after-check-answers.js), each into its one named field, once the check is passed and the page is let go. Never presses anything. -> the ones written. */
+async function writeAfterCheck(session, answers) {
+  const placed = [];
+  for (const each of answers.slice(0, 30)) {
+    const label = String(each?.label || '').slice(0, 1000), value = String(each?.value || '').slice(0, 4000);
+    const at = label && value && !isStopped() ? await owned().fieldIn(session, label).catch(() => null) : null;
+    if (!at) continue;
+    const target = {tabId: at.tabId, documentIds: [at.documentId]};
+    const [tick] = await chrome.scripting.executeScript({target, func: isTick, args: [at.label || label]}).catch(() => [{result: true}]);   // a page that cannot say is left alone
+    if (tick?.result !== false) continue;
+    const result = await fillOne({tabId: at.tabId, target, top: at.frameId === 0, label: at.label || label, value, person: true, expires: Date.now() + 60000}).catch(() => null);
+    if (result?.ok) placed.push(each);
+  }
+  decide('apply', 'answers given during the check are filled in', {session, given: answers.length, placed: placed.length});
+  return placed;
+}
 // The hand-overs that end the run: its page stops too, so a fill already running there ends at its next stage. Any other one keeps the page, so a question can be answered in place.
 // The person's own step on a held page, a check or a sign-in (check-passed.js). `reader`: fill-flow.js's page readers, which imports this file, so it hands them over (initFillFlow).
-const checks = createCheckPassed({sinceOurs: msSinceOurMove, owned, done: tabId => setApply(tabId, 'done'), go: async tabId => { setApply(tabId, WORKING); await clearCheckNeed(tabId); await pageGo({tabId, allFrames: true}); }, hold: async tabId => { setApply(tabId, 'your-turn'); await pageHold(tabId); }, reader: () => reader, judge: formAfterAnswer, jobOf, isStopped,
+const checks = createCheckPassed({sinceOurs: msSinceOurMove, owned, done: tabId => setApply(tabId, 'done'), go: async tabId => { setApply(tabId, WORKING); await clearCheckNeed(tabId); await pageGo({tabId, allFrames: true}); }, write: writeAfterCheck, hold: async tabId => { setApply(tabId, 'your-turn'); await pageHold(tabId); }, reader: () => reader, judge: formAfterAnswer, jobOf, isStopped,
   tell: async (session, payload) => request({owner: (await chrome.storage.local.get('backgroundOwner')).backgroundOwner, session}, payload)});
 /** fill-flow.js hands its page readers over ({askKind, readAgain}): it imports this file, so this file cannot import it. */
 export function setBackgroundReader(parts) { reader = parts; }

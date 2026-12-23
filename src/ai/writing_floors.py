@@ -59,6 +59,9 @@ def scrub(value, ground):
     return walk(value), dropped[0]
 
 
+# Our own marks on the answers page: never part of an answer or a letter (the same list as app-core/src/declared-facts.js APP_WORDS).
+OUR_MARK = re.compile(r'\((?:new|guess|two answers:[^()]*)\)|❓', re.IGNORECASE)
+
 NOT_A_MATCH = 'Not a match: '
 
 
@@ -66,6 +69,10 @@ def kit_floors(kit, ground):
     """Applies the floors to a drafted kit (a dict as kit.SCHEMA); returns the kit, changed in place.
     No match: no letter and no drafted free text. Otherwise: no salary figure in the letter (the form asks for it), and no sentence with a figure nothing given supports."""
     checks = kit.setdefault('check_before_sending', [])
+    # Why (A229, seen live 22 Dec 2026): the draft copied a "❓" from the standard answers as the day rate, and it was typed into the employer's form. Such an answer is no answer.
+    for item in kit.get('answers') or []:
+        if OUR_MARK.search(item.get('answer') or ''):
+            item['answer'], item['needs_review'] = '', True
     if kit.get('eligible') is False:
         why = (kit.get('eligibility_note') or '').strip().rstrip('.') or 'the posting rules you out'
         why = why[len(NOT_A_MATCH):] if why.startswith(NOT_A_MATCH) else why
@@ -75,7 +82,7 @@ def kit_floors(kit, ground):
             if item.get('category') == 'normal':
                 item['answer'], item['needs_review'] = '', True
         return kit
-    letter = _keep(kit.get('cover_letter') or '', ground, also_drop=CURRENCY)
+    letter = _keep(_keep(kit.get('cover_letter') or '', ground, also_drop=CURRENCY), ground, also_drop=OUR_MARK)
     removed = (kit.get('cover_letter') or '').strip() != letter
     kit['cover_letter'] = letter
     for item in kit.get('answers') or []:

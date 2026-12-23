@@ -1,0 +1,61 @@
+{
+ "shape": "a letter's upload group (Attach / Dropbox / Enter manually) whose \"Enter manually\" draws a text box; the box's only <label> is worded like the button, the question is the group's aria-labelledby name",
+ "origin": "hand-cut",
+ "why": "23 Dec 2026, seen by the owner on a hosted form (A224): the app pressed \"Enter manually\", then took the box for a question called \"Enter manually\" and left it empty",
+ "control": {
+  "build": "0.9.926",
+  "failed": "kept: #cover_letter_text is empty after the page settled; notTraced: the fill's record has a row \"Enter manually\" (left, no answer in the kit, Profile or your details)"
+ },
+ "sample": "a hosted application form's two upload fields, markup cut from the live page, no names or values",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/letter-box-behind-button/apply",
+   "file": "form.html"
+  }
+ ],
+ "cv": true,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": []
+  },
+  "/extension/kit": {
+   "job": {
+    "company": "Example",
+    "role": "Engineer",
+    "url": "https://jobs.example.com/letter-box-behind-button/apply",
+    "key": "x"
+   },
+   "kit": {
+    "answers": [],
+    "cover_letter": "Dear hiring team, I would like to join you. Example letter.",
+    "check_before_sending": [],
+    "eligible": true
+   }
+  }
+ },
+ "expect": {
+  "kept": [
+   "#cover_letter_text"
+  ],
+  "traced": [
+   "Cover Letter:filled"
+  ],
+  "notTraced": [
+   "Enter manually"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 30
+ },
+ "start": "panel"
+}
