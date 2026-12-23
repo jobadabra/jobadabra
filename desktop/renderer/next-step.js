@@ -1,6 +1,6 @@
 // The one next step of an application that needs the person, and the section of Needs you it belongs to: the row's words, its button and its section all come from here, so they cannot disagree.
 // Why (owner, 20 Dec 2026, via coordinator 27): the next step must be "very clear at any point"; "We should automate or if not, guide him with call to action button on what is next step";
-// the sections are there to "pick up the low hang[ing] fruits... like the jobs that are very close/easy to get them sent". On the renders he chose "B, every button orange".
+// the sections are there to "pick up the low hang[ing] fruits... like the jobs that are very close/easy to get them sent". Every row's button looks the same, outlined (owner, 23 Dec 2026: "all the rows are equal").
 // Pure: no window, no I/O. Guard: test/unit/renderer/next-step.test.js.
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';

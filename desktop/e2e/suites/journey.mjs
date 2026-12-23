@@ -100,9 +100,11 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     row.clicks++;
     await watchCounts(ctx.page);
     const {value: seen} = await until('the Applying page never listed the job', () => applyingRow(ctx.page, first), Boolean);
-    const missing = [first.company, SALARY.question].filter(word => !seen.text.includes(word));
-    if (missing.length) throw new Error(`the row does not name ${missing.join(' and ')}: "${seen.text}"`);
-    if (!(seen.buttons.length === 1 && /answer.*salary/i.test(seen.buttons[0]))) throw new Error(`the row's one action is not "Answer salary": [${seen.buttons.join(', ')}]`);
+    if (!seen.text.includes(first.company)) throw new Error(`the row does not name ${first.company}: "${seen.text}"`);
+    // Why-changed: the row named the question itself — owner, 23 Dec 2026, "yes" to the pictures of #5325: the row shows the count; the question is in its tooltip and in the button's name.
+    if (seen.mark !== '1 question') throw new Error(`the row's mark does not say "1 question": "${seen.mark}" ("${seen.text}")`);
+    if (!seen.tip.includes(SALARY.question)) throw new Error(`the mark's tooltip does not name "${SALARY.question}": "${seen.tip}"`);
+    if (!(seen.buttons.length === 1 && /^answer\b/i.test(seen.buttons[0]) && seen.buttons[0].includes(first.title) && seen.buttons[0].includes(SALARY.question))) throw new Error(`the row's one action is not "Answer: ${first.title}, ${SALARY.question}": [${seen.buttons.join(', ')}]`);
     if (seen.menus !== 1) throw new Error(`the row has ${seen.menus} ⋯ menus, not one`);
   };
   await step('Applying shows the employer, the role, the salary question and one action "Answer salary"', answerRow, {needs: ctx.needs});

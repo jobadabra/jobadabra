@@ -18,7 +18,7 @@ code { font: var(--fs-sm) var(--font-mono); background: var(--sky); padding: 2px
 button { font: 600 var(--fs-md) var(--font-sans); border-radius: var(--r-md); padding: 8px 14px; cursor: pointer; border: 1px solid transparent; }
 button.primary { background: var(--signal-solid); color: var(--on-signal); }
 button.primary:hover { filter: brightness(1.05); }
-button.secondary { background: var(--surface); color: var(--ink); border-color: var(--line); }
+button.secondary { background: var(--surface); color: var(--ink); border-color: var(--button-line); }
 button.ghost { background: transparent; color: var(--muted); }
 button.link { background: none; border: 0; padding: 0; color: var(--signal); font-weight: 600; }
 /* A button's words stay on one line (owner, 18 Oct 2026: "the Accept button is too fat"; docs/rules/desktop-ui.md "Read views, lists, buttons and choices"; e2e/lib/design-rules.mjs fat-button). */
@@ -291,14 +291,13 @@ table.runs tr.run:hover, table.runs tr.run.open { background: var(--surface-2); 
 .toast:has(> .toast-close) { grid-template-columns: 20px 1fr auto; } .toast:has(> .toast-icon) > .toast-close { grid-column: 3; grid-row: 1 / span 2; align-self: start; margin: calc(-1 * var(--sp-1)) calc(-1 * var(--sp-2)) 0 0; }
 .toasts { max-height: calc(100vh - 32px); overflow-y: auto; }
 .toasts.toasts-waiting { visibility: hidden; }   /* a side panel fills the window: they wait until it closes (renderer/toast-place.js) */   /* many that stay: they scroll, never past the window */
-/* Row main button: one colour per step, so the next action stands out. */
+/* Row main button: rows are equal, so every row's button is outlined, the main one in orange (owner, 23 Dec 2026: "we should just change all of them to outlien", "use orange outlines"); the page's own main action is the solid one. */
 .row-actions .row-main { border-radius: var(--r-md); font-weight: 700; border: 1.5px solid transparent; }
-.row-actions .state-prepare, .row-actions .row-main.secondary { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }   /* .secondary: a row's quiet main action (Save, Dismiss) keeps its outline (QA report item 14, 18 Dec 2026) */
-.row-actions .state-prepare:hover, .row-actions .row-main.secondary:hover { background: var(--bg); }
+.row-actions .state-apply { background: var(--surface); color: var(--signal-ink); border-color: var(--signal-edge); }
+.row-actions .state-prepare, .row-actions .row-main.secondary { background: var(--surface); color: var(--ink); border-color: var(--button-line); }   /* .secondary: a row's quiet main action (Save, Dismiss) keeps its outline (QA report item 14, 18 Dec 2026) */
+.row-actions .state-prepare:hover, .row-actions .state-apply:hover, .row-actions .row-main.secondary:hover { background: var(--bg); }
 .row-actions .state-busy { background: var(--signal-soft); color: var(--signal-ink); border-color: var(--signal-line); }
 .row-actions .row-main.state-busy::before { border-color: color-mix(in srgb, var(--signal-ink) 30%, transparent); border-top-color: var(--signal-ink); }
-.row-actions .state-apply { background: var(--signal-solid); color: var(--on-signal); }
-.row-actions .state-apply:hover { filter: brightness(1.08); }
 .row-actions .state-opened { background: var(--teal-soft); color: var(--teal); border-color: var(--teal-line); }
 @keyframes pulse { 50% { opacity: 0.45; } }
 .badge-recommended { display: inline-block; padding: 1px 7px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 700;
@@ -1371,7 +1370,7 @@ main { min-width: 0; }
 .ss-needs .ss-fact-head .icon { color: var(--warn); }
 .ss-needs-words { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .ss-needs-words b { font-size: var(--fs-lg); }
-.ss-needs-list { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-3) 0 0; }
+.ss-needs-list { display: flex; flex-direction: column; margin: var(--sp-3) 0 0; }
 .ss-need { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r-md); background: var(--surface); }
 .ss-need-num { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
@@ -1381,18 +1380,24 @@ main { min-width: 0; }
 .ss-need-desc { color: var(--muted); }
 .ss-need-actions { display: flex; align-items: center; gap: var(--sp-2); flex: none; flex-wrap: wrap; }
 .ss-need-button { padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); }
-/* Same-size buttons in one column, Review in form last; roles told apart by a soft tint only (owner, 27 Oct 2026: "slightly different colors, not big contrasts"). */
+/* Same-size buttons in one column, all outlined, the main one in orange with its words, the others icons (row-actions.js): the drawer's one solid button is its footer's (owner, 23 Dec 2026: "Leave only one solid button per screen/section/card... The rest should be outlined"). */
 .ss-need-actions > .ss-need-button { min-width: 112px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; text-align: center; }
-.ss-need-button.is-answer { background: var(--signal-solid); border-color: var(--signal-edge); color: var(--on-signal); }   /* the row's main action: solid amber, as primary (owner, 27 Oct 2026) */
-.ss-need-button.is-change { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 55%, var(--line)); }  .ss-need-button.is-review { background: var(--surface-2); border-color: var(--line-strong); color: var(--ink-2); }  .ss-choice[aria-pressed="true"] { background: var(--signal-soft); border-color: var(--signal-edge); color: var(--ink); }
+button.secondary.row-icon, .ss-need-actions > .ss-need-button.row-icon, .focus-list .focus-actions .row-icon { display: inline-grid; place-items: center; flex: none; min-width: 0; width: 32px; height: 30px; padding: 0; }
+.row-icon svg { width: 16px; height: 16px; }
+.ss-choice[aria-pressed="true"] { background: var(--signal-soft); border-color: var(--signal-edge); color: var(--ink); }
 .ss-saved { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); color: var(--muted); }  .ss-saved.is-error { color: var(--bad); }
 /* Change…: the chips, the answer box, Send and Cancel on a line under the text, lined up with it. */
 .ss-need.is-asking { flex-wrap: wrap; }
-.ss-need.is-asking .ss-need-actions { flex: 1 1 100%; padding-left: calc(24px + var(--sp-3)); }
+.ss-need.is-asking .ss-need-actions { flex: 1 1 100%; }
 .ss-need.is-asking .ss-ask-input { flex: 1 1 200px; max-width: none; min-width: 0; }
 .ss-need.is-asking .ss-need-title { white-space: normal; }
 .ss-need.is-asking .ss-need-button { flex: none; white-space: nowrap; }
 .ss-need-outcome { color: var(--good); }
+/* The drawer's to-do rows (owner, 23 Dec 2026: "Keep the UI simple. not cluttered"): a line between them, no box, number or edge; a handled row keeps its tick. */
+.ss-needs-list > .ss-need { padding: var(--sp-3) 0; border: 0; border-radius: 0; }
+.ss-needs-list > .ss-need + .ss-need { border-top: 1px solid var(--line); }
+.ss-needs-list > .ss-need:not(.is-done) .ss-need-num { display: none; }
+.ss-needs-list > .ss-need .ss-need-title { white-space: normal; }
 /* A handled row: quiet, its outcome on the right, its answer box gone (saving it to your answers stays). */
 .ss-need.is-done { background: var(--surface-2); border-color: var(--line); }   /* the edge goes grey too: handled */
 .ss-need.is-done .ss-need-num { background: var(--good-soft); color: var(--good); }

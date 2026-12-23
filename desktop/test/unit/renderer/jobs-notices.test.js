@@ -76,12 +76,12 @@ test('the folded row: one line of short words, most urgent first, cut with "+N m
   assert.deepEqual([toggleWords(false), toggleWords(true)], ['Show all ▾', 'Show less ▴']);
 });
 
-test('every button an item writes has its handler in one press, and only the first item\'s is filled', () => {
+test('every button an item writes has its handler in one press, and none is filled', () => {
   const page = read('renderer/pages/focus-suggestions.js');
   const run = page.slice(page.indexOf('export const RUN = {'), page.indexOf('\n};', page.indexOf('export const RUN = {')));
   for (const name of NOTICE_DOES) assert.match(run, new RegExp(`\\n  ${name}: `), `${name} has a handler`);
-  assert.match(page, /const barRow = \(entry, at\) => entryRow\(entry, \{bar: true, lead: at === 0\}\)/);
-  assert.match(page, /i \|\| !lead \? 'secondary' : 'primary'/);
+  // Why-changed: the first item's button was filled — owner, 23 Dec 2026: "all the rows are equal … change all of them to outlien".
+  assert.match(page, /button\(copyField\(action, 'label'\), 'secondary', /);
 });
 
 test('no banner or callout of its own above the list any more: the bar is the one place', () => {

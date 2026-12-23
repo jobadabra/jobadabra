@@ -6,6 +6,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {copyField} from '../../i18n/display-copy.js';
 import {el, moreButton, pill} from '../components.js';
+import {oneWorded, withGlyph} from '../row-actions.js';
 import {icon} from '../icons.js';
 import {SHOWN, barView, bySeverity, countWords, entryParts, focusRows, homeEntries, jobsEntries} from '../suggestions.js';
 import {barEntries, counterParts, groupDots, groupOf, groupTitle, namedEntries, noticeEntries, pausedEntries, summaryWords, toggleWords} from '../jobs-notices.js';
@@ -159,9 +160,9 @@ function hostedOffer(entry, node, body) {
 
 /**
  * One engine entry as an Up next row: icon, headline and badge, where it comes from, its buttons, and ⋯ (Not now, Not true, its evidence).
- * `bar` (the Jobs attention bar; owner, 8 Dec 2026): no badge and no coloured edge, the group heading says it; its first button is filled only when `lead`.
+ * `bar` (the Jobs attention bar; owner, 8 Dec 2026): no badge and no coloured edge, the group heading says it. Every row's button is outlined, rows are equal (owner, 23 Dec 2026).
  */
-export function entryRow(entry, {bar = false, lead = true} = {}) {
+export function entryRow(entry, {bar = false} = {}) {
   const parts = entryParts(entry);
   const li = el('li', bar ? 'focus-item' : `focus-item tone-${parts.tone}`);
   li.dataset.suggestion = entry.kind;
@@ -177,12 +178,14 @@ export function entryRow(entry, {bar = false, lead = true} = {}) {
   body.title = parts.evidence;
   const actions = el('div', 'focus-actions');
   const context = {};
-  for (const [i, action] of entry.actions.entries()) {
-    const node = button(copyField(action, 'label'), i || !lead ? 'secondary' : 'primary', event => RUN[action.do]?.(action, event, context));
+  for (const action of entry.actions) {
+    const node = button(copyField(action, 'label'), 'secondary', event => RUN[action.do]?.(action, event, context));
     if (action.do === 'turn_on_hosted') { node.id = 'focus-hosted-on'; context.turnOn = hostedOffer(entry, node, body); }
     if (action.do === 'add_email') context.addEmail = askNotifyEmail(entry, node.textContent);
+    if (action.do === 'read_week') withGlyph(node, 'file');
     actions.append(AI.has(action.do) ? wand(node) : node);
   }
+  oneWorded(actions);
   const more = [];
   if (entry.answers.includes('Not now')) more.push({icon: 'clock', label: t('pagesCommon.notNow'), title: t('pagesFocusReports.hide14'), run: () => answerEntry(entry, 'Not now')});
   if (entry.answers.includes('Not true')) more.push({icon: 'close', label: t('pagesCommon.notTrue'), title: t('pagesFocusReports.neverEvidence'), run: () => answerEntry(entry, 'Not true')});
@@ -267,7 +270,7 @@ const LOCAL = new Set(['ai-paused', 'rescore', 'stuck', 'unscored', 'extension']
 
 // Open: each group's heading, then its items (owner, 8 Dec 2026: "Replace the unlabelled coloured count badges with clear grouping").
 // Only the first item's button is filled (owner, 8 Dec 2026); the rest are outlined.
-const barRow = (entry, at) => entryRow(entry, {bar: true, lead: at === 0});
+const barRow = entry => entryRow(entry, {bar: true});
 const groupedRows = entries => ['blocks', 'improves'].flatMap(group => {
   const rows = entries.filter(entry => groupOf(entry) === group);
   if (!rows.length) return [];

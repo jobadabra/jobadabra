@@ -7,6 +7,7 @@ import '../../i18n/focus-cards.js';
 import {copyField} from '../../i18n/display-copy.js';
 import {withSaveProgress} from '../save-progress.js';
 import {el, moreButton, pill} from '../components.js';
+import {oneWorded, withGlyph} from '../row-actions.js';
 import {icon} from '../icons.js';
 import {funnelLine} from './funnel-cards.js';
 import {shared} from './shared.js';
@@ -157,36 +158,37 @@ async function loadFocusOnce() {
   focusUpdatedAt = Date.now();
   focusStatus(t('pagesFocusReports.updatedNow'));
 }
+// Every row's button is outlined: rows are equal (owner, 23 Dec 2026).
 function focusPrimaryActions(actions, item) {
-  if (item.kind === 'feedback') actions.append(focusButton(t('pagesProfile.askFeedback'), 'primary', () => openFeedback(item, 'request')));
-  if (item.kind === 'feedback_wait') actions.append(focusButton(t('pagesJobs.addActivity'), 'primary', () => openLogFor(item.job_url, `${item.company || item.via || '—'} · ${item.job}`)));
-  if (item.kind === 'feedback_review') actions.append(focusButton(t('pagesFocusReports.readFeedback'), 'primary', () => openFeedback(item, 'review')));
-  if (item.link && !isNotionLink(item.link) && !item.kind.startsWith('feedback')) actions.append(focusButton(copyField(item, 'link_label') || t('pagesCommon.open'), 'primary', event => openLink(item.link, event)));
+  if (item.kind === 'feedback') actions.append(focusButton(t('pagesProfile.askFeedback'), 'secondary', () => openFeedback(item, 'request')));
+  if (item.kind === 'feedback_wait') actions.append(focusButton(t('pagesJobs.addActivity'), 'secondary', () => openLogFor(item.job_url, `${item.company || item.via || '—'} · ${item.job}`)));
+  if (item.kind === 'feedback_review') actions.append(focusButton(t('pagesFocusReports.readFeedback'), 'secondary', () => openFeedback(item, 'review')));
+  if (item.link && !isNotionLink(item.link) && !item.kind.startsWith('feedback')) actions.append(focusButton(copyField(item, 'link_label') || t('pagesCommon.open'), 'secondary', event => openLink(item.link, event)));
   if (item.kind === 'details') {
-    actions.append(focusButton(t('pagesFocusReports.addDetails'), 'primary',
+    actions.append(focusButton(t('pagesFocusReports.addDetails'), 'secondary',
       () => openLogFor(item.job_url, `${item.company || item.via || '—'} · ${item.job}`)));
-    const skip = focusButton(t('pagesCommon.skip'), 'secondary', () => finishItem(item, () => window.pilot.focusDone(item.page_id, 'details_skipped')));
+    const skip = withGlyph(focusButton(t('pagesCommon.skip'), 'secondary', () => finishItem(item, () => window.pilot.focusDone(item.page_id, 'details_skipped'))), 'close');
     skip.title = t('pagesFocusReports.unknownEmployer');
     actions.append(skip);
   }
   if (item.kind === 'which_job') {  // an email the Gmail check wasn't sure about: your answer places it
-    if (item.suggested_url) actions.append(focusButton(t('pagesFocusReports.yesJob'), 'primary', async event => {
+    if (item.suggested_url) actions.append(focusButton(t('pagesFocusReports.yesJob'), 'secondary', async event => {
       event.currentTarget.disabled = true;
       await moveEmail(item.event_id, item.suggested_url, item);
     }));
-    actions.append(focusButton(item.suggested_url ? t('pagesFocusReports.otherJob') : t('pagesFocusReports.pickJob'), item.suggested_url ? 'secondary' : 'primary', () => whichJob(item)));
+    actions.append(withGlyph(focusButton(item.suggested_url ? t('pagesFocusReports.otherJob') : t('pagesFocusReports.pickJob'), 'secondary', () => whichJob(item)), 'search'));
   }
-  if (item.kind === 'apply') actions.append(focusButton(t('pagesCommon.apply'), 'primary', () => { openView('jobs'); $('apply-open')?.click(); }));   // the same door as Get started's Apply
-  if (item.kind === 'review') actions.append(focusButton(t('pagesFocusReports.interviews'), 'primary', () => openView('interviews')));
+  if (item.kind === 'apply') actions.append(focusButton(t('pagesCommon.apply'), 'secondary', () => { openView('jobs'); $('apply-open')?.click(); }));   // the same door as Get started's Apply
+  if (item.kind === 'review') actions.append(focusButton(t('pagesFocusReports.interviews'), 'secondary', () => openView('interviews')));
   if (item.kind === 'happened' && item.page_id) {  // its time passed, nothing recorded: yes (notes) or no (moved/cancelled)
     const no = focusButton(t('pagesStatus.no'), 'secondary', () => openHappened(item, 'no'));
     no.title = t('pagesFocusReports.cancelledMoved');  // a short label: the row keeps room for the company's name
-    actions.append(focusButton(t('pagesFocusReports.yesHappened'), 'primary', () => openHappened(item, 'yes')), no);
+    actions.append(focusButton(t('pagesFocusReports.yesHappened'), 'secondary', () => openHappened(item, 'yes')), no);
   }
 }
 
 const markDone = item => finishItem(item, () => window.pilot.focusDone(item.page_id, item.kind === 'follow_up' ? 'followed_up' : 'replied'));
-const doneButton = item => focusButton(t('pagesCommon.done'), 'secondary', () => markDone(item));
+const doneButton = item => withGlyph(focusButton(t('pagesCommon.done'), 'secondary', () => markDone(item)), 'tick');
 
 // Not wanted any more: the application ends as Withdrawn. Never setStatus 'dismissed': the stores keep a real stage (Screening) over it, so the row came back at the next read.
 const letGo = item => finishItem(item, () => window.pilot.markOutcome({url: item.job_url, outcome: 'withdrawn'}).then(result => { if (result?.ok) jobsChanged(); return result; }));
@@ -219,17 +221,18 @@ function focusPrepActions(actions, item, prep) {
     openPrep(item);
   });
   if (prep && item.page_id) {
-    const main = focusButton(prep.primary.label, prep.primary.tone, prepRun(prep.primary.run));
+    const main = focusButton(prep.primary.label, 'secondary', prepRun(prep.primary.run));
     main.dataset.feature = 'prep';   // feature-signals.js
+    main.dataset.main = '1';   // the interview's own step, before the link to its email (row-actions.js)
     if (prep.primary.title) main.title = prep.primary.title;
     if (prep.primary.run === 'join') main.prepend(el('span', 'spinner small'));
     actions.append(main);
   }
-  if (item.kind === 'still' && !item.link && item.job_url) actions.append(focusButton(copyField(item, 'link_label'), 'primary', () => (openView('jobs'), openJobPanel(jobOf()))));
+  if (item.kind === 'still' && !item.link && item.job_url) actions.append(focusButton(copyField(item, 'link_label'), 'secondary', () => (openView('jobs'), openJobPanel(jobOf()))));
   if (!item.link && ['reply', 'book', 'offer', 'nudge', 'waiting', 'follow_up'].includes(item.kind) && item.job_url) {
-    actions.append(focusButton(t('pagesCommon.open'), 'primary', () => (openView('jobs'), openJobPanel(jobOf()))));
+    actions.append(focusButton(t('pagesCommon.open'), 'secondary', () => (openView('jobs'), openJobPanel(jobOf()))));
   }
-  if (item.kind === 'still' && item.job_url) actions.append(focusButton(t('pagesCommon.dismiss'), 'secondary', () => letGo(item)));
+  if (item.kind === 'still' && item.job_url) actions.append(withGlyph(focusButton(t('pagesCommon.dismiss'), 'secondary', () => letGo(item)), 'close'));
   else if (item.done && item.page_id) actions.append(doneButton(item));
   return prepRun;
 }
@@ -272,6 +275,7 @@ export function focusCard(item) {
   const actions = el('div', 'focus-actions');
   focusPrimaryActions(actions, item);
   const prepRun = focusPrepActions(actions, item, prep);
+  oneWorded(actions, {equal: item.kind === 'happened'});   // "Did it happen?": Yes and No are equal answers
   const more = focusMoreActions(item);
   if (prep && item.page_id) prep.more.forEach(entry => more.push({icon: entry.icon, label: entry.label, run: prepRun(entry.run)}));
   if (item.kind === 'apply') more.push({icon: 'target', label: t('pagesFocusReports.changeTarget'), run: () => editTarget()});

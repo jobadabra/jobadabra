@@ -288,7 +288,7 @@ button.ui-tag.is-action:hover { border-color: var(--signal-edge); }
 .settings-page-head.has-action { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); }
 button.danger-outline { background: var(--surface); color: var(--bad); border: 1px solid var(--bad-line); }
 button.danger-outline:hover { border-color: var(--bad); }
-button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signal-line); }
+button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signal-edge); }   /* the row's main action (row-actions.js) */
 
 /* The current CV: file tile, name, actions. */
 .cv-card { display: flex !important; align-items: flex-start; gap: var(--sp-4); padding: var(--sp-4); }

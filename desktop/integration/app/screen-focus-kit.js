@@ -11,7 +11,7 @@ export const focusKit = base => {
   const rowsIn = list => [...document.querySelectorAll(`${list} .focus-item`)].map(li => ({
     headline: li.querySelector('.focus-headline')?.textContent.trim() || '', badge: li.querySelector('.ui-pill')?.textContent.trim() || '',
     meta: li.querySelector('.focus-meta')?.textContent.trim() || '', kind: li.dataset.suggestion || '',
-    buttons: [...li.querySelectorAll('.focus-actions > button:not(.ui-more)')].map(button => button.textContent.trim()), hasMore: !!li.querySelector('.focus-actions .ui-more')}));
+    buttons: [...li.querySelectorAll('.focus-actions > button:not(.ui-more)')].map(button => button.textContent.trim() || button.ariaLabel), hasMore: !!li.querySelector('.focus-actions .ui-more')}));
   // The window's own rows (cover letter, Fill your details, What we learned, the LinkedIn offer) lead Suggestions and are not the engine's (renderer/question-entries.js).
   const DRAWERS = ['linkedin', 'letter', 'rescore', 'details', 'learned', 'questions-error', 'skills'];   // 'skills': the Experience bank row (focus-suggestions.js experienceGet), the demo candidate has one
   const numbers = () => {
@@ -33,7 +33,7 @@ export const focusKit = base => {
     all: () => [...rowsIn('#focus-list'), ...rowsIn('#focus-suggestions-list')],
     showAll: () => { const all = $('#focus-suggestions-all'); if (all && all.offsetParent !== null && /^Show all/.test(all.textContent)) all.click(); },
     row: headline => [...document.querySelectorAll('#focus-list .focus-item, #focus-suggestions-list .focus-item')].find(li => li.querySelector('.focus-headline')?.textContent.includes(headline)),
-    press: (li, name) => { const button = [...li.querySelectorAll('.focus-actions > button')].find(one => one.textContent.trim() === name); if (!button) throw new Error(`no "${name}" button on "${li.querySelector('.focus-headline').textContent}"`); button.click(); },
+    press: (li, name) => { const button = [...li.querySelectorAll('.focus-actions > button')].find(one => (one.textContent.trim() || one.ariaLabel) === name); if (!button) throw new Error(`no "${name}" button on "${li.querySelector('.focus-headline').textContent}"`); button.click(); },
   };
 };
 

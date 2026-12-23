@@ -46,7 +46,7 @@ test('a copy is current only while every source file is in it, unchanged', () =>
 
 test('every start from source looks, before main.js reads shared/, and an error in the look never stops the start', () => {
   const start = fs.readFileSync(path.join(desktop, 'start.js'), 'utf8');
-  assert.match(start, /\ntry \{[^}]*await outdated\(\)[\s\S]*\} catch \(error\) \{ console\.error\(`Building shared[\s\S]*import\('\.\/main\.js'\)/);
+  assert.match(start, /\n\s*try \{[^}]*await outdated\(\)[\s\S]*\} catch \(error\) \{ console\.error\(`Building shared[\s\S]*import\('\.\/main\.js'\)/);
 });
 
 // Why (13 Dec 2026, "the app starts" red on #4670): the module read process.argv[1] as a path; Electron puts a flag there, so the import threw and no window opened.

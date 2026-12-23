@@ -88,4 +88,4 @@ export const holdUnjudged = (answers, fields) => answers.map((a) => (!a.declares
 
 /** The declarations left for the person, as kinds with no value: the page marks them (extension/page/categories.js) and the Submit gate reads the mark. */
 export const heldKinds = (answers, known) => answers.filter((a) => a.declares === 'held' && a.category !== 'legal' && known.has(a.field))
-  .map(({ field, category, differs }) => ({ field, value: '', category, use: 'kind', declares: 'held', ...(differs ? { differs } : {}) }));
+  .map(({ field, category, differs, permit_read }) => ({ field, value: '', category, use: 'kind', declares: 'held', ...(differs ? { differs } : {}), ...(permit_read ? { permit_read } : {}) }));

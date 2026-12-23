@@ -1,4 +1,5 @@
 // A254 (23 Dec 2026), registered by journeys.test.js: 133 AI answer calls in the app's logs and no learning from any fill. Fictional form, a stand-in AI.
+import {recorded, withQuote} from '../../extension/answer-chain.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -73,10 +74,10 @@ test('scenario: a kept form filled again after a restart teaches nothing and ask
   let asked = [];
   const client = {messages: {create: async request => { asked = JSON.parse(String(request.messages[0].content).split('<answers>\n')[1].split('\n</answers>')[0]).map(each => each.label);
     return {content: [{type: 'text', text: '{"verdicts": []}'}]}; }}};
-  const labels = ['Main programming language', 'Largest team led'], run = sources => ({trace: labels.map(label => ({label, outcome: 'filled'})),
-    debug: {form: [], answers: labels.map((question, at) => ({field: `q${at}`, question, value: 'Go', source: sources[at]}))}});
-  assert.equal(await learnings.learn(storage, {answers: learnings.fromFill(run(['the earlier fill', 'the earlier fill'])), client}), null);
+  const labels = ['Main programming language', 'Largest team led'], run = earlier => ({trace: labels.map(label => ({label, outcome: 'filled'})),
+    debug: {form: [], answers: labels.map((question, at) => recorded(withQuote({field: `q${at}`, question, value: 'Go'}, earlier)))}});   // as the extension writes them (extension/answer-chain.js)
+  assert.equal(await learnings.learn(storage, {answers: learnings.fromFill(run(['q0', 'q1'])), client}), null);
   assert.deepEqual(asked, []);
-  await learnings.learn(storage, {answers: learnings.fromFill(run(['the earlier fill', 'Claude (on the page)'])), client});
+  await learnings.learn(storage, {answers: learnings.fromFill(run(['q0'])), client});
   assert.deepEqual(asked, ['Largest team led']);
 });

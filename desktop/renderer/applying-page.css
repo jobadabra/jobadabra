@@ -64,9 +64,8 @@
 .ss-row-more { flex: none; }
 /* An application being cancelled or dismissed (pages/session-ending.js): its drawer says so and nothing in it can be pressed. */
 .ss-drawer.is-ending .ss-drawer-body, .ss-drawer.is-ending #ss-more { opacity: .6; }
-/* Report from the place (pages/report.js): the drawer's flag beside View job, and a dead-end row's link under its next step. */
+/* Report from the place (pages/report.js): the drawer's flag beside View job, and a dead-end row's flag before its button. */
 .ss-tell { margin-inline-start: var(--sp-2); }
-.ss-row-report { align-self: flex-start; margin-top: var(--sp-1); }
 /* A138 (22 Dec 2026): the Report flag stays in the title row; a long title is cut with an ellipsis instead. */
 .ss-drawer-head .ss-title-row { flex-wrap: nowrap; }
 /* A162 (owner, 22 Dec 2026, via coordinator 27: "placement of the buttons" · "fix"): the company stays whole (up to 40%), the role is cut with …

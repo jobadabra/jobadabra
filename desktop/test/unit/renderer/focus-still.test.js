@@ -18,7 +18,8 @@ globalThis.setInterval = interval;
 
 const item = more => ({kind: 'still', page_id: 'p1', job_url: 'https://jobs.example/1', company: 'Cedar Labs', job: 'DevOps Engineer', headline: 'Still interested in Cedar Labs?', badge: 'When you can',
   link: '', link_label: 'Reply', done: true, meta: ['DevOps Engineer'], age: 'Waiting 3 weeks · since 18 Nov · last: they wrote to you', ...more});
-const labels = row => row.querySelectorAll('button').map(button => button.textContent).filter(Boolean);
+const wordsOf = button => button.textContent || (button.classList.contains('row-icon') ? button.getAttribute('aria-label') : '');   // a row's second action is an icon with a name (row-actions.js)
+const labels = row => row.querySelectorAll('button').map(wordsOf).filter(Boolean);
 
 test('a "Still interested?" row says its age and offers Reply then Dismiss', () => {
   const row = focusCard(item());
@@ -32,7 +33,7 @@ test('Dismiss ends the application as Withdrawn, never as the soft "Dismissed" t
   const asked = [];
   window.pilot.markOutcome = input => { asked.push(input); return new Promise(() => {}); };
   window.pilot.setStatus = () => assert.fail('Screening is kept over Dismissed, so the row would come back');
-  focusCard(item()).querySelectorAll('button').find(button => button.textContent === 'Dismiss').click();
+  focusCard(item()).querySelectorAll('button').find(button => wordsOf(button) === 'Dismiss').click();
   assert.deepEqual(asked, [{url: 'https://jobs.example/1', outcome: 'withdrawn'}]);
 });
 
