@@ -78,10 +78,16 @@ export function createQuitPopup({ipcMain, getWindow, toWindow, storage, log = ()
     ask({rows, helps, fresh}, onAnswer) {
       if (!alive(getWindow())) return false;
       const mine = now = {id: `quit-${++last}`, onAnswer};
-      if (fresh) watch(mine, rows, fresh);
       loaded(getWindow().webContents, LOAD_MS).then(() => { if (now === mine) { mine.timer = setTimeout(fallBack, drawnMs, mine); return helps ? always.offerNow(storage()) : {kind: ''}; } return {kind: ''}; })
         .catch(() => ({kind: ''}))
-        .then(offer => { if (now === mine) toWindow('quitPopup', {id: mine.id, rows, offer}); });
+        .then(offer => {
+          if (now !== mine) return;
+          // Read at the send, and watched only from here: an update sent before the pop-up is there is dropped by the window.
+          let first = rows;
+          try { if (fresh) first = fresh(); } catch (error) { log('window', `quit pop-up rows not read again: ${error.message}`); }
+          toWindow('quitPopup', {id: mine.id, rows: first, offer});
+          if (fresh) watch(mine, first, fresh);
+        });
       return true;
     },
     tell(state) { if (!now || !usable(getWindow())) return false; toWindow('quitPopup', {id: now.id, state}); return true; },

@@ -183,3 +183,11 @@ test('A239: a fill that ends while the pop-up is open leaves its rows', async ()
   assert.deepEqual(rows(), [[]]);
   await w.said('keep');
 });
+
+test('A239: work that ends before the pop-up is drawn is not in what it opens with', async () => {
+  const sessions = [{...FORM}], w = world({busy: null, sessions, freshMs: 5});
+  w.quit(); sessions.length = 0;
+  await tick(30);
+  assert.deepEqual(w.view().rows, []);
+  await w.said('drawn'); await w.said('keep');
+});
