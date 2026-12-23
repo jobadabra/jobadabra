@@ -32,9 +32,10 @@ async function pageNow(tabId, remember = false) {
 
 /**
  * `owned()`: the session owner (background-session.mjs). `tell(session, payload)`: a report to the app -> its answer. `go(tabId)` / `hold(tabId)`: the page's own stop flag off / on.
+ * `write(session, answers)`: the answers the person gave in the app while the check stood, into their fields; only after `go`.
  * `reader()`: {askKind(tab, {fresh}), readAgain(tab, job)} of fill-flow.js; `judge(tab, frameId, before)`: form-ready.js formAfterAnswer. `jobOf(tab)`: the job's address.
  */
-export function createCheckPassed({owned, tell, go, hold, done, reader, judge, jobOf, isStopped, sinceOurs = () => null, note = decide}) {
+export function createCheckPassed({owned, tell, go, write = async () => {}, hold, done, reader, judge, jobOf, isStopped, sinceOurs = () => null, note = decide}) {
   const busy = new Map();   // session -> its look or its `tried` at work: one at a time, each reads what the other wrote
   // Why (22 Dec 2026, live on 0.9.98, A: ec749aec): a site loaded its check page again every ~2 min and nothing said who had: this names our own last navigation or press before each new page, or that there was none.
   async function newPage(session, tab, check, doc) {
@@ -64,7 +65,7 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     passing.add(session);
     try { return await liftHold(row, solved); } finally { passing.delete(session); }
   }
-  /** Tells the app the check is passed and lifts this row's hold. -> false when the app did not take the form back, or the row may not go on. */
+  /** Tells the app the check is passed and lifts this row's hold. -> the app's reply (with the answers kept for the page), or false when the app did not take the form back or the row may not go on. */
   async function liftHold(row, solved) {
     const {session} = row, told = await tell(session, {action: 'check-passed', solved}).catch(() => null);
     if (told?.ok !== true) { decide('apply', 'after the check: the app did not take the form back', {session}); return false; }
@@ -74,13 +75,17 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
       await tell(session, {action: 'manual', reason: isStopped() ? 'stopped' : row.manualReason, post: 'refused pass', run: logBoot}).catch(() => null);
       return false;
     }
-    return true;
+    return told;
   }
   async function goOn(row, tab, solved, by) {
-    const {session} = row;
-    if (!(await takePass(row, solved))) return '';
+    const {session} = row, told = await takePass(row, solved);
+    if (!told) return '';
     decide('apply', solved ? 'the check was solved: the fill goes on' : 'the check is behind us: the fill goes on', {session, by});
     await go(tab.id);
+    if (Array.isArray(told.answers) && told.answers.length) {
+      const placed = await write(session, told.answers).catch(() => []);
+      if (placed?.length) await tell(session, {action: 'check-answered', placed}).catch(() => null);   // the app keeps the others; their fields are still open, so the judge or the read below asks for them
+    }
     if (!(solved && row.check?.judged)) { await reader().readAgain(tab, await jobOf(tab)); return 'on'; }
     if (await judge(tab, row.frameId || 0, async () => !isStopped()).catch(() => false)) {
       if (!(await owned().inspect(session))?.manualRequired) done(tab.id);   // the judge writes no verdict of the run: without one the page stays covered (review on #5112)
