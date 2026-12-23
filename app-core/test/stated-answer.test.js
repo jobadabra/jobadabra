@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { savedLines } from '../src/declared-facts.js';
-import { isStated } from '../src/stated-answer.js';
+import { isStated, ON_PAGE } from '../src/stated-answer.js';
+import { AI_SOURCE } from '../../extension/answer-chain.js';
 
 const lines = savedLines({ profile: '- Driving licence: category C', cvFacts: 'Surgical ward, 2019 to 2024', standard: '- Willing to travel: Yes, up to 20%\n- Preferred company size: 50 to 500 people (guess)\n- Night shifts: Yes, two a week (new)' });
 const answer = (over) => ({ field: 'q', value: 'x', use: 'fill', confidence: 'high', fact: 'other_saved', source: 'Driving licence: category C', ...over });
@@ -17,3 +18,5 @@ test('the AI\'s word alone is no evidence: no line, a line nobody saved, our own
     assert.equal(isStated(answer(over), lines), false, JSON.stringify(over));
   }
 });
+
+test('the tag the app looks for is the one the extension writes: apart, no fill would teach anything', () => assert.equal(ON_PAGE, AI_SOURCE));
