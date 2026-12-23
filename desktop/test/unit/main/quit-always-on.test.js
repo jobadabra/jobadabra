@@ -1,6 +1,7 @@
 // What the quit pop-up may offer about Always on, and what the site really holds after an answer that never came (lib/quit-always-on.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {messages} from '../../../i18n/catalogs/quit-popup.js';
 import {answered, asked, check, hoursFor, offerNow, settle} from '../../../lib/quit-always-on.js';
 import {PAUSE_AFTER_DAYS} from '../../../shared/app-core/always-on.js';
 
@@ -16,6 +17,12 @@ test('already on our servers or on the person\'s own GitHub is said as it is; a 
   assert.equal((await offerNow(store({cloud: {repo: 'me/jobs'}}))).kind, 'github');
   assert.equal((await offerNow(store(), {isOpen: async () => false})).kind, '');
   assert.equal((await offerNow(store(), {isOpen: async () => true})).days, PAUSE_AFTER_DAYS);
+});
+
+// Why (Claude's review of #5305, 23 Dec 2026): Russian has three words for "days"; the catalog held the one for 3, so 14 read "14 дня".
+test('the Russian word for "days" fits the number the pop-up says', () => {
+  const word = {one: 'день', few: 'дня', many: 'дней'}[new Intl.PluralRules('ru').select(PAUSE_AFTER_DAYS)];
+  for (const key of ['offText', 'setupText', 'onText']) assert.ok(messages.ru[key].includes(`{days} ${word},`), `${key}: ${messages.ru[key]}`);
 });
 
 test('every day on Free; Pro\'s own interval, as the site keeps it', () => {
