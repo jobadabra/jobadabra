@@ -24,6 +24,7 @@ import {ticketRunning} from './pipeline-queue.js';
 import {draftsKits, scoresJobs} from './pipeline-args.js';
 import {runWarnings} from '../renderer/run-warnings.js';
 import {errorLineOf, UNSAID_EXIT} from './run-failure.js';
+import {closeOrRetry, endingOf} from './run-ending.js';
 
 // Design (31 Oct 2026, owner: "the quit-ends-all-children fix is a user bug"; the area was patched before: effa70b reset exit, 6b7fec3 data job): an engine child has three states.
 //   running  → exited, by itself or by one of the two verdicts that end it:
@@ -186,9 +187,9 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       for (const listener of runEnd) { try { listener({args: shown, code, seconds: Math.round((Date.now() - started) / 1000), tail: [...tail], warned: [...warned], runId, timedOut, endedByTime, stopped, result, errorKind, slept, willAskAgain, silent}); } catch {} }
       // Killed (by the watchdog, or from outside: no exit code), so it could not close its own row.
       if ((timedOut || exitCode === null) && rowUrl) {
-        const reason = timedOut ? stoppedReason(timedOut) : 'Stopped before it finished. What it saved is kept; the next run continues.';
-        const closed = await (await import('./run-history.js')).closeStopped(storage, rowUrl, reason).catch(() => false);
-        appLog('run', `its run row ${closed ? 'was closed as Failed' : 'was already closed'}`, {run_id: runId});
+        const {status, reason} = endingOf(timedOut ? {summary: stoppedReason(timedOut)} : {endedByTime});
+        const {closeStopped} = await import('./run-history.js');
+        await closeOrRetry(() => closeStopped(storage, rowUrl, reason, {status}), runId);
       }
       resolve({code, stdout, result, runId, timedOut, endedByTime, slept});
     });

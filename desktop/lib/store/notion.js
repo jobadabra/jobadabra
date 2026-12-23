@@ -142,7 +142,7 @@ export function open(storage, {fetcher, cache} = {}) {
 
   const runs = {
     list: ({size} = {}) => notionRuns.list(storage, {fetcher, size}),
-    close: (link, reason) => notionRuns.closeStopped(storage, link, reason, {fetcher}),
+    close: (link, reason, status) => notionRuns.closeStopped(storage, link, reason, {fetcher, status}),
     detail: id => notionRuns.detail(storage, id, {fetcher}),
   };
 

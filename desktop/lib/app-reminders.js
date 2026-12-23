@@ -42,7 +42,7 @@ export function createAppReminders(ctx) {
   // so the store says what Recent activity already showed. Before the resume question, which only handles the jobs the quit interrupted.
   async function closeQuietRows() {
     try {
-      for (const row of await runHistory.closeQuiet(getStorage())) appLog('run', 'closed the row of a run that went quiet', {kind: row.kind, started: row.startedAt});
+      for (const row of await runHistory.closeQuiet(getStorage(), {locals: pipeline.runs(getStorage())})) appLog('run', 'closed the row of a run that went quiet', {kind: row.kind, started: row.startedAt});
     } catch (error) { appLog('run', 'quiet rows not closed', {error: error.message}); }
   }
   async function resumeQueue(jobs) {

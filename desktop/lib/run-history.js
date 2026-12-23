@@ -10,6 +10,7 @@ import {asSentence, completionGuide, completionWords, warnedWords} from '../i18n
 import {scheduledTarget, scheduledWords} from '../i18n/scheduled-words.js';
 import {partialSites, partialWords, readNone} from '../renderer/find-card-model.js';
 import {KIND, fromRow, result} from './run-rows.js';
+import {endingOf, LOST_WORDS} from './run-ending.js';
 
 export {fromRow, jobFrom, result};
 
@@ -19,9 +20,9 @@ const ids = storage => storage.settings().notionIds || {};
 export const list = (storage, {fetcher, size = 25} = {}) => openStore(storage, {fetcher}).runs.list({size});
 
 // A run the watchdog stopped (a silent AI) was killed, and a killed Python cannot close its own record: it would stay "Running" and the app would show the task as
-// running until it goes stale (3 h). The app closes it: Failed, with why. `link`: the run's address (a Notion page URL, or store:cron_runs/<id>).
+// running until it goes stale (3 h). The app closes it: Failed (or `status`), with why. `link`: the run's address (a Notion page URL, or store:cron_runs/<id>).
 // Returns whether it changed the record (one the run closed itself on SIGTERM is left alone).
-export const closeStopped = (storage, link, reason, {fetcher} = {}) => openStore(storage, {fetcher}).runs.close(link, reason);
+export const closeStopped = (storage, link, reason, {fetcher, status} = {}) => openStore(storage, {fetcher}).runs.close(link, reason, status);
 
 // The jobs the app was running when it quit (queue.json, `interrupted`) are about to start again, and the killed run's row would stay "Running" for up to 3 h: Python can
 // close its own row only when it exits by itself. A Mac leaves the orphaned engine running and it finishes; Windows ends the whole process tree, so the row stayed Running
@@ -56,12 +57,14 @@ export async function closeLost(storage, startedAt, reason, {fetcher, size = 25,
 // A run whose engine the OS ended (sleep, crash, force-quit with no queued job) keeps Status Running in the store: nothing else closes it (#3025, a Windows tester's footer
 // "never finished"). The activity list already reads such a row as lost after LOST_MS (lib/run-rows.js marks it `quiet`); this writes that verdict, on this Mac's own rows only,
 // with when it was last heard from. A row the run closed itself meanwhile is left alone (runs.close). Returns the rows it closed.
-export async function closeQuiet(storage, {fetcher, size = 25} = {}) {
+// `locals`: this Mac's own records (runs.json). One that saw the run end says how it ended (A281): the row never says less than the app knows.
+export async function closeQuiet(storage, {fetcher, size = 25, locals = []} = {}) {
   const rows = (await list(storage, {fetcher, size}) || []).filter(row => row.quiet && row.where === 'mac');
   const closed = [];
   for (const row of rows) {
-    const reason = `Stopped without finishing: nothing was heard from it after ${new Date(row.heardAt).toLocaleString()}.`;
-    if (await closeStopped(storage, row.notionUrl, reason, {fetcher})) closed.push({kind: row.kind, pageId: row.pageId, startedAt: row.startedAt});
+    const seen = locals.find(run => run.endedAt && run.notionUrl && pageKey(run.notionUrl) === pageKey(row.notionUrl));
+    const lost = `${LOST_WORDS} ${new Date(row.heardAt).toLocaleString()}.`, {status, reason} = seen ? endingOf(seen) : {status: 'Failed', reason: lost};
+    if (await closeStopped(storage, row.notionUrl, reason, {fetcher, status})) closed.push({kind: row.kind, pageId: row.pageId, startedAt: row.startedAt});
   }
   return closed;
 }
@@ -151,6 +154,8 @@ const pageKey = url => {
   const clean = String(url || '').replace(/[?#].*/, '');
   return (/([0-9a-f]{32})$/i.exec(clean.replace(/-/g, ''))?.[1] || clean).toLowerCase();
 };
+// Whether the row never got the run's real end, so its sentence would contradict this Mac's record beside it (A281: one line said "nothing was heard from it", the next "finished at 22:40").
+const noEnding = (row, local) => row.live || row.quiet || String(row.result || '').startsWith(LOST_WORDS) || (local.ok && row.ok === false && !row.skipped);
 export function merge(notionRuns, localRuns, pending = []) {
   const byUrl = new Map(localRuns.filter(run => run.notionUrl).map(run => [pageKey(run.notionUrl), run]));
   const used = new Set();
@@ -161,7 +166,7 @@ export function merge(notionRuns, localRuns, pending = []) {
     // This Mac saw the run end (its record has endedAt): its row is not live, even if Notion still says Running (7 Oct 2026: a search stopped
     // from outside could not close its row, and Activity showed it running with an empty log after a reload).
     return row.live && !local.endedAt ? {...row, id: local.id}
-      : {...row, ...local, live: false, pageId: row.pageId, url: row.url, where: 'mac', result: row.result};
+      : {...row, ...local, live: false, pageId: row.pageId, url: row.url, where: 'mac', result: noEnding(row, local) ? local.result : row.result};
   });
   const oldest = notionRuns.length ? Math.min(...notionRuns.map(row => row.id)) : 0;
   // A run that never got a Notion row (before Notion was connected, or its row write failed) is only here: always kept.

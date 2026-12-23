@@ -67,11 +67,11 @@ export function open(storage, {call = engine.call} = {}) {
       const since = new Date(Date.now() - RUN_DAYS * 86400000).toISOString();
       return (await call(storage, 'cron_runs', 'list', {since})).slice(0, size).map(row => rowInAppLanguage(fromRecord(row)));
     },
-    async close(link, reason) {
+    async close(link, reason, status = 'Failed') {
       const id = runId(link);
       const row = id && await call(storage, 'cron_runs', 'get', {run_id: id});
       if (row?.status !== 'Running') return false;
-      await call(storage, 'cron_runs', 'finish', {run_id: id, status: 'Failed', summary: String(reason).slice(0, 1900)});
+      await call(storage, 'cron_runs', 'finish', {run_id: id, status, summary: String(reason).slice(0, 1900)});
       return true;
     },
     async detail(link) {
