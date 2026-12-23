@@ -88,9 +88,9 @@ const unanswerable = text => isFileQuestion(text) || isSecretQuestion(text);
 // remembered: (labels) the questions kept WITH the answer you typed on a form ("seen twice": the caller says "Remembered for future forms").
 export async function collect(storage, run, company = '', fetcher, reusable = null, seen = null, remembered = null) {
   noteFields(storage, run.trace || []);   // every labelled field's kind and options, kept on this Mac (lib/question-formats.js)
-  const found = {labels: [], remembered: []};
+  const found = {labels: [], remembered: [], again: 0};
   const added = await collectNew(storage, run, company, fetcher, reusable, found);
-  if (seen && found.labels.length) await seen(found.labels);
+  if (seen && found.labels.length) await seen(found.labels, {again: found.again});   // again: how many are open questions already (lib/learning-counts.js)
   if (remembered && found.remembered.length) remembered(found.remembered);
   return added;
 }
@@ -115,6 +115,8 @@ async function collectNew(storage, run, company, fetcher, reusable, found) {
   const fresh = [];
   const blocks = await page.blocks();
   const known = new Set(blocks.map(block => key(label(block.text))));
+  const asked = new Set(blocks.filter(block => isQuestionLine(block.text)).map(block => key(parseLine(block).question)));
+  found.again = new Set(wanted.map(field => key(unmarked(field.label))).filter(each => asked.has(each))).size;
   const formatOf = new Map();
   for (const field of wanted) {
     const k = key(field.label);
