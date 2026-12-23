@@ -34,7 +34,8 @@ export function savedLines({ profile = '', standard = '', cvFacts = '', mine = [
 }
 // "Do you live in Switzerland?" answered "Yes" from the saved home (20 Dec 2026, two held jobs): one of the form's choices that names no country. The first call's word that the question is about the home is not
 // enough (Claude's review of #5007: a permit question named "home" would be typed): the second question reads the question, the answer and the saved line together.
-const isHome = (a, field) => a.use === 'fill' && a.category === 'knockout' && a.fact === 'home_location' && !!field?.options?.includes(a.value) && !regionsOf(a.value).length;
+// Why (owner, 23 Dec 2026): a home answer only suggested is read the same way, and typed only when the saved line states it.
+const isHome = (a, field) => ['fill', 'propose'].includes(a.use) && a.category === 'knockout' && a.fact === 'home_location' && !!field?.options?.includes(a.value) && !regionsOf(a.value).length;
 /** The whole saved line that holds the quoted words, '' when none does; a quote under 8 characters ("No") shows nothing. */
 export function lineOf(source, lines) {
   const quote = plain(source);
@@ -71,7 +72,7 @@ export async function settleDeclared(answers, { fields, lines, client, model, pl
   }
   const out = answers.map((a, id) => {
     if (!rows[id]) return a.declares === 'stated' ? { ...a, declares: undefined } : a;   // only this function says "stated"
-    if (rows[id].home) return stated.has(id) ? { ...a, declares: 'stated' } : { ...a, use: 'propose', guess: undefined };
+    if (rows[id].home) return stated.has(id) ? { ...a, use: 'fill', guess: undefined, declares: 'stated' } : { ...a, use: 'propose', guess: undefined };
     const type = byId.get(a.field)?.type;
     if (!stated.has(id) || (['legal', 'consent'].includes(a.category) && !CHOICES.includes(type))) return held(a, type);
     return { ...a, category: 'knockout', fact: a.fact && a.fact !== 'none' ? a.fact : 'other_saved', declares: 'stated' };

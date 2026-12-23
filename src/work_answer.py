@@ -8,17 +8,18 @@ from . import my_places, paths, work_rights
 from .places import plain_words
 
 FREELY, PERMIT, NEEDS = 'yes, freely', 'yes, with a permit', 'no, needs sponsorship'
-ASKS = ('work_right', 'sponsorship')
+ASKS = ('work_right', 'sponsorship', 'citizen_of')
 
 SCHEMA = {'type': 'array', 'description': 'Every form question about the right to work or a visa, only read',
           'items': {'type': 'object', 'additionalProperties': False, 'required': ['field', 'asks', 'countries', 'searched', 'yes', 'no'],
-                    'properties': {'field': {'type': 'string'}, 'asks': {'type': 'string', 'enum': ['work_right', 'sponsorship', 'other']},
+                    'properties': {'field': {'type': 'string'}, 'asks': {'type': 'string', 'enum': ['work_right', 'sponsorship', 'citizen_of', 'other']},
                                    'countries': {'type': 'array', 'items': {'type': 'string'}}, 'searched': {'type': 'boolean'},
                                    'yes': {'type': 'string'}, 'no': {'type': 'string'}}}}
 
-PERMIT_RULE = """- permit_asks: list every form question about the right to work or a visa, in any language; only read it, the code answers it. asks: \
-"work_right" when yes means the candidate may work there, "sponsorship" when yes means they need an employer's sponsorship or visa, "other" for \
-anything else about it. countries: the ISO 3166 alpha-2 codes of the countries the question is about; when it names none, those of the job's own \
+PERMIT_RULE = """- permit_asks: list every form question about the right to work or a visa, or whether the candidate is a citizen of countries it lists, in any language; only read it, the code answers it. asks: \
+"work_right" when yes means the candidate may work there, "sponsorship" when yes means they need an employer's sponsorship or visa, "citizen_of" \
+when yes means they are a citizen or national of one of the countries it lists (never residency or the right to work; worded in the negative, yes still \
+means they are one), "other" for anything else about it. countries: the ISO 3166 alpha-2 codes of the countries the question is about; when it names none, those of the job's own \
 location; [] when neither says. A region such as the EU is every member country. searched: true only when every one of those countries is a \
 country of the candidate's search places (given with the job). yes and no: the listed option that means yes and the one that means no, copied \
 exactly; "Yes" and "No" in the form's language for a text box."""
@@ -33,11 +34,22 @@ def _right_in(code, table, searched):
     return 'needs' if status == NEEDS else ''
 
 
+def _citizen_of(codes, table):
+    """Whether the saved nationality is one of `codes`; None with none saved, or with one citizenship listed and another not ("your most recent" is theirs to say)."""
+    mine = table.get('nationality') or []
+    among = sum(code in codes for code in mine)
+    if not mine or (among and among < len(mine)):
+        return None
+    return among > 0
+
+
 def from_table(read, table):
     """True (yes), False (no) or None when the table cannot say, the question is not one of the two, or its countries do not all agree."""
     codes = [str(code).strip().upper() for code in read.get('countries') or []]
     if read.get('asks') not in ASKS or not codes or not table:
         return None
+    if read['asks'] == 'citizen_of':
+        return _citizen_of(codes, table)
     rights = {_right_in(code, table, read.get('searched') is True) for code in codes}
     if len(rights) != 1 or '' in rights:
         return None
@@ -53,7 +65,7 @@ def apply(answers, reads, table, options):
         read = by_field.get(item.get('field'))
         if not read or item.get('category') == 'legal':   # a certification stays the person's
             continue
-        if read.get('asks') not in ASKS:   # which permit, citizenship, a mix: the table answers neither, so the draft is kept to check (Claude on #5108); the form fill still types nothing
+        if read.get('asks') not in ASKS:   # which permit, residency, a mix: the table answers none of them, so the draft is kept to check (Claude on #5108); the form fill still types nothing
             item['needs_review'] = True
             continue
         yes = from_table(read, table)

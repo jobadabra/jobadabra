@@ -56,6 +56,12 @@ export function backgroundApplyFor(storage) {
   if (!instances.has(storage)) instances.set(storage, createBackgroundApplyController(storage));
   return instances.get(storage);
 }
+/** Whether a site check stands at Ready, by the judge's read or the page's own; written with who saw it (A221: no line said which of the two had). */
+function checkAtReady(log, session, judge, page) {
+  if (!judge && !page) return false;
+  log('apply', 'a site check was reported at Ready', {session, by: judge && page ? 'both' : judge ? 'judge' : 'page'});
+  return true;
+}
 /** Create the controller with injectable store/browser boundaries for deterministic fictional browser proofs; no alternative filler exists here. */
 export function createBackgroundApplyController(storage, {store = null, browser = null, terminals = terminalsDefault,
   config = () => applyOf(storage.settings()), now = backgroundWaitNow, uuid = randomUUID, stop = hiddenStopAsked, notify = (...args) => notifyDefault(...args),   // Why (2026-10-28, bot review #2324; 31 Oct 2026, owner; 19 Dec 2026): `stop` is the hidden browser's own, so a Stop another browser still has to hear never ends a job started since; read the late-wired notifier live; share the gated wait clock with the store so moving it wakes the same due job
@@ -379,7 +385,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       if (stop() || item.stuck === 'stopped') return {ok: true, manual: true, state: await markManual(item, 'stopped')};
       const proof = {...judgment.answer, signature: judgment.signature, page: judgment.page, requiredComplete: payload.requiredComplete === true, held: heldWords(payload.held, judgment.answer),
         factsOnly: payload.factsOnly === true, pageCurrent: payload.pageCurrent === true, safe: payload.safe === true && judgment.answer.confidence >= 0.9};
-      if (proof.botCheck || payload.siteCheck === true) return {ok: true, manual: true, reason: 'captcha_runtime', state: await markManual(item, 'captcha_runtime')};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+      if (checkAtReady(log, item.id, proof.botCheck, payload.siteCheck === true)) return {ok: true, manual: true, reason: 'captcha_runtime', state: await markManual(item, 'captcha_runtime')};   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       await keeper.snap(item);   // each judged step (a middle one before the next, the last at Ready) is kept on disk: a restart reopens it filled (lib/kept-forms.js)   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
       const known = isTheirs(item);
       if (proof.step === 'middle') {

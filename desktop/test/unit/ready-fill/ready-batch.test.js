@@ -18,13 +18,13 @@ test('a night is for the next morning after noon and for today after midnight; t
 });
 
 test('the batch carries the kit, CV, letter and facts; a job without a kit or a CV file is left out and said so', async () => {
-  const kits = {a: {answers: [{field: 'notice', answer: '2 months'}], cover_letter: 'Dear Acme'}, c: {answers: []}};
+  const kits = {a: {answers: [{field: 'notice', answer: '2 months', start_date: ''}, {field: 'start', answer: 'From 1 October 2026', start_date: '2026-10-01'}], cover_letter: 'Dear Acme'}, c: {answers: []}};
   const mine = {a: {contact: {name: 'Alex Example'}, resume: {data: 'CVDATA'}, coverLetterFile: {data: 'LETTERPDF'}}, b: {contact: {}, resume: null}, c: {contact: {name: 'x'}, resume: {data: 'C2'}}};
   let asked = 0;
   const deps = {store: {findJob: async url => ({id: url.split('/').pop()}), kit: async id => kits[id] || null}, me: async url => mine[url.split('/').pop()], facts: async () => { asked++; return {profile: 'P'}; }};
   const {batch, skipped} = await buildBatch([job('a', 90), job('b', 80), job('c', 70), job('z', 60)], deps, {now: new Date(2026, 9, 17, 20, 0)});
   assert.deepEqual(batch.jobs.map(j => j.id), ['a', 'c']);
-  assert.deepEqual(batch.jobs[0], {id: 'a', url: 'https://boards.example.com/a', title: 'Role a', company: 'Acme', fit: 90, kit: {answers: [{field: 'notice', answer: '2 months'}]}, letter: 'Dear Acme', cv: 'CVDATA', letterPdf: 'LETTERPDF'});
+  assert.deepEqual(batch.jobs[0], {id: 'a', url: 'https://boards.example.com/a', title: 'Role a', company: 'Acme', fit: 90, kit: {answers: [{field: 'notice', answer: '2 months', start_date: ''}]}, letter: 'Dear Acme', cv: 'CVDATA', letterPdf: 'LETTERPDF'});
   assert.deepEqual(skipped.map(s => [s.code, s.why]), [['b', 'application not prepared'], ['z', 'application not prepared']]);
   assert.equal(batch.contact.name, 'Alex Example');
   assert.deepEqual(batch.facts, {profile: 'P'});
