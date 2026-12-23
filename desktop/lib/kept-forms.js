@@ -147,10 +147,15 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   // Why (22 Dec 2026, met live on 0.9.87): one read while the question was left for the person ('held') was given back as it was and never put to the table. It is asked too, and only proposed if that check fails.
   const left = each => !each.tabled && !each.answer.mine && each.answer.declares === 'held' && permit(each.label);
   const answerAgain = answer => ({...answer, declares: 'none', permit: true, ...(answer.declares === 'held' ? {use: 'propose'} : {})});
+  // Why (A265, met live 23 Dec 2026): an answer read back from a page does not say the table gave it, so every restart asked the AI again for one it had; the form's own record of that fill does.
+  const known = (kept, said) => {
+    const table = new Set(said.filter(each => each.answer?.computed === 'work_table').map(each => `${asKey(each.label)}\n${each.answer.value}`));
+    return kept && {...kept, answers: kept.answers.map(each => (table.has(`${asKey(each.label)}\n${each.answer.value}`) ? {...each, tabled: true, answer: {...each.answer, computed: 'work_table', declares: 'settled'}} : each))};
+  };
   const reread = (kept, asks = again) => (kept?.answers?.some(asks) ? {...kept, answers: kept.answers.map(each => (asks(each) ? {...each, checked: undefined, answer: answerAgain(each.answer)} : each))} : kept);
   function answersFor(url, fields, jobUrl) {
-    const before = keptOf(url, jobUrl), kept = reread(before, each => again(each) || left(each));
-    const said = kept ? questions.of(kept.session, kept.jobUrl) : [];
+    const form = keptOf(url, jobUrl), said = form ? questions.of(form.session, form.jobUrl) : [];
+    const before = known(form, said), kept = reread(before, each => again(each) || left(each));
     if (!kept?.answers.length && !said.length) return null;   // a form left with every question open still has those (Codex on #4984)
     const found = matchAnswers(kept.answers.map(each => (each.checked || each.answer.mine ? each : {...each, answer: {...each.answer, recheck: keyOf(each)}})), fields);
     const asks = new Set((before?.answers || []).filter(each => again(each) || left(each)).map(keyOf)), held = new Set((before?.answers || []).map(keyOf));
