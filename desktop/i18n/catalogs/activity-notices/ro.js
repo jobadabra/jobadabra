@@ -1,6 +1,7 @@
 // App-owned activity notification copy; raw user/provider text is interpolated once and never translated.
 export default {
-  "learnedBody": "Formularele viitoare cu aceleași întrebări vor fi completate pentru tine. Citește sau corectează răspunsurile în Profil → Ce am învățat.",
+  "learnedBody": "Formularele viitoare vor folosi ce am învățat.",
+  "see": "Vezi",
   "transcriptTitle": "Transcriere gata",
   "transcriptBody": "{title}: numește vorbitorii, alege postul, apoi apasă Salvează.",
   "transcriptSaved": "{title}: deja salvată; numește vorbitorii, alege postul, apoi apasă Salvează.",
@@ -24,9 +25,9 @@ export default {
   "postingGone": "Acest anunț nu mai există, așa că nu s-a completat și nu s-a trimis nimic.",
   "notStarted": "Jobadabra nu a putut porni această candidatură. Deschide-o ca să încerci din nou.",
   "remembered": {
-    "one": "{count} răspuns memorat",
-    "few": "{count} răspunsuri memorate",
-    "other": "{count} de răspunsuri memorate"
+    "one": "Am învățat {count} lucru nou",
+    "few": "Am învățat {count} lucruri noi",
+    "other": "Am învățat {count} de lucruri noi"
   },
   "overnight": {
     "one": "{count} formular completat peste noapte{left}. Deschide Acțiuni pentru a apăsa Submit (Trimite).",

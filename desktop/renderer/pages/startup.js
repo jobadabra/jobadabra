@@ -28,7 +28,7 @@ import {openTarget} from './open-target.js';
 export {openTarget};   // the Apply result and a notification open the same application destination
 import {clean, forTone} from '../targets.js';
 import {closeToast, goesByItself, toastStep} from '../own-popup.js';
-import {placeToasts, watchPanels} from '../toast-place.js';
+import {placeToasts, watchPanels, whenClear} from '../toast-place.js';
 import {watchPanelCircles} from './panel-watch.js';
 import {leadsTo} from '../own-popup-words.js';
 import {keepNotice} from '../notice-words.js';
@@ -64,6 +64,7 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   // action: {label, run}, the next step (owner, 7 Oct 2026: "Role added" said nothing about what to do next), run by a press on its words only.
   // Why (14 Dec 2026, replacing 27 Oct's "just clicking them, should produce an action"): the owner pressed "Switched to Claude Code" to close it and it ran Undo: "this is a bad ux".
   if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, kept = false, kind: about = '', slot = ''} = title);
+  if (arguments[0]?.waits) { whenClear($('toasts'), () => toastMessage({...arguments[0], target, tone, waits: false})); return null; }
   if (!action && isSkipWords(body)) action = {label: finalText('nav32'), run: pressGetPro};   // a skipped run's sentence says Get Pro, whoever sends it
   target = forTone(target, toneOf(tone));
   keepNotice({title, body, target, tone: toneOf(tone), notice, kept, kind: about});   // the bell's history, before a newer toast can replace this one

@@ -108,7 +108,7 @@ import {registerDraftEditHandlers} from './lib/draft-edit-handlers.js';
 import {aiNeed, planTrouble, registerSetupHandlers} from './lib/setup-handlers.js';   // aiNeed: Apply's "Your AI isn't working yet"; planTrouble: Settings' AI row (lib/ai-needed.js)
 import {registerExtServerHandlers} from './lib/ext-server-handlers.js';
 import {registerBackgroundHandlers} from './lib/background-handlers.js';
-import {createAppNotify} from './lib/app-notify.js'; import {quietNotifier} from './lib/scheduled-sessions.js';
+import {createAppNotify} from './lib/app-notify.js'; import {startLearnedTold} from './lib/learned-told.js'; import {quietNotifier} from './lib/scheduled-sessions.js';
 import {retrySave, watchSaves} from './lib/save-notice.js';
 import {registerSwipe} from './lib/swipe-handlers.js'; import {createAppUpdates} from './lib/app-updates.js'; import {createZoom} from './lib/zoom-handlers.js';
 import {createMainWindow} from './lib/main-window.js'; import {openOutside} from './lib/open-outside.js';
@@ -183,7 +183,7 @@ const dispatchCloud = (why, inputs, workflow) =>
 
 const {keepLook, printPdf, renderDocx, openTailoredCv, readCvPdf, pageImages} = createCvWindows({BrowserWindow, HIDDEN, clipboard, shell, getStorage: () => storage});   // lib/cv-windows.js
 watchSaves({app, dialog, toWindow}); ipcMain.handle('retrySave', retrySave);   // a private file Windows holds too long: pop-up with Retry, last try at quit (lib/save-notice.js)
-const {notify, activity, announceRuns} = createAppNotify({DEMO, Notification, app, getStorage: () => storage, targets, toWindow, showPopup, getWindow: () => window});   // lib/app-notify.js
+const {notify, activity, announceRuns} = createAppNotify({DEMO, Notification, app, getStorage: () => storage, targets, toWindow, showPopup, getWindow: () => window}); startLearnedTold(notify);   // lib/app-notify.js; "Learned 3 new things", once a batch (lib/learned-told.js)
 
 function handlers() {
   // Demo mode: what would reach outside or change this computer answers "demo" instead (lib/demo.js BLOCKED).

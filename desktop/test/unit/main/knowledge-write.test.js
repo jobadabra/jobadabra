@@ -90,7 +90,7 @@ test('the drawer goes through the same step: general words when clear, else a qu
   await page(s).write('## Common questions\n- Willing to travel: Yes\n');
   s.saveSettings({questionVerdicts: Object.fromEntries(Object.keys(said).map(label => [keyOf(label), {reuse: 'reusable', sensitive: false, person_only: false}]))});
   const keep = (label, value) => keepAnswer(s, label, value, 'session-1', {remember: questions.remember, forms: {answerMine: (_, asked, answer) => { mine.push([asked, answer]); return true; }}, log: () => {}, options: {ai: {client: fake(said)}, place: placeOne}});
-  assert.deepEqual(await keep('Main development language?', 'Go'), {ok: true, saved: true});
+  assert.deepEqual(await keep('Main development language?', 'Go'), {ok: true, saved: true, record: {question: 'Main programming language', answer: 'Go'}});
   for (const [label, value] of [['Shift work?', 'depends'], ['Our team?', 'Platform'], ['Travel?', 'No']]) assert.deepEqual(await keep(label, value), {ok: true, saved: false, here: true}, label);
   assert.deepEqual(await lines(s), ['## Common questions', 'Willing to travel: Yes (two answers: No)', H, 'Main programming language: Go', 'Which shifts can you work: ❓']);
   assert.deepEqual(mine, [['Shift work?', 'depends'], ['Our team?', 'Platform'], ['Travel?', 'No']]);
@@ -105,4 +105,17 @@ test('saved while the AI was away: kept word for word at once, then a record in 
   assert.deepEqual(await lines(s), [H, 'Main programming language: Mostly Go']);
   assert.equal(words.wordsOf(s, 'Main programming language')[0].words, 'mostly Go');
   assert.ok((await questions.answeredKeys(s)).has(keyOf(label)), 'the form\'s own question still counts as answered');
+});
+
+test('Change on the drawer\'s line rewrites that very record, and nothing beside it', async () => {
+  const {answer} = await import('../../../lib/details-review.js');
+  const s = fresh(), label = 'Main development language?';
+  await page(s).write('## Common questions\n- Willing to travel: Yes\n');
+  s.saveSettings({questionVerdicts: {[keyOf(label)]: {reuse: 'reusable', sensitive: false, person_only: false}}});
+  const ai = {client: fake({[label]: {verdict: 'new', question: 'Main programming language', answer: 'Mostly Go'}})};
+  const {record} = await keepAnswer(s, label, 'mostly Go', 'session-1', {remember: questions.remember, forms: {answerMine: () => true}, log: () => {}, options: {ai, place: placeOne}});
+  const key = `details:taught:${JSON.stringify({page: 'answers', label: record.question, value: record.answer})}`;   // renderer/pages/saved-line.js keyOf
+  assert.equal((await answer(s, key, 'Go and Python')).ok, true);
+  assert.deepEqual(await lines(s), ['## Common questions', 'Willing to travel: Yes', H, 'Main programming language: Go and Python']);
+  assert.equal((await answer(s, key, 'Rust')).ok, false, 'a record that changed since is never overwritten');
 });

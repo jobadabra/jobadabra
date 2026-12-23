@@ -125,7 +125,7 @@ test('the drawer\'s Save joins the record it is about, and its question counts a
   const s = fresh();
   await page(s).write(`## Common questions\n- ${TRAVEL}: Yes\n`);
   const same = fake(() => ({verdict: 'same', topic: TRAVEL})), other = fake(() => ({verdict: 'conflicts', topic: TRAVEL}));
-  assert.deepEqual(await questions.remember(s, 'Are you happy to travel?', 'Yes', undefined, {place: placeOne, ai: {client: same.client}}), {ok: true});
+  assert.deepEqual(await questions.remember(s, 'Are you happy to travel?', 'Yes', undefined, {place: placeOne, ai: {client: same.client}}), {ok: true, record: {question: TRAVEL, answer: 'Yes', fresh: false}}, 'the drawer names the record that holds it');
   assert.deepEqual(await lines(s), ['## Common questions', `${TRAVEL}: Yes`]);
   assert.ok((await questions.answeredKeys(s)).has('are you happy to travel'));
   await questions.remember(s, 'Can you travel every week?', 'No', undefined, {place: placeOne, ai: {client: other.client}});

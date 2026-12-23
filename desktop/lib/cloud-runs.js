@@ -142,7 +142,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
   async function ask(entry) {
     const got = await site.runTakeBack(storage, {task: entry.task, run: entry.run});
     if (!got.ok || typeof got.held !== 'boolean') return;   // nobody here does it on a guess
-    if (!got.held) { log('scheduled run taken back', {kind: entry.kind}); await release({...fresh(entry), state: 'free'}); return; }
+    if (!got.held) { log('scheduled run taken back', {kind: entry.kind}); if (entry.kind === 'one' && allowed()) entry.jobs.filter(job => !job.stopped).forEach(side.tellNotTaken); await release({...fresh(entry), state: 'free'}); return; }
     if (entry.kind !== 'one') schedule.used(entry.kind, entry.slot, entry.jobs.map(job => job.url));
     if (entry.task === 'auto' && entry.kind !== 'one') report.began(report.expect(entry.kind, entry.jobs), entry.jobs.map(job => job.url), {server: true, waits: entry.waits});   // its one report waits until each of them has ended
     put({...fresh(entry), state: 'held'});
@@ -175,7 +175,8 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (left.length) put({...fresh(entry), jobs: left}); else { drop(entry); log('scheduled run: results collected', {kind: entry.kind}); }
   }
   // What the server told of one form, as the window draws it (renderer/server-form.js).
-  const formFacts = (entry, row, told, reason) => ({sentAt: entry.at, endedAt: Date.parse(told.at) || 0, until: Date.parse(row.at) + COPY_MS, why: reason === NEEDS ? whyOf(told) : '', left: told.left || 0});
+  const formFacts = (entry, row, told, reason) => ({sentAt: entry.at, endedAt: Date.parse(told.at) || 0, until: Date.parse(row.at) + COPY_MS, why: reason === NEEDS ? whyOf(told) : '', left: told.left || 0,
+    ...(reason === NEEDS && [undefined, 'failed', 'no-form'].includes(told.state) ? {empty: true} : {})});   // empty: the server filled nothing (A270)
   // One form of an ended run comes into Applying. -> 'back' (in the list) | 'again' (may be picked again) | 'done' (the person stopped their named job) | 'later' (the store could not be read).
   async function bringBack(entry, row, job) {
     const named = entry.kind === 'one';
@@ -196,7 +197,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
       if (came === 'later') return;
       if (came === 'back') back.push(job); else if (came === 'again') again.push(job.url);
     }
-    if (!named) schedule.again(again);
+    if (!named) schedule.again(again); else entry.jobs.forEach(job => (back.includes(job) ? side.tellServed(job.session) : again.includes(job.url) && side.tellNotTaken(job)));   // A270 (23 Dec 2026): only a scheduled run had a report, so a named job that failed there came back without a word
     if (back.length && !named) report.began(report.expect(entry.kind, back), back.map(job => job.url), {server: true, waits: entry.waits});
     if (back.length) put({...entry, state: 'filled', until: (Date.parse(row?.at) || entry.at) + COPY_MS, jobs: back}); else drop(entry);
     log('scheduled run: forms are back', {kind: entry.kind, forms: back.length, again: again.length});

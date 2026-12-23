@@ -19,7 +19,6 @@ export const messages = {
   "secondEmployer": "einem weiteren Arbeitgeber",
   "aForm": "einem Formular",
   "thisJob": "diese Stelle",
-  "learnedTitle": "Aus diesem Formular gelernt",
   "salaryTitle": "Gehaltsvorstellung ergänzt",
   "salaryBody": "Aus deinem Strategie-Mindestwert für deine Orte. Prüfe sie unter Profil → Was wir gelernt haben.",
   "questionTitle": "Neue Frage einmal beantworten",
@@ -29,10 +28,6 @@ export const messages = {
   "rememberedBody": {
     "one": "{count} frühere Antwort, erneut gefragt von {company}: als Standardantwort gespeichert. Im Stellen-Drawer rückgängig machen.",
     "other": "{count} frühere Antworten, erneut gefragt von {company}: als Standardantworten gespeichert. Im Stellen-Drawer rückgängig machen."
-  },
-  "learnedBody": {
-    "one": "{count} Antwort aus {company} für künftige Formulare gespeichert. Prüfe sie unter Profil → Was wir gelernt haben.",
-    "other": "{count} Antworten aus {company} für künftige Formulare gespeichert. Prüfe sie unter Profil → Was wir gelernt haben."
   },
   "questionBody": {
     "one": "{count} Frage von {company} hatte keine Standardantwort. Antworte unter Jobadabra → Jobs.",

@@ -3,7 +3,6 @@
 import {pressGetPro} from './pro-press.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {toggleOnBar} from '../components.js';
 import {escapesPanel} from '../overlay-slot.js';
 import {applyBarView} from '../activity-batch.js';
 import {shared} from './shared.js';
@@ -18,16 +17,18 @@ import {renderDock, sessionList} from './sessions.js';
 import {tabPhases} from '../session-state.js';
 import {sayRefused, toastMessage} from './startup.js';
 import {stopRunning} from '../stop-task.js';
-import {showSearchStatus} from './activity-basics.js';
+import {runDetails, showSearchStatus} from './activity-basics.js';
 import {renderFindCard} from './jobs-find.js';
 import {showKeptStatusBar} from './activity-results.js';
 import {rerunKind} from './activity-problem-box.js';
-import {lastActivity, PANEL_HEIGHT, setPanelHeight, foldedWarnings, detailRunId, renderActivity, showMoreRuns, setFoldedWarnings} from './activity-render.js';
+import {lastActivity, PANEL_HEIGHT, setPanelHeight, detailRunId, renderActivity, showMoreRuns} from './activity-render.js';
 import {showJumpToLatest, refreshActivity} from './activity-run-card.js';
 import {barLabel, openActivity, announceEnded, announceRuns, refreshCv, QUESTIONS, currentAnswers} from './activity-panel.js';
 let wasRunning = false;
 let lastPhases = '';   // every session card's time-based phase as last drawn (session-state.js tabPhases)
 let answersTimer;
+/** How tall the panel may be now, in px. */
+const panelLimit = () => parseFloat(getComputedStyle($('activity-panel')).maxHeight) || 0;
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 // Every upcoming check shows, unless they don't fit the strip: then only the soonest and "+N" (style.css .is-tight).
 export async function init() {
@@ -63,32 +64,34 @@ export async function init() {
   try { const saved = Number(localStorage.getItem(PANEL_HEIGHT) || 0); if (saved) setPanelHeight(saved, false); } catch {}
   $('activity-resize').addEventListener('pointerdown', event => {
     event.preventDefault();
-    const grip = $('activity-resize'), startY = event.clientY, startHeight = $('activity-panel').getBoundingClientRect().height;
+    const grip = $('activity-resize'), startY = event.clientY, startHeight = $('activity-panel').getBoundingClientRect().height, limit = panelLimit();
     try { grip.setPointerCapture(event.pointerId); } catch {}
     grip.classList.add('is-dragging');
-    const move = moved => setPanelHeight(startHeight + (startY - moved.clientY), false);
+    let set = 0;
+    // Up: at least the limit it had, so a short run's panel never lowers it; down: where you hold it.
+    const move = moved => { const by = startY - moved.clientY; if (by) set = setPanelHeight(by > 0 ? Math.max(limit, startHeight + by) : startHeight + by, false); };
     const stop = () => {
       grip.classList.remove('is-dragging');
       grip.removeEventListener('pointermove', move);
       grip.removeEventListener('pointerup', stop);
       grip.removeEventListener('pointercancel', stop);
-      setPanelHeight($('activity-panel').getBoundingClientRect().height);
+      if (set) setPanelHeight(set);
     };
     grip.addEventListener('pointermove', move);
     grip.addEventListener('pointerup', stop);
     grip.addEventListener('pointercancel', stop);
   });
   window.addEventListener('resize', () => {
-    const height = $('activity-panel').getBoundingClientRect().height;
-    if (height) setPanelHeight(height, false);
+    if ($('activity-panel').style.maxHeight) setPanelHeight(panelLimit(), false);
   });
   // The Anthropic console, where the spending limit lives: the warning card's one action.
   // Focus was read again (an answer saved in the popup, or a refresh): the question's state on the open card changes with it.
   document.addEventListener('focus-rendered', () => { if (lastActivity && !$('activity-panel').hidden) renderActivity(lastActivity); });
   $('activity-warnings-fix').addEventListener('click', event => {
     event.preventDefault();
-    const {view, rerun, sites, go, score, pro} = event.currentTarget.dataset;
-    if (pro) pressGetPro();
+    const {view, rerun, sites, go, score, pro, read} = event.currentTarget.dataset;
+    if (read) { runDetails.delete(read); renderActivity(lastActivity); }   // Read again: a run whose result was not on its page yet
+    else if (pro) pressGetPro();
     else if (score) void startScoreQueue({builtIn: score === 'built-in'});   // the person's pick after their AI's answers could not be used
     else if (go) ($('activity-card').querySelector('.run-card-view') || $('activity-go')).click();   // a clean run's next step: exactly its new jobs in Jobs, else the newest first
     else if (rerun) rerunKind(rerun, sites ? JSON.parse(sites) : null); else if (view) openView(view);   // a browser run's dialog ticks this run's sites (pages/actions.js)
@@ -96,23 +99,12 @@ export async function init() {
   $('activity-warnings-again').addEventListener('click', event => { const {score, rerun} = event.currentTarget.dataset; if (score) void startScoreQueue({builtIn: score === 'built-in'}); else rerunKind(rerun); });
   $('log').addEventListener('scroll', showJumpToLatest);
   $('log-latest').addEventListener('click', () => { $('log').scrollTop = $('log').scrollHeight; showJumpToLatest(); });
-  $('activity-log').addEventListener('click', event => { if ($('activity-log').classList.contains('is-empty') && event.target.closest('summary')) event.preventDefault(); });
-  $('activity-warnings-log').addEventListener('click', event => {
-    event.preventDefault();
-    $('activity-log').open = true;
-    $('activity-log').scrollIntoView({block: 'nearest', behavior: 'smooth'});
-  });
   $('activity-partial-details').addEventListener('click', () => {
     $('activity-log').open = true;
     $('activity-log').scrollIntoView({block: 'nearest', behavior: 'smooth'});
   });
   $('activity-warnings-external').addEventListener('click', event => { const url = event.currentTarget.dataset.url; if (url) window.pilot.openExternal(url); });
-  $('activity-warnings-limit').addEventListener('click', event => { event.preventDefault(); window.pilot.openExternal('https://console.anthropic.com/settings/limits'); });
-  $('activity-warnings-fold').addEventListener('click', () => {
-    setFoldedWarnings(foldedWarnings === String(detailRunId) ? '' : String(detailRunId));
-    renderActivity(lastActivity);
-  });
-  toggleOnBar(document.querySelector('#activity-warnings .ap-warn-head'), () => $('activity-warnings-fold').click());
+  $('activity-warnings-limit').addEventListener('click', () => { window.pilot.openExternal('https://console.anthropic.com/settings/limits'); });
   $('check-mail').addEventListener('click', async () => {
     if ($('check-mail').dataset.connect) { openView('settings'); return; }
     $('check-mail').disabled = true;

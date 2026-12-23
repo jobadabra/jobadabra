@@ -80,3 +80,13 @@ test('with no copy here the card stays as before; a job that was or may have bee
     assert.notEqual(buttonOf(nextStep(item(background), {}, NOW)), 'Continue', background.state);
   }
 });
+
+test('a form our servers filled nothing of says so, and Continue fills it here; a reason they gave stays named (A270)', () => {
+  const empty = served({kept: false, reason: 'server_needs_you', server: {until: NOW + 3600000, empty: true, why: 'signin'}}), card = liveCard(empty);
+  assert.equal(card.title, 'Our servers could not fill this form');
+  assert.match(card.note, /^This site asks you to sign in\. Nothing was filled\. Continue fills it on this computer/);
+  assert.ok(!/put back|are saved on/.test(card.note), 'no answers are promised');
+  assert.deepEqual(liveButtons(card), {row: ['fillAgain'], menu: ['skip']});
+  assert.deepEqual(nextStep(item(empty), {}, NOW), ['Continue', {fresh: true}]);
+  assert.equal(refillMode(empty).mode, 'fill', 'nothing is sent by itself');
+});

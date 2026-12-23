@@ -6,14 +6,14 @@ import {number as displayNumber} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {groupWarnings, limitedJobs, newDetails} from '../run-warnings.js';
-import {aiLimitHead, failureHead, stoppedHead, deliveryHead, notConnectedHead, waitedHead} from '../run-status.js';
+import {aiLimitHead, failureHead, runPill, doneTitle, noResultHead, stoppedHead, deliveryHead, notConnectedHead, waitedHead} from '../run-status.js';
 import {el} from '../components.js';
 import {icon} from '../icons.js';
 import {rerunSites} from '../visits-card.js';
 import {$, show} from './core.js';
-import {KIND, kindOf, warningSummary, WARN_NOUN, plural, signedInSince, gmailConnected, runButton} from './activity-basics.js';
+import {KIND, kindOf, nameOf, warningSummary, WARN_NOUN, plural, signedInSince, gmailConnected, runButton} from './activity-basics.js';
 import {showPartial} from './activity-partial.js';
-import {cleanTop, liveTop, titleWithNumber, topTone, TOP_TONES} from '../run-result-card.js';
+import {cleanTop, liveTop, NUMBER, titleWithNumber, topTone, TOP_TONES} from '../run-result-card.js';
 
 // The box's detail lines, none said twice. said: the box's words are the whole story (our Built-in AI's line, a busy AI asked again), so the raw line stays in the technical log.
 function detailLines(head, warnings, summary) {
@@ -22,11 +22,12 @@ function detailLines(head, warnings, summary) {
 }
 // Only a skipped run's button is Get Pro (renderer/run-result-card.js); every other use of the button clears the flag.
 const proFlag = next => (next?.pro ? '1' : '');
-// `warnings`: the run's warning lines not said elsewhere; `partial`: the sources that did not answer (pages/activity-partial.js); `folded`: its box is folded away;
+// `warnings`: the run's warning lines not said elsewhere; `partial`: the sources that did not answer (pages/activity-partial.js);
 // `added`: the jobs the run added (its one number); `title`: its result in one line (pages/activity-result-bottom.js); `asks`: the questions it left you;
-// `links`: the run logged a job (its links are drawn); `hasLog`: it has log lines to open; `summary`: a line under the title; `step` / `count`: a running run's
-// step in words and its count (the sites a browser run read), for its running top. Returns {next, clean}: whether the top offers the run's next step (the header then does not repeat it) and says the result.
-export function drawResultTop({run, warnings, partial, folded, added = 0, title = '', asks = 0, links = false, hasLog = true, summary = '', step = '', count = null}) {
+// `links`: the run logged a job (its links are drawn); `hasLog`: it has log lines; `summary`: a line under the title; `step` / `count`: a running run's
+// step in words and its count (the sites a browser run read), for its running top. Returns {next, clean, shown, hint}: whether the top offers the run's next step (the footer then does not repeat it), says the result, is drawn at all, and the box's own way out (the footer's line).
+// clean-code-ok: Why (23 Dec 2026): an old function that this change makes shorter (a parameter and its branches are gone); splitting it is not this redesign.
+export function drawResultTop({run, warnings, partial, added = 0, title = '', asks = 0, links = false, hasLog = true, summary = '', step = '', count = null}) {
   // Warnings (Notion busy, a step skipped…) shown plainly above the log, not buried in it. A run whose row says
   // Warnings — its own verdict — still says so when neither its log nor its report has a line about it: the list's
   // pill and this card never contradict each other.
@@ -35,9 +36,6 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
   const head = (run && (aiLimitHead({...run, kind: kindOf(run)}, KIND[kindOf(run)]?.name) || stoppedHead({...run, kind: kindOf(run)})
     || deliveryHead({...run, kind: kindOf(run)}) || notConnectedHead(run, gmailConnected()) || waitedHead({...run, kind: kindOf(run)})))
     || signedInSince(failureHead(run && {...run, kind: kindOf(run)}, KIND[kindOf(run)]?.name));
-  // A message not delivered comes after the run's results; every other box comes first. Its icon says what it is about.
-  if (head?.delivery) $('activity-phases').after($('activity-warnings')); else $('activity-phases').before($('activity-warnings'));
-  $('activity-warnings').querySelector('.ap-warn-icon').replaceChildren(icon(head?.icon || 'alert'));
   const warnedOnly = !warnings.length && !partial && !run?.live && !!run?.warned && !head;
   showPartial(partial?.partial);
   const limited = limitedJobs(warnings);
@@ -50,10 +48,9 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
   // a live run with warnings stays amber.
   const tone = live ? topTone(run, kindOf(run)) : run?.live ? 'warn' : clean?.tone || (head?.problem || warnings.length || warnedOnly ? topTone(run, kindOf(run)) : 'warn');
   for (const each of TOP_TONES) $('activity-warnings').classList.toggle(`tone-${each}`, each === (tone === 'good' && !clean ? 'warn' : tone));
-  show($('activity-warnings-fold'), !clean && !live);   // a clean end or a clean running run has nothing to fold
   show($('activity-warnings-again'), false);
   show($('activity-warnings'), problem || !!clean || !!live);
-  Object.assign($('activity-warnings-fix').dataset, {go: '', pro: ''});
+  Object.assign($('activity-warnings-fix').dataset, {go: '', pro: '', read: ''});
   show($('activity-warnings-progress'), !!going);
   if (going) {
     $('activity-warnings-count').textContent = going.count ? t('pagesShortActivity.m47', {"displayNumber": displayNumber(going.count.done), "displayNumber2": displayNumber(going.count.total), "percent": going.count.percent}) : '';
@@ -64,34 +61,29 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
   // A logged job's own links (Open in Notion, Show in Jobs; pages/activity-run-card.js showRunJob) sit with the top's actions, however it ended.
   show($('activity-warnings-links'), !!links);
   if (live) {
-    $('activity-warnings').querySelector('.ap-warn-icon').replaceChildren(Object.assign(el('span', 'spinner'), {ariaHidden: 'true'}));
     $('activity-warnings-title').textContent = live.title;
     $('activity-warnings-summary').textContent = summary;   // a run this app does not run that went silent says since when (activity-render.js cardLine)
-    for (const id of ['activity-warnings-hint', 'activity-warnings-external', 'activity-warnings-limit', 'activity-warnings-more', 'activity-warnings-list', 'activity-warnings-fix', 'activity-warnings-log']) show($(id), false);
-    $('activity-warnings').classList.remove('is-folded');
-    return {next: false, clean: false, live: true};
+    for (const id of ['activity-warnings-external', 'activity-warnings-limit', 'activity-warnings-more', 'activity-warnings-list', 'activity-warnings-fix']) show($(id), false);
+    return {next: false, clean: false, live: true, shown: true, hint: ''};
   }
   if (clean) {
-    $('activity-warnings').querySelector('.ap-warn-icon').replaceChildren(icon(clean.icon));
-    $('activity-warnings-title').textContent = clean.title;
+    // No line of its own: the pill says "Completed" already, so the title names what finished.
+    $('activity-warnings-title').textContent = clean.title === runPill({...run, kind: kindOf(run)}, {long: true})[0] ? doneTitle(nameOf(run), run) : clean.title;
     $('activity-warnings-summary').textContent = summary;   // one line the result needs (a Gmail check that changed nothing says so)
-    for (const id of ['activity-warnings-hint', 'activity-warnings-external', 'activity-warnings-limit', 'activity-warnings-more', 'activity-warnings-list']) show($(id), false);
+    for (const id of ['activity-warnings-external', 'activity-warnings-limit', 'activity-warnings-more', 'activity-warnings-list']) show($(id), false);
     // Its next step opens the run's new jobs, newest first, as the header's link did (pages/activity.js #activity-go).
     show($('activity-warnings-fix'), !!clean.next);
     $('activity-warnings-fix').textContent = clean.next?.label || '';
     Object.assign($('activity-warnings-fix').dataset, {view: clean.next?.view || '', rerun: '', sites: '', score: '', go: clean.next ? '1' : '', pro: proFlag(clean.next)});
-    show($('activity-warnings-log'), hasLog);   // never a link to "No log available"
-    $('activity-warnings').classList.remove('is-folded');
-    return {next: !!clean.next, clean: true};
+    return {next: !!clean.next, clean: true, shown: true, hint: ''};
   }
   if (problem) {
     // The headline says what it means for you ("9 jobs still need scoring"), not which card this is.
     $('activity-warnings-title').textContent = limited ? t('pagesShortActivity.m48', {"plural": plural(limited, 'job'), count: limited})
+      : head?.delivery ? NUMBER[kindOf(run)]?.(added) || title || head.title   // the result first; that its message did not arrive is the line under it
       : head ? (run?.live ? head.title : titleWithNumber(head.title, kindOf(run), added)) : run?.live ? t('pagesStatus.runningWarnings') : t('pagesDynamicActivity.m32', {"value1": WARN_NOUN[kindOf(run)] || t('pagesCommon.run')});
-    const summary = head?.problem ? head.summary : warnings.length ? warningSummary(warnings, run) : t('pagesAuditFirst.a21');
+    const summary = head?.delivery ? [head.title, head.summary].filter(Boolean).join('. ') : head?.problem ? head.summary : warnings.length ? warningSummary(warnings, run) : t('pagesAuditFirst.a21');
     $('activity-warnings-summary').textContent = summary;
-    show($('activity-warnings-hint'), !!head?.hint);
-    $('activity-warnings-hint').textContent = head?.hint || '';
     const external = $('activity-warnings-external');
     show(external, !!head?.fix?.url);
     external.dataset.url = head?.fix?.url || '';
@@ -111,7 +103,6 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
     $('activity-warnings-again').textContent = head?.again?.label || t('screenStaticDialogsOne.text656');
     $('activity-warnings-again').dataset.score = head?.again?.score || '';
     $('activity-warnings-again').dataset.rerun = alsoAgain ? kindOf(run) : '';
-    show($('activity-warnings-log'), hasLog && (!run?.live || !!head?.viewLog || warnings.length > 0));   // every ended run's top offers its log (owner, 25 Oct 2026: "here is the log")
     show($('activity-warnings-limit'), limited > 0);
     const grouped = detailLines(head, warnings, summary);
     // One line needs no toggle: it is shown. Two or more fold behind "View N details".
@@ -122,10 +113,17 @@ export function drawResultTop({run, warnings, partial, folded, added = 0, title 
     show($('activity-warnings-more'), grouped.length > 1);
     $('activity-warnings-more').textContent = listShown ? t('pagesCommon.hideDetails') : t('pagesShortActivity.m49', {"length": grouped.length, count: grouped.length});
     $('activity-warnings-list').replaceChildren(...grouped.map(text => el('li', '', text)));
-    // Folded away: the headline stays, the rest hides (the chevron turns).
-    $('activity-warnings').classList.toggle('is-folded', folded);
-    $('activity-warnings-fold').setAttribute('aria-expanded', String(!folded));
-    $('activity-warnings-fold').title = folded ? t('pagesCommon.show') : t('pagesCommon.hide');
   }
-  return {next: false, clean: false};
+  return {next: false, clean: false, shown: problem, hint: problem ? head?.hint || '' : ''};
+}
+/** The title of a run with no ended top: what a queued one waits for, or that a finished one saved nothing (with Read again); no run at all shows none. */
+export function drawPlainTop(run, {waiting = '', name = t('pagesExtraCommon.run')} = {}) {
+  const head = run && !run.waiting && !run.live ? noResultHead({...run, kind: kindOf(run)}, {name}) : null;
+  show($('activity-warnings'), !!(waiting || head));
+  $('activity-warnings-title').textContent = waiting || head?.title || '';
+  $('activity-warnings-summary').textContent = head?.summary || '';
+  for (const id of ['activity-warnings-progress', 'activity-warnings-list', 'activity-warnings-more', 'activity-warnings-external', 'activity-warnings-limit', 'activity-warnings-again']) show($(id), false);
+  show($('activity-warnings-fix'), !!head?.fix?.retry && !!run.pageId);   // only a run with a page can be read again
+  $('activity-warnings-fix').textContent = head?.fix?.label || '';
+  Object.assign($('activity-warnings-fix').dataset, {view: '', rerun: '', sites: '', score: '', go: '', pro: ''});
 }

@@ -46,6 +46,8 @@ const LINKEDIN_PAUSE_MS = 24 * 3600 * 1000;
 const linkedinStep = (held, now) => (!held.handoffAt || now < held.handoffAt + LINKEDIN_PAUSE_MS ? ['RenewLinkedin', {}] : goOn(held));
 // A form our servers filled whose answers are kept here (A118): one Continue, in the row and the drawer, never a Send with no page behind it. A page since opened here has a new reason.
 const keptHere = held => servedForm(held) && held.kept === true && !!held.server?.saved;
+// One our servers filled nothing of is filled here, from the saved answers (A270).
+const emptyThere = held => servedForm(held) && held.server?.empty === true;
 const ENDED = new Set(['stopped', 'cancelled']);   // words-ok: our own hand-off reason ids, not page knowledge
 /**
  * Going on with a form that is gone, always the same application and one word for it (owner, 21 Dec 2026, on the picture: "Yes, as shown (Recommended)"): from what the app kept, else (`fresh`) from the saved answers and the kit.
@@ -90,7 +92,7 @@ function wallStep(held, reason, now, facts) {
 const full = (form, facts) => !facts.left && Number(form?.count?.total) > 0 && !form.count.left;
 const filledIfFull = (step, item, facts) => (step[0] === 'FinishForm' && full(facts.form || item.background, facts) ? ['ReviewSubmit', {}] : step);
 /** No page is open for it, whatever it asked before: a copy kept here goes on from it (A118), and one that never left the queue starts. */
-const noPageYet = (held, reason) => keptHere(held) || reason === 'not_started';   // words-ok: our own hand-off reason id, not page knowledge
+const noPageYet = (held, reason) => keptHere(held) || emptyThere(held) || reason === 'not_started';   // words-ok: our own hand-off reason id, not page knowledge
 function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
   if (held.reopeningNeeds) return ['Reopening', {}];   // A265: nothing is asked until its page is back

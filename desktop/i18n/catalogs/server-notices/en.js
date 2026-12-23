@@ -19,7 +19,6 @@ export const messages = {
   "secondEmployer": "a second employer",
   "aForm": "a form",
   "thisJob": "this job",
-  "learnedTitle": "Learned from this form",
   "salaryTitle": "Salary expectation added",
   "salaryBody": "From your Strategy minimum, for your places. Check it in Profile → What we learned.",
   "questionTitle": "New question to answer once",
@@ -29,10 +28,6 @@ export const messages = {
   "rememberedBody": {
     "one": "{count} answer you gave before, asked again by {company}: kept as standard answers. Undo in the job's drawer.",
     "other": "{count} answers you gave before, asked again by {company}: kept as standard answers. Undo in the job's drawer."
-  },
-  "learnedBody": {
-    "one": "{count} answer from {company} kept for the next forms. Check them in Profile → What we learned.",
-    "other": "{count} answers from {company} kept for the next forms. Check them in Profile → What we learned."
   },
   "questionBody": {
     "one": "{count} question from {company} had no standard answer. Answer in Jobadabra → Jobs.",

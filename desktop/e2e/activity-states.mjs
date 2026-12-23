@@ -39,7 +39,7 @@ export async function openStates({google = 'on', visible = false} = {}) {
 }
 
 // The card's text a person reads (header, box, steps, card), without the technical log, which may hold raw lines.
-export const readable = page => page.evaluate(() => ['activity-selected', 'activity-status', 'activity-sub', 'activity-warnings', 'activity-phases', 'activity-card', 'activity-result']
+export const readable = page => page.evaluate(() => ['activity-selected', 'activity-status', 'activity-sub', 'activity-warnings', 'activity-phases', 'activity-card', 'activity-result', 'activity-actions']
   .map(id => document.getElementById(id)).filter(node => node && !node.hidden && node.offsetParent !== null).map(node => node.innerText).join('\n'));
 
 // Shoot the window, then scroll the run's detail pane by a screen until its end.

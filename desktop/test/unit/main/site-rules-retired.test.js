@@ -18,14 +18,13 @@ const OLD_NOTE = '[job-boards.greenhouse.io · option] How did you hear: careers
 test('what you typed at Submit is kept in What we learned, never as a Form knowledge note', async () => {
   const s = fresh(), said = [];
   const result = await save(s, {host: 'jobs.example.test', items: [{label: 'Driving license', value: 'B', kind: 'text'}, {label: 'Marital status', value: 'Single', kind: 'option'}]},
-    {notify: (title, body) => said.push(`${title} · ${body}`)});
+    {learned: count => said.push(count)});
   assert.equal(result.ok, true);
   const answers = await store.openStore(s).page('answers').text();
   assert.match(answers, /^Driving license: B$/m);
   assert.match(answers, /^Marital status: Single$/m);
   assert.equal((await store.openStore(s).page('knowledge').text()).trim(), '', 'no note written');
-  assert.match(said.join('\n'), /What we learned/);
-  assert.doesNotMatch(said.join('\n'), /Form knowledge/);
+  assert.deepEqual(said, [2], 'both counted for the one message at the end (lib/learned-told.js)');
 });
 
 // Gitar on #2326: the dedupe compared the raw line, so an answer kept with its kind mark ("[pick one: …]") was rewritten as plain text and lost its picker.
