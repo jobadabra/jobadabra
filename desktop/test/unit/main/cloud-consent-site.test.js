@@ -48,7 +48,7 @@ test('a no is kept, is never asked again, and takes an earlier yes back even whe
   const fresh = rig({hostedSearch: {on: true}});
   assert.deepEqual(await answer(fresh.storage, false, fresh.options), {ok: true});
   assert.deepEqual(fresh.calls, [], 'the site never had a yes');
-  assert.deepEqual(await consentState(fresh.storage, fresh.options), {open: true, agreed: false, answered: true, owed: false, refused: '', copy: {open: false, answered: false}});
+  assert.deepEqual(await consentState(fresh.storage, fresh.options), {auto: false, open: true, agreed: false, answered: true, owed: false, refused: '', copy: {open: false, answered: false}});
   const back = rig({cloudConsent: {version: CONSENT_VERSION, at: AT}}, {DELETE: 'offline'});
   assert.equal((await answer(back.storage, false, back.options)).ok, false, 'the person hears that the site was not reached');
   assert.equal(cloudYes(back.storage), false, 'and still nothing more is sent');
