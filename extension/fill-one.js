@@ -3,6 +3,12 @@ import {PAGE_FILES, clickCombos, settings, withFillSettings} from './flow.js';
 import {decide} from './log.js';
 import {isStopped} from './stop-state.js';
 
+/** One log line for how it ended: a fixed `why` and `kind`, never the answer (A164, A216). */
+function note(result, label) {
+  decide('fill', result.picked ? (result.matched === false ? 'a menu click selected another choice than asked, asked from the app' : 'a menu picked for you, asked from the app') : result.ok ? 'filled one field asked from the app' : result.armed ? 'a menu armed for your click, asked from the app' : 'could not fill one field asked from the app',
+    {field: label.slice(0, 60), translated: !!result.translated, ...(result.picked ? {matched: result.matched !== false} : {}), ...(!result.ok && result.why ? {why: result.why} : {}), ...(!result.ok && result.kind ? {kind: result.kind} : {})}); 
+}
+
 /**
  * Fill the field named `label` with `value` in `target` (a chrome.scripting target: {tabId, frameIds} or {tabId, documentIds}), the page scripts loaded first if a reload took them.
  * `top`: the target is the tab's top frame (a menu armed with the choice is then picked at once, as the fill does). `busy()`: this tab's own fill is still running. Logged without the value.
@@ -33,7 +39,6 @@ export async function fillOne({tabId, target, top = true, label, value, person =
       result = {...result, ok: mine.matched === true && read?.result === true, armed: false, picked: true, matched: mine.matched};
     }
   }
-  decide('fill', result.picked ? (result.matched === false ? 'a menu click selected another choice than asked, asked from the app' : 'a menu picked for you, asked from the app') : result.ok ? 'filled one field asked from the app' : result.armed ? 'a menu armed for your click, asked from the app' : 'could not fill one field asked from the app',
-    {field: label.slice(0, 60), translated: !!result.translated, ...(result.picked ? {matched: result.matched !== false} : {}), ...(!result.ok && result.why ? {why: result.why} : {}), ...(!result.ok && result.kind ? {kind: result.kind} : {})});   // why: a fixed code, never the answer (A164)
+  note(result, label);
   return result;
 }
