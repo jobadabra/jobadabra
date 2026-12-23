@@ -145,7 +145,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     // Why (23 Dec 2026): a store that does not answer is not a miss. Its failure goes out as it is, so the kit ask answers 502 ("could not be read"), never 404 ("not tracked": fill without a kit).
     const match = await matchOf(url);
     if (match && GONE.has(match.status)) return null;
-    return match ? {...match, status: MATCH_STATUS[match.status] || 'unreviewed'} : kept ? null : inList(await readFresh(), url); });
+    return match ? {...match, status: MATCH_STATUS[match.status] || 'unreviewed'} : kept ? null : inList(await readFresh().catch(() => []), url); });   // the store answered "not this job": a list that cannot be read adds nothing
   // Notion only when it is the store (lib/store): with the data on this Mac nothing reaches a Notion still connected.
   const notionTexts = notionGate.notionInUse(storage);
   const notionToken = notionTexts ? storage.secret('NOTION_TOKEN') : '';
