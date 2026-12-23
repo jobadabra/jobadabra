@@ -18,6 +18,7 @@ const LOOKS = {
   reopening: {tone: 'info', icon: 'refresh', moving: true},
   sending: {tone: 'info', icon: 'send', moving: true},
   queued: {tone: 'info', icon: 'clock', moving: false},
+  waits: {tone: 'warn', icon: 'clock', moving: false},
   yours: {tone: 'warn', icon: 'hand', moving: false},
   ready: {tone: 'good', icon: 'send', moving: false},
   sent: {tone: 'good', icon: 'check-circle', moving: false},
@@ -41,6 +42,7 @@ const SEND_WORDS = {checking: 'sendChecking', pressing: 'sendPressing', waiting:
 function kindOf(background, card, send, submitted, names) {
   if (submitted || background.state === 'receipt_confirmed') return 'sent';
   if (send) return 'sending';
+  if (background.sendWaits && background.state === 'waiting_to_submit') return 'waits';
   if (pressedRefused(background) || card?.refused && card.kind === 'review') return 'refused';   // card.refused: the site named what it still needs (A169)
   if (pressedUnsure(background) && background.state !== 'queued') return pressedForm(background) ? 'yours' : 'unknown';
   if ((background.restored || background.pressed) && (card?.kind === 'waiting' || card?.kind === 'filling')) return 'reopening';
@@ -61,6 +63,7 @@ function marks(kind, background, send) {
   if (kind === 'refused') return pressedRefused(background) || background.refusedAt ? ['done', 'done', 'failed'] : ['failed', 'todo', 'todo'];
   if (kind === 'sending') return send.step === 'waiting' ? ['done', 'done', 'now'] : ['done', 'now', 'todo'];
   if (kind === 'unknown' || pressedUnsure(background) || afterSendCheck(background)) return ['done', 'done', 'now'];
+  if (kind === 'waits') return ['done', 'now', 'todo'];
   if (kind === 'ready' || background.reason === 'filled_on_server') return ['done', 'todo', 'todo'];   // words-ok: our own hand-off reason id
   return ['now', 'todo', 'todo'];
 }
@@ -86,11 +89,14 @@ function leftNote(names, pageLeft) {
 }
 
 // The headline and sentence of each kind; any other kind (a bot check, a sign-in, a closed form) keeps its card's own (live-card.js).
+// Our site did not answer before a Send (lib/send-owner.js): Full automation's goes by itself later, the person's own never does.
+const unansweredWords = kind => (kind === 'waits' ? {title: t('pagesHeldForm.sendWaits'), text: t('pagesHeldForm.sendWaitsNote')} : {title: t('pagesHeldForm.notYet'), text: t('pagesHeldForm.noAnswer')});
 function words(kind, {background, card, send, facts, names, count, pageLeft}) {
   // The receipt's own words (#5118) say whether the Applied record is still being saved, or could not be.
   if (kind === 'sent') return sentWords(background, card);
   if (kind === 'sending') return {title: word('sendingTitle'), text: word(SEND_WORDS[send.step])};
   if (kind === 'reopening') return {title: card?.kind === 'filling' ? t('helperFlow.reopeningTitle') : card?.title || '', text: reopenStep(background, facts, count)};
+  if (background.sendWaits) return unansweredWords(kind);
   if (kind === 'ready') return {title: t('pagesPipeline.ready'), text: word('readyNote')};
   if (kind === 'unknown') return {title: card?.title || '', text: word('unsureNote')};
   // Why (owner, 21 Dec 2026: everything happens in the app, and Send is a later step): a form with answers left never says to submit it yourself.
