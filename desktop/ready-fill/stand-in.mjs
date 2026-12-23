@@ -19,11 +19,13 @@ export async function createStandIn(batch, {answer = null, background = null, pa
   const jobOf = address => batch.jobs.find(job => isFormOf(bare(address), job.url)) || batch.jobs.find(job => (landed.get(bare(job.url)) || []).some(to => isFormOf(bare(address), to))) || null;
   const key = address => bare(jobOf(address)?.url ?? address);
   const jobs = new Map(batch.jobs.map(job => [key(job.url), job]));
+  const {acceptConsents, ...person} = batch.contact || {}, off = acceptConsents === false ? {acceptConsents: false} : null;   // the person's "Consent boxes" switch (lib/ready-batch.js)
   const passes = new Map(), roles = new Map(), stuck = new Map(), started = new Map(), said = new Map(), asked = [];   // said: per job, the AI's answers with the question each was for (the morning's Open in Chrome replays them)
   let answered = 0;   // the AI answers asked since the form now filling started (forms fill one at a time: the live line's count)   // passes: per job, the counts of each fill pass (a second pass fills only what the first left)
   let asking = 0;   // the AI asks (answers, page kind) not answered yet
   const open = async ask => { asking++; try { return await ask(); } finally { asking--; } };
   const answers = {
+    '/extension/fill-settings': () => (off ? {ok: true, ...off} : {}),
     '/extension/pair': port => ({url: `http://127.0.0.1:${port}`, token: 'night'}),
     '/extension/run': () => ({ok: true, id: 'night-run'}),
     '/extension/answer': async (port, url, body) => {
@@ -34,7 +36,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     },   // the night's AI (night-ai.mjs) when the batch has facts; otherwise the questions the kit and the rules do not cover stay open
     '/extension/me': (port, url) => {
       const job = jobs.get(key(url));
-      return {contact: batch.contact || {}, contactSource: 'night', ...(file('CV.pdf', job?.cv) ? {resume: file('CV.pdf', job.cv)} : {}), ...(file('Cover letter.pdf', job?.letterPdf) ? {coverLetterFile: file('Cover letter.pdf', job.letterPdf)} : {})};
+      return {contact: person, ...off, contactSource: 'night', ...(file('CV.pdf', job?.cv) ? {resume: file('CV.pdf', job.cv)} : {}), ...(file('Cover letter.pdf', job?.letterPdf) ? {coverLetterFile: file('Cover letter.pdf', job.letterPdf)} : {})};
     },
     '/extension/background-apply': (port, url, body) => (background ? background(body) : {ok: false}),
     '/extension/page-kind': (port, url, body) => (pageKind ? open(() => pageKind(body)) : {}),

@@ -24,7 +24,7 @@ export function nightOf(now = new Date()) {
   return {night: day(morning), fillAt: new Date(morning.getFullYear(), morning.getMonth(), morning.getDate(), 2, 0).toISOString()};
 }
 
-// deps: {store: {findJob(url), kit(id)}, me(url) -> the extension's "your details" ({contact, resume, coverLetterFile}), facts() -> {profile, standard, search, cvFacts, knowledge}}.
+// deps: {store: {findJob(url), kit(id)}, me(url) -> the extension's "your details" ({contact, resume, coverLetterFile}), facts() -> {profile, standard, search, cvFacts, knowledge}, settings() -> the person's}.
 // -> {batch, skipped: [{code, why}]}. A job with no tailored CV file or no kit is left out and said so, never sent half-made.
 export async function buildBatch(jobs, deps, {now = new Date(), readyBy = '07:30'} = {}) {
   const sent = [], skipped = [];
@@ -41,6 +41,8 @@ export async function buildBatch(jobs, deps, {now = new Date(), readyBy = '07:30
       cv: mine.resume.data, letterPdf: mine.coverLetterFile?.data || ''});
   }
   const {night, fillAt} = nightOf(now);
+  // Settings → Apply → "Consent boxes" switched off goes with the batch. It rides in `contact`, the one part our site passes on whole; the night takes it out again (ready-fill/stand-in.mjs).
+  if (deps.settings?.()?.acceptConsents === false) contact = {...contact, acceptConsents: false};
   return {batch: {night, fillAt, readyBy, contact, facts: sent.length ? await deps.facts() : {}, jobs: sent}, skipped};
 }
 

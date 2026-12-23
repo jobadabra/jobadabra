@@ -45,7 +45,7 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
   const jobs = async () => (deps.jobs ? deps.jobs() : (await pipeline.jobs(storage)).jobs);   // deps.jobs: a test's list
   const cached = () => viewCache.recall(storage, 'jobs')?.result?.jobs || [];   // the last good list: the card never waits for a job read to say "owner" and show the night's rows
   const tonightOf = (all, mine) => ({tonight: pickToSend(all, mine).map(job => ({code: job.code, title: job.title, company: job.company, fit: job.fit})), names: Object.fromEntries(all.map(job => [job.code, `${job.title} · ${job.company}`]))});
-  const build = async list => buildBatch(list, {store: extensionStore(storage), me: url => me(storage, url), facts: () => facts(storage), ...deps});
+  const build = async list => buildBatch(list, {store: extensionStore(storage), me: url => me(storage, url), facts: () => facts(storage), settings: () => storage.settings(), ...deps});
   // A form you marked "I submitted it" on the page: your word, so the job becomes Applied here and its data is deleted from the server.
   // Why (13 Dec 2026, Gitar on #4651): two reads close together both see the same submitted form; each form is settled once, and again only when the server did not take the delete.
   const settled = new Set();
