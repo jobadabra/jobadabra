@@ -26,3 +26,29 @@ test('scenario: a search uses its 3 minutes and the app stops it: it counts as f
   assert.deepEqual([ok({code: 1}), ok({code: 124, timedOut: 'no output for 15 min'})], [false, false]);
   assert.deepEqual(searchDoneFacts({code: 143, seconds: 176, timedOut: '', endedByTime: true}, 'scheduled'), {ok: true, seconds: 180, mode: 'scheduled', timed_out: false});
 });
+
+// A281 (23 Dec 2026, 0.9.107): a scheduled search ended at its 3 minutes just after a wake, with no network to save its end. The bell said "time limit", the bar "nothing was heard from it".
+test('scenario: a search ends at its 3 minutes with no network, the app starts again: the store and the list both say it ended by time', async () => {
+  const history = await import('../lib/run-history.js'), {closeOrRetry} = await import('../lib/run-ending.js');
+  const id = 'a1b2c3d4e5f60718293a4b5c6d7e8f90', url = `https://app.notion.com/p/${id}`, ago = minutes => new Date(Date.now() - minutes * 60000).toISOString();   // clock: relative the reader asks the real clock
+  const saved = {Status: 'Running', Summary: ''}, storage = {secret: () => 'token', settings: () => ({notionIds: {NOTION_CRON_RUNS_DB: 'db'}})};
+  const page = () => ({id, url, created_time: ago(120), last_edited_time: ago(120), properties: {Started: {date: {start: ago(120)}}, Mode: {select: {name: 'scheduled'}}, Status: {select: {name: saved.Status}},
+    Trigger: {select: {name: 'Mac schedule'}}, Summary: {rich_text: [{plain_text: saved.Summary}]}}});
+  let online = false;
+  const fetcher = async (_url, init) => {
+    if (!online) throw new TypeError('fetch failed');
+    if (init.method === 'PATCH') { const {Status, Summary} = JSON.parse(init.body).properties; Object.assign(saved, {Status: Status.select.name, Summary: Summary.rich_text[0].text.content}); }
+    const body = init.method === 'POST' ? {results: [page()]} : page();
+    return {ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body), headers: new Map()};
+  };
+  await closeOrRetry(() => history.closeStopped(storage, url, 'Ended', {fetcher}), 'run', []);   // no network, and the app is closed before it tries again
+  assert.equal(saved.Status, 'Running');
+  const locals = [{id: 1, kind: 'search', notionUrl: url, startedAt: ago(120), endedAt: ago(117), ok: true, endedByTime: true, new: 0, log: []}];
+  online = true;
+  await history.closeQuiet(storage, {fetcher, locals});
+  assert.equal(saved.Status, 'Warnings');
+  assert.match(saved.Summary, /^Ended at the search's 3 minutes/);
+  const [run] = history.merge(await history.list(storage, {fetcher}), locals).runs;
+  assert.deepEqual([run.ok, run.endedByTime], [true, true]);
+  assert.doesNotMatch(String(run.result), /nothing was heard/);
+});
