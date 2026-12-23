@@ -13,7 +13,8 @@ import {markedSession} from './session-tab.js';
 import {linkedinAddress} from './submit-proof.js';
 import {writePrivate} from './private-file.js';
 import {boxesProven, keptBoxes, provenBoxes} from './kept-boxes.js';
-import {allProven, keptTheirs, theirsOf, unprovenFields} from './kept-theirs.js';
+import {allProven, keptTheirs, markedKept, theirsOf, unprovenFields} from './kept-theirs.js';
+import {log as appLog} from './log.js';
 import {createKeptDrafts} from './kept-drafts.js';
 import {createKeptFiles} from './kept-files.js';
 import {createKeptQuestions, onlyOffered, withQuestions} from './kept-questions.js';
@@ -196,7 +197,11 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   /** The boxes the person ticked or cleared on this very job's newest form (lib/kept-boxes.js). */
   const boxesFor = jobUrl => byJob(addressKey(jobUrl))?.boxes || [];
   /** What a fill of this very job must put back before anything else it knows (extension/page/fill-theirs.js): {session, values}, or null. */
-  function theirsFor(jobUrl) { const kept = reread(byJob(addressKey(jobUrl))), values = theirsOf(kept); return values.length ? {session: kept.session, values} : null; }
+  function theirsFor(jobUrl) {
+    const kept = reread(byJob(addressKey(jobUrl))), values = theirsOf(kept);
+    for (const field of markedKept(kept)) appLog('apply', 'kept answer held back: it holds our own mark', {session: kept.session, field});   // A229: the field, never the value
+    return values.length ? {session: kept.session, values} : null;
+  }
   /** Why a form is not sent by itself: the person's own answers could not be read ('lost'), or not each of them is proven to be in the page ('unproven', kept-theirs.js); '' when all are. */
   const notTheirs = session => { const kept = load(session); return unread(session) || kept?.lost ? 'lost' : allProven(kept) && boxesProven(kept) ? '' : 'unproven'; };
   const unproven = session => unprovenFields(load(session));

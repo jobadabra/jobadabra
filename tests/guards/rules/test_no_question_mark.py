@@ -8,7 +8,8 @@ SRC = pathlib.Path(__file__).resolve().parents[3] / 'src'
 # The Profile template's own marker is a data format the engine READS (score.py, doctor.py) and tells the AI about (kit.py's prompt and schema strings,
 # long sentences); nothing there is drawn. A short string with the marker, anywhere, is text a person would see.
 LONG = 40
-READERS = {'score.py', 'doctor.py'}   # they test a line for the marker; they draw nothing
+# writing_floors.py drops a drafted answer that holds the marker (A229): it detects it and never writes it.
+READERS = {'score.py', 'doctor.py', 'writing_floors.py'}   # they test text for the marker; they draw nothing
 
 
 def strings(path):
@@ -29,7 +30,7 @@ class NoQuestionMark(unittest.TestCase):
 
     def test_the_marker_is_only_in_long_prompt_or_template_strings(self):
         files = {path.name for path in SRC.rglob('*.py') for _ in strings(path)}
-        self.assertLessEqual(files, {'kit.py', 'score.py', 'doctor.py'}, files)
+        self.assertLessEqual(files, {'kit.py'} | READERS, files)
 
 
 if __name__ == '__main__':

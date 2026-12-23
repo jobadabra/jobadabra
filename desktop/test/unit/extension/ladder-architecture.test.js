@@ -2,7 +2,7 @@
 //
 // ALLOWED EDGES (verified against the real imports on 10 Oct 2026; a new edge needs this table updated in the same commit, and a reason in the commit):
 //   rung  file                           may import
-//   0     extension/tab-pages.js         ./alias-schema.js
+//   0     extension/tab-pages.js         ./alias-schema.js, ./our-marks.js
 //   1     desktop/lib/ladder/rung1-kept.js      node:fs                 (no AI, no page text)
 //   2     desktop/lib/ladder/rung2-sketch.js    ../ai/models.js, ../ai/stop-of.js (stopOf: a stopped AI, not a rung), ../../shared/alias-schema.js, ./rung1-kept.js (kindKey only), ./rung3-digest.js (askDigest only)
 //   1-2   desktop/lib/page-kind.js              the facade: re-exports rung1 and rung2, nothing else
@@ -45,7 +45,7 @@ const resolveFrom = (file, from) => from.startsWith('.') ? path.posix.normalize(
 const EXTENSION_PLUMBING = ['extension/flow.js', 'extension/log.js', 'extension/account-fill.js', 'extension/judge-sketch.js', 'extension/ladder/rung4-page-picture.js', 'extension/ladder/picture-view.js', 'extension/account-act.js', 'extension/next-step.js', 'extension/tabs.js', 'extension/stop-state.js'];
 // file -> the exact set of things it imports. `only`: for a cross-rung edge, the one binding set it may take.
 export const EDGES = {
-  'extension/tab-pages.js': {allow: ['extension/alias-schema.js']},
+  'extension/tab-pages.js': {allow: ['extension/alias-schema.js', 'extension/our-marks.js']},
   'desktop/lib/ladder/rung1-kept.js': {allow: ['node:fs']},
   'desktop/lib/ladder/rung2-sketch.js': {allow: ['desktop/lib/ai/models.js', 'desktop/lib/ai/stop-of.js', 'desktop/shared/alias-schema.js', 'desktop/lib/ladder/rung1-kept.js', 'desktop/lib/ladder/rung3-digest.js'], only: {'desktop/lib/ladder/rung3-digest.js': ['askDigest'], 'desktop/lib/ladder/rung1-kept.js': ['kindKey']}},
   'desktop/lib/page-kind.js': {allow: ['desktop/lib/ladder/rung1-kept.js', 'desktop/lib/ladder/rung2-sketch.js']},
