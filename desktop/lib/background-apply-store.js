@@ -2,7 +2,8 @@
 import {call as engineCall} from './store/engine.js';
 import {KIT_SECTION, kitOf} from './store/kit-section.js';
 import {randomUUID} from 'node:crypto';
-import {asSent, canStart, STARTABLE_STAGES} from './apply-eligibility.js';
+import {canStart, STARTABLE_STAGES} from './apply-eligibility.js';
+import {asSent} from './owed-sends.js';
 import {backgroundWaitNow} from './background-apply-clock.js';
 import {AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 import {kitAllows, linkedinAddress, proofOk, readableAddress, sendAllowedAt} from './submit-proof.js';   // the page's proof and kit eligibility, one definition with the cloud browser's Submit gate (ready-fill/submit-gate.js)
