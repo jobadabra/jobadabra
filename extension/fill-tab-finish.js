@@ -1,7 +1,7 @@
 // Completes one tab's fill passes, verifies the settled controls and records the original run report.
 // Invariants: see extension/fill-flow.js.
 import {keepRun, privateLabels} from './run-row.js';
-import {chainOf, withQuote} from './answer-chain.js';
+import {chainOf, recorded, withQuote} from './answer-chain.js';
 import {answerFieldType, apiFor, answersOrDropped, clickCombos, debuggerTurn} from './flow.js';
 import {MENU_REASONS, OLD_MENU_REASON, applyCombos} from './menu-reason.js';
 import {HELD, layerOnTop} from './dialog-after-fill.js';
@@ -169,6 +169,9 @@ async function fillExtraAnswers(run, ai, extra) {
   let clickError = '';
   const combos = config.clickDropdowns !== false ? await clickCombos(tab.id).catch(error => { clickError = plainWhy(error); return []; }) : [];
   debug.laterDropdowns = combos;
+  // The run record holds this pass's answers too, the newer one for a field: the app learns from them (desktop/lib/learnings.js fromFill; A254, 23 Dec 2026: only the first pass's were kept).
+  const fresh = new Set(extra.map(answer => answer.field));
+  debug.answers = [...(debug.answers || []).filter(answer => !fresh.has(answer.field)), ...extra.map(recorded)];
   summary.filled = (summary.filled || 0) + (more?.filled || 0) + combos.filter(c => c.picked).length;
   summary.unfilledRequired = more?.unfilledRequired ?? summary.unfilledRequired;
   // Claude's rows from this pass win: its answers, and the questions it proposed an answer for (no source: shown, never typed; Coop, 9 Oct 2026:

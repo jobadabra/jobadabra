@@ -97,7 +97,8 @@ export function salarySeed(profile, done = '') {
 export function fromFill(run) {
   const filled = new Set((run?.trace || []).filter(row => row.outcome === 'filled').map(row => clean(row.label)));
   const labelOf = answer => clean(answer.question || (run?.debug?.form || []).find(field => field.field === answer.field)?.label);
-  return (run?.debug?.answers || []).filter(answer => answer.source && answer.source !== 'kit' && filled.has(labelOf(answer)) && typeof answer.value === 'string')
+  const hidden = new Set((run?.private || []).map(clean));   // what the fill marked private is never learned from
+  return (run?.debug?.answers || []).filter(answer => answer.source && answer.source !== 'kit' && filled.has(labelOf(answer)) && !hidden.has(labelOf(answer)) && typeof answer.value === 'string')
     .map(answer => ({label: labelOf(answer), value: answer.value, state: answer.confidence === 'low' ? 'guess' : 'new'}));
 }
 
@@ -156,7 +157,10 @@ export async function learn(storage, {answers, client, owned = [], job = {}, fet
   // Why (3 Nov 2026, owner: "Saved: Summary"): a value that is its own label or another field's label is a heading, never an answer to learn.
   const wanted = [...new Map(given.filter(each => each.label.length > 1 && each.value && each.value.length <= MAX_ANSWER && !looksLikeFieldId(each.label)
     && !labelAsValue(each.label, each.value, given.map(other => other.label))).map(each => [each.label, each])).values()].slice(0, MAX_ITEMS);
-  if (!client || !wanted.length) return null;
+  if (!client || !wanted.length) {   // never silent: a fill that taught nothing says why (A254: 133 calls, no line)
+    log('learnings', `nothing learned: ${wanted.length ? 'no AI is set up' : 'no answers to learn from'}`, {answers: (answers || []).length});
+    return null;
+  }
   const page = openStore(storage, {fetcher}).page('answers'), outline = await page.outline(), learnings = learningsOf(outline);
   const verdicts = await judge(client, {answers: wanted, learnings, owned: [...new Set([...owned, ...STRATEGY_OWNED])], job});
   // Why (Gitar on #2330): sections() drops a heading with no lines, so an emptied "Learned from forms" is found as a block and reused, never written twice.
