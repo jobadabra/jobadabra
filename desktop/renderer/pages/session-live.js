@@ -36,6 +36,7 @@ import {sentDay} from './session-sent-question.js';
 import {paintEnding} from './session-ending.js';
 import {paintIconActions} from './icon-actions.js';
 import {pressed} from './press-watch.js';
+import {heldButtons, heldHere, heldState} from './held-live.js';
 
 let view = null;   // the one open live view: {id, root, img, marks, ask, w, h, facts, zoom, card, item, on}
 let listening = false;
@@ -153,7 +154,7 @@ function dispatch(v, event) {
     Promise.resolve().then(() => window.pilot.liveOpen(v.id, {keepPlace})).then(result => result || {ok: false}, error => ({ok: false, error: plainError(String(error?.message || error))}))
       .then(result => { if (view === v) dispatch(v, {type: 'answer', ask, ok: !!result.ok, closed: !!result.closed, error: result.error || '', filling: v.card?.kind === 'filling'}); });
   }
-  if (effect === 'close') { window.pilot.liveClose(v.id); v.pictures.clear(); }
+  if (effect === 'close') { if (!v.held) window.pilot.liveClose(v.id); v.pictures.clear(); }   // Hide on a form our server keeps open hides its picture only: Send still needs the connection
   if (!streaming(state) && v.root.classList.contains('is-expanded')) { setExpanded(v, false); }   // Expand's Collapse lives in the Live strip, hidden now
   v.root.classList.toggle('is-watching', streaming(state));
   drawStage(v);
@@ -216,6 +217,7 @@ export function liveEvent({session, message} = {}) {
     const hint = message.reason === 'number' ? 'pagesReadyTab.pastePlainNumber' : 'pagesReadyTab.pasteFocusField';
     view.on?.toast?.(t('pagesReadyTab.pasteRejected'), t(hint), NO_PLACE.itself, 'warn');
   } else if (message.kind === 'saved') { updateSaved(view, message.savedAt); view.review?.read(); }   // the person edited the page itself: the answers follow
+  else if (message.kind === 'state') { heldState(view, message); renderLive(view.item, view.on); }   // a form our server keeps open
   else if (message.kind === 'needs') {
     view.facts = message; noteProgress(view, message);
     renderLive(view.item, view.on);   // Submit turns on, a count changes: the actions follow the page
@@ -334,7 +336,7 @@ function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
   const named = askedItems(form).filter(one => !drafts.includes(one.label)).length;   // what the drawer's one list asks: the number said is the number of its rows
   const v = viewFor(item), openCount = openHere(form, v.typed).length, leftCount = leftClosed(form, v.typed).length + letterLeft(item.id);   // A135: a letter not ready is one more left
-  const card = sessionCard(item, {facts: v.facts, asks: named, open: openCount, left: leftCount, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff, pageOpen: !!v.pageOpen, check: form?.check === true, count: oneCount(form)});
+  const card = heldHere(v, item, {current: () => view === v, redraw: () => renderLive(v.item, v.on)}) || sessionCard(item, {facts: v.facts, asks: named, open: openCount, left: leftCount, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff, pageOpen: !!v.pageOpen, check: form?.check === true, count: oneCount(form)});
   v.card = card; v.item = item;
   holdTold(item.id, card.live === true);
   $('ss-decision').className = `ss-next tone-${card.tone}`;
@@ -346,7 +348,7 @@ function drawCard(item, on = view?.on) {
   v.root.dataset.frame = card.frame;
   v.root.classList.toggle('is-filling', card.kind === 'filling');
   lookForPage(v, card);
-  if (card.live) checkPage(v, card.kind);   // a queued job has no page yet: nothing to ask main for
+  if (card.live && card.kind !== 'held') checkPage(v, card.kind);   // a queued job has no page yet: nothing to ask main for
   drawStage(v);
   v.filling.hidden = !card.filling;
   v.filling.replaceChildren(el('span', 'spinner'), el('span', '', t('pagesShortSettings.m306', {"filling": card.filling})));
@@ -369,7 +371,7 @@ function drawCard(item, on = view?.on) {
   v.asks = asks;
   // One band says the state (owner, 21 Dec 2026): the card's own sentence is in it, so it is not repeated under the picture.
   // Why-changed: "Use the page's own Submit" / "Reading the page…" stood under the picture (Claude review on #4832) — owner, 21 Dec 2026: the band says the state, everything happens in the app and Send is a later step.
-  const status = statusOf(v, item, card, form, drafts);
+  const status = card.status || statusOf(v, item, card, form, drafts);
   traceStatus(v, status.kind);
   bandShown(status);
   $('ss-next-title').textContent = status.title;   // the hidden heading says what the band says
@@ -434,7 +436,7 @@ export function renderLive(shown, on) {
     if (name && on.showInPage) on.showInPage(name); else revealPreview(item.id, true);
   });
   // In the row, Open in my browser is the one way on of a form our servers filled or whose form was never found; a closed one goes on here.
-  const open = () => button(t('pagesSession.openBrowser'), ['served', 'noform'].includes(card.kind) ? 'primary' : 'secondary', on.open, 'external');
+  const open = () => button(t('pagesSession.openBrowser'), ['served', 'noform', 'held'].includes(card.kind) ? 'primary' : 'secondary', on.open, 'external');
   // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer by the app's own judgment (lib/answer-keeping.js: saved for next time, or with this form), then the form
   // is filled again in the background from its kept copy (lib/fill-again.js: it stops at Ready, nothing is pressed).
   const carryOn = () => button(goOnWords, 'primary', async event => {
@@ -471,8 +473,9 @@ export function renderLive(shown, on) {
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.()),
     lookAtForm: () => button(buttonOf(['Refused']), 'primary', () => revealPreview(item.id, true)), wasNotSent: () => button(t('pagesApplying.itWasNotSent'), 'secondary', () => on.notSent?.())};
   // While the app opens or sends, the band says so: no button that looks like the next step (owner, 21 Dec 2026: "\"continue\" loads forever").
-  // Why (A209, 22 Dec 2026): the button went away on the press and the small icons slid under the pointer. While an answer is awaited a button that cannot be pressed holds its place, with a spinner.
-  const now = drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id)});
+  // Why (A209, 22 Dec 2026): the button went away on the press and the small icons slid under the pointer. So while an answer is awaited a button that cannot be pressed holds its place, with a spinner; the card of a form our server keeps open names that button itself (held-card.js heldBusy).
+  Object.assign(draw, heldButtons(view, {watch: () => dispatch(view, {type: 'watch'}), show: () => revealPreview(item.id, true), problem: on.problem}));
+  const now = card.status ? {} : drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id)});
   const actions = now.busy ? [busyButton(t(card.kind === 'receipt' ? 'pagesApplying.receiptSaving' : 'pagesApplying.sendingButton'))]
     : reopening(item.id) || sending(item.id) || settled(now) ? [] : row.filter(name => name !== 'hint').flatMap(name => [].concat(draw[name]()));
   drawActions($('ss-actions'), actions);

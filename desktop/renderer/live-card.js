@@ -253,6 +253,7 @@ const KIND_BUTTONS = {
   waiting: () => ({row: ['stop'], menu: []}), unsure: card => ({row: card.refused ? ['lookAtForm', 'wasNotSent'] : ['unsure'], menu: []}), posting: () => ({row: ['removeJob'], menu: []}), unread: () => ({row: ['cancelRun'], menu: []}), noform: () => ({row: ['openBrowser'], menu: ['skip']}), window: () => ({row: ['sent'], menu: ['skip']}),
   linkedin: card => (card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']}),
   closed: () => ({row: ['fillAgain'], menu: ['skip']}),
+  held: card => ({row: card.row, menu: card.status.working ? [] : ['skip']}),   // a form our server keeps open (held-card.js)
 };
 
 /**
