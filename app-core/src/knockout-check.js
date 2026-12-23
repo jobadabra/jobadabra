@@ -22,9 +22,12 @@ const CHOICES = ['select', 'radio', 'combobox'], PERMIT = ['work_permit', 'spons
 export const readsAsKnockout = (a) => a.category === 'knockout' || PERMIT.includes(a.fact);
 /** What the answer call returns: an ordinary answer ('none') is 'settled', nothing is left to check. Only this call says it, so a kept answer without it is asked once (kept-recheck.js) and one with it never again. */
 export const settled = (a) => (a.declares === 'none' ? { ...a, declares: 'settled' } : a);
+// Why (owner, 23 Dec 2026: "Yes, saved facts only"): a relocation knockout the first reading only suggested is read too, and typed when a saved line makes the second reading agree. Every other suggestion
+// stays one (9 Oct 2026); a home is the same rule in declared-facts.js.
+const saysOfAMove = (a) => a.use === 'propose' && a.category === 'knockout' && a.fact === 'relocation';
 // 'legal' on a choice is a knockout by our own rule (answer-declarations.js legalChoice), applied after this. Left alone: a guess, which is only suggested (answer-facts.js typeGuess), what the code
 // counted itself, a home (its own reading), and the owner's 18 Dec rule (worked here before, from the CV's history).
-const isKnockout = (a, type) => a.use === 'fill' && String(a.value ?? '') !== '' && a.fact !== 'none' && !['person', 'worked_here', 'held', 'stated'].includes(a.declares) && !a.converted && !a.computed
+const isKnockout = (a, type) => (a.use === 'fill' || saysOfAMove(a)) && String(a.value ?? '') !== '' && a.fact !== 'none' && !['person', 'worked_here', 'held', 'stated'].includes(a.declares) && !a.converted && !a.computed
   && !['home_location', 'salary', 'employment_history', ...PERMIT].includes(a.fact) && (readsAsKnockout(a) || (a.category === 'legal' && CHOICES.includes(type)));
 const spoken = (a, type) => (type !== 'checkbox' ? a.value : a.value === 'checked' ? 'ticked (yes)' : 'not ticked (no)');
 
@@ -40,7 +43,7 @@ export async function settleKnockouts(answers, { fields, lines, job, posting, cl
     output_config: { format: { type: 'json_schema', schema: SCHEMA } } }, { headers: { 'x-jp-action': 'answer' } }).catch(() => null);
   const verdictOf = verdictsOf(response, lines), asked = new Set(items.map((item) => item.id)), counts = { agrees: 0, contradicts: 0, unsure: 0, noReply: 0 };
   for (const id of asked) counts[verdictOf(id)] += 1;
-  const shown = (a) => ({ ...a, use: 'propose', guess: undefined }), ask = (a) => held(a, typeOf(a)), settle = { agrees: (a) => a, contradicts: ask, unsure: shown, noReply: shown };
+  const shown = (a) => ({ ...a, use: 'propose', guess: undefined }), ask = (a) => held(a, typeOf(a)), settle = { agrees: (a) => (a.use === 'propose' ? { ...a, use: 'fill', guess: undefined } : a), contradicts: ask, unsure: shown, noReply: shown };
   return { answers: answers.map((a, id) => (asked.has(id) ? settle[verdictOf(id)](a) : a)), usage: response?.usage || null, counts };
 }
 
