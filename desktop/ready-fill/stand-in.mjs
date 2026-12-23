@@ -14,6 +14,10 @@ const file = (name, base64) => (base64 ? {data: base64, name, type: 'application
 // -> {port, close, outcome(url), asked}
 const HEARD = ['/extension/event', '/extension/review'];   // read for what they report; nothing to answer
 
+/**
+ * Start the night's stand-in for the desktop app. -> {port, close, outcome(url), asked, …}; `answer`, `pageKind`, `pickChoice`: the night's AI (night-answering.mjs); `log`: the run's log.
+ * A route nothing answers gets {} and is logged; `batch` comes from the site and is all the data served.
+ */
 export async function createStandIn(batch, {answer = null, background = null, pageKind = null, pickChoice = null, routes = {}, log = () => {}} = {}) {
   // A page the extension reports belongs to the job whose form it is (the posting, its form address, or a page below it, the way the app matches):
   // every lookup and every count is kept under that job's address, so a press on Apply or a next step stays on the same job.
@@ -56,6 +60,11 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     for (const each of answers) if (each?.field && each.value !== '' && each.value != null && label[each.field] !== undefined) list.push({field: String(each.field), label: label[each.field], answer: each});
     said.set(key(body.url), list.slice(-200));
   }
+  // A call nothing here answers is named in the run's log, once, so it is never mistaken for the page's fault.
+  function report(route) {
+    if (answers[route] || HEARD.includes(route) || missed.has(route)) return;
+    missed.add(route); log('route not answered', {route, why: UNANSWERED[route] || 'no reason listed'});
+  }
   const server = http.createServer((request, response) => {
     if (request.method === 'OPTIONS') { response.writeHead(204, HEADERS); response.end(); return; }
     let body = '';
@@ -74,7 +83,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       if (route === '/extension/event' && parsed?.type === 'fill-started' && parsed.url) started.set(key(parsed.url), (started.get(key(parsed.url)) || 0) + 1);
       if (route === '/extension/event' && parsed?.type === 'stuck' && parsed.url) stuck.set(key(parsed.url), {why: String(parsed.why || ''), needs: String(parsed.needs || '')});   // the fill's own dead end: its reason and the fixed sentence, no page text
       if (route === '/extension/review' && parsed?.url) roles.set(key(parsed.url), String(parsed.role || ''));
-      if (!answers[route] && !HEARD.includes(route) && !missed.has(route)) { missed.add(route); log('route not answered', {route, why: UNANSWERED[route] || 'no reason listed'}); }   // never mistaken for the page's fault
+      report(route);
       const found = answers[route] ? await answers[route](server.address().port, url, parsed) : {};
       if (route === '/extension/page-kind' && found?.role) ended = found.role;
       response.writeHead(200, HEADERS); response.end(JSON.stringify(found));
