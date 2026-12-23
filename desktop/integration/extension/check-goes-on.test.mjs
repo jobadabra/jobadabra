@@ -33,6 +33,7 @@ document.getElementById('again').onclick = () => { document.getElementById('said
 const PAGES = {'/front': door('Just making sure', 'I am a person', '/front-form'), '/front-form': form(''), '/inside': form(WIDGET), '/stalled': STALLED, '/again': door('Just making sure', 'I am a person', '/again-2'), '/again-2': door('Once more', 'I am a person', '/front-form')};
 // A check the site takes away in place: no new page, nothing for the automatic look to see. "Check again" is what goes on (the owner's promise, A111).
 PAGES['/inplace'] = form('<div id="wall"><p>Are you there?</p><button type="button" onclick="this.parentNode.remove()">I am a person</button></div>');
+PAGES['/polled'] = PAGES['/inplace'];   // its own session for the step that polls mid-pass
 const CHECKS = new Set(['/front', '/again', '/again-2', '/stalled']), pathOf = url => new URL(url).pathname;
 
 let standIn, context, worker, profile, app;
@@ -65,10 +66,11 @@ before(async () => {
     const answer = {answer: open ? 'needs_person' : 'ready', needs: '', needsKind: '', botCheck: open, loginWall: false, accountCreation: false, step: 'final', nextControl: '', submitControl: 'Submit Application', confidence: 0.95, blockedKind: ''};
     return {ok: true, ...answer, background: await app.controller.judgment(body, answer)};
   };
-  const walled = async url => pathOf(url) === '/inplace' && await context.pages().find(each => pathOf(each.url()) === '/inplace').locator('#wall').count() > 0;
+  const walled = async url => ['/inplace', '/polled'].includes(pathOf(url)) && await context.pages().find(each => pathOf(each.url()) === pathOf(url)).locator('#wall').count() > 0;
   const pageKind = async body => (CHECKS.has(pathOf(body.url)) || await walled(body.url) ? {role: 'no-form', kind: pathOf(body.url) === '/stalled' ? 'posting' : 'other', botCheck: true, by: 'ai'} : {role: 'form', kind: 'form', botCheck: false, by: 'ai'});
   const background = async body => {
     const reply = await app.controller.handle(body);
+    if (body?.action === 'check-passed') await app.beforeAnswer?.();
     if (body?.action !== 'poll') told.push({action: body?.action, reason: body?.reason, solved: body?.solved, reply: reply?.ok});
     return reply;
   };
@@ -160,6 +162,18 @@ test('a site that asks again: counted, never called solved, still the person\'s;
   assert.deepEqual([again.manualOverride, again.check.solved, again.reason], [true, false, 'captcha_preflight']);   // words-ok: our own hand-off reason id
   await tab.getByRole('button', {name: 'I am a person'}).click();
   await filledAndWaiting(job, held, tab);
+}));
+
+// Why (22 Dec 2026, A200; main red, run 51055911216): a poll that came between the app taking the pass and the extension lifting its own hold got the job back as `resumed`, which the extension refused as
+// "still at the check": a solved check was held for good, "asked again". Played here by polling before the pass is answered.
+test('a poll that lands while the pass is being taken: the solved check goes on, never held again', CLOCK, clocked(CAP_MS + 15000, async () => {
+  const {job, held, tab} = await heldAt('/polled', 'captcha_preflight');   // words-ok: our own hand-off reason id
+  job.beforeAnswer = async () => { job.beforeAnswer = null; await poll(); };
+  await tab.getByRole('button', {name: 'I am a person'}).click();
+  await tab.locator('#jobadabra-review-host .verify .v-again').click();
+  await filledAndWaiting(job, held, tab);
+  assert.deepEqual(told.map(each => each.action).filter(action => action === 'manual'), ['manual'], 'one hand-over: the first');
+  assert.match((await sessionLog(held.session)).join('\n'), /a start waits: the pass of its check is being taken/, 'the start that came in between was left for the next poll');
 }));
 
 test('a check that stays and then offers "Try again": our cover is not over it, and every press answers at once', CLOCK, clocked(CAP_MS + 15000, async () => {

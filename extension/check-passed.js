@@ -56,15 +56,29 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     return kind.botCheck === true ? 'wall' : 'on';
   }
   // Why (22 Dec 2026, A200): a passed check was held again (two CI reds) and no line said who looked or what they saw; `by`: the person's press, or the app's poll.
-  async function goOn(row, tab, solved, by) {
+  // Why (22 Dec 2026, A200; main red, run 51055911216): once the app takes the pass it may hand the job out again as `resumed` while this row is still held; that start was refused as "still at the check" and
+  // posted back as a new hand-over, so a solved check was held for good. A start for a session in here waits for the next poll (background-apply.js startCommand).
+  const passing = new Set();
+  async function takePass(row, solved) {
+    const {session} = row;
+    passing.add(session);
+    try { return await liftHold(row, solved); } finally { passing.delete(session); }
+  }
+  /** Tells the app the check is passed and lifts this row's hold. -> false when the app did not take the form back, or the row may not go on. */
+  async function liftHold(row, solved) {
     const {session} = row, told = await tell(session, {action: 'check-passed', solved}).catch(() => null);
-    if (told?.ok !== true) { decide('apply', 'after the check: the app did not take the form back', {session}); return ''; }
+    if (told?.ok !== true) { decide('apply', 'after the check: the app did not take the form back', {session}); return false; }
     if (isStopped() || !(await owned().resumeAfterCheck(session, solved))) {
       // Why (22 Dec 2026, main red, run 50911593582): a held page again after a pass said nothing of which way it came; this names it (a stop, or the row no longer at the check).
       decide('apply', 'after the check: the resume was refused, the page stays the person\'s', {session, stopped: isStopped(), reason: row.manualReason || ''});
       await tell(session, {action: 'manual', reason: isStopped() ? 'stopped' : row.manualReason, post: 'refused pass', run: logBoot}).catch(() => null);
-      return '';
+      return false;
     }
+    return true;
+  }
+  async function goOn(row, tab, solved, by) {
+    const {session} = row;
+    if (!(await takePass(row, solved))) return '';
     decide('apply', solved ? 'the check was solved: the fill goes on' : 'the check is behind us: the fill goes on', {session, by});
     await go(tab.id);
     if (!(solved && row.check?.judged)) { await reader().readAgain(tab, await jobOf(tab)); return 'on'; }
@@ -129,5 +143,13 @@ export function createCheckPassed({owned, tell, go, hold, done, reader, judge, j
     const now = await pageNow(tabId, true);
     if (now && (now.doc !== row.check?.doc || now.widget)) await owned().patch(session, {checkDone: false});
   }
-  return {held, look, tried, expire};
+  /** The app's start of `command`'s session, unless the pass of its check is being taken (-> null; the next poll sends it again). A refused start is written with its reason. -> the owner's answer. */
+  async function start(command) {
+    const {session, resumed} = command;
+    if (passing.has(session)) { note('apply', 'a start waits: the pass of its check is being taken', {session}); return null; }
+    const launch = await owned().start(command);
+    if (!launch.ok) note('apply', 'a start was refused', {session, reason: String(launch.reason || launch.error || '').slice(0, 80), resumed: resumed === true});
+    return launch;
+  }
+  return {held, look, tried, expire, start};
 }

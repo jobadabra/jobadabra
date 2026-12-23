@@ -8,7 +8,7 @@ import {msSinceOurMove, noteMove} from '../../../../extension/own-moves.js';
 
 const parseMark = url => new URL(url).hash.match(/jobpilotto-fill=([^&]+)/)?.[1] || '', URL_ = 'https://jobs.example.test/a#jobpilotto-fill=s1';
 /** A held tab: `page` {doc, widget (its check shows as done), kind (the AI's fresh look)}; `refuse`: the app does not take the form back. */
-async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 'form'}, refuse = false, judge = true, sinceOurs = () => null} = {}) {
+async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 'form'}, refuse = false, judge = true, sinceOurs = () => null, onTell = () => {}} = {}) {
   const logged = [];
   const stored = {}, page = {doc: 'd1', widget: false, kind}, tab = {id: 7, windowId: 3, url: URL_, status: 'complete'}, told = [], did = [];
   let stopped = false;
@@ -18,7 +18,7 @@ async function rig({reason = 'captcha_preflight', judged = false, kind = {role: 
   const run = createBackgroundSession({chrome: globalThis.chrome, parseMark});
   await run.start({session: 's1', url: URL_, mode: 'auto'});
   const checks = createCheckPassed({sinceOurs, note: (area, message, fields) => logged.push([message, fields]), owned: () => run, go: async () => did.push('go'), hold: async () => did.push('hold'), done: () => did.push('done'), isStopped: () => stopped, jobOf: async () => 'job',
-    tell: async (_, payload) => { told.push(payload); return {ok: !refuse}; }, judge: async () => { did.push('judge'); return judge; },
+    tell: async (_, payload) => { await onTell(); told.push(payload); return {ok: !refuse}; }, judge: async () => { did.push('judge'); return judge; },
     reader: () => ({askKind: async () => { did.push('look'); return page.kind; }, readAgain: async () => { did.push('read'); }})});
   await run.requireManual('s1', reason);
   await checks.held('s1', 7, judged);
@@ -159,4 +159,16 @@ test('our own moves are remembered per tab for an hour, then dropped', () => {
   assert.deepEqual([msSinceOurMove(1, at + 500), msSinceOurMove(2, at)], [500, null]);
   noteMove(2, at + 2 * 60 * 60 * 1000);
   assert.equal(msSinceOurMove(1, at + 500), null, 'the old entry is gone once another tab is noted');
+});
+
+test('no start is made over a row whose pass is being taken; a refused one says why', async () => {
+  let during = 'unset', checks = null;
+  const command = {session: 's1', url: URL_, mode: 'fill', resumed: true};
+  const r = await rig({onTell: async () => { during = await checks.start(command); }});
+  checks = r.checks;
+  assert.equal((await checks.start(command)).ok, false, 'held at its check: a resumed start is refused');
+  assert.deepEqual(r.logged.at(-1), ['a start was refused', {session: 's1', reason: 'captcha_preflight', resumed: true}]);
+  r.page.widget = true;
+  assert.equal(await checks.look('s1'), 'on');
+  assert.deepEqual([during, (await checks.start(command)).ok], [null, true]);
 });
