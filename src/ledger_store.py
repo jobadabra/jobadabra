@@ -110,11 +110,13 @@ def sent_form(stores, url, kit=None):
     held = [row for row in data['fields'] if row.get('outcome') == 'filled']
     cv = next((row['value'] for row in held if row.get('value') and row.get('source') == 'your CV'), '')
     drafts = [a['answer'] for a in (kit or {}).get('answers') or [] if a.get('answer')]
-    fields = [{'label': row.get('label', ''), 'required': row.get('required'), 'value': _whole(row.get('value') or '', drafts)} for row in held]
+    fields = [{'label': row.get('label', ''), 'required': row.get('required'), 'value': _whole(row.get('value') or '', drafts),
+               **({'accepted': 'sent' if row.get('accepted') is True else 'filling'} if row.get('source') == CONSENT_SETTING else {})} for row in held]
     letter = any(re.search(r'cover|letter', row.get('label') or '', re.I) for row in held)
     return {'fields': fields, 'cover_letter': (kit or {}).get('cover_letter', '') if letter else '', 'cv': cv}
 
 
+CONSENT_SETTING = 'your consent setting'   # a row's source when the Consent boxes setting accepted it (extension/page/fill-report.js)
 CUT_AT = (300, 2000)   # where a kept value is cut now, and in records written before 22 Dec 2026
 
 

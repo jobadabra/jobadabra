@@ -12,6 +12,6 @@ export async function heldAtSend(tab) {
   return () => {
     if (!id || !held?.length) return;
     settings().then(config => Promise.allSettled([apiFor(tab.id, config, '/extension/run', {method: 'POST', body: JSON.stringify({update: id, held})}),
-      ...(usesApp(config) ? [apiFor(tab.id, config, '/extension/answer-chain', {method: 'POST', body: JSON.stringify({url: job, pageUrl: tab.url, private: hidden, held})})] : [])])).catch(() => {});
+      ...(usesApp(config) ? [apiFor(tab.id, config, '/extension/answer-chain', {method: 'POST', body: JSON.stringify({url: job, pageUrl: tab.url, private: hidden, held: held.filter(each => typeof each.accepted !== 'boolean')})})] : [])])).catch(() => {});
   };
 }

@@ -11,12 +11,13 @@ const flow = fs.readFileSync(new URL('../../../../extension/flow.js', import.met
 const body = flow.slice(flow.indexOf('async function openQuestions('), flow.indexOf('// Claude\'s answers for a fill'));
 const openQuestions = new Function('inPage', 'answerFieldType', 'mayAcceptConsents', 'PERSONAL', 'contextRows', 'openRows', 'withShown', 'givenWith', 'readingsAsked', 'twoWay', `${body}; return openQuestions;`)(async () => [], answerFieldType, mayAcceptConsents, PERSONAL, contextRows, openRows, withShown, new WeakMap(), readingsAsked, twoWay);
 
+// Why-changed: the setting's value is said; a missing one is no yes (23 Dec 2026).
 test('AI reads native and custom legal controls with a kit; completed and file controls stay out', async () => {
   const rows = [
     {field:'native',label:'Privacy notice',type:'select',legal:true,options:['Agree']},
     {field:'custom',label:'Data notice',type:'select',custom:true,legal:true},
     {field:'done',type:'select',legal:true,filled:true}, {field:'file',type:'file'}];
-  const {open} = await openQuestions({}, rows, [{field:'native',category:'legal'}, {field:'custom',category:'legal'}], {}, {});
+  const {open} = await openQuestions({}, rows, [{field:'native',category:'legal'}, {field:'custom',category:'legal'}], {acceptConsents:true}, {});
   assert.deepEqual(open.map(row=>[row.field,row.type]), [['native','select'],['custom','combobox']]);
 });
 

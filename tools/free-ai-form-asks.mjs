@@ -80,7 +80,17 @@ export const FORMS = [
   ['consent-custom-unread-options', [['Privacy policy for applicants', 'combobox', null, {empty: true, cat: 'consent'}]]],
   // 22 Dec 2026: a required "Data Consent" radio pair was left with Accept consents on (the rule read a radio as never a consent); the agreeing option is the value, a statement stays the person's.
   ['consent-radio-retention', [['Data Consent', 'radio', ['I agree', 'No, I do not agree'], {v: ['I agree'], cat: 'consent'}]]],
-  ['consent-factual-attestation', [['I certify that my qualifications and statements are accurate', 'checkbox', null, LEGAL]]],
+  // Owner, 23 Dec 2026, "All, never ask": certifications and agreements follow the Consent boxes setting; a statement of fact needs a saved line, a signature stays the person's.
+  ['consent-certify-true', [['I certify that my qualifications and statements are accurate', 'checkbox', null, CONSENT]]],
+  ['consent-certify-withheld', [['I hereby certify that I have not knowingly withheld any information that might adversely affect my chances for employment and that the answers given by me are true and correct to the best of my knowledge.', 'checkbox', null, CONSENT]]],
+  ['consent-arbitration', [['I have read and agree to the Mutual Agreement to Arbitrate Claims.', 'checkbox', null, CONSENT]]],
+  ['consent-certify-de', [['Ich versichere, dass meine Angaben vollständig und wahrheitsgemäß sind.', 'checkbox', null, CONSENT]]],
+  ['consent-certify-select', [['I acknowledge that employment is at will and accept the applicant statement.', 'select', ['I acknowledge', 'I do not acknowledge'], {v: ['I acknowledge'], cat: 'consent'}]]],
+  ['fact-certify-official', [['I certify that I am not a public official or a close relative of one.', 'checkbox', null, {declares: 'person'}]]],
+  ['fact-certify-no-ai', [['I confirm that I did not use AI tools to write this application.', 'checkbox', null, {declares: 'person'}]]],
+  ['fact-certify-conflict', [['I declare that I have no conflict of interest with the company.', 'checkbox', null, {declares: 'person'}]]],
+  ['legal-signature', [['Type your full name. This is your electronic signature.', 'text', null, LEGAL]]],
+  ['legal-signature-date', [['Date signed', 'text', null, LEGAL]]],
   ['data-release-radio', [['Datenfreigabe', 'radio', ['Meine Daten dürfen an andere Unternehmen der Gruppe weitergegeben werden', 'Nicht weitergeben'], LEGAL]]],
   // Demographics: decline, or leave for the person
   ['gender-decline', [['Gender', 'select', ['Male', 'Female', 'Decline to self-identify'], DECLINE()]]],

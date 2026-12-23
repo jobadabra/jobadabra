@@ -19,8 +19,14 @@ export function submittedView({parts, page}) {
   const title = sent.when ? t('helpers.submittedWhen', {when: sent.when}) : t('helpers.submitted');
   const status = signCard({sign: drafts ? 'warn' : 'good', title, text: drafts ? t('helpers.draftsOnly') : t('helpers.snapshotImmutable')});
   const main = [];
-  if (sent.answers.length) main.push(section(t(drafts ? 'helpers.draftedAnswers' : 'helpers.answersSent'), sent.answers.map(item => answerRow({...item, note: item.edited ? t('helpers.editedDraft') : ''}))));
-  else main.push(section(t('helpers.answersSent'), [el('p', 'muted', sent.note || t('helpers.noCapturedAnswers'))]));
+  // Why (owner, 23 Dec 2026, "All, never ask"): what the Consent boxes setting accepted for the person is listed apart, in its full words.
+  const accepted = how => sent.answers.filter(item => item.accepted === how), answers = sent.answers.filter(item => !item.accepted);
+  if (answers.length) main.push(section(t(drafts ? 'helpers.draftedAnswers' : 'helpers.answersSent'), answers.map(item => answerRow({...item, note: item.edited ? t('helpers.editedDraft') : ''}))));
+  else if (!sent.answers.length) main.push(section(t('helpers.answersSent'), [el('p', 'muted', sent.note || t('helpers.noCapturedAnswers'))]));
+  // 'filling': the form could not be read at Send (an earlier step), so it is only said to be ticked while filling.
+  for (const [how, title, text] of [['sent', 'helpers.acceptedForYou', 'helpers.acceptedForYouText'], ['filling', 'helpers.tickedFilling', 'helpers.tickedFillingText']]) {
+    if (accepted(how).length) main.push(section(t(title), [el('p', 'muted', t(text)), ...accepted(how).map(item => el('article', 'jd-answer', item.question))]));
+  }
   if (sent.letter) {
     const box = el('div', 'jd-box is-letter');
     box.append(...sent.letter.split(/\n\s*\n/).map(text => el('p', '', text)));

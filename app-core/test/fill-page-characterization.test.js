@@ -107,7 +107,8 @@ test('CV and tailored letter upload follow text and controls, before manual lett
   } finally { window.close(); }
 });
 
-test('consents require saved authorization and validated agreement reading, never an attestation', {skip: !JSDOM}, async () => {
+// Why-changed: "I certify this is true" was never ticked; the owner chose "All, never ask" on 23 Dec 2026, so one the AI read as an agreement follows the setting. Unread ones still stay.
+test('consents and certifications require saved authorization and a validated agreement reading', {skip: !JSDOM}, async () => {
   for (const enabled of [false, true]) {
     const window = page('<form><label for="ok">I agree to the privacy policy</label><input id="ok" type="checkbox" required><label for="unread">I agree to terms</label><input id="unread" type="checkbox"><label for="attest">I certify this is true</label><input id="attest" type="checkbox"><label for="choice">Application privacy policy</label><select id="choice"><option value="">Choose</option><option value="yes">Accept</option><option value="no">Decline</option></select><button type="submit" id="send">Submit</button></form>');
     try {
@@ -118,10 +119,10 @@ test('consents require saved authorization and validated agreement reading, neve
       assert.equal(window.document.getElementById('ok').checked, enabled);
       assert.equal(window.document.getElementById('choice').value, enabled ? 'yes' : '');
       assert.equal(window.document.getElementById('unread').checked, false);
-      assert.equal(window.document.getElementById('attest').checked, false);
+      assert.equal(window.document.getElementById('attest').checked, enabled);
       assert.ok(!events.includes('click:send') && !events.some(item => item.startsWith('submit:')));
-      assert.deepEqual(events.filter(item => /^(input|change|click):/.test(item)), enabled ? ['input:choice', 'change:choice', 'click:ok', 'input:ok', 'change:ok'] : []);
-      assert.equal(result.filled, enabled ? 2 : 0);
+      assert.deepEqual(events.filter(item => /^(input|change|click):/.test(item)), enabled ? ['input:choice', 'change:choice', 'click:ok', 'input:ok', 'change:ok', 'click:attest', 'input:attest', 'change:attest'] : []);
+      assert.equal(result.filled, enabled ? 3 : 0);
       assert.equal(result.trace.find(item => item.label === 'I agree to the privacy policy').reason, enabled ? '' : 'legal/consent: always your choice');
     } finally { window.close(); }
   }

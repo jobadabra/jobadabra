@@ -137,6 +137,15 @@
     return words(clean(row.label).replace(row.field, '').trim()) || (el && (words(labelOf(el)) || window.__jobadabraPartName?.(el))) || (row.field.startsWith('unread:') ? '' : row.field);   // our own mark for a box with no words at all is no name
   };
 
+  // What the consent setting accepted on this page: words -> its controls, read again at Send (page/fill-read.js), so the sent application never lists a statement the person took back (owner, 23 Dec 2026).
+  const accepted = window.__jobadabraAccepted ||= new Map();
+  const noteAccepted = (row, words) => {
+    const group = row.field.startsWith('aria:') && window.__jobadabraFillKit.radioOps.groupOf(row.field.slice(5));
+    accepted.set(words, (group ? [group] : controlsOf(row.field)).filter(Boolean));
+  };
+  // A box that was ticked, but not by us: the person's own agreement.
+  const theirTick = row => controlsOf(row.field).some(el => el?.type === 'checkbox' && el.checked && !('jobadabraTicked' in el.dataset));
+
   // Return one audited field record after applying reason and mark precedence.
   const traceRow = (row, context) => {
     const {rowOf, answerOf, fromCvFields, contactFields, proposedOf} = context;
@@ -144,6 +153,7 @@
     const answer = answerOf[row.field];
     const source = traceSource(row, answer, contactFields, fromCvFields);
     const outcome = row.filled ? 'filled' : 'left';
+    const own = source === 'your consent setting' && outcome === 'filled' && theirTick(row), accepts = source === 'your consent setting' && outcome === 'filled' && !own;
     let reason = traceReason(row, answer, label, source, context);
     if (outcome === 'filled' && fromCvFields.has(row.field)) reason = 'from your CV: check it';   // not in your saved details: the CV states it (owner, 27 Oct 2026)
     if (outcome === 'filled' && answer?.draft && row.type !== 'file') reason = answer.draft === 'outline' ? 'outline: add your own details' : 'drafted: review it';   // typed, but the person has not read it yet (owner, 16 Oct 2026)
@@ -151,7 +161,10 @@
     window.__jobadabraFillKit.chain?.settled({row, label: label.slice(0, TRACE_LABEL_MAX), type: rowOf[row.field]?.type || row.type || '', answer, source, outcome, known: knownKey(row)});
     const choices = traceChoices(row, rowOf);
     const shown = row.type === 'file' && row.field === 'cover_letter' && outcome === 'filled' ? window.__jobadabraLetterGiven || '' : source;   // which letter went in
-    return {label: label.slice(0, TRACE_LABEL_MAX), required: !!row.required, type: rowOf[row.field]?.type || (row.type === 'file' || D.byId(row.field) ? row.type : ''), source: shown, outcome, reason,
+    // Why (owner, 23 Dec 2026, "All, never ask"): what the consent setting accepted is listed in the sent application in its full words.
+    const words = accepts ? (window.__jobadabraCut || String)(label) : label.slice(0, TRACE_LABEL_MAX);
+    if (accepts) noteAccepted(row, words);
+    return {label: words, required: !!row.required, type: rowOf[row.field]?.type || (row.type === 'file' || D.byId(row.field) ? row.type : ''), source: own ? 'you' : shown, outcome, reason,
       ...(choices.length ? {options: choices} : {}), ...(rowOf[row.field]?.multiple ? {multiple: true} : {}),
       alias: (window.__jobadabraAliasUsed || {})[row.field] || '',
       fact: (answer || proposedOf[row.field])?.fact || '', category: (answer || proposedOf[row.field])?.category || '', known: knownKey(row),   // fixed words for the fill card's meaning (fill-meaning.js)

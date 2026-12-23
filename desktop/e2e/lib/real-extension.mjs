@@ -48,7 +48,7 @@ export async function startRealExtension({extensionDir = EXTENSION_DIR, cv = tru
   const requests = [];
   const answers = {'/extension/pair': () => ({url: `http://127.0.0.1:${port}`, token: 'e2e'}),
     '/extension/run': () => ({ok: true, id: 'e2e-run'}),   // the app's store answers with the run's id: the extension's record update is sent to that run (extension/ladder/record-update.js)
-    '/extension/me': (body, query) => ({contact: contactFor?.(query) || contact, contactSource: 'e2e', ...(cv ? {resume: resume || pdf('cv.pdf')} : {}), ...(letter ? {coverLetterFile: pdf('letter.pdf')} : {}), ...(menuChoices.length ? {menuChoices} : {})})};
+    '/extension/me': (body, query) => ({contact: contactFor?.(query) || contact, contactSource: 'e2e', acceptConsents: true, ...(cv ? {resume: resume || pdf('cv.pdf')} : {}), ...(letter ? {coverLetterFile: pdf('letter.pdf')} : {}), ...(menuChoices.length ? {menuChoices} : {})})};
   const stub = appPort ? null : http.createServer((request, response) => {
     const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Content-Type': 'application/json'};
     if (request.method === 'OPTIONS') { response.writeHead(204, headers); response.end(); return; }

@@ -64,4 +64,5 @@ test('an update-resumed fill follows the Accept consents setting; an opt-out sti
   assert.equal(fill.mayAcceptConsents({acceptConsents: false, resumed: true}, saved), false);
   assert.equal(fill.mayAcceptConsents({...saved, resumed: true}, {acceptConsents: false}), false);
   assert.equal(fill.mayAcceptConsents(saved, saved), true);
+  for (const missing of [undefined, {}, {acceptConsents: null}]) assert.equal(fill.mayAcceptConsents(saved, missing), false, 'a missing value means the person decides');
 });

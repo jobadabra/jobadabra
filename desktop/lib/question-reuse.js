@@ -27,14 +27,14 @@ const INSTRUCTIONS = `A job-application form asked these questions. For each dec
 - "one_job": it belongs to this one job or employer, even when it does not name it (it names the company or its product, asks why this company, how they heard about this job or employer, whether they applied to this employer before, which of its offices or teams, a motivation or essay written for this role, a trivia or skill test).
   Whether they worked for this employer before is "reusable" (topic "worked for employer before"): its usual "no" says the applicant's listed employment history is complete, a fact for any other employer; the learnings keep a "yes" to this one employer (owner, 18 Dec 2026).
 - "consent": a consent, agreement, or acknowledgment checkbox or statement.
-And ordinary_consent: true only for unambiguous permission for routine handling of this application (such as contact to arrange its next step). False for legal or privacy acknowledgments, signatures, attestations, statements of fact, sensitive decisions, retention or sharing beyond this application, and marketing. False when unsure or when the wording mixes two kinds. This is only a readiness prediction.
+And ordinary_consent: true for a consent the saved setting accepts: application terms, a privacy or data-processing notice, keeping the applicant's data (also for future roles), the recording of interviews, contact about roles at this employer, a certification that the application is true, complete or withholds nothing, an acknowledgement of a notice or policy, an agreement such as arbitration. False for a signature or date of signing, a statement of a fact about the applicant (their right to work, a licence, a public office, a conflict of interest, whether they used AI), sharing with other companies, and marketing. False when unsure or when the wording mixes two kinds. This is only a readiness prediction.
 Then covered_by: when one of the applicant's saved answers already settles it, the EXACT saved question (a differently worded notice-period question is covered by the notice period answer; "Do you need visa sponsorship?" by a saved work permit); otherwise "".
 And value: the answer to THIS question that saved answer gives: "" when the saved answer answers it as it is; otherwise the short answer it implies (a permanent permit -> "No" to needing sponsorship). Only when it follows for sure: otherwise covered_by "" and value "".
 And topic: 2-4 lowercase English words naming what it asks, the SAME words for the same question however it is worded or in whatever language ("notice period", "visa sponsorship"). Always name an expected or requested pay amount "salary expectation", whatever its market, currency or period.
 And fact: when the question asks for one of the applicant's facts listed in <facts> (street, postal code, name, salutation, notice period, a work permit... in any language and however it is worded), the EXACT fact label from <facts>; otherwise "". A question about something else, or about a fact that is not listed, is "".
 And asks: "work_right" when it asks whether the applicant may work somewhere (authorised, eligible, has the right to work), "sponsorship" when it asks whether they need visa sponsorship (now or in the future), else "". And country: for those, the ISO 3166 alpha-2 code of the country it names (a city or region counts for its country), "" when it names none (the job's own location).
 And sensitive: true when it asks for a protected or private trait the applicant shares only in that form's own field: equal-opportunity or demographic data (gender, ethnicity, race, sexual orientation, age, veteran status), a disability or health condition, a criminal record; else false. A consent to a background check, a driving licence or a work permit is not sensitive. Sensitive never changes the verdict: a sensitive question the applicant answers the same way on every form stays "reusable".
-And person_only: true when only the applicant can give it, in their own words or in person, and no saved answer or drafted text could stand in: a statement of fact they must confirm or attest themselves ("I confirm I did not use AI to write this", a signature, a declaration), or a question about being there in person (an interview on a given day). A plain agreement to terms or a privacy notice is not person_only, and neither is an essay or a "why this company" the app drafts; else false. Person_only never changes the verdict.
+And person_only: true when only the applicant can give it, in their own words or in person, and no saved answer or drafted text could stand in: a statement of a fact about themselves they must confirm ("I confirm I did not use AI to write this", "I am not a public official"), a signature, or a question about being there in person (an interview on a given day). An agreement to terms, a privacy notice or arbitration, or a certification that the application is true and complete, is not person_only, and neither is an essay or a "why this company" the app drafts; else false. Person_only never changes the verdict.
 And market_pay: true when it asks for a pay amount, range, or expectation for this role or market, in any currency or period; else false.
 Answer every label exactly as given; when unsure answer "one_job", "" and "", and sensitive true.`;
 
@@ -91,13 +91,15 @@ async function classifyChunk(ai, {labels, answered, facts, company, host}) {
   return out;
 }
 
+// Which rule a consent was judged by. 2: certifications and agreements such as arbitration too (owner, 23 Dec 2026, "All, never ask"); a consent judged by an older one is judged again, once (lib/question-verdicts.js).
+export const CONSENT_RULE_AT = 2;
 const reuseFlags = ({sensitive, person_only: personOnly, market_pay: marketPay, verdict, ordinary_consent: ordinaryConsent, asks, country}) => ({
   ...(ASKS.includes(asks) ? {country: String(country || '').trim().toUpperCase()} : {}),   // the country a right-to-work question names, '' for the job's own (lib/work-check.js; owner, 21 Dec 2026)
   // Why (PR D1a, 28 Oct 2026, owner): About you lets sensitive answers reach only their own form field. Require an explicit false before allowing other readers.
   sensitive: sensitive !== false,
   // Why (#4364, 14 Nov 2026, owner): readiness lists an answer as personal only when the classifier explicitly marks it for the applicant.
   person_only: personOnly === true,
-  ...(verdict === 'consent' ? {ordinaryConsent: ordinaryConsent === true && personOnly === false && sensitive === false} : {}),
+  ...(verdict === 'consent' ? {ordinaryConsent: ordinaryConsent === true && personOnly === false && sensitive === false, consentRule: CONSENT_RULE_AT} : {}),
   ...(typeof marketPay === 'boolean' ? {marketPay} : {}),
 });
 
