@@ -10,8 +10,8 @@ Never an invented fact. Private answers stay out. An answer typed for one job st
 - [x] 2/6 (#5299) The screen: the right button, no file rows, no stray text (proof: desktop/test/unit/renderer/answers-layout.test.js @de0d910)
 - [x] 3/6 Preferences filled as our own guess; a sure guess with no saved fact is asked once more (proof: app-core/test/open-choice.test.js)
 - [x] 4/6 (#5306) One check before every write: no duplicate, overlapping or confusing record; an answer nobody could judge waits with its words kept (proof: desktop/test/unit/main/learn-later.test.js)
-- [x] The write step: typed words become general knowledge, what is not clear becomes one question, clear evidence is not saved again (proof: desktop/test/unit/main/knowledge-write.test.js)
-- [ ] What the person sees of it: "Saved for next time" under a drawer answer, one toast a batch; a picture to the owner first
+- [x] (#5320) The write step: typed words become general knowledge, what is not clear becomes one question, clear evidence is not saved again (proof: desktop/test/unit/main/knowledge-write.test.js)
+- [x] What the person sees of it: "Saved for next time" under a drawer answer, one toast a batch (proof: desktop/test/unit/renderer/saved-line.test.js, desktop/test/unit/main/learned-told.test.js)
 - [ ] 5/6 Two tabs, one row design: Your details (any job) and What we learned (learned through applying); a render to the owner before the commit
 - [ ] 6/6 The questions list, with that screen: optional fields, "it depends", skip for good; an answer reaches the open forms waiting on it
 - [ ] After the count of past applications, with its price: the 51 reusable old questions with no linked answer. The AI step needs the owner's yes
