@@ -89,3 +89,13 @@ test('an owed Send is let go after a month, and a settings file that cannot be w
   full.storage.saveSettings = () => { throw new Error('disk full'); };
   assert.equal((await full.confirmed(SENT)).ok, true);
 });
+
+test('the timer never writes a Send whose first write is still under way', async () => {
+  let release;
+  const mac = computer({store: () => new Promise(resolve => { release = () => resolve({ok: true}); })}), first = mac.confirmed(SENT);
+  while (!release) await new Promise(resolve => setImmediate(resolve));
+  await settleOwed(mac.storage, mac.mark);
+  release();
+  assert.equal((await first).ok, true);
+  assert.deepEqual([mac.writes.length, owedSends(mac.storage)], [1, []]);
+});

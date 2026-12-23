@@ -189,6 +189,7 @@ export const unapply = afterWrite(async (storage, url) => {
   const {stdout} = await run(storage, ['src.desktop', 'unapply', url]);
   const result = JSON.parse(stdout.trim().split('\n').pop() || '{"ok":false}');
   if (result.ok && result.notion === 'updated') viewCache.statusChanged(storage, url, 'saved', 'Kit ready');
+  if (result.ok) settledSend(storage, url);   // the person took it back: an owed Send of it is not written later
   return result;
 });
 // The owner says an Applied was wrong (the extension inferred a submission that never happened): the engine puts the
