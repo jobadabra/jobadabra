@@ -38,6 +38,7 @@ on:
       - 'app-core/src/notification-copy.js'
       - 'app-core/src/owner-guard.js'
       - 'app-core/src/pay-convert.js'
+      - 'app-core/src/saved-pointers.js'
       - 'app-core/src/start-date.js'
       - 'app-core/src/work-answer.js'
       - 'app-core/src/kept-recheck.js'

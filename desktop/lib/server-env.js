@@ -35,6 +35,8 @@ import {checkoutCommits} from './build-state.js';
 import {captureAnswer} from './live-capture.js';
 import {client as engineClient, keptAnswerClient} from './ai/index.js';
 import * as learnings from './learnings.js';
+import {answeredBySources, savedLinesFor} from './ask-sources.js';
+import {noteForm} from './learning-counts.js';
 import {nightAnswers} from './ready-handoff.js';
 import {jobOfTab} from './session-job.js';
 import {answersOffered, storeRoute} from './continue-report.js';
@@ -168,6 +170,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     get ANSWERS_TEXT() { return Promise.resolve(kept('answers', ids.NOTION_ANSWERS_PAGE_ID)).then(text => withoutPlaceless(storage, text)); },
     // The imported CV's jobs and schools (cv/cv.json) for the form AI. Never imported by a fill: no cv.json, no block, no AI call (cc, 11 Oct 2026).
     get CV_FACTS_TEXT() { return Promise.resolve(cvFactsOf(storage)); },
+    savedLinesFor: (labels, saved) => savedLinesFor(storage, labels, saved),   // the line that answers a question an earlier fill left empty
     get SEARCH_TEXT() { return Promise.resolve(configForPrompt(storage, 'search.json')); },   // the strategy's search settings: what the user is aiming for (no note: lib/config-text.js)
     EXTENSION_TOKEN: extensionToken(storage),
     ANTHROPIC_API_KEY: storage.secret('ANTHROPIC_API_KEY'),
@@ -246,17 +249,25 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       const offered = keptFormsFor(storage).offeredAgain(run, jobOfTab(run.pageUrl));
       if (offered) { appLog('fill', `${offered} answer(s) typed before the restart were only offered after it`); answersOffered(storeRoute(storage.settings()), offered); }
       const job = await find(run.url).catch(() => null);
+      const counted = {asks_again: 0, asks_source_had: 0};   // what this form taught and asked, in numbers (lib/learning-counts.js)
+      const sourceHas = async labels => {
+        const {answered, looked} = await answeredBySources(storage, labels, {url: run.url, ai: claudeAi(storage)});
+        counted.asks_source_had = looked ? answered.size : undefined;
+        return answered;
+      };
       const added = await questions.collect(storage, run, job?.company || '', undefined, async labels => verdicts.judge(storage, labels, {facts: await factsOf(storage), answered: await verdicts.answeredOf(storage, await questions.standardAnswers(storage)),
-        company: job?.company || '', url: run.url, host: hostOf(run.url), ai: claudeAi(storage)}),
-        labels => verdicts.record(storage, labels, {url: run.url, company: job?.company || ''}),
+        company: job?.company || '', url: run.url, host: hostOf(run.url), ai: claudeAi(storage), sourceHas}),
+        (labels, {again}) => { counted.asks_again = again; return verdicts.record(storage, labels, {url: run.url, company: job?.company || ''}); },
         labels => notify(t('serverNotice.rememberedTitle'), t('serverNotice.rememberedBody',{count:labels.length,company:job?.company || t('serverNotice.secondEmployer')}), job?.url ? {view: 'jobs', job: job.url} : {view: 'jobs'}, 'good')).catch(error => {
         console.error('Open questions:', error.message);
-        return 0;
+        return null;   // not known, never counted as none
       });
       // Why (PR B2, owner 28 Oct 2026): what the fill's AI answered becomes one learning per topic, judged by the AI against the ones kept (lib/learnings.js).
       const learnt = await learnings.learn(storage, {answers: learnings.fromFill(run), client: engineClient(storage), owned: (await factsOf(storage).catch(() => [])).map(fact => fact.label),
         job: {company: job?.company || '', place: job?.location || ''}, propose: items => proposalReporter(items)}).catch(error => { console.error('Learnings:', error.message); return null; });
       if (learnt) verdicts.noteLearned(storage, learnt.evidence, {url: run.url, company: job?.company || ''});
+      noteForm(storage, jobOfTab(run.pageUrl) || run.url, {...(added === null ? {} : {...counted, asks_added: added}),
+        ...(learnt ? {learned_gained: learnt.counts.added, learned_widened: learnt.counts.extended, learned_conflict: learnt.counts.conflicts, learned_matched: learnt.counts.same} : {})});
       const seeded = await seedSalary().catch(error => { console.error('Salary seed:', error.message); return 0; });
       const taught = learnt ? learnt.counts.added + learnt.counts.extended + learnt.counts.conflicts : 0;   // the seed is Strategy's, never this employer's (Gitar on #2335)
       if (added || taught || seeded) tellWindow('moved', ['open questions']);   // the Jobs page reads the answers page again (it is not re-read on every reload, 6 Oct 2026)

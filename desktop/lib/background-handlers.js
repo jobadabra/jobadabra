@@ -31,6 +31,7 @@ import {watchSleep, startHeartbeat} from './awake.js';
 
 import {runState} from './run-state.js';
 import {isTwin} from './twin.js';
+import {startDailyCounts} from './learning-counts.js';
 import {mailAfterSendParts, startMailAfterSend} from './mail-after-send.js';
 import {watchUnreached} from './unreached-forms.js';
 import {takeUpdateRecovery} from './update-apply-recovery.js';
@@ -164,6 +165,7 @@ export function registerBackgroundHandlers(ctx) {
       if (storage.settings().setupDone && backup.due(storage.settings())) backupNow(why);
       else appLog('data', 'backup not due', {decidedBy: why});
     };
+    startDailyCounts(storage, {demo: DEMO});
     backupIfDue('due at start');
     setInterval(() => backupIfDue('weekly tick'), e2eMs('BACKUP_TICK', 6 * 3600 * 1000));
     // Catch-up share to the central pool: what a cut-short or offline run could not send (finds go out one by one as they happen).

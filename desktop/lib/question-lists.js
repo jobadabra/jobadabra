@@ -14,6 +14,7 @@ import {letterQuestion} from './letter-availability.js';
 import * as detailsReview from './details-review.js';
 import {split, wordsKeys} from './question-dismissed.js';
 import {factLabelled} from './answer-home.js';
+import {heldBySource, withoutAnswered} from './ask-sources.js';
 
 const NOT_LEARNED = new Set(['details', 'one_job', 'consent']);   // lib/question-reuse.js verdicts that are never a learning
 const answeredNow = async (storage, groups, fetcher) => verdicts.answeredOf(storage, groups ?? await questions.standardAnswers(storage, fetcher));
@@ -40,7 +41,7 @@ const pageOf = row => { try { return JSON.parse(String(row.key).replace(/^detail
 // saved answers the AI found unclear, ranked; letter: the cover-letter setup action or null; hidden, fromDetails, usage, consent; notLearned: the
 // saved answers' questions that are no learning}. A failed read of the
 // details leaves the form questions as they are. details: the items as given (tests), else lib/details-review.js pending().
-export async function openShown(storage, {fetcher, ai = claudeAi(storage), rows = null, groups = null, details = null} = {}) {
+export async function openShown(storage, {fetcher, ai = claudeAi(storage), rows = null, groups = null, details = null, savedFacts: lookUpSaved = rows ? null : undefined} = {}) {
   if (!rows) await tidy(storage, {fetcher}).catch(() => {});   // the junk an older fill saved goes first (lib/answers-tidy.js)
   if (!rows) await detailsReview.judgeNew(storage, {fetcher, ai}).catch(() => {});   // each save: answers saved since the last load get the AI's word (no new line: no call)
   const items = details || (rows ? [] : await detailsReview.pending(storage, {fetcher, ai}).catch(() => []));
@@ -54,7 +55,10 @@ export async function openShown(storage, {fetcher, ai = claudeAi(storage), rows 
   // Only when that drawer asks it today or the fact already holds a value; a fact the daily pick has not reached yet stays listed here, its only ask (never in neither list). The AI's own verdict wins.
   const askedHere = new Set([...items.filter(row => row.details?.kind === 'missing').map(row => row.details.fact), ...baseFacts.filter(fact => fact.value).map(fact => fact.label)].map(keyOf));
   const ownFacts = Object.fromEntries(formRows.map(row => [row, factLabelled(row.question)]).filter(([, fact]) => fact && askedHere.has(keyOf(fact.label))).map(([row, fact]) => [keyOf(row.question), {reuse: 'details', fact: fact.label}]));
-  const {shown, hidden, fromDetails} = visibleQuestions(formRows, {...ownFacts, ...judged}, {open: baseFacts.filter(fact => !fact.value).map(fact => fact.label)});
+  const {shown: open, hidden: aside, fromDetails} = visibleQuestions(formRows, {...ownFacts, ...judged}, {open: baseFacts.filter(fact => !fact.value).map(fact => fact.label)});
+  // What the CV, Strategy or another saved line answers is not asked (owner, 23 Dec 2026): set aside like the filter's own, its line stays. savedFacts null (a test's own rows): not looked up.
+  const {ask: shown, answered: fromSources} = lookUpSaved === null ? {ask: open, answered: []} : await withoutAnswered(storage, open, {ai, savedFacts: lookUpSaved});
+  const hidden = [...aside, ...fromSources];
   const kept = await keptFormats(storage, shown.filter(row => !row.details), ai);   // the kinds of what is shown only: a hidden row costs no call
   const known = verdicts.cached(storage), formatted = rows => rows.map(row => (row.details ? row : withFormat([row], kept)[0]));
   // A Profile line merged into a form question's topic is that topic's copy: never answered as another wording (lib/questions.js answers the answers page only).
@@ -80,7 +84,7 @@ export async function openShown(storage, {fetcher, ai = claudeAi(storage), rows 
 export function filterGroups(storage, groups) {
   const known = verdicts.cached(storage), dismissed = wordsKeys(storage);   // a dismissed question is not asked here either (2 Nov 2026, owner)
   return groups.map(group => {
-    const open = group.items.filter(item => item.open && !dismissed.has(keyOf(item.question))), {shown} = visibleQuestions(open, known);
+    const open = group.items.filter(item => item.open && !dismissed.has(keyOf(item.question)) && !heldBySource(known[keyOf(item.question)])), {shown} = visibleQuestions(open, known);
     return {...group, items: group.items.filter(item => !item.open || shown.some(each => each.question === item.question))};
   }).filter(group => group.items.length);
 }
