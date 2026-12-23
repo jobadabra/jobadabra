@@ -73,3 +73,17 @@ test('a Send that may have gone asks "did it go?", and follows what the site kno
   renderLive(item, {unsure: () => []}); await tick();
   assert.equal(title(), 'Sent');
 });
+
+test('a first look that got no answer is made again, so the held form still shows', async t => {
+  t.after(closeLive);
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const answers = known.livePage;
+  t.after(() => { known.livePage = answers; });
+  held = {link: 'closed', form: FORM, press: IDLE, next: 'send'};
+  known.livePage = async () => { throw new Error('no answer'); };
+  renderLive(itemOf('r'), {}); await tick();
+  assert.equal(buttons().includes('Open form'), false);
+  known.livePage = answers;
+  t.mock.timers.tick(10000); await tick();
+  assert.equal(buttons().includes('Open form'), true);
+});

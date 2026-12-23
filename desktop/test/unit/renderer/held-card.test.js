@@ -11,7 +11,7 @@ const says = one => [one.title, one.row.join()];
 
 test('before and while it is open: one next step each', () => {
   assert.deepEqual(says(card('closed')), ['Ready to send', 'heldOpen']);
-  assert.match(card('closed', {form: {held: true, until: Date.now() + 1000}}).note, /^Open on our servers until /);
+  assert.match(card('closed', {form: {held: true, until: Date.parse('2026-12-29T16:15:00Z')}}).note, /^Open on our servers until /);
   assert.deepEqual(says(card('closed', {background: {reason: 'server_needs_you', server: {why: 'check'}}})), ['Solve the check that you are human', 'heldOpen']);
   assert.deepEqual(says(card('connecting')), ['Reopening your filled form', '']);
   assert.deepEqual(says(card('open')), ['Reopening your filled form', ''], 'no Send before the page said what it needs');

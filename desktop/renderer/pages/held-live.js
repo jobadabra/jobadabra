@@ -7,14 +7,14 @@ import {heldCard} from '../held-card.js';
 import {buttonOf} from '../next-step.js';
 import {servedForm} from '../server-form.js';
 
-const LOOK_AGAIN_MS = 10000;   // no connection yet and nothing opened: the card says it connects by itself, so it does
+const LOOK_AGAIN_MS = 10000;   // no connection yet and nothing opened: the card says it connects by itself, so it does; also after a look that got no answer at all
 
 async function look(v, current, redraw) {
   const result = await window.pilot.livePage(v.id).catch(() => null);
   if (!current() || v.heldOpened) return;   // once opened, main's own events say where it stands
   v.held = result?.held || null;
   if (v.held) redraw();
-  if (v.held?.link === 'offline') setTimeout(() => { if (current() && !v.heldOpened) look(v, current, redraw); }, LOOK_AGAIN_MS);
+  if (!result || v.held?.link === 'offline') setTimeout(() => { if (current() && !v.heldOpened) look(v, current, redraw); }, LOOK_AGAIN_MS);
 }
 
 /** The held form's card for the open view `v`, or null when this application has none. Asked once per view; `current()`: is `v` still the one shown. */
