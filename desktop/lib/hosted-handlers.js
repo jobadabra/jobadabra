@@ -61,7 +61,8 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
   });
   // Always on is on already: {open, agreed, answered} for the one question at start and for Settings; with an answer ('yes' | 'no') it is kept.
   ipcMain.handle('cloudConsent', async (_, said) => {
-    if (DEMO) return {ok: true, open: process.env.JOBADABRA_DEMO_CLOUD === '1', agreed: cloudYes(storage), answered: true};   // a picture of the open state, before the cloud is open anywhere
+    // a picture of the open state, before the cloud is open anywhere; 'ask': open and never asked, for the window test of the question at start
+    if (DEMO) return {ok: true, open: !!process.env.JOBADABRA_DEMO_CLOUD, agreed: cloudYes(storage), answered: process.env.JOBADABRA_DEMO_CLOUD !== 'ask'};
     if (!said) return {ok: true, ...await consent.consentState(storage)};
     const done = said === 'yes' ? await consent.answer(storage, true) : await erased(() => consent.answer(storage, false));
     return done.error ? {...done, error: displayText(done, done.error)} : {ok: true, unchecked: done.unchecked || 0};

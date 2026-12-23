@@ -76,3 +76,9 @@ What holds it (`desktop/lib/cloud-test.js`, guard `desktop/test/guards/safety/cl
 - [x] A job the app marked Applied by itself stayed in the window's list, so Ready to send still offered it with Apply (found by run 2): `markApplied` tells the window now.
 - [x] With Always on off, a quit from outside the app (the Dock, a logout) closed the window and left the app running: `ready-auto.js` asked to quit again before Electron had dropped the first quit.
 - [x] "Turn off and delete" showed nothing while it worked (10 s or more): it has the buttons' own spinner now.
+
+## Progress since 22 December 2026
+- [x] The 24-hour held-form trial passed: ended by time after 143 checks, the form unchanged, 0 presses, $1.04 counted of $4.
+- [x] Runs on our servers open for the owner's install only (owner, 23 December: "Only me first"); the question about sending applications comes at the next start for an install that already has Always on (`desktop/integration/app/screen-cloud-consent-at-start.test.js`).
+- [ ] The owner's first real run.
+- [ ] **Before the general switch (`READY_CLOUD` or `READY_AUTO`) is turned on for anyone else:** rewrite the sentences of `/privacy` and `/faq` that are not true of server runs ("your CV file is stored only on your computer", "Nothing is ever submitted for you", "being tested; not offered yet"). This is a condition of flipping the switch.
