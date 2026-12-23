@@ -109,7 +109,8 @@ test('the agreement shows the page\'s whole text and its links before it can be 
   assert.equal(row.querySelector('a').title, 'https://jobs.example/privacy');
   const unknown = askedList({manual: ['I agree']}, recorder());
   assert.equal(unknown.querySelector('input'), null);
-  assert.match(unknown.querySelector('button').textContent, /Open in form/);
+  // Why-changed: Open in form — owner, 23 Dec 2026, on the pictures, via coordinator 27, "Yes, build it (Recommended)": what only the page can take, or did not take once, has one button, "Finish in live preview".
+  assert.match(unknown.querySelector('button').textContent, /^Finish in live preview$/);
 });
 
 test('unticking here unticks the page, and the row is open again', async () => {
@@ -134,7 +135,7 @@ test('no box without a way to save it: an open page that takes no answer gets it
 test('a question that takes several answers is never written here: it stays open, and the run does not go on after the other answers', async () => {
   const languages = {label: 'Languages', options: ['English', 'French', 'German']}, {calls, write} = recorder(), shown = [];
   const list = askedList({pending: ['Languages', 'Salary'], choices: [languages], asks: [{...languages, type: 'checkbox-group', multiple: true}]}, {write, showInPage: label => shown.push(label)}), [several, salary] = [...list.querySelectorAll('li')];
-  assert.deepEqual([...several.querySelectorAll('button')].map(node => node.textContent), ['Open in form'], 'no option to press');
+  assert.deepEqual([...several.querySelectorAll('button')].map(node => node.textContent), ['Finish in live preview'], 'no option to press');
   assert.equal(list.next().question, 'Salary', 'what can be answered here comes first');
   change(salary.querySelector('.ss-ask-input'), {value: '95000'}, 'input');
   button(salary, /^Use$/).click(); await settle();
@@ -162,7 +163,7 @@ test('a long text is asked in a paragraph box where Enter is a new line, and a d
 });
 
 test('an agreement is ticked in the drawer only when the page gave one checkbox of that name with its whole text; anything else is read and ticked on the page', () => {
-  const boxes = given => { const list = askedList({manual: ['I certify this is accurate'], asks: given}, {...recorder()}); return [list.querySelectorAll('input').length, /Open in form/.test(list.textContent)]; };
+  const boxes = given => { const list = askedList({manual: ['I certify this is accurate'], asks: given}, {...recorder()}); return [list.querySelectorAll('input').length, /Finish in live preview/.test(list.textContent)]; };
   assert.deepEqual(boxes(asks), [1, false], 'the control');
   for (const [why, given] of [['its text is not known whole', [{...asks[0], text: ''}]], ['a menu', [{...asks[0], type: 'select'}]], ['two boxes of one name', [asks[0], {...asks[0], key: 'r-2'}]], ['no key', [{...asks[0], key: ''}]], ['not reported', []]])
     assert.deepEqual(boxes(given), [0, true], why);
@@ -252,11 +253,12 @@ test('a two-option consent is one unticked checkbox: ticking it picks the agreei
 });
 
 for (const result of ['refused', 'failed']) {
-  test(`a consent the page ${result === 'refused' ? 'refused' : 'did not take'} is unticked, open, said on the row with the way into the form`, async () => {
+  test(`a consent the page ${result === 'refused' ? 'refused' : 'did not take'} is unticked, open, said on the row, with no second button beside its box`, async () => {
     const list = askedList(CONSENT, {write: async () => result});
     change(list.querySelector('input'), {checked: true}, 'change'); await settle(); await settle();
     assert.deepEqual([!!list.querySelector('input').checked, list.left(), list.answers().filter(answer => answer.choose).length], [false, 1, 0]);
-    assert.match(list.querySelector('.ss-ask-said').textContent, /did not take this answer.*Open in form/s);
+    assert.match(list.querySelector('.ss-ask-said').textContent, /did not take this answer$/);
+    assert.equal(list.querySelectorAll('button').length, 0);
   });
 }
 

@@ -269,8 +269,9 @@ async function showHeldResult(item, result, label = '', keepPlace = false) {
     shared.revealHeldPreview?.(item.id, false, keepPlace || (!!label && result.found === true));
     if (label && result.found !== true) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {label}), sessionPlace(item), 'warn');
   } else {
-    const closed = await shared.showHeldRecovery?.(item.id);
-    toastMessage(t(result.unavailable || closed ? 'pagesSession.formTabMissing' : 'pagesSession.openFormFailed'), '', sessionPlace(item), 'warn');
+    const closed = await shared.showHeldRecovery?.(item.id), gone = result.unavailable || closed;
+    if (!gone) shared.revealHeldPreview?.(item.id);   // the page did not answer: the live view opens all the same, never a dead end
+    toastMessage(t(gone ? 'pagesSession.formTabMissing' : label ? 'pagesSession.notField' : 'pagesSession.openFormFailed'), label && !gone ? t('pagesDynamicSessionReports.m353', {label}) : '', sessionPlace(item), 'warn');
   }
   return true;
 }
@@ -310,8 +311,7 @@ export async function showInForm(item, label, button) {
     if (result.found === false) toastMessage(t('pagesSession.notField'), t('pagesDynamicSessionReports.m353', {"label": label}), sessionPlace(item), 'warn');
     return;
   }
-  if (result?.outdated) toastMessage(t('pagesSession.reloadExtension'), t('pagesDynamicSessionReports.m354', {"extension": result.extension, "latest": result.latest}) +
-    t('pagesSessionHelp.reloadKeepAnswers'), {card: 'extension'}, 'warn');
+  if (result?.outdated) toastMessage(t('pagesSession.reloadExtension'), t('pagesDynamicSessionReports.m354', {extension: result.extension, latest: result.latest}) + t('pagesSessionHelp.reloadKeepAnswers'), {card: 'extension'}, 'warn');
   else if (result?.went === 'none') await reopenClosedTab(item, button);
   else if (result?.went !== 'tab') toastMessage(t('pagesSession.openedJob'), t('pagesDynamicSessionReports.m355', {"label": label}), NO_PLACE.outside, 'info');
   else toastMessage(t('pagesSession.scrollYourself'), t('pagesDynamicSessionReports.m356', {"label": label}), NO_PLACE.outside, 'warn');

@@ -18,7 +18,7 @@ const answerOf = ({item, value}) => (item.kind === 'several' ? {key: item.key, p
   : item.consent ? {key: item.key, choose: String(value || '').trim(), options: item.options} : {value: String(value || '').trim()});   // an agreement drawn as options: the person's press of one of them (A163)
 
 // One row's way of writing (`write(item, answer, last)`: askedList's inTurn): off while the page answers, then "Filled in the page", or on again when the page refused it. `last`: nothing else is left, so the run may go on.
-function writer(row, write, isLast, showInPage) {
+function writer(row, write, isLast) {
   return async (answer, parts) => {
     if (row.busy || row.done) return;
     row.busy = true;
@@ -26,8 +26,9 @@ function writer(row, write, isLast, showInPage) {
     saysOnRow(row, el('span', 'muted small', t('pagesReadyTab.puttingIn')));
     const was = row.value, result = await write(row.item, answer, () => isLast(row));
     row.busy = false;
+    if (result === 'refused' && row.refuse) { row.refuse(was); return; }
     if (result === 'refused' || result === 'failed') row.notPlaced?.(result, was);   // a pick the page did not take must not look in it (A112)
-    saysOnRow(row, ...(result === 'refused' || result === 'failed' ? [el('span', 'small ss-ask-missed', t('pagesReadyReview.notTaken')), openInForm(row.item, showInPage)] : []));
+    saysOnRow(row, ...(result === 'refused' || result === 'failed' ? [el('span', 'small ss-ask-missed', t('pagesReadyReview.notTaken'))] : []));
     if (result !== 'done') { parts.forEach(part => { part.disabled = false; }); return; }
     row.placed?.(was);
     row.done = true;
@@ -37,7 +38,7 @@ function writer(row, write, isLast, showInPage) {
   };
 }
 
-/** What the row itself says about the answer on its way in: waiting, or not taken with the way into the form (a toast is not said for the job whose drawer is open). Nothing: cleared. */
+/** What the row itself says about the answer on its way in: waiting, or not taken (a toast is not said for the job whose drawer is open). Nothing: cleared. */
 function saysOnRow(row, ...parts) {
   row.said?.remove();
   if (!parts.length) return;
@@ -46,11 +47,14 @@ function saysOnRow(row, ...parts) {
   row.body.append(row.said);
 }
 
-// Amber outline and an icon, so it reads as a button on its card; the footer keeps the one filled button (owner, 22 Dec 2026).
-function openInForm(item, showInPage) {
-  const button = actionButton(t('pagesSession.openInForm'), 'secondary', () => showInPage(item.label));
-  button.classList.add('is-signal', 'ss-need-open');
-  button.prepend(icon('external'));
+/**
+ * What only the page can take has one button, to the live preview at that field (owner, 23 Dec 2026, on the pictures, via coordinator 27: "Yes, build it (Recommended)").
+ * Amber outline, so it reads as a button on its card; filled when it is the drawer's only item (`main`).
+ */
+function finishLive(item, showInPage, main = false) {
+  const button = actionButton(t('pagesSession.finishLive'), main ? 'primary' : 'secondary', () => showInPage(item.label, item));
+  button.classList.add(...(main ? [] : ['is-signal']), 'ss-need-open');
+  button.prepend(icon('eye'));
   return button;
 }
 
@@ -79,7 +83,7 @@ function tickPart(row, write, isLast) {
     const result = await write(row.item, {tick: wanted, key: agreement.key, text: agreement.text}, () => wanted && isLast(row));
     box.disabled = false;
     row.busy = false;
-    if (result !== 'done') { box.checked = !wanted; return; }
+    if (result !== 'done') { box.checked = !wanted; if (wanted && result === 'refused') row.refuse?.(''); return; }
     row.done = wanted;
     row.node.classList.toggle('is-used', wanted);
   });
@@ -111,19 +115,19 @@ function answerPart(row, send, typed, keep) {
     if (!(answer.value || answer.picks?.length || answer.choose)) { input.focus(); return; }
     send(answer, [...parts, use]);
   });
-  use.classList.add('is-signal');   // the amber outline, as "Open in form": the quiet edge was invisible on the dark card (owner, 22 Dec 2026)
+  use.classList.add('is-signal');   // the amber outline, as "Finish in live preview": the quiet edge was invisible on the dark card (owner, 22 Dec 2026)
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing && (input.tagName !== 'TEXTAREA' || input.dataset.line) && item.kind !== 'several') use.click(); });   // Enter in a paragraph box is a new line, on an option it picks it
   return [input, use];
 }
 
-/** What a row is answered with: its control, or "Open in form" for what only the page can take; an agreement whose whole text is not known here is read and ticked on the page. */
-function controls(row, {write, showInPage, typed, isLast, keep}) {
-  const {item} = row, here = item.kind === 'tick' ? write && item.agreement?.text : item.kind === 'several' ? !!write : item.kind !== 'page';
+/** What a row is answered with: its control, or "Finish in live preview" for what only the page can take or did not take once (`refused`); an agreement whose whole text is not known here is read and ticked on the page. */
+function controls(row, {write, showInPage, typed, isLast, keep, inView = '', only = false}) {
+  const {item} = row, here = row.refused === undefined && (item.kind === 'tick' ? write && item.agreement?.text : item.kind === 'several' ? !!write : item.kind !== 'page');
   if (here && item.kind === 'tick') return tickPart(row, write, isLast);
-  if (here) return item.agrees && write ? agreesPart(row, writer(row, write, isLast, showInPage)) : answerPart(row, write && writer(row, write, isLast, showInPage), typed, keep);
-  if (!write) return [];
-  row.input = openInForm(item, showInPage);
+  if (here) return item.agrees && write ? agreesPart(row, writer(row, write, isLast)) : answerPart(row, write && writer(row, write, isLast), typed, keep);
   row.onPage = true;
+  if (!write || inView === item.label) return [];   // in view: the live preview stands at this very field, and Hide brings the button back
+  row.input = finishLive(item, showInPage, only);
   return [row.input];
 }
 /** Whether an agreement's shown text begins with its own name: the row then says it once. */
@@ -199,42 +203,66 @@ function draftHooks(row, line, parts) {
 
 /** The one line of help a row needs: an agreement that is ticked later, or a question that takes several answers. */
 function rowNote(row, line, write) {
+  if (row.item.note) line.before(el('span', 'muted small', row.item.note));
+  if (row.refused !== undefined) line.before(el('span', 'muted small', row.refused ? t('pagesSession.notTakenValue', {value: row.refused}) : t('pagesReadyReview.notTaken')));
+  if (row.item.kind === 'page' && !write) row.body.append(el('span', 'muted small', t('pagesSession.finishLiveLater')));
   if (row.item.kind === 'tick' && !write) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
   if (row.item.waitsFor) line.before(el('span', 'muted small', t('pagesReadyTab.chooseFirst', {field: row.item.waitsFor})));
-  if (row.item.kind === 'several' && write) line.before(el('span', 'muted small', t('pagesReadyTab.pickAll')));
+  if (row.item.kind === 'several' && write && row.refused === undefined) line.before(el('span', 'muted small', t('pagesReadyTab.pickAll')));
+}
+
+/** The cover letter the form did not keep, as one item of the list (letter-open.js letterDropped); its name is the one openNames counts it by. */
+const letterItem = () => ({label: LETTER, shown: t('pagesDetails.coverLetter'), kind: 'page', options: [], suggested: '', note: t('pagesSession.letterNotKept')});
+export const LETTER = 'setup:cover-letter';
+
+/** The answers the page refused in this drawer, by question ({label: what was sent}); one it no longer asks is forgotten. A second try in the same box is not offered: the live preview is the one way on (owner, 23 Dec 2026). */
+function refusedOf(memory, items) {
+  const refused = (memory || {}).refused || new Map(), asked = new Set(items.map(item => item.label));
+  for (const label of [...refused.keys()]) if (!asked.has(label)) refused.delete(label);
+  if (memory) memory.refused = refused;
+  return refused;
+}
+
+const blankRow = (id, item) => ({id, item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')});
+/** One open question as a row: its name, its control or its way to the live preview, and its note. `how`: askedList's own options, with `inTurn` (one write at a time) and `refused` (refusedOf). */
+function openRow(row, number, {write, inTurn, namesOnly, pageOnly, showInPage, typed, isLast, keep, inView, only, refused, onRefused}) {
+  const {item} = row, line = el('div', 'ss-ask-line'), takes = pageOnly ? () => {} : inTurn;
+  if (refused.has(item.label)) row.refused = refused.get(item.label);
+  if (onRefused) row.refuse = was => { refused.set(item.label, was); keep?.(item, null, 'refused', was); onRefused(); };
+  if (!namesOnly) line.append(...controls(row, {write: takes, showInPage, typed, isLast, keep, inView, only}));
+  line.append(...knockMark(item));
+  draftHooks(row, line, {write: inTurn, showInPage, isLast, keep});
+  row.body.append(...rowHead(item, write && !namesOnly && row.refused === undefined), line);
+  if (!namesOnly) rowNote(row, line, takes);
+  row.node.append(el('span', 'ss-need-num', String(number)), row.body);
 }
 
 /**
+ * `letter`: the form did not keep the cover letter. `pageOnly`: an open page that takes no answer from here: each question has the way to its field. `inView`: the question the live preview stands at. `onRefused()`: the page refused an answer; the list is to be drawn again.
  * `state`: the form's report. `write(item, {value} | {key, picks} | {tick, key, text}, {last})` -> 'done' | 'gone' | 'refused' (the page's own no) | 'failed': puts one answer, or the person's tick of exactly that text, into the held page; null on a closed form, whose answers go
  * in with Fill it again. `namesOnly`: an open page that takes no answer from here: the questions are lines to read, with no box (Codex review on #5006). `showInPage(label)`: opens the page at a field only it can take. `keep(item, value|null, why)`: the draft of what they pick or type (A112). `typed`: {label: text} kept from an earlier drawing.
  * -> the list, or null when nothing is asked. `.answers()`: [{question, value, input}] of the rows not written yet, with {key, picks} for the options of a several-choice question (its `value` is only what a redraw needs, never an answer to write or save); `.next()`: the first row still open, one answered here before one only the page takes, {question, kind, input, onPage: only the page can take it} or null; `.used()`: whether one is being or was written; `.left()`: how many rows are still open.
  */
-export function askedList(state, {write = null, namesOnly = false, showInPage = () => {}, typed = {}, memory = null, keep = null} = {}) {
-  const shownItems = askedItems(state), merged = memory ? withMemory(shownItems, memory) : shownItems.map(item => ({item}));
+export function askedList(state, {write = null, namesOnly = false, pageOnly = false, showInPage = () => {}, typed = {}, memory = null, keep = null, letter = false, inView = '', onRefused = null} = {}) {
+  const shownItems = [...askedItems(state), ...(letter ? [letterItem()] : [])].map(item => (pageOnly ? {...item, kind: 'page'} : item)), refused = refusedOf(memory, shownItems), merged = memory ? withMemory(shownItems, memory) : shownItems.map(item => ({item}));
   if (!shownItems.length && !merged.some(each => each.shown !== undefined || each.live)) return null;
-  const rows = [], isLast = row => (memory?.list?.rows || rows).every(other => other === row || other.done), list = el('ol', 'ss-asked');
-  const inTurn = writeInTurn(write, memory || {});
+  const only = merged.length === 1, rows = [], isLast = row => (memory?.list?.rows || rows).every(other => other === row || other.done), list = el('ol', 'ss-asked');
+  const how = {write, inTurn: writeInTurn(write, memory || {}), namesOnly, pageOnly, showInPage, typed, isLast, keep, inView, only, refused, onRefused};
   for (const {id, item, shown, live} of merged) {
     if (live) { rows.push(live); list.append(live.node); continue; }
-    const row = {id, item, value: '', done: false, node: el('li', `ss-need is-${item.kind}${item.knockout ? ' is-knockout' : ''}`), body: el('div', 'ss-need-body')};
-    if (shown !== undefined) { renderKept(row, rows.length + 1, shown); rows.push(row); list.append(row.node); continue; }
-    const line = el('div', 'ss-ask-line');
-    if (!namesOnly) line.append(...controls(row, {write: inTurn, showInPage, typed, isLast, keep}));
-    line.append(...knockMark(item));
-    draftHooks(row, line, {write: inTurn, showInPage, isLast, keep});
-    row.body.append(...rowHead(item, write && !namesOnly), line);
-    if (!namesOnly) rowNote(row, line, write);
-    row.node.append(el('span', 'ss-need-num', String(rows.length + 1)), row.body);
+    const row = blankRow(id, item), at = rows.length + 1;
+    if (shown !== undefined) renderKept(row, at, shown); else openRow(row, at, how);
     rows.push(row);
     list.append(row.node);
   }
-  list.answers = () => rows.filter(row => !row.done && row.input && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), ...(row.item.kind === 'several' || row.item.consent ? answerOf(row) : {}), input: row.input}));
+  list.answers = () => rows.filter(row => !row.done && !row.onPage && row.input && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), ...(row.item.kind === 'several' || row.item.consent ? answerOf(row) : {}), input: row.input}));
   list.next = () => { const open = rows.filter(one => !one.done), row = open.find(one => !one.onPage && one.item.kind !== 'page') || open[0]; return row ? {question: row.item.label, kind: row.item.kind, input: row.input, onPage: !!row.onPage} : null; };
   list.used = () => rows.some(row => row.done || row.busy);   // also while one is being written: the run goes on, and the drawer is drawn again, before that write has answered
   list.rows = rows;   // isLast reads the list on screen: a row moved here by a redraw asks it, not the list it left
   list.busyRows = () => rows.filter(row => row.busy && !row.done);
   list.doneRows = () => rows.filter(row => row.done).map(row => ({id: row.id, item: row.item, shown: row.shown ?? shownOf(row)}));
   if (memory) memory.list = list;
+  list.pageLeft = () => rows.some(row => !row.done && row.onPage);   // something is finished in the live preview: the band then does not say "here"
   list.left = () => rows.filter(row => !row.done).length;
   return list;
 }

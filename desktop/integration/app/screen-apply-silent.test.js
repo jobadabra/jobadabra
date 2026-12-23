@@ -30,7 +30,9 @@ const cardKit = base => {
     row.click();
     return row;
   };
-  return {card, buttons, open};
+  // The Applying drawer's own parts (owner, 23 Dec 2026, the drawer's one place): a Chrome session has no waiting Send and no "N filled".
+  const extras = () => ({waiting: document.querySelectorAll('#ss-actions [aria-disabled=true]').length, details: document.getElementById('ss-details-title').textContent.trim(), more: document.getElementById('ss-details-more').hidden});
+  return {card, buttons, open, extras};
 };
 
 before(() => {
@@ -38,7 +40,7 @@ before(() => {
   off = probeWindow({use: [cardKit], settings: {demoLinkOff: true, apply: STANDARD}, files: {'sessions.json': [FORM]}, timeout: 180000, script: async kit => {
     const row = await kit.open();
     await kit.until(() => /can't hear Chrome/i.test(kit.card('ss-next-title')), 'the card to say the app can\'t hear Chrome');
-    return {pill: row.innerText.replace(/\s+/g, ' '), title: kit.card('ss-next-title'), buttons: kit.buttons()};
+    return {pill: row.innerText.replace(/\s+/g, ' '), title: kit.card('ss-next-title'), buttons: kit.buttons(), extras: kit.extras()};
   }});
   silent = probeWindow({use: [cardKit], settings: {demoLinkSilent: true, apply: STANDARD}, files: {'sessions.json': [FORM]}, timeout: 180000, script: async kit => {
     await kit.open();
@@ -47,9 +49,9 @@ before(() => {
     const real = performance.now.bind(performance);
     performance.now = () => real() + 70000;
     await kit.until(() => /Chrome isn't reporting/i.test(kit.card('ss-next-title')), 'the card to say Chrome isn\'t reporting');
-    const shown = kit.buttons();
+    const shown = kit.buttons(), extras = kit.extras();
     [...document.querySelectorAll('#ss-actions button')].find(button => button.innerText.trim() === 'Open it again')?.click();
-    return {title: kit.card('ss-next-title'), question: kit.card('ss-question'), buttons: shown};
+    return {title: kit.card('ss-next-title'), question: kit.card('ss-question'), buttons: shown, extras};
   }});
 });
 
@@ -65,4 +67,8 @@ test('Chrome is silent with the link up: the card says Chrome isn\'t reporting, 
   assert.ok(silent.result.buttons.includes('Open Chrome'), 'the link that connects the extension is still there');
   const called = silent.log.filter(line => line.includes('a blocked action was called')).map(line => /"name":"(\w+)"/.exec(line)?.[1]);
   assert.deepEqual(called, ['sessionReopen'], 'Open it again must ask the app to reopen the job (sessionReopen) and nothing else, not open the extension\'s page (extensionOptions)');
+});
+
+test('Connection off and a silent Chrome keep their own cards: no waiting Send, and Details with no count', live, () => {
+  for (const [name, {result}] of Object.entries({off, silent})) assert.deepEqual(result.extras, {waiting: 0, details: 'Details', more: true}, name);
 });

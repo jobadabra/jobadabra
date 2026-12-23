@@ -1,7 +1,7 @@
 // Session page: the form's progress (the list's thin bar and its pill), the "Filled answers" fold, the missing-letter row, and the CV actions the ⋯ menu offers
 // (owner, 9 Dec 2026: one list, the rest folded; Tailor my CV, Check match and Add job to my list moved from a row into ⋯). Moved out of session-needs.js, which calls
 // showFormCard from showFormState. Guarded by test/unit/main/form-tab-closed.test.js, test/unit/renderer/letter-applying.test.js and need-proposal.test.js.
-import {noteLetter} from '../letter-open.js';
+import {letterDropped, noteLetter} from '../letter-open.js';
 import {shownQuestion} from '../full-question.js';
 import '../../i18n/screens-pages.js';
 import {addWords} from './add-result.js';
@@ -81,9 +81,10 @@ function showBefore(item, account = false, letterGiven = false, letterAsked = fa
     const letterMissing = !!(letterAsked && letter && !letter.ready);
     if (letterReads.get(item.id) === mine) noteLetter(item, letterMissing);   // A135: its own latest check sets the count; nothing known, nothing counted
     if (read !== beforeRead || !info) return;
-    show($('ss-before-letter'), !!letterMissing);
-    show($('ss-before'), !!letterMissing);
-    if (!letterMissing) return;
+    const listed = letterDropped(item.background, {letterAsked, letterFailed, letterGiven});   // the drawer's own list has it, with its one button
+    show($('ss-before-letter'), letterMissing && !listed);
+    show($('ss-before'), letterMissing && !listed);
+    if (!letterMissing || listed) return;
     $('ss-before-letter-title').textContent = t('pagesSessionStates.priorityLetter');
     $('ss-before-letter-sub').textContent = letter.reason;
     $('ss-before-letter-btn').textContent = letter.action;
@@ -129,7 +130,7 @@ function fillFold(card, item, state, {counts, account}) {
   const filled = [...(account ? state.filled || [] : counts.filled)].sort((a, b) => a.at - b.at);
   const left = account ? account.left : [];
   const start = filled.find(field => field.at)?.at || 0;
-  $('ss-form-title').textContent = account ? account.title : t('pagesSessionSimple.filledAnswers', {count: filled.length});
+  $('ss-form-title').textContent = account ? account.title : item.background ? t('pagesSessionSimple.filledList') : t('pagesSessionSimple.filledAnswers', {count: filled.length});
   $('ss-form-summary').textContent = account ? `${account.done} ${account.count}` : t('pagesSessionSimple.filledSub');
   card.classList.toggle('is-open', !!account || card.classList.contains('is-open') && card.dataset.session === item.id);
   card.dataset.session = item.id;

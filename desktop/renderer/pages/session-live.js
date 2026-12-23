@@ -3,7 +3,7 @@
 // fields still empty framed, a note line, then the actions. Four states: Filling, A bot check needs you, Review, Ready to submit. Pictures, the page's
 // facts and the dropdown/file asks come from main's 'liveEvent' (lib/live-view-handlers.js); the person's mouse and keys go back as liveInput.
 // Guard: test/unit/renderer/session-live.test.js.
-import {letterLeft} from '../letter-open.js';
+import {letterDropped, letterLeft} from '../letter-open.js';
 import {oneCount} from '../session-steps-list.js';
 import {noteContinue, stopHeldFor} from '../stop-guard.js';
 import '../../i18n/screens-pages.js';
@@ -15,12 +15,13 @@ import {actionButton, drawActions} from './action-row.js';
 import {shared} from './shared.js';
 import {liveButtons, liveCard, recoveryLabel, sessionCard} from '../live-card.js';
 import {buildStage, noteProgress, noteMoved, drawStage, showAsk} from './live-stage.js';
-import {canSend, followWindow, isAway, liveLine, openAway, reviewOf, sendRead, showsReview} from './ready-drawer.js';
+import {canSend, followWindow, isAway, liveLine, openAway, reviewOf, sendRead, showsReview, stillReady} from './ready-drawer.js';
 import {onLeaveView} from './view-leave.js';
 import {START, step, streaming} from '../live-view-state.js';
 import {plainError} from '../run-warnings.js';
-import {askedList} from './asked-list.js';
-import {askedItems, buttonName, openNames, readyDrafts, shortQuestion, typedIn} from '../asked-items.js';
+import {askedList, LETTER} from './asked-list.js';
+import {checkOpens, filledCount, paintFold, sendLater} from './live-parts.js';
+import {askedItems, openNames, readyDrafts, typedIn} from '../asked-items.js';
 import {keyOf} from '../question-filter.js';
 import {NO_PLACE, sessionPlace} from '../targets.js';
 import {endSending, markSending, sending, sendingSince} from '../ready-sending.js';
@@ -268,7 +269,7 @@ async function keepDraft(v, item, question, value, why, was) {
 }
 // Why (Claude review on #4903): a held form's drawer is drawn again on every page event, and a new list would empty what the person typed; the same questions keep the same list.
 function asksBlock(v, item, card, on) {
-  const state = on?.formState?.(item.id) || item.background, key = [item.id, card.kind, !!card.names, JSON.stringify(askedItems(state))].join('\n');
+  const state = on?.formState?.(item.id) || item.background, letter = letterDropped(item.background, state), inView = streaming(v.state) ? v.finishing || '' : '', key = [item.id, card.kind, !!card.names, JSON.stringify(askedItems(state)), letter, inView, [...v.askedMemory?.refused?.keys() || []].join('|')].join('\n');
   if (v.asks && v.asksKey === key) return v.asks;
   v.asksKey = key;
   v.given ||= [];   // what was written into this form so far, for the one keep question after the last answer
@@ -280,7 +281,13 @@ function asksBlock(v, item, card, on) {
     if (result !== 'done') v.given = earlier;
     return result;
   } : null;
-  return askedList(state, {write, namesOnly: !!card.names && !card.answers, showInPage: label => on.showInPage?.(label), typed: v.typed, memory: v.askedMemory ||= {}, keep: (asked, value, why, was) => keepDraft(v, item, asked.label, value, why, was)});   // an answered row keeps its place until the drawer closes (A77)
+  return askedList(state, {write, namesOnly: card.kind === 'unsure', pageOnly: !!card.names && !card.answers, letter, inView, showInPage: (label, asked) => finishAt(v, label, asked), onRefused: () => { if (view === v) renderLive(v.item, v.on); }, typed: v.typed, memory: v.askedMemory ||= {}, keep: (asked, value, why, was) => keepDraft(v, item, asked.label, value, why, was)});   // an answered row keeps its place until the drawer closes (A77)
+}
+/** "Finish in live preview": the live view opens at that field, and the row's button stays away while it stands there; Hide, or a view that did not open, brings it back. */
+async function finishAt(v, label, asked) {
+  v.finishing = label;
+  await Promise.resolve(v.on?.showInPage?.(label === LETTER ? asked.shown : label)).catch(() => {});
+  if (view === v) renderLive(v.item, v.on);
 }
 /** The row's "Answer <question>" (session-log.js) opens the drawer on that field: scrolled to it and focused, once. The drawer's first draw uses it up, questions or not: kept, it would take the focus on a later open. */
 function focusAsked(item, asks) {
@@ -324,17 +331,33 @@ function livePart(v, card) {
 // Watch live, and Hide while the picture shows. Nothing for a page that is gone, in its own window, or confirmed sent.
 function watchButton(v, card) {
   if (!card.live || isAway(v.id) || v.state.kind === 'closed' || v.state.kind === 'still') return null;
-  const on = streaming(v.state), go = button(on ? t('pagesCommon.hide') : t('helperFlow.watchLive'), 'secondary', () => dispatch(v, {type: on ? 'hide' : 'watch'}), on ? '' : 'eye');
+  const on = streaming(v.state), go = button(on ? t('pagesCommon.hide') : t('helperFlow.watchLive'), 'secondary', () => (!on && card.kind === 'check' && v.on?.showCheck ? v.on.showCheck() : dispatch(v, {type: on ? 'hide' : 'watch'})), on ? '' : 'eye');
   go.classList.add('small-button', 'ss-watch');
   return go;
 }
 // The band's status, with the questions still open by name: the form's own list, or else the fields the page shows empty.
 function statusOf(v, item, card, form, drafts) {
-  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, count: oneCount(form), names: openNames(form, {drafts, boxes: (v.facts?.left || []).map(box => box.label), letter: !!letterLeft(item.id)})});   // A135: the letter counts too
+  return drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id), facts: v.facts, count: oneCount(form), names: openNames(form, {drafts, boxes: (v.facts?.left || []).map(box => box.label), letter: letterDropped(item.background, form) || !!letterLeft(item.id)}),   // A135: the letter counts too
+    pageLeft: !!v.asks?.pageLeft()});
+}
+/** The marks on the live picture where fields are left, and the line that names those the list does not. `form`: the form's report. */
+function paintMarks(v, card, form) {
+  // Why (16 Dec 2026, owner approved the render): with fields left the marks are numbered as the banner names them, so the person sees which box is which.
+  const left = card.marks ? (v.facts?.left || []) : [];
+  v.marks.replaceChildren(...left.map((box, at) => {
+    const mark = Object.assign(el('span', 'live-mark'), {title: box.label, style: `left:${box.x * 100}%;top:${box.y * 100}%;width:${box.w * 100}%;height:${box.h * 100}%`});
+    if (card.show) mark.append(el('b', 'live-mark-n', String(at + 1)));
+    return mark;
+  }));
+  // A card that asks in the drawer already lists those fields and ends with Send: the banner names only the others, without "press the page's Submit".
+  const listed = new Set(card.asks || card.names ? askedItems(form).map(one => keyOf(one.label)) : []);
+  const others = left.map((box, at) => ({label: box.label, text: `${at + 1} ${box.label}`})).filter(one => !listed.has(keyOf(one.label))), list = others.map(one => one.text).join(' · ');
+  v.left.hidden = !(card.show && others.length);
+  v.left.replaceChildren(...(v.left.hidden ? [] : [el('span', '', card.asks || card.names ? t('pagesReadyTab.alsoOnPage', {list}) : t('helperFlow.thingsLeft', {count: others.length, list}))]));
 }
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
-  const named = askedItems(form).filter(one => !drafts.includes(one.label)).length;   // what the drawer's one list asks: the number said is the number of its rows
+  const letter = letterDropped(item.background, form), named = askedItems(form).filter(one => !drafts.includes(one.label)).length + (letter ? 1 : 0);   // what the drawer's one list asks: the number said is the number of its rows
   const v = viewFor(item), openCount = openHere(form, v.typed).length, leftCount = leftClosed(form, v.typed).length + letterLeft(item.id);   // A135: a letter not ready is one more left
   const card = heldHere(v, item, {current: () => view === v, redraw: () => renderLive(v.item, v.on)}) || sessionCard(item, {facts: v.facts, asks: named, open: openCount, left: leftCount, closed: v.state.kind === 'closed', linkOff: shared.formsOpen?.linkOff, pageOpen: !!v.pageOpen, check: form?.check === true, count: oneCount(form)});
   v.card = card; v.item = item;
@@ -352,18 +375,7 @@ function drawCard(item, on = view?.on) {
   drawStage(v);
   v.filling.hidden = !card.filling;
   v.filling.replaceChildren(el('span', 'spinner'), el('span', '', t('pagesShortSettings.m306', {"filling": card.filling})));
-  // Why (16 Dec 2026, owner approved the render): with fields left the marks are numbered as the banner names them, so the person sees which box is which.
-  const left = card.marks ? (v.facts?.left || []) : [];
-  v.marks.replaceChildren(...left.map((box, at) => {
-    const mark = Object.assign(el('span', 'live-mark'), {title: box.label, style: `left:${box.x * 100}%;top:${box.y * 100}%;width:${box.w * 100}%;height:${box.h * 100}%`});
-    if (card.show) mark.append(el('b', 'live-mark-n', String(at + 1)));
-    return mark;
-  }));
-  // A card that asks in the drawer already lists those fields and ends with Send: the banner names only the others, without "press the page's Submit".
-  const listed = new Set(card.asks || card.names ? askedItems(on?.formState?.(item.id) || item.background).map(one => keyOf(one.label)) : []);
-  const others = left.map((box, at) => ({label: box.label, text: `${at + 1} ${box.label}`})).filter(one => !listed.has(keyOf(one.label))), list = others.map(one => one.text).join(' · ');
-  v.left.hidden = !(card.show && others.length);
-  v.left.replaceChildren(...(v.left.hidden ? [] : [el('span', '', card.asks || card.names ? t('pagesReadyTab.alsoOnPage', {list}) : t('helperFlow.thingsLeft', {count: others.length, list}))]));
+  paintMarks(v, card, form);
   // A closed form keeps what it still asked the person, with a box to answer each (asked-list.js): the row's "answer 1 question" has its answer here.
   // A field written from here stays said ("Filled in the page") while the same form goes on, is reviewed or is ready (A01); a new question draws a new block.
   keepTyped(v);
@@ -379,6 +391,8 @@ function drawCard(item, on = view?.on) {
   const review = !status.working && showsReview(item, card) ? answersOf(v) : null;
   drawInPlace($('ss-question'), [statusBand(status, {id: item.id, watch: watchButton(v, card)}), ...livePart(v, card), ...(review ? [review.root] : []), ...(day ? [day] : []), ...(asks ? [asks] : [])]);
   focusAsked(item, asks);
+  paintFold(review || status.kind === 'ready' ? 0 : filledCount(form));
+  checkOpens(v, card, {find: v.on?.findCheck || on?.findCheck, current: () => view === v && !isAway(v.id), watch: found => { keepPlaceFor = found ? v.id : ''; dispatch(v, {type: 'watch'}); keepPlaceFor = ''; }});
   clearInterval(clock);
   if (card.kind === 'countdown') clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') { const head = $('ss-question').querySelector('.status-title'); if (head) head.textContent = liveCard(item.background, v.facts).title; } }, 1000);
   return card;
@@ -422,19 +436,17 @@ export function renderLive(shown, on) {
     return !!result?.ok;
   }));
   // Ready to send: Send, on once the answers above were read from the page with nothing required left; it sends those (ready-drawer.js).
-  const send = () => Object.assign(button(t('pagesNextStep.buttonReviewSend'), 'primary', () => { const v = view; return press(async () => (await sendRead(v, on.problem)).ok); }, 'send'), {disabled: !canSend(reviewed)});
+  const send = () => Object.assign(button(t('pagesNextStep.buttonReviewSend'), 'primary', () => { const v = view; return stillReady(v, item.id) ? press(async () => (await sendRead(v, on.problem)).ok) : null; }, 'send'), {disabled: !canSend(reviewed)});
   const goOnWords = buttonOf(['Continue']);   // the row's own words for a closed form (next-step.js)
   // Continue (a closed form): the press turns it off until main answers; a refusal says why and the card stays as it was.
   const again = () => button(goOnWords, 'primary', async event => { event.currentTarget.disabled = true; noteContinue(item.id); await on.again?.(); });
   // Show it: the same held page, large, the fields left numbered and named (owner, 16 Dec 2026, approved as rendered); the person clicks and types on it as in the small view.
   const onPage = step => () => button(buttonOf([step]), 'primary', () => revealPreview(item.id, true));
-  // Why (A208, owner, 22 Dec 2026: "we implemented 'Solve the check' inside the drawer"): the check is shown where the person is, the small view, scrolled to it with our panel folded. Large stays one press away. Only they solve it.
-  const solveCheck = () => button(buttonOf(['SolveCheck']), 'primary', () => (on.showCheck ? on.showCheck() : revealPreview(item.id)));
-  // Why (A202, 22 Dec 2026): "Finish the form" opened at the top, our panel over the one box left. It goes to that box by name, which folds the panel off it (extension/panel-yield.js).
-  const finishForm = () => button(buttonOf(['FinishForm']), 'primary', () => {
+  // Why (A202, 22 Dec 2026): the button opened the form at its top, our panel over the one box left. It goes to that box by name, which folds the panel off it (extension/panel-yield.js).
+  const finishForm = () => button(t('pagesSession.finishLive'), 'primary', () => {
     const [left] = askedItems(on.formState?.(item.id) || item.background), name = view?.facts?.left?.[0]?.label || left?.label;
     if (name && on.showInPage) on.showInPage(name); else revealPreview(item.id, true);
-  });
+  }, 'eye');
   // In the row, Open in my browser is the one way on of a form our servers filled or whose form was never found; a closed one goes on here.
   const open = () => button(t('pagesSession.openBrowser'), ['served', 'noform', 'held'].includes(card.kind) ? 'primary' : 'secondary', on.open, 'external');
   // Fill it again on a closed form that still asks something: a page found open after all takes the answers in place (pages/held-answer-press.js, A01); a page that is gone keeps each answer by the app's own judgment (lib/answer-keeping.js: saved for next time, or with this form), then the form
@@ -451,25 +463,13 @@ export function renderLive(shown, on) {
     typed.forEach(taken);
     await on.again?.();
   });
-  // The next thing asked, by name: the press goes to its control, it answers nothing itself.
-  // It brings the person to the next question and never ticks: a second press where Answer had been would accept an agreement nobody read. Only the page can take what is left (a file, several answers): the one button opens it; an agreement not known whole opens at its box.
-  const answerNext = () => {
-    const next = asks?.next();
-    if (!next) return [];
-    if (next.kind === 'page') return finishForm();
-    if (next.onPage) return button(t('pagesSession.openInForm'), 'primary', () => on.showInPage?.(next.question));
-    const named = name => t('pagesPipeline.answerOne', {name}), name = buttonName(next.question), tick = next.kind === 'tick';
-    const go = button(tick ? t('pagesPipeline.readTick') : name ? named(name) : buttonOf(['AnswerNamed']), 'primary', () => { const now = asks.next() || next; now.input?.scrollIntoView?.({block: 'center'}); now.input?.focus?.(); });
-    if (!tick && !name) go.setAttribute('aria-label', named(shortQuestion(next.question)));   // the whole question for a screen reader
-    return go;
-  };
   // A closed form's Answer (A140): brings the person to the first empty box; it answers nothing itself.
   const answerHere = () => button(buttonOf(['AnswerNamed']), 'primary', () => {
     const [next] = openHere(on?.formState?.(item.id) || item.background, view.typed), input = asks.answers().find(one => one.question === next?.label)?.input;
     input?.scrollIntoView?.({block: 'center'});
     input?.focus?.();
   });
-  const draw = {stop, submit, send, fillAgain: again, solveCheck, signIn: onPage('SignIn'), finishForm, removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerNext, answerHere,
+  const draw = {stop, submit, send, sendLater, fillAgain: again, signIn: onPage('SignIn'), finishForm, removeJob: () => button(buttonOf(['PostingClosed']), 'primary', () => on.skip?.()), cancelRun: () => button(buttonOf(['CancelRun']), 'primary', () => on.cancel?.()), openBrowser: open, sent: () => on.sent(), unsure: () => on.unsure(), continueFilling: carryOn, answerHere,
     renewLinkedin: () => button(t('pagesLinkedinServices.renewLabel'), 'primary', () => on.renewLinkedin?.()),
     lookAtForm: () => button(buttonOf(['Refused']), 'primary', () => revealPreview(item.id, true)), wasNotSent: () => button(t('pagesApplying.itWasNotSent'), 'secondary', () => on.notSent?.())};
   // While the app opens or sends, the band says so: no button that looks like the next step (owner, 21 Dec 2026: "\"continue\" loads forever").

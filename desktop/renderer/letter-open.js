@@ -15,3 +15,6 @@ export function noteLetter(item, missing) {
 
 /** `fn(item)`: what draws the drawer again when an application's letter state changes (pages/session-next-step.js). */
 export const onLetterChange = fn => { changed = fn; };
+
+/** A letter the form did not keep, on a form still open for the person: one item of the drawer's list, finished in the live preview. Pure. */
+export const letterDropped = (background, form) => !!background && background.state !== 'ready_for_review' && form?.letterAsked === true && form.letterFailed === true && form.letterGiven !== true;   // words-ok: our own state id
