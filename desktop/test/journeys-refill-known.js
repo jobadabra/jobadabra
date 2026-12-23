@@ -6,7 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {recorded} from '../../extension/answer-chain.js';
 import {fillLaterAnswers} from '../../extension/fill-tab-finish.js';
+import {resolveFillAnswers} from '../../extension/fill-tab-inputs.js';
 import {createKeptForms} from '../lib/kept-forms.js';
 import * as learnings from '../lib/learnings.js';
 import {createStorage} from '../lib/storage.js';
@@ -75,6 +77,17 @@ test('scenario: a question the refill met for the first time is still judged', a
   await ask(kept, {answers: [plain('editor', 'Vim')], fields: [FORM[0]]});
   close(kept, {editor: 'Vim'});
   assert.deepEqual(await judged(await typed((await ask(open(folder), {answers: [plain('editor', 'Emacs'), plain('team', '6 people')], fields: FORM.slice(0, 2)})).reply)), ['Largest team led']);
+});
+
+test('scenario: a reply kept while the form waited for "Fill anyway": its new answers are judged, the ones given back from an earlier fill are not', async () => {
+  const ai = {eligible: true, kept_fields: ['editor'], answers: [plain('editor', 'Vim'), plain('team', '6 people')]}, entry = {url: PAGE, ai, test: false, asked: FORM.map(each => each.field)};
+  globalThis.chrome = {storage: {session: {get: async key => ({[key]: entry})}, local: {get: async () => ({})}}, runtime: {getManifest: () => ({version: '0'}), sendMessage: async () => {}}};
+  const run = {tab: {id: 1, url: TAB}, config: {}, useAI: true, withKit: false, reuse: true, force: true, answers: [], later: [], me: {}, debug: {errors: []}, step: () => {}, inPage: async () => null,
+    readForm: async () => FORM, openQuestions: async () => ({fromKit: new Map(), contact: [], open: FORM}), askAnswers: async () => { throw new Error('the kept reply is used'); }};
+  await resolveFillAnswers(run);
+  const label = field => FORM.find(each => each.field === field).label;
+  const answers = run.answers.map(each => recorded({...each, question: label(each.field)}));
+  assert.deepEqual(await judged({trace: answers.map(each => ({label: each.question, outcome: 'filled'})), debug: {form: FORM, answers}}), ['Largest team led']);
 });
 
 test('scenario: the permit question answered once, the app started again, the form opened again: the table answers it and no AI is asked', async () => {
