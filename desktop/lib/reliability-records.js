@@ -1,6 +1,6 @@
 // One record per job of how reliably we applied to it, kept on this computer: what went wrong on the way, as fixed words.
 // Why (owner, 23 Dec 2026, via coordinator 27: "Yes, build it (Recommended)"): PostHog's events speak per attempt, so a job filled three times counts three times, and several kinds of our problems were said nowhere.
-// Invariants: nothing here is sent. No address, employer, question, answer or session id is written: a job and an attempt are salted hashes. It never throws into its caller. Each flag counts once per job.
+// Invariants: only the job's random number, whether it needed a step and the listed problem words leave (lib/application-counts.js, with the technical reports). No address, employer, question, answer or session id is written: a job and an attempt are salted hashes. It never throws into its caller. Each flag counts once per job.
 import crypto from 'node:crypto';
 
 export const FILE = 'reliability.json';
@@ -8,6 +8,9 @@ export const KEEP_DAYS = 120;
 const MAX_JOBS = 2000;
 /** What can be said of a job. The check kinds (coordinator 27, 23 Dec 2026): false = we asked for a check while none that could be solved was on the page; when it cannot be told, not known. */
 export const FLAGS = ['realCheck', 'falseCheck', 'clearedCheck', 'unknownCheck', 'checkBack', 'refused', 'notTaken', 'held', 'corrected', 'clicksDropped'];
+// The problems of ours that may leave with the technical reports: a real check, or one we cannot tell, is the site's own.
+const SENT = FLAGS.filter(flag => !['realCheck', 'unknownCheck'].includes(flag));
+const randomJob = () => Array.from(crypto.randomBytes(16), byte => 'abcdef'[byte % 6]).join('');   // letters only: the report's scrub takes a run of digits for a phone number
 const HELD = new Set(['draft-not-read', 'statement-not-saved']);   // our own reasons: an answer of ours the page check would not let through
 const NOT_A_STEP = new Set(['ready-to-send', 'cloud']);
 const NOT_TAKEN = new Set(['not_kept', 'tries']);   // extension/ladder/control-ending.js: the form did not keep the answer
@@ -34,6 +37,7 @@ export function createReliabilityRecords({storage, version = '', now = Date.now}
     if (!session || !address) return;
     const key = hash(address), attempt = hash(session);
     const job = data.jobs[key] ||= {first: now(), last: 0, sessions: [], attempts: 0, steps: 0, flags: []};
+    job.id ||= randomJob();
     if (!job.sessions.includes(attempt)) { job.sessions = [...job.sessions, attempt].slice(-5); job.attempts++; }
     Object.assign(job, {last: now(), version, mode, ended, reason});
     if (ended === 'handed' && !NOT_A_STEP.has(reason)) job.steps++;
@@ -43,6 +47,7 @@ export function createReliabilityRecords({storage, version = '', now = Date.now}
     for (const flag of early.get(session) || []) add(job, flag);
     early.delete(session);
     save();
+    return {job: job.id, step: job.steps > 0, problems: SENT.filter(flag => job.flags.includes(flag))};
   }
   function mark(session, flag) {
     if (!session || !FLAGS.includes(flag)) return;
@@ -52,8 +57,8 @@ export function createReliabilityRecords({storage, version = '', now = Date.now}
     add(job, flag);
     save();
   }
-  const quietly = work => (...args) => { try { work(...args); } catch { /* counting never breaks applying */ } };
-  return {outcome: quietly(outcome), mark: quietly(mark), list: () => Object.values(data.jobs).map(({sessions, ...job}) => ({...job, flags: [...job.flags]}))};
+  const quietly = work => (...args) => { try { return work(...args); } catch { /* counting never breaks applying */ } };
+  return {outcome: quietly(outcome), mark: quietly(mark), list: () => Object.values(data.jobs).map(({sessions, id, ...job}) => ({...job, flags: [...job.flags]}))};
 }
 
 let current = null;
