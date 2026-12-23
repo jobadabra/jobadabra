@@ -10,8 +10,8 @@ import {number as displayNumber} from '../../i18n/format.js';
 import {billingLabel} from '../ai-engine-view.js';
 import {costText, dollars} from '../ai-cost.js';
 import {runWarningLines, stepNote} from '../run-warnings.js';
-import {aiLimitHead, barState, failureHead, phaseStatus, runPill, runWarned, stoppedHead, notChecked, waitedHead} from '../run-status.js';
-import {el, pill, tag} from '../components.js';
+import {aiLimitHead, barState, failureHead, phaseStatus, runPill, stoppedHead, notChecked, waitedHead} from '../run-status.js';
+import {el, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {hasFullReport} from '../searches-view.js';
 import {cardText, emptyResult, markFallback, newJobsShown, parseRunMessage, plainMessage} from '../run-cards.js';
@@ -23,7 +23,7 @@ import {settleQuestion} from '../mail-report.js';
 import {parseInsight} from '../insight-card.js';
 import {parseWeekly} from '../weekly-card.js';
 import {parseKitsReady} from '../kits-ready.js';
-import {groupRuns, runTime} from '../run-list.js';
+import {groupRuns} from '../run-list.js';
 import {autoConfirmed} from '../apply-settings-model.js';
 import {shared} from './shared.js';
 import {lastRunNew, latestRefresh, refreshStep} from '../jobs-view.js';
@@ -36,8 +36,9 @@ import {readableLog} from '../human-log.js';
 import {renderActionsPage} from './runs-page.js';
 import {toastMessage} from './startup.js';
 import {showStop} from '../stop-task.js';
-import {showSearchStatus, clockTime, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, nameOf, WHO, WHERE, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
-import {showAwaitedResult, showQueuedBanner, keepStatusBar, withKept, byYou} from './activity-results.js';
+import {showSearchStatus, clockTime, duration, PHASES, stepWords, searchPhase, KIND, KITS_CARD, kindOf, iconOf, nameOf, WHO, runResults, runDetails, siteRow, phaseLabel, phaseIndex, hhmm, nextWords, plural, capital, outcome, GOOGLE_SIGNIN, gmailConnected, mailReportOf} from './activity-basics.js';
+import {showAwaitedResult, showQueuedBanner, keepStatusBar, withKept} from './activity-results.js';
+import {runRow} from './activity-row.js';
 import {showJumpToLatest, showRunJob, linked, refreshActivity} from './activity-run-card.js';
 import {barLabel, openActivity, PANEL_KEY, panelMemory} from './activity-panel.js';
 import {anyFilter, filterBy, listFilter} from '../run-filters.js';
@@ -46,7 +47,8 @@ import {actionsShown, drawFilters, drawQueueNote, rowPicked} from './runs-tab.js
 import {byStore} from '../store-words.js';
 import {startSearch} from './jobs.js';
 import {splitPartial} from './activity-partial.js';
-import {drawResultTop} from './activity-result-top.js';
+import {drawPlainTop, drawResultTop} from './activity-result-top.js';
+import {nextLine} from '../run-next.js';
 import {resultWords} from '../run-result-card.js';
 import {drawResultBottom} from './activity-result-bottom.js';
 import {applyBarView} from '../activity-batch.js';
@@ -55,20 +57,28 @@ export let lastActivity = null;
 const RUNS_PAGE = 8;
 let shownRuns = RUNS_PAGE;
 export const showMoreRuns = () => { shownRuns += RUNS_PAGE; };
-// The panel's height, as you drag its top edge: never smaller than this, never taller than 90% of the window, kept
-// for the next time the app opens.
+// The panel is as tall as what it holds (owner, 23 Dec 2026); its top edge drags a limit for it: never under PANEL_MIN, never over 90% of the window, kept for the next time the app opens.
 const PANEL_MIN = 320;
 export const PANEL_HEIGHT = 'jobadabra.activity-height';
 const panelMax = () => Math.round(window.innerHeight * 0.9);
 export function setPanelHeight(height, keep = true) {
   const value = Math.max(PANEL_MIN, Math.min(panelMax(), Math.round(height)));
-  $('activity-panel').style.height = `${value}px`;
+  $('activity-panel').style.maxHeight = `${value}px`;
   if (keep) { try { localStorage.setItem(PANEL_HEIGHT, String(value)); } catch {} }
   return value;
 }
-export let foldedWarnings = '';    // the run whose warnings card is folded away, by id
-export const setFoldedWarnings = value => { foldedWarnings = value; };
-export let detailRunId = '';       // the run the detail pane is showing (the fold button needs to know)
+export let detailRunId = '';       // the run the detail pane is showing
+// The head's tile: the task's icon in the state's colour, a spinner while it runs.
+function drawTile(run, kind, status) {
+  $('activity-icon').className = `ap-detail-icon tone-${status?.[1] || 'neutral'}`;
+  $('activity-icon').replaceChildren(...(run?.live ? [Object.assign(el('span', 'spinner'), {ariaHidden: 'true'})] : kind ? [icon(iconOf(run))] : []));
+}
+// The footer's words, after every button is settled: they speak about the buttons beside them.
+function drawNextLine(run, top, found) {
+  const shown = id => !$(id).hidden;
+  $('activity-next-line').textContent = nextLine(run, {kind: kindOf(run), hint: top.hint, next: !!top.next || found > 0, helping: shown('activity-help') || shown('activity-next'),
+    rerun: ['activity-warnings-fix', 'activity-warnings-again'].some(id => shown(id) && !!$(id).dataset.rerun)});
+}
 // What the panel holds, for `npm run shot --eval` and a failing e2e step: which run is selected, which pages were read and what they gave.
 const readTrace = [];   // each run-page read: started, then what came back (or the error)
 window.__activity = () => ({selected: shared.selectedRun, shownId: detailRunId, reading: [...readingPages], trace: readTrace,
@@ -91,16 +101,6 @@ export async function unqueue(run) {
   if (!result.ok) toastMessage(t('pagesStatus.removeFailed'), result.error || t('pagesCommon.tryAgain'), {activity: true}, 'bad');
   refreshActivity();
 }
-function removeLink(run) {
-  const link = el('span', 'run-link', t('pagesCommon.remove'));
-  Object.assign(link, {title: t('pagesDynamicActivity.m21', {"name": KIND[kindOf(run)].name}), tabIndex: 0});
-  link.setAttribute('role', 'button');
-  const go = event => { event.preventDefault(); event.stopPropagation(); unqueue(run); };
-  link.addEventListener('click', go);
-  link.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') go(event); });
-  return link;
-}
-
 // The employers Find jobs added to the ones it watches, only when it added some (owner, 12 Dec 2026): its report's one line about the finder.
 const employersLine = run => (run?.newEmployers && !run.live ? t('helperState.employersFound', {count: run.newEmployers, amount: displayNumber(run.newEmployers)}) : '');
 /** The one "Next: ..." line of a finished run's card (plan P3), or '' ; own function so renderActivity's complexity does not grow (Gitar, #3631). */
@@ -225,43 +225,11 @@ export function renderActivity(fresh) {
   $('activity-count').textContent = String(liveRows.length + kept.length);
   drawFilters();
   drawQueueNote(queue);
-  // One row: the task and what it found, where it ran, its AI cost, its time and its status pill. The time is its
-  // own column (not part of the sentence), and the rows are grouped Today / Earlier (renderer/run-list.js).
-  const recentRow = run => {
-    const button = Object.assign(document.createElement('button'), {type: 'button', className: 'recent-row'});
-    button.classList.toggle('current', isCurrentRow(run, picked, shown));   // by identity: two records can share an id
-    button.dataset.state = run.live ? 'busy' : run.waiting ? 'queued' : run.ok && !run.off ? 'ok' : 'error';
-    const kind = KIND[kindOf(run)];
-    // Its warnings: from the log (a run on this Mac), else the row's Status in Notion (a GitHub run: no log until opened).
-    const warned = runWarned(run);
-
-    if (warned) button.dataset.state = 'warn';
-    const words = el('span', 'run-words');
-    // A run's note says what it is for beyond its kind ("Re-scoring 75 older scores", lib/pipeline.js refresh), queued, running and done.
-    words.append(el('b', 'run-kind', nameOf(run)), el('span', 'muted run-what', run.live ? [t('pagesDynamicActivity.m25'), run.note, searchPhase(run.step) || 'starting'].filter(Boolean).join(' · ') : run.waiting
-      ? [run.note, t('pagesDynamicActivity.m26', {"after": run.after})].filter(Boolean).join(' · ')
-      : [run.note, capital(outcome(run)), WHERE[run.where]].filter(Boolean).join(' · ')));
-    if (byYou(run)) words.lastChild.prepend(tag(t('pagesExtraCommon.byYouTitle'), {title: t('pagesActivityMore.youStarted')}), ' ');
-    // No cost and no live log here: the list is for finding a run and seeing its state; the log and the cost are in the detail pane.
-    const when = el('span', 'run-time', run.live || run.waiting ? '' : runTime(run));
-    if (run.live && run.where === 'github' && run.url) {
-      const link = el('span', 'run-github', 'GitHub ↗');
-      link.title = t('pagesActivityMore.openGithub');
-      link.setAttribute('role', 'link');
-      link.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); window.pilot.openExternal(run.url); });
-      when.replaceChildren(link);
-    }
-    // A queued task can be taken out of the queue before it starts (owner, 7 Oct 2026): the same inline link as "GitHub ↗", not a button in a button.
-    if (run.waiting && run.id) when.replaceChildren(removeLink(run));
-    button.append(el('span', 'run-icon', icon(kind.line)), words, when, pill(...runPill(run)));
-    button.addEventListener('click', () => openRow(run));
-    return button;
-  };
   // Every redraw (a click, a refresh, a run's detail arriving) would drop the keyboard focus: if it was on a row, the current row gets it back.
   const keepFocus = $('activity-recent').contains(document.activeElement);
   $('activity-recent').replaceChildren(...groupRuns(recent).flatMap(group => [
     Object.assign(document.createElement('li'), {className: 'recent-group', textContent: group.label}),
-    ...group.runs.map(run => { const item = document.createElement('li'); item.append(recentRow(run)); return item; })]));
+    ...group.runs.map(run => { const item = document.createElement('li'); item.append(runRow(run, {current: isCurrentRow(run, picked, shown), open: openRow, remove: unqueue})); return item; })]));
   const applyRows = placeBatch($('activity-recent'), {open: () => openView('sessions')});   // the Apply batch is no run: its row is drawn beside them (owner, 18 Dec 2026)
   if (keepFocus) $('activity-recent').querySelector('.recent-row.current')?.focus({preventScroll: true});
   if (!recent.length) {
@@ -344,7 +312,7 @@ export function renderActivity(fresh) {
   // The header: the run's name, its state as a pill, then one muted line — what it did, when it finished, how long it
   // took, what it cost and where it ran (the mockup's "Nothing new · Finished 18:06 · 62 s · GitHub").
   const status = !run ? null : runPill({...run, kind: kindOf(run)}, {long: true});
-  $('activity-icon').replaceChildren(...(kind ? [icon(kind.line)] : []));
+  drawTile(run, kind, status);
   $('activity-selected').textContent = run ? nameOf(run) : t('pagesStatus.nothingRunShort');
   $('activity-status').replaceChildren(...(status ? [pill(...status)] : []));
   showStop($('activity-stop'), run?.live ? run : null);   // a task this Mac runs can be stopped from its detail too
@@ -365,7 +333,7 @@ export function renderActivity(fresh) {
   show($('activity-unqueue'), !!run?.waiting && !!run.id);
   $('activity-unqueue').dataset.id = run?.waiting ? idOf(run) : '';
   // The run's result in one line goes in its card's top when that top is drawn (subLine(false)): the header says it only when no top does.
-  const subLine = withSaid => (!run ? '' : run.waiting ? [run.note, queued.waiting, queued.place].filter(Boolean).join(' · ') : [
+  const subLine = withSaid => (!run ? '' : run.waiting ? [run.note, queued.place].filter(Boolean).join(' · ') : [
     noteOf(run),
     run.live ? (run.startedAt ? t('pagesShortActivity.m43', {"hhmm": hhmm(Date.parse(run.startedAt))}) : '') : withSaid && said,   // the step is the card's top (one fact, once)
     !run.live && t('pagesShortActivity.m44', {"hhmm": hhmm(Date.parse(run.endedAt || run.startedAt))}),
@@ -417,8 +385,8 @@ export function renderActivity(fresh) {
   // Find new employers read better as a small card; anything else stays text. While its Notion page is still being
   // read, the card's own shape shows as skeleton bars, so the pane never looks half-built and then jumps.
   // A search lists only the jobs this run added (its "New job:" lines), never the digest's "since your last digest" (owner, 25 Oct 2026).
-  const {card, mail, insight, weekly, review, kits, sites, reading, title, headline, asks, summary} = drawResultBottom({run, lines, shownText, tabs,
-    readingNow: !!run?.pageId && readingPages.has(run.pageId), redraw: () => renderActivity(lastActivity)});
+  const {card, mail, insight, weekly, review, kits, sites, reading, unsaved, title, headline, asks, summary} = drawResultBottom({run, lines, shownText, tabs,
+    readingNow: !!run?.pageId && readingPages.has(run.pageId)});
   // A search that can't have found much yet suggests Find new employers, whatever its result card shows (renderer/onboarding.js employersAdvice).
   const advice = employersAdvice(run && {...run, kind: kindOf(run)}, {runs: lastActivity?.runs, settings: shared.state?.settings});
   if (advice) {
@@ -440,33 +408,32 @@ export function renderActivity(fresh) {
   // Warnings (Notion busy, a step skipped…) and a failed run's reason: the top of the run's result (pages/activity-result-top.js).
   const warnings = partial || onStep ? split.rest : detailWarnings;
   const added = kindOf(run) === 'visits' ? Number(run?.new) || 0 : found;
-  const top = drawResultTop({run, warnings, partial, folded: foldedWarnings === String(run?.id), added, asks, summary: cardLine(run, summary), links: jobLinks, hasLog: lines.length > 0,
+  const top = drawResultTop({run, warnings, partial, added, asks, summary: cardLine(run, summary), links: jobLinks, hasLog: lines.length > 0,
     step: kindOf(run) === 'search' ? searchPhase(run?.step) : run?.step, count: tabs ? {done: shownTabs.done, total: shownTabs.total, percent: shownTabs.percent} : null,
     title: title || resultWords(outcome(run || {}), kind?.name)});
   // The top says the result: the header does not repeat it, nor the finding's card its headline (owner, 25 Oct 2026: one fact, said once).
-  if (top.clean) $('activity-sub').textContent = subLine(false);
+  if (top.shown) $('activity-sub').textContent = subLine(false);
   if (headline) headline.hidden = top.clean;
+  // Queued, or nothing saved: no ended top, so the title says that instead.
+  if (!top.shown) drawPlainTop(run, {waiting: queued.waiting, name: kind?.name});
+  if (unsaved) $('activity-warnings-fix').dataset.read = run.pageId || '';
   hideRepeated(run);
   // The top's Run again is the one way to run it again: the header's Check Gmail now would be a second button for the same thing.
   if (!$('activity-warnings-again').hidden || (!$('activity-warnings-fix').hidden && $('activity-warnings-fix').dataset.rerun)) show($('check-mail'), false);
   if (top.next) show($('activity-go'), false);   // the card's top offers it: the header does not repeat it
-  // The technical log, in the same place on every run (owner, 6 Oct 2026): open while a run streams here; folded for every finished
-  // run (its box or card says what happened, "View technical log" opens it); a run that finishes while you watch keeps what you chose.
-  const streamLocal = !!run?.live && run?.where !== 'github';
+  drawNextLine(run, top, found);
+  // The technical log, once and folded, in the same place on every run (owner, 23 Dec 2026, the approved design; it streamed open before): the title and the bar say what is
+  // happening. What you open stays open while the run goes on and when it ends. No lines, no row.
   const noLog = !!run && !run.live && !lines.length;
-  show($('activity-log'), !run?.waiting);   // a queued run: no empty log before it starts
+  show($('activity-log'), !!run && !run.waiting && !noLog);   // a queued run: no empty log before it starts
   if (run && $('activity-log').dataset.for !== String(run.id)) {
     $('activity-log').dataset.for = String(run.id);
-    $('activity-log').open = streamLocal;
+    $('activity-log').open = false;
   }
-  if (noLog) $('activity-log').open = false;
-  $('activity-log').classList.toggle('is-empty', noLog);   // the same row, "No log available", nothing to open
-  $('log-title').textContent = noLog ? t('pagesStatus.noLog') : t('pagesCommon.technicalLog');
   // In plain words (renderer/human-log.js): the raw lines stay in logs/engine.log; the progress bar and warnings above read the raw ones
   const readable = readableLog(lines);
   $('log-count').textContent = readable.length ? `· ${plural(readable.length, 'line')}` : '';
   show($('log-live'), !!run?.live);
-  show($('log-copy'), !noLog);   // nothing to copy on "No log available"
   const log = $('log');
   const text = readable.join('\n') || (githubLive
     ? (run.url ? t('pagesAuditFirst.a18') : t('pagesExtraCommon.startingGithub'))

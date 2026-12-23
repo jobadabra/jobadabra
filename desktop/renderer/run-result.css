@@ -1,9 +1,9 @@
 /* One result card per run in its run panel (owner, 25 Oct 2026: "Instead of having 3 cards representing the status/result, there should be one single card"):
-   the top (how it ended: pages/activity-result-top.js), the step rows (#activity-phases) and the kind's own bottom (#activity-card) are parts of one frame,
-   separated by a line, never boxes stacked. Guarded by test/unit/renderer/run-result-card.test.js. */
+   the step rows (#activity-phases) and the kind's own view (#activity-card) are parts of one frame, separated by a line, never boxes stacked. How it ended is the
+   panel's title above it since 23 Dec 2026 (run-panel.css). Guarded by test/unit/renderer/run-result-card.test.js. */
 :is(.activity-panel, .actions-runs) .run-result { display: grid; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
 :is(.activity-panel, .actions-runs) .run-result:not(:has(> :not([hidden]))) { display: none; }
-:is(.activity-panel, .actions-runs) .run-result > :is(.activity-warnings, .ap-card, .activity-message, .activity-partial) {
+:is(.activity-panel, .actions-runs) .run-result > :is(.ap-card, .activity-message, .activity-partial) {
   margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 :is(.activity-panel, .actions-runs) .run-result > .ap-card { background: transparent; }
 :is(.activity-panel, .actions-runs) .run-result > :not([hidden]) ~ :not([hidden]) { border-top: 1px solid var(--line); }
@@ -11,10 +11,6 @@
 :is(.activity-panel, .actions-runs) .run-result > .activity-partial { padding: var(--sp-2) var(--sp-4); }
 /* The run's own line ("Application kit failed") is a band of the same frame: the frame's surface and side padding, never a box of its own (16 Dec 2026). */
 :is(.activity-panel, .actions-runs) .run-result > .activity-message { background: transparent; padding: var(--sp-3) var(--sp-4); font-size: var(--fs-md); color: var(--ink-2); }
-/* A top with no button or link left (no next step, no log) has no empty actions row under its title. */
-:is(.activity-panel, .actions-runs) .run-result .alert-actions:not(:has(> :not([hidden]))) { display: none; }
-/* An empty line under the title takes no room either. */
-:is(.activity-panel, .actions-runs) .run-result #activity-warnings-summary:empty { display: none; }
 /* Inside the frame a Gmail check's emails are rows split by a line, never cards in the card (owner, 30 Sep 2026: "a table in table"). */
 :is(.activity-panel, .actions-runs) .run-result .mail-emails { gap: 0; }
 :is(.activity-panel, .actions-runs) .run-result :is(.mail-email, .mail-card > .mail-nochange, .mail-card > .mail-notes) {

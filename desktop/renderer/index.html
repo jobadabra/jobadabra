@@ -44,6 +44,7 @@
 <link rel="stylesheet" href="apply-check.css">
 <link rel="stylesheet" href="apply-result.css">
 <link rel="stylesheet" href="run-result.css">
+<link rel="stylesheet" href="run-panel.css">
 <link rel="stylesheet" href="session-live.css">
 <link rel="stylesheet" href="ready-review.css">
 <link rel="stylesheet" href="setup-steps.css">
@@ -1964,45 +1965,28 @@
         <section class="ap-detail">
           <button type="button" class="link small ap-back" id="activity-back" data-i18n="screenStaticSettings.text650">← Back to runs</button>
           <p class="muted small ap-queue" id="activity-queue" hidden><span id="activity-queue-text"></span> · <a href="#" class="link" id="activity-queue-view" data-i18n="screenStaticDialogsOne.text651">View queue →</a></p>
+          <!-- The head: which task, how it ended (one pill), when; then its result as the panel's title (owner, 23 Dec 2026: the result first). -->
           <div class="ap-detail-head">
             <span class="ap-detail-icon" id="activity-icon"></span>
             <div class="ap-detail-title">
-              <div class="ap-detail-name"><h3 id="activity-selected"></h3><span id="activity-status"></span></div>
-              <p class="muted" id="activity-sub"></p>
+              <div class="ap-detail-name"><h3 id="activity-selected"></h3><span id="activity-status"></span><p class="muted" id="activity-sub"></p></div>
+              <div class="activity-warnings" id="activity-warnings" hidden>
+                <strong class="ap-title" id="activity-warnings-title" role="heading" aria-level="4"></strong>
+                <p id="activity-warnings-summary"></p>
+                <div class="ap-warn-progress" id="activity-warnings-progress" hidden><div class="progress-head"><span id="activity-warnings-count"></span></div><div class="bar"><span></span></div></div>
+                <ul class="small" id="activity-warnings-list" hidden></ul>
+                <button type="button" class="secondary ap-more" id="activity-warnings-more" hidden></button>
+              </div>
             </div>
             <div class="ap-detail-actions">
-              <button class="primary" id="activity-go" hidden></button>
-              <button class="link small" id="activity-report" hidden title="Every number of this search, in Reports" data-i18n="screenStaticDialogsOne.text652" data-i18n-title="screenStaticAttributes.text105">Full report →</button>
-              <button class="secondary" id="check-mail" hidden data-wand data-i18n="screenStaticDialogsOne.text653">Check Gmail now</button>
-              <button class="secondary" id="activity-unqueue" hidden title="Take it out of the queue: it will not start" data-i18n="screenCommon.cancel" data-i18n-title="screenStaticAttributes.text106">Cancel</button>
-              <button class="secondary" id="activity-stop" hidden title="Stop this task. What it saved is kept; the next run continues from there." data-i18n="screenCommon.stop" data-i18n-title="screenStaticAttributes.text41">Stop</button>
               <a href="#" class="activity-notion" id="activity-github" hidden data-i18n="screenStaticDialogsOne.text654">View GitHub run ↗</a>
-              <a href="#" class="link small ap-open-runs" id="activity-open-runs" title="Every run, in Reports → Run history" data-i18n="screenStaticDialogsOne.text655" data-i18n-title="screenStaticAttributes.text107">Open in Run history →</a>
+              <button type="button" class="secondary ap-open-runs" id="activity-open-runs" title="Every run, in Reports → Run history" data-i18n="pagesFocusReports.runHistory" data-i18n-title="screenStaticAttributes.text107">Run history</button>
               <button class="icon-btn ap-close" id="activity-close" aria-label="Close" title="Close (Esc)" data-i18n-title="screenStaticAttributes.text0" data-i18n-aria-label="screenCommon.close"><i data-icon="close"></i></button>
             </div>
           </div>
           <div class="activity-result" id="activity-result" role="region" aria-label="Result" tabindex="0" hidden data-i18n-aria-label="screenStaticAttributes.text108"></div>
-          <!-- One result card per run (owner, 25 Oct 2026): its top (how it ended), its step rows and its kind's own bottom, one frame (run-result.css). -->
+          <!-- What changed: its step rows while it runs, then its kind's own view, one frame (owner, 25 Oct 2026; run-result.css). -->
           <section class="run-result" id="run-result" aria-label="Result" data-i18n-aria-label="screenStaticAttributes.text108">
-            <div class="alert tone-warn activity-warnings" id="activity-warnings" hidden>
-              <div class="ap-warn-words">
-                <div class="ap-warn-head"><span class="ap-warn-icon"><i data-icon="alert"></i></span><strong id="activity-warnings-title"></strong></div>
-                <div class="ap-warn-progress" id="activity-warnings-progress" hidden><div class="progress-head"><span id="activity-warnings-count"></span></div><div class="bar"><span></span></div></div>
-                <p id="activity-warnings-summary"></p>
-                <p class="muted" id="activity-warnings-hint" hidden></p>
-                <div class="alert-actions">
-                  <button type="button" class="primary with-icon" id="activity-warnings-external" hidden></button>
-                  <button type="button" class="primary" id="activity-warnings-fix" hidden></button>
-                  <button type="button" class="secondary" id="activity-warnings-again" hidden data-i18n="screenStaticDialogsOne.text656">Run again</button>
-                  <span class="ap-warn-links" id="activity-warnings-links" hidden></span>
-                  <a href="#" class="link" id="activity-warnings-log" hidden data-i18n="screenStaticDialogsOne.text657">View technical log</a>
-                  <a href="#" class="link" id="activity-warnings-limit" hidden data-i18n="screenStaticDialogsOne.text658">Increase limit ↗</a>
-                  <button class="link" id="activity-warnings-more"></button>
-                </div>
-                <ul class="small" id="activity-warnings-list" hidden></ul>
-              </div>
-              <button class="icon-btn ap-warn-fold" id="activity-warnings-fold" aria-expanded="true" title="Hide" aria-label="Hide" data-i18n-title="screenCommon.hide" data-i18n-aria-label="screenCommon.hide"><i data-icon="chevron"></i></button>
-            </div>
             <ol class="activity-phases ap-card" id="activity-phases"></ol>
             <pre class="activity-message" id="activity-message" hidden></pre>
             <div class="run-card ap-card" id="activity-card" hidden></div>
@@ -2012,6 +1996,20 @@
           <div class="few-help" id="activity-help" hidden></div>
           <section class="insight-next" id="activity-next" hidden></section>
           <details class="activity-log ap-card" id="activity-log"><summary><i data-icon="file"></i><b id="log-title" data-i18n="screenStaticMain.text105">Technical log</b><span class="muted" id="log-count"></span><span class="ui-pill tone-info dot" id="log-live" hidden data-i18n="screenStaticSettings.text647">Live</span><button type="button" class="link with-icon log-copy" id="log-copy" data-copy="log" title="Copy the whole log" data-i18n-title="screenStaticAttributes.text109"><i data-icon="copy"></i><span data-i18n="screenCommon.copy" data-i18n-slot>Copy</span></button></summary><pre id="log" class="log"></pre><button type="button" class="link log-latest" id="log-latest" hidden data-i18n="screenStaticDialogsOne.text660">Jump to latest ↓</button></details>
+          <!-- The one next step, always in the same place, with its buttons; the main one last. -->
+          <footer class="ap-actions" id="activity-actions">
+            <p id="activity-next-line"></p>
+            <span class="ap-warn-links" id="activity-warnings-links" hidden></span>
+            <button class="secondary" id="check-mail" hidden data-wand data-i18n="screenStaticDialogsOne.text653">Check Gmail now</button>
+            <button class="secondary" id="activity-report" hidden title="Every number of this search, in Reports" data-i18n="screenStaticDialogsOne.text652" data-i18n-title="screenStaticAttributes.text105">Full report →</button>
+            <button type="button" class="secondary" id="activity-warnings-limit" hidden data-i18n="screenStaticDialogsOne.text658">Increase limit ↗</button>
+            <button type="button" class="secondary" id="activity-warnings-again" hidden data-i18n="screenStaticDialogsOne.text656">Run again</button>
+            <button class="secondary" id="activity-unqueue" hidden title="Take it out of the queue: it will not start" data-i18n="screenCommon.cancel" data-i18n-title="screenStaticAttributes.text106">Cancel</button>
+            <button class="secondary" id="activity-stop" hidden title="Stop this task. What it saved is kept; the next run continues from there." data-i18n="screenCommon.stop" data-i18n-title="screenStaticAttributes.text41">Stop</button>
+            <button class="primary" id="activity-go" hidden></button>
+            <button type="button" class="primary with-icon" id="activity-warnings-external" hidden></button>
+            <button type="button" class="primary" id="activity-warnings-fix" hidden></button>
+          </footer>
         </section>
       </div>
     </div>

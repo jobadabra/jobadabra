@@ -112,6 +112,8 @@ def prepare_mode(args, stores=None):
         log_ai_run(stores, run, args)
         return kit.JOB_STOPPED
     print(log)
+    if run.get('subject'):   # Run history names the job, not "Application kit done" on every row (owner, 23 Dec 2026); a name reads the same in every language
+        run['headline'] = run['subject']
     log_ai_run(stores, run, args)
     print('\n\n'.join(messages))  # the kit is saved in Notion; no Telegram message (owner, 5 Oct 2026: not relevant)
     if drafted:  # the run's card in the app: the job and "nothing sent", on the kits card's shape

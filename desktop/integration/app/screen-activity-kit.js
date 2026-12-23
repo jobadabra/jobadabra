@@ -38,7 +38,7 @@ export const activityKit = base => {
   const shown = selector => { const node = $(selector); return !!node && node.offsetParent !== null; };
   const text = selector => $(selector)?.innerText || '';
   const rows = () => [...document.querySelectorAll('#activity-recent li:not(.recent-group) button')];
-  const READABLE = ['activity-selected', 'activity-status', 'activity-sub', 'activity-warnings', 'activity-phases', 'activity-card', 'activity-result'];
+  const READABLE = ['activity-selected', 'activity-status', 'activity-sub', 'activity-warnings', 'activity-phases', 'activity-card', 'activity-result', 'activity-actions'];
   return {
     shown, text, rows,
     openRuns: async () => {

@@ -1,0 +1,49 @@
+/* The run's panel, the same in the Recent activity drawer and in Reports → Run history (owner, 23 Dec 2026, on the approved design): a head with the result as its title,
+   one frame with what changed, the folded log, and a footer that stays in sight with the next step and its buttons. The list's rows too.
+   Every rule is written for both places. Loaded after style.css and run-result.css. Guard: test/unit/renderer/run-view.test.js. */
+
+/* As tall as what it holds, up to a limit you can drag (pages/activity-render.js setPanelHeight); then the run scrolls and its footer stays. */
+.activity-panel { height: auto; max-height: min(78vh, 680px); }
+.activity-panel .ap-grid { height: auto; grid-template-rows: minmax(0, 1fr); }
+:is(.activity-panel, .actions-runs) .ap-detail { overflow-y: auto; padding: var(--sp-5) var(--sp-5) 0; gap: var(--sp-4); }
+
+/* The head: the task's icon in the state's colour, one quiet line (task, how it ended, when), then the result. */
+:is(.activity-panel, .actions-runs) .ap-detail-head { gap: var(--sp-4); }
+:is(.activity-panel, .actions-runs) .ap-detail-icon, :is(.activity-panel, .actions-runs) .run-icon {
+  --tone: var(--ink-2); --tone-soft: var(--surface-2); border: 0; background: var(--tone-soft); color: var(--tone); border-radius: var(--r-md); }
+.activity-panel .ap-detail-icon.tone-neutral { --tone-soft: var(--line); }   /* the drawer's own surface is the neutral tile's colour */
+:is(.activity-panel, .actions-runs) :is(.ap-detail-icon, .run-icon).tone-good { --tone: var(--good); --tone-soft: var(--good-soft); }
+:is(.activity-panel, .actions-runs) :is(.ap-detail-icon, .run-icon).tone-info { --tone: var(--info); --tone-soft: var(--info-soft); }
+:is(.activity-panel, .actions-runs) :is(.ap-detail-icon, .run-icon).tone-warn { --tone: var(--warn); --tone-soft: var(--warn-soft); }
+:is(.activity-panel, .actions-runs) :is(.ap-detail-icon, .run-icon).tone-bad { --tone: var(--bad); --tone-soft: var(--bad-soft); }
+:is(.activity-panel, .actions-runs) .ap-detail-icon .icon { color: inherit; }
+:is(.activity-panel, .actions-runs) .ap-detail-name { flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); min-height: 24px; }
+:is(.activity-panel, .actions-runs) .ap-detail-name h3 { font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
+:is(.activity-panel, .actions-runs) .ap-detail-name p { margin: 0; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+:is(.activity-panel, .actions-runs) .activity-warnings { display: grid; gap: var(--sp-2); margin: var(--sp-1) 0 0; padding: 0; border: 0; background: none; }
+:is(.activity-panel, .actions-runs) .activity-warnings[hidden] { display: none; }
+:is(.activity-panel, .actions-runs) .ap-title { font-size: var(--fs-xl); line-height: 1.3; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; text-wrap: balance; }
+:is(.activity-panel, .actions-runs) .activity-warnings p { margin: 0; color: var(--ink-2); white-space: normal; max-width: 72ch; }
+:is(.activity-panel, .actions-runs) #activity-warnings-summary:empty { display: none; }
+:is(.activity-panel, .actions-runs) .activity-warnings ul { margin: 0; padding-left: var(--sp-5); color: var(--ink-2); line-height: 1.5; font-size: var(--fs-md); }
+:is(.activity-panel, .actions-runs) .ap-more { justify-self: start; }
+:is(.activity-panel, .actions-runs) .ap-detail-actions { gap: var(--sp-2); }
+
+/* The footer: the next step on the left, its buttons on the right, in sight however long the run is. */
+:is(.activity-panel, .actions-runs) .ap-actions { position: sticky; bottom: 0; z-index: 2; margin: auto calc(-1 * var(--sp-5)) 0; padding: var(--sp-3) var(--sp-5);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); border-top: 1px solid var(--line); background: var(--surface); }
+:is(.activity-panel, .actions-runs) .ap-actions > p { flex: 1 1 220px; min-width: 0; margin: 0; color: var(--ink-2); }
+/* No next step and no button (an insight says its own): only the room it leaves under the last part. */
+:is(.activity-panel, .actions-runs) .ap-actions:not(:has(> :not([hidden], :empty))) { padding: 0 0 var(--sp-2); border: 0; background: none; }
+
+/* The list's rows: what came of the run first, the task under it. */
+:is(.activity-panel, .actions-runs) .recent-row { grid-template-columns: 36px minmax(0, 1fr) auto minmax(100px, auto); padding-block: var(--sp-2); }
+:is(.activity-panel, .actions-runs) .run-icon { width: 36px; height: 36px; }
+:is(.activity-panel, .actions-runs) .run-icon .icon { width: 18px; height: 18px; }
+:is(.activity-panel, .actions-runs) .run-what { font-size: var(--fs-md); font-weight: 600; line-height: 1.4; }
+:is(.activity-panel, .actions-runs) .run-task { display: block; font-size: var(--fs-sm); }
+:is(.activity-panel, .actions-runs) .run-kind { font-weight: 400; }
+:is(.activity-panel, .actions-runs) .recent-row > .ui-pill { justify-self: end; }
+/* A run that went well is the usual case: its state is quiet words, so the others stand out. */
+:is(.activity-panel, .actions-runs) .recent-row > .ui-pill.tone-good { padding: 0; border-color: transparent; background: none; }
+:is(.activity-panel, .actions-runs) .recent-row > .ui-pill.tone-good::before { content: '✓'; margin-right: var(--sp-1); }

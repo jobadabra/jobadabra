@@ -26,8 +26,10 @@ test('each no-result variant: one outcome line, the pill by cause, a next-step b
   }
 });
 
-test('the Actions card draws the shared box and never the old loose paragraphs', () => {
+test('a run with nothing saved says so in the panel\'s title, never in the old loose paragraphs', () => {
   const card = fs.readFileSync(new URL('../../../renderer/pages/activity-run-card.js', import.meta.url), 'utf8');
   assert.doesNotMatch(card, /No result was saved for this run/);
-  assert.match(card, /problemBox\(/);
+  // The title and footer of the panel say it since the approved design of 23 Dec 2026 (no box in the panel).
+  const top = fs.readFileSync(new URL('../../../renderer/pages/activity-result-top.js', import.meta.url), 'utf8');
+  assert.match(top, /export function drawPlainTop\([\s\S]*noResultHead\([\s\S]*head\?\.fix\?\.retry && !!run\.pageId/);
 });

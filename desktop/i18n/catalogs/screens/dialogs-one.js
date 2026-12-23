@@ -6,7 +6,6 @@ export default {namespace: "screenStaticDialogsOne", messages: {
   "text654": ["View GitHub run ↗", "GitHub-Durchlauf ansehen ↗", "Voir l’exécution GitHub ↗", "Vedi esecuzione GitHub ↗", "Ver ejecución de GitHub ↗", "Vezi rularea GitHub ↗", "Посмотреть запуск GitHub ↗"],
   "text655": ["Open in Run history →", "Im Ausführungsverlauf öffnen →", "Ouvrir dans l'historique des exécutions →", "Apri nella cronologia esecuzioni →", "Abrir en el historial de ejecuciones →", "Deschide în istoricul rulărilor →", "Открыть в истории запусков →"],
   "text656": ["Run again", "Erneut ausführen", "Relancer", "Esegui di nuovo", "Ejecutar de nuevo", "Rulează din nou", "Запустить снова"],
-  "text657": ["View technical log", "Technisches Protokoll ansehen", "Voir le journal technique", "Vedi registro tecnico", "Ver registro técnico", "Vezi jurnalul tehnic", "Посмотреть технический журнал"],
   "text658": ["Increase limit ↗", "Limit erhöhen ↗", "Augmenter la limite ↗", "Aumenta limite ↗", "Aumentar límite ↗", "Mărește limita ↗", "Увеличить лимит ↗"],
   "text659": ["details", "Details", "détails", "dettagli", "detalles", "detalii", "подробности"],
   "text660": ["Jump to latest ↓", "Zum neuesten Eintrag ↓", "Aller au plus récent ↓", "Vai al più recente ↓", "Ir al más reciente ↓", "Mergi la cel mai recent ↓", "К последней записи ↓"],

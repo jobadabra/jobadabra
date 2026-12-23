@@ -216,6 +216,19 @@ class CommandEndingTests(unittest.TestCase):
         self.assertEqual(child.returncode, 1, child.stderr)
         self.assertRegex(child.stderr, r'(?m)^Error: --mode prepare requires --job')
 
+    def test_a_prepared_application_names_its_job_in_run_history(self):
+        from types import SimpleNamespace
+        from unittest import mock
+
+        def drafted(*_args, run=None, **_more):
+            run['subject'] = 'Acme Robotics — Platform Engineer'
+            return ['kit'], 'cost line'
+        with tempfile.TemporaryDirectory() as folder:
+            args = SimpleNamespace(job='example', db=Path(folder) / 'jobs.sqlite', send=False, log_run=True)
+            with mock.patch.object(daily_modes, 'prepare_kit', side_effect=drafted), mock.patch.object(daily_modes, 'log_ai_run') as log:
+                self.assertEqual(daily_modes.prepare_mode(args, SimpleNamespace(name='sqlite')), 0)
+        self.assertEqual(log.call_args.args[1]['headline'], 'Acme Robotics — Platform Engineer')
+
     def test_prepare_signed_out_ends_as_actionable(self):
         from types import SimpleNamespace
         from unittest import mock

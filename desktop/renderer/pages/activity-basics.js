@@ -40,7 +40,10 @@ import {MACHINE_LINE} from '../run-lines.js';
 import {lastChecks} from '../service-status.js';
 
 // ---------- runs ----------
-export const clockTime = iso => displayDate(new Date(iso), {weekday: 'short', hour: '2-digit', minute: '2-digit'});
+// One clock in the whole panel (owner, 23 Dec 2026: 24 h in the list beside AM/PM in the panel), the list's own (renderer/run-list.js).
+const CLOCK = {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'};
+/** A run's day and 24 h time ("Wed 14:05") from its ISO timestamp, in the app's language. */
+export const clockTime = iso => displayDate(new Date(iso), {weekday: 'short', ...CLOCK});
 /** Format two valid run timestamps as a localized minute/second duration. */
 export const duration = (a, b) => { const s = Math.round((Date.parse(b) - Date.parse(a)) / 1000); return s >= 60 ? t('pagesShortActivity.m4', {"value1": Math.floor(s / 60), "value2": s % 60}) : `${s} s`; };
 // The line under "Jobs": what's happening now, or when the last search ran.
@@ -110,6 +113,8 @@ export const kindOf = run => (KIND[run?.kind] ? run.kind : 'search');
 /** What a run is called: its kind's name, or what it did when the kind is only where it is kept. Why (14 Dec 2026, owner: "do we still need 'Today's list' as an action?"): the scores after a search are kept
  *  as a list refresh (mode score), so they were titled "Today's list". Only Telegram's /today makes that list. */
 export const nameOf = run => (run?.rescoreJob ? t('pagesActivity.rescoreOne') : run?.scoreQueue || run?.mode === 'score' ? t('pagesActivity.scoring') : KIND[kindOf(run)].name);
+/** A run's line icon: its kind's, or the scores' own when a search's scoring is kept as a list refresh (nameOf says "Scoring"; it once wore the paper plane of a sent list). */
+export const iconOf = run => (run?.scoreQueue || run?.mode === 'score' ? 'target' : KIND[kindOf(run)].line);
 export const WHO = {schedule: t('pagesFinalCopy.scheduled'), you: t('pagesExtraCommon.byYou'), first: t('pagesExtraCommon.firstCheck')};
 export const WHERE = {github: 'GitHub', mac: t('pagesFinalCopy.thisMac'), cloud: t('pagesExtraCommon.ourServers')};  // where a run ran, after who started it
 // The warnings in one plain sentence (the list is one click away).
@@ -212,7 +217,7 @@ export function phaseIndex(lines) {
   return index;
 }
 /** Format a run timestamp with the active locale for compact activity times. */
-export const hhmm = ms => displayDate(new Date(ms), {hour: '2-digit', minute: '2-digit'});
+export const hhmm = ms => displayDate(new Date(ms), CLOCK);
 /**
  * When the next scheduled check is, in words, for any place that says it (the footer, Upcoming checks, Status): "due now" once the time has passed, else
  * "Today 14:00", "Tomorrow 01:53" or "Wed 01:53". Why (fx, 3 Nov 2026, a Windows tester): the footer printed "Next refresh 01:53 AM" at 02:00 and read as a refresh that never ran;
