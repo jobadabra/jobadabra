@@ -71,44 +71,83 @@ export function countsOf(record) {
   return {filled: fields.filter(each => each.everFilled || ours(each)).length, corrected: fields.filter(each => each.corrected).length, held};
 }
 
-const STOPPED = new Set(['our_mark']);   // the fixed reasons of the one check a value passes before a page takes it (extension/page/fill-theirs.js holdValues)
+const STOPPED = new Set(['our_mark', 'old_date']);   // the fixed reasons a value of ours is held back before the page (extension/page/fill-theirs.js holdValues, tab-pages.js withoutOurMarks)
 const stoppedOf = (old, next) => [...new Set([...(old?.stopped || []), ...next.looked.filter(step => step.result === 'rejected' && STOPPED.has(step.reason)).map(step => step.reason)])];
 
-/** The chains in `folder`: note(jobUrl, fields, {hidden}), sent(jobUrl, held), read(jobUrl), forget(jobUrl), sweep(), list(). A job with no web address keeps nothing. */
+/** Pure: a kit's origins as the engine wrote them (src/ai/kit_origins.py) -> what is kept of them; a secret question keeps no value and no line. */
+export function cleanKit(given, at) {
+  const answers = (Array.isArray(given?.answers) ? given.answers : []).slice(0, MAX_FIELDS).map(each => {
+    const question = word(each?.question, 500), value = text => keptValue(question, text)?.slice(0, MAX_CHARS) ?? '';
+    return {field: word(each?.field, 200), question, answer: value(each?.answer), fact: word(each?.fact, 40), quote: value(each?.quote), note: word(each?.note, 200)};
+  }).filter(each => each.question || each.field);
+  return answers.length ? {at, model: word(given.model, 60), prompt: word(given.prompt, 20), answers} : null;
+}
+
+/** Pure: a field as the extension sent it, its kit steps completed with what that kit answer rested on. An answer of another kit (its value differs) is left as it is. */
+export function withKitOrigins(field, kit) {
+  const held = kit?.answers.find(each => each.field && each.field === field?.field) || kit?.answers.find(each => each.question && same(each.question, field?.question));
+  if (!held) return field;
+  const full = step => (step?.place !== 'kit' || step.fact || (step.value && !same(String(step.value).slice(0, MAX_CHARS), held.answer)) ? step
+    : {...step, fact: held.fact, quote: held.quote, model: kit.model, prompt: kit.prompt, note: held.note || (held.fact === 'none' ? 'nothing saved states it: the AI drafted it' : step.note)});
+  return {...field, looked: Array.isArray(field.looked) ? field.looked.map(full) : field.looked, won: full(field.won)};
+}
+
+/** The chains in `folder`: note(jobUrl, fields, {hidden}), sent(jobUrl, held), read(jobUrl), forget(jobUrl), sweep(), list(); kitsFile(runId) and takeKits(file): what the kits of one engine run rested on. A job with no web address keeps nothing. */
 export function createAnswerChains(folder, {now = Date.now} = {}) {
   const idOf = jobUrl => { const key = addressKey(jobUrl).replace(/\/$/, ''); return key && createHash('sha256').update(key).digest('hex').slice(0, 32); };
   const file = jobUrl => (folder && idOf(jobUrl) ? path.join(folder, `${idOf(jobUrl)}.json`) : '');
   const load = name => { try { const kept = JSON.parse(fs.readFileSync(name, 'utf8')); return kept?.version === 1 && now() - kept.at < KEEP_DAYS * DAY_MS ? kept : null; } catch { return null; } };
   const read = jobUrl => (file(jobUrl) ? load(file(jobUrl)) : null);
   const names = () => { try { return fs.readdirSync(folder).filter(name => /^[0-9a-f]{32}\.json$/.test(name)).map(name => path.join(folder, name)); } catch { return []; } };
-  function write(jobUrl, fields) {
+  const pending = () => { try { return fs.readdirSync(folder).filter(name => /^kits-[\w-]+\.jsonl$/.test(name)).map(name => path.join(folder, name)); } catch { return []; } };
+  function write(jobUrl, fields, kit) {
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
-    writePrivate(file(jobUrl), JSON.stringify({version: 1, jobUrl, at: now(), fields: Object.fromEntries(fields.slice(-MAX_FIELDS))}));
+    writePrivate(file(jobUrl), JSON.stringify({version: 1, jobUrl, at: now(), fields: Object.fromEntries(fields.slice(-MAX_FIELDS)), ...(kit ? {kit} : {})}));
   }
   /** Adds one fill's fields to the job's chain. -> how many were noted. */
   function note(jobUrl, given, {hidden = []} = {}) {
     if (!file(jobUrl) || !Array.isArray(given)) return 0;
-    const old = read(jobUrl)?.fields || {}, secret = new Set(hidden.map(label => String(label || '').slice(0, 200)));
-    const next = keyed(given.slice(0, MAX_FIELDS).map(each => cleanField(each, secret)).filter(each => each.question));
+    const {fields: old = {}, kit} = read(jobUrl) || {}, secret = new Set(hidden.map(label => String(label || '').slice(0, 200)));
+    const next = keyed(given.slice(0, MAX_FIELDS).map(each => cleanField(withKitOrigins(each, kit), secret)).filter(each => each.question));
     if (!next.length) return 0;
     const fields = new Map(Object.entries(old));
     for (const [key, each] of next) { const stopped = stoppedOf(old[key], each); fields.delete(key); fields.set(key, {...afterFill(old[key], each, now()), ...(stopped.length ? {stopped} : {})}); }
-    write(jobUrl, [...fields]);
+    write(jobUrl, [...fields], kit);
     return next.length;
   }
   function sent(jobUrl, held, {hidden = []} = {}) {
     const kept = read(jobUrl), secret = new Set(hidden);
-    if (kept && held?.length) write(jobUrl, atSend(Object.entries(kept.fields), held.filter(each => !secret.has(each?.label)), now()));
+    if (kept && held?.length) write(jobUrl, atSend(Object.entries(kept.fields), held.filter(each => !secret.has(each?.label)), now()), kept.kit);
+  }
+  /** Where one engine run writes what its kits rested on ('' with no folder): a private file here, so no backup or export takes it. */
+  function kitsFile(runId) {
+    if (!folder) return '';
+    fs.mkdirSync(folder, {recursive: true, mode: 0o700});
+    return path.join(folder, `kits-${String(runId).replace(/[^\w-]/g, '')}.jsonl`);
+  }
+  /** Puts a finished run's kits into their jobs' chains and deletes the file. A line cut off by a stop is skipped. -> how many kits. */
+  function takeKits(name) {
+    let text = '', taken = 0;
+    try { text = fs.readFileSync(name, 'utf8'); } catch { return 0; }
+    for (const line of text.split('\n').filter(Boolean)) {
+      let given = null;
+      try { given = JSON.parse(line); } catch { continue; }
+      const kit = file(given?.url) && cleanKit(given, now());
+      if (kit) { write(given.url, Object.entries(read(given.url)?.fields || {}), kit); taken += 1; }
+    }
+    fs.rmSync(name, {force: true});
+    return taken;
   }
   const forget = jobUrl => { if (file(jobUrl)) fs.rmSync(file(jobUrl), {force: true}); };
   /** Drops the chains past KEEP_DAYS, unreadable, or over MAX_JOBS (the oldest first). -> how many. */
   function sweep() {
+    for (const name of pending()) takeKits(name);   // a run the app did not see end
     const kept = names().map(name => ({name, at: load(name)?.at || 0})).sort((a, b) => b.at - a.at), gone = kept.filter((each, i) => !each.at || i >= MAX_JOBS);
     for (const {name} of gone) fs.rmSync(name, {force: true});
     return gone.length;
   }
-  const forgetAll = () => { for (const name of names()) fs.rmSync(name, {force: true}); };
-  return {note, sent, read, forget, forgetAll, sweep, list: () => names().map(load).filter(Boolean).sort((a, b) => b.at - a.at)};
+  const forgetAll = () => { for (const name of [...names(), ...pending()]) fs.rmSync(name, {force: true}); };
+  return {note, sent, read, kitsFile, takeKits, forget, forgetAll, sweep, list: () => names().map(load).filter(Boolean).sort((a, b) => b.at - a.at)};
 }
 
 const instances = new WeakMap();
@@ -122,7 +161,7 @@ export function answerChainsFor(storage) {
 /** One application's counts (countsOf), or null when nothing is known of it: never read as 0. */
 export function chainCounts(storage, jobUrl) {
   const kept = answerChainsFor(storage).read(jobUrl);
-  return kept ? countsOf(kept) : null;
+  return kept && Object.keys(kept.fields).length ? countsOf(kept) : null;   // a kit alone is no fill
 }
 
 /** POST /extension/answer-chain (token-checked like every visit route): a fill's `fields`, or what the form `held` at Send. The answer says only that it came. */

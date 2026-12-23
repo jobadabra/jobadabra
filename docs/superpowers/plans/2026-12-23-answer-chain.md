@@ -15,7 +15,7 @@ Owner, 23 Dec 2026: "should we store as debugging data the chain of logic how an
 - **Filled:** fields we filled; the base of a rate. `chainCounts` (`desktop/lib/answer-chain.js`) gives the three, or null when nothing is known.
 
 ## Progress
-- [ ] 1/4 The record of form answers, and a command that prints one question's chain
-- [ ] 2/4 The same for answers written into the application kit: each names its fact (a prompt change)
+- [x] 1/4 The record of form answers, and a command that prints one question's chain (#5270) (proof: desktop/test/guards/safety/answer-chain-stays-here.test.js @9430f2dd)
+- [x] 2/4 The same for answers written into the application kit: each names its fact and line (a prompt change; measured 23 Dec 2026 on 10 made-up jobs: +$0.0065 a kit at list price, +2 s; owner's yes the same day). The engine takes them off the kit and hands them to this computer's record only (proof: desktop/test/unit/main/kit-origins.test.js)
 - [ ] 3/4 "Why this answer?" in the drawer: pictures first, built after the owner's yes
 - [ ] 4/4 Steps, reasons and counts to us, never an answer: after the owner's yes to the privacy sentence

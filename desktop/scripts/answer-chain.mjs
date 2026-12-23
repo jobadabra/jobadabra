@@ -22,6 +22,10 @@ export function linesOf(field) {
     ...(field.corrected ? [`  you ${field.corrected.value ? `changed it to "${field.corrected.value}"` : 'cleared it'} · ${day(field.corrected.at)}`] : [])];
 }
 
+/** Pure: what one answer of the job's application kit rested on, in lines. */
+export const kitLines = (each, kit) => [`${each.question || each.field} [in the application kit]`, `  written ${day(kit.at)} · ${[kit.model, kit.prompt && `prompt ${kit.prompt}`].filter(Boolean).join(', ')}`, `  answer: "${each.answer}"`,
+  `  rests on: ${each.note || (each.fact === 'none' ? 'nothing saved states it: the AI drafted it' : `fact ${each.fact}${each.quote ? ` · line: "${each.quote}"` : ''}`)}`];
+
 /** The folder named, or the app's own data folder that holds a record (the new name first). */
 const folderOf = named => named || process.env.JOBADABRA_USER_DATA || realDataFolders().find(dir => fs.existsSync(path.join(dir, 'answer-chains'))) || realDataFolders()[0];
 
@@ -31,8 +35,9 @@ function main(args) {
   if (!jobs.length) return [`No record${job ? ` for "${job}"` : ''}. It starts with the first fill after this version, and is kept 30 days.`];
   if (!job || jobs.length > 1) return jobs.map(each => { const counts = countsOf(each); return `${day(each.at)} · ${each.jobUrl} · filled ${counts.filled}, changed by you ${counts.corrected}`; });
   const fields = Object.values(jobs[0].fields).filter(each => !question || has(each.question, question));
-  if (!fields.length) return [`No question with "${question}" on this job.`];
-  return question ? fields.flatMap(linesOf) : fields.map(each => `${each.won ? '+' : '-'} ${each.question} · ${each.won?.place || 'nothing'}`);
+  const kit = jobs[0].kit, drafted = (kit?.answers || []).filter(each => (question ? has(each.question, question) : !Object.keys(jobs[0].fields).length));   // a kit's own answers: with the question asked for, or before the first fill
+  if (!fields.length && !drafted.length) return [`No question with "${question}" on this job.`];
+  return question ? [...fields.flatMap(linesOf), ...drafted.flatMap(each => kitLines(each, kit))] : [...drafted.map(each => `k ${each.question} · ${each.fact && each.fact !== 'none' ? each.fact : 'nothing saved'}`), ...fields.map(each => `${each.won ? '+' : '-'} ${each.question} · ${each.won?.place || 'nothing'}`)];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) process.stdout.write(`${main(process.argv.slice(2)).join('\n')}\n`);
