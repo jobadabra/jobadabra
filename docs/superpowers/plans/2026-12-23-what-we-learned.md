@@ -6,11 +6,13 @@ For each field, in order: 1. stated by the person: fill. 2. follows from what th
 Never an invented fact. Private answers stay out. An answer typed for one job stays as typed.
 
 ## Progress
-- [ ] 1/5 Count what each form taught, and look in everything saved before asking
+- [x] 1/5 (#5295) Count what each form taught, and look in everything saved before asking (proof: desktop/test/unit/main/ask-sources.test.js @a45847e9)
 - [ ] 2/5 The screen: the right button, no file rows, no stray text (picture to the owner first)
 - [ ] 3/5 Preferences filled as our own guess; a stronger second reading for the rest
 - [ ] 4/5 One check before every write: no duplicate, overlapping or confusing record; an answer nobody could judge waits with its words kept
 - [ ] 5/5 The questions list: optional fields, "it depends", skip for good; an answer reaches the open forms waiting on it
+- [ ] Drawing only: one simple profile screen (how much of a form we can answer, the few questions that help most, everything we know by topic with its state and source). Built only after the owner's yes to the picture
+- [ ] After the count of past applications, with its price: the 51 reusable old questions with no linked answer. The AI step needs the owner's yes
 
 The first plan had 6 PRs; the counts and the look-up became one.
 
