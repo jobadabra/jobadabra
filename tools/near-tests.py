@@ -15,7 +15,6 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-WORKERS = 2
 BEAT = 5           # seconds between live lines
 FOLDERS = {'desktop': 'desktop', 'worker': 'app-core'}
 STAGE = {'desktop': ['scripts/stage.mjs', '--files-only'], 'worker': ['scripts/stage-shared.mjs']}
@@ -23,19 +22,20 @@ ERROR_RE = re.compile(r'^\s*✖ |^(?:FAIL|ERROR): ')   # where a failing run's o
 SHOWN = 25         # lines of a failure printed
 
 
-def order(near, changed):
-    """[(area, path relative to its folder)] in the order to run: the changed test files, then rule tests and direct tests by turns (rule tests outside guards/ first: each has turned
-    a PR red), so a few slow direct tests never keep the rules waiting past the budget."""
-    first, named, guards, direct = [], [], [], []
+def order(near, changed, RULES):
+    """One list of (area, path relative to its folder) per worker: the changed test files then the direct tests; and the rule tests, the named ones first in affected_near.RULES'
+    order (most often red first). A lane of its own, so slow tests next to the change never keep the rules waiting past the budget."""
+    first, direct, named, guards = [], [], [], []
     for area, kinds in near.items():
         cut = len(FOLDERS.get(area, '')) + 1 if area in FOLDERS else 0
         for name in kinds['direct']:
             (first if name in changed else direct).append((area, name[cut:]))
         for name in kinds['rules']:
-            (guards if '/guards/' in name else named).append((area, name[cut:]))
-    rules = named + guards
-    turns = [item for pair in zip(rules, direct) for item in pair]
-    return first + turns + rules[len(direct):] + direct[len(rules):]
+            if '/guards/' in name:
+                guards.append((area, name[cut:]))
+            else:
+                named.append((RULES.index(name) if name in RULES else len(RULES), area, name[cut:]))
+    return [first + direct, [(area, name) for _, area, name in sorted(named)] + guards]
 
 
 def command(area, name, node):
@@ -69,20 +69,21 @@ def stop(process):
     process.wait()
 
 
-def run(ordered, env, node, deadline, say):
-    """(failing files, files not run) over [(area, name)]: one process per file, WORKERS at a time, so the budget costs only the files still running or waiting."""
-    queue = [(f'{FOLDERS[area]}/{name}' if area in FOLDERS else name, area, name) for area, name in ordered]
-    running, failed, total = {}, [], len(queue)
+def run(lanes, env, node, deadline, say):
+    """(failing files, files not run) over order()'s lanes: one process per file, one worker per lane (it helps the other when its own is done), so the budget costs only the files still running or waiting."""
+    queues = [[(f'{FOLDERS[area]}/{name}' if area in FOLDERS else name, area, name) for area, name in lane] for lane in lanes]
+    running, failed, total = {}, [], sum(map(len, queues))
     beat = time.monotonic() + BEAT
     try:
-        while (queue or running) and time.monotonic() < deadline:
-            while queue and len(running) < WORKERS:
-                label, area, name = queue.pop(0)
+        while (any(queues) or running) and time.monotonic() < deadline:
+            while any(queues) and len(running) < len(queues):
+                lane = next(i for i in range(len(queues)) if i not in {v[4] for v in running.values()})
+                label, area, name = (queues[lane] or max(queues, key=len)).pop(0)
                 folder, argv = command(area, name, node)
                 output = tempfile.TemporaryFile('w+', errors='replace')
-                running[subprocess.Popen(argv, cwd=folder, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)] = (label, area, output, time.monotonic())
+                running[subprocess.Popen(argv, cwd=folder, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)] = (label, area, output, time.monotonic(), lane)
             for process in [p for p in running if p.poll() is not None]:
-                label, area, output, began = running.pop(process)
+                label, area, output, _, _ = running.pop(process)
                 if process.returncode and not (area == 'python' and process.returncode == 5):   # 5: unittest ran no test
                     output.seek(0)
                     failed.append(label)
@@ -90,11 +91,11 @@ def run(ordered, env, node, deadline, say):
                 output.close()
             if time.monotonic() > beat:
                 now = ', '.join('%s %.0fs' % (v[0].rsplit('/', 1)[-1], time.monotonic() - v[3]) for v in running.values())
-                say(f'{total - len(queue) - len(running)} of {total} files done, {len(failed)} failed, running: {now}')
+                say(f'{total - sum(map(len, queues)) - len(running)} of {total} files done, {len(failed)} failed, running: {now}')
                 beat += BEAT
             time.sleep(0.05)
     finally:
-        left = [v[0] for v in running.values()] + [label for label, _, _ in queue]
+        left = [v[0] for v in running.values()] + [label for queue in queues for label, _, _ in queue]
         for process in running:
             stop(process)
     return failed, left
@@ -129,9 +130,12 @@ def main(argv=None):
     try:
         changed = subprocess.run(['git', 'diff', '--name-only', f'{args.base}...HEAD'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
         out = subprocess.run([sys.executable, str(ROOT / 'tools/affected-tests.py'), '--near', '--files', *changed], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-        ordered = order(json.loads(out), set(changed)) if changed else []
+        near = json.loads(out) if changed else {}
         sys.path.insert(0, str(ROOT / 'tools'))
+        from affected_near import RULES
         from check import find_node
+        lanes = order(near, set(changed), RULES)
+        ordered = [item for lane in lanes for item in lane]
         node = find_node()[0] if any(area in FOLDERS for area, _ in ordered) else None
         env = dict(os.environ, JOBADABRA_DISABLE='mail,notion,telegram,google_jobs')   # as tools/check.py runs a suite
         waited = time.monotonic()
@@ -146,7 +150,7 @@ def main(argv=None):
         print('near-tests: no test is near this change', flush=True)
         return 0
     say(f'{len(ordered)} test files are near this change')
-    failed, left = run(ordered, env, node, started + waited + args.budget, say)
+    failed, left = run(lanes, env, node, started + waited + args.budget, say)
     held.close()
     if left:
         print(f'near-tests: stopped at {args.budget}s: {len(left)} of {len(ordered)} files not run (CI runs them): {" ".join(left[:8])}{" …" if len(left) > 8 else ""}', flush=True)
