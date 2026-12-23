@@ -57,6 +57,7 @@ function askRow(q) {
   return row;
 }
 
+/** Draws the card of the answers that would help most, from the open questions already read (jobs-questions.js questionsNow); hidden when none can be answered on the spot. */
 export function drawHelpful() {
   const card = $('setting-asks');
   if (!card) return;

@@ -215,13 +215,25 @@ function inTurn(storage, work) {
   return next;
 }
 
-async function learnNow(storage, {answers, client, owned = [], job = {}, fetcher, propose = () => {}, url = '', wait = true, contest = true}) {
+// The answers of one form worth learning from, one per question: no human challenge, no field id, no heading.
+function wantedOf(answers) {
   // Why (QA N05): a fill trace can include a human challenge, which belongs in the form only.
   const given = (answers || []).filter(each => !isSecretQuestion(each.label))
     .map(each => ({label: clean(each.label).replace(/[\s*:]+$/, ''), value: clean(each.value), state: each.state || ''}));
   // Why (3 Nov 2026, owner: "Saved: Summary"): a value that is its own label or another field's label is a heading, never an answer to learn.
-  const wanted = [...new Map(given.filter(each => each.label.length > 1 && each.value && each.value.length <= MAX_ANSWER && !looksLikeFieldId(each.label)
+  return [...new Map(given.filter(each => each.label.length > 1 && each.value && each.value.length <= MAX_ANSWER && !looksLikeFieldId(each.label)
     && !labelAsValue(each.label, each.value, given.map(other => other.label))).map(each => [each.label, each])).values()];
+}
+
+// Adds one call's result to the whole. A write the page refused taught nothing yet, so it is not counted.
+function addTo(all, done) {
+  if (!done.missing) for (const name of Object.keys(all.counts)) all.counts[name] += done.counts[name];
+  for (const name of ['evidence', 'judged', 'unplaced', 'owned']) all[name].push(...done[name]);
+  all.usage = done.usage;
+}
+
+async function learnNow(storage, {answers, client, owned = [], job = {}, fetcher, propose = () => {}, url = '', wait = true, contest = true}) {
+  const wanted = wantedOf(answers);
   if (!client || !wanted.length) {   // never silent: a fill that taught nothing says why (A254: 133 calls, no line)
     log('learnings', `nothing learned: ${wanted.length ? 'no AI is set up' : 'no answers to learn from'}`, {answers: (answers || []).length});
     return null;
@@ -239,9 +251,7 @@ async function learnNow(storage, {answers, client, owned = [], job = {}, fetcher
       if (error?.judged) waiting.settle(storage, {silent: some.filter(each => typed.includes(each))});   // the AI answered, only the write failed: a try; a busy AI is none
       break;
     }
-    if (!done.missing) for (const name of Object.keys(all.counts)) all.counts[name] += done.counts[name];   // a write the page refused taught nothing yet
-    for (const name of ['evidence', 'judged', 'unplaced', 'owned']) all[name].push(...done[name]);
-    all.usage = done.usage;
+    addTo(all, done);
     const mine = some.filter(each => typed.includes(each));
     // Why (review of #5306): an answer judged but not written (the page changed meanwhile) counts as a try too, else it was asked about every half hour for ever, on the person's AI credit.
     const placed = done.missing ? [] : mine.filter(each => done.judged.includes(each.label));

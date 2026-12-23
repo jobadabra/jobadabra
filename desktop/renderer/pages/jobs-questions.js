@@ -14,9 +14,10 @@ const now = {details: [], learned: [], letter: null, hidden: [], dismissed: {det
 // What the drawers walk through: Your details items (details), the reusable questions (learned), the cover-letter action (letter), the set-aside ones (hidden),
 // the consent count, the saved answers that are no learning (notLearned: Profile → What we learned leaves them out), the last error, and whether the store answered yet.
 export const questionsNow = () => now;
-// The drawer registers itself (pages/question-review.js, loaded at start by the menu), so a page that opens it never imports it: it imports those pages. {queue, start} -> the drawer opens.
 let drawer = () => {};
+/** The question drawer hands over its open function (pages/question-review.js, loaded at start by the menu), so a page that opens it need not import it: it imports those pages. */
 export const registerDrawer = open => { drawer = open; };
+/** Opens the question drawer: {queue: 'details' | 'learned', start: the question's key}. Does nothing before the drawer is loaded. */
 export const openDrawerAt = options => drawer(options);
 // Reading the questions walks the whole answers page (about 50 Notion calls, which queue ahead of every other read): not on every Jobs reload (each save, dismiss, kit…).
 // It is read again at the first load, after 10 minutes, and at once when something changed it: Retry, an answer, a fill that added questions (`onMoved`, from lib/server.js).
