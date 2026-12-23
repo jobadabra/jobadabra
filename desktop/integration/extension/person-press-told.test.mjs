@@ -26,6 +26,9 @@ const PAGES = {
   // A form of several steps: Continue sends nothing, but no sign on the page tells it from 'another form follows', so the hold stays and the app asks "did it go?".
   steps: {form: STEP, sent: 0, hidden: 0},
   marks: {form: `<form novalidate onsubmit="event.preventDefault(); document.getElementById('email').setAttribute('aria-invalid', 'true')">${FIELDS}<button type="submit">Submit application</button></form>`, sent: 0, hidden: 1},
+  // Pressed again while the site was still answering (a double click, or an impatient second one, #5066): both presses are two to the app, and the page's refusal answers both.
+  // The refusal is made by the second press itself, so it never races it; the button rests past the app's one-press second, and the click waits for it.
+  'pressed again while it thinks': {form: `<form novalidate onsubmit="event.preventDefault(); if (this.dataset.pressed) { document.getElementById('email').setAttribute('aria-invalid', 'true'); return; } this.dataset.pressed = '1'; const b = this.querySelector('button'); b.disabled = true; setTimeout(() => { b.disabled = false; }, 1100)">${FIELDS}<button type="submit">Submit application</button></form>`, again: true, sent: 0, hidden: 1},
 };
 
 async function hiddenRun() {
@@ -46,25 +49,28 @@ async function hiddenRun() {
 }
 
 test('a Submit in Chrome and the hidden run of the same application: the employer gets it once', CAP, clocked(TEST_MS, async () => {
-  let store, heard = [], sent = 0, html = '';
-  const event = body => { const it = JSON.parse(body); if (/^submit-/.test(it.type)) { heard.push(it.type); void (it.type === 'submit-pressed' ? store.pressedInChrome : store.pressRefused)(JOB, {session: it.session, press: it.press}); } return {ok: true}; };
+  let store, named = [], heard = [], sent = 0, html = '';
+  const event = body => { const it = JSON.parse(body); if (/^submit-/.test(it.type)) { heard.push(it.type); named.push(`${it.type}:${it.press}`); void (it.type === 'submit-pressed' ? store.pressedInChrome : store.pressRefused)(JOB, {session: it.session, press: it.press}); } return {ok: true}; };
   const app = await startRealExtension({allowAllSites: true, onCleanup: onHang, answer: {'/extension/event': event, '/extension/confirmation': () => ({ok: true, confirmation: false, error: ''})}});
   try {
     await app.context.route('https://jobs.example.test/**', route => (route.request().url().endsWith('/sent') ? (sent++, route.fulfill({status: 200, body: 'ok'}))
       : route.fulfill({status: 200, contentType: 'text/html', body: `<!doctype html><title>ML Engineer</title><body><h1>Apply: ML Engineer</h1>${html}`})));
     for (const [name, want] of Object.entries(PAGES)) {
-      store = await hiddenRun(); heard = []; sent = 0; html = want.form;
+      store = await hiddenRun(); heard = []; named = []; sent = 0; html = want.form;
       const page = await app.context.newPage();
       await page.goto(`${JOB}#jobpilotto-fill=chrome-${name}`);
       const over = await pollUntil(() => page.evaluate(() => ({fill: document.documentElement.dataset.jobpilottoFill || '', panel: !!document.getElementById('jobadabra-review-host')})), seen => /"state":"(done|error|stopped)"/.test(seen.fill) && seen.panel, {capMs: capOf(30000), log: () => {}});
       assert.match(over.value.fill, /done/, `${name}: the fill is over: ${JSON.stringify(over.value)}`);
       assert.ok(over.value.panel, `${name}: the panel is there`);
       await page.click('button[type=submit]');
+      if (want.again) await page.click('button[type=submit]');
       const last = want.hidden ? 'submit-refused' : 'submit-pressed';
       await pollUntil(async () => heard.includes(last), yes => yes, {capMs: capOf(25000), log: () => {}});
-      if (!want.hidden) await page.waitForTimeout(4000);   // past the page's own look back, where a wrong refusal would come
+      if (!want.hidden || want.again) await page.waitForTimeout(4000);   // past the page's own look back, where a wrong refusal (or a second one) would come
       assert.equal(heard.includes('submit-pressed'), true, `${name}: the app heard the press`);
       assert.equal(heard.includes('submit-refused'), !!want.hidden, `${name}: ${heard}`);
+      // Pressed twice: two presses reach the app, and each is refused on its own (one refusal would leave the other holding the job).
+      if (want.again) assert.deepEqual(['submit-pressed', 'submit-refused'].map(type => new Set(named.filter(one => one.startsWith(`${type}:`))).size), [2, 2], `${name}: ${named}`);   // named by their moment: a click and its submit are one press
       const permit = await store.reserve(JOB, 'hidden01', 'o1', PROOF, AUTO);
       assert.deepEqual([sent, permit.submit ? 1 : 0], [want.sent, want.hidden], `${name}: sent by the person, sent by the hidden run (${permit.reason || 'permitted'})`);
       if (!want.hidden) assert.equal((await store.read(JOB)).reason, 'submission_outcome_unknown', `${name}: the app asks the person whether it was sent`);

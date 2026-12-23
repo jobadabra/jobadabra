@@ -1,0 +1,22 @@
+<!doctype html>
+<title>Apply: Data Engineer</title>
+<h1>Apply: Data Engineer</h1>
+<form id="application" novalidate>
+  <label>First name <input id="first_name" name="first_name" required></label>
+  <label>Last name <input id="last_name" name="last_name" required></label>
+  <label>Email <input id="email" name="email" type="email" required></label>
+  <button type="submit">Submit application</button>
+</form>
+<script>
+  // Known limit, not covered here: a mark the site makes BEFORE the second press proves nothing about that press (no new mark), and the app then asks "did it go?".
+  // The site checks on its server and answers only after the person has pressed a second time (made to happen on that press, so the order never depends on a timer);
+  // as many sites do, the button rests while the first request leaves, then takes a press again before the answer is back.
+  let presses = 0;
+  document.getElementById('application').addEventListener('submit', event => {
+    event.preventDefault();
+    if (++presses > 1) { document.getElementById('email').setAttribute('aria-invalid', 'true'); return; }
+    const button = event.target.querySelector('button');
+    button.disabled = true;
+    setTimeout(() => { button.disabled = false; }, 1100);
+  });
+</script>

@@ -253,6 +253,7 @@ test('every local route preserves its access, malformed-body, method and preflig
     terminals.startForm({id:'session-reopened',url:'https://jobs.test/1',company:'Fixture'});
     await request('/extension/event',{body:JSON.stringify({type:'fill-done',url:'https://ats.example.test/elsewhere',session:'session-reopened',filled:3,left:2})});
     for (let tries = 0; tries < 50 && !calls.some(call => call[0] === 'notify'); tries++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(calls.find(call => call[0] === 'notify')?.[1],'Fixture: answers needed','and it names the employer, never the "Application" fallback (A212)');
     assert.equal(calls.find(call => call[0] === 'notify')?.[3].session,'session-reopened');
     terminals._reset();
     state.cached = false;
