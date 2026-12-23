@@ -5,6 +5,9 @@
 import {anthropicApi} from './ai/anthropic-api.js';
 import {MODEL} from './question-reuse.js';
 import * as sections from './profile-sections.js';
+import {useKey} from './declaration-uses.js';
+
+export {noteUse, withUses} from './declaration-uses.js';
 
 const KINDS = ['office_days', 'declaration', 'none'];
 export const INSTRUCTIONS = `A person answered one question on a job application form. Say whether the answer is something to keep and give again on other employers' forms, as one of these kinds:
@@ -21,30 +24,6 @@ const SCHEMA = {type: 'object', additionalProperties: false, required: ['kind', 
 const clean = (text, most) => String(text || '').replace(/\s+/g, ' ').replace(/:/g, ',').trim().slice(0, most).trim();
 const dayOf = now => new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}).format(now);
 const same = (a, b) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
-
-// Where each kept line was used: its label -> the forms' addresses, in this computer's settings (addresses only, never an answer).
-const useKey = label => String(label || '').trim().toLocaleLowerCase();
-
-/** A form's answers as typed (the fill's own call): each that rests on a kept line is counted for it, once per form. */
-export function noteUse(storage, url, answers) {
-  const uses = storage.settings().declarationUses;
-  if (!uses || !url) return;
-  const address = String(url).replace(/[#?].*/, ''), next = {...uses};
-  let changed = false;
-  for (const answer of answers || []) {
-    const key = useKey(String(answer?.source || '').replace(/^\s*[-*•]\s*/, '').split(':')[0]);
-    if (answer?.use !== 'fill' || answer.value === '' || !next[key] || next[key].includes(address)) continue;
-    next[key] = [...next[key], address].slice(-200);
-    changed = true;
-  }
-  if (changed) storage.saveSettings({declarationUses: next});
-}
-
-/** The sections as the screen shows them: each declarations line with the number of forms it was used on. */
-export function withUses(storage, found) {
-  const uses = storage.settings().declarationUses || {};
-  return {...found, declarations: (found.declarations || []).map(line => ({...line, used: uses[useKey(line.label)]?.length || 0}))};
-}
 
 async function judge({question, answer}, {apiKey = '', client = null}) {
   const ai = client || (apiKey ? anthropicApi(apiKey) : null);

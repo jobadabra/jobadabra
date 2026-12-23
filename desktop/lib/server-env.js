@@ -1,7 +1,7 @@
 // What the extension's requests are answered with: its token, the Applied-session bookkeeping, the Apply-with-Claude tickets, the version
 // check, and localEnv (the environment the shared worker code runs in) with the learning after a fill. Re-exported by server.js.
 // Guarded by desktop/test/unit/extension/local-server.test.js, automation.test.js, app.test.js and cover-letter.test.js.
-import {noteUse} from './declarations.js';
+import {noteUse} from './declaration-uses.js';
 import {noteSent} from './sent-jobs.js';
 import {employerOf} from './fill-notice.js';
 import {savedAgain} from './saved-again.js';
