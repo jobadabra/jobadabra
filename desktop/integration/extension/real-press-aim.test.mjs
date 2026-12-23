@@ -72,3 +72,23 @@ test('the page scrolls at once, so the point is right the moment it is measured;
   });
   assert.deepEqual(row, {before: true, after: false});
 }));
+
+test('a box around its own list keeps its choices; a control that is not drawn is never pressed; old points are forgotten', clocked(60000, async () => {
+  const page = await form();
+  const out = await page.evaluate(() => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="box" role="combobox"><input><div class="option">Bern</div></div><button id="gone" style="display:none">x</button>');
+    const {shownValue} = window.__jobadabraControls, aim = window.__jobadabraAim, own = document.querySelector('#box .option');
+    const open = shownValue(own);
+    document.getElementById('box').setAttribute('aria-expanded', 'false');
+    const closed = shownValue(own), undrawn = [aim.at(document.getElementById('gone')), aim.hits(-1, -1)];
+    const city = document.getElementById('city'), first = aim.at(city);
+    document.getElementById('city').style.visibility = 'hidden';
+    const covered = document.createElement('button');
+    covered.style.cssText = `position:fixed;left:${first.x - 5}px;top:${first.y - 5}px;width:10px;height:10px;padding:0`;
+    document.body.append(covered);
+    const before = aim.hits(first.x, first.y);
+    for (let left = 1; left <= 20; left += 1) aim.at(document.getElementById('phone'), {left});
+    return {open, closed, undrawn, before, after: aim.hits(first.x, first.y)};
+  });
+  assert.deepEqual(out, {open: false, closed: true, undrawn: [null, false], before: false, after: true});
+}));

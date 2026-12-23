@@ -8,6 +8,7 @@
   if (window.__jobadabraAim) return;
   const CONTROL = '[role=option], [role=menuitem], button, a, input, select, textarea, [role=combobox], [role=button], [role=radio], [role=checkbox]';
   const words = el => String(el.textContent || '').replace(/\s+/g, ' ').trim();
+  const KEPT = 20;          // points remembered, the newest: more than one list of boxes (8), so an old point never speaks for a page that moved on
   const aims = new Map();   // 'x,y' -> the control measured there, and the words of a list's row then
   /** Scroll a control into view and measure where to press it (`left`: at most so far from its left edge). -> {x, y}, or null when it is not drawn. */
   const at = (el, {left = Infinity, block = 'center'} = {}) => {
@@ -15,13 +16,17 @@
     const box = el.getBoundingClientRect();
     if (!box.width || !box.height) return null;
     const spot = {x: Math.round(box.left + Math.min(left, box.width / 2)), y: Math.round(box.top + box.height / 2)};
-    aims.set(`${spot.x},${spot.y}`, {el, row: el.getAttribute?.('role') === 'option' ? words(el) : null});
+    const key = `${spot.x},${spot.y}`;
+    aims.delete(key);
+    aims.set(key, {el, row: el.getAttribute?.('role') === 'option' ? words(el) : null});
+    if (aims.size > KEPT) aims.delete(aims.keys().next().value);
     return spot;
   };
   // The element drawn at a point, also inside open shadow roots.
   const drawnAt = (x, y) => { let el = document.elementFromPoint(x, y); while (el?.shadowRoot) { const inner = el.shadowRoot.elementFromPoint(x, y); if (!inner || inner === el) break; el = inner; } return el; };
-  /** Would a press at this point still hit the control measured there? true for a point nothing was measured at. */
+  /** Would a press at this point still hit the control measured there? true for a point nothing was measured at, false for one off the page (a control that is not drawn). */
   const hits = (x, y) => {
+    if (x < 0 || y < 0) return false;
     const aim = aims.get(`${x},${y}`);
     if (!aim) return true;
     if (!aim.el.isConnected || (aim.row !== null && words(aim.el) !== aim.row)) return false;

@@ -153,7 +153,7 @@
   // choice of the city menu beside it; the press opened the country list, the city stayed empty, and the next press took a wrong country.
   const shownValue = el => {
     const menu = el.closest?.('[role=combobox], [aria-haspopup=listbox]'), list = el.closest?.('[role=listbox]');
-    return !!menu && !el.matches('[role=option]') && !(list && menu.contains(list)) && (menu.tagName === 'BUTTON' || menu.getAttribute('aria-expanded') !== 'true');
+    return !!menu && !el.matches('[role=option]') && !(list && menu.contains(list)) && (menu.tagName === 'BUTTON' || menu.getAttribute('aria-expanded') === 'false');   // a box around its own list that says nothing of open or closed keeps its choices
   };
   // The option an answer names: its text, the start of it, or for a country or a calling code the only option that shows it in another writing (page/value-class.js fits).
   const optionNamed = (options, value) => {

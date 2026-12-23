@@ -26,7 +26,7 @@
   const ownList = () => String(menu?.getAttribute('aria-controls') || menu?.getAttribute('aria-owns') || '').split(/\s+/).map(id => id && window.__jobadabraRequired?.reference(menu, id)).find(Boolean);
   const optionNodes = () => {
     if (suggestCtx) return window.__jobadabraSuggest.appeared(suggestCtx.el, suggestCtx.before);
-    const all = Array.from(D.all(OPTION)).filter(o => o.offsetParent !== null && !o.querySelector(OPTION) && !/iti__/.test(o.className) && !window.__jobadabraControls.shownValue(o)), list = ownList();
+    const all = Array.from(D.all(OPTION)).filter(o => o.offsetParent !== null && !o.querySelector(OPTION) && !/iti__/.test(o.className) && !window.__jobadabraControls?.shownValue(o)), list = ownList();
     const own = list ? all.filter(o => list.contains(o)) : [];
     return own.length ? own : all;
   };
@@ -250,7 +250,7 @@
     if (!control) return null;
     control.scrollIntoView({block: 'center', behavior: 'instant'});
     await sleep(120);
-    const spot = window.__jobadabraAim.at(control, {left: 40});   // a list still open over the menu: the press is not made (page/aim.js hits)
+    const spot = window.__jobadabraAim?.at(control, {left: 40});   // a list still open over the menu: the press is not made (page/aim.js hits)
     return {x: -1, y: -1, ...spot,
       label: control.dataset.jobadabraArmed, id: control.dataset.jobadabraArmedId || ''};
   };
@@ -261,8 +261,7 @@
     if (!el) return null;
     el.scrollIntoView({block: 'center', behavior: 'instant'});
     await sleep(120);
-    const rect = el.getBoundingClientRect();
-    return {field: phone.field, x: Math.round(rect.left + 30), y: Math.round(rect.top + rect.height / 2), text: phone.national};
+    return {field: phone.field, x: -1, y: -1, ...window.__jobadabraAim?.at(el, {left: 30}), text: phone.national};
   };
   window.__jobadabraArmedCount = () => D.all('[data-jobadabra-armed]').length;
   Object.assign(window.__jobadabraFillKit, {DIAL, dialOf, armCombo});
