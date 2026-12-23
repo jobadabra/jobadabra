@@ -83,7 +83,7 @@ const mailsOf = run => Number(/Mail: (\d+) new/.exec(run?.summary || '')?.[1] ||
 export function startMailPush(storage, {check, busy, tracking = () => true, lastFound = () => 0, awaiting = () => awaits(storage), readItem = service => readKeychain(service, {exec: execFileSync}) || '', twin = () => false, clock = Date.now, log = appLog,
   ask = (method, route, body) => askSite(storage, method, route, body), timers = {set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id)}}) {
   if (twin()) return {stop() {}, forget: async () => {}};
-  let timer = null, stopped = false, said = '', ready = null, pending = null, suspect = null, okBefore = storage.settings().lastMailOkAt || '';
+  let timer = null, stopped = false, said = '', ready = null, pending = null, suspect = null, registering = null, gone = 0, okBefore = storage.settings().lastMailOkAt || '';
   const kept = () => storage.settings().mailPush || {};
   const keep = patch => storage.saveSettings({mailPush: {...kept(), ...patch}});
   const say = (text, fields) => { if (text !== said) log('mail', `push: ${text}`, fields); said = text; };   // a state is said once, not every 30 seconds
@@ -105,22 +105,39 @@ export function startMailPush(storage, {check, busy, tracking = () => true, last
     again(next);
   }
 
+  /** The site forgets the mailbox. Owed until it says so: a failed one is asked again every 5 minutes, also after a restart (the site needs only the app's key, not the Gmail connection). */
+  async function sayGoodbye() {
+    keep({owed: true});
+    const {status} = await ask('DELETE', MAILBOX);
+    say(status === 200 ? 'the mailbox was forgotten at the site' : 'the site has not forgotten the mailbox yet', {status});
+    if (status === 200) keep({box: '', history: '', owed: false});
+    return status === 200;
+  }
+
+  async function register({tenant, account, box}, every) {
+    const before = gone;
+    registering = ask('POST', MAILBOX, {tenant, account});
+    const done = await registering;
+    registering = null;
+    if (gone !== before) return READY_MS;   // disconnected meanwhile: forget() waited for this answer and says goodbye after it
+    say(done.status === 200 ? 'this mailbox is registered' : 'this mailbox was not registered', {status: done.status});
+    if (done.status !== 200) return OFF_MS;
+    pending = null;
+    keep({box, history: ''});   // the numbers of another mailbox, or from before a long pause, say nothing here
+    return every;
+  }
+
   async function look(now) {
-    const {tenant, account, box} = readiness(now);
-    if (!tenant) return READY_MS;
+    if (kept().owed && !await sayGoodbye()) return READY_MS;
+    const mailbox = readiness(now), before = gone;
+    if (!mailbox.tenant) return READY_MS;
     const site = await ask('GET', MAILBOX);
     if (stopped) return OFF_MS;
+    if (gone !== before) return READY_MS;
     if (site.status !== 200) { say('the site did not answer', {status: site.status}); return site.status >= 400 && site.status < 500 ? OFF_MS : LOOK_MS; }   // a refusal does not change in 30 seconds
     if (!site.on) { say('off for this installation'); return OFF_MS; }
     const every = Math.max(LOOK_MS, Math.min(HOUR, (Number(site.every) || 0) * SECOND));
-    if (!site.known || kept().box !== box) {
-      const done = await ask('POST', MAILBOX, {tenant, account});
-      say(done.status === 200 ? 'this mailbox is registered' : 'this mailbox was not registered', {status: done.status});
-      if (done.status !== 200) return OFF_MS;
-      pending = null;
-      keep({box, history: ''});   // the numbers of another mailbox, or from before a long pause, say nothing here
-      return every;
-    }
+    if (!site.known || kept().box !== mailbox.box) return register(mailbox, every);
     judgeMissed(site, now);
     const history = String(site.history || '');
     if (!/^\d+$/.test(history)) return every;
@@ -138,9 +155,10 @@ export function startMailPush(storage, {check, busy, tracking = () => true, last
 
   /** One charged read of the list, counted -> {mails, next} | {unclear} (a shape or a refusal we do not know: 404 is a number too old for Gmail) | {again: true}: not read, the change stays for the next look. */
   async function listOnce(now, page) {
-    const {tenant, account} = ready, today = new Date(now).toISOString().slice(0, 10);
+    const {tenant, account} = ready, before = gone, today = new Date(now).toISOString().slice(0, 10);
     const answer = await ask('POST', CHANGES, {tenant, account, start: kept().history, ...(page ? {page} : {})});
     keep({readAt: now, day: today, reads: (kept().day === today ? kept().reads || 0 : 0) + 1});
+    if (gone !== before) return {again: true};   // disconnected meanwhile: nothing to check
     if (answer.limit) { say('the reads of today are used up'); keep({readAt: Date.parse(`${today}T00:00:00Z`) + 24 * HOUR - GAP_MS}); return {again: true}; }
     if (answer.off || !answer.status || answer.status >= 500) { log('mail', 'push: the list was not read', {status: answer.status, off: !!answer.off}); return {again: true}; }
     if (answer.status !== 200) return {unclear: `status ${answer.status}`};
@@ -191,14 +209,14 @@ export function startMailPush(storage, {check, busy, tracking = () => true, last
   again(LOOK_MS);   // after the start's own due check has queued
   active = {
     stop() { stopped = true; timers.clear(timer); if (active === this) active = null; },
-    /** Gmail is being disconnected: the site stops Google's messages and forgets the mailbox. Never holds the Disconnect. */
+    /** Gmail is being disconnected: the site stops Google's messages and forgets the mailbox. A site that does not answer never refuses the Disconnect. */
     async forget() {
+      gone++;   // a look on its way ends at its next answer
       pending = suspect = null;
       ready = {at: clock(), tenant: ''};   // the keys are still here until the Disconnect ends: no look may register the mailbox again meanwhile
-      if (!kept().box) return;
-      const done = await ask('DELETE', MAILBOX);
-      log('mail', 'push: the mailbox was forgotten at the site', {status: done.status});
-      keep({box: '', history: ''});
+      const onItsWay = registering;
+      await onItsWay;   // a goodbye that overtakes it would leave the mailbox registered
+      if (onItsWay || kept().box || kept().owed) await sayGoodbye();
     },
   };
   return active;

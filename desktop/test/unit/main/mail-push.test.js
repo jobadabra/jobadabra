@@ -13,16 +13,17 @@ const mail = (id, ...labelIds) => ({messagesAdded: [{message: {id, threadId: id,
 function rig({settings = {}, awaiting = true, keys = KEYS} = {}) {
   const kept = {setupDone: true, lastMailOkAt: new Date(T0 - 2 * HOUR).toISOString(), ...settings};
   const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch)};
-  const state = {now: T0, due: null, asked: [], checks: [], lines: [], events: [], busy: false, found: 0, keys: {...keys}, site: {on: true, known: false, working: true, history: '', at: '', every: 30}, lists: [], check: {ok: true, run: {summary: 'Mail: 1 new email(s) classified, 1 update(s), 0 reminder(s) ($0.003)', updates: ['x']}}};
+  const state = {now: T0, due: null, asked: [], checks: [], lines: [], events: [], busy: false, found: 0, keys: {...keys}, site: {on: true, known: false, working: true, history: '', at: '', every: 30}, lists: [], goodbye: 200, hold: null, check: {ok: true, run: {summary: 'Mail: 1 new email(s) classified, 1 update(s), 0 reminder(s) ($0.003)', updates: ['x']}}};
   startMailPushCounts((name, props) => state.events.push([name, props]));
   const push = startMailPush(storage, {
     check: async since => { state.checks.push(since); kept.lastMailOkAt = new Date(state.now).toISOString(); return state.check; }, busy: () => state.busy, awaiting: () => awaiting, lastFound: () => state.found,
     readItem: name => state.keys[name] || '', clock: () => state.now, log: (...line) => state.lines.push(line),
     ask: async (method, route, body) => {
       state.asked.push([method, route, body]);
+      if (state.hold?.on === `${method} ${route}`) await state.hold.until;
       if (method === 'GET') return {status: 200, ok: true, ...state.site};
       if (method === 'POST' && route === '/api/gmail/push') { state.site.known = true; return {status: 200, ok: true}; }
-      if (method === 'DELETE') { state.site.known = false; return {status: 200, ok: true}; }
+      if (method === 'DELETE') { if (state.goodbye === 200) state.site.known = false; return {status: state.goodbye}; }
       return state.lists.shift() || {status: 200, result: [mail('m1')]};
     },
     timers: {set: (fn, ms) => { state.due = {fn, at: state.now + ms}; return state.due; }, clear: id => { if (state.due === id) state.due = null; }},
@@ -130,6 +131,48 @@ test('Disconnect forgets the mailbox at the site; the tenant and the account are
   const seen = JSON.stringify([r.kept, r.state.lines, r.state.events]);
   assert.ok(!seen.includes(TENANT) && !seen.includes('account-1'));
   assert.ok(EVENTS.includes('mail_push'));
+});
+
+test('a goodbye the site did not take is owed: asked again until it does, also after a restart and with Gmail gone', async () => {
+  for (const status of [0, 503]) {
+    const r = await listening();
+    r.state.goodbye = status;
+    await r.push.forget();
+    assert.deepEqual([r.kept.mailPush.owed, r.state.site.known], [true, true], `status ${status} is not a goodbye`);
+    r.state.keys = {};
+    await r.pass(6 * MIN);
+    assert.equal(r.kept.mailPush.owed, true, 'still owed');
+    r.state.goodbye = 200;
+    await r.pass(6 * MIN);
+    assert.deepEqual([r.kept.mailPush.owed, r.kept.mailPush.box, r.state.site.known], [false, '', false]);
+    const asked = r.state.asked.length; await r.pass(HOUR);
+    assert.equal(r.state.asked.length, asked, 'nothing more to say');
+  }
+  const restarted = rig({keys: {}, settings: {mailPush: {box: 'b', history: '1', owed: true}}});
+  await restarted.pass(MIN);
+  assert.deepEqual([restarted.state.asked.map(each => each[0]), restarted.kept.mailPush.owed], [['DELETE'], false]);
+});
+
+test('a Disconnect while a request is on its way: the mailbox ends forgotten and no check starts', async () => {
+  const during = async (on, prepare) => {
+    const r = rig();
+    await prepare(r);
+    let release; r.state.hold = {on, until: new Promise(resolve => { release = resolve; })};
+    const passing = r.pass(MIN);
+    for (let i = 0; i < 50; i++) await null;
+    const forgetting = r.push.forget();
+    for (let i = 0; i < 50; i++) await null;
+    r.state.hold = null; release();
+    await Promise.all([passing, forgetting]);
+    await r.pass(MIN);
+    return r;
+  };
+  const registering = await during('POST /api/gmail/push', async () => {});
+  assert.deepEqual([registering.state.asked.map(each => each[0]), registering.state.site.known, registering.kept.mailPush.box], [['GET', 'POST', 'DELETE'], false, '']);
+  const asking = await during('GET /api/gmail/push', async () => {});
+  assert.deepEqual([asking.registered(), asking.state.site.known], [0, false]);
+  const reading = await during('POST /api/gmail/push/changes', async r => { await r.pass(MIN); r.changed('1000'); await r.pass(MIN); r.changed('1010'); });
+  assert.deepEqual([reading.reads(), reading.state.checks.length, reading.state.site.known], [1, 0, false]);
 });
 
 test('a usual check that finds mail no push announced is told once, an hour later; one that was announced is not', async () => {
