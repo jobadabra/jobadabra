@@ -26,7 +26,7 @@ export function watchPress(cdp, message, report, {wait = ms => new Promise(done 
   const line = async (why, places) => {
     const was = await before;
     const said = {sent: !why, why: word(why), tag: word(was?.tag), role: word(was?.role), expanded: word(was?.expanded)};
-    const place = {scrollX: number(was?.scrollX), scrollY: number(was?.scrollY), scale: number(was?.scale), zoom: number(message.zoom), picture: word(message.picture), ageMs: number(message.ageMs), viewScale: number(message.viewScale)};
+    const place = {scrollX: number(was?.scrollX), scrollY: number(was?.scrollY), scale: number(was?.scale), zoom: number(message.zoom), ...(message.picture ? {picture: word(message.picture), ageMs: number(message.ageMs), viewScale: number(message.viewScale)} : {})};
     // A226: a dropped press also says where its picture stood and where the page stood, as numbers only.
     if (why) return report({...said, ...place, ...Object.fromEntries(['pictureX', 'pictureY', 'pageX', 'pageY'].filter(key => places && key in places).map(key => [key, number(places[key])]))});
     await wait(LIST_MS);
