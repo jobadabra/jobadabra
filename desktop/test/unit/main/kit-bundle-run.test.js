@@ -8,6 +8,7 @@ import {test} from 'node:test';
 import {logTo} from '../../../lib/log.js';
 import * as engineLog from '../../../lib/engine-log.js';
 import * as pipeline from '../../../lib/pipeline.js';
+import {answerChainsFor} from '../../../lib/answer-chain.js';
 import {draftsKits, scoresJobs} from '../../../lib/pipeline-args.js';
 
 const PROBE = `import json, os
@@ -47,4 +48,27 @@ test('a kit run reads the CV from its own bundle file, removed after the run; an
   assert.deepEqual(said(other.stdout), {name: '', file: ''}, 'a run that drafts no kit gets no bundle');
   logTo(null);
   engineLog.setFile(null);
+});
+
+// The engine's own module writes the line; the app takes it into the job's record at the run's end, and neither the run's output nor a log holds it (lib/answer-chain.js, src/ai/kit_origins.py).
+test('what a kit\'s answers rested on goes from the engine to this computer\'s record, and to no log', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-kit-origins-')), JOB = 'https://jobs.example.com/acme/1';
+  const storage = {settings: () => ({}), secret: () => '', saveSettings: () => {}, path: (...parts) => path.join(dir, ...parts)};
+  logTo(dir);
+  engineLog.setFile(path.join(dir, 'engine.log'));
+  fs.writeFileSync(path.join(dir, 'jp_origins_probe.py'), `from src.ai import kit_origins
+kit = {'answers': [{'field': 'q1', 'question': 'Notice period', 'answer': '2 months', 'fact': 'notice_period', 'source': 'MARK Notice period: 2 months'}]}
+kit_origins.keep(kit_origins.take(kit), '${JOB}', 'm-1', 'words')
+print('KIT', kit)
+`);
+  const kit = await pipeline.run(storage, ['jp_origins_probe', '--mode', 'kits'], () => {}, {PYTHONPATH: dir});
+  assert.match(kit.stdout, /^KIT /m);
+  assert.equal(answerChainsFor(storage).read(JOB)?.kit.answers[0].quote, 'MARK Notice period: 2 months');
+  assert.ok(!fs.readdirSync(path.join(dir, 'answer-chains')).some(name => name.startsWith('kits-')), 'the run\'s file is gone');
+  await pipeline.run(storage, ['jp_origins_probe', '--mode', 'today'], () => {}, {PYTHONPATH: dir});
+  assert.equal(fs.readdirSync(path.join(dir, 'answer-chains')).length, 1, 'a run that drafts no kit gets no file');
+  logTo(null);
+  engineLog.setFile(null);
+  const logs = fs.readdirSync(dir, {recursive: true, withFileTypes: true}).filter(each => each.isFile() && each.name.endsWith('.log')).map(each => fs.readFileSync(path.join(each.parentPath, each.name), 'utf8')).join('\n');
+  assert.ok(logs.length && !logs.includes('MARK') && !kit.stdout.includes('MARK'));
 });

@@ -19,7 +19,7 @@ import urllib.request
 
 from .. import paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
 from .. import work_answer
-from . import cost, engine
+from . import cost, engine, kit_origins
 from ..stores import base, rules
 from ..stores.notion_blocks import to_markdown
 from .models import MAIN_MODEL
@@ -61,7 +61,7 @@ SCHEMA = {
             'type': 'array',
             'items': {
                 'type': 'object', 'additionalProperties': False,
-                'required': ['field', 'question', 'answer', 'needs_review', 'category', 'declares', 'start_date'],
+                'required': ['field', 'question', 'answer', 'needs_review', 'category', 'declares', 'start_date', 'fact', 'source'],
                 'properties': {
                     'field': {'type': 'string', 'description': 'Form field name as given, or "" if not from a form'},
                     'question': {'type': 'string'},
@@ -73,6 +73,7 @@ SCHEMA = {
                     'start_date': {'type': 'string', 'description': 'YYYY-MM-DD when the answer names a day from which the candidate can start, however it is written; "" otherwise'},
                     'declares': {'type': 'string', 'enum': ['none', 'person', 'worked_here'],
                                  'description': 'Whether the question asks the candidate to declare something about themselves (the extension never fills one from the kit)'},
+                    **kit_origins.FIELDS,   # taken off again in draft(): never saved with the kit
                 },
             },
         },
@@ -126,6 +127,7 @@ veteran or similar voluntary questions; contact = name, email, phone, address; n
 can state (a public official or close to one, a conflict of interest, a criminal record, sanctions, a relative at the company, an \
 agreement that binds them); worked_here = whether they work or worked for this employer before; none = any other question. For \
 person, answer "" and set needs_review unless the standard answers or the profile state it: silence never means "No".
+{ORIGINS_RULE}
 - With no form given, answer the questions this posting's application most likely asks \
 (why this company, why this role, relevant experience), field "".
 - Where the standard answer is marked ❓ or missing, write your best short draft and set \
@@ -143,7 +145,7 @@ the profile shows nothing for; say why in eligibility_note, one sentence startin
 
 Candidate profile:
 """
-SYSTEM = SYSTEM.replace('{WRITING_RULES}', WRITING_RULES).replace('{PERMIT_RULE}', work_answer.PERMIT_RULE)
+SYSTEM = SYSTEM.replace('{WRITING_RULES}', WRITING_RULES).replace('{PERMIT_RULE}', work_answer.PERMIT_RULE).replace('{ORIGINS_RULE}', kit_origins.RULE)
 
 
 def greenhouse_ref(url):
@@ -259,6 +261,7 @@ def draft(client, model, job, profile, answers, questions, cv=''):
         raise RuntimeError(f'stopped with {response.stop_reason}')
     kit = json.loads(next(block.text for block in response.content if block.type == 'text'))
     options = {q['field']: q['options'] for q in questions}
+    origins = kit_origins.take(kit)   # before anything else reads the kit
     work_answer.settle(kit, options)   # permit and sponsorship answers come from the person's table, never the draft (owner, 21 Dec 2026)
     for item in kit['answers']:
         # A select answer that isn't one of the options can't be filled in; flag it.
@@ -266,6 +269,7 @@ def draft(client, model, job, profile, answers, questions, cv=''):
             item['needs_review'] = True
     facts = f"{job['title']} {job['company']} {job.get('location') or ''} {job.get('description') or ''}"
     kit_floors(kit, f'{profile}\n{answers}\n{cv}\n{facts}', datetime.now(timezone.utc).date().isoformat())   # no letter for a no-match job; a figure nothing given supports is flagged (writing_floors.py)
+    kit_origins.keep(origins, job['url'], model, SYSTEM)
     return kit, response.usage
 
 
