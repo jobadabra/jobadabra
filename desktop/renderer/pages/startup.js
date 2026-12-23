@@ -1,4 +1,7 @@
 // Start-up: what the window opens on.
+import {finalText} from '../../i18n/final-pages.js';
+import {isSkipWords} from '../run-skipped.js';
+import {pressGetPro} from './pro-press.js';
 import {settingsText} from '../../i18n/settings-native.js';
 import {t} from '../../i18n/quit-popup.js';
 import {showMode, wireMode} from '../assistant-mode.js';
@@ -61,6 +64,7 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   // action: {label, run}, the next step (owner, 7 Oct 2026: "Role added" said nothing about what to do next), run by a press on its words only.
   // Why (14 Dec 2026, replacing 27 Oct's "just clicking them, should produce an action"): the owner pressed "Switched to Claude Code" to close it and it ran Undo: "this is a bad ux".
   if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, kept = false, kind: about = '', slot = ''} = title);
+  if (!action && isSkipWords(body)) action = {label: finalText('nav32'), run: pressGetPro};   // a skipped run's sentence says Get Pro, whoever sends it
   target = forTone(target, toneOf(tone));
   keepNotice({title, body, target, tone: toneOf(tone), notice, kept, kind: about});   // the bell's history, before a newer toast can replace this one
   // Why (owner, 0.9.93): no toast for the application whose drawer is open: the person is already looking at it.

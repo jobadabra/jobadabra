@@ -85,7 +85,7 @@ export function draw() {
   const now = nowRunning();
   if (!picked || (picked === 'ours' && !oursReachable())) picked = startWay({now, open: siteOpen() && canRun()});
   if (now !== lastNow) { if (now && now !== 'both') picked = now; lastNow = now; }   // the view follows what starts running
-  $('aon-choice-pill').replaceChildren(pill(...statePill(now), {dot: true}));
+  $('aon-choice-pill').replaceChildren(pill(...statePill(now, shared.hosted?.schedule?.state === 'paused'), {dot: true}));
   $('aon-choices').replaceChildren(choiceCards(choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now}), {selected: picked, onPick: choose, label: NAME}));
   $('aon-choice-note').textContent = notice({now, picked});
   show($('aon-choice-note'), !!notice({now, picked}));

@@ -2,6 +2,7 @@
 // single card… consistent across runs"): how it ended, the one number and the next step. Pure: the number's words are the app's own (find-card-model.js
 // addedWords, the Jobs card's), the next step the Actions banner's (run-compact.js NEXT), so the two never disagree. Drawn by pages/activity-result-top.js.
 // Guarded by test/unit/renderer/run-result-card.test.js.
+import {finalText} from '../i18n/final-pages.js';
 import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {number} from '../i18n/format.js';
@@ -36,8 +37,9 @@ export function cleanTop(run, {kind, added = 0, asks = 0, title = ''} = {}) {
   const [label, tone] = runPill({...run, kind}, {long: true});
   if (label === t('helperState.noResult')) return null;
   const step = NEXT[kind], counts = {added, asks, one: !!run.rescoreJob};
-  const next = run.ok !== false && step && (!step.when || step.when(counts)) ? {label: step.label(counts), view: step.view} : null;
-  return {tone, icon: ICONS[tone] || 'pulse', title: partialSearch(run) && kind === 'search' ? partialWords(run, added) : NUMBER[kind]?.(added) || title || label, next};
+  const next = run.skipped ? {label: finalText('nav32'), pro: true}   // its sentence says Get Pro (renderer/run-skipped.js)
+    : run.ok !== false && step && (!step.when || step.when(counts)) ? {label: step.label(counts), view: step.view} : null;
+  return {tone, icon: ICONS[tone] || 'pulse', title: run.skipped || (partialSearch(run) && kind === 'search' ? partialWords(run, added) : NUMBER[kind]?.(added) || title || label), next};
 }
 // A running run's top, the same for every kind (owner, 25 Oct 2026: "Every action run loading should be in the same way"): the step it is on, in words,
 // and its count when the step has one ({done, total, percent}; the bar slides without one). `words`: the step as the panel names it (a search's phase label),

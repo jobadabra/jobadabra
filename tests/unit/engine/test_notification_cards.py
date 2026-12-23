@@ -69,16 +69,17 @@ class NotificationCardsTests(unittest.TestCase):
     def test_actual_trial_callback_keeps_canonical_line_and_claim_while_projecting(self):
         for locale in notification_language.LOCALES:
             delivered = []
-            with mock.patch.dict(os.environ, {'JOBADABRA_NOTIFICATION_LANGUAGE': locale, 'JOBADABRA_TRIAL_KEY': 'fictional-install'}), \
+            with mock.patch.dict(os.environ, {'JOBADABRA_NOTIFICATION_LANGUAGE': locale, 'JOBADABRA_TRIAL_KEY': 'fictional-install', 'GITHUB_ACTIONS': ''}), \
                     mock.patch('src.daily_helpers.url_stages', return_value={}), \
                     mock.patch.object(trial, 'paused', return_value={'ended': True, 'notify': True}) as status, \
                     mock.patch('src.telegram.credentials', return_value=('fake-token', '17')), \
                     mock.patch('src.telegram.deliver', side_effect=lambda *args, **kwargs: delivered.append((args, kwargs))):
-                self.assertTrue(trial.pause_run(SimpleNamespace(mode='scheduled', send=True), object()))
+                self.assertTrue(trial.pause_run(SimpleNamespace(mode='scheduled', send=True, log_run=False, propose=True), object()))
             self.assertEqual(status.call_args.kwargs, {'claim': True})
             args, kwargs = delivered[0]
-            self.assertEqual(args, (trial.OVER_LINE, 'fake-token', '17'))
-            self.assertEqual(kwargs.get('display_text', args[0]), notification_language.render('trial.over', locale=locale))
+            self.assertEqual(args, ('Free trial over: this search did not run on this computer. Get Pro to continue.', 'fake-token', '17'))
+            place = notification_language.render('trial.place.computer', locale=locale)
+            self.assertEqual(kwargs.get('display_text', args[0]), notification_language.render('trial.skip.search', {'place': place}, locale=locale))
 
 
     def test_insight_and_weekly_actual_constructors_keep_raw_ai_and_callbacks(self):

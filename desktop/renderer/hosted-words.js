@@ -33,7 +33,7 @@ function heldLine(mine, now) {
   return !mine.on && mine.deletedAt ? t('helperMore.hostedDeleted', {stamp: stamp(mine.deletedAt, now)}) : '';
 }
 
-// -> {state, pill: [text, tone], line, held, asksEmail, button: 'on' | 'email' | 'resume' | null, off, download, erase, note}
+// -> {state, pill: [text, tone], line, held, asksEmail, button: 'on' | 'email' | 'resume' | 'pro' | null, off, download, erase, note}
 //   held: when the profile was last copied to our servers, or deleted from them. erase: "Delete our copy of your data" shows while off and only when this Mac
 //   copied the profile to us and it is not deleted yet, whatever the store (SQLite or Notion: their data stays theirs; owner, 27 Oct 2026: "That is in his control.
 //   not in our control"). While on, "Turn off and delete" does it.
@@ -52,7 +52,7 @@ function view(mine, schedule, now, shared, mail) {
   if (schedule?.state === 'paused') {
     const why = {
       'inactive': [t('helperMore.hostedInactive'), 'resume'],
-      'trial-over': [t('helperMore.hostedTrialOver', {promise: promise()}), null],
+      'trial-over': [t('helperMore.hostedTrialOver', {promise: promise()}), 'pro'],   // its words say Get Pro, so the button is there
       'budget': [t('helperMore.hostedBudget', {promise: promise()}), null],
       'guard': [t('helperMore.hostedGuard'), null],
     }[schedule.pause_reason] || [t('helperMore.hostedPaused'), 'resume'];
