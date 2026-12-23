@@ -46,13 +46,13 @@ async function pressFill(page, standIn, address, seconds = 25, settleMs = 3000) 
 // posting reports "0 filled" while the extension is still on its way to the form or the sign-in page. So progress is counted from the last AI ask, and a record that filled nothing is judged
 // only once the extension says it is idle, twice running; FILL_HANG of fillSeconds is the hang guard for a page that never stops asking.
 async function waitForFill({context, standIn, url, panel, fillSeconds, onStep}) {
-  for (let waited = 0, quiet = 0, idle = 0; panel && quiet < fillSeconds && waited < fillSeconds * FILL_HANG && !standIn.outcome(url)?.filled && idle < 2; waited++) {
+  for (let waited = 0, quiet = 0, idle = 0, empty = 0; panel && !standIn.outcome(url)?.filled && idle < 2; waited++) {
+    const record = !!standIn.outcome(url);
+    if (empty >= fillSeconds || waited >= fillSeconds * FILL_HANG) return {late: record && !idle};   // still at work after an empty record: the run's cap, whether or not an ask is under way
+    if (!record && quiet >= fillSeconds) break;
     await wait(1000);
     quiet = standIn.asking?.() ? 0 : quiet + 1;
-    if (standIn.outcome(url)) {
-      idle = standIn.asking?.() || await extensionBusy(context) ? 0 : idle + 1;
-      if (!idle && waited >= fillSeconds) return {late: true};
-    }
+    if (standIn.outcome(url)) { empty++; idle = standIn.asking?.() || await extensionBusy(context) ? 0 : idle + 1; }
     const asked = standIn.answered?.() || 0;
     if (waited % 5 === 4 && await onStep(asked ? 'answering' : 'filling', asked || null)) return {stopped: true};   // every 5 s: the line moves, and a Stop is heard
   }
