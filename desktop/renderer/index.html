@@ -45,6 +45,7 @@
 <link rel="stylesheet" href="apply-result.css">
 <link rel="stylesheet" href="run-result.css">
 <link rel="stylesheet" href="run-panel.css">
+<link rel="stylesheet" href="activity-bar.css">
 <link rel="stylesheet" href="session-live.css">
 <link rel="stylesheet" href="ready-review.css">
 <link rel="stylesheet" href="setup-steps.css">
@@ -2013,13 +2014,18 @@
         </section>
       </div>
     </div>
-    <button class="activity-bar" id="activity-toggle" aria-expanded="false" aria-controls="activity-panel">
-      <span class="activity-dot" id="activity-dot"></span>
-      <b id="activity-title" data-i18n="screenStaticMain.text28">No search yet</b>
-      <span class="activity-step" id="activity-step"></span>
-      <span class="activity-meta" id="activity-meta"></span>
-      <span class="activity-open" id="activity-open" data-i18n="screenStaticDialogsOne.text661">Details ▴</span>
-    </button>
+    <!-- One story at a time (renderer/bar-story.js); a press on it opens that run, the chevron opens and closes the panel. -->
+    <div class="activity-bar" id="activity-bar">
+      <div class="bar-progress" id="activity-progress" hidden><i></i></div>
+      <button type="button" class="bar-story" id="activity-story" title="Open this activity" data-i18n-title="pagesBar.openRun">
+        <span class="bar-tile" id="activity-dot"></span>
+        <span class="bar-words" id="activity-words"><b id="activity-title" data-i18n="screenStaticMain.text28">No search yet</b><span class="activity-step" id="activity-step"></span></span>
+      </button>
+      <span class="ui-pill tone-info" id="activity-more" hidden></span>
+      <button type="button" class="secondary small" id="activity-act" hidden></button>
+      <span class="activity-meta" id="activity-meta" title="The next scheduled run" data-i18n-title="pagesBar.nextTitle" hidden><i data-icon="clock"></i><span class="bar-next-word" data-i18n="pagesBar.next">Next:</span> <span id="activity-next-name"></span> <b id="activity-next-when"></b></span>
+      <button type="button" class="icon-btn activity-open" id="activity-toggle" aria-expanded="false" aria-controls="activity-panel" aria-label="Open recent activity" title="Open recent activity"><i data-icon="chevron"></i></button>
+    </div>
   </footer>
 </section>
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import fs from 'node:fs';
 import {inAppLanguage, isSkipWords, skippedBy} from '../../../renderer/run-skipped.js';
-import {barState, doneTitle, failedOutcome, failureHead, runStatus} from '../../../renderer/run-status.js';
+import {doneTitle, failedOutcome, failureHead, runStatus} from '../../../renderer/run-status.js';
 import {pill as choicePill} from '../../../renderer/always-on-choice-words.js';
 import {cleanTop} from '../../../renderer/run-result-card.js';
 import {notice} from '../../../lib/run-history.js';
@@ -19,10 +19,9 @@ test('the engine\'s skip line is found in a run\'s log; other warnings are not i
   assert.equal(skippedBy(), '');
 });
 
-test('its pill, toast, footer dot and Recent activity say it did not run: not "done", not a failure', () => {
+test('its pill, toast and Recent activity say it did not run: not "done", not a failure', () => {
   assert.deepEqual(runStatus(skipped, false), ['Not run', 'warn']);
   assert.equal(doneTitle('Find jobs', skipped), 'Find jobs');
-  assert.equal(barState(false, skipped), 'warn');
   assert.equal(failureHead(skipped, 'Find jobs'), null);
   assert.equal(failedOutcome(skipped), null);
   assert.deepEqual([isSkipWords(words), isSkipWords('No jobs added')], [true, false]);

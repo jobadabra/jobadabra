@@ -4,7 +4,6 @@ import {pressGetPro} from './pro-press.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {escapesPanel} from '../overlay-slot.js';
-import {applyBarView} from '../activity-batch.js';
 import {shared} from './shared.js';
 import {openSetting} from './settings.js';
 import {$, show} from './core.js';
@@ -19,7 +18,7 @@ import {sayRefused, toastMessage} from './startup.js';
 import {stopRunning} from '../stop-task.js';
 import {runDetails, showSearchStatus} from './activity-basics.js';
 import {renderFindCard} from './jobs-find.js';
-import {showKeptStatusBar} from './activity-results.js';
+import {barNow, markOpened, showKeptBar} from '../activity-bar.js';
 import {rerunKind} from './activity-problem-box.js';
 import {lastActivity, PANEL_HEIGHT, setPanelHeight, detailRunId, renderActivity, showMoreRuns} from './activity-render.js';
 import {showJumpToLatest, refreshActivity} from './activity-run-card.js';
@@ -32,7 +31,7 @@ const panelLimit = () => parseFloat(getComputedStyle($('activity-panel')).maxHei
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
 // Every upcoming check shows, unless they don't fit the strip: then only the soonest and "+N" (style.css .is-tight).
 export async function init() {
-  showKeptStatusBar();
+  showKeptBar();
   window.pilot.onRunEnded(announceEnded);   // lib/app-notify.js: one finished run, one pop-up
   $('log').addEventListener('click', event => {
     const link = event.target.closest('a.log-link');
@@ -121,10 +120,27 @@ export async function init() {
   window.addEventListener('apply-batch-changed', () => { if (lastActivity) renderActivity(lastActivity); else barLabel(); });
   $('activity-toggle').addEventListener('click', () => {
     const opening = $('activity-panel').hidden;
-    if (opening && applyBarView(shared, lastActivity?.running)) { openView('sessions'); return; }
     if (opening) shared.selectedRun = null;
-    openActivity(opening);
-  });   // the generic Details: the default run (renderer/run-pick.js)
+    openActivity(opening);   // the generic open: the default run (renderer/run-pick.js)
+  });
+  // The story itself: the run it tells, an Apply preparation in Applying; a story of no run opens the panel on the default one.
+  $('activity-story').addEventListener('click', () => {
+    const story = barNow();
+    if (story?.applying) { openView('sessions'); return; }
+    shared.selectedRun = story?.run ?? null;
+    openActivity(true);
+  });
+  $('activity-act').addEventListener('click', () => {
+    const {action, run} = barNow() || {};
+    markOpened(run);   // acted on: no longer news
+    if (action?.do === 'jobs') $('activity-go').click();
+    else if (action?.do === 'open') $('activity-story').click();
+    else if (action?.do === 'rerun') rerunKind(action.kind);
+    else if (action?.do === 'find') rerunKind('search');
+    else if (action?.do === 'ai') openSetting('ai');
+    else if (action?.do === 'connect') openView('settings');
+  });
+  for (const change of ['online', 'offline']) window.addEventListener(change, () => { if (lastActivity) renderActivity(lastActivity); });
   $('activity-close').addEventListener('click', () => openActivity(false));
   $('activity-warnings-more').addEventListener('click', () => {
     const open = $('activity-warnings-list').hidden;

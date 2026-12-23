@@ -6,7 +6,7 @@ import {queueWords} from '../run-pick.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {clockTime, duration, KIND, kindOf, capital, outcome, runButton} from './activity-basics.js';
-import {lastActivity, unqueue} from './activity-render.js';
+import {unqueue} from './activity-render.js';
 import {rerunTask} from './activity-problem-box.js';
 import {openView} from './nav.js';
 import {openActivity} from './activity-panel.js';
@@ -57,23 +57,6 @@ export function showAwaitedResult(runs, {opening = false} = {}) {
   if (!onActions) return;   // shown when the Actions page is opened
   showActionsResult(run);
   markResultSeen(run.id, settledBy(runs, run));
-}
-// The status bar's last finished state, kept on this Mac: shown the moment the window opens, instead of
-// "No search yet" until the run history has been read (from Notion). A running state is never kept.
-const STATUS_KEPT = 'statusBar';
-export function keepStatusBar() {
-  const kept = {state: $('activity').dataset.state, title: $('activity-title').textContent,
-    step: $('activity-step').textContent, meta: $('activity-meta').textContent};
-  try { localStorage.setItem(STATUS_KEPT, JSON.stringify(kept)); } catch {}
-}
-export function showKeptStatusBar() {
-  let kept = null;
-  try { kept = JSON.parse(localStorage.getItem(STATUS_KEPT) || 'null'); } catch {}
-  if (!kept?.title || lastActivity) return;
-  $('activity').dataset.state = kept.state || 'idle';
-  $('activity-title').textContent = kept.title;
-  $('activity-step').textContent = kept.step;
-  $('activity-meta').textContent = kept.meta;
 }
 // Recent activity kept on this Mac: until the run history has been read from Notion (the runs of GitHub and Telegram
 // live there), the panel shows the list from last time, with this Mac's newer runs on top, instead of an empty panel.

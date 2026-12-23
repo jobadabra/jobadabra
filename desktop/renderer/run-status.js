@@ -291,16 +291,6 @@ export function runPill(run, {long = false} = {}) {
   return long && pill[0] === t('helpers.withWarnings') ? [t('helperState.completedWarnings'), ...pill.slice(1)] : pill;
 }
 
-// The dot of the bottom status bar. It must describe the SAME run as the words beside it (the last jobs check, else the last Gmail check): the newest run of any kind
-// made a Gmail check that was not connected turn the dot red beside "Last jobs check · nothing new" (UI loop #59). A run that worked but warned is amber.
-export function barState(running, shown) {
-  if (running) return 'busy';
-  if (!shown) return 'idle';
-  if (shown.skipped) return 'warn';
-  if (!shown.ok || shown.off) return 'error';
-  return runWarned(shown) ? 'warn' : 'ok';
-}
-
 // How far a running task is, from its live step when it counts ("Scout: checked 33 of 91: EF", "Reading employer job sites: 1,200 of 2,024"):
 // the progress meter above the Technical log (pages/activity.js runProgress). null when the step does not count.
 export function stepCount(step = '') {

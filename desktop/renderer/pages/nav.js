@@ -444,7 +444,7 @@ const editable = target => !!target?.closest?.('input, textarea, select, [conten
 export async function init() {
   const main = document.querySelector('main');
   document.addEventListener('wheel', event => {
-    if (currentView !== 'jobs' || !event.cancelable || !event.target.closest?.('#sessions-dock, #activity-toggle')) return;
+    if (currentView !== 'jobs' || !event.cancelable || !event.target.closest?.('#sessions-dock, #activity-bar')) return;
     const distance = wheelDistance(event, main);
     if (!distance) return;
     for (let node = event.target; node && node !== document.body; node = node.parentElement) {

@@ -9,7 +9,6 @@ import {scheduledTarget, scheduledWords} from '../../i18n/scheduled-words.js';
 import {claimOverlay, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {humanError} from '../run-warnings.js';
 import {aiLimitHead, deliveryHead, doneTitle, notChecked, partialSearch, runWarned, silentWho} from '../run-status.js';
-import {applyBarView} from '../activity-batch.js';
 import {shared} from './shared.js';
 import {aiStop} from '../ai-stop.js';
 import {$, aiReady, show} from './core.js';
@@ -25,9 +24,11 @@ import {KIND, kindOf, nameOf, capital, outcome, refreshGmailConnection, runButto
 import {lastActivity, renderActivity} from './activity-render.js';
 import {mountInDrawer, pinDefault, runsTabShown, showRunsTab} from './runs-tab.js';
 import {runTone, slotOf} from '../toast-tone.js';
-// The bar's action: hide the open panel, watch what's running, or see the details.
+import {toggleWords} from '../bar-view.js';
+// The chevron says what it does: open the panel, or close it.
 export function barLabel() {
-  $('activity-open').textContent = !$('activity-panel').hidden ? t('pagesStatus.hideActivity') : lastActivity?.running || applyBarView(shared) ? t('pagesStatus.viewProgress') : t('pagesStatus.detailsUp');
+  const words = toggleWords(!$('activity-panel').hidden);
+  $('activity-toggle').title = words; $('activity-toggle').setAttribute('aria-label', words);
 }
 // fromHistory: ⌘← / ⌘→ opened or closed it (pages/nav.js); anything else is a step of its own there.
 // The panel, and the run it shows, kept for a reload (⌘R) beside the page (pages/nav.js remembered; owner, 8 Oct 2026: "preserve the Recent
