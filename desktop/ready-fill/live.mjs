@@ -158,22 +158,27 @@ const BUTTON_AT = text => `(() => {
     .find(e => e.getClientRects().length > 0 && !e.disabled && plain(e.innerText || e.value || e.getAttribute('aria-label')) === want);
   if (!found) return {ok: false, why: 'not_found'};
   found.scrollIntoView({block: 'center', behavior: 'instant'});
+  // Our own card takes no hit while this press is made (OURS_BACK gives it back): a mouse press would land on it where it sits over the button.
+  const mine = [...document.querySelectorAll('[id^=jobadabra]')].filter(e => !e.inert); mine.forEach(e => { e.inert = true; e.dataset.jpUnder = '1'; });
   const r = found.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
   return top && (top === found || found.contains(top)) ? {ok: true, x, y} : {ok: false, why: 'covered'};
 })()`;
+const OURS_BACK = `document.querySelectorAll('[data-jp-under]').forEach(e => { e.inert = false; delete e.dataset.jpUnder; })`;
 /**
  * The person's press on the page's own sending button, from the app's Submit: a real mouse press at its centre, so the page and the extension's
  * submit watch see what a hand on the page would make. Called by the app (never from a channel message), with the text the app holds.
  * -> {ok: true} or {ok: false, why: 'not_found'|'covered'}.
  */
 export async function pressText(cdp, text) {
-  const {result} = await cdp.send('Runtime.evaluate', {expression: BUTTON_AT(text), returnByValue: true});
-  const at = result?.value;
-  if (!at?.ok) return {ok: false, why: at?.why || 'not_found'};
-  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
-    await cdp.send('Input.dispatchMouseEvent', {type, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1});
-  }
-  return {ok: true};
+  try {
+    const {result} = await cdp.send('Runtime.evaluate', {expression: BUTTON_AT(text), returnByValue: true});
+    const at = result?.value;
+    if (!at?.ok) return {ok: false, why: at?.why || 'not_found'};
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await cdp.send('Input.dispatchMouseEvent', {type, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1});
+    }
+    return {ok: true};
+  } finally { await cdp.send('Runtime.evaluate', {expression: OURS_BACK}).catch(() => {}); }   // a page that left after the press has nothing to give back
 }
 
 // The fields and file slots by identity, the same for both hand-offs (Playwright's below and the app's own CDP one). Never a password.
