@@ -30,3 +30,10 @@ test('the 7 more days are agreed to only when the question said them: the light 
   assert.deepEqual(await turn('copy'), {last: {agreed: 1, agreedCopy: true}, heard: [{copy: true}]});
   assert.deepEqual((await turn(true)).last, {agreed: 1});
 });
+
+test('applications with the computer off are promised for one day, and only where our servers take them', () => {
+  const line = refused => consentLine(true, {open: true, agreed: true, refused}).line;
+  assert.match(line(''), /with your computer off, for up to one day\.$/);
+  for (const refused of ['named', 'pro', 'unknown']) assert.doesNotMatch(line(refused), /one day/, refused);
+  assert.equal(line('named'), 'With the computer off: not available now');
+});
