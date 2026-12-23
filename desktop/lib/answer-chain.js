@@ -53,12 +53,22 @@ export function afterFill(old, next, at) {
   return {...next, at, ...(before.length ? {past: before} : {}), ...marks};
 }
 
+const OFFERED = 'shown to you, not typed';   // extension/page/answer-chain.js: an answer the AI proposed and nobody typed
+const settledAs = (offer, value, at) => ({...offer, taken: same(value, offer.value) ? 'same' : 'other', takenAt: at});
+/** Pure: what became of an answer we only proposed, kept through refills: {value, kind: "category:fact:confidence", at, taken: 'same' | 'other' once the person settled it}. Its own mark: a proposal is never a fill of ours (`won`) nor a correction. */
+export function offeredOf(old, next, at) {
+  const step = next.outcome === 'left' ? [...next.looked].reverse().find(each => each.result === 'found' && each.reason === OFFERED && each.value) : null;
+  const offer = step && !same(step.value, old?.offered?.value) ? {value: step.value, kind: [step.category, step.fact, step.confidence].map(each => each || 'none').join(':'), at} : old?.offered;
+  return offer && byYou(next.won) && next.won.value ? settledAs(offer, next.won.value, at) : offer;
+}
+
 /** Pure: the fields with what the form held at Send (`held`: [{label, value}]): a value of ours the person changed is a correction. A box not read is no correction (a form may empty itself). */
 export function atSend(entries, held, at) {
   const queue = new Map();
   for (const each of (held || []).slice(0, MAX_FIELDS)) { const label = word(each?.label, 500); queue.set(label, [...(queue.get(label) || []), each.value]); }
-  return entries.map(([key, each]) => {
-    const now = queue.get(each.question)?.shift(), gave = each.kept || each.wrote, value = now === undefined ? null : keptValue(each.question, now)?.slice(0, MAX_CHARS) ?? null;
+  return entries.map(([key, entry]) => {
+    const now = queue.get(entry.question)?.shift(), gave = entry.kept || entry.wrote, value = now === undefined ? null : keptValue(entry.question, now)?.slice(0, MAX_CHARS) ?? null;
+    const each = value && entry.offered ? {...entry, offered: settledAs(entry.offered, value, at)} : entry;
     if (value === null || !gave || !ours(each) || same(value, gave)) return [key, each];
     return [key, {...each, corrected: {at, value}}];
   });
@@ -69,6 +79,13 @@ export function countsOf(record) {
   const fields = Object.values(record?.fields || {}), held = {};
   for (const each of fields) for (const reason of new Set([...(each.stopped || [])])) held[reason] = (held[reason] || 0) + 1;
   return {filled: fields.filter(each => each.everFilled || ours(each)).length, corrected: fields.filter(each => each.corrected).length, held};
+}
+
+/** Pure: a job's record -> {<kind>: {same, other, open}}: the answers we only proposed, by what the person did with them. */
+export function offersOf(record) {
+  const kinds = {};
+  for (const {offered} of Object.values(record?.fields || {})) if (offered) { kinds[offered.kind] ||= {same: 0, other: 0, open: 0}; kinds[offered.kind][offered.taken || 'open'] += 1; }
+  return kinds;
 }
 
 const STOPPED = new Set(['our_mark', 'old_date']);   // the fixed reasons a value of ours is held back before the page (extension/page/fill-theirs.js holdValues, tab-pages.js withoutOurMarks)
@@ -111,7 +128,10 @@ export function createAnswerChains(folder, {now = Date.now} = {}) {
     const next = keyed(given.slice(0, MAX_FIELDS).map(each => cleanField(withKitOrigins(each, kit), secret)).filter(each => each.question));
     if (!next.length) return 0;
     const fields = new Map(Object.entries(old));
-    for (const [key, each] of next) { const stopped = stoppedOf(old[key], each); fields.delete(key); fields.set(key, {...afterFill(old[key], each, now()), ...(stopped.length ? {stopped} : {})}); }
+    for (const [key, each] of next) {
+      const stopped = stoppedOf(old[key], each), offered = secret.has(each.question.slice(0, 200)) ? null : offeredOf(old[key], each, now());
+      fields.delete(key); fields.set(key, {...afterFill(old[key], each, now()), ...(stopped.length ? {stopped} : {}), ...(offered ? {offered} : {})});
+    }
     write(jobUrl, [...fields], kit);
     return next.length;
   }

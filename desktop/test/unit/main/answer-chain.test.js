@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {KEEP_DAYS, MAX_JOBS, chainCounts, createAnswerChains} from '../../../lib/answer-chain.js';
+import {KEEP_DAYS, MAX_JOBS, chainCounts, createAnswerChains, offersOf} from '../../../lib/answer-chain.js';
 
 const JOB = 'https://jobs.example.com/acme/1', DAY = 24 * 60 * 60 * 1000;
 const folder = t => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chain-')); t.after(() => fs.rmSync(dir, {recursive: true, force: true})); return dir; };
@@ -88,4 +88,40 @@ test('it ends with its age and its number, and only this account reads it', t =>
   for (let i = 0; i <= MAX_JOBS; i += 1) { at += 1; chains.note(`https://jobs.example.com/many/${i}`, [kit('1')]); }
   assert.equal(chains.sweep(), 1);
   assert.equal(chains.read('https://jobs.example.com/many/0'), null);
+});
+
+// 27, 23 Dec 2026: 96 of 751 fields were only proposed and nothing said whether the person took them as they were.
+const shown = (value, more = {}) => ({question: 'Would you relocate?', type: 'select', required: true, looked: [{place: 'AI', result: 'found', reason: 'shown to you, not typed', value, fact: 'none', category: 'knockout', confidence: 'high'}], won: null, outcome: 'left', reason: 'proposed for you to confirm', ...more});
+const mine = value => ({question: 'Would you relocate?', type: 'select', required: true, looked: [{place: 'you', result: 'found', value}], won: {place: 'you', value}, outcome: 'filled', wrote: value, kept: value});
+const KIND = 'knockout:none:high';
+
+test('a proposal is followed until the person settles it: at Send or on a refill, taken as it was or changed', t => {
+  const chains = createAnswerChains(folder(t));
+  chains.note(JOB, [shown('Yes')]);
+  assert.deepEqual(offersOf(chains.read(JOB)), {[KIND]: {same: 0, other: 0, open: 1}});
+  chains.sent(JOB, [{label: 'Would you relocate?', value: 'yes '}]);
+  assert.deepEqual(offersOf(chains.read(JOB)), {[KIND]: {same: 1, other: 0, open: 0}});
+  chains.sent(JOB, [{label: 'Would you relocate?', value: 'No'}]);
+  assert.deepEqual(offersOf(chains.read(JOB)), {[KIND]: {same: 0, other: 1, open: 0}}, 'the last thing the form held counts');
+  chains.forget(JOB); chains.note(JOB, [shown('Yes')]); chains.note(JOB, [mine('Yes')]); chains.note(JOB, [mine('Yes')]);
+  assert.deepEqual(offersOf(chains.read(JOB)), {[KIND]: {same: 1, other: 0, open: 0}}, 'one field, counted once however many refills');
+});
+
+test('a proposal is no fill and no correction, and an empty or unread box leaves it open', t => {
+  const chains = createAnswerChains(folder(t));
+  chains.note(JOB, [shown('Yes')]);
+  chains.sent(JOB, [{label: 'Would you relocate?', value: ''}, {label: 'Another', value: 'x'}]);
+  assert.deepEqual(offersOf(chains.read(JOB)), {[KIND]: {same: 0, other: 0, open: 1}});
+  chains.sent(JOB, [{label: 'Would you relocate?', value: 'No'}]);
+  assert.deepEqual([only(chains).corrected, only(chains).won], [undefined, null]);
+});
+
+test('a private question or a secret gets no proposal and no mark, on a fill, a refill and at Send', t => {
+  const chains = createAnswerChains(folder(t)), hidden = ['Would you relocate?'];
+  chains.note(JOB, [shown('Yes')], {hidden}); chains.note(JOB, [mine('Yes')], {hidden}); chains.sent(JOB, [{label: 'Would you relocate?', value: 'Yes'}], {hidden});
+  assert.deepEqual(offersOf(chains.read(JOB)), {});
+  chains.forget(JOB); chains.note(JOB, [shown('Yes')]); chains.note(JOB, [mine('Yes')], {hidden});
+  assert.deepEqual(offersOf(chains.read(JOB)), {}, 'found private later: what was kept of it goes');
+  chains.forget(JOB); chains.note(JOB, [shown('hunter2', {question: 'Password'})]);
+  assert.deepEqual(offersOf(chains.read(JOB)), {});
 });

@@ -51,6 +51,8 @@ import {isTwin} from './twin.js';
 import {OUTCOME_STAGES as BOARD_STAGES} from '../renderer/jobs-board-rules.js';
 import {demoFormsOpen, demoPath, demoTriageMatch, demoTriageRead, blocked} from './demo.js';
 import {compareReads, matchReads} from './triage-match.js';
+import {savedFactsFor} from './check-facts-given.js';
+import {useSavedFacts} from './ask-sources.js';
 import {createReadiness} from './apply-readiness.js';
 import {withinLimit} from './pending-match.js';
 import {cloudReadOf, keepReadiness} from './apply-readiness-registry.js';
@@ -446,6 +448,7 @@ export function registerApplyHandlers(ctx) {
   // A failed Notion read is reported (not an empty list), so the section says why instead of disappearing.
   // The two drawers (lib/question-lists.js openShown); demo: Your details items from demoDetailsReview, the reusable questions from openQuestions, the saved
   // answers that are no learning from demoNotLearned.
+  useSavedFacts(savedFactsFor);   // a question a saved line answers is not asked (lib/ask-sources.js)
   ipcMain.handle('openQuestions', () => (DEMO ? Promise.resolve({details: storage.settings().demoDetailsReview || [], learned: storage.settings().openQuestions || [], letter: storage.settings().demoLetterSetup || null,
     hidden: storage.settings().hiddenQuestions || [], notLearned: storage.settings().demoNotLearned || []}) : questionLists.openShown(storage))
     .then(({details, learned, letter = null, hidden, dismissed = {}, consent = 0, fromDetails = 0, notLearned = [], salaryFacts = []}) => ({ok: true, details, learned, letter, hidden, dismissed, consent, fromDetails, notLearned, salaryFacts}),

@@ -16,6 +16,7 @@ export async function givenOf(storage) {
 }
 /** One job as the look-up says it, from the job list the window last read, else the store; {} when neither knows it. */
 export async function jobOf(storage, url) {
+  if (!url) return {};   // a question of no one job (lib/ask-sources.js)
   const job = (viewCache.recall(storage, 'jobs')?.result?.jobs || []).find(each => each.url === url) || await matchAt(storage, url).catch(() => null) || await extensionStore(storage).findJob(url);
   return job ? {company: job.company || '', title: job.title || '', place: job.location || ''} : {};
 }

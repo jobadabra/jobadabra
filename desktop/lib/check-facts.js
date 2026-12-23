@@ -36,6 +36,9 @@ const hash = text => createHash('sha256').update(String(text)).digest('hex').sli
 const keyFor = (url, label) => hash(`${url}|${keyOf(label)}`);
 const keptOf = storage => storage.settings().checkFacts || {};
 
+/** The saved lines a kept result names by their hashes (`at`), read from the lines saved now: a line since changed is not among them. */
+export const linesAt = (at, saved) => { const wanted = new Set(at || []); return saved.filter(line => wanted.has(hash(line))); };
+
 /** Whether the CV's jobs can settle "have you worked here before": at least one job, and none without its employer or period. `cv`: cv/cv.json or null. */
 export const completeHistory = cv => Array.isArray(cv?.jobs) && cv.jobs.length > 0 && cv.jobs.every(job => String(job.company || '').trim() && job.roles?.length > 0 && job.roles.every(role => String(role.period || '').trim()));
 
@@ -43,7 +46,7 @@ export const completeHistory = cv => Array.isArray(cv?.jobs) && cv.jobs.length >
 export const mayLookUp = (item, verdict) => item?.kind === 'answer' && !!verdict && verdict.reuse !== 'consent' && verdict.sensitive === false && verdict.person_only !== true && !verdict.asks && !isJobOnly(verdict);
 
 // A kept result holds while what it was judged from is unchanged: any new saved line may make an answer ambiguous (a second main language; Codex review on #5114); "worked here" rests on the CV alone.
-const holds = (entry, now) => !!entry && entry.rule === RULE && (entry.history ? entry.history === now.history : entry.sig === now.sig);
+const holds = (entry, now) => !!entry && entry.rule === RULE && (!entry.answered || !!entry.at || !!entry.history) && (entry.history ? entry.history === now.history : entry.sig === now.sig);
 
 function verdictsIn(response) {
   try { return response.stop_reason === 'max_tokens' ? [] : JSON.parse(response.content.find(block => block.type === 'text').text).verdicts || []; } catch { return []; }   // unreadable: no reply, so its questions stay open and are asked again
@@ -59,7 +62,7 @@ function resultOf(own, now) {
   const [{kind, lines, says}] = own, found = (Array.isArray(lines) ? lines : []).map(line => now.saved.find(each => each === String(line).trim()) || lineOf(line, now.saved));
   if (says === 'answered' && kind === 'worked_here' && now.history) return {rule: RULE, answered: true, history: now.history, from: ['cv']};
   const real = says === 'answered' && kind === 'plain' && found.length > 0 && found.every(Boolean);
-  return real ? {rule: RULE, answered: true, sig: now.sig, from: [...new Set(found.map(now.sourceOf))]} : {rule: RULE, answered: false, sig: now.sig};
+  return real ? {rule: RULE, answered: true, sig: now.sig, from: [...new Set(found.map(now.sourceOf))], at: [...new Set(found)].map(hash)} : {rule: RULE, answered: false, sig: now.sig};
 }
 
 async function ask(client, items, given) {
@@ -71,7 +74,7 @@ async function ask(client, items, given) {
 }
 
 /**
- * Which of `open` ([{url, label}], questions mayLookUp allows) the person's saved facts answer -> {answered: Set of "url|label", counts: {asked, answered, open, noReply}}.
+ * Which of `open` ([{url, label}], questions mayLookUp allows) the person's saved facts answer -> {answered: Set of "url|label", counts: {asked, answered, open, noReply}, at: "url|label" -> hashes of the lines it rests on (linesAt)}.
  * `given`: {profile, standard, cvFacts, cv} as a fill reads them; `jobOf(url)`: {company, title, place}; `client`: the AI, or null (kept results only). Results are kept in the settings (keys and hashes, never a text). Never throws.
  */
 export async function lookUp(storage, open, {given, client, jobOf = async () => ({}), log = () => {}}) {
@@ -95,5 +98,6 @@ export async function lookUp(storage, open, {given, client, jobOf = async () => 
   }));
   if (Object.keys(fresh).length) storage.saveSettings({checkFacts: Object.fromEntries([...Object.entries(keptOf(storage)).filter(([key]) => !(key in fresh)), ...Object.entries(fresh)].slice(-KEEP))});
   if (counts.asked) log('apply', 'check facts: open questions looked up', counts);
-  return {answered: new Set(open.filter(item => { const entry = resultFor(item); return entry?.answered && holds(entry, now); }).map(item => `${item.url}|${item.label}`)), left, counts};   // left: past this call's limit, so not judged yet
+  return {answered: new Set(open.filter(item => { const entry = resultFor(item); return entry?.answered && holds(entry, now); }).map(item => `${item.url}|${item.label}`)), left, counts,
+    at: new Map(open.map(item => [`${item.url}|${item.label}`, resultFor(item)?.at || []]))};   // left: past this call's limit, so not judged yet
 }
