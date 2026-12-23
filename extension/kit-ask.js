@@ -18,13 +18,13 @@ export async function readKit(first, again, {noApp, waits = KIT_WAITS, wait = ms
   for (let tried = 0; ; tried += 1) {
     try { return await withApp(tried ? again() : first); } catch (error) {
       if (!error.status || error.status === 401) throw error;
-      const why = {status: error.status, why: String(error.message || '').slice(0, 120)};
+      const {status, message: said = ''} = error, logged = {status, why: said.slice(0, 120)};   // the log only: the person reads KIT_UNREAD
       if (tried === waits.length) {
-        decide('fill', 'the kit could not be read: the fill stops, nothing typed', {...why, tries: waits.length + 1});
+        decide('fill', 'the kit could not be read: the fill stops, nothing typed', {...logged, tries: waits.length + 1});
         throw Object.assign(new Error(KIT_UNREAD), {kitUnread: true, displayKey: 'error.kitUnread'});
       }
       if (!tried) waiting();
-      decide('fill', 'the kit could not be read: asked again shortly', why);
+      decide('fill', 'the kit could not be read: asked again shortly', logged);
       await wait(waits[tried]);
     }
   }
