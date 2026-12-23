@@ -4,6 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {cardHead, el} from '../components.js';
 import {wand} from '../magic.js';
+import {oneWorded} from '../row-actions.js';
 import {resumeOffered} from '../claude-help.js';
 import {shared} from './shared.js';
 import {$} from './core.js';
@@ -74,7 +75,7 @@ const sameCompany = (a, b) => { const x = String(a || '').toLowerCase().trim(), 
 export function viewJobsButton(site, text, since) {
   const fresh = Number(/(\d+) new/.exec(text || '')?.[1] || 0);
   if (fresh < 2) return null;
-  const button = el('button', 'link item-action', t('pagesStatus.viewJobs'));
+  const button = el('button', 'secondary item-action', t('pagesStatus.viewJobs'));
   button.type = 'button';
   button.title = t('pagesDynamicActivity.m43', {"name": site.name});
   button.addEventListener('click', () => {
@@ -148,16 +149,17 @@ export function renderVisitsCard(card, target = $('activity-card'), {list: withL
     row.append(words);
     if (!site.ok) {
       const claude = resumeOffered() ? claudeReadButton(site, words) : null;   // only with Claude help on (claude-help.js)
-      const myself = el('button', 'link item-action', t('pagesCommon.openMyself'));
+      const myself = el('button', 'secondary item-action', t('pagesCommon.openMyself'));
       myself.type = 'button';
       myself.addEventListener('click', () => window.pilot.openVisit(site.url));
       row.append(...[claude, myself].filter(Boolean));
     } else {   // a site read: open it yourself too, the same link in the same place
-      const myself = el('button', 'link item-action', t('pagesCommon.openMyself'));
+      const myself = el('button', 'secondary item-action', t('pagesCommon.openMyself'));
       myself.type = 'button';
       myself.addEventListener('click', () => window.pilot.openVisit(site.url));
       row.append(...[viewJobsButton(site, site.detail, card.since), myself].filter(Boolean));
     }
+    oneWorded(row);   // equal rows: one worded button, outlined, the rest icons
     list.append(row);
   }
   box.append(...(withList ? [head, list] : [head]));

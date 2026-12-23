@@ -8,7 +8,8 @@ const pressedButtons = new Map();   // key -> its button on screen now
 function paintPress(key) {
   const state = presses.get(key), button = pressedButtons.get(key);
   if (!state || !button) return;
-  if (state.text) button.textContent = state.text;
+  // A row's icon button (row-actions.js) keeps its icon: the words become its tooltip and name.
+  if (state.text && button.classList?.contains('row-icon')) { button.title = state.text; button.setAttribute('aria-label', state.text); } else if (state.text) button.textContent = state.text;
   button.disabled = !!(state.busy || state.done);
   // Why (17 Dec 2026): toggleAttribute wrote aria-busy="" and the spinner's rule (components.css button[aria-busy="true"]) never matched: no button showed it.
   if (state.busy) button.setAttribute('aria-busy', 'true'); else button.removeAttribute('aria-busy');

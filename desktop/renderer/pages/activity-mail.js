@@ -5,6 +5,7 @@ import {t} from '../../i18n/index.js';
 import {ai} from '../ai-name.js';
 import {emailNoun, questionWhy} from '../question-words.js';
 import {el, pill} from '../components.js';
+import {MAIN} from '../row-actions.js';
 import {wand} from '../magic.js';
 import {icon} from '../icons.js';
 import {mailChanges, mailCounts, mailNoCards, mailResults} from '../mail-report.js';
@@ -247,7 +248,7 @@ function interviewPanel(report) {
   // The call to action: the interview's prep kit, built or opened from here as Focus does (focus.js prepAction).
   const side = el('div', 'mail-meeting-side');
   const prep = prepAction(interview.company) || jobPrep(interview.company, interview.title);
-  const go = el('button', prep?.busy ? 'secondary' : 'primary', prep ? prep.label : t('pagesCommon.prepareInterview'));
+  const go = el('button', prep?.busy ? 'secondary' : MAIN, prep ? prep.label : t('pagesCommon.prepareInterview'));
   go.type = 'button';
   go.dataset.feature = 'prep';   // feature-signals.js
   wand(go);
@@ -356,7 +357,7 @@ function questionPanel(state, key, subject = '', {noun = 'email', company = ''} 
   const words = el('div', 'mail-ask-words');
   if (!state.answered) {
     words.append(el('b', '', state.open?.title || QUESTION), el('p', '', why));
-    const go = el('button', 'primary mail-question-go', state.open ? t('pagesActivity.chooseJob') : t('pagesActivity.answerFocus'));
+    const go = el('button', `${MAIN} mail-question-go`, state.open ? t('pagesActivity.chooseJob') : t('pagesActivity.answerFocus'));
     go.type = 'button';
     go.append(icon(state.open ? 'chevron' : 'external'));
     go.addEventListener('click', () => {

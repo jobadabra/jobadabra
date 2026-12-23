@@ -6,6 +6,7 @@ import '../../i18n/screens-pages.js';
 import '../../i18n/screens.js';
 import {getLocale, t} from '../../i18n/index.js';
 import {applyRunLine} from '../apply-run-model.js';
+import {oneWorded} from '../row-actions.js';
 import {billingLabel} from '../ai-engine-view.js';
 import {costText, dollars} from '../ai-cost.js';
 import {resumeOffered} from '../claude-help.js';
@@ -20,6 +21,7 @@ import {parseWeekly} from '../weekly-card.js';
 import {parseInterviewReview} from '../interview-review.js';
 import {parseKitsReady} from '../kits-ready.js';
 import {openSetting} from './settings.js';
+import {sayRefused} from './startup.js';
 import {$} from './core.js';
 import {aiStop} from '../ai-stop.js';
 import {stopText, stopTitle} from '../../i18n/ai-stop-words.js';
@@ -200,10 +202,13 @@ export function siteRow(site, live = true, since = '') {
     const button = keepPress(key, Object.assign(el('button', 'secondary item-action', action[0]), {type: 'button', title: site.url}));
     button.addEventListener('click', async () => {
       const done = await pressWhile(key, '', async () => action[1]()).catch(error => ({ok: false, error: error.message}));
-      if (done?.ok === false) setPress(key, {text: plainError(done.error || t('pagesActivity.couldNotNow'))});
+      if (done?.ok !== false) return;
+      setPress(key, {text: plainError(done.error || t('pagesActivity.couldNotNow'))});
+      if (button.classList.contains('row-icon')) sayRefused(action[0], done, {place: {activity: true}});   // an icon has no room for the words
     });
     li.append(button);
   }
+  oneWorded(li);
   return li;
 }
 // A phase's label, with the sources the engine said it used ("Job boards: jobs.ch, …") instead of a fixed list.

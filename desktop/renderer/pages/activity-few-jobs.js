@@ -4,6 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {ai} from '../ai-name.js';
 import {el} from '../components.js';
+import {oneWorded} from '../row-actions.js';
 import {icon} from '../icons.js';
 import {wand} from '../magic.js';
 import {adviceEvent, fewJobsGroups, runAction} from '../coverage-actions.js';
@@ -46,6 +47,7 @@ export function withFewJobsHelp(runId) {
     if (title) line.title = title;
     button.classList.add('item-action');
     line.append(...(glyph ? [icon(glyph)] : []), words, button);
+    oneWorded(line);
     return line;
   };
   // Its buttons go through the page's one mechanism (keepPress), keyed by this run: a redraw keeps them busy or done.

@@ -96,15 +96,17 @@ function paintPaused(run) {
   settings.aiPaused = stop;
   document.dispatchEvent(new Event('ai-paused'));
 }
+// An Apply batch: the Apply dialog and its toast said how it ended (pages/apply-result.js). A scheduled run that waits: the window asks for the browser itself, once a day (pages/schedule-needs-browser.js), and Focus keeps its row.
+const saidElsewhere = run => !!(run.batch || run.tally?.waits);
+// A check that read nothing records its reason in English (lib/run-result.js): another language says where the reason is.
+const unreadKey = run => (silentWho(run) ? 'noAnswerBody' : notChecked(run) && !run.off && getLocale() !== 'en' ? 'gmailWhy' : '');
 /** Show one finished run's pop-up. Invariant: called only for a run lib/app-notify.js announceRuns hands over, so a run is never announced twice. */
 export function announceEnded(run) {
   paintPaused(run);
-  if (run.batch) return;   // the Apply dialog and its toast said how the batch ended (pages/apply-result.js)
-  if (run.tally?.waits) return;   // the window asks for the browser itself, once a day (pages/schedule-needs-browser.js), and Focus keeps its row
+  if (saidElsewhere(run)) return;
   if (run.tally) { toastMessage({...scheduledWords(run.tally, getLocale()), target: scheduledTarget(run.tally), tone: runTone(run), ...raised(run)}); return; }   // a scheduled Apply run: the same words as its system notice
   const kind = KIND[kindOf(run)] || KIND.search;
-  // A check that read nothing records its reason in English (lib/run-result.js): another language says where the reason is.
-  const unread = silentWho(run) ? 'noAnswerBody' : notChecked(run) && !run.off && getLocale() !== 'en' ? 'gmailWhy' : '';
+  const unread = unreadKey(run);
   const said = unread ? completionText(getLocale(), unread) : `${capital(outcome(run))}${whereOf(run)}`;   // the title already says who did not answer
   const stop = aiStop(run);   // the person's own AI stopped: the reason is the title, and the one step is the button (owner, 14 Dec 2026)
   // Whose side it is, and Try again (owner, 16 Dec 2026, via coordinator 27; words approved as rendered): the person's own AI, or an answer we could not use (reported to us).

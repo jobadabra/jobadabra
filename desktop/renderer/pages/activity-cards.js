@@ -4,6 +4,7 @@ import {reviewHeading} from '../final-pages-copy.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {cardHead, el, numberStrip, pill} from '../components.js';
+import {oneWorded} from '../row-actions.js';
 import {icon} from '../icons.js';
 import {comparisonTable, confidenceLabel, confidenceTone, sourceLine} from '../insight-card.js';
 import {$} from './core.js';
@@ -122,6 +123,7 @@ export function renderKitsCard(kits, target = $('activity-card')) {
       view.append(icon('external'));
       view.addEventListener('click', () => window.pilot.openTailoredCv(job.url));
       row.append(view);
+      oneWorded(row);
     }
     list.append(row);
   }
