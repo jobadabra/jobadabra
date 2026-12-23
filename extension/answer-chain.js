@@ -56,5 +56,5 @@ export function chainOf({page, trace, values, kit = [], stopped = [], hasKit = f
   });
 }
 
-/** One answer as the run record keeps it: what was asked for that field and where it came from. */
-export const recorded = ({field, question, value, source, confidence, note}) => ({field, question, value, source, confidence, note});
+/** One answer as the run record keeps it: what was asked for that field, where it came from, and whether it was our own guess (it is learned as one: desktop/lib/learnings.js fromFill). */
+export const recorded = ({field, question, value, source, confidence, note, guess}) => ({field, question, value, source, confidence, note, ...(guess ? {guess: true} : {})});

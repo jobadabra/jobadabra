@@ -11,6 +11,7 @@ import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
 import * as store from '../../../lib/store/index.js';
 import * as learnings from '../../../lib/learnings.js';
+import {recorded} from '../../../../extension/answer-chain.js';
 import * as review from '../../../lib/details-review.js';
 import {save} from '../../../lib/learned.js';
 import * as contactDetails from '../../../lib/contact.js';
@@ -93,6 +94,11 @@ test('a label the AI reads as a fixed detail is proposed to the shared meanings;
   assert.deepEqual(proposed, [{key: 'postal_code', phrase: 'Código postal'}]);
   assert.equal(await learnings.learn(s, {answers: [{label: 'Travel', value: 'Yes'}], client: null}), null);
   assert.deepEqual(await lines(s), ['## Common questions', 'Notice period: 3 months']);
+});
+
+test('an answer the fill typed as its own guess is learned as a guess, never as an answer found (owner, 23 Dec 2026)', () => {
+  const run = {trace: [{label: 'Contact by', outcome: 'filled'}], debug: {answers: [recorded({field: 'f1', question: 'Contact by', value: 'Email', source: 'Claude (on the page)', confidence: 'medium', guess: true})]}};
+  assert.deepEqual(learnings.fromFill(run).map(each => each.state), ['guess']);
 });
 
 test('a fill teaches only what its AI wrote and the form took; an unsure answer is a guess', () => {

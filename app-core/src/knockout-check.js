@@ -18,17 +18,19 @@ A question that names no place ("the country where the job is located") asks abo
 A saved willingness to work a number of days a week from a place leads to yes for fewer days in that same place; it never decides more days or another place (say "unsure").
 Answer every id.`;
 
+// Measured 23 Dec 2026 on 40 made-up questions, 3 runs each: Sonnet 5.5 and Opus 5.5 gave the same verdict on every one, so the check stays on the model that answers the form.
 const CHOICES = ['select', 'radio', 'combobox'], PERMIT = ['work_permit', 'sponsorship'];
 /** Whether the first reading calls the question a knockout: by its kind, or a work permit or sponsorship whatever kind it gave. */
 export const readsAsKnockout = (a) => a.category === 'knockout' || PERMIT.includes(a.fact);
 /** What the answer call returns: an ordinary answer ('none') is 'settled', nothing is left to check. Only this call says it, so a kept answer without it is asked once (kept-recheck.js) and one with it never again. */
 export const settled = (a) => (a.declares === 'none' ? { ...a, declares: 'settled' } : a);
-// Why (owner, 23 Dec 2026: "Yes, saved facts only"): a relocation knockout the first reading only suggested is read too, and typed when a saved line makes the second reading agree. Every other suggestion
-// stays one (9 Oct 2026); a home is the same rule in declared-facts.js.
-const saysOfAMove = (a) => a.use === 'propose' && a.category === 'knockout' && a.fact === 'relocation';
+// Why (owner, 23 Dec 2026: "Yes, saved facts only"; the same day "ask the user only when we need his input", plan 2026-12-23-what-we-learned.md 3/5): a knockout the first reading only suggested, but rested on
+// a saved fact, is read too, and typed when a saved line makes the second reading agree. One that names no fact stays suggested (9 Oct 2026), and so does one it was unsure of (two saved facts that disagree);
+// a home is the same rule in declared-facts.js.
+const suggestedFromAFact = (a) => a.use === 'propose' && a.category === 'knockout' && (a.fact === 'relocation' || a.confidence !== 'low');
 // 'legal' on a choice is a knockout by our own rule (answer-declarations.js legalChoice), applied after this. Left alone: a guess, which is only suggested (answer-facts.js typeGuess), what the code
 // counted itself, a home (its own reading), and the owner's 18 Dec rule (worked here before, from the CV's history).
-const isKnockout = (a, type) => (a.use === 'fill' || saysOfAMove(a)) && String(a.value ?? '') !== '' && a.fact !== 'none' && !['person', 'worked_here', 'held', 'stated'].includes(a.declares) && !a.converted && !a.computed
+const isKnockout = (a, type) => (a.use === 'fill' || suggestedFromAFact(a)) && String(a.value ?? '') !== '' && a.fact !== 'none' && !['person', 'worked_here', 'held', 'stated'].includes(a.declares) && !a.converted && !a.computed
   && !['home_location', 'salary', 'employment_history', ...PERMIT].includes(a.fact) && (readsAsKnockout(a) || a.category === 'office_commitment' || (a.category === 'legal' && CHOICES.includes(type)) || heardFromSaved(a));
 // How they heard of the job, answered from a saved line (answer-facts.js floorJobSource types it only when this reading agrees).
 const heardFromSaved = (a) => a.first_heard === true && a.fact === 'other_saved';
