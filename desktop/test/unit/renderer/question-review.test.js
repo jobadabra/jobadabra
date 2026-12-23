@@ -156,8 +156,8 @@ test('it shares the job drawer\'s overlay slot: opening it closes a job or Recen
 test('every way in opens the same drawer: Jobs\' card, Profile → About you, ⌘K', () => {
   const read = file => readScreenSource(new URL(`../../../renderer/pages/${file}`, import.meta.url), 'utf8');
   assert.match(read('question-review.js'), /\$\('learned-review'\)\?\.addEventListener\('click', \(\) => openQuestionReview\(\{queue: 'learned'\}\)\)/);
-  assert.match(read('application-answers.js'), /const openDrawer = start => [^\n]*openQuestionReview\(\{queue: 'learned', start\}\)/);
-  assert.match(read('helpful-answers.js'), /answers-review-go[\s\S]{0,260}openQuestionReview\(/);
+  assert.match(read('application-answers.js'), /const openDrawer = start => [^\n]*openDrawerAt\(\{queue: 'learned', start\}\)/);
+  assert.match(read('helpful-answers.js'), /answers-review-go[\s\S]{0,260}openDrawerAt\(/);
   assert.match(read('nav.js'), /'Check what we learned'[\s\S]{0,300}openQuestionReview\(\{queue: 'learned'\}\)/);
 });
 

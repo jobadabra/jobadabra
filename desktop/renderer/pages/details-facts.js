@@ -12,7 +12,7 @@ import {settingDone} from '../setting-save.js';
 import {drawToCheck} from './details-to-check.js';
 import {detailsChanged, factsDirty, factsRead} from './details-drafts.js';
 import {factOf, factRow} from '../fact-line.js';
-import {countText, loadQuestions, questionsNow} from './jobs-questions.js';
+import {countText, loadQuestions, openDrawerAt, questionsNow} from './jobs-questions.js';
 import {NATIONALITY, STATUSES, SUGGESTED, ZONES, freer, inZones, isAnswered, isAsked, isOldAsked, nationalityOf, zoneOfLabel, zonesOpenedBy} from '../work-eligibility.js';
 import {plainError} from '../run-warnings.js';
 
@@ -130,7 +130,7 @@ function drawWhich(aside = [], tidied = null) {
   if (!questionsNow().read && !queueAsked) { queueAsked = true; loadQuestions().then(() => drawWhich(last.aside, last.tidied)).catch(() => {}); }
   const items = questionsNow().details;   // Fill your details' list: the card's and the tab's count
   drawToCheck({count: 0, aside, tidied}, {   // the questions are lines of the list and the answers that help most (known-about-you.js, helpful-answers.js); this card keeps what was changed for you, with Undo
-    onReview: () => import('./question-review.js').then(review => review.openQuestionReview({queue: 'details', start: items[0].key})),
+    onReview: () => openDrawerAt({queue: 'details', start: items[0].key}),
     onUndoTidy: async undo => {
       undo.disabled = true;
       const result = await window.pilot.undoDetailsTidy().catch(error => ({ok: false, error: error.message}));

@@ -17,7 +17,7 @@ import {marketAsk, salaryForJob, settledMarket} from '../salary-market.js';
 import {KEEP_AS_IS} from '../question-filter.js';
 import {claimOverlay, escapesPanel, registerOverlay, releaseOverlay} from '../overlay-slot.js';
 import {button, skeleton, stateCard} from '../job-drawer/parts.js';
-import {loadQuestions, questionsNow} from './jobs-questions.js';
+import {loadQuestions, questionsNow, registerDrawer} from './jobs-questions.js';
 import {$} from './core.js';
 import {fromDetailsLine} from '../answered-from-details.js';
 import {alsoKeys} from '../question-wordings.js';
@@ -439,3 +439,4 @@ const sourceWords = mine => (mine.kind === 'contact' ? askWords(mine) : mine.sou
 const kindWords = (suggested, mine) => (suggested ? t('pagesExtraLabels.suggestSaved') : askWords(mine || {}, t('pagesCommon.missingAnswer')));
 /** The label over the answer control: a pick between existing values, or a written answer. */
 const answerLabel = mine => (['which', 'where'].includes(mine?.kind) ? t('pagesExtraLabels.yourPick') : t('pagesCommon.yourAnswer'));
+registerDrawer(openQuestionReview);   // the pages it imports open it through jobs-questions.js openDrawerAt

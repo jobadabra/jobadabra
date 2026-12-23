@@ -20,6 +20,7 @@ globalThis.window.pilot = new Proxy({
 
 const node = knownCard();
 body.append(node);
+await import('../../../renderer/pages/question-review.js');   // the drawer, loaded at start by the menu
 const answers = await import('../../../renderer/pages/application-answers.js');
 await answers.loadApplicationAnswers();
 await new Promise(resolve => setTimeout(resolve, 20));   // the queue's own read (jobs-questions.js), then the redraw it triggers

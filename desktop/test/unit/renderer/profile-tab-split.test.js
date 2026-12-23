@@ -12,7 +12,7 @@ const tabs = [...html.matchAll(/data-profile-tab="(\w+)"[^>]*>([^<]+)</g)].map(m
 const panels = [...html.matchAll(/id="([\w-]+)"[^>]*data-profile-panel="(\w+)"/g)].map(match => [match[1], match[2]]);
 const panelOf = id => panels.find(([each]) => each === id)?.[1];
 
-// Why (#2334, owner 28 Oct 2026): Your portrait is the sixth and last Profile tab (spec 2026-10-28-your-portrait-design.md: "its own Profile tab"); the tab list is the owner-approved order, so a new tab is added here on purpose, never by bumping a count.
+// Why (#2334, owner 28 Oct 2026): Your portrait is the last Profile tab (spec 2026-10-28-your-portrait-design.md: "its own Profile tab"); the tab list is the owner-approved order (23 Dec 2026: five, Your details and What we learned joined), so a tab is added or joined here on purpose, never by bumping a count.
 test('five tabs, CV first, Your portrait last; Your details and What we learned are one, About you (owner, 23 Dec 2026: "Yes, build it (Recommended)")', () => {
   assert.deepEqual(tabs, [['cv', 'CV'], ['experience', 'Experience'], ['details', 'About you'], ['letter', 'Cover letter'], ['portrait', 'Your portrait']]);
 });

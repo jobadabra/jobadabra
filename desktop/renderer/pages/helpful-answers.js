@@ -12,7 +12,7 @@ import {markFor} from '../question-kind.js';
 import {alsoKeys} from '../question-wordings.js';
 import {settingDone} from '../setting-save.js';
 import {MOST, askable} from '../known-rows.js';
-import {loadQuestions, questionsNow} from './jobs-questions.js';
+import {loadQuestions, openDrawerAt, questionsNow} from './jobs-questions.js';
 import {showOnTab} from './tab-part.js';
 
 const $ = id => document.getElementById(id);
@@ -68,7 +68,7 @@ export function drawHelpful() {
   if (all.length > MOST) {
     const more = Object.assign(el('button', 'secondary small-btn', t('screenAboutYou.seeAll', {n: all.length})), {type: 'button', id: 'answers-review-go'});
     more.dataset.feature = 'questions';   // feature-signals.js
-    more.addEventListener('click', () => import('./question-review.js').then(review => review.openQuestionReview({queue: (questionsNow().learned || []).includes(all[0]) ? 'learned' : 'details', start: all[0].key})));
+    more.addEventListener('click', () => openDrawerAt({queue: (questionsNow().learned || []).includes(all[0]) ? 'learned' : 'details', start: all[0].key}));
     head.append(more);
   }
   card.replaceChildren(head, ...top.map(askRow));

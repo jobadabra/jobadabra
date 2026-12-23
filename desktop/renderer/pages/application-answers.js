@@ -12,7 +12,7 @@ import {profileBar} from './profile-save-bar.js';
 import {outlineTab} from './outline-tab.js';
 import {isStyle} from './letter-style.js';
 import {isFileQuestion, keyOf} from '../question-filter.js';
-import {questionsNow} from './jobs-questions.js';
+import {openDrawerAt, questionsNow} from './jobs-questions.js';
 import {drawKnown, filters, showLearned} from './known-about-you.js';
 import {fromDetailsLine} from '../answered-from-details.js';
 import {appendDesktopAiOffer, readConnection} from './desktop-ai.js';
@@ -87,7 +87,7 @@ const cutShort = question => String(question || '').length >= 118 && String(ques
 // A question as a row's title: a cut one ends in "…" (never mid-word with nothing after), and every row that shows it says why (saved and Needs review alike).
 const titleOf = question => (cutShort(question) ? `${shown(question)}…` : shown(question));
 const cutNote = question => (cutShort(question) ? t('pagesExtraCommon.olderVersionCut') : '');
-const openDrawer = start => import('./question-review.js').then(review => review.openQuestionReview({queue: 'learned', start}));
+const openDrawer = start => openDrawerAt({queue: 'learned', start});
 // A section's notes (an instruction for the AI, not an answer: owner, 17 Oct 2026) folded in one row; still on the page and still sent to the AI.
 function noteFold(notes) {
   const fold = el('details', 'plain qa-note-fold');
@@ -176,7 +176,7 @@ export async function loadApplicationAnswers() {
       bar: profileBar(), tab: 'details', label: t('screenAboutYou.tab')}), node};
   }
   const named = wanted;
-  // Why (2026-10-27, owner; views All / New / Confirmed since 28 Oct 2026; 22 Dec 2026, A210: after a quit too): refreshing data keeps the selected view; an explicit jump can change it.
+  // Why (2026-10-27, owner; views All / To check / Our guess / Confirmed since 23 Dec 2026; 22 Dec 2026, A210: after a quit too): refreshing data keeps the selected view; an explicit jump can change it.
   if (named) { filters.view = named; drawKnown(); }
   readConnection().catch(() => {});   // the banner and the Changes strip show the AI's state (pages/desktop-ai-connect.js)
   readEvidence().catch(() => {});   // the chips come when the fills are read (a Notion store takes a few seconds)

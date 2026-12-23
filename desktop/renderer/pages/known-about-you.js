@@ -15,7 +15,7 @@ import {keyOf} from '../question-filter.js';
 import {placeWords} from '../question-nav.js';
 import {HOMES, MOST, SHOWN, VIEWS, askable, countsOf, ordered, percents, topicOfHeading, visible} from '../known-rows.js';
 import {contactRows, editDetailsCard, factRows} from './details-read.js';
-import {loadQuestions, questionsNow} from './jobs-questions.js';
+import {loadQuestions, openDrawerAt, questionsNow} from './jobs-questions.js';
 
 const $ = id => document.getElementById(id);
 const OLD_VIEWS = {review: 'check', new: 'check', saved: 'confirmed'};   // the names What we learned kept before
@@ -51,7 +51,7 @@ function detailRows() {
 }
 // The questions of Fill your details: one about a line shown marks that line to check; any other is a line of its own. Each opens the drawer at it, the one review flow.
 function withQuestions(rows) {
-  const openAt = (queue, start) => () => import('./question-review.js').then(review => review.openQuestionReview({queue, start}));
+  const openAt = (queue, start) => () => openDrawerAt({queue, start});
   for (const q of questionsNow().details || []) {
     const mine = rows.find(row => !row.queue && [q.details?.fact, q.question].some(name => name && keyOf(name) === keyOf(row.label)));
     const change = {state: 'check', queue: 'details', action: t(['which', 'conflict'].includes(q.details?.kind) ? 'screenAboutYou.choose' : q.value || mine?.value ? 'pagesCommon.check' : 'screenAboutYou.answer'), run: openAt('details', q.key)};
