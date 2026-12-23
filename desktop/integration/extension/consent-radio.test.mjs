@@ -32,7 +32,7 @@ async function fill(accept, byHand = false, resumed = false) {
     {field: 'radio:dc', question: 'Data Consent', value: 'Yes, I consent.', category: 'legal', use: 'kind', consent: true},
     {field: buttonField, question: 'May we keep your data for two years?', value: 'Yes', category: 'legal', use: 'kind', consent: true},
     {field: 'radio:po', question: 'Are you a public official?', value: 'Yes', category: 'legal', use: 'kind', consent: false}];
-  await tab.evaluate(([answers, on]) => window.__jobadabraExtensionFill(answers, {}, null, '', on), [given, mayAcceptConsents({acceptConsents: accept, resumed}, {})]);   // the switch the extension hands the page, decided by its own rule
+  await tab.evaluate(([answers, on]) => window.__jobadabraExtensionFill(answers, {}, null, '', on), [given, mayAcceptConsents({acceptConsents: accept, resumed}, {acceptConsents: accept})]);   // the switch the extension hands the page, decided by its own rule
   const state = await tab.evaluate(() => ({
     consent: document.querySelector('input[name=dc]:checked')?.value || '',
     pressed: [...document.querySelectorAll('button[data-option]')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.option),

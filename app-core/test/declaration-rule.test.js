@@ -1,5 +1,5 @@
 // A factual declaration about the applicant (a public official, a criminal record, a need for accommodation) is a knockout question, not a legal one (owner, 20 Oct 2026):
-// filled from a saved answer, otherwise only proposed so the app asks once and remembers; legal stays a consent or certification. Guards the ask's wording and the floors it rests on.
+// filled from a saved answer, otherwise only proposed so the app asks once and remembers; a certification follows the consent rule (owner, 23 Dec 2026). Guards the ask's wording and the floors it rests on.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DECLARATION_RULE } from '../src/answer-declarations.js';

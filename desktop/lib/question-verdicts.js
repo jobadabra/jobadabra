@@ -3,7 +3,7 @@
 // and the session's "what Claude needs". Guarded by test/guards/rules/question-lists.test.js and test/unit/main/question-queues.test.js.
 import {wholeOf} from '../renderer/full-question.js';
 import {createHash} from 'node:crypto';
-import {classify} from './question-reuse.js';
+import {classify, CONSENT_RULE_AT} from './question-reuse.js';
 import {keyOf, looksLikeFieldId} from '../renderer/question-filter.js';
 
 const MAX = 600;
@@ -42,8 +42,8 @@ export async function ensure(storage, labels, {answered: answersNow = null, fact
   // judged again: never judged, judged before answers could be deduced (no v: once), the saved answer its proposal came from changed (or is gone),
   // its Your details fact was emptied, or a fact was added since it was judged (a question kept as asked may now be answered from there)
   const missingScope = entry => marketScope && ['reusable', 'details'].includes(entry.reuse) && !isJobOnly(entry) && typeof entry.marketPay !== 'boolean';
-  // Why (21 Dec 2026, Codex review on #5108): a right-to-work verdict kept from before the form check read the table says no country; judged once more, or the check never uses the table for it.
-  const stale = entry => entry && (entry.v !== VERSION || lacksCountry(entry) || (entry.reuse === 'consent' && typeof entry.ordinaryConsent !== 'boolean') || missingScope(entry) || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
+  // Why (21 Dec 2026, Codex review on #5108; 23 Dec 2026, owner "All, never ask"): a verdict kept from before its rule changed is judged once more: a right-to-work one that says no country, a consent one judged when certifications and agreements were still the person's (consentRule).
+  const stale = entry => entry && (entry.v !== VERSION || lacksCountry(entry) || (entry.reuse === 'consent' && entry.consentRule !== CONSENT_RULE_AT) || missingScope(entry) || (answersNow && entry.covered_by && now.get(entry.covered_by) !== entry.from)
     || (factsNow && (moved(entry) || (entry.reuse === 'details' ? !have.has(entry.fact) : (entry.sig || '') !== sig))));
   // A question still open when it was judged may be what the person just answered in other words (13 Dec 2026: "Notice period" saved, "When can you start?" stayed open on every other form).
   // No signature (kept by an older version, or judged with the answers unread) counts as changed: asked once more, within the same limit.

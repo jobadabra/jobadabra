@@ -82,13 +82,13 @@
     },
     "consent-choice": {
       "live": false,
-      "about": "Exact affirmative consent choices: offline schema and refusal guards, never a factual attestation; accepts the same consent kinds as app-core CONSENT_RULE (A163: keeping data for future roles)",
+      "about": "Exact affirmative consent choices: offline schema and refusal guards; accepts the same consent kinds as app-core CONSENT_RULE (A163: keeping data for future roles; 23 Dec 2026: certifications and agreements such as arbitration too), never a fact about the person, a signature or marketing",
       "cases": ["desktop/test/unit/main/option-pick.test.js"],
       "prompts": {"desktop/lib/option-pick.js": ["CONSENT_INSTRUCTIONS"]}
     },
     "consent-readiness": {
       "live": false,
-      "about": "Readiness projects ordinary application consent from the saved setting while keeping legal, factual, sensitive, and unverified controls pending in synthetic forms.",
+      "about": "Readiness projects application consent, certifications and agreements (23 Dec 2026) from the saved setting while keeping factual, signature, sensitive, and unverified controls pending in synthetic forms.",
       "cases": ["desktop/test/unit/main/triage-match.test.js"],
       "prompts": {"desktop/lib/question-reuse.js": ["INSTRUCTIONS"]}
     },

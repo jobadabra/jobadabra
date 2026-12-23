@@ -48,6 +48,27 @@ const ABOUT_PERSON = /gender|\bsex\b|sexual|orientation|pronoun|transgender|ethn
  * and a box the fill never listed is added as the person's own. The same privacy rules as above.
  */
 export function withHeld(rows, held, secret = []) {
+  const stood = held.filter(each => typeof each?.accepted === 'boolean');
+  if (!stood.length) return heldValues(rows, held, secret);
+  const values = held.filter(each => !stood.includes(each));
+  return withAccepted(heldValues(rows, values, secret), stood, new Set(values.map(each => String(each?.label || '').slice(0, 200))));
+}
+
+/** The source of a row the Consent boxes setting accepted (extension/page/fill-report.js). */
+export const CONSENT_SETTING = 'your consent setting';
+// What the page said at Send about each statement the setting accepted: still ours = accepted, for certain; taken back or changed = no longer ours, never listed as accepted for the person
+// (owner, 23 Dec 2026). A statement the page said nothing about (an earlier step of the form) keeps its row with no `accepted`: it was ticked while filling, and that is all that is known.
+function withAccepted(rows, stood, holding) {
+  const said = new Map(stood.map(each => [String(each.label || '').slice(0, 2000), each.accepted]));
+  return rows.map(row => {
+    const still = row.source === CONSENT_SETTING ? said.get(row.label) : undefined;
+    if (still === undefined) return row;
+    if (still) return {...row, accepted: true};
+    return {...row, source: 'you', ...(holding.has(row.label.slice(0, 200)) ? {} : {outcome: 'left', value: ''})};   // another option picked is the person's answer; an unticked box is none
+  });
+}
+
+function heldValues(rows, held, secret) {
   const queue = new Map(), key = label => String(label || '').slice(0, 200), hidden = hiddenOf(secret);
   for (const each of held.slice(0, 90)) { const value = hidden.has(key(each?.label)) ? null : keptValue(each?.label, each?.value); if (value !== null) queue.set(key(each.label), [...(queue.get(key(each.label)) || []), value]); }
   const next = (rows || []).map(row => { const value = queue.get(key(row.label))?.shift(); return value === undefined || value === row.value ? row : {...row, outcome: 'filled', value: ABOUT_PERSON.test(row.label) ? 'Answered' : value}; });
