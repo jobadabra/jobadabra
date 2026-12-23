@@ -19,9 +19,12 @@ globalThis.fetch = async () => { throw new Error('no app in this test'); };
 test('a page that may not be filled is left alone, not looked at again every 30 s', async t => {
   t.mock.timers.enable({apis: ['Date'], now: 1_000_000});
   const {createTabReport} = await import('../../../../extension/tab-report.js');
-  const looks = [];
+  const {initFillFlow} = await import('../../../../extension/fill-flow.js');
+  const looks = [], started = new Set();
+  let handedOn = true;
+  initFillFlow({started, fillOpenedTab: async () => null, reportFlow: async () => {}, progress: async () => {}, onPage: async () => true});
   const report = createTabReport({WORKER: 'w', armedLogged: new Set(), bootId: async () => 'b', fillsNow: new Map(), jobOf: async () => URL_, keepMemory: async () => {}, newer: () => false,
-    readyHandoff: {takeLate: async id => { looks.push(id); return true; }}, reportCorrections: async () => {}, started: new Set()});
+    readyHandoff: {takeLate: async id => { looks.push(id); return handedOn; }}, reportCorrections: async () => {}, started});
   Object.assign(session, {'armed:7': true, 'session:7': 's1'});
   local.backgroundOwner = 'o1';
   for (const [name, row] of [['the person\'s to finish', {tab: 7, manualRequired: true}], ['held for Send', {tab: 7, reviewReady: true}], ['a Send pressed', {tab: 7, attempt: 'a1'}]]) {
@@ -36,4 +39,8 @@ test('a page that may not be filled is left alone, not looked at again every 30 
   delete session['submit:7'];
   await report.considerMissed();
   assert.deepEqual(looks, [7], 'the control: a page that may be filled is looked at');
+  [looks.length, handedOn, session['judged:7']] = [0, false, true];
+  await report.considerMissed();
+  await report.considerMissed();
+  assert.deepEqual(looks, [7], 'after a confirmed Submit the run is ended once, never again every 30 s');
 });

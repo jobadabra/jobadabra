@@ -160,13 +160,15 @@ export function createTabReport(ctx) {
       const [row] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: () => document.documentElement?.dataset.jobpilottoFill || document.documentElement?.dataset.jobadabraFillId || ''}).catch(() => []);
       if (!row || row.result) continue;   // unreadable, or it already has a state
       // Why (owner's log, 23 Dec 2026): a form that was the person's to finish was looked at every 30 s for hours. The look returns at these before it marks the page as taken, so they are asked
-      // here first; each tick asks again, and the page is looked at once it may be. (A confirmed Submit goes on: the look ends its run there.)
-      if (isStopped() || !(await backgroundMayFill(tab.id)) || await afterOwnSubmit(tab.id, tab.url) === 'judging') continue;
+      // here first; each tick asks again, and the page is looked at once it may be. (A confirmed Submit goes on once, to end its run.)
+      const sent = await afterOwnSubmit(tab.id, tab.url);
+      if (isStopped() || !(await backgroundMayFill(tab.id)) || sent === 'judging') continue;
       let host = '';
       try { host = new URL(tab.url).hostname; } catch { /* not a url */ }
       decide('fill', 'a loaded page nobody had looked at: looking now', {host});
       if (await readyHandoff.takeLate(tab.id, tab.url)) continue;   // Open in my browser: the night's page first, as on a load (ready-handoff.js); that load fills it
       await consider(tab, await jobOf(tab));
+      if (sent === 'confirmed') started.add(fillKey(tab.id, tab.url));   // its run is ended: the page is done with, until it is loaded again
     }
   }
   chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === 'report-tabs') { reportTabs(); considerMissed(); } });
