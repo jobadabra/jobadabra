@@ -60,7 +60,7 @@ def scrub(value, ground):
 
 
 # Our own marks on the answers page: never part of an answer or a letter (the same list as app-core/src/declared-facts.js APP_WORDS).
-OUR_MARK = re.compile(r'\((?:new|guess|two answers:[^()]*)\)|\u2753', re.IGNORECASE)
+OUR_MARK = re.compile(r'\((?:new|guess|two answers:[^()]*)\)|❓', re.IGNORECASE)
 
 NOT_A_MATCH = 'Not a match: '
 
