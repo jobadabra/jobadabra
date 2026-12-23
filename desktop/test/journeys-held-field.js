@@ -59,6 +59,10 @@ test('scenario: the app tells the page that a menu choice is only the list\'s ow
   const ask = {label: 'How did you hear about us?', value: 'Company careers page', options: ['Podcast', 'Other'], searchable: true, tried: ['Company careers page']};
   assert.deepEqual(await pickChoice(storage, ask, {client: said({choice: 'Other', catch_all: true})}), {ok: true, choice: 'Other', catchAll: true, searches: []});
   assert.deepEqual(await pickChoice(storage, ask, {client: said({choice: 'Podcast', catch_all: false})}), {ok: true, choice: 'Podcast', searches: []});
+  // Claude review on #5296: an AI that is down is not an AI that says "none of these".
+  const down = {messages: {create: async () => { throw new Error('limit reached'); }}}, plain = {...ask, searchable: false};
+  assert.deepEqual([await pickChoice(storage, plain, {client: down}), await pickChoice(storage, plain, {client: null}), await pickChoice(storage, plain, {client: said({choice: ''})})],
+    [{ok: true, choice: '', unanswered: true}, {ok: true, choice: '', unanswered: true}, {ok: true, choice: ''}]);
 });
 
 test('scenario: a held form reconnects to its existing browser before the app has an owner', async () => {

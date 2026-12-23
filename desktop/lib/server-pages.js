@@ -183,6 +183,8 @@ export async function decidePageKind(storage, body, {decide = pageKind, client} 
 }
 
 
+/** No AI, or its call failed: an empty choice then says nothing about the page, unlike the AI's own "none of these" (Claude review on #5296: the page was told a form has no box for the person's words). */
+export const unanswered = found => (found.how === 'none' ? {unanswered: true} : {});
 /** Which sort of pick it was, for the log, never its text (A243): '' for none. */
 const pickKind = found => { if (!found.choice) return ''; if (found.catchAll) return 'catch-all'; return found.how === 'same' ? 'exact' : 'meaning'; };
 
@@ -204,7 +206,7 @@ export async function pickChoice(storage, body, {client} = {}) {
   const found = await pickOption(storage, {label, value, options, searchable, tried, consent: body?.consent === true}, {client: client === undefined ? aiClient(storage, {lane: 'page'}) : client});
   const kind = pickKind(found);
   appLog('extension', `button by meaning: ${found.choice ? 'picked' : found.searches?.length ? 'search' : 'none'}`, {meaning: value.slice(0, 40), how: found.how, ...(kind ? {kind} : {}), buttons: options.length, ...(searchable ? {searches: found.searches?.length || 0, tried: tried.length} : {})});
-  return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(found.catchAll ? {catchAll: true} : {}), ...(searchable ? {searches: found.searches || []} : {})};
+  return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(found.catchAll ? {catchAll: true} : {}), ...unanswered(found), ...(searchable ? {searches: found.searches || []} : {})};
 }
 
 // Which button of a popup in the way closes it without agreeing to anything (lib/popup-pick.js): the popup's text and its own buttons in, one of them or none out.

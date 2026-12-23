@@ -262,8 +262,8 @@ test('the desktop worker bridge reveals a named field and binds the same owned t
   assert.equal(await bridge.reveal(SESSION), true, 'legacy window reveal still returns a boolean');
   assert.deepEqual(await bridge.reveal(SESSION, 'Work location'), {ok: true, found: true});
   assert.deepEqual(calls, [
-    [{tabId: 7, allFrames: true}, ['Work location', false]],
-    [{tabId: 7, documentIds: ['owned-document']}, ['Work location', true]],
+    [{tabId: 7, allFrames: true}, ['Work location', {}, 'label', false]],
+    [{tabId: 7, documentIds: ['owned-document']}, ['Work location', {}, 'label', true]],
   ]);
   assert.deepEqual(await bridge.targetsFor([SESSION, 'missing']), [[SESSION, 'owned-page']]);
   delete state.session['armed:7'];

@@ -77,18 +77,20 @@ const HEARD_FORM = `<div><label for="heard">How did you hear about us? *</label>
   document.addEventListener('mousedown', event => { if (list && event.target !== input && !list.contains(event.target)) { list.remove(); list = null; input.setAttribute('aria-expanded', 'false'); } }); })();</script>`;
 // The app's AI for that list: search the answer's own name, then the catch-all, which it names as one; and which box takes the words the list does not hold.
 const pickFor = body => {
-  const options = body?.options || [], start = options.find(each => each.startsWith(body.value));
-  if (body?.value !== 'Company careers page' && ![OTHER_BOX, SILENT_BOX].some(box => options.includes(box))) return {choice: start || ''};
+  const options = (body?.options || []).map(each => each.slice(0, 120)), start = options.find(each => each.startsWith(body.value));
+  if (body?.value !== 'Company careers page' && ![OTHER_BOX, SILENT_BOX, LONG_BOX.slice(0, 120)].some(box => options.includes(box))) return {choice: start || ''};
   if (options.includes(OTHER_BOX)) return {choice: OTHER_BOX};
-  if (options.includes(SILENT_BOX)) return {ok: false};
+  if (options.includes(LONG_BOX.slice(0, 120))) return {choice: LONG_BOX.slice(0, 120)};
+  if (options.includes(SILENT_BOX)) return {ok: true, choice: '', unanswered: true};   // the AI is down (lib/server-pages.js)
   return body.tried?.length && options.includes('Other') ? {choice: 'Other', catchAll: true, searches: []} : {choice: '', searches: ['careers', 'Other'].filter(each => !body.tried?.includes(each))};
 };
 // The same form whose box takes no words back (the site clears it), and one with no such box.
 const HEARD_REFUSES = `${HEARD_FORM}<script>document.getElementById('heard-more').addEventListener('input', event => { if (!window.takesWords) event.target.value = ''; });</script>`;
+const LONG_BOX = 'If you chose "Other" above, please state here in a few words how you first came across us, for example the event, the person or the page where you saw this role';
 const SILENT_BOX = 'Say more about that', HEARD_SILENT = HEARD_FORM.replace(OTHER_BOX, SILENT_BOX);   // the app's AI never says which box takes the words here (pickFor)
 const HEARD_ALONE = HEARD_FORM.replace(`<div><label for="heard-more">${OTHER_BOX}</label><input id="heard-more" type="text"></div>`, '');
 const TEAM = 'Which team would you join?', HEARD_AUTO = `${HEARD_SILENT}${field('team', TEAM)}`;   // the same, with another open question to answer last
-Object.assign(BOXES, {heard: HEARD_FORM, 'heard-auto': HEARD_AUTO, 'heard-refuses': HEARD_REFUSES, 'heard-alone': HEARD_ALONE, 'heard-silent': HEARD_SILENT, titled: TITLED, 'check-auto': CHECK_BOX, menu: OWN_MENU, accepts: RECORDED, asks: RECORDED, several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
+Object.assign(BOXES, {heard: HEARD_FORM, 'heard-auto': HEARD_AUTO, 'heard-refuses': HEARD_REFUSES, 'heard-alone': HEARD_ALONE, 'heard-silent': HEARD_SILENT, 'heard-long': HEARD_FORM.replace(OTHER_BOX, LONG_BOX), titled: TITLED, 'check-auto': CHECK_BOX, menu: OWN_MENU, accepts: RECORDED, asks: RECORDED, several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
 
 let standIn, context, worker, profile, app, acceptConsents = true;
 // Only the AI model's own reply is made up: it reads the consent as one. Everything after it is the app's and the extension's own code.
@@ -366,6 +368,12 @@ test('a form with no box for the words says so, and the run goes on (A244)', {ti
   const {job, page} = await heldForm('heard-alone');
   const given = await answerHeld(await job.item(), [{label: 'How did you hear about us?', value: 'Company careers page'}], job.controller.heldParts), [written] = given.written;
   assert.deepEqual([given.ok, written.ok, written.pick, written.chose, written.details ?? null, await page.locator('#notes').inputValue()], [true, true, 'catch-all', 'Other', null, ''], JSON.stringify(given));
+}));
+
+test('a box whose long label the app cuts still takes the words (Claude review on #5296)', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  const {job, page} = await heldForm('heard-long');
+  const given = await answerHeld(await job.item(), [{label: 'How did you hear about us?', value: 'Company careers page'}], job.controller.heldParts), [written] = given.written;
+  assert.deepEqual([given.ok, written.details?.ok, await page.locator('#heard-more').inputValue()], [true, true, 'Company careers page'], JSON.stringify(given));
 }));
 
 test('nobody could say which box takes the words: the list itself stays an open question, until the person types in one themselves, and a restart keeps that state (A244)', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {

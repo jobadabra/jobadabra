@@ -42,8 +42,9 @@
   const press = el => { globalThis.__jobadabraPress?.(el) || el.click(); };
   // A search box opens its list when the cursor comes in, at the press or at the click: one after the other, so a second one never closes what the first opened.
   const openSearch = async el => {
+    if (globalThis.__jobadabraSubmitPress?.refused(el)) return;   // the press floor (page/submit-press.js) holds for the mouse events too, not only the click
     const mouse = kind => el.dispatchEvent(new MouseEvent(kind, {bubbles: true, cancelable: true, composed: true}));
-    for (const act of [() => el.focus({preventScroll: true}), () => mouse('mousedown'), () => { mouse('mouseup'); el.click(); }]) { act(); await wait(30); if (isOpen(el)) return; }
+    for (const act of [() => el.focus({preventScroll: true}), () => mouse('mousedown'), () => { mouse('mouseup'); globalThis.__jobadabraPress?.(el) || el.click(); }]) { act(); await wait(30); if (isOpen(el)) return; }
   };
   const leave = el => { if (el.getRootNode().activeElement === el) el.blur(); else for (const kind of ['blur', 'focusout']) el.dispatchEvent(new FocusEvent(kind, {bubbles: kind === 'focusout'})); };
   const dialogs = () => D.all('[role=dialog], [role=alertdialog], [aria-modal=true], dialog[open]').filter(visible);

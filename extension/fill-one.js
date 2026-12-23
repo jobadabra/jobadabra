@@ -11,17 +11,18 @@ function note(result, label) {
 
 /**
  * The menu took its own catch-all ("Other"), which does not hold the person's words: they go into the box that asks for them, when the app's AI names one of the empty text boxes after the menu.
- * Why (A244, 23 Dec 2026, seen live): the words were lost and that box stayed empty, with nothing said. -> {label, ok}, or null when the form has no such box.
+ * Why (A244, 23 Dec 2026, seen live): the words were lost and that box stayed empty, with nothing said. -> {label, ok}, or null when the form has no such box: no empty text box, or the AI answered that it is none of them.
  * A box that did not take them is an open question of the form from then on (page/propose.js __jobadabraOwe). `label` '': the AI did not say which box it is, twice, so one may be there.
  */
 async function sayInOwnBox({tabId, target, label, value, chose, write}) {
   const [read] = await chrome.scripting.executeScript({target, world: 'MAIN', args: [label], func: l => window.__jobadabraBoxesAfter?.(l) || []}).catch(() => []);
   const options = read?.result || [], config = options.length ? await settings().catch(() => null) : null;
-  const ask = () => apiFor(tabId, config, '/extension/pick-choice', {method: 'POST', body: JSON.stringify({label, value: `The text box that asks for the details of "${String(chose).slice(0, 24)}"`, options})}).then(said => (typeof said?.choice === 'string' ? said : null)).catch(() => null);
+  const ask = () => apiFor(tabId, config, '/extension/pick-choice', {method: 'POST', body: JSON.stringify({label, value: `The text box that asks for the details of "${String(chose).slice(0, 24)}"`, options})}).then(said => (typeof said?.choice === 'string' && !said.unanswered ? said : null)).catch(() => null);
   if (!options.length) return null;
   const reply = config ? await ask() || await ask() : null;
-  if (reply && !options.includes(reply.choice)) return null;
-  const box = reply?.choice || '', ok = !!box && !!(await write(box, value))?.ok;
+  if (reply && !reply.choice) return null;
+  const asSent = text => text.replace(/\s+/g, ' ').trim().slice(0, 120);   // the app cuts a choice there (desktop/lib/server-pages.js pickChoice), so a long label comes back cut
+  const box = (reply && options.find(each => asSent(each) === reply.choice)) || '', ok = !!box && !!(await write(box, value))?.ok;
   if (!ok) await chrome.scripting.executeScript({target, world: 'MAIN', args: [label, box, chose, options], func: (...given) => window.__jobadabraOwe?.(...given)}).catch(() => {});
   return {label: box, ok};
 }
