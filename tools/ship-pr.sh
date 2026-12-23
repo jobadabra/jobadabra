@@ -50,6 +50,16 @@ ship_rest_reset_text() {
   local reset; reset="$(gh api rate_limit --jq .resources.core.reset 2>/dev/null)"
   [ -z "$reset" ] || echo " until $(date -d "@$reset" +%H:%M 2>/dev/null || date -r "$reset" +%H:%M 2>/dev/null)"
 }
+# ship_quota_wait: at REST quota 0, say so and wait for the reset GitHub names (at most 65 min, once); anything else, or no answer, goes straight on.
+# Why (24 Dec 2026, cp on #5350): ship ran the near tests for 7 minutes, then stopped on "REST quota 0 ... run again", and the new run queued to test the same commit.
+ship_quota_wait() {
+  local left reset wait
+  read -r left reset <<<"$(gh api rate_limit --jq '.resources.core | "\(.remaining) \(.reset)"' 2>/dev/null)"
+  [ "$left" = 0 ] && [ -n "$reset" ] || return 0
+  wait=$(( reset - $(date +%s) + 5 )); [ "$wait" -gt 0 ] || return 0; [ "$wait" -le 3900 ] || wait=3900
+  step "GitHub's REST quota is used up: waiting ${wait}s for the reset$(ship_rest_reset_text) (nothing is lost; do not start ship again)"
+  sleep "$wait"
+}
 ship_pr_lookup() {
   local when=""
   if n="$(pr_of_head "$1" "$2" 2>/dev/null)"; then return 0; fi
@@ -82,6 +92,7 @@ ship_pr_no_stacking() {
 ship_pr_land() {
   local n="" repo out view state mergeable checks failing name link who tries=0 waited=0 last_say=0 body title poll="${SHIP_PR_POLL:-15}" limit="${SHIP_PR_TIMEOUT:-2700}"
   files="$(git diff --name-only origin/main HEAD)"
+  ship_quota_wait
   ship_pr_no_stacking
   repo="$(ship_repo)"
   ship_pr_lookup "$repo" "$branch"   # sets n

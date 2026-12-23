@@ -7,6 +7,9 @@ that import a changed file, reach one through a helper or name one. At the time 
 push go. A test over the test runner's own time limit runs once more alone; over it again, it is not decided and left to CI (any other
 time-out is a failure). CI runs everything it always did.
 
+A second push of a branch runs the rule tests and, of the change's tests, only those near what differs from the last run (main's new files too) and those that did not pass then
+(tools/near_record.py); the same commit on the same main needs no run. A failing test of the change that fails on main too is named and does not stop the push (tools/near_main.py).
+
   python3 tools/near-tests.py [--base origin/main] [--budget 300]     exit 1: a test failed, or one of the change's own tests could not run here
                                                                      exit 0: no failure (some may be left to CI, named), or this tool could not start (said on screen)
 """
@@ -22,6 +25,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'tools'))
+import near_main    # noqa: E402  beside this file
+import near_queue   # noqa: E402
+import near_record  # noqa: E402
 BEAT = 5           # seconds between live lines
 FOLDERS = {'desktop': 'desktop', 'worker': 'app-core', 'integration': 'desktop'}
 STAGE = {'desktop': ['scripts/stage.mjs', '--files-only'], 'worker': ['scripts/stage-shared.mjs']}
@@ -54,18 +61,19 @@ def label_of(area, name):
     return f'{FOLDERS[area]}/{name}' if area in FOLDERS else name
 
 
-def command(area, name, node, base):
-    """(folder, argv) for one test file."""
+def command(area, name, node, base, root=None):
+    """(folder, argv) for one test file, in this checkout or in `root`."""
+    root = root or ROOT
     if area == 'check':
-        return ROOT, [sys.executable, 'tools/arch-check.py', '--base', base]
+        return root, [sys.executable, 'tools/arch-check.py', '--base', base]
     if area == 'python':
-        return ROOT, [sys.executable, '-m', 'unittest', name[:-3].replace('/', '.')]
+        return root, [sys.executable, '-m', 'unittest', name[:-3].replace('/', '.')]
     if area == 'integration':   # as integration.yml starts each layer: the app's from desktop/, the browser's and the store's from desktop/e2e/
         layer = name.split('/')[1]
         flags = {'app': ['--import', './test/no-live-site.mjs'], 'store': ['--import', './test/stdout-to-stderr.mjs', '--test-timeout=180000']}.get(layer, [])
-        folder, path = (ROOT / 'desktop', name) if layer == 'app' else (ROOT / 'desktop/e2e', f'../{name}')
+        folder, path = (root / 'desktop', name) if layer == 'app' else (root / 'desktop/e2e', f'../{name}')
         return folder, [node, *flags, '--test', f'--test-reporter={ROOT}/desktop/test/reporter-by-file.mjs', path]
-    folder = ROOT / FOLDERS[area]
+    folder = root / FOLDERS[area]
     flags = ['--test']
     if area == 'desktop':   # `npm test`'s own flags: every desktop run keeps the no-live-site import
         words = json.loads((folder / 'package.json').read_text())['scripts']['test'].split('&&')[-1].split()
@@ -137,9 +145,9 @@ def judge(job, text, retry, node, base, say):
     return [label_of(a, n) for a, n in failed_files(job, text)] if job['files'] else [job['label']], [], []
 
 
-def run(queue, env, node, base, deadline, hang, say, seconds):
+def run(queue, env, node, base, deadline, hang, say, seconds, told):
     """(failing files, files left to CI, files that timed out twice) over jobs()'s list, two workers. A job that is not required does not start or keep running past `deadline`;
-    a required one only stops at `hang`. A file that timed out runs once more, alone, after the others."""
+    a required one only stops at `hang`. A file that timed out runs once more, alone, after the others. `told` gets the output of each failed single file, by label."""
     queue, again, running, failed, left, undecided = list(queue), [], {}, [], [], []
     total, beat = len(queue), time.monotonic() + BEAT
     try:
@@ -174,7 +182,10 @@ def run(queue, env, node, base, deadline, hang, say, seconds):
                 seconds[job['label']] = round(time.monotonic() - began, 1)
                 if process.returncode and not (job['area'] == 'python' and process.returncode == 5):   # 5: unittest ran no test
                     output.seek(0)
-                    new_failed, new_undecided, new_again = judge(job, output.read(), retry, node, base, say)
+                    text = output.read()
+                    if not job['files']:
+                        told[job['label']] = text
+                    new_failed, new_undecided, new_again = judge(job, text, retry, node, base, say)
                     failed += new_failed
                     undecided += new_undecided
                     again += new_again
@@ -217,6 +228,46 @@ def cannot_run(items, changed_tests, missing):
     return '', runnable, left
 
 
+def git(*words):
+    """One git answer about this checkout, stripped."""
+    return subprocess.run(['git', *words], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def near_of(files):
+    """tools/affected-tests.py --near for these files."""
+    out = subprocess.run([sys.executable, str(ROOT / 'tools/affected-tests.py'), '--near', '--files', *files], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    return json.loads(out) if files else {}
+
+
+def run_on_main(label, items, tree, env, node, base, deadline):
+    """The failing test names of one file on the main checkout `tree`, or None when it did not run there within the time left."""
+    area, name = items[label]
+    try:
+        for staged in {'desktop' if area == 'integration' else area} & set(STAGE):
+            subprocess.run([node, *STAGE[staged]], cwd=tree / FOLDERS[staged], env=env, check=True, capture_output=True, timeout=max(deadline - time.monotonic(), 0.1))
+        folder, argv = command(area, name, node, base, tree)
+        done = subprocess.run(argv, cwd=folder, env=env, capture_output=True, text=True, errors='replace', timeout=max(deadline - time.monotonic(), 0.1))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return near_main.names(done.stdout + done.stderr)
+
+
+def excuse(failed, told, changed, rules, items, env, node, base, deadline, say):
+    """(failures that still stop the push, lines of those red on main too). One checkout of main, made only when a failure could be excused."""
+    wanted = [label for label in failed if label in items and label not in rules and label not in changed and near_main.names(told.get(label, ''))]
+    if not wanted or time.monotonic() >= deadline:
+        return failed, []
+    commit = git('rev-parse', '--short', base)
+    try:
+        with near_main.checkout(ROOT, commit) as tree:
+            say(f'{len(wanted)} failed: running them on main {commit} to see whether they fail there too')
+            stop, excused = near_main.judge(failed, told, changed, rules, lambda label: run_on_main(label, items, tree, env, node, base, deadline))
+    except (OSError, subprocess.SubprocessError) as error:
+        say(f'could not check main {commit} ({error}): the failures stop the push')
+        return failed, []
+    return stop, [f'red on main too: {line} (main {commit})' for line in excused]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--base', default='origin/main')
@@ -225,20 +276,35 @@ def main(argv=None):
     started = time.monotonic()
     say = lambda words: print(f'near-tests: [{time.monotonic() - started:.0f}s] {words}', flush=True)
     try:
-        changed = subprocess.run(['git', 'diff', '--name-only', f'{args.base}...HEAD'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
-        out = subprocess.run([sys.executable, str(ROOT / 'tools/affected-tests.py'), '--near', '--files', *changed], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-        near = json.loads(out) if changed else {}
+        changed = git('diff', '--name-only', f'{args.base}...HEAD').split()
+        head, main_commit = git('rev-parse', 'HEAD'), git('rev-parse', args.base)
+        # The record speaks only for committed files; CI runs have none.
+        path = None if os.environ.get('CI') or git('status', '--porcelain', '--untracked-files=no') else near_record.place(ROOT, git('rev-parse', '--abbrev-ref', 'HEAD'))
+        record = near_record.load(path) if path else None
+        done = near_record.plan(record, head, main_commit, [], [], str)
+        if done['done']:
+            print(f'near-tests: already passed on {head[:8]} (same main): no run' + (f'; left to CI then: {len(done["left"])}:\n  ' + '\n  '.join(done['left']) if done['left'] else ''), flush=True)
+            return 0
+        near = near_of(changed)
         if os.environ.get('CI') and near.pop('integration', None) is not None:
             say('integration tests are not run here: the Integration workflow runs them on CI')
-        sys.path.insert(0, str(ROOT / 'tools'))
         from check import find_node
-        import near_queue
-        record = Path(tempfile.gettempdir()) / 'jobadabra-near-seconds.json'   # how long each file took last time, only to start slow ones later
+        durations = Path(tempfile.gettempdir()) / 'jobadabra-near-seconds.json'   # how long each file took last time, only to start slow ones later
         try:
-            seconds = json.loads(record.read_text())
+            seconds = json.loads(durations.read_text())
         except (OSError, ValueError):
             seconds = {}
         rules, others = order(near, seconds)
+        if record:
+            try:
+                since = order(near_of(git('diff', '--name-only', record['head'], 'HEAD').split()), seconds)[1]
+            except subprocess.CalledProcessError:   # the recorded commit is gone
+                record = None
+        if record:
+            every = len(others)
+            second = near_record.plan(record, head, main_commit, others, since, lambda item: label_of(*item))
+            others = second['run']
+            print(f'near-tests: second push: {len(others)} of {every} files of the change (and every rule test); the rest passed on {second["passed_on"][:8]} or before', flush=True)
         cycles = any(f.endswith(('.js', '.mjs', '.cjs')) and f.startswith(('desktop/', 'extension/', 'app-core/')) for f in changed)   # Why (23 Dec 2026, #5329): a cycle turned "pure checks" red
         ordered = rules + others
         node = find_node()[0] if any(area in FOLDERS or area == 'integration' for area, _ in ordered) else None
@@ -262,22 +328,30 @@ def main(argv=None):
     if stopped:
         print(f'near-tests: a test of what you changed cannot run: {stopped}. Nothing was pushed.', file=sys.stderr, flush=True)
         return 1
+    every_other = list(others)
     others = [item for item in others if item in ordered]
     if uninstalled:
         print(f'near-tests: {len(uninstalled)} files left to CI, they cannot run here ({"; ".join(sorted(set(missing.values())))}):\n  ' + '\n  '.join(uninstalled), flush=True)
     say(f'waited {waited:.0f}s for another run; {len(rules)} rule and guard tests (all of them), then {len(others)} tests of the change, nearest first, until {args.budget}s of running')
     # Why (23 Dec 2026): a test killed at the budget never removes its temp folder, and this computer's disk filled up. So each run has its own, removed whole at the end.
     scratch = tempfile.mkdtemp(prefix='nt-')
+    told, excused = {}, []
     try:
         began = started + waited
-        failed, left, undecided = run(jobs(rules, others, node, args.base, cycles), dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch), node, args.base, began + args.budget, began + HANG, say, seconds)
+        own = dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch)
+        failed, left, undecided = run(jobs(rules, others, node, args.base, cycles), own, node, args.base, began + args.budget, began + HANG, say, seconds, told)
+        stop_rules = {label_of(*item) for item in rules} | {CYCLES}
+        failed, excused = excuse(failed, told, set(changed), stop_rules, {label_of(*item): item for item in others}, own, node, args.base, began + args.budget, say)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
         try:
-            record.write_text(json.dumps(seconds))
+            durations.write_text(json.dumps(seconds))
         except OSError:
             pass
     held.close()
+    if path:
+        not_run = left + undecided + uninstalled
+        near_record.save(path, near_record.after(record, head, main_commit, every_other, lambda item: label_of(*item), failed, not_run))
     say(f'ran {time.monotonic() - started - waited:.0f}s, waited {waited:.0f}s for another run')
     if left:
         print(f'near-tests: {len(left)} of {len(ordered)} files left to CI, not run here (limit {args.budget}s):\n  ' + '\n  '.join(left), flush=True)
@@ -285,7 +359,9 @@ def main(argv=None):
         print(f'near-tests: {len(undecided)} timed out, not decided, left to CI:\n  ' + '\n  '.join(undecided), flush=True)
     if failed:
         print(f'near-tests: {len(failed)} failed, fix before the push:\n  ' + '\n  '.join(failed), file=sys.stderr, flush=True)
+        print('\n'.join(excused), flush=True)
         return 1
+    print('\n'.join(excused + ['']), end='', flush=True)
     print(f'near-tests: no failure; ran {time.monotonic() - started - waited:.0f}s, waited {waited:.0f}s for another run', flush=True)
     return 0
 

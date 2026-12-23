@@ -245,6 +245,7 @@ run_checks() {  # [why]
   # Why (23 Dec 2026, owner: "Can we detect/prevent red checks earlier in the loop ?"; yes to a small set on this Mac): 6 of the last 10 named failures were rule tests a session heard of only from CI, at the end.
   # A PR push only: the near tests (tools/affected_near.py), one run at a time: every rule and guard test, then the change's own, nearest first, about 5 minutes of running; what is left is named. NEAR_TESTS=0 skips it.
   if [ "$mode" = pr ] && [ -z "$external" ] && [ "${NEAR_TESTS:-1}" != 0 ] && [ -f "$here/tools/near-tests.py" ]; then
+    ! command -v ship_quota_wait >/dev/null 2>&1 || ship_quota_wait   # before the slot: a run that would stop on the quota must not hold it
     step "running the near tests (all rule tests, then the change's own; about 5 minutes)"
     python3 "$here/tools/near-tests.py" || { fail_reason="near tests failed, nothing was pushed (the list is above)"; exit 1; }
   fi

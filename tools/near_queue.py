@@ -82,6 +82,23 @@ class Turn:
         self.handle.close()
 
 
+def left_behind(handle, ticket, fcntl):
+    """Drop a ticket marked running while nothing holds the lock: its run was killed and its pid now belongs to another process. True when it was dropped."""
+    try:
+        if not ticket.stat().st_size:
+            return False
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    try:
+        ticket.unlink()
+    except OSError:
+        return False
+    finally:
+        fcntl.flock(handle, fcntl.LOCK_UN)
+    return True
+
+
 def one_at_a_time(say, temp=None):
     """Wait for this computer's turn. A run that dies keeps neither the lock nor its place."""
     temp = Path(temp or tempfile.gettempdir())
@@ -105,6 +122,8 @@ def one_at_a_time(say, temp=None):
                 return Turn(handle, ticket, temp)
             except OSError:   # a run of a branch without this queue holds the lock
                 words = 'next, after the run that holds the lock'
+        elif line and left_behind(handle, line[0], fcntl):
+            continue
         else:
             words = place_words(line, ticket, temp, now) if ticket in line else said
         if words != said and (now - last >= SAY_AGAIN or words.split(',')[0] != said.split(',')[0]):
