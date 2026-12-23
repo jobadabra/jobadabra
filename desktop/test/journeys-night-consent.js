@@ -32,6 +32,7 @@ test('a server fill ticks consents only when the person\'s switch is on', async 
   for (const settings of [{}, {acceptConsents: true}]) {
     const on = await asTheExtension(await batchWith(settings));
     assert.equal(on.allowed, true);
+    assert.equal(on.me.acceptConsents, true);   // said outright: a reader may take a missing value as "the person decides"
     assert.equal(on.later, true);
     assert.equal(on.config.checkEligibility, true);
   }
