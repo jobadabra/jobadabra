@@ -5,6 +5,21 @@ export const RESERVED = 'Background submit reserved';
 const PRESSED = 'Submit pressed in Chrome', REFUSED = 'Submit refused by the page';
 const ONE_PRESS_MS = 1000;   // a button's click and its form's submit event are one press
 
+const SERVED = new Set(['filled_on_server', 'server_needs_you']), UNKNOWN = 'submission_outcome_unknown';   // words-ok: our own hand-off reason ids
+
+/**
+ * A press on the form our server keeps open (lib/held-form.js). 'held_press', written BEFORE the Send leaves: the job is then one whose Submit may have been pressed, so this computer never fills or sends it again, also when the
+ * app quits in between. 'held_back': the site's own word that nothing was sent; it is the filled form it was. Pure. -> the new state, or null (not such a form, or the person already said it was not sent).
+ */
+export function heldPress(state, step, now) {
+  const pressed = !!state.heldWas && state.reason === UNKNOWN;
+  if (state.state !== 'needs_user_handoff' || state.attempt || state.submittedAt) return null;
+  if (step === 'held_press' && (pressed || SERVED.has(state.reason) && !state.notSentAt)) return {...state, reason: UNKNOWN, heldWas: pressed ? state.heldWas : state.reason, cloudAt: now, humanPressAt: now};
+  if (step !== 'held_back' || !pressed) return null;
+  const {heldWas, cloudAt: _at, humanPressAt: _press, ...rest} = state;
+  return {...rest, reason: heldWas};
+}
+
 /** `ask(entity, method, args)`: one store call; `serial(url, work)`: the job's own chain; `pressLines`: lib/press-line.js. */
 export function createPressEvents({ask, serial, realNow, pressLines}) {
   // The person's own press, held like Full automation's: one reserved attempt (personPress, and handoff's page Submit).

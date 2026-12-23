@@ -33,7 +33,7 @@ export const runName = (slot, tries = 0) => { const at = new Date(slot + tries *
 /**
  * deps: {storage, allowed() -> bool, schedule: {next(kind) -> ms | null, pick(kind, {except}) -> jobs, used(kind, slot, urls), again(urls)}, side (lib/background-apply-cloud.js), build(list) -> {batch}, stamp(job, built) -> what an auto job carries,
  * site: {runSend, runTakeBack, runsRead, stop, handoff}, report: {expect, began}, markApplied(url, why), config(mode), uuid(), now() -> ms, log}.
- * -> {leave(why), back({all}), elsewhere(kind, slot), stopFor(session), stopForUrl(url), holds(session), handoff(session), beforeDelete(), afterDelete()}; none throws.
+ * -> {leave(why), back({all}), elsewhere(kind, slot), stopFor(session), stopForUrl(url), holds(session), handoff(session), codeOf(session), heldPress(session, step), beforeDelete(), afterDelete()}; none throws.
  */
 export function createCloudRuns({storage, allowed, schedule, side, build, stamp, site, ownKey = () => '', report, markApplied, config, uuid, now = Date.now, log = () => {}}) {
   const book = () => ({entries: [], tries: {}, ...storage.settings().cloudRuns});
@@ -211,6 +211,24 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     return got.ok ? got : null;
   }
 
+  /** The site's own id of a form our server filled for this session and still keeps, or ''. */
+  const codeOf = session => { const found = jobOf(job => job.session === session); return found?.entry.state === 'filled' ? found.job.code : ''; };
+
+  /**
+   * What became of the Send on a form our server keeps open (lib/held-form-wiring.js): 'press' it may leave, 'back' nothing was sent, 'sent' the site confirmed it (the job is Applied). -> whether it is written; a Send waits for it.
+   * Not on the runs' own queue: it never waits for a question to the site.
+   */
+  async function heldPress(session, step) {
+    const found = jobOf(job => job.session === session);
+    if (found?.entry.state !== 'filled') return false;
+    const noted = await side.heldPress(session, step === 'back' ? 'held_back' : 'held_press');
+    if (step !== 'sent') return !!noted;
+    const saved = await side.take(session, {state: 'submitted', attempt: found.entry.run});
+    if (!saved || saved.retry) return false;
+    await markApplied(found.job.url, 'Your Send on our servers: the page\'s own confirmation').catch(error => log('held form: Applied not saved', {error: String(error?.message || error).slice(0, 120)}));
+    return true;
+  }
+
   /** Before our copies are deleted: every result the site can tell now is written. */
   const beforeDelete = () => back({all: true});
   /**
@@ -227,5 +245,5 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     return book().entries.filter(entry => entry.task === 'auto' && ['held', 'handing', 'sent'].includes(entry.state)).reduce((sum, entry) => sum + entry.jobs.length, 0);
   });
 
-  return {leave, back, elsewhere, holds, handoff, beforeDelete, afterDelete, stopFor: session => stopOne(job => job.session === session), stopForUrl: url => stopOne(job => job.url === url)};
+  return {leave, back, elsewhere, holds, handoff, codeOf, heldPress, beforeDelete, afterDelete, stopFor: session => stopOne(job => job.session === session), stopForUrl: url => stopOne(job => job.url === url)};
 }
