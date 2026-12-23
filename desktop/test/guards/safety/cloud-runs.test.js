@@ -3,68 +3,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {liveButtons, liveCard} from '../../../renderer/live-card.js';
-import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
-import {createCloudSide} from '../../../lib/background-apply-cloud.js';
 import {eraseKeepingResults} from '../../../lib/cloud-runs-wire.js';
-import {FILLED, NEEDS, START_AFTER_MS, createCloudRuns, reasonOf, runName, whyOf} from '../../../lib/cloud-runs.js';
-
-const T0 = new Date(2026, 11, 14, 8, 0).getTime(), SLOT = new Date(2026, 11, 14, 9, 0).getTime(), HOUR = 3600000;
-const AUTO = {mode: 'auto', chosenAt: '2026-12-01T10:00:00Z', autoConfirmedAt: '2026-12-01T10:00:01Z', auto: {waitMin: 0}};
-const url = n => `https://jobs.example.test/${n}`, job = n => ({code: `J${n}`, url: url(n), title: `Role ${n}`, company: 'Birch'});
-const copy = value => JSON.parse(JSON.stringify(value));
-
-// The site's side of a run (jobadabra-web api/ready-scheduled.js). `net`: 'ok', 'lost' (the request never arrives), 'late' (it arrived, its answer did not).
-function fakeSite(clock) {
-  const site = {net: 'ok', runs: new Map(), attempts: [], stopped: [], refuse: null, posts: []};
-  const key = ({task, run}) => `${task} ${run}`;
-  const answered = value => (site.net === 'ok' ? value : {ok: false, error: 'offline'});
-  site.arrive = batch => { if (!site.runs.has(key(batch))) site.runs.set(key(batch), {run: batch.run, task: batch.task, state: 'queued', at: new Date(clock()).toISOString(), jobs: batch.jobs.map(each => ({job: each.id, state: 'queued', wall: '', at: '', left: 0, human: false}))}); return {ok: true, state: site.runs.get(key(batch)).state}; };
-  site.start = (task, done = []) => { for (const row of site.runs.values()) if (row.task === task && row.state === 'queued') { row.state = 'running'; site.worked = [...(site.worked || []), ...row.jobs.map(each => each.job)]; row.jobs.forEach((each, at) => { each.state = done[at] || 'filling'; }); return row; } return null; };
-  site.api = {
-    runSend: async (_s, batch) => { site.posts.push(copy(batch)); if (site.refuse) return site.refuse; if (site.net === 'lost') return {ok: false, error: 'offline'}; return answered(site.arrive(batch)); },
-    runTakeBack: async (_s, given) => {
-      if (site.net === 'lost') return {ok: false, error: 'offline'};
-      const row = site.runs.get(key(given));
-      if (!row) site.runs.set(key(given), {...given, state: 'deleted', at: new Date(clock()).toISOString(), jobs: []});
-      else if (row.state === 'queued') Object.assign(row, {state: 'deleted', jobs: []});
-      return answered({ok: true, held: !!row && row.jobs.length > 0 && row.state !== 'deleted'});
-    },
-    runsRead: async () => answered({ok: true, runs: copy([...site.runs.values()].filter(row => row.jobs.length)), attempts: copy(site.attempts)}),
-    stop: async (_s, code) => { if (site.net === 'lost') return {ok: false, error: 'offline'}; site.stopped.push(code); return {ok: true}; },
-    handoff: async (_s, code) => answered({ok: true, url: url(code), snapshot: {fields: []}}),
-  };
-  return site;
-}
-
-function rig({keeper = null, allowed = true, jobs = {apply: [job(1), job(2)], ready: [job(3)]}, settings = {}, attachments = {}} = {}) {
-  let id = 0;
-  const r = {now: T0, allowed, jobs, settings, next: {apply: SLOT, ready: SLOT}, applied: [], used: [], again: [], mails: [], reports: [], began: [], told: [], storeDown: false};
-  const apps = new Map(), sections = new Map(), events = [];
-  for (const each of Object.values(jobs).flat()) { apps.set(each.url, {id: `job-${each.code}`, url: each.url, stage: 'Kit ready', company: 'Birch'}); sections.set(`job-${each.code}:📝 Application kit`, '```json\n{"eligible":true,"answers":[]}\n```'); }
-  const call = async (_s, entity, method, args) => {
-    if (r.storeDown) throw new Error('store down');
-    if (entity === 'applications' && method === 'get') return apps.get(args.url) || null;
-    if (entity === 'applications' && method === 'section') return sections.get(`${args.app_id}:${args.name}`) || '';
-    if (entity === 'applications' && method === 'set_section') { sections.set(`${args.app_id}:${args.name}`, args.markdown); return null; }
-    if (entity === 'events' && method === 'list') return events.filter(event => !args.kind || event.kind === args.kind);
-    if (entity === 'events' && method === 'add') { const row = {...args, id: `e${++id}`}; events.push(row); return row; }
-    throw new Error(`unexpected ${entity}.${method}`);
-  };
-  r.store = createBackgroundApplyStore({}, {call, now: () => r.now, realNow: () => r.now, uuid: () => `attempt-${++id}`});
-  r.records = new Map();
-  const terminals = {list: () => [...r.records.values()], byUrl: at => [...r.records.values()].find(each => each.url === at) || null, remove: session => r.records.delete(session), report: () => {}, startForm: given => { const item = {...given, startedAt: new Date(r.now).toISOString()}; r.records.set(given.id, item); return item; }};
-  const cache = (item, state) => { item.background = {mode: state.mode, state: state.state, reason: state.reason || ''}; };
-  const side = createCloudSide({keeper, store: r.store, terminals, serial: work => work(), cache, itemFor: session => r.records.get(session) || null, closeSession: async () => true, notify: (...given) => r.told.push(given), tellAway: () => {}, applied: () => ({add: row => r.mails.push(row.title)}), log: () => {}, now: () => r.now});
-  r.site = fakeSite(() => r.now);
-  const storage = {settings: () => copy(r.settings), saveSettings: patch => { r.settings = {...r.settings, ...copy(patch)}; }};
-  // A new `open` is a new start of the app on the same store, settings and Applying list: what a crash leaves.
-  r.open = () => { r.runs = createCloudRuns({storage, allowed: () => r.allowed, side, site: r.site.api, now: () => r.now, uuid: () => `s${++id}`, config: mode => ({...AUTO, mode}), stamp: async each => ({item: {session: each.session, mode: 'auto'}}),
-    schedule: {next: kind => r.next[kind] ?? null, pick: async (kind, {except, onWait}) => { for (const each of r.waits?.[kind] || []) onWait(each); return (r.jobs[kind] || []).filter(each => !except.has(each.url) && !terminals.byUrl(each.url)); }, used: (kind, _slot, urls) => r.used.push([kind, ...urls]), again: urls => r.again.push(...urls)},
-    build: async list => ({batch: {jobs: list.map(each => ({id: each.code, url: each.url, cv: attachments[each.code]}))}}), report: {expect: (kind, list) => { r.reports.push([kind, list.length]); return 1; }, began: (_run, urls, how) => { r.began.push([urls.length, how]); }}, markApplied: async at => { r.applied.push(at); }}); return r.runs; };
-  r.open();
-  r.state = async n => (await r.store.read(url(n)))?.state || '';
-  return r;
-}
+import {FILLED, NEEDS, START_AFTER_MS, reasonOf, runName, whyOf} from '../../../lib/cloud-runs.js';
+import {T0, SLOT, HOUR, AUTO, url, job, rig} from '../../cloud-runs-rig.js';
 
 test('without the yes nothing leaves: no batch, no book, no application', async () => {
   const r = rig({allowed: false});
@@ -449,4 +390,72 @@ test('a named run without the yes, refused by our server, or for a job with an a
   r.records.set('mine', {id: 'mine', url: url(3)});
   assert.equal((await r.runs.one(url(3), false, [job(3)])).ok, false, 'an open application is never filled a second time beside itself');
   assert.equal(r.site.posts.length, 2);
+});
+
+// A272 (seen 23 Dec 2026): Cancel on a form whose server run had ended, then a new server fill of the same job: "stopped" within a second. The first Stop was answered 404, so it was told again, by the job's code, into the new run.
+const liveIn = (r, task) => [...r.site.runs.values()].filter(row => row.task === task && row.state === 'queued').flatMap(row => row.jobs.map(each => each.job));
+async function filledThenCancelled(r, {offline = false} = {}) {
+  await r.runs.one(url(1), false, r.jobs.apply);
+  Object.assign(r.site.start('fill', ['prepared']), {state: 'finished'});
+  r.now += HOUR;
+  await r.runs.back({all: true});
+  const session = [...r.records.keys()][0];
+  if (offline) r.site.net = 'lost';
+  await r.runs.stopFor(session);
+  await r.store.handoff(url(1), session, '', 'cancelled');
+  r.records.delete(session);
+}
+
+test('A272: a Stop for a run that is over is answered once, never told again, and the job\'s next run stays alive', async () => {
+  const r = rig({jobs: {apply: [job(1)]}});
+  r.site.strict = true;
+  await filledThenCancelled(r);
+  assert.deepEqual(await r.runs.one(url(1), false, r.jobs.apply), {ok: true});
+  await r.runs.back();
+  assert.deepEqual([r.site.stopped, liveIn(r, 'fill')], [['J1'], ['J1']]);
+});
+
+test('A272: a Stop pressed with no network is told before the job goes out again, never after; while it cannot be told, the job does not go', async () => {
+  const r = rig({jobs: {apply: [job(1)]}});
+  r.site.strict = true;
+  await filledThenCancelled(r, {offline: true});
+  assert.deepEqual(await r.runs.one(url(1), false, r.jobs.apply), {ok: false, code: 'no-answer'});
+  assert.equal(r.site.posts.length, 1);
+  r.site.net = 'ok';
+  assert.deepEqual(await r.runs.one(url(1), false, r.jobs.apply), {ok: true});
+  await r.runs.back();
+  assert.deepEqual([r.site.stopped, liveIn(r, 'fill')], [['J1'], ['J1']]);
+});
+
+test('A272: "no such run" while the hand-over is unanswered is not the end: it may still arrive, so the Stop is told again', async () => {
+  const r = rig({jobs: {apply: [job(1)]}});
+  r.site.strict = true;
+  r.site.net = 'late';
+  await r.runs.one(url(1), false, r.jobs.apply);
+  const session = [...r.records.keys()][0];
+  r.site.net = 'ok';
+  r.site.runs.clear();   // not arrived yet: the site knows nothing of it
+  await r.runs.stopFor(session);
+  assert.equal(r.settings.cloudRuns.entries[0].jobs[0].heard, undefined);
+});
+
+test('A272: a Stop by address reaches the newest run of the job, not an earlier one still in the book', async () => {
+  const r = rig({jobs: {apply: [job(1)]}});
+  r.site.strict = true;
+  await filledThenCancelled(r);
+  await r.runs.one(url(1), false, r.jobs.apply);
+  assert.equal(await r.runs.stopForUrl(url(1)), true);
+  assert.deepEqual([r.site.stopped, liveIn(r, 'fill')], [['J1', 'J1'], []]);
+});
+
+test('A272: a form our server ended as "stopped", with no Stop of the person\'s, comes back as one with nothing filled, for a fill and for a send', async () => {
+  for (const send_ of [false, true]) {
+    const r = rig({jobs: {apply: [job(1)]}});
+    await r.runs.one(url(1), send_, r.jobs.apply);
+    Object.assign(r.site.start(send_ ? 'auto' : 'fill', ['stopped']), {state: 'finished'});
+    r.now += HOUR;
+    await r.runs.back({all: true});
+    const [record] = [...r.records.values()];
+    assert.equal(record.background.server.empty, true, send_ ? 'a send' : 'a fill');
+  }
 });
