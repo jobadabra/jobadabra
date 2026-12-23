@@ -18,10 +18,7 @@
   }
  ],
  "ai": {
-  "/extension/pick-choice": {
-   "ok": true,
-   "choice": "Cookie notice"
-  },
+  "/extension/cookie-buttons": {"ok": true, "does": {"Cookie notice": "other", "Verstanden": "accept"}},
   "/extension/page-kind": {
    "ok": true,
    "kind": "posting",
