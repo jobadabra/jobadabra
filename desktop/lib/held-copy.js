@@ -18,11 +18,13 @@ export function endOf({state, listed, outcome = ''}, session, waits) {
 
 /** `site`: {heldFormsOn(), heldForm, heldDone, handoff}; `side`: lib/background-apply-cloud.js {servedEnd, savedHere, keepAgain}. -> {look(entry, {all}) -> the entry with what was told (`job.told`) and how long the site keeps it (`until`)}; never throws. */
 export function createHeldCopies({storage, site, side, waits, now = Date.now, log = () => {}}) {
-  const next = new Map();   // job code -> when it is asked about again
+  const next = new Map(), retell = new Map();   // job code -> when it is asked about again, and when the site is told again
+  const waiting = (when, job, all) => !all && (when.get(job.code) || 0) > now();
   async function tell(job, done) {
     const told = await site.heldDone(storage, job.code, done);
-    if (told.ok) { log('held form: the site may delete its copy', {done}); next.delete(job.code); return {...job, told: done}; }
-    log('held form: the site did not hear it, told again', {done, status: told.status || 0});
+    if (told.ok) { log('held form: the site may delete its copy', {done}); next.delete(job.code); retell.delete(job.code); return {...job, told: done}; }
+    retell.set(job.code, now() + ASK_MS);
+    log('held form: the site did not hear it, told again later', {done, status: told.status || 0});
     return job;
   }
   // The hold is over and the site still has the copy: it is brought here, unless this computer's own is newer.
@@ -35,8 +37,8 @@ export function createHeldCopies({storage, site, side, waits, now = Date.now, lo
     if (job.told) return {job};
     const end = await side.servedEnd(job, waits);
     if (!end || end === 'unsure') return {job};
-    if (end === 'sent' || end === 'cancelled') return {job: await tell(job, end)};
-    if (!all && (next.get(job.code) || 0) > now()) return {job};
+    if (end === 'sent' || end === 'cancelled') return {job: waiting(retell, job, all) ? job : await tell(job, end)};
+    if (waiting(next, job, all)) return {job};
     next.set(job.code, now() + ASK_MS);
     const got = await site.heldForm(storage, job.code);
     if (!got.ok) return {job};

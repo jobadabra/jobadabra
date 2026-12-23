@@ -4,6 +4,7 @@
 import {readFormEdit, readHandoff} from './live-view-handlers.js';
 import {answersFromSnapshot} from './ready-handoff.js';
 import {keptMissing} from './state-checks.js';
+import {answersPlaced, reopenAnswers, waitingAnswers} from './after-check-answers.js';
 import {sessionTabUrl} from './session-tab.js';
 
 const READ_MS = 3000;   // one read of a held tab (its address, then the page): a busy browser is skipped, the next step reads again
@@ -107,6 +108,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     if ((!claimed?.restoredAt && !claimed?.resumedAt) || from !== 'queued') return command;
     kept.files?.unsee(job.session);
     kept.unprove?.(job.session);
+    reopenAnswers(kept, job.session);
     await reseed(job.session, job.url);
     // A form filled again after a Submit with no result (lib/unsure-restore.js) is not `held`: the extension's own row still remembers that press and would turn it back; this run is a Background fill and never presses.
     return {...command, restored: true, ...(claimed.restoredAt && claimed.reopenedBy !== 'person' && !claimed.unsurePress ? {held: true} : {})};
@@ -123,7 +125,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   const keepServed = (session, url, handoff) => {
     try { return !!kept.saveServed(session, url, handoff); } catch (error) { log('apply', 'server form not kept', {session, error: String(error?.message || error)}); return false; }
   };
-  return {keepServed, savedAt: id => kept.savedAt?.(id) || 0, forget: id => kept.forget(id), snap, snapAll, outlives, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url) || !!kept.unread?.(id),   // one that cannot be read goes on in its own session too: a new one would fill as if nothing had been changed
+  return {keepServed, savedAt: id => kept.savedAt?.(id) || 0, forget: id => kept.forget(id), waitingAnswers: id => waitingAnswers(kept, id), answersPlaced: (id, placed) => answersPlaced(kept, id, placed), snap, snapAll, outlives, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url) || !!kept.unread?.(id),   // one that cannot be read goes on in its own session too: a new one would fill as if nothing had been changed
     /** Why the one Submit gate sends nothing (lib/kept-forms.js notTheirs), '' when the page holds what the person left. */
     notTheirs: id => kept.notTheirs?.(id) || '', heldSend, editable, sweep: () => kept.sweep(),
     /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */

@@ -130,6 +130,8 @@
   };
   // The stage a Use missed at, one fixed code for the log (never the answer).
   const missWhy = (result, current, row, armed) => (result?.error ? 'fill-error' : result?.held ? 'page-held' : current?.field !== row.field ? 'field-moved' : armed ? 'menu-armed' : 'not-held');
+  // Which refusal a fill-error was (A216): the page is stopped (a hand-over, Stop), its helpers did not load, or the type of what was thrown.
+  const errorKind = result => (result.stopped ? 'stopped' : result.errorKind || 'not-loaded');
   // A write count alone is only an attempt. Verify that the same control still holds the requested value.
   window.__jobadabraFillOne = async (label, value, person = false) => {
     try {
@@ -150,7 +152,7 @@
       // Chrome's page translation rewrites the form's words, but not the answers.
       const armed = !!el?.closest('[data-jobadabra-armed]');
       const why = ok ? '' : missWhy(result, current, row, armed);
-      return {ok, armed, ...(why ? {why} : {}), ...(armed ? {label: row.label} : {}),   // the armed menu is read back under the field's own words
+      return {ok, armed, ...(why ? {why} : {}), ...(why === 'fill-error' ? {kind: errorKind(result)} : {}), ...(armed ? {label: row.label} : {}),   // the armed menu is read back under the field's own words
         translated: /\btranslated-(ltr|rtl)\b/.test(document.documentElement.className)};
     } catch { return {ok: false, why: 'threw'}; }
   };

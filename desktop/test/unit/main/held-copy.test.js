@@ -34,10 +34,12 @@ test('a copy that could not be fetched yet keeps the card for as long as the sit
   assert.equal((await rig().look()).entry.until, NOW - 1, 'here already: this computer\'s own copy counts');
 });
 
-test('sent and cancelled are told without asking about the form, again until the site heard it', async () => {
+test('sent and cancelled are told without asking about the form, again every 15 minutes until the site heard it', async () => {
   for (const end of ['sent', 'cancelled']) {
     const r = await rig({end, hears: false}).look();
-    r.hears = true;
+    await r.look();
+    assert.equal(r.told.length, 1, 'not every minute while the site cannot be reached');
+    r.hears = true; r.now += ASK_MS;
     await r.look(); await r.look();
     assert.deepEqual([r.told, r.asked], [[`a1 ${end}`, `a1 ${end}`], 0]);
   }

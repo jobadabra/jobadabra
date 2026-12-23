@@ -215,7 +215,9 @@ export async function pullInbox(storage, runEngine, options = {}) {
     const {code, stdout} = await runEngine(['src', 'hosted', '--merge', file]);
     if (code !== 0) return {ok: false, error: 'Could not add the new matches just now.'};
     save(storage, {after: Math.max(...matches.map(match => match.id)), lastPullAt: new Date().toISOString()});
-    return {ok: true, added: Number(/(\d+) new matches added/.exec(stdout || '')?.[1] || 0), arrived: matches.length};
+    const added = Number(/(\d+) new matches added/.exec(stdout || '')?.[1] || 0);
+    appLog('hosted', 'server search results arrived', {arrived: matches.length, added});
+    return {ok: true, added, arrived: matches.length};
   } finally { fs.rmSync(file, {force: true}); }
 }
 
