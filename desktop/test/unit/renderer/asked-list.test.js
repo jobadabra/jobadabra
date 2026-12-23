@@ -23,7 +23,7 @@ test('every question has one row, and the number left is the number of rows', ()
 
 test('answers go in one at a time, and only the last one lets the run go on', async () => {
   const {calls, write} = recorder(), list = askedList(FORM, {write}), [city, visa, agree] = [...list.querySelectorAll('li')];
-  const input = city.querySelector('input');
+  const input = city.querySelector('.ss-ask-input');
   change(input, {value: 'Berlin'}, 'input');
   button(city, /^Use$/).click(); await settle();
   button(visa, /^No$/).click(); await settle();
@@ -38,7 +38,7 @@ test('answers go in one at a time, and only the last one lets the run go on', as
 test('two answers given before the first is written: one goes in at a time, and the second is the last', async () => {
   const calls = [], open = [], write = (item, {value}, {last}) => { calls.push([item.label, value, last]); return new Promise(resolve => open.push(resolve)); };
   const list = askedList({pending: ['Salary', 'Notice period']}, {write}), rows = [...list.querySelectorAll('li')];
-  rows.forEach((row, n) => change(row.querySelector('input'), {value: `answer ${n}`}, 'input'));
+  rows.forEach((row, n) => change(row.querySelector('.ss-ask-input'), {value: `answer ${n}`}, 'input'));
   rows.forEach(row => button(row, /^Use$/).click());
   await settle();
   assert.deepEqual(calls, [['Salary', 'answer 0', false]], 'the second waits for the first');
@@ -51,7 +51,7 @@ test('two answers given before the first is written: one goes in at a time, and 
 test('when the first of two quick answers is refused, the second is not the last; trying again is', async () => {
   const calls = [], replies = ['refused', 'done', 'done'], write = async (item, answer, {last}) => { calls.push([item.label, last]); return replies.shift(); };
   const list = askedList({pending: ['Salary', 'Notice period']}, {write}), rows = [...list.querySelectorAll('li')];
-  rows.forEach(row => change(row.querySelector('input'), {value: 'x'}, 'input'));
+  rows.forEach(row => change(row.querySelector('.ss-ask-input'), {value: 'x'}, 'input'));
   rows.forEach(row => button(row, /^Use$/).click());
   await settle(); await settle();
   button(rows[0], /^Use$/).click(); await settle();
@@ -61,7 +61,7 @@ test('when the first of two quick answers is refused, the second is not the last
 test('an empty answer is never sent, and a refused one stays in its box to be tried again', async () => {
   let reply = 'refused';
   const calls = [], list = askedList({pending: ['City']}, {write: async (item, value) => { calls.push(value); return reply; }});
-  const input = list.querySelector('input'), use = button(list, /^Use$/);
+  const input = list.querySelector('.ss-ask-input'), use = button(list, /^Use$/);
   use.click(); await settle();
   assert.deepEqual(calls, [], 'nothing typed: nothing sent');
   change(input, {value: 'Berlin'}, 'input');
@@ -136,7 +136,7 @@ test('a question that takes several answers is never written here: it stays open
   const list = askedList({pending: ['Languages', 'Salary'], choices: [languages], asks: [{...languages, type: 'checkbox-group', multiple: true}]}, {write, showInPage: label => shown.push(label)}), [several, salary] = [...list.querySelectorAll('li')];
   assert.deepEqual([...several.querySelectorAll('button')].map(node => node.textContent), ['Open in form'], 'no option to press');
   assert.equal(list.next().question, 'Salary', 'what can be answered here comes first');
-  change(salary.querySelector('input'), {value: '95000'}, 'input');
+  change(salary.querySelector('.ss-ask-input'), {value: '95000'}, 'input');
   button(salary, /^Use$/).click(); await settle();
   assert.deepEqual(calls, [['Salary', {value: '95000'}, false]], 'not the last answer, so nothing resumes');
   assert.deepEqual([list.left(), list.next().kind], [1, 'page']);
@@ -262,7 +262,7 @@ for (const result of ['refused', 'failed']) {
 
 test('while an answer is on its way the row says so, and nothing is said once the page holds it', async () => {
   let done; const list = askedList({pending: ['City']}, {write: () => new Promise(resolve => { done = resolve; })}), row = list.querySelector('li');
-  change(row.querySelector('input'), {value: 'Zurich'}, 'input');
+  change(row.querySelector('.ss-ask-input'), {value: 'Zurich'}, 'input');
   button(row, /^Use$/).click(); await settle();
   assert.match(row.querySelector('.ss-ask-said').textContent, /Putting it in the form/);
   done('done'); await settle();
@@ -273,4 +273,21 @@ test('a consent with no clear agreeing option stays a menu of the form\'s option
   const unread = {...CONSENT.asks[0], agrees: undefined};
   const list = askedList({...CONSENT, asks: [unread]}, recorder());
   assert.equal(list.querySelector('input[type=checkbox]'), null);
+});
+
+// A218 (27, seen live 22 Dec 2026): a drafted answer of 370 characters sat in a one-line box, so the person could not read what Use would put in the form.
+test('a drafted text answer is shown whole, in a box that grows with it and takes no line breaks', async () => {
+  const draft = 'I run the on-call rota and cut its pages by half. '.repeat(8).trim();
+  const {calls, write} = recorder(), list = askedList({pending: ['Additional Information'], drafts: [{label: 'Additional Information', value: draft}], suggested: {'Additional Information': draft}}, {write, typed: {'Additional Information': draft}});
+  const box = list.querySelector('textarea');
+  assert.ok(box, 'the form’s own field is one line, and the draft still has to be readable');
+  assert.equal(box.value, draft);
+  assert.deepEqual([box.rows, box.className.split(' ').includes('line-box')], [1, true]);
+  change(box, {value: 'first\nsecond'}, 'input');
+  assert.equal(box.value, 'first second', 'a pasted line break never reaches a one-line field');
+  let stopped = 0;
+  for (const run of box.listeners.keydown) run({key: 'Enter', target: box, preventDefault: () => { stopped += 1; }});
+  await settle();
+  assert.ok(stopped, 'Enter starts no new line');
+  assert.deepEqual(calls, [['Additional Information', {value: 'first second'}, true]], 'and presses Use, as before');
 });

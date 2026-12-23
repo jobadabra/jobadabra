@@ -108,7 +108,7 @@ test('only an approved queue save without form delivery uses the scoped learner'
 
 test('Fill it in opts an accepted suggestion into the scoped queue save', async () => {
   const source = read('pages/session-needs.js').match(/export (function askRow[\s\S]+?\n\})/)[1];
-  const make = new Function('deps', 'const {el, titleLine, t, loadAnswers, savedAnswers, savedFor, watchId, smallButton, sendAnswer, handled, keep, updateNeedsCount, forgotten, savedLine, offline, submitOnEnter, badge, markKnockout} = deps; ' + source + '; return askRow;');
+  const make = new Function('deps', 'const {el, titleLine, t, loadAnswers, savedAnswers, savedFor, watchId, smallButton, sendAnswer, handled, keep, updateNeedsCount, forgotten, savedLine, offline, submitOnEnter, badge, markKnockout, lineBox, typedAsks} = deps; ' + source + '; return askRow;');
   const pressed = [], shown = [], calls = [];
   const suggested = '2 months';
   const askRow = make({
@@ -118,6 +118,7 @@ test('Fill it in opts an accepted suggestion into the scoped queue save', async 
     sendAnswer: async (...args) => { calls.push(args); return {ok: true, queued: true, remembered: true, outcome: 'To send'}; },
     handled: new Map(), keep() {}, updateNeedsCount() {}, forgotten: new Set(), savedLine: label => shown.push(label),
     offline() {}, submitOnEnter() {}, badge() {}, markKnockout: row => row,
+    lineBox: () => ({classList: {add() {}}, setAttribute() {}, addEventListener() {}}), typedAsks: {start: (_key, value) => value, note() {}},
   });
   askRow({question: 'Notice period', suggested, text: 'Notice period'}, {id: 'job-one', stage: 'account'});
   await pressed[0]();

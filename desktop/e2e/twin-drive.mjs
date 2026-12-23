@@ -128,7 +128,7 @@ const commands = {
   async type(title, text) {
     const app = await connect('cdp');
     const win = appWindow(app.pages);
-    const input = win.locator('li', {hasText: title}).filter({has: win.locator('input.ss-ask-input')}).first().locator('input.ss-ask-input');
+    const input = win.locator('li', {hasText: title}).filter({has: win.locator('.ss-ask-input:not(select)')}).first().locator('.ss-ask-input:not(select)');
     await win.bringToFront();
     await show(input, `typing "${text}" into ${title}, then Enter`);
     await input.fill(text);

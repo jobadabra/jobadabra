@@ -69,7 +69,7 @@
 .ss-asked > .ss-need.is-used .ss-need-num { background: var(--good-soft); color: var(--good); }
 .ss-ask-done b { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ss-asked .ss-ask-line { gap: var(--sp-2); }
-.ss-asked .ss-ask-input:is(input, select) { flex: 1 1 160px; min-width: 0; max-width: none; }
+.ss-asked .ss-ask-input:is(input, select, textarea.line-box) { flex: 1 1 160px; min-width: 0; max-width: none; }
 .ss-asked .ss-ask-input[type=number] { flex: 0 0 140px; }
 .ss-asked .ss-ask-input:is(.segmented, .qa-several) { flex: 0 1 auto; max-width: calc(100% - 72px); }
 .ss-asked .qa-several { min-width: 0; }

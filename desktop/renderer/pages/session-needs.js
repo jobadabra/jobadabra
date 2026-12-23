@@ -1,4 +1,5 @@
 // Session page: what Claude needs from you, and the form page in step.
+import {rowPicks} from '../proposal-pick.js'; import {lineBox} from '../question-control.js';
 import {shownQuestion} from '../full-question.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -399,17 +400,18 @@ function savedLine(question) {
   line.append(t('pagesAuditThird.a186'), forget);
   return line;
 }
+const typedAsks = rowPicks();
 export function askRow(need, item) {
   const li = el('li', 'ss-need is-ask');
   const body = el('div', 'ss-need-body');
   body.append(titleLine(need.question));
   if (need.why) body.append(el('span', 'ss-need-desc small', need.why));
-  const input = el('input', 'ss-ask-input');
-  input.type = 'text';
-  input.placeholder = t('pagesCommon.yourAnswer');
+  const input = lineBox('', t('pagesCommon.yourAnswer'));
+  input.classList.add('ss-ask-input');
   loadAnswers();
   const saved = savedAnswers.get(need.question) ?? savedFor(need.question);
-  input.value = saved || need.suggested;
+  input.value = typedAsks.start(`${item.id}|${need.text}`, saved || need.suggested);   // a redraw builds a new box: what was typed lives beside it
+  input.addEventListener('input', () => typedAsks.note(`${item.id}|${need.text}`, input.value));
   // The one click that unblocks it: Claude types the answer into the form.
   const key = `${item.id}|${need.text}`;
   li.dataset.key = key;
