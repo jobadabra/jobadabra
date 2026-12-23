@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Prints how one answer of a form came about, from the record this computer keeps (desktop/lib/answer-chain.js): node desktop/scripts/answer-chain.mjs [<words of the job's address>] [<words of the question>] [--data <folder>]
 // With no question it lists the job's questions, with no job the jobs. Read-only. It prints the person's answers in this terminal and nowhere else: never paste its output into an issue, a PR or Notion.
-import os from 'node:os';
+import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {realDataFolders} from '../lib/app-identity.js';
 import {countsOf, createAnswerChains} from '../lib/answer-chain.js';
 
 const day = at => new Date(at).toISOString().slice(0, 16).replace('T', ' ');
@@ -21,8 +22,8 @@ export function linesOf(field) {
     ...(field.corrected ? [`  you ${field.corrected.value ? `changed it to "${field.corrected.value}"` : 'cleared it'} · ${day(field.corrected.at)}`] : [])];
 }
 
-/** The app's own data folder, or the one named. */
-const folderOf = named => named || process.env.JOBADABRA_USER_DATA || (process.platform === 'win32' ? path.join(process.env.APPDATA || os.homedir(), 'Job Pilotto') : process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Application Support', 'Job Pilotto') : path.join(os.homedir(), '.config', 'Job Pilotto'));
+/** The folder named, or the app's own data folder that holds a record (the new name first). */
+const folderOf = named => named || process.env.JOBADABRA_USER_DATA || realDataFolders().find(dir => fs.existsSync(path.join(dir, 'answer-chains'))) || realDataFolders()[0];
 
 function main(args) {
   const at = args.indexOf('--data'), named = at >= 0 ? args.splice(at, 2)[1] : '', [job, ...words] = args, question = words.join(' ');

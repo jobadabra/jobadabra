@@ -244,13 +244,13 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const { found, kit, profile, standard, search, cvFacts, mine, via = '' } = context || await answerContext(env, url);
   const job = found || { title: '', company: '', url };
   const anthropic = client || anthropicClient(anthropicKey(env));
+  const rules = (test ? `${INSTRUCTIONS}\n\n${TEST_MODE}` : INSTRUCTIONS) + (cvFacts ? `\n${CV_FACTS_RULE}` : '');
   const ask = (list, note = '') => anthropic.messages.create({
     model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL,
     max_tokens: 16000,
-    // The profile and standard answers are the same for every form: cached, so a multi-page form
-    // or the next application within five minutes pays a tenth for them.
+    // The profile and standard answers are the same for every form: cached, so a multi-page form or the next application within five minutes pays a tenth for them.
     system: [
-      { type: 'text', text: (test ? `${INSTRUCTIONS}\n\n${TEST_MODE}` : INSTRUCTIONS) + (cvFacts ? `\n${CV_FACTS_RULE}` : '') },
+      { type: 'text', text: rules },
       { type: 'text', text: `<profile>\n${profile}\n</profile>\n<standard_answers>\n${standard}\n</standard_answers>${search ? `\n<search_preferences>\n${search}\n</search_preferences>` : ''}${cvFacts}`,
         cache_control: { type: 'ephemeral' } },
     ],
@@ -356,7 +356,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
       ...heldKinds(all, known), ...stillMissing.map(unanswered)],
     cover_letter: kit?.cover_letter || '', private_fields: (result.private_fields || []).filter((id) => fields.some((f) => f.field === id)),
     usd: Math.round((costOf(usage) + costOf(declared.usage || {}) + costOf(knockouts.usage || {})) * 10000) / 10000,
-    by: { model: String(response.model || '').slice(0, 40), prompt: promptMark(INSTRUCTIONS) }, billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
+    by: { model: String(response.model || '').slice(0, 40), prompt: promptMark(rules) }, billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
   };
 }
 

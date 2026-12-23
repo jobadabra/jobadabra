@@ -1,7 +1,7 @@
 // How each answer of a fill came about (extension/page/answer-chain.js on a real page, put together by extension/answer-chain.js): places in order, why each was taken or not, and the AI's fact.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chainOf } from '../../extension/answer-chain.js';
+import { chainOf as chainFrom } from '../../extension/answer-chain.js';
 import { answersFrom, promptMark } from '../src/answer-from.js';
 import { loadJsdom, openPage } from './helpers/page.js';
 
@@ -10,6 +10,7 @@ const box = (id, label) => `<div class="field"><label for="${id}">${label}</labe
 const open = () => openPage(JSDOM, `<form>${box('first_name', 'First name')}${box('rate', 'Day rate')}${box('notice', 'Notice period')}${box('hobby', 'Favourite hobby')}<button>Send</button></form>`);
 const fill = (window, answers, kept = []) => window.__jobadabraExtensionFill(answers, { first_name: 'Ada' }, kept && { keptAnswers: kept }, '', false);
 const AI = 'Claude (on the page)', RATE = { field: 'rate', question: 'Day rate', value: '❓', source: 'kit', confidence: 'high' };
+const chainOf = (given) => chainFrom({ aiSource: AI, ...given });
 const NOTICE = { field: 'notice', question: 'Notice period', value: '2 months', source: AI, use: 'fill', fact: 'notice_period', category: 'normal', confidence: 'high', quote: 'Notice: 2 months' };
 const plainly = (value) => JSON.parse(JSON.stringify(value));   // lists made in the test page are of another realm
 const of = (chain, question) => chain.find((each) => each.question.startsWith(question));

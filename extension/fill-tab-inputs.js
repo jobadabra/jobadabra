@@ -76,6 +76,11 @@ export async function resolveFillContact({tab, config, job, early, debug, usesAp
   });
 }
 
+/** How a fill's trace names an answer the AI gave on the page. */
+export const AI_SOURCE = 'Claude (on the page)';
+/** An answer of the answer call, named as the AI's; the saved line it quoted, if any, is kept as `quote` for the record of how the answer came about (answer-chain.js). */
+export const byTheAI = ({source, ...answer}) => ({...answer, ...(source ? {quote: source} : {}), source: AI_SOURCE});
+
 // -> an eligibility stop, or updates the run's answers and pending AI without awaiting that answer.
 export async function resolveFillAnswers(run) {
   const {tab, config, useAI, hasKit, withKit, reuse, me, debug, step, inPage, readForm, openQuestions, askAnswers} = run;
@@ -104,7 +109,7 @@ export async function resolveFillAnswers(run) {
       ai = cached;
       if (!ai.eligible && !force && config.checkEligibility !== false) return {ineligible: true, note: ai.eligibility_note || '', usd: 0, ...verdictFields({ai})};
       const byAI = new Set(ai.answers.map(a => a.field));
-      answers = [...ai.answers.map(a => ({...a, quote: a.source || '', source: 'Claude (on the page)'})), ...answers.filter(a => !byAI.has(a.field))];
+      answers = [...ai.answers.map(a => (byTheAI(a))), ...answers.filter(a => !byAI.has(a.field))];
     } else if (open.length) {
       run.contactFields = contact;
       debug.sentToClaude = open.map(f => f.field);

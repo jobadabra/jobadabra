@@ -2,6 +2,7 @@
 // Invariants: see extension/fill-flow.js.
 import {keepRun, privateLabels} from './run-row.js';
 import {chainOf} from './answer-chain.js';
+import {AI_SOURCE, byTheAI} from './fill-tab-inputs.js';
 import {answerFieldType, apiFor, answersOrDropped, clickCombos, debuggerTurn} from './flow.js';
 import {MENU_REASONS, OLD_MENU_REASON, applyCombos} from './menu-reason.js';
 import {HELD, layerOnTop} from './dialog-after-fill.js';
@@ -102,7 +103,7 @@ function applicableAnswers(answers, questions, contactFields) {
   return answers.flatMap(answer => {
     const field = questions.get(answer.field);
     if (!field || (field.filled && !contactFields?.has(answer.field))) return [];
-    return [{...answer, field: field.field, question: answer.question || field.label, quote: answer.source || '', source: 'Claude (on the page)'}];
+    return [byTheAI({...answer, field: field.field, question: answer.question || field.label})];
   });
 }
 
@@ -249,7 +250,7 @@ export async function reportFill({tab, config, summary, debug, ai, aiError, useA
     .then(done => { if (done?.url) chrome.storage.session.set({[`run:${tab.id}`]: done.url}); if (done?.id) keepRun(tab, done.id, job); return done; }).catch(() => null);
   // How each answer came about, with its values: to the app on this computer only, never the run record (it may be the person's Notion) or a Worker. Not waited for.
   if (usesApp(config)) apiFor(tab.id, config, '/extension/answer-chain', {method: 'POST', body: JSON.stringify({url: job, pageUrl: tab.url, private: runBody.private,
-    fields: chainOf({page: chosen, trace: runBody.trace, values, kit: kitRead, stopped: kitStopped, hasKit, sent: debug.sentToClaude, ai, aiError, useAI})})}).catch(() => {});
+    fields: chainOf({page: chosen, trace: runBody.trace, values, kit: kitRead, stopped: kitStopped, hasKit, sent: debug.sentToClaude, ai, aiError, useAI, aiSource: AI_SOURCE})})}).catch(() => {});
   // The record was sent: a box the page empties after this and the retype types again updates it once (ladder/record-update.js): the log line, and that run's row when the store gave an id.
   let sentTrace = runBody.trace;
   armRecordUpdate(tab.id, {page: tab.url, trace: sentTrace, resumeName: (me?.resume || config.resume)?.name || '', inPage, decide, onUpdate: async next => {

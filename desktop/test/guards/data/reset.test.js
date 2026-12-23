@@ -135,7 +135,7 @@ test('export then import brings back every file of the user, 1:1, and none of Ch
 test('every file the app keeps in its data folder is exported, unless it is left out on purpose', async () => {
   // The class, not one case: each top-level name main.js or lib/ reads or writes there. A new file is exported by default; one that must not
   // travel goes in reset.LEFT_OUT and in this list, with its reason.
-  const ON_PURPOSE = {bin: 'rebuilt at start'};
+  const ON_PURPOSE = {bin: 'rebuilt at start', 'answer-chains': 'how each form answer came about: it never leaves this computer (lib/answer-chain.js)'};
   const here = path.dirname(fileURLToPath(import.meta.url));   // not URL.pathname: '/D:/…' on Windows
   const sources = [path.join(here, '../../../main.js'), ...fs.readdirSync(path.join(here, '../../../lib')).filter(f => f.endsWith('.js')).map(f => path.join(here, '../../../lib', f))];
   const names = new Set();
