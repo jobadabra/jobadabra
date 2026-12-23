@@ -120,7 +120,7 @@ export function fromFill(run) {
   const filled = new Set((run?.trace || []).filter(row => row.outcome === 'filled').map(row => clean(row.label)));
   const labelOf = answer => clean(answer.question || (run?.debug?.form || []).find(field => field.field === answer.field)?.label);
   const hidden = new Set((run?.private || []).map(clean));   // what the fill marked private is never learned from
-  return (run?.debug?.answers || []).filter(answer => answer.source === ON_PAGE && !answer.stated && filled.has(labelOf(answer)) && !hidden.has(labelOf(answer)) && typeof answer.value === 'string')
+  return (run?.debug?.answers || []).filter(answer => answer.source === ON_PAGE && !answer.stated && !answer.givenBack && filled.has(labelOf(answer)) && !hidden.has(labelOf(answer)) && typeof answer.value === 'string')
     .map(answer => ({label: labelOf(answer), value: answer.value, state: 'guess'}));
 }
 

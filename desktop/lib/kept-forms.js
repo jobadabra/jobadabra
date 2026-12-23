@@ -152,8 +152,9 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     const before = keptOf(url, jobUrl), kept = reread(before, each => again(each) || left(each));
     const said = kept ? questions.of(kept.session, kept.jobUrl) : [];
     if (!kept?.answers.length && !said.length) return null;   // a form left with every question open still has those (Codex on #4984)
-    const found = matchAnswers(kept.answers.map(each => (each.checked || each.answer.mine ? each : {...each, answer: {...each.answer, recheck: keyOf(each)}})), fields);
     const asks = new Set((before?.answers || []).filter(each => again(each) || left(each)).map(keyOf)), held = new Set((before?.answers || []).map(keyOf));
+    const readings = new Map(said.filter(each => each.answer?.permit_read).map(each => [keyOf(each), {permit_read: each.answer.permit_read}]));   // how the first fill read a permit question: the table answers it again with no AI (app-core/src/work-answer.js settledAgain)
+    const found = matchAnswers(kept.answers.map(each => (each.checked || each.answer.mine ? each : {...each, answer: {...each.answer, recheck: keyOf(each), ...(asks.has(keyOf(each)) ? readings.get(keyOf(each)) : {})}})), fields);
     const unplaced = each => !held.has(keyOf(each)) && !!each.answer && again(each);   // one not on the page is filled again from this record (app-core/src/kept-open.js), so it is asked first
     return withQuestions(found, said.filter(each => !asks.has(keyOf(each)) && !unplaced(each)), [...(kept.emptied || []), ...(kept.cleared || [])]);   // what was said of it before is no check of it
   }

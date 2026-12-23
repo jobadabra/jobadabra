@@ -105,7 +105,7 @@ export async function resolveFillAnswers(run) {
       ai = cached;
       if (!ai.eligible && !force && config.checkEligibility !== false) return {ineligible: true, note: ai.eligibility_note || '', usd: 0, ...verdictFields({ai})};
       const byAI = new Set(ai.answers.map(a => a.field));
-      answers = [...ai.answers.map(a => withQuote(a)), ...answers.filter(a => !byAI.has(a.field))];
+      answers = [...ai.answers.map(a => withQuote(a, [a.field])), ...answers.filter(a => !byAI.has(a.field))];
     } else if (open.length) {
       run.contactFields = contact;
       debug.sentToClaude = open.map(f => f.field);

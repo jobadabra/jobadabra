@@ -18,8 +18,11 @@ function kitStep({field, question}, kit, hasKit, stopped) {
   return String(held.answer || '').trim() ? {place: KIT, result: 'rejected', reason: 'about you or your right to work: checked by the AI, never typed from the kit', value: held.answer} : {place: KIT, result: 'nothing', reason: 'the kit left it empty'};
 }
 
-/** An answer of the answer call, named as the AI's; the saved line it quoted, if any, is kept as `quote`. */
-export const withQuote = ({source, ...answer}) => ({...answer, ...(source ? {quote: source} : {}), source: AI_SOURCE});
+/**
+ * An answer of the answer call, named as the AI's; the saved line it quoted, if any, is kept as `quote`. `earlier`: the fields whose answer the app gave back from an earlier fill (`kept_fields`): marked `givenBack`, so the app does not judge them as new
+ * (desktop/lib/learnings.js fromFill). Why (owner, 23 Dec 2026, met live at an update): given back under the AI's name, each was judged again and could come back to the person as a question about their own answer.
+ */
+export const withQuote = ({source, ...answer}, earlier = []) => ({...answer, ...(source ? {quote: source} : {}), source: AI_SOURCE, ...(earlier.includes(answer.field) ? {givenBack: true} : {})});
 
 /** The AI's word on a question it gave no answer to. */
 function aiStep(field, {useAI, sent, ai, aiError}) {
@@ -57,4 +60,4 @@ export function chainOf({page, trace, values, kit = [], stopped = [], hasKit = f
 }
 
 /** One answer as the run record keeps it: what was asked for that field, where it came from, and whether it was our own guess (it is learned as one: desktop/lib/learnings.js fromFill). */
-export const recorded = ({field, question, value, source, confidence, note, guess, stated}) => ({field, question, value, source, confidence, note, ...(guess ? {guess: true} : {}), ...(stated ? {stated: true} : {})});   // stated: it repeats a saved line (app-core/src/stated-answer.js)
+export const recorded = ({field, question, value, source, confidence, note, guess, stated, givenBack}) => ({field, question, value, source, confidence, note, ...(guess ? {guess: true} : {}), ...(stated ? {stated: true} : {}), ...(givenBack ? {givenBack: true} : {})});   // stated: it repeats a saved line (app-core/src/stated-answer.js)
