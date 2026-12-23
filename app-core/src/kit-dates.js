@@ -1,9 +1,11 @@
 // A drafted answer naming a start date that has passed is never typed or sent from the kit: it is asked again (A230). The kit's writer reads the date out of its own answer (start_date, src/ai/kit.py).
 import { passed } from './start-date.js';
 
-// A kit drafted before start_date existed says nothing about dates: any answer of it with a number in it is read again by the answer call, which judges what it means.
+// A kit drafted before start_date existed says nothing about dates: an answer of it that holds a year or a numeric date is read again by the answer call, which judges what it means.
+// Why (#5267 e2e, 23 Dec 2026): "any number" held every old kit's years of experience and notice period back and left them empty; the shape only picks what is asked.
+const DATED = /\b(?:19|20)\d\d\b|\b\d{1,2}[./-]\d{1,2}[./-]\d\d\b/;
 const stale = (each, now) => {
-  if (typeof each.start_date !== 'string') return /\d/.test(String(each.answer ?? ''));
+  if (typeof each.start_date !== 'string') return DATED.test(String(each.answer ?? ''));
   return passed(each.start_date, now) && 'date';   // known to be past, not only unread
 };
 

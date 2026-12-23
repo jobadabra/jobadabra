@@ -14,17 +14,17 @@ test('A230: a new kit marks only a start date that has passed', () => {
   assert.deepEqual(marked.map((each) => !!each.old), [true, false, false]);
 });
 
-test('A230: a kit written before start_date marks every answer with a number in it, so the answer call reads it', () => {
-  const marked = markOld(kit(['a', AVAILABLE], ['b', '+41 79 000 00 00'], ['c', '9'], ['d', 'Acme']).answers, { now });
-  assert.deepEqual(marked.map((each) => !!each.old), [true, true, true, false]);
+test('A230: a kit written before start_date marks only an answer holding a year or a date, so numbers that are no date are still typed', () => {
+  const marked = markOld(kit(['a', AVAILABLE], ['b', 'From 1.11.26'], ['c', '+41 79 000 00 00'], ['d', '9'], ['e', '30 days'], ['f', 'CHF 130000'], ['g', 'Acme']).answers, { now });
+  assert.deepEqual(marked.map((each) => !!each.old), [true, true, false, false, false, false, false]);
 });
 
-test("A230: an old kit's right salary, phone and years come back unchanged; another number is only proposed, never typed", () => {
-  const old = kit(['pay', 'CHF 130000'], ['phone', '+41 79 000 00 00'], ['years', '9'], ['start', AVAILABLE]);
+test("A230: an old kit's dated answer that is still right comes back unchanged; another value is only proposed, never typed", () => {
+  const old = kit(['degree', 'Graduated 2019'], ['start', AVAILABLE], ['years', '9']);
   const said = (field, value, more) => ({ field, value, use: 'fill', ...more });
-  const same = [said('pay', 'CHF 130000'), said('phone', '+41 79 000 00 00'), said('years', '9'), said('start', '2027-01-24', { computed: 'notice' })];
+  const same = [said('degree', 'Graduated 2019'), said('start', '2027-01-24', { computed: 'notice' }), said('years', '12')];
   assert.deepEqual(settleOld(same, old, { now }), same);
-  assert.deepEqual(settleOld([said('pay', 'CHF 150000'), said('years', '12'), said('other', '5'), said('phone', '')], old, { now }).map((a) => a.use), ['propose', 'propose', 'fill', 'fill']);
+  assert.deepEqual(settleOld([said('degree', 'Graduated 2021'), said('start', '')], old, { now }).map((a) => a.use), ['propose', 'fill']);
 });
 
 test('A230: a restored form never brings back a value the kit marks old, and with no AI it is only proposed', () => {
