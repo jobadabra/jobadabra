@@ -26,6 +26,7 @@ export const partialSearch = run => !!run && !run.live && !run.waiting && !!run.
 
 // The title of the toast when a run ends: a run that worked but warned is not "done" with a green check, the detail pane says "Completed with warnings" (#276).
 export function doneTitle(name, run) {
+  if (run?.skipped) return name;   // the body is the whole sentence (renderer/run-skipped.js)
   if (silentWho(run)) return t('helperState.doneNoAnswer', {who: silentWho(run)});   // owner, 14 Dec 2026: "Gmail did not answer", not "Gmail check not checked"
   if (notChecked(run)) return t('helperState.doneNotChecked', {name});
   if (!run?.ok) return t('helperState.doneProblems', {name});
@@ -192,7 +193,7 @@ export function waitedHead(run) {
 }
 
 export function failureHead(run, name = '') {
-  if (!run || run.live || run.waiting || (run.ok && !run.off)) return null;
+  if (!run || run.live || run.waiting || run.skipped || (run.ok && !run.off)) return null;
   // Jobadabra was closed while it ran (lib/pipeline.js takeQueue): not an error, and its log is kept (owner, 7 Oct 2026: it read "stopped unexpectedly").
   if (run.interrupted) {
     return {problem: 'interrupted', quiet: true, short: t('helperState.interrupted'), viewLog: true, title: t('helperState.interruptedTitle', {name: name || t('helperState.runTask')}),
@@ -229,7 +230,7 @@ export function noResultHead(run, kind) {
 // What a failed run says about itself when no reason was recognised (#301, 5 Oct 2026: a Jobs check that was Failed read "1 new job", like a success, because the result a Notion row
 // carries won). It says it failed first, and keeps what the run did report.
 export function failedOutcome(run) {
-  if (!run || run.live || run.waiting || (run.ok && !run.off)) return null;
+  if (!run || run.live || run.waiting || run.skipped || (run.ok && !run.off)) return null;
   const said = String(run.result || '').trim();
   return said ? t('helperState.outcomeProblems', {result: said}) : null;
 }
@@ -265,6 +266,7 @@ export const unsavedRun = run => !!run && !run.live && !run.waiting && !!run.ok 
 export function runStatus(run, warned) {
   if (run.live) return [t('helpers.running'), 'info', {dot: true}];
   if (run.waiting) return [t('helpers.queued'), 'neutral'];
+  if (run.skipped) return [t('helperState.notRun'), 'warn'];   // the engine did not start it (trial over): not done, not a failure
   if (notChecked(run)) return [t('helperState.notChecked'), 'warn'];   // nothing was checked: not a failure, a connection to make
   if (run.interrupted) return [t('helperState.interrupted'), 'warn'];   // the app was closed while it ran (lib/pipeline.js takeQueue)
   if (run.stopped === 'you') return [t('helperState.stoppedYou'), 'neutral'];   // Stop on Actions or Recent activity: not a failure
@@ -289,6 +291,7 @@ export function runPill(run, {long = false} = {}) {
 export function barState(running, shown) {
   if (running) return 'busy';
   if (!shown) return 'idle';
+  if (shown.skipped) return 'warn';
   if (!shown.ok || shown.off) return 'error';
   return runWarned(shown) ? 'warn' : 'ok';
 }

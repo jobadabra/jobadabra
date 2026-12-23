@@ -2,6 +2,7 @@
 // One run as an activity record (the shape of this Mac's runs.json records), from a store's row: a Notion ⏱️ Search runs page
 // (fromRow) or a store record (fromRecord: src/stores CRON_RUN_FIELDS). Pure: no store, no Notion calls. Moved out of
 // run-history.js so the store adapters (lib/store/*) and Recent activity share it. Guarded by test/unit/main/run-history.test.js, store-runs.test.js.
+import {inAppLanguage} from '../renderer/run-skipped.js';
 import {CRASH_LINE} from './crash-line.js';
 
 export const KIND = {scheduled: 'search', run: 'search', first: 'search', today: 'today', mail: 'mail', scout: 'scout', insight: 'insight',
@@ -42,6 +43,7 @@ export function telegramOf(said) {
 // lib/run-history.js closeQuiet() closes this Mac's marked rows on the next start, so the store says what the activity list already showed. `heardAt`: its last sign of life.
 const quietMark = (status, seen, now) => (status === 'Running' && now - seen >= LOST_MS ? {quiet: true, heardAt: new Date(seen).toISOString()} : {});
 
+const NOT_RUN = 'Not run';   // src/trial.py NOT_RUN: a run that was skipped before it began
 // One row as an activity record (the same shape as the Mac's own runs.json records).
 export function fromRow(page, now = Date.now()) {
   const p = page.properties || {};
@@ -65,6 +67,7 @@ export function fromRow(page, now = Date.now()) {
   // A crash line is not a step (7 Oct 2026: a run killed mid-way left "⏳ Traceback (most recent call last):" on its row, and Recent activity showed it).
   const step = summary.replace(/^⏳\s*/, '');
   if (running) return {...record, live: true, heardAt: new Date(seen).toISOString(), step: step && !CRASH_LINE.test(step) ? step : 'Running'};
+  if (status === NOT_RUN) return {...record, endedAt: ended, ok: false, skipped: inAppLanguage(summary), result: inAppLanguage(summary)};
   const ok = status !== 'Failed' && !(status === 'Running');  // a stale "Running" row: the job never reported
   const job = ok ? rowJob(p, mode, summary) : null;
   return {...record, endedAt: ended, ok, ...quietMark(status, seen, now), warned: status === 'Warnings', new: p['New jobs']?.number ?? null, feeds: p.Feeds?.number ?? null, usd: p['AI cost (USD)']?.number || 0,
@@ -117,6 +120,7 @@ export function fromRecord(row, now = Date.now()) {
     const step = String(progress[progress.length - 1] || summary).replace(/^⏳\s*/, '');
     return {...record, live: true, heardAt: new Date(seen).toISOString(), step: step && !CRASH_LINE.test(step) ? step : 'Running'};
   }
+  if (status === NOT_RUN) return {...record, endedAt: ended, ok: false, skipped: inAppLanguage(summary), result: inAppLanguage(summary)};
   const ok = status !== 'Failed' && status !== 'Running';
   const job = ok && mode === 'add' && row.application ? {pageId: row.application, url: null, title: '', jobUrl: '', created: /^\W*Tracked\b/.test(summary)} : null;
   return {...record, endedAt: ended, ok, ...quietMark(status, seen, now), warned: status === 'Warnings', new: stats.new_jobs ?? null, feeds: stats.feeds ?? null, usd: stats.ai_cost_usd || 0,

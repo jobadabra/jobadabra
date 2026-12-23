@@ -2,6 +2,7 @@
 // its Notion row, tailoring a CV for a job or for the top matches. It hands back prepareKitFor and tailorCv for the groups that use them
 // (apply, the CV handlers). main.js passes in the services they share. Guards: the kit, tailor and apply tests in desktop/test.
 import {t} from '../i18n/kit-notices.js';
+import {skippedBy} from '../renderer/run-skipped.js';
 import {kitChanged} from './shown-list.js';
 import * as apply from './apply.js';
 import * as atUpload from './cv-import-at-upload.js';
@@ -94,8 +95,9 @@ export function registerKitHandlers(ctx) {
     const stopped = stoppedWith(exit, lines);
     if (stopped) {
       // The engine's AI stop is already shown with Fix in Settings by the shared pause handler.
-      if (quiet && !silent && !result?.ai?.stopped) notify(t('kitNotice.prepareFailedTitle'), t('kitNotice.nameReason',{name,reason:stopped}), {view: 'jobs', job: code}, 'bad');   // a batch that started other jobs still says it; Apply readiness (silent) says it on the job's own line
-      return {ok: false, stopped: true, error: `${name}: ${stopped}`};
+      const skipped = skippedBy(lines);   // its sentence names the job and is the whole message
+      if (quiet && !silent && !result?.ai?.stopped) notify(t('kitNotice.prepareFailedTitle'), skipped || t('kitNotice.nameReason',{name,reason:stopped}), {view: 'jobs', job: code}, 'bad');   // a batch that started other jobs still says it; Apply readiness (silent) says it on the job's own line
+      return {ok: false, stopped: true, error: skipped || `${name}: ${stopped}`};
     }
     const ineligible = notEligibleIn(lines);
     if (quiet) {

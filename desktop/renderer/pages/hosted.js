@@ -1,5 +1,7 @@
 // Always on "on our servers": the Settings card, its status, and the actions to turn it on, export or delete the held data.
 // The words and states are renderer/hosted-words.js; the data calls are lib/hosted-search.js. Never "GitHub", "container" or dollars here. Guard: test/unit/main/hosted-search.test.js, test/unit/renderer/hosted-words.test.js.
+import {finalText} from '../../i18n/final-pages.js';
+import {openProGate} from './pro-upgrade-dialog.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill, tile} from '../components.js';
@@ -33,7 +35,7 @@ export function mountCard() {
   const held = el('p', 'muted small'); held.id = 'hosted-held';   // when the profile was last copied to our servers, or deleted (owner, 27 Oct 2026)
   info.append(status, held);
   const main = el('div', 'aon-actions');
-  main.append(button('hosted-turn-on', t('pagesPlans.turnOnAlways'), 'secondary'), button('hosted-resume', t('pagesPlans.resumeAlways'), 'secondary'),
+  main.append(button('hosted-get-pro', finalText('nav32'), 'primary'), button('hosted-turn-on', t('pagesPlans.turnOnAlways'), 'secondary'), button('hosted-resume', t('pagesPlans.resumeAlways'), 'secondary'),
     button('hosted-change-email', t('pagesPlans.changeEmail'), 'secondary'), button('hosted-download', t('pagesPlans.downloadData'), 'secondary'), button('hosted-turn-off', t('pagesPlans.turnOffDelete'), 'danger-outline'),
     button('hosted-delete', t('pagesPlans.deleteServerData'), 'danger-outline'));   // destroys data: the red outline (owner, 27 Oct 2026)
   row.append(tile('cloud'), info, main);
@@ -55,6 +57,7 @@ export function mountCard() {
     if (shared.hosted && !hostedAddress(shared.hosted)) toNotify(); else if (await turnOn()) window.dispatchEvent(new Event('always-on-turned-on'));   // the one question about what it opened (pages/always-on-confirm.js)
   });
   $('hosted-change-email').addEventListener('click', toNotify);
+  $('hosted-get-pro').addEventListener('click', () => openProGate());
   $('hosted-resume').addEventListener('click', turnOn);
   $('hosted-turn-off').addEventListener('click', async () => { const done = await working('hosted-turn-off', () => window.pilot.hostedOff()); settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); });
   $('hosted-delete').addEventListener('click', async () => {
@@ -75,6 +78,7 @@ export function draw(view, email = '') {
   $('hosted-turn-on').textContent = view.button === 'email' ? t('pagesPlans.addEmail') : t('pagesPlans.turnOnAlways');
   show($('hosted-turn-on'), view.button === 'on' || view.button === 'email');
   show($('hosted-resume'), view.button === 'resume');
+  show($('hosted-get-pro'), view.button === 'pro');
   show($('hosted-change-email'), !!email && view.button !== 'email');
   show($('hosted-turn-off'), view.off); show($('hosted-download'), view.download); show($('hosted-delete'), !!view.erase);
   $('hosted-held').textContent = view.held || ''; show($('hosted-held'), !!view.held);

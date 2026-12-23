@@ -334,8 +334,8 @@ def main():
         return 0
     stores = employer_store()
     from . import trial
-    if trial.pause_run(args, stores, mode='scheduled'):   # Always on after the free trial: no new employer checks (src/trial.py)
-        return 0
+    if trial.pause_run(args, stores, mode='scout'):   # Always on after the free trial: no new employer checks (src/trial.py)
+        return trial.stopped_code()
     logged = args.send or args.log_run   # on any store: the row is in the run history wherever the data is
     if logged:
         run_log.auto_begin(stores)  # the scout's run row opens when it starts

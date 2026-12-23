@@ -57,6 +57,17 @@ def _fresh(mode):
     return run
 
 
+def not_run(stores, mode, words):
+    """The whole row of a run that was skipped before it began (src/trial.py): Status "Not run", its one line why. Never raises."""
+    run = _fresh(mode)
+    try:
+        row = stores.cron_runs.put({**_fields(run, final=True), 'kind': mode, 'where': where(), 'status': 'Not run', 'started_at': run['started_at'],
+                                    'finished_at': run['started_at'], 'progress': [], 'title': f"{run['started_at'][:16].replace('T', ' ')} · Not run", 'summary': words, 'result': words})
+        print(f"Cronjob run logged: {stores.link_or_ref('cron_runs', row['id'])}")
+    except Exception as error:  # noqa: BLE001 - the skip is already on the log
+        print(f'Warning: run history row not written: {type(error).__name__}')
+
+
 def auto_begin(stores):
     """This process logs its run: the next new_run() opens the row at once (Status Running)."""
     _auto['stores'] = stores

@@ -398,7 +398,7 @@ export const messages = {
   "hostedOffLine": "Activez pour recevoir chaque matin les offres à {email}, même si votre Mac est éteint.",
   "hostedReady": "Les recherches démarrent dès l’activation. Les offres arrivent à {email}.",
   "hostedInactive": "En pause : Jobadabra n’a pas été ouvert depuis 14 jours. Reprenez pour recevoir les offres.",
-  "hostedTrialOver": "Votre essai gratuit est terminé. Pro est un {promise}. Toujours actif continue avec votre crédit IA ; les recharges sont aussi ponctuelles.",
+  "hostedTrialOver": "Essai gratuit terminé : Always on a suspendu les recherches sur nos serveurs. Passez à Pro pour continuer. Pro est un {promise}.",
   "hostedBudget": "En pause : l’IA gratuite de votre essai est épuisée. Pro est un {promise}. Toujours actif continue avec votre crédit IA ; les recharges sont aussi ponctuelles.",
   "hostedGuard": "En pause : limite mensuelle atteinte. Reprise le mois prochain.",
   "hostedPaused": "En pause. Reprenez pour recevoir les offres.",

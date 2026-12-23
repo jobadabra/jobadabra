@@ -200,10 +200,15 @@ export function notice(run, locale) {
   if (run.rescoreJob) return null;   // one job re-scored on the person's press: the window says its new score (renderer/pages/rescore-run.js rescoreJob)
   if (run.scoreQueue) return null;   // the scoring queue after a Find jobs run (lib/pipeline-tasks.js scoreQueue): the scores land in the list, the run itself already said it ended
   if (run.tally) return {...scheduledWords(run.tally, locale), target: scheduledTarget(run.tally)};   // a scheduled Apply run (lib/scheduled-report.js): its words say it all, and a click opens where the person acts
+  if (run.skipped) return {title: skippedName(run, locale), body: run.skipped, ...(run.id == null ? {} : {target: {run: run.id}})};
   const said = run.rescore ? rescoreNotice(run, locale) : noticeText(run, locale);
   if (said && run.kind === 'mail' && run.updateJob && run.ok !== false) return {...said, target: {view: 'jobs', job: run.updateJob}};   // one update: its job (A197)
   return said && (run.id == null ? said : {...said, target: {run: run.id}});   // no id, nothing to open
 }
+// A skipped run's title is the task's own name, never "done": its body is the engine's sentence (src/trial.py).
+const skippedName = (run, locale) => !run.kind || run.kind === 'search'
+  ? completionWords(locale, run.trigger === 'schedule' ? 'scheduled' : 'kind_search', {}, run.trigger === 'schedule' ? 'Scheduled job search' : 'Find jobs')
+  : completionWords(locale, `kind_${run.kind}`, {}, NAMES[run.kind] || 'Find jobs');
 // Why (7 Nov 2026, #3108): a time-limited search keeps its partial verdict in every language; this helper formats authored copy separately from the run record and its raw result.
 // A search that did not finish is never "done" with "No jobs added"; it says it ended at the time limit.
 function searchNotice(run, {where, verdict, look}, locale) {

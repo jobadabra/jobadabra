@@ -110,6 +110,7 @@ export function announceEnded(run) {
     target: {run: run.id}, tone: words.ours ? 'bad' : 'warn', ...raised(run)}); return; }
   const limit = aiLimitHead({...run, kind: kindOf(run)}, kind.name);   // the AI stopped it: why, and when it goes on, never "results unavailable" (owner, 14 Dec 2026)
   if (limit) { toastMessage({title: limit.title, body: [limit.summary, limit.hint].filter(Boolean).join(' '), target: {run: run.id}, tone: runTone(run), ...raised(run)}); return; }
+  if (run.skipped) { toastMessage({title: doneTitle(nameOf(run), run), body: run.skipped, tone: runTone(run), ...raised(run)}); return; }   // its Get Pro button: toastMessage
   toastMessage({title: doneTitle(nameOf(run), run), body: run.fewJobs ? asSentence(said) + completionText(getLocale(), 'fewMore') : runWarned(run) && !partialSearch(run) ? asSentence(said) + warnedWords(run, getLocale()) : said, target: resultTarget(run), tone: runTone(run), ...raised(run)});   // a click opens this run's result
 }
 

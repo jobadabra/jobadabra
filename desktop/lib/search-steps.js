@@ -1,6 +1,7 @@
 // Owns: the steps of one "Find jobs" run (the search task): the first run as one search (jobs in seconds: a slice of fast feeds, 3 scored, then the rest), a later
 // press as one search (waiting jobs scored first, the job boards read inside it beside the employers' pages), and the employer finder (the scout) at the end when it is due, so one action grows the sources and crawls them.
 // Guarded by: test/unit/main/search-steps.test.js, search-steps-beside.test.js, test/unit/main/app-scenarios.test.js. Spec: docs/superpowers/specs/2026-10-16-first-jobs-fast.md.
+import {JOB_STOPPED} from './run-failure.js';
 import * as claudeCode from './claude-code.js';
 import {keysOf} from './ai/index.js';
 import {dailyArgs, SEARCH_BUDGET_S, triggerEnv} from './pipeline-args.js';
@@ -98,6 +99,7 @@ export async function searchSteps(storage, onLine, mode, trigger = 'you', exec =
     ({code, result} = done);
     monday.after(done.stdout);
   }
+  if (code === JOB_STOPPED) return {code, result, endedByTime, newEmployers};   // the search was not run (trial over): no employer finder either
   if (scout && left() < STEP_MIN_S) timeUp(SCOUT.what, SCOUT.counts);   // still due: the next press runs it
   else if (scout) {
     onLine('Searching wider…');
