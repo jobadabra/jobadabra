@@ -15,7 +15,7 @@ test('scenario: a Background fill with no kit teaches what the AI answered in it
     trace: ['Main programming language', 'A private question'].map(label => ({label, outcome: 'filled', source: 'Claude (on the page)'}))});
   assert.ifError(got.error);
   const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-fill-learns-')), {encrypt: v => v, decrypt: v => v});
-  storage.saveSettings({store: 'sqlite'});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
   const asked = [];
   const client = {messages: {create: async request => { asked.push(request.messages[0].content);
     return {content: [{type: 'text', text: JSON.stringify({verdicts: [{label: 'Main programming language', verdict: 'new', topic: '', question: 'Main programming language?', answer: 'Go'}]})}]}; }}};

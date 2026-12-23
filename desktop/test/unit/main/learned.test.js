@@ -118,7 +118,7 @@ test('a verification challenge submitted as a typed answer is excluded from lear
 // A254 (23 Dec 2026): "3 to What we learned" was said on a run where all three were judged private or owned and none was written.
 test('an answer the AI kept out of What we learned is not counted or announced as saved', async () => {
   const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-learned-count-')), {encrypt: v => v, decrypt: v => v});
-  storage.saveSettings({store: 'sqlite'});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
   const client = {messages: {create: async () => ({content: [{type: 'text', text: JSON.stringify({verdicts: [
     {label: 'A private question', verdict: 'private', topic: '', question: '', answer: ''}, {label: 'Main programming language', verdict: 'new', topic: '', question: 'Main programming language?', answer: 'Go'}]})}]})}};
   const told = [];
