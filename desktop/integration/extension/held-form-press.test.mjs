@@ -28,17 +28,18 @@ after(async () => { await forms?.close(); });
 
 // One held run of the one job; `reserve` is the site's answer to the person's press.
 async function heldRun(hold, reserve = {ok: true}) {
-  const reserved = [];
+  const reserved = [], reports = [];
   const fetchImpl = async (url, options = {}) => {
     const route = new URL(url).pathname.split('/').pop();
     if (route === 'reserve') { const given = JSON.parse(options.body); reserved.push(given.job); if (reserve.ok) reserve = {ok: true, attempt: given.attempt}; }
+    if (route === 'press') reports.push(JSON.parse(options.body));
     const value = route === 'batch' ? {ok: true, contact: CONTACT, jobs: [JOB], facts: {}} : route === 'reserve' ? reserve : {ok: true};
     return {ok: true, status: 200, json: async () => value};
   };
   at('the night filling the form');
   const night = await runNight({chromium: closing, site: 'https://site.example', token: 't', fetchImpl, hold, settleMs: 0, record: async () => null,
     extraArgs: [`--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors'], launchOptions: {ignoreHTTPSErrors: true}});
-  return {night, reserved, page: night.held.get('j1')};
+  return {night, reserved, reports, page: night.held.get('j1')};
 }
 // The person's screen: what it hears about the send, and a click through the live view (the control's place, then the two messages the app sends).
 async function viewer(page, options) {
@@ -54,7 +55,7 @@ async function clickOn(ws, button) {
 }
 
 held('a held form sends exactly once, after the person\'s press on its button; the page alone, a click into an answer and Enter there send nothing', async () => {
-  const {night, page, reserved} = await heldRun(true), before = forms.posts.length;
+  const {night, page, reserved, reports} = await heldRun(true), before = forms.posts.length;
   try {
     assert.ok(page, 'the filled form is held');
     const me = await viewer(page, night.press.view(page)), blocked = n => until(`send ${n} being held back`, () => night.guard.blocked.length === n), send = () => page.locator('form').evaluate(form => form.requestSubmit());
@@ -68,6 +69,9 @@ held('a held form sends exactly once, after the person\'s press on its button; t
     await until('the viewer hearing it was answered', () => me.said.at(-1) === 'sent answered');
     await me.click(sendButton(page)); await blocked(4);   // the page still shows its form: a second press sends nothing
     assert.deepEqual([reserved, forms.posts.length - before, me.said.slice(-3)], [['j1'], 1, ['asking', 'sent', 'sent answered']]);
+    const told = () => reports.map(each => `${each.job} ${each.state} ${each.reason}`.trim());
+    await until('the site hearing what happened', () => told().at(-1) === 'j1 sent answered');
+    assert.deepEqual(told().slice(-3), ['j1 asking', 'j1 sent', 'j1 sent answered']);
   } finally { await night.close(); }
 });
 

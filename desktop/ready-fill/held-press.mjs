@@ -47,14 +47,16 @@ async function within(work, ms) {
 }
 
 /**
- * `reserve(jobId, attempt)` -> {ok, attempt} | {ok: false, error} (the site's /reserve); `egress` the container's floor ({allowOnce(address, ms)}); `tell(jobId, {state, reason})`: each step, for the log.
+ * `reserve(jobId, attempt)` -> {ok, attempt} | {ok: false, error} (the site's /reserve); `egress` the container's floor ({allowOnce(address, ms)}); `tell(jobId, {state, reason})`: each step, for the log; `report(jobId, {state, reason})`: the same, to the site.
  * -> {hold(jobId, page), view(page): the live view's options (live.mjs), allow(request) -> Promise<boolean> (no-submit.mjs), answered(response), failed(request), stateOf(jobId) -> {state, reason}}.
  * States: idle · asking · sent (reason: '' until the employer's page answered, then `answered` or `no_answer`) · refused (final: the job's attempt was used elsewhere, or the page refused us).
  */
-export function createHeldPress({reserve, egress = null, tell = () => {}, now = Date.now, look = pressedOn, opened = openedAt, askMs = ASK_MS}) {
+export function createHeldPress({reserve, report = () => {}, egress = null, tell = () => {}, now = Date.now, look = pressedOn, opened = openedAt, askMs = ASK_MS}) {
   const forms = new Map();   // page -> the form
   const formOf = request => { try { return forms.get(request.frame().page()) || null; } catch { return null; } };   // a service worker's request has no frame: never the person's press
-  const say = (form, state, reason = '') => { Object.assign(form, {state, reason}); tell(form.job, {state, reason}); for (const viewer of form.viewers) viewer({state, reason}); };
+  // The site hears each step (the app reads it there with the live view closed), in order and beside the press: a report never holds or fails one.
+  const reported = (form, step) => { form.reporting = form.reporting.then(() => within(Promise.resolve(report(form.job, step)), askMs)).catch(() => {}); };
+  const say = (form, state, reason = '') => { Object.assign(form, {state, reason}); tell(form.job, {state, reason}); reported(form, {state, reason}); for (const viewer of form.viewers) viewer({state, reason}); };
   const sameFrame = (press, request) => { const frame = request.frame(); return frame === press.frame || frame === press.frame.parentFrame(); };   // the second: a form in a frame that sends in the page around it
 
   async function press(form, message) {
@@ -77,7 +79,7 @@ export function createHeldPress({reserve, egress = null, tell = () => {}, now = 
     const permit = await within(gatePersonPress(input, {reserve: job => reserve(job, form.attempt)}), askMs) || {submit: false, reason: 'reserve_failed'};
     const reason = permit.submit ? personRefusal({...input, status: form.status, now: now()}) : permit.reason;   // asked again: the answer took its time
     if (form.status) say(form, 'refused', 'blocked_status');
-    else if (reason) say(form, permit.final ? 'refused' : 'idle', reason);
+    else if (!permit.submit || reason) say(form, permit.final ? 'refused' : 'idle', reason);   // only a permit sends: a refusal may carry no reason of the press (a hold that ended)
     else { say(form, 'sent'); egress?.allowOnce(input.from, PRESS_WINDOW_MS); return true; }
     return false;
   }
@@ -85,7 +87,7 @@ export function createHeldPress({reserve, egress = null, tell = () => {}, now = 
     /** From now on this page is `jobId`'s held form; a form filled again gets its new page. */
     async hold(jobId, page) {
       for (const [each, form] of forms) if (form.job === jobId) forms.delete(each);
-      const form = {job: jobId, page, documents: await documentsOf(page.frames()), again: null, attempt: crypto.randomUUID(), state: 'idle', reason: '', status: 0, press: null, looking: null, sending: null, viewers: new Set()};
+      const form = {job: jobId, page, documents: await documentsOf(page.frames()), again: null, attempt: crypto.randomUUID(), state: 'idle', reason: '', status: 0, press: null, looking: null, sending: null, viewers: new Set(), reporting: Promise.resolve()};
       forms.set(page, form);
       page.on('request', request => {   // the press opened another page: that page's sends are not this press's
         if (!request.isNavigationRequest() || request.method() !== 'GET') return;

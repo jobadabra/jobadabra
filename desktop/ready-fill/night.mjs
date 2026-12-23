@@ -98,7 +98,7 @@ async function autoNight({batch, chromium, site, token, fetchImpl, log, told, ex
 // A held run's way out for the person's own Submit (held-press.mjs, loaded only for it): the site keeps the one attempt. Words only in the log.
 async function personsPress({site, token, fetchImpl, log, egress}) {
   const {createHeldPress} = await import('./held-press.mjs');
-  return createHeldPress({reserve: (job, attempt) => post(fetchImpl, site, token, 'reserve', {job, attempt}), egress, tell: (_job, step) => log('held form: the person\'s Submit', step)});
+  return createHeldPress({report: (job, step) => post(fetchImpl, site, token, 'press', {job, ...step}), reserve: (job, attempt) => post(fetchImpl, site, token, 'reserve', {job, attempt}), egress, tell: (_job, step) => log('held form: the person\'s Submit', step)});
 }
 
 // Pure: one press of a form (the night's first list, or a Fill again: the site counts its `turn` up). The container fills each press once, whatever the site

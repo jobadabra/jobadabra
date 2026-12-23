@@ -14,8 +14,8 @@ const sendOf = (page, url = `${FORM}/submit`, frame = page.main, method = 'POST'
 const answer = (status, request) => ({status: () => status, request: () => request});
 async function world(reply = async (_job, attempt) => ({ok: true, attempt})) {
   let at = 1000;
-  const w = {asked: [], said: [], opened: [], page: pageAt(FORM), found: {button: true}, made: 5, wait: ms => { at += ms; }};
-  w.press = createHeldPress({reserve: async (job, attempt) => { w.asked.push(attempt); return reply(job, attempt); }, egress: {allowOnce: (address, ms) => w.opened.push([address, ms])}, now: () => at, askMs: 50,
+  const w = {asked: [], said: [], told: [], opened: [], page: pageAt(FORM), found: {button: true}, made: 5, wait: ms => { at += ms; }};
+  w.press = createHeldPress({report: (job, step) => { w.told.push(`${job} ${step.state} ${step.reason}`.trim()); return w.reporting?.(); }, reserve: async (job, attempt) => { w.asked.push(attempt); return reply(job, attempt); }, egress: {allowOnce: (address, ms) => w.opened.push([address, ms])}, now: () => at, askMs: 50,
     look: async page => ({frame: page.main, ...w.found}), opened: async frame => frame.made ?? w.made});
   await w.press.hold('j1', w.page);
   w.view = w.press.view(w.page);
@@ -158,4 +158,25 @@ test('only a held run has this way out: every other fill keeps the full net', ()
   assert.match(read('night.mjs'), /hold = false\}\) \{/, 'a run is not held unless its caller says so');
   assert.match(read('night.mjs'), /press: hold \? await personsPress\(/);
   assert.match(read('night.mjs'), /press \? await net\(context, \{allow: press\.allow, stay: true\}\) : await net\(context\)/);
+});
+
+// Why (23 Dec 2026, part 4): with the live view closed the app learns what became of a press only from the site.
+test('each step of a press is reported to the site, in order, and a report that fails or hangs holds nothing back', async () => {
+  const w = await world(), first = sendOf(w.page);
+  await w.click(); assert.equal(await w.send(first), true);
+  w.press.answered(answer(303, first));
+  await new Promise(done => { setImmediate(done); });
+  assert.deepEqual(w.told, ['j1 asking', 'j1 sent', 'j1 sent answered']);
+  for (const reporting of [() => new Promise(() => {}), () => Promise.reject(new Error('no network'))]) {
+    const slow = await world(); slow.reporting = reporting;
+    await slow.click(); assert.equal(await slow.send(), true);
+  }
+});
+
+test('a hold that ended is not told as a failed reservation: nothing was sent, and the site says why', async () => {
+  for (const cause of ['hold_over', 'consent_withdrawn', 'server_stopped', 'not_held']) {
+    const w = await world(async () => ({ok: false, error: cause}));
+    await w.click(); assert.equal(await w.send(), false);
+    assert.deepEqual([w.said.at(-1), w.opened], ['idle', []], cause);
+  }
 });
