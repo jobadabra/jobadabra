@@ -69,7 +69,7 @@ async function answerHeld(session, answers, {more = false} = {}) {
       tabId = at.tabId;
       if (!opened.has(at.documentId)) { opened.add(at.documentId); await pageGo({tabId: at.tabId, documentIds: [at.documentId]}); }
       const result = await fillOne({tabId: at.tabId, target: {tabId: at.tabId, documentIds: [at.documentId]}, top: at.frameId === 0, label: at.label || label, value, person: true, expires: Date.now() + 60000});
-      done.push({label, found: true, ok: !!result.ok, armed: !!result.armed});
+      done.push({label, found: true, ok: !!result.ok, armed: !!result.armed, ...(result.chose ? {pick: result.pick, chose: String(result.chose).slice(0, 200)} : {}), ...(result.details ? {details: result.details} : {})});
     }
     whole = done.length > 0 && done.every(each => each.ok);
     if (tabId) await afterAnswers(tabId, done);

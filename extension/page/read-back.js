@@ -175,7 +175,18 @@
     return ['checkbox', 'radio', 'password', 'file'].includes(el.type) || el.tagName === 'TEXTAREA' ? '' : String(el.value || '');
   };
   const marksOf = el => ({...(el.hasAttribute('data-jobadabra-gaveup') ? {gaveUp: true} : {}), ...(el.getAttribute('data-jobadabra-real') ? {real: el.getAttribute('data-jobadabra-real')} : {})});
-  const stateOf = el => {
+  // Why (27, 23 Dec 2026): a list took its catch-all for the person's words and nobody could say which box takes them; with the next answer the run went on and could send without them. Such a list
+  // (page/propose.js __jobadabraOwe) is not answered while it shows that choice and none of the boxes that may take the words holds what the person typed there themselves: a text of our fill or of the page may be the answer to another question. Their own pick in the list (personPick) settles it.
+  const unsaid = el => !!el.dataset?.jobadabraUnsaid && alnum(comboShown(el, comboValue(el)) || el.value || el.textContent) === el.dataset.jobadabraUnsaid
+    && !D.all('[data-jobadabra-maybe]').some(box => box.dataset.jobadabraMaybe === el.dataset.jobadabraOwes && 'jobadabraByHand' in box.dataset && String(box.value || '').trim());
+  document.addEventListener?.('input', event => {
+    const box = event.composedPath()[0];
+    if (event.isTrusted && box?.dataset?.jobadabraMaybe && !document.documentElement.hasAttribute('data-jobadabra-driving')) box.dataset.jobadabraByHand = '';
+  }, true);
+  /** Whether a list shows a catch-all whose words are in no box yet (unsaid, or a known box that is still empty): the kept form does not keep that choice as an answer (desktop/ready-fill/live.mjs), so a reopened form asks it again. */
+  const wordsOut = el => unsaid(el) || !!el.dataset?.jobadabraOwes && D.all('[data-jobadabra-owed]').some(box => JSON.parse(box.dataset.jobadabraOwed)[0] === el.dataset.jobadabraOwes && window.__jobadabraRequired?.owed(box) && !String(box.value || '').trim());
+  const stateOf = el => (el && unsaid(el) ? 'mismatch' : readState(el));
+  const readState = el => {
     if (!el) return 'empty';
     if (el.type === 'file') return fileState(el);
     if (el.type === 'checkbox' || el.type === 'radio') return el.checked ? 'committed' : 'empty';
@@ -199,12 +210,12 @@
 
   // The person's own pick in such a box (A204: the same reading, for a city they choose in the page) is marked as the fill's picks are: a real press on an option, or Enter,
   // while its list is open, and then what the box shows once the list has closed. Enter counts only for a highlighted option or a text that is one of the options: a bare search text left in the box is not a pick.
-  const personPick = event => {
+  const personPick = event => {   // also ends `unsaid`
     if (!event.isTrusted || !(event.type === 'keydown' ? event.key === 'Enter' : event.composedPath()[0]?.closest?.('[role=option]'))) return;
     const box = D.all('input[role=combobox][aria-expanded=true]')[0];
     // Only the box's own list counts (Gitar on #5250: another open list holding the same words is no pick); a box no list can be tied to counts nothing.
     const offered = event.type === 'keydown' && !box?.getAttribute('aria-activedescendant') ? tiedOptions(box).map(option => alnum(option.textContent)) : null;
-    if (box) setTimeout(() => { if (box.value && box.getAttribute('aria-expanded') !== 'true' && (!offered || offered.includes(alnum(box.value)))) box.setAttribute('data-jobadabra-picked', alnum(box.value).slice(0, 160)); }, 300);
+    if (box) setTimeout(() => { if (box.value && box.getAttribute('aria-expanded') !== 'true' && (!offered || offered.includes(alnum(box.value)))) { box.setAttribute('data-jobadabra-picked', alnum(box.value).slice(0, 160)); delete box.dataset.jobadabraUnsaid; } }, 300);
   };
   for (const type of ['mousedown', 'keydown']) document.addEventListener?.(type, personPick, true);
 
@@ -350,5 +361,5 @@
     if (el.hasAttribute('data-jobadabra-picked')) return severalAt(el) ? oursAmong(el) : !pickedOther(el, String(shown).slice(0, 320)) || chipsOf(el).some(names => minePicks(el).some(pick => names.has(pick)));
     return gave ? gave === alnum(String(shown).slice(0, 160)) : ourMark(el);
   };
-  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, siteChrome, comboValue, takes, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass, shownFor};
+  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, wordsOut, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, siteChrome, comboValue, takes, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass, shownFor};
 })();

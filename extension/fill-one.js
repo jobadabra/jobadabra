@@ -1,22 +1,40 @@
 // One field filled in a page with an answer the app gave (the panel's "Use", a held form's Continue filling), by the extension's own fill (page/propose.js). Moved from fill-flow.js onFillOne, 19 Dec 2026.
-import {PAGE_FILES, clickCombos, settings, withFillSettings} from './flow.js';
+import {PAGE_FILES, apiFor, clickCombos, settings, withFillSettings} from './flow.js';
 import {decide} from './log.js';
 import {isStopped} from './stop-state.js';
 
 /** One log line for how it ended: a fixed `why` and `kind`, never the answer (A164, A216). */
 function note(result, label) {
   decide('fill', result.picked ? (result.matched === false ? 'a menu click selected another choice than asked, asked from the app' : 'a menu picked for you, asked from the app') : result.ok ? 'filled one field asked from the app' : result.armed ? 'a menu armed for your click, asked from the app' : 'could not fill one field asked from the app',
-    {field: label.slice(0, 60), translated: !!result.translated, ...(result.picked ? {matched: result.matched !== false} : {}), ...(!result.ok && result.why ? {why: result.why} : {}), ...(!result.ok && result.kind ? {kind: result.kind} : {})}); 
+    {field: label.slice(0, 60), translated: !!result.translated, ...(result.picked ? {matched: result.matched !== false, ...(result.pick ? {pick: result.pick} : {})} : {}), ...(result.details ? {details: result.details.ok} : {}), ...(!result.ok && result.why ? {why: result.why} : {}), ...(!result.ok && result.kind ? {kind: result.kind} : {})}); 
+}
+
+/**
+ * The menu took its own catch-all ("Other"), which does not hold the person's words: they go into the box that asks for them, when the app's AI names one of the empty text boxes after the menu.
+ * Why (A244, 23 Dec 2026, seen live): the words were lost and that box stayed empty, with nothing said. -> {label, ok}, or null when the form has no such box.
+ * A box that did not take them is an open question of the form from then on (page/propose.js __jobadabraOwe). `label` '': the AI did not say which box it is, twice, so one may be there.
+ */
+async function sayInOwnBox({tabId, target, label, value, chose, write}) {
+  const [read] = await chrome.scripting.executeScript({target, world: 'MAIN', args: [label], func: l => window.__jobadabraBoxesAfter?.(l) || []}).catch(() => []);
+  const options = read?.result || [], config = options.length ? await settings().catch(() => null) : null;
+  const ask = () => apiFor(tabId, config, '/extension/pick-choice', {method: 'POST', body: JSON.stringify({label, value: `The text box that asks for the details of "${String(chose).slice(0, 24)}"`, options})}).then(said => (typeof said?.choice === 'string' ? said : null)).catch(() => null);
+  if (!options.length) return null;
+  const reply = config ? await ask() || await ask() : null;
+  if (reply && !options.includes(reply.choice)) return null;
+  const box = reply?.choice || '', ok = !!box && !!(await write(box, value))?.ok;
+  if (!ok) await chrome.scripting.executeScript({target, world: 'MAIN', args: [label, box, chose, options], func: (...given) => window.__jobadabraOwe?.(...given)}).catch(() => {});
+  return {label: box, ok};
 }
 
 /**
  * Fill the field named `label` with `value` in `target` (a chrome.scripting target: {tabId, frameIds} or {tabId, documentIds}), the page scripts loaded first if a reload took them.
  * `top`: the target is the tab's top frame (a menu armed with the choice is then picked at once, as the fill does). `busy()`: this tab's own fill is still running. Logged without the value.
- * -> {ok, armed, picked?, matched?, translated?}; {ok: false} once `expires` passed or after a Stop.
+ * -> {ok, armed, picked?, matched?, pick? ('exact' | 'meaning' | 'catch-all'), chose? (the option the menu holds, when it is not the answer's own words), details? (sayInOwnBox), translated?}; {ok: false} once `expires` passed or after a Stop.
  */
 export async function fillOne({tabId, target, top = true, label, value, person = false, expires = Infinity, busy = () => false}) {
-  const run = () => Date.now() >= expires || isStopped() ? Promise.resolve({ok: false}) : chrome.scripting.executeScript({target, world: 'MAIN', args: [label, value, person],   // person: their own press, which alone ends a draft's mark (A205)
+  const write = (name, words) => Date.now() >= expires || isStopped() ? Promise.resolve({ok: false}) : chrome.scripting.executeScript({target, world: 'MAIN', args: [name, words, person],   // person: their own press, which alone ends a draft's mark (A205)
     func: (l, v, p) => (window.__jobadabraFillOne ? window.__jobadabraFillOne(l, v, p) : {ok: false, missing: true})}).then(([frame]) => frame?.result || {ok: false});
+  const run = () => write(label, value);
   // Never while this tab's fill is still running: its last pass arms and clicks the menus again and overrode the app's pick (8 Oct 2026, the
   // live twin: "Suisse" picked at 20:13:35, "Allemagne" after the fill's last pass at 20:13:42). Waits for it, at most 90 s.
   for (let waited = 0; busy() && waited < 90000 && Date.now() < expires; waited += 300) await new Promise(resolve => setTimeout(resolve, 300));
@@ -36,7 +54,10 @@ export async function fillOne({tabId, target, top = true, label, value, person =
     if (mine) {
       const [read] = await chrome.scripting.executeScript({target, world: 'MAIN', args: [own, value],
         func: (l, v) => window.__jobadabraOneKept?.(l, v)});
-      result = {...result, ok: mine.matched === true && read?.result === true, armed: false, picked: true, matched: mine.matched};
+      const other = mine.kind === 'catch-all', ok = (mine.matched === true || other) && read?.result === true;
+      result = {...result, ok, armed: false, picked: true, matched: mine.matched, ...(mine.kind ? {pick: mine.kind} : {}), ...(ok && ['meaning', 'catch-all'].includes(mine.kind) ? {chose: mine.chose} : {})};
+      const details = ok && other && person ? await sayInOwnBox({tabId, target, label: own, value, chose: mine.chose, write}) : null;
+      if (details) { result.details = details; result.ok = details.ok; }   // words missing from the form: the answer is not in yet, so the run does not go on
     }
   }
   note(result, label);

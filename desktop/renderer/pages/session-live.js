@@ -279,6 +279,8 @@ function asksBlock(v, item, card, on) {
     v.given = last ? [] : answer.value !== undefined ? [...earlier, ...given] : earlier;   // the last answer's keep question is about all of them; a question the form asks later starts a new one (Claude review on #5006). A tick is for this form only: never in the keep question
     const result = await answerInPage(item, given, on, {more: !last, earlier});
     if (result !== 'done') v.given = earlier;
+    asked.landed = given[0].landed;
+    if (asked.landed?.details?.ok === false && asked.landed.details.label) v.typed[asked.landed.details.label] ||= answer.value;   // the box is asked next: one press on Use
     return result;
   } : null;
   return askedList(state, {write, namesOnly: card.kind === 'unsure', pageOnly: !!card.names && !card.answers, letter, inView, showInPage: (label, asked) => finishAt(v, label, asked), onRefused: () => { if (view === v) renderLive(v.item, v.on); }, typed: v.typed, memory: v.askedMemory ||= {}, keep: (asked, value, why, was) => keepDraft(v, item, asked.label, value, why, was)});   // an answered row keeps its place until the drawer closes (A77)

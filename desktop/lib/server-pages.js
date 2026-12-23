@@ -199,8 +199,9 @@ export async function pickChoice(storage, body, {client} = {}) {
     return {ok: true, forgotten: dropped};
   }
   const found = await pickOption(storage, {label, value, options, searchable, tried, consent: body?.consent === true}, {client: client === undefined ? aiClient(storage, {lane: 'page'}) : client});
-  appLog('extension', `button by meaning: ${found.choice ? 'picked' : found.searches?.length ? 'search' : 'none'}`, {meaning: value.slice(0, 40), how: found.how, buttons: options.length, ...(searchable ? {searches: found.searches?.length || 0, tried: tried.length} : {})});
-  return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(searchable ? {searches: found.searches || []} : {})};
+  const kind = !found.choice ? '' : found.catchAll ? 'catch-all' : found.how === 'same' ? 'exact' : 'meaning';   // which sort of pick, never its text (A243)
+  appLog('extension', `button by meaning: ${found.choice ? 'picked' : found.searches?.length ? 'search' : 'none'}`, {meaning: value.slice(0, 40), how: found.how, ...(kind ? {kind} : {}), buttons: options.length, ...(searchable ? {searches: found.searches?.length || 0, tried: tried.length} : {})});
+  return {ok: true, choice: options.includes(found.choice) ? found.choice : '', ...(found.catchAll ? {catchAll: true} : {}), ...(searchable ? {searches: found.searches || []} : {})};
 }
 
 // Which button of a popup in the way closes it without agreeing to anything (lib/popup-pick.js): the popup's text and its own buttons in, one of them or none out.

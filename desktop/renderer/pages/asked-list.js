@@ -26,6 +26,7 @@ function writer(row, write, isLast) {
     saysOnRow(row, el('span', 'muted small', t('pagesReadyTab.puttingIn')));
     const was = row.value, result = await write(row.item, answer, () => isLast(row));
     row.busy = false;
+    if (result === 'words') { row.refuse?.(was, row.item.landed); return; }   // the list took its catch-all, and the words are not in the form
     if (result === 'refused' && row.refuse) { row.refuse(was); return; }
     if (result === 'refused' || result === 'failed') row.notPlaced?.(result, was);   // a pick the page did not take must not look in it (A112)
     saysOnRow(row, ...(result === 'refused' || result === 'failed' ? [el('span', 'small ss-ask-missed', t('pagesReadyReview.notTaken'))] : []));
@@ -161,16 +162,27 @@ function withMemory(items, memory) {
     else if (asked.has(id)) { memory.done.delete(id); merged.push({id, item: asked.get(id)}); asked.delete(id); }
     else if (memory.done.has(id)) merged.push({id, item: memory.done.get(id).item, shown: memory.done.get(id).shown});
   }
-  for (const [id, item] of asked) merged.push({id, item});
+  // A new question comes last, except the box for the words a list could not hold: it stands right under that list's row (27, 23 Dec 2026: "Add your words below" pointed at another question).
+  for (const [id, item] of asked) {
+    const list = merged.findIndex(each => each.item.landed?.details?.ok === false && flat(each.item.landed.details.label) === flat(item.label));
+    merged.splice(list < 0 ? merged.length : list + 1, 0, {id, item});
+  }
   memory.order = merged.map(each => each.id);
   return merged;
 }
 
-/** An answered row: its name, then the answer and that the page has it, on one line. The knockout mark is for an open question only: the review before Send lists it again. */
+/** The option the form's own list took for the person's words, when it is not those words (A243, A244), and where the words are when it is only the list's catch-all; the box's own name on hover. null otherwise. */
+function choseLine({landed}) {
+  if (!landed?.chose) return null;
+  const {details, pick, chose} = landed;
+  const key = pick !== 'catch-all' ? 'choseOption' : !details ? 'choseOtherOnly' : details.ok ? 'choseOther' : details.label ? 'choseOtherAsked' : 'choseOtherLive';
+  return Object.assign(el('span', 'small ss-ask-chose', t(`pagesReadyTab.${key}`, {option: chose})), {title: details?.label || ''});
+}
+/** An answered row: its name, then the answer and that the page has it, on one line, then the option the form took for it when that has other words. The knockout mark is for an open question only: the review before Send lists it again. */
 function answered(row, shown) {
   row.node.classList.remove('is-knockout');
-  const done = el('div', 'ss-ask-done');
-  done.append(...(shown ? [el('b', '', shown)] : []), el('span', 'muted small ss-ask-used', t('pagesReadyTab.usedOne')));
+  const done = el('div', 'ss-ask-done'), chose = choseLine(row.item);
+  done.append(...(shown ? [el('b', '', shown)] : []), chose || el('span', 'muted small ss-ask-used', t('pagesReadyTab.usedOne')));   // one or the other: "Filled in the page" beside words that are not in it is not true
   // An agreement's name is said here too: no box is left to carry its text (Codex review on #5091).
   row.body.replaceChildren(...rowHead(row.item, false), done);
 }
@@ -204,7 +216,8 @@ function draftHooks(row, line, parts) {
 /** The one line of help a row needs: an agreement that is ticked later, or a question that takes several answers. */
 function rowNote(row, line, write) {
   if (row.item.note) line.before(el('span', 'muted small', row.item.note));
-  if (row.refused !== undefined) line.before(el('span', 'muted small', row.refused ? t('pagesSession.notTakenValue', {value: row.refused}) : t('pagesReadyReview.notTaken')));
+  if (row.landed) line.before(choseLine(row));
+  else if (row.refused !== undefined) line.before(el('span', 'muted small', row.refused ? t('pagesSession.notTakenValue', {value: row.refused}) : t('pagesReadyReview.notTaken')));
   if (row.item.kind === 'page' && !write) row.body.append(el('span', 'muted small', t('pagesSession.finishLiveLater')));
   if (row.item.kind === 'tick' && !write) row.body.append(el('span', 'muted small', t('pagesPipeline.tickLater')));
   if (row.item.waitsFor) line.before(el('span', 'muted small', t('pagesReadyTab.chooseFirst', {field: row.item.waitsFor})));
@@ -215,7 +228,7 @@ function rowNote(row, line, write) {
 const letterItem = () => ({label: LETTER, shown: t('pagesDetails.coverLetter'), kind: 'page', options: [], suggested: '', note: t('pagesSession.letterNotKept')});
 export const LETTER = 'setup:cover-letter';
 
-/** The answers the page refused in this drawer, by question ({label: what was sent}); one it no longer asks is forgotten. A second try in the same box is not offered: the live preview is the one way on (owner, 23 Dec 2026). */
+/** The answers the page refused in this drawer, by question ({label: {was: what was sent, landed: the catch-all its list took instead}}); one it no longer asks is forgotten. A second try in the same box is not offered: the live preview is the one way on (owner, 23 Dec 2026). */
 function refusedOf(memory, items) {
   const refused = (memory || {}).refused || new Map(), asked = new Set(items.map(item => item.label));
   for (const label of [...refused.keys()]) if (!asked.has(label)) refused.delete(label);
@@ -227,8 +240,8 @@ const blankRow = (id, item) => ({id, item, value: '', done: false, node: el('li'
 /** One open question as a row: its name, its control or its way to the live preview, and its note. `how`: askedList's own options, with `inTurn` (one write at a time) and `refused` (refusedOf). */
 function openRow(row, number, {write, inTurn, namesOnly, pageOnly, showInPage, typed, isLast, keep, inView, only, refused, onRefused}) {
   const {item} = row, line = el('div', 'ss-ask-line'), takes = pageOnly ? () => {} : inTurn;
-  if (refused.has(item.label)) row.refused = refused.get(item.label);
-  if (onRefused) row.refuse = was => { refused.set(item.label, was); keep?.(item, null, 'refused', was); onRefused(); };
+  if (refused.has(item.label)) ({was: row.refused, landed: row.landed} = refused.get(item.label));
+  if (onRefused) row.refuse = (was, landed) => { refused.set(item.label, {was, landed}); keep?.(item, null, 'refused', was); onRefused(); };
   if (!namesOnly) line.append(...controls(row, {write: takes, showInPage, typed, isLast, keep, inView, only}));
   line.append(...knockMark(item));
   draftHooks(row, line, {write: inTurn, showInPage, isLast, keep});

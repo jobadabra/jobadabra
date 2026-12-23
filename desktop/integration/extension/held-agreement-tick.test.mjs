@@ -4,7 +4,9 @@
 // (kept in memory), the employer's page (a fictional form) and the form judge, which always says "ready": the open agreement itself must hold the job back, not the AI.
 /* global chrome, document */
 import assert from 'node:assert/strict';
-import {rmSync} from 'node:fs';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {after, before, test} from 'node:test';
 import {CONTACT} from '../../e2e/lib/apply-fixtures.mjs';
 import {EXTENSION_DIR} from '../../e2e/lib/extension.mjs';
@@ -17,6 +19,8 @@ import * as review from '../../lib/review.js';
 import {askedItems} from '../../renderer/asked-items.js';
 import {answerForm} from '../../../app-core/src/extension.js';
 import {KIT_SECTION} from '../../lib/store/kit-section.js';
+import {createKeptForms} from '../../lib/kept-forms.js';
+import {handoffOf} from '../../ready-fill/live.mjs';
 import {openNightBrowser} from '../../ready-fill/night-browser.mjs';
 import {createStandIn} from '../../ready-fill/stand-in.mjs';
 
@@ -60,7 +64,30 @@ const OWN_MENU = `<div id="place"><label id="place-label" for="location">Locatio
 const CHECK_BOX = '<div id="robot" style="width:300px;height:70px;border:1px solid"><textarea name="g-recaptcha-response" style="display:none"></textarea></div>';
 // A statement with its own title over ONE real box, in a field set (A232, 23 Dec 2026: two legal ticks of a real form reached the app this way): a group of one, reported as a several-choice question.
 const TITLED = `<fieldset id="terms"><legend>Applicant agreement *</legend><p>${WORDS}</p><div><input id="certify" name="certify" type="checkbox"><label for="certify">I acknowledge</label></div></fieldset>`;
-Object.assign(BOXES, {titled: TITLED, 'check-auto': CHECK_BOX, menu: OWN_MENU, accepts: RECORDED, asks: RECORDED, several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
+// A question asked as a search box over a list, with its own catch-all and a box beside it for what the list does not hold (A243, A244, 23 Dec 2026, seen live).
+const HEARD = ['LinkedIn', 'Podcast', 'A friend', 'Other'], OTHER_BOX = "If 'other', please state below how you came across us.";
+const HEARD_FORM = `<div><label for="heard">How did you hear about us? *</label><div style="position:relative"><input id="heard" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-required="true" placeholder="Start typing..."></div></div>
+<div><label for="heard-more">${OTHER_BOX}</label><input id="heard-more" type="text"></div><div><label for="notes">Anything else?</label><input id="notes" type="text"></div>
+<script>(() => { const input = document.getElementById('heard'); let list = null;
+  const draw = () => { list?.remove(); list = document.createElement('ul'); list.setAttribute('role', 'listbox'); list.id = 'heard-list'; input.setAttribute('aria-controls', 'heard-list'); input.setAttribute('aria-expanded', 'true');
+    for (const name of ${JSON.stringify(HEARD)}.filter(each => each.toLowerCase().includes(input.value.trim().toLowerCase()))) { const item = document.createElement('li'); item.setAttribute('role', 'option'); item.textContent = name;
+      item.addEventListener('click', () => { input.value = name; list.remove(); list = null; input.setAttribute('aria-expanded', 'false'); }); list.append(item); }
+    input.parentElement.append(list); };
+  input.addEventListener('mousedown', draw); input.addEventListener('input', draw); })();</script>`;
+// The app's AI for that list: search the answer's own name, then the catch-all, which it names as one; and which box takes the words the list does not hold.
+const pickFor = body => {
+  const options = body?.options || [], start = options.find(each => each.startsWith(body.value));
+  if (body?.value !== 'Company careers page' && ![OTHER_BOX, SILENT_BOX].some(box => options.includes(box))) return {choice: start || ''};
+  if (options.includes(OTHER_BOX)) return {choice: OTHER_BOX};
+  if (options.includes(SILENT_BOX)) return {ok: false};
+  return body.tried?.length && options.includes('Other') ? {choice: 'Other', catchAll: true, searches: []} : {choice: '', searches: ['careers', 'Other'].filter(each => !body.tried?.includes(each))};
+};
+// The same form whose box takes no words back (the site clears it), and one with no such box.
+const HEARD_REFUSES = `${HEARD_FORM}<script>document.getElementById('heard-more').addEventListener('input', event => { if (!window.takesWords) event.target.value = ''; });</script>`;
+const SILENT_BOX = 'Say more about that', HEARD_SILENT = HEARD_FORM.replace(OTHER_BOX, SILENT_BOX);   // the app's AI never says which box takes the words here (pickFor)
+const HEARD_ALONE = HEARD_FORM.replace(`<div><label for="heard-more">${OTHER_BOX}</label><input id="heard-more" type="text"></div>`, '');
+const TEAM = 'Which team would you join?', HEARD_AUTO = `${HEARD_SILENT}${field('team', TEAM)}`;   // the same, with another open question to answer last
+Object.assign(BOXES, {heard: HEARD_FORM, 'heard-auto': HEARD_AUTO, 'heard-refuses': HEARD_REFUSES, 'heard-alone': HEARD_ALONE, 'heard-silent': HEARD_SILENT, titled: TITLED, 'check-auto': CHECK_BOX, menu: OWN_MENU, accepts: RECORDED, asks: RECORDED, several: SEVERAL, most: AT_MOST_TWO, consent: CONSENT, colour: CONSENT.replace('Do you consent to the privacy notice?', 'Which colour do you prefer?')});
 
 let standIn, context, worker, profile, app, acceptConsents = true;
 // Only the AI model's own reply is made up: it reads the consent as one. Everything after it is the app's and the extension's own code.
@@ -112,7 +139,7 @@ before(async () => {
     if (!(body?.fields || []).some(each => each.label === 'Data Consent')) return {answers: [], usd: 0};
     return {...await answerForm({...engine}, {url: body.url, fields: body.fields, page_text: 'x'}, model(body.fields)), usd: 0};
   };   // the AI knows nothing here; it only says what it was asked
-  standIn = await createStandIn({contact: {...CONTACT, acceptConsents}, jobs}, {answer, background: handled, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/pick-choice': body => ({choice: (body?.options || []).find(each => each.startsWith(body.value)) || ''}), '/extension/fill-settings': () => ({ok: true, checkEligibility: true, clickDropdowns: true, acceptConsents, testMode: false}), '/extension/account-judge': judge, '/extension/review': body => { reviews.push(body); return {}; }}});
+  standIn = await createStandIn({contact: {...CONTACT, acceptConsents}, jobs}, {answer, background: handled, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), routes: {'/extension/pick-choice': pickFor, '/extension/fill-settings': () => ({ok: true, checkEligibility: true, clickDropdowns: true, acceptConsents, testMode: false}), '/extension/account-judge': judge, '/extension/review': body => { reviews.push(body); return {}; }}});
   ({context, worker, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, owned: true, storage: {backgroundOwner: OWNER}}));
   await context.route('https://jobs.example.test/**', route => {   // the fictional employer: nothing reaches a network
     if (route.request().method() === 'POST') posts.push(route.request().url());
@@ -310,6 +337,70 @@ test('a Use on a menu the page draws itself opens it and picks the option that w
   const {job, page} = await heldForm('menu');
   const given = await answerHeld(await job.item(), [{label: 'Location', value: 'Zurich'}], job.controller.heldParts);
   assert.deepEqual([given.ok, (await page.locator('#location').innerText()).trim(), posts], [true, 'Zurich, Switzerland', []], JSON.stringify(given));
+}));
+
+test('an answer the list does not hold goes in as its catch-all, says so, and the person\'s words go in the box beside it (A243, A244)', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  const {job, page} = await heldForm('heard'), value = id => page.locator(`#${id}`).inputValue();
+  const given = await answerHeld(await job.item(), [{label: 'How did you hear about us?', value: 'Company careers page'}], job.controller.heldParts);
+  assert.deepEqual([await value('heard'), await value('heard-more'), await value('notes')], ['Other', 'Company careers page', ''], JSON.stringify(given));
+  const [written] = given.written;
+  assert.deepEqual([given.ok, written.ok, written.pick, written.chose, written.details], [true, true, 'catch-all', 'Other', {label: OTHER_BOX, ok: true}], JSON.stringify(given));
+  assert.deepEqual(posts, []);
+}));
+
+test('a box that does not take the words stays an open question on the form while the list says "Other", and the run does not go on (A244)', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  const {job, page, report} = await heldForm('heard-refuses'), asks = () => (report()?.asks || []).filter(each => each.required).map(each => each.label), open = async want => { for (let n = 0; n < 100 && asks().includes(OTHER_BOX) !== want; n++) await page.waitForTimeout(100); return asks().includes(OTHER_BOX); };
+  assert.equal(await open(false), false, 'the box is optional until the list says "Other"');
+  const given = await answerHeld(await job.item(), [{label: 'How did you hear about us?', value: 'Company careers page'}], job.controller.heldParts), [written] = given.written;
+  assert.deepEqual([given.ok, written.ok, written.chose, written.details], [false, false, 'Other', {label: OTHER_BOX, ok: false}], JSON.stringify(given));
+  assert.equal(await open(true), true, `the box is asked: ${JSON.stringify(asks())}`);
+  await page.locator('#heard').fill('Link'); await page.locator('[role=option]', {hasText: 'LinkedIn'}).click();
+  assert.equal(await open(false), false, 'another choice made in the page: the box is optional again');
+  assert.deepEqual(posts, []);
+}));
+
+test('a form with no box for the words says so, and the run goes on (A244)', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  const {job, page} = await heldForm('heard-alone');
+  const given = await answerHeld(await job.item(), [{label: 'How did you hear about us?', value: 'Company careers page'}], job.controller.heldParts), [written] = given.written;
+  assert.deepEqual([given.ok, written.ok, written.pick, written.chose, written.details ?? null, await page.locator('#notes').inputValue()], [true, true, 'catch-all', 'Other', null, ''], JSON.stringify(given));
+}));
+
+test('nobody could say which box takes the words: the list itself stays an open question, until the person types in one themselves, and a restart keeps that state (A244)', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  const LIST = 'How did you hear about us?', {job, page, report} = await heldForm('heard-silent');
+  const asked = () => (report()?.asks || []).some(each => each.required && each.label === LIST), until = async want => { for (let n = 0; n < 100 && asked() !== want; n++) await page.waitForTimeout(100); return asked(); };
+  const given = await answerHeld(await job.item(), [{label: LIST, value: 'Company careers page'}], job.controller.heldParts), [written] = given.written;
+  assert.deepEqual([given.ok, written.ok, written.chose, written.details, await page.locator('#heard').inputValue()], [false, false, 'Other', {label: '', ok: false}, 'Other'], JSON.stringify(given));
+  await page.waitForTimeout(1500);   // time for a report that would drop the question
+  assert.equal(await until(true), true, 'still asked');
+  const folder = mkdtempSync(join(tmpdir(), 'jp-kept-other-')), kept = createKeptForms(folder, {seal: text => text, unseal: text => text}), cdp = await context.newCDPSession(page);
+  const afterRestart = async () => { kept.save('s1', job.url, await handoffOf(cdp)); return Object.fromEntries(kept.answersFor(job.url, [{field: 'heard', label: LIST}, {field: 'heard-more', label: SILENT_BOX}], job.url).answers.map(each => [each.field, each.value])); };
+  assert.deepEqual(await afterRestart(), {}, 'a reopened form asks the list again: its "Other" is no answer yet');
+  await page.locator('#heard-more').evaluate(box => { box.value = 'Company careers page'; box.dispatchEvent(new Event('input', {bubbles: true})); });
+  await page.waitForTimeout(1500);
+  assert.equal(await until(true), true, 'a text the page or our fill put there does not count');
+  await page.locator('#heard-more').evaluate(box => { box.value = ''; });
+  await page.locator('#heard-more').pressSequentially('a colleague told me');
+  assert.equal(await until(false), false, 'typed by the person, in other words than before');
+  assert.deepEqual(await afterRestart(), {heard: 'Other', 'heard-more': 'a colleague told me'}, 'a reopened form keeps both');
+  rmSync(folder, {recursive: true, force: true});
+  assert.deepEqual(posts, []);
+}));
+
+test('Full automation, another question answered last: the run goes on to its check and does not send while the words of "Other" are in no box; once they are, it may (A244)', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
+  const {job, page} = await heldForm('heard-auto'), give = (label, value) => job.item().then(item => answerHeld(item, [{label, value}], job.controller.heldParts));
+  const checks = () => told.filter(each => each.action === 'ready');
+  assert.equal((await give('How did you hear about us?', 'Company careers page')).ok, false);
+  const before = checks().length;
+  const last = await give(TEAM, 'Data');
+  assert.equal(last.ok, true, JSON.stringify(last));
+  for (let n = 0; n < 200 && checks().length === before; n++) await page.waitForTimeout(100);
+  assert.deepEqual(checks().slice(before).map(each => each.requiredComplete), [false], 'the run reached the check before Send, which refused it');
+  const state = await settled(job, onHold, 'the form back with the person');
+  assert.deepEqual([state.state, posts], ['needs_user_handoff', []]);
+  await page.locator('#heard-more').pressSequentially('a colleague told me');
+  assert.equal((await give(TEAM, 'Data')).ok, true);
+  await settled(job, each => each.state === 'waiting_to_submit', 'the form ready once the words are in it');
+  assert.deepEqual(posts, []);
 }));
 
 test('Full automation does not send past a site check the judge never saw: the job is the person\'s, nothing leaves', {timeout: CAP_MS + 30000}, clocked(CAP_MS, async () => {
