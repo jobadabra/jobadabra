@@ -14,6 +14,6 @@ test('the button is drawn for every insight with somewhere to go, not only with 
   assert.match(run, /read_week: \(action, event\) => \(action\.link \? openLink\(action\.link, event\) : \(openView\('reports'\), loadReports\('weekly'\)\)\)/);
   assert.match(run, /: \(openView\('jobs'\), openJobPanel\(\{url: action\.url, title: action\.title, company: action\.company\}, 'review'\)\)\)/);
   // Every entry draws its buttons, whatever its link: the engine always gives today's insight, Your week and a rejection one.
-  assert.match(page, /for \(const \[i, action\] of entry\.actions\.entries\(\)\)/);
+  assert.match(page, /for \(const action of entry\.actions\)/);
   for (const action of ["'do': 'open_insight', 'link'", "'do': 'read_week', 'link'", "'do': 'open_rejection', 'link'"]) assert.ok(engine.includes(action), action);
 });

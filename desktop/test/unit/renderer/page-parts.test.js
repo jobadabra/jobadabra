@@ -13,7 +13,7 @@ const {el} = await import('../../../renderer/components.js');
 const read = file => readScreenSource(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8');
 const texts = (node, selector) => node.querySelectorAll(selector).map(each => each.textContent);
 
-test('review list: pending first, done folded as "Reviewed · N", one orange button for the whole list (the first pending next step)', () => {
+test('review list: pending first, done folded as "Reviewed · N", solid only when one row alone waits', () => {
   const pressed = [];
   const list = reviewList([
     {key: 'a', title: 'Kubernetes', why: 'In 4 of 5 top jobs', status: {text: 'Done', tone: 'good'}, done: true},
@@ -26,7 +26,8 @@ test('review list: pending first, done folded as "Reviewed · N", one orange but
   const buttons = items[0].querySelectorAll('button');
   assert.deepEqual(buttons.map(node => node.className), ['primary small-btn', 'secondary small-btn'], 'a second "primary" is drawn quiet');
   const two = reviewList([{key: 'x', title: 'X', actions: [{label: 'Review', primary: true}]}, {key: 'y', title: 'Y', actions: [{label: 'Review', primary: true}]}]);
-  assert.equal(two.querySelectorAll('button.primary').length, 1, 'one orange button per list');
+  // Why-changed: the first row was solid — owner, 23 Dec 2026: "all the rows are equal … change all of them to outlien".
+  assert.equal(two.querySelectorAll('button.primary').length, 0, 'equal rows, equal buttons');
   buttons[0].click();
   assert.deepEqual(pressed, ['b']);
   assert.equal(reviewList([]).textContent, 'Nothing to review.');

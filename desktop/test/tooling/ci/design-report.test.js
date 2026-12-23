@@ -41,13 +41,12 @@ test('two new problems give a verdict of 2 and a table of exactly 2 rows, each w
   ]);
 });
 
-test('a primary finding inside a list row is named per row, and two new hits on one selector count twice', () => {
-  const rows = [hit('primary', 'li.job-row', '2 primary buttons'), hit('primary', 'section.card', '2 primary buttons')];
+test('solid buttons are counted per card (Why-changed: rows had their own count until 23 Dec 2026, owner: one solid button per card), and two new hits on one selector count twice', () => {
+  const rows = [hit('primary', 'section.card', '2 primary buttons')];
   const tiles = [hit('clipped', 'span.tile', 'cut'), hit('clipped', 'span.tile', 'cut')];
   const {report} = renderReport([run('jobs', 640, 'light', [], [...rows, ...tiles]), run('jobs', 640, 'dark', [], [])], 'abc1234');
-  assert.equal(report.split('\n')[0], '**Design system (measured on abc1234)** ⛔ 3 new problems');
+  assert.equal(report.split('\n')[0], '**Design system (measured on abc1234)** ⛔ 2 new problems');
   assert.match(report, /^\| 1 primary \/ card \| jobs 640 \| \+1 \| `section.card` 2 primary buttons \(light\) \|$/m);
-  assert.match(report, /^\| 1 primary \/ row \| jobs 640 \| \+1 \| `li.job-row` 2 primary buttons \(light\) \|$/m);
   assert.match(report, /^\| Nothing clipped \| jobs 640 \| \+2 \| `span.tile` cut \(light\) \|$/m);
 });
 

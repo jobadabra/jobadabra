@@ -45,9 +45,6 @@ function whatOf(hits) {
   return (labels.slice(0, 3).join('; ') + (labels.length > 3 ? ` +${labels.length - 3}` : '')).replaceAll('|', '/');
 }
 
-/** The rule's column name for a hit: a primary-button finding inside a list row (#3500: one per row of peer rows) is "1 primary / row", else the rule's own name. */
-const nameOf = (hit, name) => (hit.rule === 'primary' && /^li(?![\w-])/.test(hit.at) ? '1 primary / row' : name);
-
 /**
  * The report, one verdict for the whole PR (owner, 7 Nov 2026: "In the PR body, let's make it one green per column. I don't want to see 100 checkboxes"; chosen "Verdict + only what fails"):
  * all passing is one line, plus "vs main:" for the rules whose count changed; a failure is a table of only the failing rule x screen cells, each with its count and what it is.
@@ -65,10 +62,7 @@ export function renderReport(runs, sha) {
     for (const column of columns) {
       const fresh = runs.filter(run => `${run.screen} ${run.width}` === column)
         .map(run => newHits(run.base, run.head).filter(hit => hit.rule === rule).map(hit => ({...hit, theme: run.theme})));
-      for (const name of new Set(fresh.flat().map(hit => nameOf(hit, ruleName)))) {
-        const mine = fresh.map(hits => hits.filter(hit => nameOf(hit, ruleName) === name));
-        rows.push({name, column, count: Math.max(...mine.map(hits => hits.length)), what: whatOf(mine.flat())});
-      }
+      if (fresh.flat().length) rows.push({name: ruleName, column, count: Math.max(...fresh.map(hits => hits.length)), what: whatOf(fresh.flat())});
     }
   }
   const count = (side, rule) => runs.reduce((sum, run) => sum + run[side].filter(hit => hit.rule === rule).length, 0);

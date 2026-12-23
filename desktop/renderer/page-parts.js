@@ -32,7 +32,7 @@ function openable(node, item) {
 
 export function reviewList(items = [], {doneLabel = t('helpers.reviewed'), empty = t('helpers.nothingReview'), statusAt = 'end', joined = false, doneSummary = null, doneOpen = false} = {}) {
   const box = el('div', `review-list status-${statusAt}${joined ? ' is-joined' : ''}`);
-  let lead = false;   // the list's one orange button is drawn
+  const lead = items.filter(item => !item.done && item.actions?.some(action => action.primary)).length === 1;   // rows are equal: solid only when one row alone waits (owner, 23 Dec 2026)
   const row = item => {
     const node = el('li', `review-item${item.done ? ' is-done' : ''}`);
     node.dataset.key = item.key || '';
@@ -46,7 +46,7 @@ export function reviewList(items = [], {doneLabel = t('helpers.reviewed'), empty
     if (item.source) main.append(el('span', 'muted small review-source', item.source));
     const actions = el('div', 'review-actions');
     for (const action of item.actions || []) {
-      const primary = action.primary && !item.done && !lead && (lead = true);
+      const primary = action.primary && !item.done && lead && item.actions.find(each => each.primary) === action;
       const look = action.link ? 'link small' : `${primary ? 'primary' : 'secondary'} small-btn`;
       // preventDefault: a button inside a row that folds its detail acts, it does not fold the row
       const node = button(action.label, look, event => { event?.preventDefault?.(); action.run?.(item); }, action.aria);

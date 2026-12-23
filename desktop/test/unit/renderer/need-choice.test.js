@@ -69,20 +69,14 @@ test('a missing fact has no Remember tick: Fill it in keeps the answer, Forget m
   assert.match(source, /window\.pilot\.jobQuestionOnly\(question\)/, 'Forget is gone');
 });
 
-test('every need row ends with its quiet Review/Open in form button (one column, same size)', () => {
+test('every need row offers its Review/Open in form button, and one button of a row keeps its words', () => {
   const source = read('pages/session-needs.js') + read('pages/need-proposal.js');
-  const reviewKinds = [...source.matchAll(/smallButton\('(?:Review in form|Open in form|Open the form)', '([^']*)'/g)].map(m => m[1]);
+  const reviewKinds = [...source.matchAll(/smallButton\('(?:Review in form|Open in form|Open the form)', ['`]([^'`]*)['`]/g)].map(m => m[1]);
   assert.ok(reviewKinds.length >= 3, 'found the review buttons');
   for (const kind of reviewKinds) assert.match(kind, /\bis-review\b/);
-  assert.match(read('style.css'), /\.ss-need-actions > \.ss-need-button \{[^}]*min-width: 112px/);
-  // Each role its own border (owner, 27 Oct 2026: "let's have different border color for every button").
-  const css = read('style.css');
-  const border = role => (new RegExp(`\\.ss-need-button\\.is-${role} \\{[^}]*border-color: ([^;]+);`).exec(css) || [])[1];
-  const borders = ['answer', 'change', 'review'].map(border);
-  assert.ok(borders.every(Boolean), `a role has no border colour: ${borders}`);
-  assert.equal(new Set(borders).size, 3, `two roles share a border colour: ${borders}`);
-  // The row's main button is solid (owner: "a solid/distinctive background for the main button"): the primary's amber, AA text on it.
-  assert.match(css, /\.ss-need-button\.is-answer \{[^}]*background: var\(--signal-solid\);[^}]*color: var\(--on-signal\)/);   // amber, as primary (owner: "revert here to amber")
+  // Why-changed: solid main button and a border colour per role — owner, 23 Dec 2026: "use orange outlines … Only one button can have text"; rows by row-actions.js.
+  assert.ok((source.match(/oneWorded\(actions\)/g) || []).length >= 3, 'a tick row, an answer row and a judgement row');
+  assert.doesNotMatch(read('style.css'), /\.ss-need-button\.is-(answer|change|review) \{[^}]*(background|border-color)/);
 });
 
 test('only an approved queue save without form delivery uses the scoped learner', async () => {
@@ -108,7 +102,7 @@ test('only an approved queue save without form delivery uses the scoped learner'
 
 test('Fill it in opts an accepted suggestion into the scoped queue save', async () => {
   const source = read('pages/session-needs.js').match(/export (function askRow[\s\S]+?\n\})/)[1];
-  const make = new Function('deps', 'const {el, titleLine, t, loadAnswers, savedAnswers, savedFor, watchId, smallButton, sendAnswer, handled, keep, updateNeedsCount, forgotten, savedLine, offline, submitOnEnter, badge, markKnockout, lineBox, typedAsks} = deps; ' + source + '; return askRow;');
+  const make = new Function('deps', 'const {el, titleLine, t, loadAnswers, savedAnswers, savedFor, watchId, smallButton, sendAnswer, handled, keep, updateNeedsCount, forgotten, savedLine, offline, submitOnEnter, badge, markKnockout, lineBox, typedAsks, MAIN, oneWorded, withGlyph, asIcon, agreeLabel, reviewButton} = deps; ' + source + '; return askRow;');
   const pressed = [], shown = [], calls = [];
   const suggested = '2 months';
   const askRow = make({
@@ -118,7 +112,7 @@ test('Fill it in opts an accepted suggestion into the scoped queue save', async 
     sendAnswer: async (...args) => { calls.push(args); return {ok: true, queued: true, remembered: true, outcome: 'To send'}; },
     handled: new Map(), keep() {}, updateNeedsCount() {}, forgotten: new Set(), savedLine: label => shown.push(label),
     offline() {}, submitOnEnter() {}, badge() {}, markKnockout: row => row,
-    lineBox: () => ({classList: {add() {}}, setAttribute() {}, addEventListener() {}}), typedAsks: {start: (_key, value) => value, note() {}},
+    lineBox: () => ({classList: {add() {}}, setAttribute() {}, addEventListener() {}}), typedAsks: {start: (_key, value) => value, note() {}}, oneWorded() {}, withGlyph: node => node, asIcon: node => node,
   });
   askRow({question: 'Notice period', suggested, text: 'Notice period'}, {id: 'job-one', stage: 'account'});
   await pressed[0]();
