@@ -1,6 +1,6 @@
 // "Which of this menu's choices means the answer?" on our server: the Mac's own picker (lib/option-pick.js) with the night's AI. Without it every such menu was left, "clicked, but no option matched".
-import {pickOption} from '../lib/option-pick.js';
-import {forgetDismiss, pickDismiss} from '../lib/popup-pick.js';
+import {pickOption} from '../../desktop/lib/option-pick.js';
+import {forgetDismiss, pickDismiss} from '../../desktop/lib/popup-pick.js';
 
 // The pickers keep their answers through a storage: here for this run only.
 const memory = () => { const files = new Map(); return {readText: name => files.get(name) || '', writeText: (name, text) => { files.set(name, text); }}; };
