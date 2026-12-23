@@ -72,26 +72,30 @@ def reaches(start, edges, targets):
     return False
 
 
+CHANGED, IMPORTS, CHAIN, NAMES = 0, 1, 2, 3   # how near a test is, nearest first: the order they run in
+
+
 def near_integration(tests, changed, edges, root):
     """The integration tests that changed, or that import a changed file themselves or through a kit file beside them."""
     changed_paths = {(root / f).resolve() for f in changed}
-    out = []
+    out, rank = [], {}
     for t in tests:
         name = t.relative_to(root).as_posix()
         own = edges.get(t.resolve(), set())
         kits = {f for f in own if '/integration/' in f.as_posix()}
         if name in changed or own.union(*(edges.get(f, set()) for f in kits)) & changed_paths:
             out.append(name)
-    return {'rules': [], 'direct': out}
+            rank[name] = CHANGED if name in changed else IMPORTS
+    return {'rules': [], 'direct': out, 'rank': rank}
 
 
 def near_js(tests, changed, edges, read, root):
     """{'rules': [...], 'direct': [...]} of the given JS test files (repo-relative paths). `edges`: each file's own imports; a test's journeys/helper file inside its test folder counts as the test."""
     changed_paths = {(root / f).resolve() for f in changed}
-    rules, direct = [], []
+    rules, direct, rank = [], [], {}
     for t in tests:
         name = t.relative_to(root).as_posix()
-        if '/guards/' in name or name in RULES:
+        if name not in changed and ('/guards/' in name or name in RULES):
             rules.append(name)
             continue
         own = edges.get(t.resolve(), set())
@@ -99,9 +103,19 @@ def near_js(tests, changed, edges, read, root):
         imports = own.union(*(edges.get(f, set()) for f in helpers))
         # Why (23 Dec 2026, #5328): a test that plays a whole flow through a helper (helpers/fill-tab.js imports flow.js) runs files several imports deep that it never names, and went red only on CI.
         # Only through helpers: following every test's own chain picked 500-700 more files on three of that day's branches; through helpers it was 0 to 35.
-        if name in changed or imports & changed_paths or reaches(helpers, edges, changed_paths) or names_a_file(read(t), changed) or any(names_a_file(read(f), changed) for f in helpers):
-            direct.append(name)
-    return {'rules': rules, 'direct': direct}
+        if name in changed:
+            why = CHANGED
+        elif imports & changed_paths:
+            why = IMPORTS
+        elif reaches(helpers, edges, changed_paths):
+            why = CHAIN
+        elif names_a_file(read(t), changed) or any(names_a_file(read(f), changed) for f in helpers):
+            why = NAMES
+        else:
+            continue
+        direct.append(name)
+        rank[name] = why
+    return {'rules': rules, 'direct': direct, 'rank': rank}
 
 
 def near_python(tests, changed, read, root, module_name):
@@ -109,10 +123,10 @@ def near_python(tests, changed, read, root, module_name):
     modules = {module_name(root / f) for f in changed if f.endswith('.py') and f.startswith(('src/', 'tools/', 'tests/'))}
     modules |= {'tests.' + module_name(root / f) for f in changed if f.endswith('.py') and f.startswith('tests/')}
     last = {m.rsplit('.', 1)[-1] for m in modules}
-    rules, direct = [], []
+    rules, direct, rank = [], [], {}
     for t in tests:
         name = t.relative_to(root).as_posix()
-        if name.startswith('tests/guards/'):
+        if name not in changed and name.startswith('tests/guards/'):
             rules.append(name)
             continue
         text = read(t)
@@ -122,7 +136,8 @@ def near_python(tests, changed, read, root, module_name):
             near_it = imports is None or bool(imports & modules)
         if near_it:
             direct.append(name)
-    return {'rules': rules, 'direct': direct}
+            rank[name] = CHANGED if name in changed else IMPORTS
+    return {'rules': rules, 'direct': direct, 'rank': rank}
 
 
 def near(changed, picker):
