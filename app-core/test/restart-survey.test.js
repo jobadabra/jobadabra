@@ -19,6 +19,8 @@ test('scenario: a survey question filled from the saved answers, then an update:
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-survey-'));
   let kept = createKeptForms(folder), calls = 0;
   const aiClient = {messages: {create: async request => {
+    // The second reading of who the person is (demographic-check.js): their line states it. `calls` counts the form asks.
+    if (/ask who the applicant is/.test(request.system)) return {stop_reason: 'end_turn', usage: {billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify({verdicts: JSON.parse(request.messages[0].content).answers.map(x => ({id: x.id, line: 'Communities: None of the above', says: 'saved'}))})}]};
     calls += 1;
     const [{field}] = JSON.parse(request.messages[0].content.match(/<form_fields>\n(.*)\n<\/form_fields>/s)[1]);
     return {stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1, billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [],

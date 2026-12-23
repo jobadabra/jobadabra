@@ -30,6 +30,7 @@ import { settled as settledAnswer, settleKnockouts } from './knockout-check.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
+import { settleDemographics } from './demographic-check.js';
 import { JOB_ANSWERS_SECTION, asKitAnswers, jobAnswersOf } from './job-answers.js';
 
 const KIT_HEADING = '📝 Application kit';
@@ -299,8 +300,10 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const optionsOf = Object.fromEntries(fields.map((f) => [f.field, Array.isArray(f.options) ? f.options : []]));
   const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(floorOfficeCommitment(floorJobSource(a, optionsOf[a.field], via), optionsOf[a.field]), typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)
   const floorsApplied = choiceChecked.map((a) => floorInventedFigure(floorBoxGuess(floorLinkKind(floorUngrounded(test ? a : typeGuess(a), given, { test, options: optionsOf[a.field] }), labelOf[a.field] || '', given, { test }), test ? '' : typeOf[a.field]), labelOf[a.field] || '', given, typeOf[a.field], { test }));
+  // Who the person is: only a decline option or a saved answer (demographic-check.js). Test mode invents by design and is never sent.
+  const who = test ? { answers: floorsApplied } : await settleDemographics(floorsApplied, { fields, lines, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
   // Test harness only (owner-guard.js): an answer that is the owner's own value is never typed, whatever its kind or category; the field stays empty.
-  const { answers: all, withheld } = withholdOwner(test ? floorsApplied : holdUnjudged(floorsApplied, fields), labelOf, env.ownerValues);
+  const { answers: all, withheld } = withholdOwner(test ? floorsApplied : holdUnjudged(who.answers, fields), labelOf, env.ownerValues);
   await env.onAnswerCall?.({ url, fields, answers: all, withheld });   // the desktop app keeps the asked fields and answer kinds for the e2e evidence (no values); a no-op elsewhere
   // A legal question is never answered, whatever use the AI gave (16 Oct 2026: a legal answer with use "fill" passed this floor and only the page's category mark held it); a proposal on a demographic one never is either.
   const floored = (a) => a.category === 'legal' || (a.use === 'propose' && a.category === 'demographic');
@@ -318,7 +321,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     // empty and the log could not say whether as legal or normal. Ids and category words only, never a value.
     emptyKinds: all.filter((a) => known.has(a.field) && a.value === '').map((a) => `${String(a.field).slice(0, 60)}:${String(a.category || '').slice(0, 12)}`).slice(0, 10),
     profileChars: String(profile || '').length,
-    declared: { checked: declared.asked || 0, held: declared.held || 0 }, ...(knockouts.counts ? { knockouts: knockouts.counts } : {}), ...(permits.counts ? { permits: permits.counts } : {}),   // declarations about the person: asked about a saved line, left for them (counts only)
+    declared: { checked: declared.asked || 0, held: declared.held || 0 }, ...(knockouts.counts ? { knockouts: knockouts.counts } : {}), ...(permits.counts ? { permits: permits.counts } : {}), ...(who.said?.length ? { demographics: who.said.slice(0, 20) } : {}),   // declarations about the person: asked about a saved line, left for them (counts only)
     answersChars: String(standard || '').length, kit: !!kit, stop: response.stop_reason || '', ms: Date.now() - startedAt,
     proposed: raw.filter((a) => known.has(a.field) && a.value !== '' && a.use === 'propose').length,
     // Each held proposal, by field id with its category, fact, confidence and the AI's own use (17 Dec 2026: Nebius's "Location" and "immigration assistance" were held
@@ -357,7 +360,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
         .map(({field, category}) => [field, { field, value: '', category, use: 'kind' }])).values(),
       ...heldKinds(all, known), ...stillMissing.map(unanswered)],
     cover_letter: kit?.cover_letter || '', private_fields: (result.private_fields || []).filter((id) => fields.some((f) => f.field === id)),
-    usd: Math.round((costOf(usage) + costOf(declared.usage || {}) + costOf(knockouts.usage || {})) * 10000) / 10000,
+    usd: Math.round((costOf(usage) + costOf(declared.usage || {}) + costOf(knockouts.usage || {}) + costOf(who.usage || {})) * 10000) / 10000,
     by: { model: String(response.model || '').slice(0, 40), prompt: promptMark(rules) }, billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
   };
 }
