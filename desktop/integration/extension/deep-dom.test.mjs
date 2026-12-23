@@ -95,7 +95,7 @@ test('attaching a root to an existing host needs no unrelated document mutation'
 });
 
 test('real typing never retries a key that was ambiguous when the answer was recorded', async () => {
-  await page.addScriptTag({content: fs.readFileSync(new URL('../../../extension/page/fill-verify.js', import.meta.url), 'utf8')});
+  for (const file of ['aim.js', 'fill-verify.js']) await page.addScriptTag({content: fs.readFileSync(new URL(`../../../extension/page/${file}`, import.meta.url), 'utf8')});   // in the order of page-files.js
   const counts = await page.evaluate(() => {
     const hosts = ['id', 'name'].map(key => {
       const host = document.createElement('div');
