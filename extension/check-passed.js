@@ -65,7 +65,7 @@ export function createCheckPassed({owned, tell, go, write = async () => {}, hold
     passing.add(session);
     try { return await liftHold(row, solved); } finally { passing.delete(session); }
   }
-  /** Tells the app the check is passed and lifts this row's hold. -> false when the app did not take the form back, or the row may not go on. */
+  /** Tells the app the check is passed and lifts this row's hold. -> the app's reply (with the answers kept for the page), or false when the app did not take the form back or the row may not go on. */
   async function liftHold(row, solved) {
     const {session} = row, told = await tell(session, {action: 'check-passed', solved}).catch(() => null);
     if (told?.ok !== true) { decide('apply', 'after the check: the app did not take the form back', {session}); return false; }
@@ -75,11 +75,11 @@ export function createCheckPassed({owned, tell, go, write = async () => {}, hold
       await tell(session, {action: 'manual', reason: isStopped() ? 'stopped' : row.manualReason, post: 'refused pass', run: logBoot}).catch(() => null);
       return false;
     }
-    return true;
+    return told;
   }
   async function goOn(row, tab, solved, by) {
-    const {session} = row;
-    if (!(await takePass(row, solved))) return '';
+    const {session} = row, told = await takePass(row, solved);
+    if (!told) return '';
     decide('apply', solved ? 'the check was solved: the fill goes on' : 'the check is behind us: the fill goes on', {session, by});
     await go(tab.id);
     if (Array.isArray(told.answers) && told.answers.length) await write(session, told.answers).catch(() => {});   // a field that took none is asked again by the judge or the read below
