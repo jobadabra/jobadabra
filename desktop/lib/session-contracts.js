@@ -21,7 +21,7 @@ const sessionFields = {
   status: oneOf(['running', 'input', 'done', 'ended', 'failed']), note: string, startedAt: string,
   stuck: optional(string), stuckAt: optional(string), stopSource: optional(string), earlier: optional(array(shape({at: string, what: string}))), stage: optional(string), accountHost: optional(string), accountTerms: optional(array(string)), accountCode: optional(boolean), question: optional(string), brief: optional(string), location: optional(string), workMode: optional(string), outcome: optional(string),
   live: optional(boolean), cancelling: optional(boolean), resumable: optional(boolean), askAtStart: optional(boolean), inChrome: optional(boolean),
-  endedAt: optional(nullable(string)), needsYouSince: optional(nullable(string)), exitCode: optional(nullable(Number.isInteger)),
+  sentAt: optional(Number.isInteger), endedAt: optional(nullable(string)), needsYouSince: optional(nullable(string)), exitCode: optional(nullable(Number.isInteger)),
 };
 export function assertSession(value, channel = 'session', direction = 'response') {
   if (!object(value)) throw new ContractError(channel, direction, 'object');

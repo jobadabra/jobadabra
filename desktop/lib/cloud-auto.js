@@ -14,7 +14,7 @@ export const cloudAutoOf = storage => registry.get(storage) || null;
 /** Registers (or, with null, removes) a store's cloud Full automation so the stop paths can find it. -> `auto`. */
 export const keepCloudAuto = (storage, auto) => { if (auto) registry.set(storage, auto); else registry.delete(storage); return auto; };
 
-const GIVE_UP_MS = 5 * 60 * 1000;   // an outcome that has not arrived once the site says nothing is left running this long after the send: lost, the person checks
+const GIVE_UP_MS = 5 * 60 * 1000;   // an outcome that has not arrived once the site says nothing is left running this long after the send: lost, so the site's record of the Send is asked (settleLost)
 const REASONS = {not_eligible: 'not_eligible', bot_check: 'captcha_runtime', stopped: 'stopped'};   // words-ok: our own reason ids (the site's `why` code -> the hand-off reason), not page knowledge; the cloud's words for why it did not press -> the Mac's hand-off reason ids (anything else: 'needs_user')
 const day = at => at.toISOString().slice(0, 10);
 const startedEntries = entries => Object.fromEntries(Object.entries(entries).map(([code, entry]) => [code, {...entry, started: true}]));
@@ -178,6 +178,26 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
     log('cloud Full automation: an unanswered send is not posted again without a yes', {out: Object.keys(sent).length});
   }
 
+  /**
+   * The site holds nothing more for this install, yet an outcome never arrived. Its record of the job's one Send says what happened, as for a scheduled run (lib/cloud-runs.js settle): no attempt means nothing was sent,
+   * an attempt nobody could confirm is "Was it sent?". Without that answer the item waits: nobody guesses here.
+   */
+  async function settleLost() {
+    const stale = Object.entries(mine().sent).filter(([, entry]) => now().getTime() - (entry.at || 0) > GIVE_UP_MS);
+    const got = stale.length ? await site.runsRead(storage, new Date(0).toISOString()).catch(() => ({ok: false})) : null;
+    if (!got) return;
+    if (!got.ok || !Array.isArray(got.attempts)) { log('cloud Full automation: the site did not say how a Send ended, asked again', {}); return; }
+    for (const [job, entry] of stale) await serial(() => settleOne(job, entry, got.attempts.filter(each => each.job === job).pop()?.state || 'not_submitted'));
+  }
+  async function settleOne(job, entry, state) {
+    if (!(entry.stopped && state === 'not_submitted') && (await write(entry, {state}))?.retry) {   // a Stop the person gave, with nothing pressed, is no news. Why (#3815): a failed store write keeps the item
+      log('cloud Full automation: how a Send ended was not written, kept for the next try', {});
+      return;
+    }
+    const sent = {...mine().sent}; delete sent[job]; save({sent});
+    log('cloud Full automation: an outcome never arrived, the site\'s own record was taken', {state});
+  }
+
   /** Asks the site for the outcomes (while any item is out, and once at start for the ones that waited). -> true while some are still out. */
   async function takeBack() {
     const out = () => Object.keys(mine().sent || {}).length;
@@ -187,17 +207,7 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
     const got = await site.readTake(storage).catch(() => ({ok: false}));
     if (!got.ok) return out() > 0;
     await heard({submits: []});   // the listener may have taken them already; this writes anything the inbox still holds
-    // The site holds nothing for this install and no outcome arrived: what is still out was pressed or not, nobody knows: told as "check" (never silently "not sent").
-    if (!got.pendingSubmits && !(got.submits || []).length && out()) {
-      const stale = Object.entries(mine().sent).filter(([, entry]) => now().getTime() - (entry.at || 0) > GIVE_UP_MS);
-      for (const [job, entry] of stale) {
-        const written = await serial(async () => {
-          if (!entry.stopped && (await side.take(entry.session, {state: 'unknown'}))?.retry) return false;   // Why (#3815): a failed store write keeps the item; the next takeBack gives up on it again
-          const sent = {...mine().sent}; delete sent[job]; save({sent}); return true;   // a Stop the person gave is no press to check on
-        });
-        log(written ? 'cloud Full automation: an outcome never arrived' : 'cloud Full automation: the check note was not written, kept for the next try', {});
-      }
-    }
+    if (!got.pendingSubmits && !(got.submits || []).length && out()) await settleLost();
     return out() > 0;
   }
 

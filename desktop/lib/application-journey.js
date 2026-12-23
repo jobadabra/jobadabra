@@ -45,6 +45,14 @@ function clearStuck(session, at) {
   return {set: {stuck: '', accountNeeds: '', note: 'Form open in Chrome', ...stopped}, result: true};
 }
 
+// What the person did to a form session, whatever step it was at; null: nothing changes.
+const PERSON = {
+  // Stop holds globally; attribution comes only from the trigger.
+  stop: (session, {source}) => (session.kind !== 'form' || session.stuck === 'stopped' ? null : {set: {stuck: 'stopped', stopSource: stopSource(source), note: stopNote(source), accountNeeds: ''}, result: true}),
+  // Their Send in their own Chrome (ms), kept until something says how it ended; 0: it is settled, or the page refused it.
+  sent: (session, {at}) => (session.kind !== 'form' || (session.sentAt || 0) === at ? null : {set: {sentAt: at}, result: true}),
+};
+
 // -> {set: {field: value} to apply (empty: nothing changed), result: what the old terminals function returned}.
 export function journey(session, event) {
   const none = {set: {}, result: false};
@@ -67,7 +75,7 @@ export function journey(session, event) {
     const have = Array.isArray(session.accountTerms) ? session.accountTerms : [];
     return !text || have.includes(text) || have.length >= 3 ? none : {set: {accountTerms: [...have, text]}, result: true};
   }
-  if (event.type === 'stop') return session.kind !== 'form' || session.stuck === 'stopped' ? none : {set: {stuck: 'stopped', stopSource: stopSource(event.source), note: stopNote(event.source), accountNeeds: ''}, result: true};   // whatever step it was at: stop holds globally; attribution comes only from the trigger
+  if (Object.hasOwn(PERSON, event.type)) return PERSON[event.type](session, event) || none;
   if (event.type === 'stuck') {
     if (session.kind !== 'form' || !STUCK.includes(event.why) || session.stuck === 'stopped') return none;   // invariant 8
     const why = event.why, need = why === 'other' ? 'how to apply is unclear' : label(event.needs), note = noteFor(why, need), set = {};

@@ -39,3 +39,19 @@ test('Use with nothing written, or for a session that is gone, fills nothing', a
   assert.deepEqual(await kit.handlers.get('sessionFillField')({}, 'fill-one', 'Notice period', '  '), {ok: false, error: 'Write an answer first.'});
   assert.equal((await kit.handlers.get('sessionFillField')({}, 'no-such-session', 'Notice period', '2 months')).ok, false);
 });
+
+// One owner per application, 4/4: the press Chrome reports reaches the session its drawer reads, and the page's refusal or the person's "No" ends the question while the form stays theirs.
+test('a Send pressed in Chrome is kept on its session until the page refuses it or the person answers', async () => {
+  const at = Date.now() - 90_000, sentAt = () => kit.terminals.get('fill-one').sentAt, press = (type, when) => kit.call('/extension/event', {type, press: when, url: JOB.url, job: JOB.url, session: 'fill-one', boot: 'chrome-boot'});
+  const until = async value => { for (let i = 0; i < 100 && sentAt() !== value; i++) await new Promise(resolve => setTimeout(resolve, 20)); assert.equal(sentAt(), value); };
+  assert.equal(sentAt(), 0);
+  await press('submit-pressed', at);
+  await until(at);
+  await press('submit-refused', at + 200);
+  await until(0);
+  await press('submit-pressed', at + 5000);
+  await until(at + 5000);
+  assert.deepEqual(await kit.handlers.get('sessionFinish')({}, 'fill-one', 'notSent'), {ok: true, submitted: false, kept: true});
+  assert.equal(sentAt(), 0);
+  assert.equal(kit.terminals.get('fill-one').outcome, '', 'the application is not ended: the person may send it again');
+});

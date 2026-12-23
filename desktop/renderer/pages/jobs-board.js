@@ -15,7 +15,7 @@ import {jobsChanged} from './jobs.js';
 import {readOf, triageChip} from './jobs-triage.js';
 import {sessionFor} from './sessions.js';
 import {workOf} from './session-step.js';
-import {pressedUnsure} from '../ready-groups.js';
+import {pressedUnsure, runOf} from '../ready-groups.js';
 import {accountChip, euRightsChip} from '../account-chip.js';
 import {openFromBoard} from './jobs-views.js';
 import {jobPlace} from '../targets.js';
@@ -30,7 +30,7 @@ export function wireBoardSession(open) {
 
 export async function moveJob(job, stage) {
   const live = sessionFor(job.url);
-  if (pressedUnsure(live?.background)) return openSession(live.id);
+  if (pressedUnsure(runOf(live))) return openSession(live.id);
   const move = dropFor(job, stage);
   if (move.none) return;
   if (move.refused) { toastMessage(t('pagesJobs.notMoved'), move.refused, jobPlace(job), 'warn'); return; }
@@ -46,7 +46,7 @@ export async function moveJob(job, stage) {
 }
 
 function card(job) {
-  const live = sessionFor(job.url), verify = pressedUnsure(live?.background), atWork = workOf(job, live), work = atWork?.follows ? atWork : null;
+  const live = sessionFor(job.url), verify = pressedUnsure(runOf(live)), atWork = workOf(job, live), work = atWork?.follows ? atWork : null;
   const item = Object.assign(el('li', 'focus-item board-card'), {tabIndex: 0, draggable: !verify, title: t(verify ? 'pagesApplying.verifyOutcome' : 'pagesJobsHelp.dragStage')});
   Object.assign(item.dataset, {code: job.code || '', url: job.url || ''});   // a pop-up's click finds it (pages/open-target.js focusJob)
   const body = el('div', 'focus-body'), parts = rowModel(job);

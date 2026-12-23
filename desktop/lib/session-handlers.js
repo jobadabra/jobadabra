@@ -52,6 +52,7 @@ import {keptFormsFor} from './kept-forms.js';
 import {trackHeld, trackUse} from './answer-flow.js';
 import {isAgreement, keepAnswer} from './after-check-answers.js';
 import {atCheck} from '../renderer/at-check.js';
+import {sendOwnerFor} from './send-owner.js';
 
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };   // a job's site, '' for no address
 
@@ -388,8 +389,17 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // Removing a session whose job is still Applying: was it submitted? Notion first; the session goes only if that worked.
   checkedSessions.handle('sessionFinish', async (_, id, said) => {
     const found = terminals.get(String(id));
-    return found ? finish(found, said) : {ok: true};
+    return found ? notSentInChrome(found, said) || finish(found, said) : {ok: true};
   });
+  // Sent in their own Chrome: our site hears their answer too (lib/send-owner.js).
+  const chromeAnswered = (url, sent) => { if (!DEMO) sendOwnerFor(storage).chromeEnded(url, sent ? 'yes' : 'no'); };
+  // "No" to a Send in the person's own Chrome ends the question only: the form may still be open there, so its session stays and the person can send it again (never the app: background-press-events.js openPress). null: any other answer.
+  const notSentInChrome = (found, said) => {
+    if (found.background || !found.sentAt || said !== 'notSent') return null;
+    terminals.noteSent(String(found.id), 0);
+    chromeAnswered(found.url, false);
+    return {ok: true, submitted: false, kept: true};
+  };
   // The one question "Did you submit the application?" and what its answer does. A hidden application is asked only after a press without a confirmation.
   // `said` 'notSent': the person pressed "It was not sent", so nothing is asked (owner, 13 Dec 2026: "Yes, remove it (Recommended)"). A wrong press is put right on Jobs, in the row's menu: Mark applied; after "It was sent", "This wasn't submitted" and then "Not submitted".
   async function finish(found, said = '') {
@@ -403,6 +413,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (result.ok) terminals.setOutcome(String(id), response === 0 ? 'submitted' : 'not submitted');  // its statistics, before it goes
     if (!result.ok) return {ok: false, error: result.error || 'It could not be saved.'};
     if (unsure && response === 1 && !DEMO) { await background().notSent(found.url); leaveOut(storage, found.url); }   // after the stage: if that write fails the job stays held, never half open
+    chromeAnswered(found.url, response === 0);
     terminals.remove(String(id));
     return {ok: true, submitted: response === 0};
   }

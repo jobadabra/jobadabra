@@ -287,6 +287,7 @@ export function registerExtServerHandlers(ctx) {
   server.setPersonPressHandler(({type, press, session: carried, job, url, boot}) => {
     const session = resolveSession({session: carried, job, url, boot}, ids), record = session && terminals.record(String(session));
     if (!record?.url) { appLog('apply', 'a Submit in Chrome belongs to no session here: not marked', {type}); return; }
+    terminals.noteSent(String(session), type === 'submit-refused' ? 0 : Math.round(Number(press)) || Date.now());
     void backgroundApplyFor(storage).personPress(type, record.url, {session: String(session), press}).catch(error => appLog('apply', 'a Submit in Chrome could not be marked', {session, type, error: String(error?.message || error).slice(0, 200)}));
   });
   server.setStuckHandler(event => {   // tier 3: the extension can't reach a form (lib/session-flow.js)

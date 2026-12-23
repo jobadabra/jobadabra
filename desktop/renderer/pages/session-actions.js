@@ -32,6 +32,7 @@ export async function removeSession(item, said) {
   if (sessionJob(item).stage === 'Applying' || pressedUnsure(item.background)) {
     const result = await window.pilot.sessionFinish(item.id, said);
     if (result?.cancelled) return false;
+    if (result?.kept) { await refreshSessions(); return false; }   // "No" to a Send in their own Chrome: only the question ended, the form is still theirs to send
     if (!result?.ok) { toastMessage(t('pagesSessionStates.notRemoved'), result?.error || t('pagesDynamicSessionReports.m334', {"storeName": storeName()}), sessionPlace(item), 'bad'); return false; }
     jobsChanged(sessionJob(item), result.submitted ? {stage: 'Applied', status: 'applied'} : {stage: 'Kit ready', status: 'saved', ...(pressedUnsure(item.background) ? {notSent: true} : {})});   // notSent: lib/job-flags.js sets it on every later read
     if (result.submitted) { (shared.saidSent ||= new Set()).add(item.id); await refreshSessions();  if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs(); return true; }   // the drawer stays on it and says Sent (A106)

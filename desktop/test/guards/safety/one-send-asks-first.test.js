@@ -11,6 +11,14 @@ const URL = 'https://jobs.example.test/one', JOB = jobCode(URL), OWNER = 'hidden
 const judged = {answer: 'ready', step: 'final', submitControl: 'Send application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p1'};
 const config = {mode: 'auto', chosenAt: '2026-12-23T10:00:00Z', autoConfirmedAt: '2026-12-23T10:00:01Z', auto: {waitMin: 0}};
 
+/** What the site keeps of how a Send ended, or of the person's answer. -> false: there is no Send to answer. */
+function heard(site, {do: what, sent, attempt, ended}) {
+  if (what === 'answer') { if (site.sent) Object.assign(site.sent, sent ? {ended: 'person_sent', state: 'submitted'} : {ended: 'person_not_sent', state: 'not_submitted'}); return !!site.sent; }
+  if (!site.sent || (site.sent.attempt !== attempt && ['person_not_sent', 'not_taken'].includes(site.sent.ended))) site.sent = {attempt, ended};
+  else if (ended === 'confirmed') Object.assign(site.sent, {ended, state: 'submitted'});
+  else if (site.sent.attempt === attempt && !site.sent.ended) site.sent.ended = ended;
+  return true;
+}
 /** The site: one lock and one attempt for the job. `down`: it does not answer. */
 function fakeSite() {
   const site = {down: false, lock: null, sent: null, calls: [], turn: 1_700_000_000};
@@ -19,8 +27,7 @@ function fakeSite() {
     if (site.down) return {ok: false, error: 'Could not reach Jobadabra just now.'};
     site.calls.push(body);
     if (body.do === 'take') { if (site.lock?.owner === 'server') return no('server'); site.lock = {owner: 'computer', turn: ++site.turn}; return yes({turn: site.turn}); }
-    if (body.do === 'answer') { if (!site.sent) return no('no send'); Object.assign(site.sent, {ended: 'person_not_sent', state: 'not_submitted'}); return yes(); }
-    if (body.do === 'told') { if (site.sent?.attempt === body.attempt && !site.sent.ended) site.sent.ended = body.ended; return yes(); }
+    if (body.do === 'answer' || body.do === 'told') return heard(site, body) ? yes() : no('no send');
     if (site.lock?.owner !== 'computer' || site.lock.turn !== body.turn) return no('old_turn');
     if (body.do === 'give') { site.lock = null; return yes(); }
     if (body.do === 'renew') return yes({turn: body.turn});
@@ -197,6 +204,54 @@ test('a Send pressed with its result unknown never becomes free because time ran
   assert.equal((await other.auto(fresh, 's9')).submit, false);
   assert.equal((await fresh.read(URL)).reason, 'submission_outcome_unknown');
   assert.equal(pressed, 1);
+});
+
+test('a Send in the person\'s own Chrome is told to our site at once, or when it is back, and nobody else sends the job', async () => {
+  const r = rig(), {store} = r.start(), press = {session: 'c1', press: 1_766_490_000_000};
+  r.site.down = true;
+  await store.pressedInChrome(URL, press);
+  await store.pressedInChrome(URL, {...press, press: press.press + 90_000});   // pressed again while no answer came: the same Send
+  await settled();
+  assert.equal(r.site.sent, null);
+  r.site.down = false;
+  const again = r.start();   // the app was closed meanwhile
+  await again.sendOwner.renew();
+  assert.equal(r.site.sent.ended, 'no_word');
+  assert.deepEqual(r.site.calls.map(call => call.do), ['told']);
+  assert.deepEqual(await again.sendOwner.ask(URL, attemptOf({session: 's2'})), {ok: false, why: 'sent'});
+  assert.deepEqual(await again.sendOwner.ask(URL, attemptOf({session: 's2'}), {person: true}), {ok: false, why: 'sent'});
+  again.sendOwner.chromeEnded(URL, 'confirmed');
+  await settled();
+  assert.equal(r.site.sent.ended, 'confirmed');
+  assert.deepEqual(r.kept.chromeSends, {}, 'settled: nothing is kept');
+});
+
+test('a Send in Chrome the page refused, or the person says did not go: only their own Send may follow', async () => {
+  for (const end of [r => r.store.pressRefused(URL, {session: 'c1', press: 5}), r => r.store.notSent(URL)]) {
+    const r = rig(), app = r.start();
+    await app.store.pressedInChrome(URL, {session: 'c1', press: 5});
+    await end(app);
+    await settled();
+    assert.equal(r.site.sent.ended, 'person_not_sent');
+    assert.deepEqual(await app.sendOwner.ask(URL, attemptOf({session: 's2'})), {ok: false, why: 'person'});
+    assert.equal((await app.sendOwner.ask(URL, attemptOf({session: 's2'}), {person: true})).ok, true);
+  }
+  const r = rig(), app = r.start();
+  await app.store.pressedInChrome(URL, {session: 'c1', press: 5});
+  app.sendOwner.chromeEnded(URL, 'yes');
+  await settled();
+  assert.equal(r.site.sent.ended, 'person_sent');
+  assert.deepEqual(await app.sendOwner.ask(URL, attemptOf({session: 's2'}), {person: true}), {ok: false, why: 'sent'});
+});
+
+test('a job marked Applied without a Send in Chrome says nothing of Chrome, and without Always on nothing is told', async () => {
+  const r = rig(), app = r.start();
+  app.sendOwner.chromeEnded(URL, 'confirmed');
+  const off = rig({alwaysOn: false}), alone = off.start();
+  await alone.store.pressedInChrome(URL, {session: 'c1', press: 5});
+  alone.sendOwner.chromeEnded(URL, 'yes');
+  await settled();
+  assert.deepEqual([r.site.calls, off.site.calls], [[], []]);
 });
 
 test('without Always on nothing is asked and the Send goes as before; only the job\'s code ever leaves', async () => {
