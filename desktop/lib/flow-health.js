@@ -35,8 +35,7 @@ export const FLOWS = {
       'captcha-preflight', 'captcha-runtime',   // words-ok: our own hand-off reason ids, not page knowledge
       'bot-check-unknown', 'not-eligible', 'send-not-allowed-here', 'needs-user', 'review-requested', 'opened-in-browser', 'sign-in-required', 'linkedin-not-confirmed', 'linkedin-send-off', 'linkedin-send-paused',
       // Why (16 Dec 2026, install on 0.9.62, Flow health "fill: other ×3"): the run's own endings (lib/background-apply-store.js FINISHED_REASONS) were missing, so a fill that stood still
-      // for 10 minutes (an AI that never answered) said "other"; the codes of the review and Send follow them. Guard: test/unit/main/apply-flow-watch.test.js.
-      // 'kit-unread' joined them on 23 Dec 2026 (APP-73): a fill stopped because the job's prepared answers could not be read is one of the run's own endings.
+      // for 10 minutes (an AI that never answered) said "other"; the codes of the review and Send follow them, and since 23 Dec 2026 (APP-73) 'kit-unread', a fill stopped because the job's answers could not be read. Guard: test/unit/main/apply-flow-watch.test.js.
       'kit-unread', 'review-page-silent', 'review-no-answers', 'review-answer-unread', 'review-correction-refused', 'send-form-changed', 'send-slow',   // lib/review-answers.js: the review before Send
       'no-progress', 'app-updated', 'posting-gone', 'filled-on-server', 'server-needs-you']},
   search: {steps: ['search', 'score'], limitMs: 60 * MIN, reasons: ['went-quiet', 'not-delivered', 'offline', 'no-jobs', 'nothing-scored']},   // lib/search-flow.js; the engine's own watchdog stops a run after 45 min (lib/pipeline-run.js LIMITS)
