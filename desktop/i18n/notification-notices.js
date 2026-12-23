@@ -17,10 +17,10 @@ export const notificationFailure = (value, key) => withDisplay(value, `notificat
 /** Clone an error reply at the Settings UI boundary; unknown provider errors retain the exact fallback. */
 export const notificationReply = value => value?.ok === false && Object.hasOwn(value, 'error') ? {...value, error: displayText(value, value.error)} : value;
 
-/** Project trusted app-owned delivery guidance by mode/platform IDs, never by parsing personal or upstream text. */
+/** Project trusted app-owned delivery guidance by source ('mac', 'always', 'daily') and platform IDs, never by parsing personal or upstream text. */
 export function deliveryText(mode, fallback, platform = hostPlatform()) {
   const pc = platform === 'win32';
-  const key = mode === 'mac' ? (pc ? 'wherePc' : 'whereMac') : mode === 'always' ? (pc ? 'whereAlwaysPc' : 'whereAlwaysMac') : '';
+  const key = mode === 'mac' ? (pc ? 'wherePc' : 'whereMac') : mode === 'always' ? (pc ? 'whereAlwaysPc' : 'whereAlwaysMac') : mode === 'daily' ? (pc ? 'whereDailyPc' : 'whereDailyMac') : '';
   if (!key) return fallback;
   // Why (7 Nov 2026): only canonical app-owned WHERE text reaches this fallback; translated device labels use explicit catalog variants.
   return displayText(withDisplay({}, `notificationNotices.${key}`), osText(fallback, platform));
@@ -29,6 +29,6 @@ export function deliveryText(mode, fallback, platform = hostPlatform()) {
 /** Clone only owned delivery fields for Settings; cached notes and website row names/schedules stay original. */
 export function mailChoicesReply(value) {
   if (!value?.ok || !Object.hasOwn(value, 'where')) return notificationReply(value);
-  return {...value, where: deliveryText(value.mode, value.where), macWhere: deliveryText('mac', value.macWhere),
-    rows: value.rows.map(row => ({...row, where: deliveryText(value.mode, row.where)}))};
+  return {...value, where: deliveryText(value.from, value.where), applyWhere: deliveryText(value.applyFrom, value.applyWhere),
+    rows: value.rows.map(row => ({...row, where: deliveryText(row.from, row.where)}))};
 }

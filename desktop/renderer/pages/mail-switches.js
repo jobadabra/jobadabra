@@ -6,9 +6,10 @@ import {t} from '../../i18n/index.js';
 import {mailLabel, mailDescription} from '../../i18n/mail-labels.js';
 import {$} from './core.js';
 import {el} from '../components.js';
+import {openPopup} from '../own-popup.js';
 import {plainError} from '../run-warnings.js';
 import {createMailState} from '../mail-switch-state.js';
-import {settingRefused, settingSaved} from '../setting-save.js';
+import {settingMailed, settingRefused, settingSaved} from '../setting-save.js';
 
 const mail = createMailState(window.pilot, () => draw(), {
   extra: row => ({address: $('notify-address')?.value || '', name: row.name}),   // a press that turns e-mail on needs the address typed in Notifications, else the main process uses the saved one or the CV's
@@ -18,8 +19,6 @@ const mail = createMailState(window.pilot, () => draw(), {
 // What each row says in the app, in the person's words (the website's `when` is Admin's wording: "the person's day, Mondays by default").
 const WHEN = {'app-matches': t('pagesExtraLabels.newJobsNotify'), 'app-needs-you': t('pagesExtraLabels.waitingNotify'), 'app-applied': t('pagesExtraLabels.fullAutoNotify'), 'app-reminder': t('pagesExtraLabels.reminderNotify'), 'app-ready': t('pagesExtraLabels.readyNotify'), 'app-weekly': t('pagesExtraLabels.weeklyEmail'),
   'app-stopped': t('pagesExtraLabels.alwaysStopsNotify'), 'app-nothing': t('pagesExtraLabels.noMatchesNotify')};
-// The mails the Mac writes in every mode (an application waits, Full automation applied, an interview reminder from the Gmail check): they come from the Mac even when the card's line says Always on.
-const FROM_MAC = ['app-needs-you', 'app-applied', 'app-reminder'];
 const sentence = text => (text ? text[0].toUpperCase() + text.slice(1) : '');
 
 /** The one line saying when a mail goes out, in the person's words (the website's `when` is Admin's wording). */
@@ -45,6 +44,38 @@ function refusedToast(result) {
   settingRefused(result.error, {action: step ? {label: step, run: toField} : null, target: {card: 'notify'}});
 }
 
+// A form kept open on our server is mailed at once, to a confirmed address only (owner, 23 Dec 2026: nobody waits for an e-mail that never comes). The confirm mail can be asked for again right there: a lost one is no dead end.
+function phoneWords(row) {
+  const said = [el('span', 'muted small', t('pagesExtraLabels.waitingPhone'))];
+  if (!row.confirm) return said;
+  const again = Object.assign(el('button', 'secondary small-button', t('pagesExtraLabels.waitingConfirmAgain')), {type: 'button'});
+  again.addEventListener('click', async () => {
+    again.disabled = true;
+    const sent = await window.pilot.notifyResend().catch(error => ({ok: false, error: error.message}));   // at most 1 an hour and 3 a day: the site says so in the toast
+    again.disabled = false;
+    settingMailed(sent, {look: t('pagesFocusReports.checkInbox'), target: {card: 'notify'}});
+    if (sent?.code === 'confirmed') mail.read();   // confirmed meanwhile: the line goes
+  });
+  const line = el('span', 'muted small', `${t('pagesExtraLabels.waitingConfirm')} `);
+  line.append(again);
+  return [...said, line];
+}
+
+// The same link in Telegram too, under the row it belongs to (owner, 24 Dec 2026: "Yes, use this text"): turning it on asks first, because the bot's key then goes to our server; only the yes sends it (lib/phone-telegram.js).
+async function pressTelegram(on) {
+  const word = key => t(`pagesExtraLabels.${key}`);
+  const yes = !on || await openPopup({title: word('telegramAskTitle'), text: word('telegramAsk'), buttons: [word('telegramYes'), word('telegramNo')], glyph: 'send', popup: 'form-link-telegram'}).answer === 0;
+  const done = yes ? await window.pilot.phoneTelegramSet(on).catch(() => ({ok: false})) : null;
+  if (done?.ok) settingSaved({target: {card: 'mail'}}); else if (done) settingRefused(t('helperFlow.mailNotSaved'), {target: {card: 'mail'}});
+  mail.read();   // the switch shows what is kept, also after "E-mail only"
+}
+function telegramRow({telegram}) {
+  const label = el('label', 'switch-row mail-too'), words = el('span'), name = t('pagesExtraLabels.telegramToo');
+  words.append(el('span', '', name), el('span', 'muted small', t('pagesExtraLabels.telegramTooWhen')));
+  label.append(switchTrack({id: 'telegram', name, on: telegram.on}, (_, on) => pressTelegram(on)), words);
+  return label;
+}
+
 /** One switch row: a switch, the mail's name, and the one line saying when it goes out. */
 export function switchRow(row, where, press = () => {}) {
   const name = mailLabel(row.id, row.name);
@@ -55,9 +86,11 @@ export function switchRow(row, where, press = () => {}) {
   const title = el('span', '', name);
   if (row.suggested) title.append(' ', el('span', 'ui-pill tone-info', t('pagesStrategy.suggested')));   // e-mail is not on yet: the row is off, and this is what the mode would start with
   words.append(title, el('span', 'muted small', [mailLine(row), where].filter(Boolean).join('. ').replace(/\.?$/, '.')));
+  if (row.phone && row.on) words.append(...phoneWords(row));
   const label = el('label', 'switch-row');
   label.append(track, words);
   wrap.append(label);
+  if (row.telegram && row.on) wrap.append(telegramRow(row));
   return wrap;
 }
 
@@ -75,7 +108,7 @@ function drawCard(state, shown) {
   if (panel) panel.hidden = !!state?.hidden || !state || (state.ok && !state.rows.length);   // a read that failed stays visible with its words; a person with no rows yet has nothing to show
   const list = $('mail-rows');
   if (!list) return;
-  list.replaceChildren(...(shown ? state.rows.map(row => switchRow(row, state.mode === 'always' && FROM_MAC.includes(row.id) ? state.macWhere : '', mail.press)) : []));   // a mail the Mac writes says so when the card says Always on
+  list.replaceChildren(...(shown ? state.rows.map(row => switchRow(row, row.from === state.from ? '' : row.where, mail.press)) : []));   // a mail that comes from elsewhere than the card's line says so itself
   $('mail-pitch').hidden = !shown || state.mode !== 'mac';
   $('mail-where').textContent = shown ? state.where : '';
   $('mail-message').textContent = plainError(state && !state.ok ? state.error || '' : state?.note || '');
@@ -93,7 +126,7 @@ function drawNews(state, shown) {
 // A Schedules `.mail-cell`: the plain switch for its row (or nothing). A cell is never `hidden`: it would leave the grid and shift Status left.
 function drawCell(slot, row, state) {
   slot.replaceChildren();
-  if (row) slot.append(...switchCell(row, cellTitle(row, state.where), mail.press));
+  if (row) slot.append(...switchCell(row, cellTitle(row, row.where), mail.press));
 }
 
 /** The cell switch's tooltip: the mail's one line, then where it comes from. */
@@ -108,11 +141,11 @@ function drawSlots(state, shown) {
     const row = shown && state.rows.find(entry => entry.id === slot.dataset.mailSlot);
     if (slot.classList.contains('mail-cell')) { drawCell(slot, row, state); if (row) cells.push(row.id); continue; }
     slot.hidden = !row;
-    slot.replaceChildren(...(row ? [switchRow(row, slot.closest('[data-mail-group]') ? '' : state.where, mail.press)] : []));   // a card of several rows says where once, in its lead; a row under one automation says it itself
+    slot.replaceChildren(...(row ? [switchRow(row, slot.closest('[data-mail-group]') ? '' : row.where, mail.press)] : []));   // a card of several rows says where once, in its lead; a row under one automation says it itself
   }
   $('setting-schedule')?.classList.toggle('has-mail', cells.length > 0);
   const applyWhere = $('apply-mail-where');
-  if (applyWhere) applyWhere.textContent = shown ? state.macWhere || state.where : '';   // applying runs on the Mac in every mode
+  if (applyWhere) applyWhere.textContent = shown ? state.applyWhere : '';
   for (const group of document.querySelectorAll('[data-mail-group]')) group.hidden = ![...group.querySelectorAll('[data-mail-slot]')].some(slot => !slot.hidden);
 }
 

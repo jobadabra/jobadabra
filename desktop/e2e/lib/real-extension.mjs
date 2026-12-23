@@ -57,7 +57,7 @@ export async function startRealExtension({extensionDir = EXTENSION_DIR, cv = tru
     request.on('end', () => {
       const route = request.url.split('?')[0];
       requests.push({route, body: body.slice(0, route === '/extension/run' ? 2000000 : 20000)});   // the fill record whole: lib/replay-truth.mjs reads its trace
-      Promise.resolve(answers[route] ? answers[route](body, new URL(request.url, 'http://stand-in').searchParams) : answer[route] ? answer[route](body) : {}).then(found => { response.writeHead(200, headers); response.end(JSON.stringify(found)); });   // a case's answer may come late (page-replay.mjs answerFor _delayMs)
+      Promise.resolve(answers[route] ? answers[route](body, new URL(request.url, 'http://stand-in').searchParams) : answer[route] ? answer[route](body) : {}).then(found => { response.writeHead(found?.httpStatus || 200, headers); response.end(JSON.stringify(found)); });   // a case's answer may come late (page-replay.mjs answerFor _delayMs)
     });
   });
   let context, worker, control, profile = '';

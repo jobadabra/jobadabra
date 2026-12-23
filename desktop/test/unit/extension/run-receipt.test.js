@@ -52,3 +52,16 @@ test('the newest row of the job wins whichever URL it was logged under', async (
   assert.deepEqual(await store.receiptRun(canonical, '2026-10-29T01:00:00.000Z'), {ok: true, id: 'live'});
   assert.equal(updated[0].run_id, 'live', 'the fill that submitted, not the night\'s older one');
 });
+
+test('a fill logged under the page\'s own spelling is stamped by the job\'s id; an id two addresses share stamps none', async () => {
+  const listed = 'https://www.example.test/careers/job/?gh_jid=8366599', page = 'https://www.example.test/careers/jobs/8366599';
+  const row = {id: 'page', url: page, outcome: 'Ready', fields: {}}, apply = {id: 'other-job', url: 'https://www.example.test/careers/jobs/7777777?ref=8366599', outcome: 'Ready', fields: {}};
+  for (const [kept, sent] of [[row, listed], [{...row, url: listed}, page]]) {
+    const {store, updated} = storeOf([OTHER, kept]);
+    assert.deepEqual(await store.receiptRun(sent, '2026-12-23T14:19:23.000Z'), {ok: true, id: 'page'});
+    assert.equal(updated.length, 1);
+  }
+  const {store, updated} = storeOf([apply, row]);
+  assert.deepEqual(await store.receiptRun(listed, '2026-12-23T14:19:23.000Z'), {ok: false, skipped: true});
+  assert.deepEqual(updated, []);
+});

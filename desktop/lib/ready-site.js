@@ -73,7 +73,8 @@ export async function send(storage, batch, options) {
   return packed.skipped.length ? {...result, skipped: packed.skipped} : result;
 }
 export const again = async (storage, job, options) => words(await call(storage, '/api/ready/again', {method: 'POST', body: {job}, ...options}));   // a row's Fill again, from the night's own copy
-export const stop = async (storage, job, options) => words(await call(storage, '/api/ready/stop', {method: 'POST', body: job ? {job} : {}, ...options}));   // -> {ok, stopped}
+/** Stops one form, or every waiting form without `job`. `of` {task, run}: only in that run, so an old Stop never ends a newer one. -> {ok, stopped} */
+export const stop = async (storage, job, {of = {}, ...options} = {}) => words(await call(storage, '/api/ready/stop', {method: 'POST', body: job ? {job, ...of} : {}, ...options}));
 export const runNow = async (storage, options) => words(await call(storage, '/api/ready/run', {method: 'POST', body: {}, ...options}));
 export const done = async (storage, job, options) => words(await call(storage, '/api/ready/done', {method: 'POST', body: {job}, ...options}));
 export const deleteAll = async (storage, options) => words(await call(storage, '/api/ready/data', {method: 'DELETE', ...options}));
@@ -151,3 +152,7 @@ export async function heldSocket(storage, job, {message, closed}, {WebSocketClas
   });
   return {send: given => { if (socket.readyState === 1) socket.send(JSON.stringify(given)); }, close: () => socket.close()};
 }
+const LOCK_ANSWER_MS = 8000;
+/** The site's lock on one application, {do: take | renew | give | send | told | answer, job, …} (lib/send-owner.js): as long as a person waits at a pressed Send, then no answer. Never throws. */
+export const lock = async (storage, body, {fetcher = globalThis.fetch, ...options} = {}) => { const within = (url, init) => fetcher(url, {...init, signal: AbortSignal.timeout(LOCK_ANSWER_MS)});
+  return callWith(storage, '/api/ready/lock', {method: 'POST', body, ...options, fetcher: within, key: await keyFor(storage, {fetcher: within})}); };

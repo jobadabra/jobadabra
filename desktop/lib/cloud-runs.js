@@ -161,7 +161,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (['submitted', 'unknown'].includes(state)) await side.relist(job);
     const saved = await side.take(job.session, state === 'submitted' ? {state, attempt: entry.run} : state === 'unknown' ? {state} : {state: 'not_submitted', reason: NEEDS}, server);
     if (saved?.retry) return false;
-    if (state === 'submitted') await markApplied(job.url, 'Apply for me on our servers: the page\'s own confirmation').catch(error => log('scheduled run: Applied not saved', {error: String(error?.message || error).slice(0, 120)}));
+    if (state === 'submitted') await markApplied(job.url, 'Apply for me on our servers: the page\'s own confirmation', {job}).catch(error => log('scheduled run: Applied not saved', {error: String(error?.message || error).slice(0, 120)}));
     return true;
   }
 
@@ -237,7 +237,10 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     return book().entries.length;
   });
 
-  /** Whether this computer's own timer must leave this run alone: the server has it, or nobody knows yet. */
+  /**
+   * Whether this computer's own timer must leave this run alone: the server has it, or nobody knows yet.
+   * Why (23 Dec 2026, one owner per application 3/4): the lock says who may work on one job; this says who does a whole scheduled run, so it stays beside the lock (coordinator 27 agreed).
+   */
   const elsewhere = (kind, slot) => book().entries.some(entry => entry.kind === kind && entry.slot === slot && entry.state !== 'filled');
   const jobOf = fits => { for (const entry of [...book().entries].sort((one_, two) => two.at - one_.at)) {   // the newest run of the job first: an earlier one may still be in the book (A272)
     const job = entry.jobs.find(fits); if (job) return {entry, job}; } return null; };
@@ -252,11 +255,10 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     await tellStop(marked, found.job.code);
     return true;
   }
-  // A Stop belongs to one run (A272), and the site's Stop names only the job: whatever run holds it live is stopped. So it is told again only until the site answers, and never once a later run holds the job.
+  // A Stop belongs to one run (A272) and names it, so told late it still ends only that run, never a newer one of the job. It is told again until the site answers. What is left of the queue's own nights (`queue`, afterDelete) has no run the site knows: by the job alone.
   async function tellStop(entry, code) {
     const heard = () => { if (book().entries.some(each => same(each, entry))) put({...fresh(entry), jobs: fresh(entry).jobs.map(job => (job.code === code ? {...job, heard: true} : job))}); };
-    if (book().entries.some(each => each.at > entry.at && each.jobs.some(job => job.code === code && !job.stopped))) { heard(); return; }
-    const told = await site.stop(storage, code).catch(() => ({ok: false}));
+    const told = await site.stop(storage, code, entry.kind === 'queue' ? {} : {of: {task: entry.task, run: entry.run}}).catch(() => ({ok: false}));
     // 404 (no such run) and 409 (already pressed) are the site's answer: nothing is left to tell. Not while the hand-over itself has no answer: it may still arrive.
     const over = [404, 409].includes(told.status) && fresh(entry).state !== 'handing';
     if (told.ok || over) heard(); else log('scheduled run: the Stop did not reach the site', {status: told.status || 0});
@@ -290,7 +292,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (step !== 'sent') return !!noted;
     const saved = await side.take(session, {state: 'submitted', attempt: found.entry.run});
     if (!saved || saved.retry) return false;
-    await markApplied(found.job.url, 'Your Send on our servers: the page\'s own confirmation').catch(error => log('held form: Applied not saved', {error: String(error?.message || error).slice(0, 120)}));
+    await markApplied(found.job.url, 'Your Send on our servers: the page\'s own confirmation', {job: found.job}).catch(error => log('held form: Applied not saved', {error: String(error?.message || error).slice(0, 120)}));
     return true;
   }
 

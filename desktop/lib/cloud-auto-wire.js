@@ -6,6 +6,7 @@ import {extensionStore} from './store/extension-store.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {createCloudAuto, keepCloudAuto} from './cloud-auto.js';
 import {cloudRunsOf} from './cloud-runs.js';
+import {asSent} from './owed-sends.js';
 import {ownKeyFor} from './ready-batch.js';
 import {keysOf} from './ai/index.js';
 import {applyOf, AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
@@ -15,9 +16,9 @@ import * as site from './ready-site.js';
 const lazy = get => Object.fromEntries(['candidates', 'send', 'unsend', 'closeLocal', 'take'].map(name => [name, (...args) => get()[name](...args)]));
 
 /** The job's stage and its kit's eligibility as this computer knows them. */
-export const kitInfoOf = async (store, url) => { const found = await store.findJob(url), kit = found ? await store.kit(found.id) : null; return {stage: found?.stage || '', eligible: typeof kit?.eligible === 'boolean' ? kit.eligible : null}; };
-/** -> (url, why): the job becomes Applied, the way every other press writes it. */
-export const markAppliedOf = storage => async (url, why) => (await import('./server-env.js')).localEnv(storage).markApplied(url, why);
+export const kitInfoOf = async (store, url, storage = {}) => { const found = asSent(storage, await store.findJob(url)), kit = found ? await store.kit(found.id) : null; return {stage: found?.stage || '', eligible: typeof kit?.eligible === 'boolean' ? kit.eligible : null}; };
+/** -> (url, why, {job}): the job becomes Applied, the way every other press writes it. `url` is the app's own address of the job it sent, so it is recorded there; `job`: what else is known of it. */
+export const markAppliedOf = storage => async (url, why, {job = {}} = {}) => (await import('./server-env.js')).localEnv(storage).markApplied(url, why, {job: {...job, url}});
 
 export const TAKE_EVERY_MS = 60 * 1000;
 /**
@@ -27,7 +28,7 @@ export const TAKE_EVERY_MS = 60 * 1000;
 export function wireCloudAuto({storage, app = null, build, jobs, log = () => {}, background = () => backgroundApplyFor(storage), site: given = site}) {
   const store = extensionStore(storage);
   const auto = createCloudAuto({storage, eligible: () => cloudOn(storage), allowed: () => maySendApplications(storage), side: {...lazy(() => background().cloud), candidates: async () => (await background().cloud.candidates()).filter(entry => !cloudRunsOf(storage)?.holds(entry.session))}, jobs, build, site: given, log,
-    kitInfo: url => kitInfoOf(store, url),
+    kitInfo: url => kitInfoOf(store, url, storage),
     waitMin: () => applyOf(storage.settings()).auto?.waitMin ?? AUTO_DEFAULTS.waitMin,
     ownKey: () => ownKeyFor(storage.settings(), keysOf(storage)),
     markApplied: markAppliedOf(storage)});

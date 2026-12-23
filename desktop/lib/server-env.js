@@ -51,6 +51,7 @@ import {cvFactsText} from '../shared/app-core/cv-facts.js';
 import {configForPrompt} from './config-text.js';
 import {factsOf, askCountries, workTable} from './base-facts.js';
 import {confirmedInChrome} from './press-line.js';
+import {oweSend, owedLater, settledSend} from './owed-sends.js';
 import {OWNER_VALUES} from './owner-guard-env.js';   // test harness only: null in a user's app
 
 export function extensionToken(storage) {
@@ -112,6 +113,8 @@ export function cvFactsOf(storage) {
   return text;
 }
 
+// The person's own calendar day of a time, as the store stamps it (YYYY-MM-DD).
+const day = at => { const on = new Date(at); return [on.getFullYear(), on.getMonth() + 1, on.getDate()].map(part => String(part).padStart(2, '0')).join('-'); };
 /** How long a fresh job-list read answers the kit look-up's misses before the window has read one: a minute, so a wave of forms shares one read. */
 export const FRESH_READ_MS = 60000;
 const MATCH_STATUS = {Applied: 'applied', Dismissed: 'dismissed'};   // the store's words as the job list's (src/desktop_jobs.py)
@@ -139,9 +142,10 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     return entry.jobs;
   };
   const findKept = injected || (async url => { const kept = viewCache.recall(storage, 'jobs')?.result?.jobs; const known = kept && inList(kept, url); if (known) return known;
-    const match = await matchOf(url).catch(() => null);   // a store that does not answer is a miss: the form is filled without a kit, and the next ask looks again
+    // Why (23 Dec 2026): a store that does not answer is not a miss. Its failure goes out as it is, so the kit ask answers 502 ("could not be read"), never 404 ("not tracked": fill without a kit).
+    const match = await matchOf(url);
     if (match && GONE.has(match.status)) return null;
-    return match ? {...match, status: MATCH_STATUS[match.status] || 'unreviewed'} : kept ? null : inList(await readFresh(), url); });
+    return match ? {...match, status: MATCH_STATUS[match.status] || 'unreviewed'} : kept ? null : inList(await readFresh().catch(() => []), url); });   // the store answered "not this job": a list that cannot be read adds nothing
   // Notion only when it is the store (lib/store): with the data on this Mac nothing reaches a Notion still connected.
   const notionTexts = notionGate.notionInUse(storage);
   const notionToken = notionTexts ? storage.secret('NOTION_TOKEN') : '';
@@ -184,21 +188,26 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     NOTION_ANSWERS_PAGE_ID: ids.NOTION_ANSWERS_PAGE_ID || '',
     // extension.js reads the Profile and standard answers pages from Notion.
     JOBADABRA_KIT_MODEL: pipeline.MODELS.kit,
-    markApplied: async (url, decision = '') => {
-      const sentAt = Date.now();   // before the store's write, which can take minutes: the employer's receipt comes meanwhile
-      const job = (!injected && viewCache.recall(storage, 'jobs')?.result?.jobs?.find(each => each.url === url)) || await find(url);   // Why (21 Dec 2026, A102): this read the whole job list first, 30 s in which a confirmed Send was not marked. Only the very address: a look-alike from an old list must not become Applied
+    // `sent`: the job of the session (or the server run) that sent it, {url, title, company}: recorded on that one, never looked up again. `orElse`: the same, used only when `url` is no tracked job.
+    // Why (23 Dec 2026, owner live, 0.9.106): the page's address spelled the job differently, so a confirmed Send "isn't in your list"; the look-up also knew only the list's first 200 rows.
+    markApplied: async (url, decision = '', {job: sent = null, orElse = null} = {}) => {
+      const known = sent && ((!injected && viewCache.recall(storage, 'jobs')?.result?.jobs?.find(each => each.url === sent.url)) || sent);
+      const job = known || (!injected && viewCache.recall(storage, 'jobs')?.result?.jobs?.find(each => each.url === url)) || await find(url)   // Why (21 Dec 2026, A102; since 23 Dec only for a sender that is not known): this read the whole job list first, 30 s in which a confirmed Send was not marked. Only the very address: a look-alike from an old list must not become Applied
+        || orElse;
       // Irreversible, so what decided it and on what evidence goes to the app's log (grep 'extension' logs/app.log):
       // for a month the app could not answer "why is this Applied?" after the fact (1 Oct 2026).
       appLog('extension', `mark Applied: ${job ? job.url : url} — ${decision || 'no reason given (older extension)'}`);
       if (!job) return {ok: false, error: 'This job isn\'t in your list'};
-      let tried = false;
+      const owed = oweSend(storage, job, decision), sentAt = owed.at, sentOn = day(sentAt), later = sentOn !== day(Date.now()) ? {on: sentOn} : undefined;   // kept before the first write: a crash or a busy store does not lose it (owed-sends.js)
+      let tried = owed.tries > 0;
       const mark = async () => {   // asked again only while the store does not say it: a first call may have been saved and its answer lost, and the mail may have moved the job on since
-        if (tried && APPLIED.has(await stageOf(job.url))) return {ok: true};
+        if (tried && APPLIED.has(await stageOf(job.url).catch(() => ''))) return {ok: true};   // a stage that cannot be read never holds the write back: the store keeps a later one itself
         tried = true;
-        return setStatus(storage, job.url, 'applied');
+        return setStatus(storage, job.url, 'applied', ...(later ? [later] : []));
       };
       const result = await savedAgain(mark, {took: saved => !!saved?.ok, failed: (_, tries) => appLog('extension', `mark Applied was not saved, asked again (${tries})`), ...(wait ? {wait} : {})}).catch(error => ({ok: false, error: error.message}));
-      if (!result.ok) return {ok: false, error: result.error || 'Could not mark it Applied'};
+      if (!result.ok) { owedLater(storage, job.url); return {ok: false, error: result.error || 'Could not mark it Applied'}; }
+      settledSend(storage, job.url);
       // The confirmation page is the submission (the extension only reports one): the session that filled that
       // form is over too, not left in Application sessions as if Claude were still on it. The "I submitted it"
       // button's own end, without pressing anything.
@@ -210,7 +219,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       if (runs) await runs.receiptRun(job.url, new Date().toISOString()).then(stamped => { if (!stamped.ok) appLog('extension', `no fill row to stamp as submitted: ${job.url}`); }, error => appLog('extension', `run row not stamped as submitted: ${error.message}`));
       appliedHook({how: 'extension'});
       applicationSent();   // a Gmail check in a few minutes, for the employer's confirmation (lib/mail-after-send.js)
-      noteSent(storage, url, sentAt);   // the Gmail check tells by it which job a receipt is about (lib/sent-jobs.js)
+      noteSent(storage, job.url, sentAt);   // the Gmail check tells by it which job a receipt is about (lib/sent-jobs.js)
       try { gmailOffer.afterApply({storage, tell: tellWindow, employer: job.company}); } catch (error) { appLog('extension', `Gmail offer not made: ${error.message}`); }   // Why (2 Nov 2026, owner): the first Submit is the moment to offer Gmail; an offer that fails never undoes Applied
       const where = notionGate.notionInUse(storage) ? t('serverNotice.whereNotion') : t('serverNotice.whereApp');   // about Notion
       notify(t('serverNotice.appliedTitle', {employer: employerOf(job)}), '', {view: 'jobs', job: job.code || job.url}, 'good', {step: t('serverNotice.stepOpen')});

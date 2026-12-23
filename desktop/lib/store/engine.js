@@ -17,6 +17,10 @@ const AGAIN = new Set(['get', 'list', 'section', 'read', 'files', 'set_section',
 // Store calls take about 1 s (the owner's log: 905 calls, median 1.4 s). Why (21 Dec 2026, the owner's 02:32-02:47 set_section).
 export const DEADLINE_MS = 180_000;
 const CHECK_MS = 5000;
+// A read that got no answer (src/notion/retry.py NoAnswer: already asked twice in that run) is asked once more, in a new run, after a short wait. Never a write.
+// Why (23 Dec 2026, JOBADABRA-APP-73): one silent matches.get, with other reads working seconds later, left a fill without the job's record. Worst case: 16 s + 3 s + 16 s.
+const READS = new Set(['get', 'list', 'section', 'read', 'files']);
+export const SILENT_WAIT_MS = 3000;
 const RETRY_WAIT_MS = 10_000;   // the least wait before the one more ask; it waits longer while the computer is still waking (WAKE_SETTLE_MS), so the network is back (review on #5019)
 
 /**
@@ -25,7 +29,7 @@ const RETRY_WAIT_MS = 10_000;   // the least wait before the one more ask; it wa
  * once more once the wake has settled (at least RETRY_WAIT_MS). A clean answer always wins, even at the deadline. `run`, `wait`, `now`, `every`, `stop`, `slept`: injectable for tests.
  */
 export async function call(storage, entity, method, kwargs = {}, options = {}) {
-  const {run = pipelineRun.run, wait = ms => new Promise(done => setTimeout(done, ms)), again = true, now = Date.now, every = (fn, ms) => setInterval(fn, ms), stop = child => killTree(child), slept: asleep = sleptMs} = options;
+  const {silent = true, run = pipelineRun.run, wait = ms => new Promise(done => setTimeout(done, ms)), again = true, now = Date.now, every = (fn, ms) => setInterval(fn, ms), stop = child => killTree(child), slept: asleep = sleptMs} = options;
   const started = now(), sleptBefore = asleep();
   let child = null, late = false;
   // Timers stand still while the computer sleeps; the first tick after it (a dark wake or the real one) finds the deadline passed by the wall clock and stops the call.
@@ -34,7 +38,7 @@ export async function call(storage, entity, method, kwargs = {}, options = {}) {
   let done;
   try {
     done = await run(storage, ['src.stores', 'call', entity, method, JSON.stringify(kwargs)], undefined, {},
-      {logArgs: ['src.stores', 'call', entity, method], privateOutput: true, onChild: spawned => { child = spawned; if (late) stop(spawned); }});
+      {logArgs: ['src.stores', 'call', entity, method], privateOutput: true, asksAgain: silent && READS.has(method) ? ['NoAnswer'] : [], onChild: spawned => { child = spawned; if (late) stop(spawned); }});
   } finally { if (deadline) clearInterval(deadline); }
   const {code, stdout, slept} = done;
   const out = String(stdout || '');
@@ -46,6 +50,11 @@ export async function call(storage, entity, method, kwargs = {}, options = {}) {
     log('store', `${entity}.${method} ${late ? 'ran past its deadline' : 'broke while the computer slept'}: asked once more`, {exit: code});
     await wait(Math.max(RETRY_WAIT_MS, WAKE_SETTLE_MS - awakeSinceWake()));
     return call(storage, entity, method, kwargs, {...options, again: false});
+  }
+  if (silent && READS.has(method) && /^NoAnswer\b/.test(answer?.error || '')) {
+    log('store', `${entity}.${method} got no answer: asked once more`, {exit: code});
+    await wait(SILENT_WAIT_MS);
+    return call(storage, entity, method, kwargs, {...options, silent: false});
   }
   if (late && (code !== 0 || !answer || 'error' in answer)) throw new Error(`The store did not answer ${entity}.${method} within ${DEADLINE_MS / 1000} s`);   // a clean answer at the deadline wins (review on #5029)
   if (!answer) throw new Error(`The store did not answer ${entity}.${method} (exit ${code})`);

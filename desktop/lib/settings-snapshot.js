@@ -26,6 +26,7 @@ export const FIELDS = {
   // Always on
   always_on: {area: 'always', from: ['cloud', 'hostedSearch'], read: ({settings}) => (settings.cloud?.repo ? 'github' : settings.hostedSearch?.on ? 'servers' : 'off')},
   always_on_gmail: {area: 'always', from: ['alwaysOnGmail'], read: ({settings}) => settings.alwaysOnGmail?.on !== false},
+  form_link_telegram: {area: 'inbox', from: ['phoneTelegram'], read: ({settings}) => settings.phoneTelegram?.agreed === 1},
   cloud_consent: {area: 'always', from: ['cloudConsent'], read: ({settings}) => !!settings.cloudConsent?.at},
   // Search
   search_every_h: {area: 'search', from: ['schedule'], read: ({settings}) => count(cadence(settings).search)},
@@ -110,7 +111,7 @@ export const SKIP = {
   marks: ['aiEngineOffered', 'alwaysOnAsk', 'alwaysOnAsked', 'answerClarityRubric', 'asks', 'autoCheck', 'autoPrepTried', 'boardNewsAt', 'cvAddedAt', 'detailsKindsAt', 'detailsNotesAt', 'detailsTidy',
     'eligibilityFold', 'eligibilityOlder', 'emailConsentAsked', 'employersSyncedTo', 'factAsksDay', 'factsMovedFor', 'factsWaiting', 'fewJobsNudgedFor', 'fewJobsTelegramAt', 'gapsMovedAt',
     'gapsTidy', 'gmailOffer', 'insightRetry', 'installSourceAsked', 'installedTwiceAsked', 'intelCoverageAt', 'intelSnapshotDay', 'jobsAskFor', 'lastBackupAt', 'lastBackupFile', 'lastInsightAt',
-    'lastMailAt', 'lastMailOkAt', 'mailAfterSend', 'sentJobs', 'lastRunVersion', 'lastScoutAt', 'lastSearchAt', 'lastSearchOk', 'lastSearchStartedAt', 'searchRetries', 'lastStartedVersion', 'leaveAsked', 'mailAutomationOnAt',
+    'lastMailAt', 'lastMailOkAt', 'mailAfterSend', 'sentJobs', 'owedSends', 'lastRunVersion', 'lastScoutAt', 'lastSearchAt', 'lastSearchOk', 'lastSearchStartedAt', 'searchRetries', 'lastStartedVersion', 'leaveAsked', 'mailAutomationOnAt',
     'mailPressesWritten', 'mailRowsAppOff', 'notificationsHintAt', 'mailRowsPressed', 'mailRowsSettled', 'missingFactsOffered', 'nextStep', 'notifyEmailAt', 'notifyOffer', 'onboarding', 'ownKeyHintSeen', 'planWarned',
     'profileMovedAt', 'ready', 'refusedCheckWaiting', 'refusedIncognitoWaiting', 'refusedOffer', 'reminded', 'reportedFailures', 'reportsSent', 'runsSyncedTo', 'scoutDefaultPinned',
     'searchChangedAt', 'setupFurthest', 'shareEmployersChosen', 'siteTokenWait', 'storeTextsWin', 'surveyTidy', 'surveyTries', 'tailorOffer', 'unsureMessageAt', 'updateTold', 'updateTried',
@@ -119,8 +120,8 @@ export const SKIP = {
   personal: ['answeredQuestions', 'contact', 'contactAsks', 'cvName', 'dailyMessage', 'declarationUses', 'dismissedQuestions', 'factWording', 'hiddenQuestions', 'installSource', 'keptTypos', 'linkedinImport',
     'listMeanings', 'mailNote', 'notionIds', 'notionKeptFolder', 'openQuestions', 'originFilled', 'profileId', 'questionWords', 'questionnaire', 'reachedViaFilled', 'salarySeed', 'telegramBot'],
   // Working state the app keeps for itself (queues, caches, a run's progress, an engine's last check): told by its own events, not a switch.
-  workingState: ['aiKeyRejected', 'aiPrevious', 'answerClarity', 'antigravity', 'claudeCode', 'cloudAuto', 'cloudOne', 'cloudOneLooked', 'cloudOnly', 'cloudRunRefused', 'cloudRuns', 'codex', 'cvChange', 'cvImport', 'cvInNotion', 'cvTemplateTold',
-    'cvQueueRead', 'desktopAiChanges', 'draftSections', 'escalation', 'feedbackRepliesClosed', 'importedNotion', 'lastFocusReminder', 'learningCounts', 'learningCountsDay', 'letterInNotion', 'missingFacts', 'notifyJoin', 'notionMoveIn',
+  workingState: ['sendWords', 'aiKeyRejected', 'aiPrevious', 'answerClarity', 'antigravity', 'claudeCode', 'cloudAuto', 'cloudOne', 'cloudOneLooked', 'cloudOnly', 'cloudRunRefused', 'cloudRuns', 'codex', 'cvChange', 'cvImport', 'cvInNotion', 'cvTemplateTold',
+    'cvQueueRead', 'desktopAiChanges', 'draftSections', 'escalation', 'feedbackRepliesClosed', 'importedNotion', 'lastFocusReminder', 'learningCounts', 'learningCountsDay', 'letterInNotion', 'mailPush', 'missingFacts', 'notifyJoin', 'notionMoveIn',
     'profileConflicts', 'profileUnsure', 'checkFacts', 'contactLinkRule', 'heldCopy', 'heldSentDay', 'questionFormats', 'questionVerdicts', 'readySizeRefusals', 'refusedNeedsAllow', 'refusedNeedsIncognito', 'refusedOpenSwitch', 'refusedShowCheck', 'reportForm',
     'scheduledApply', 'scheduledReport', 'searchReport', 'setAside', 'telegramOffset', 'trialServer', 'updateRecovery', 'viewCache', 'zoneSuggestions'],
 };

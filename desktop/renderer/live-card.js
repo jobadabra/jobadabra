@@ -88,6 +88,9 @@ const postingGoneCard = (background, cancelling, note) => (background.reason !==
  * Why (21 Dec 2026, seen live, via coordinator 27): it said "Finish the fields that are left" about a page with no form. */
 const unreadCard = (background, cancelling) => (background.reason !== 'run_unreadable' || !HANDOFF.has(background.state) ? null   // words-ok: our own hand-off reason id, not page knowledge
   : {kind: 'unread', live: false, title: t('pagesNextStep.lineStartAgain'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: '', input: false, filling: '', submit: null, marks: false});
+/** The card of a fill that stopped because the job's prepared answers could not be read (extension/kit-ask.js): nothing was filled; else null. Pure. */
+const kitUnreadCard = (background, cancelling) => (background.reason !== 'kit_unread' || !HANDOFF.has(background.state) ? null   // words-ok: our own hand-off reason id, not page knowledge
+  : {kind: 'kit', live: false, title: t('helperTail.kitUnreadTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '', note: t('helperTail.kitUnreadNote'), input: false, filling: '', submit: null, marks: false});
 const noFormCard = (background, {cancelling, note, stuck}) => (background.reason !== 'no_form' || !HANDOFF.has(background.state) ? null   // words-ok: our own hand-off reason id, not page knowledge
   : {kind: 'noform', live: false, title: endingTitle(stuck), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '', note, input: false, filling: '', submit: null, marks: false});
 
@@ -219,7 +222,7 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
   // Why (30 Oct 2026, owner's demo: cards stuck with no reason; A95, 22 Dec 2026: only a reopening one may offer Watch live, via `pageOpen`): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
   if (background.state === 'queued') return waitingCard(background, linkOff, cancelling, pageOpen);
-  const there = handedCard(background, cancelling) || linkedinCard(background, cancelling, now) || postingGoneCard(background, cancelling, note) || unreadCard(background, cancelling) || noFormCard(background, {cancelling, note, stuck});
+  const there = handedCard(background, cancelling) || linkedinCard(background, cancelling, now) || postingGoneCard(background, cancelling, note) || unreadCard(background, cancelling) || kitUnreadCard(background, cancelling) || noFormCard(background, {cancelling, note, stuck});
   if (there) return there;
   // A form an earlier version moved into a visible browser of its own (gone 21 Dec 2026, lib/live-window.js): no page here any more, the person sends it there.
   if (inWindow) return {kind: 'window', live: false, title: t('helperFlow.inWindowTitle'), meta: '', pill: null, tone: 'info', frame: '', note: t('helperFlow.inWindowNote'), input: false, filling: '', submit: null, marks: false};
@@ -252,7 +255,7 @@ const KIND_BUTTONS = {
   receipt: () => ({row: [], menu: []}),
   waiting: () => ({row: ['stop'], menu: []}), unsure: card => ({row: card.refused ? ['lookAtForm', 'wasNotSent'] : ['unsure'], menu: []}), posting: () => ({row: ['removeJob'], menu: []}), unread: () => ({row: ['cancelRun'], menu: []}), noform: () => ({row: ['openBrowser'], menu: ['skip']}), window: () => ({row: ['sent'], menu: ['skip']}),
   linkedin: card => (card.paused ? {row: ['renewLinkedin'], menu: ['openBrowser', 'skip']} : {row: ['fillAgain'], menu: ['renewLinkedin', 'openBrowser', 'skip']}),
-  closed: () => ({row: ['fillAgain'], menu: ['skip']}),
+  closed: () => ({row: ['fillAgain'], menu: ['skip']}), kit: () => ({row: ['fillAgain'], menu: ['skip']}),
   held: card => ({row: card.row, menu: card.status.working ? [] : ['skip']}),   // a form our server keeps open (held-card.js)
 };
 

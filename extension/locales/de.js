@@ -390,6 +390,7 @@ export default {
   "read.stopped": "Angehalten: Zum Fortsetzen erneut Lesen drücken",
   "error.appStatus": "Die App antwortete mit {status}",
   "error.unreadable": "Die Antwort konnte nicht gelesen werden",
+  "error.kitUnread": "Deine vorbereiteten Antworten für diesen Job konnten nicht gelesen werden, deshalb wurde nichts ausgefüllt. Drücke auf Erneut ausfüllen.",
   "error.unexpected": "Ein unerwarteter Fehler ist aufgetreten (Details im Protokoll)",
 
   "read.filtersNotSet": "Filter nicht gesetzt",

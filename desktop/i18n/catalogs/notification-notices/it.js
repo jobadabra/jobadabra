@@ -25,5 +25,7 @@ export default {
   "whereMac": "Dal tuo Mac: solo mentre il Mac è attivo e l’app è aperta. Altrimenti non viene inviata alcuna e-mail.",
   "wherePc": "Dal tuo PC: solo mentre il PC è attivo e l’app è aperta. Altrimenti non viene inviata alcuna e-mail.",
   "whereAlwaysMac": "Da Always on: secondo la pianificazione, anche con il Mac spento.",
-  "whereAlwaysPc": "Da Always on: secondo la pianificazione, anche con il PC spento."
+  "whereAlwaysPc": "Da Always on: secondo la pianificazione, anche con il PC spento.",
+  "whereDailyMac": "Nell’e-mail quotidiana, anche con il Mac spento.",
+  "whereDailyPc": "Nell’e-mail quotidiana, anche con il PC spento."
 };

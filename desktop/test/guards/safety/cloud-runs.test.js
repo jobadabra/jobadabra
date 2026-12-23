@@ -439,6 +439,35 @@ test('A272: "no such run" while the hand-over is unanswered is not the end: it m
   assert.equal(r.settings.cloudRuns.entries[0].jobs[0].heard, undefined);
 });
 
+test('a Stop names its run: one told only after a newer run holds the job still ends the old run, and never the newer one', async () => {
+  const r = rig({jobs: {apply: [job(1)]}});
+  r.site.strict = true;
+  await r.runs.one(url(1), false, r.jobs.apply);
+  const [old] = r.settings.cloudRuns.entries;
+  r.site.start('fill');   // the old run is at work when the person's Stop finds no network
+  r.site.net = 'lost';
+  await r.runs.stopFor([...r.records.keys()][0]);
+  r.site.net = 'ok';
+  const newer = {...old, run: 'newer', at: old.at + 1, jobs: old.jobs.map(each => ({...each, session: 'newer'}))};
+  r.site.arrive({task: 'fill', run: 'newer', jobs: [{id: 'J1'}]});
+  r.settings = {...r.settings, cloudRuns: {...r.settings.cloudRuns, entries: [...r.settings.cloudRuns.entries, newer]}};
+  await r.runs.back();
+  const jobsOf = run => [...r.site.runs.values()].find(row => row.run === run).jobs.map(each => each.job);
+  assert.deepEqual([jobsOf(old.run), jobsOf('newer')], [[], ['J1']]);
+});
+
+test('a form our server did not start (our site was silent, or this computer has the job) brings no card and no report: it may be picked again', async () => {
+  for (const [state, wall] of [['failed', 'site_silent'], ['stopped', 'elsewhere']]) {
+    const r = rig({jobs: {apply: [], ready: [job(3)]}});
+    await r.runs.leave('lock');
+    const row = Object.assign(r.site.start('fill', [state]), {state: 'finished'});
+    row.jobs[0].wall = wall;
+    r.now = SLOT + HOUR;
+    await r.runs.back({all: true});
+    assert.deepEqual([r.records.size, r.reports, r.again.flat(), r.settings.cloudRuns.entries], [0, [], [url(3)], []], wall);
+  }
+});
+
 test('A272: a Stop by address reaches the newest run of the job, not an earlier one still in the book', async () => {
   const r = rig({jobs: {apply: [job(1)]}});
   r.site.strict = true;

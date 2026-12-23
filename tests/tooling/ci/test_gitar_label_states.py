@@ -1,6 +1,6 @@
 """Guard: the Gitar label reads ONE signal, Gitar's check run on the head commit (13 Nov 2026, owner, asked via AskUserQuestion: "Simplify to one signal (Recommended)"; the symptom of
 benchmarks #38 came back on #4031: "reviewing" beside ✅ Approved). Run in progress = "Gitar: reviewing"; run completed = the verdict Gitar wrote after the run started; no run = Gitar's last verdict
-"· not re-reviewed", or "not started" when it never gave one. Runs tools/gitar-label.mjs under node with a fake gh."""
+"· not re-reviewed", or no label when it never gave one. Runs tools/gitar-label.mjs under node with a fake gh."""
 import json
 import shutil
 import subprocess
@@ -66,8 +66,8 @@ class OneSignalTest(unittest.TestCase):
         stale_queued = [run(status='QUEUED', started='2026-11-13T20:10:00Z'), run(started='2026-11-13T20:40:09Z')]   # Gitar's finding on #4084: an older unfinished run must not pin "reviewing"
         self.assertEqual(wanted(stale_queued, SUGGESTIONS), [PLAIN['suggestions']], 'only the newest run says running')
         self.assertEqual(wanted([run(started='2026-11-13T20:10:00Z'), run(status='IN_PROGRESS', started='2026-11-13T20:40:09Z')], SUGGESTIONS), ['Gitar: reviewing'], 'a newer run in progress is reviewing')
-        self.assertEqual(wanted([]), ['Gitar: not started'], 'never reviewed')
-        self.assertEqual(wanted([run()]), ['Gitar: not started'], 'a run that left no verdict, and no earlier verdict')
+        self.assertEqual(wanted([]), [], 'never reviewed: no Gitar label (Gitar is not used since 23 Dec 2026)')
+        self.assertEqual(wanted([run()]), [], 'a run that left no verdict, and no earlier verdict')
 
     def test_an_edit_for_a_thread_reply_counts_only_with_a_run_on_the_head(self):
         """#4020, 13 Nov 2026: the fix push had no Gitar run; thread replies made Gitar EDIT its old comment, so its edit time was newer than the head. With no run it reads "not re-reviewed"."""

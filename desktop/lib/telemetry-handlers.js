@@ -28,6 +28,7 @@ import {recordsHeld} from './learning-day.js';
 import {chainCounts} from './answer-chain.js';
 import {reportPresses} from './press-line.js';
 import {startKnockoutCounts} from './knockout-counts.js';
+import {startMailPushCounts} from './mail-push.js';
 import {startFactCounts} from './check-facts-counts.js';
 import {applyFlowWatch} from './apply-flow-watch.js';
 import {scheduledKind} from './scheduled-sessions.js';
@@ -100,6 +101,7 @@ export function registerTelemetryHandlers(ctx) {
     onSearchDone(info => { void reportSearch(storage, telemetry, info); });   // one report per finished Find jobs run (lib/search-report.js)
     server.setAppliedHook(info => track('applied', info));
     startKnockoutCounts(track);
+    startMailPushCounts(track);
     startFactCounts(track);
     startReliabilityRecords({storage, version: identity.version});   // one record per job, kept here (lib/reliability-records.js)
     const counted = ({facts, url, mode}) => { const fields = applicationFields({facts, mode, chain: chainCounts(storage, url), form: formCounts(storage, url)}); if (fields) telemetry.record('application', fields); };
@@ -109,7 +111,8 @@ export function registerTelemetryHandlers(ctx) {
     reportPresses(props => { analytics?.track('submit_press', props); });
     review.onState(applicationReport.form);
     app.on('before-quit', () => { applicationReport.flush(); void analytics?.flush(); });
-    pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind, warned, slept}) => {
+    pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind, warned, slept, willAskAgain, silent}) => {
+      if (willAskAgain) return;   // lib/store/engine.js asks once more: only the last try counts and is reported
       if (!(stopped && args[0] === 'src.sources.read_ahead'))   // ended because a new search began (lib/read-ahead.js): neither a good run nor a failed one
         telemetry.countRun(code === 0 || code === pipeline.JOB_STOPPED);  // the health line's runsOk / runsFailed (release check evidence)
       tellSearchDone({storage, track}, args, {code, seconds, timedOut, endedByTime});
@@ -118,7 +121,7 @@ export function registerTelemetryHandlers(ctx) {
       tellWarning(telemetry, {job, seconds}, {code, endedByTime, timedOut, warned, result});
       if (code === 0) return;
       const failure = runFailure({code, timedOut, stopped, tail, errorKind, slept});
-      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: namelessError(failure.error, errorKind), tail: namelessTail(tail.slice(-5))});
+      if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: namelessError(failure.error, errorKind), ...(silent && {error: `NoAnswer (${silent})`}), tail: namelessTail(tail.slice(-5))});
     });
     server.setFormIssueHandler(fields => {
       // Claude not answering a form's questions is the AI step failing, not one unfilled field: a warning with its reason.

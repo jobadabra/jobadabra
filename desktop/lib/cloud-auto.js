@@ -146,7 +146,7 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
     const states = {submitted: 'submitted', unknown: 'unknown', not_submitted: 'not_submitted', failed: 'not_submitted'};
     const outcome = {state: states[got.state] || 'not_submitted', attempt: String(got.outcome?.attempt || ''), reason: got.state === 'failed' ? 'needs_user' : REASONS[got.why] || 'needs_user'};
     const saved = await side.take(entry.session, outcome);
-    if (saved?.state === 'receipt_confirmed') await markApplied(entry.url, 'Full automation in the cloud: the site\'s reserved attempt, the page\'s own confirmation').catch(error => log('cloud Full automation: Applied not saved', {error: String(error?.message || error).slice(0, 120)}));
+    if (saved?.state === 'receipt_confirmed') await markApplied(entry.url, 'Full automation in the cloud: the site\'s reserved attempt, the page\'s own confirmation', {job: {title: entry.title, company: entry.company}}).catch(error => log('cloud Full automation: Applied not saved', {error: String(error?.message || error).slice(0, 120)}));
     return saved;
   }
 

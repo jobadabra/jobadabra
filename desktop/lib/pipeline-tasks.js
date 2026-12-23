@@ -125,7 +125,7 @@ export function mailProblem(stdout, result, family = 'claude') {
   return mailProblemFrom(stdout, result, family);
 }
 /** Runs one tracked Gmail check. `execute` can stand in for the engine in an offline test. */
-export function checkMail(storage, onLine, trigger = 'you', {execute = run, sinceLast = false} = {}) {
+export function checkMail(storage, onLine, trigger = 'you', {execute = run, sinceLast = false, since = 0} = {}) {
   let off = false, problem = null, sleepAtStart;
   const health = mailFlow(trigger);   // how the check ends, for Flow health
   const done = tracked(storage, 'mail', trigger, onLine, async (tee, signal) => {
@@ -133,7 +133,7 @@ export function checkMail(storage, onLine, trigger = 'you', {execute = run, sinc
     health.begin();
     // Reserve a few seconds for the check to report the read it had to leave for later.
     const readBudget = Math.max(0, (LIMITS.totalMs - LIMITS.checkMs) / 1000);
-    const {code, stdout, result} = await execute(storage, [...mailArgs(storage, Date.now(), {sinceLast}), '--read-budget', String(readBudget)], tee, {...triggerEnv(trigger), ...sentEnv(storage)});
+    const {code, stdout, result} = await execute(storage, [...mailArgs(storage, Date.now(), {sinceLast, since}), '--read-budget', String(readBudget)], tee, {...triggerEnv(trigger), ...sentEnv(storage)});
     off = /Gmail \+ Calendar is off/.test(stdout);
     problem = code === 0 ? mailProblem(stdout, result, familyOfEngine(engineOf(storage))) : null;
     // lastMailAt paces the schedule (a failed or "not connected" check waits for the next time too);
@@ -145,7 +145,7 @@ export function checkMail(storage, onLine, trigger = 'you', {execute = run, sinc
   }, {}, (record, log) => {
     const endedAt = Date.now(), slept = sleptMs(endedAt) - sleepAtStart;
     return {...mailResult(log), off, problem, ...(slept > 0 ? {sleptMs: slept, awakeAfterSleepMs: awakeSinceWake(endedAt)} : {})};
-  }, {quiet: sinceLast});   // the check after a sent application says nothing when it starts, only what it finds (A182)
+  }, {quiet: sinceLast || !!since});   // the check after a sent application, or after a push, says nothing when it starts, only what it finds (A182)
   void done.then(answer => health.end(answer?.run), () => {});
   return done;
 }

@@ -10,7 +10,7 @@ const cell = make('span', {className: 'mail-cell'});
 cell.dataset.mailSlot = 'app-matches';
 head.append(headCell); panel.append(head, cell); body.append(panel);
 
-const rows = () => ({ok: true, mode: 'always', where: 'From Always on: on schedule, even with your Mac off.', macWhere: 'From your Mac', rows: [{id: 'app-matches', name: 'New matches', when: 'a search finds new jobs', on: true}]});
+const rows = () => ({ok: true, mode: 'always', from: 'always', where: 'From Always on: on schedule, even with your Mac off.', applyWhere: 'From your Mac', rows: [{id: 'app-matches', name: 'New matches', when: 'a search finds new jobs', on: true, from: 'always', where: 'From Always on: on schedule, even with your Mac off.'}]});
 const state = {read: async () => rows(), set: async () => ({ok: true})};
 globalThis.window.pilot = {state: async () => ({}), mailChoices: () => state.read(), mailChoiceSet: (...args) => state.set(...args)};
 const {bindSettingToast} = await import('../../../renderer/setting-save.js');
@@ -59,4 +59,12 @@ test('a refused save puts the switch back and says why in one pop-up, whose clic
   assert.equal((await press({ok: false, error: 'Could not save it just now.'})).action, null, 'nothing to fill in: the reason only');
   await press({ok: true});
   assert.equal(toasts.at(-1).title, 'Saved ✓');
+});
+
+test('a form kept open on our server: the row says the e-mail comes at once, and asks to confirm the address first, only while it is on', async () => {
+  const {switchRow} = await import('../../../renderer/pages/mail-switches.js');
+  const row = {id: 'app-needs-you', name: 'An application needs you', when: 'an application waits', on: true, phone: true, confirm: true};
+  assert.match(switchRow(row, '').textContent, /kept open on our server, you get an e-mail at once.*first confirm your e-mail with the link we sent you.*Send it again/);
+  assert.doesNotMatch(switchRow({...row, confirm: undefined}, '').textContent, /confirm your e-mail|Send it again/);
+  for (const other of [{...row, on: false}, {...row, phone: undefined}]) assert.doesNotMatch(switchRow(other, '').textContent, /our server|confirm your e-mail/);
 });

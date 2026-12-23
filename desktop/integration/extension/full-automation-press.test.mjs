@@ -22,7 +22,7 @@ const WITHDRAW = {url: `https://${FORM.host}${FORM.autoPath}?withdraw=1`, contro
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n').toString('base64');
 const jobOf = shape => ({id: shape.control, url: shape.url, title: FORM.title, company: FORM.company, kit: {answers: FORM.kit}, cv: PDF, letterPdf: ''});
 
-let forms, standIn, context, worker, profile, pending = [], beforePermit = null;
+let forms, standIn, context, worker, profile, pending = [], beforePermit = null, kitUnreadable = false;
 const ended = new Map(), asked = [];   // session -> {confirmation: attempt} | {manual: reason}; asked: every action the extension sent, the evidence a red prints
 const controlOf = session => [SUBMIT, WITHDRAW].find(shape => session.endsWith(shape === SUBMIT ? 'a' : 'b')).control;
 
@@ -46,7 +46,7 @@ function confirmation(body) {
 
 before(async () => {
   forms = await startForms();
-  standIn = await createStandIn({contact: CONTACT, jobs: [jobOf(SUBMIT), jobOf(WITHDRAW)]}, {background, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}),
+  standIn = await createStandIn({contact: CONTACT, jobs: [jobOf(SUBMIT), jobOf(WITHDRAW)]}, {background, pageKind: () => ({role: 'form', kind: 'form', botCheck: false, by: 'ai'}), unread: () => kitUnreadable,
     routes: {'/extension/account-judge': judged, '/extension/confirmation': confirmation}});
   ({context, worker, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, owned: true, storage: {backgroundOwner: OWNER},
     extraArgs: [`--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors'], launchOptions: {ignoreHTTPSErrors: true}}));
@@ -99,3 +99,12 @@ test('a widget already over the page is noted before the automatic press, so it 
   assert.equal(press?.overAtPress, true, JSON.stringify(press));
 }));
 
+
+// Why (23 Dec 2026, coordinator 27): a kit that could not be read counted as "no kit", so the form was filled without it and could be sent.
+test('a kit that cannot be read: nothing is typed or sent, and the job goes to the person saying so', {timeout: PRESS_MS + 30000}, clocked(PRESS_MS + 15000, async () => {
+  const before_ = forms.posts.length;
+  kitUnreadable = true;
+  const end = await run('fa000004a', {...SUBMIT, url: `${SUBMIT.url}?kit=unread`});   // its own address: the kit of the first test is kept 10 minutes
+  assert.deepEqual(end, {manual: 'kit_unread'}, `the extension asked: ${asked.join(', ')}`);
+  assert.equal(forms.posts.length - before_, 0, 'nothing was submitted');
+}));

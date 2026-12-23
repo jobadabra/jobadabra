@@ -19,6 +19,7 @@ export const EVENTS = ['app_start', 'page_view', 'setup_step', 'search_done', 'f
   'submit_press',   // one Submit and each later result: form system or "other", browser, who pressed, result, seconds (lib/press-line.js usageOf; owner, 21 Dec 2026)
   'knockout_check', 'work_table_answer', 'knockout_answer',   // the second reading of a work-permit or other knockout answer, and what the person did with one they were asked: counts and fixed words (lib/knockout-counts.js; 21 Dec 2026)
   'check_facts',   // open questions of a form check looked up in the person's saved facts, and how many those answer: counts only (lib/check-facts-counts.js; 21 Dec 2026)
+  'mail_push',   // what a push about new mail led to: checked, only advertising, failed, or missed; seconds and counts only (lib/mail-push.js; 23 Dec 2026)
   'ai_setup_state',   // ai_setup_state {family, state, os}: a readiness state of the person's own AI plan reached (lib/plan-handlers.js; owner, 2 Nov 2026: count who sits at "only the Claude app")
   'settings_snapshot', 'setting_changed',   // what this install has switched on, daily and on change (lib/settings-snapshot.js; owner, 15 Dec 2026: Feature adoption)
   'action'];   // one press of a main action from a fixed list (lib/action-events.js; owner, 15 Dec 2026: "as many analytics as possible")

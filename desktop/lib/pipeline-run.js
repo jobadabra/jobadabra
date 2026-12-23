@@ -32,6 +32,9 @@ import {errorLineOf, UNSAID_EXIT} from './run-failure.js';
 // stopRunning() has resolved, i.e. until each child has emitted 'exit': the quit and the exit-restart wait for it (lib/lifecycle.js, main.js), never a timed poll.
 const children = new Set();
 /** True while any engine child (a task or an untracked read) has not yet emitted 'exit'; the quit asks it before leaving. Takes nothing, reads `children`. */
+/** A failed private run: `willAskAgain`, the caller asks once more, so only the last try is reported; `silent`, who did not answer (a fixed word). */
+const unanswered = (errorKind, stdout, asksAgain) => ({willAskAgain: !!errorKind && asksAgain.includes(errorKind), silent: errorKind === 'NoAnswer' && /NoAnswer: Notion did not answer/.test(stdout) ? 'Notion' : ''});   // about Notion
+
 export const hasChildren = () => children.size > 0;
 const stopping = new WeakMap();   // child → its one stop: a reaper that calls stopRunning() again and again adds no listener and no timer
 /**
@@ -100,7 +103,7 @@ export function stopHearer(storage) {
   };
 }
 
-function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 0, logArgs = null, privateOutput = false, inTask = '', onChild = null} = {}) {
+function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 0, logArgs = null, privateOutput = false, inTask = '', onChild = null, asksAgain = []} = {}) {
   if (isDemo() && demoSearch.isSearchRun(args)) return demoSearch.play(onLine);   // Find jobs in the demo: the scripted search (lib/demo-search.js)
   if (isDemo() && demoSearch.isQuietStep(args)) return Promise.resolve({code: 0, stdout: ''});
   if (isDemo() && !demo.pipelineAllowed(args)) { onLine('Demo mode: nothing runs and nothing is sent.'); return Promise.resolve({code: 1, stdout: ''}); }
@@ -170,6 +173,8 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       try { fs.unlinkSync(resultFile); } catch {}
       const stopped = !timedOut && (endedByTime || stopping.has(child) || !!owner?.stopped);
       const errorKind = privateOutput && code ? errorKindOf(stdout) : '';
+      // `asksAgain`: the caller asks once more after this kind of failure, so only the last try is reported. `silent`: who did not answer, a fixed word.
+      const {willAskAgain, silent} = unanswered(errorKind, stdout, asksAgain);
       const slept = crossedSleep(sleptBefore);   // the computer slept during this run, or is still waking: a failure may be the sleep's (lib/run-failure.js runFailure)
       if (code === 1 && !stopped && !timedOut && !errorKind && !errorLineOf(tail)) {
         engineLog.line(UNSAID_EXIT);
@@ -178,7 +183,7 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       if (result && code !== 0 && !endedByTime) result.ok = false;   // a time-up keeps what the engine published (it closed its row as ended, not failed)
       engineLog.end({code, seconds, runId});
       appLog('run', `end: python -m ${shown.join(' ')} -> exit ${code} in ${seconds}s`, {run_id: runId, tail: tail.slice(-3)});
-      for (const listener of runEnd) { try { listener({args: shown, code, seconds: Math.round((Date.now() - started) / 1000), tail: [...tail], warned: [...warned], runId, timedOut, endedByTime, stopped, result, errorKind, slept}); } catch {} }
+      for (const listener of runEnd) { try { listener({args: shown, code, seconds: Math.round((Date.now() - started) / 1000), tail: [...tail], warned: [...warned], runId, timedOut, endedByTime, stopped, result, errorKind, slept, willAskAgain, silent}); } catch {} }
       // Killed (by the watchdog, or from outside: no exit code), so it could not close its own row.
       if ((timedOut || exitCode === null) && rowUrl) {
         const reason = timedOut ? stoppedReason(timedOut) : 'Stopped before it finished. What it saved is kept; the next run continues.';

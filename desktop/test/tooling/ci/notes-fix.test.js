@@ -1,7 +1,9 @@
 // Guard: safety, money — without it an automatic run could change workflows, the Submit gate or a safety guard because a review note said so, open a second pull request, or spend more than one Claude run a day.
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import test from 'node:test';
-import {brief, DAY, decide, givenUp, prBody, readMark, record, settle, settleAll, walled, writeMark} from '../../../../tools/notes-fix.mjs';
+import {fileURLToPath} from 'node:url';
+import {brief, DAY, decide, givenUp, groups, ownWalls, prBody, readMark, record, settle, settleAll, walled, walledBy, writeMark} from '../../../../tools/notes-fix.mjs';
 
 test('walled files: workflows, rules, shipping and review tools, the Submit gate, guards, dependencies and secrets are never edited by the job', () => {
   for (const file of ['.github/workflows/x.yml', '.claude/settings.json', 'CLAUDE.md', 'docs/rules/files.md', 'tools/ship-watch.sh', 'tools/claude-review.mjs', 'tools/notes-fix.mjs',
@@ -9,6 +11,34 @@ test('walled files: workflows, rules, shipping and review tools, the Submit gate
     assert.ok(walled(file), file);
   }
   for (const file of ['desktop/renderer/run-pick.js', 'src/focus.py', 'tests/unit/sources/test_x.py', 'tools/codemap.mjs']) assert.ok(!walled(file), file);
+});
+
+test('a calling repository adds its own walls beside the shared ones; a line that is no expression stops the run', () => {
+  const own = ownWalls('^server/send\\/\n\n  ^pages/legal\\.html$  \n');
+  for (const file of ['server/send/x.js', 'pages/legal.html', '.github/workflows/x.yml', 'CLAUDE.md']) assert.ok(walledBy(file, own), file);
+  for (const file of ['server/list.js', 'pages/legal.html.js']) assert.ok(!walledBy(file, own), file);
+  assert.throws(() => ownWalls('^(open'), SyntaxError);
+  assert.deepEqual(ownWalls(''), []);
+});
+
+test('the walls step as the workflow runs it: an open file passes, a shared or an own wall refuses and names the file', () => {
+  const script = fileURLToPath(new URL('../../../../tools/notes-fix.mjs', import.meta.url));
+  const step = files => spawnSync(process.execPath, [script, 'walls'], {input: files.join('\n'), encoding: 'utf8', env: {...process.env, NOTES_WALLS: '^server/send/'}});
+  assert.equal(step(['src/a.py', 'src/b.py']).status, 0, step(['src/a.py', 'src/b.py']).stderr);
+  const refused = step(['src/a.py', 'server/send/x.js', 'CLAUDE.md']);
+  assert.deepEqual([refused.status, refused.stderr.trim()], [1, 'refused: server/send/x.js, CLAUDE.md']);
+});
+
+test('a finding noted twice is one entry for the AI, fixed once, and both notes get its answer; one far away or in another PR stays its own', () => {
+  const note = (id, more) => ({id, pr: 1, thread: '', path: 'src/a.py', line: 10, body: `text ${id}`, ...more});
+  const notes = [note('a', {thread: 'T1'}), note('b', {line: 12}), note('c', {line: 40}), note('d', {pr: 2}), note('e', {line: null}), note('f', {line: null})];
+  assert.deepEqual(groups(notes).map(g => g.map(n => n.id)), [['a', 'b'], ['c'], ['d'], ['e'], ['f']]);
+  const text = brief(notes);
+  assert.equal([...text.matchAll(/^## Note /gm)].length, 5);
+  assert.match(text, /text a\n\nNoted again:\ntext b/, 'both texts are given, so a second finding on the same lines is not lost');
+  const rows = record(notes, {fixed: [{note: 1, say: 'done'}, {note: 2, say: 'also'}]}, ['src/a.py']);
+  assert.deepEqual(rows.map(r => [r.id, r.how]), [['a', 'fixed'], ['b', 'fixed'], ['c', 'fixed'], ['d', 'left'], ['e', 'left'], ['f', 'left']]);
+  assert.match(prBody(rows, notes), /Fixes 2 small review/);
 });
 
 test('one run: not without a note, not beside an open notes PR, not twice a day, and pull request reviews go first', () => {

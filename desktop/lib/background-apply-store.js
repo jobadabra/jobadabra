@@ -3,6 +3,7 @@ import {call as engineCall} from './store/engine.js';
 import {KIT_SECTION, kitOf} from './store/kit-section.js';
 import {randomUUID} from 'node:crypto';
 import {canStart, STARTABLE_STAGES} from './apply-eligibility.js';
+import {asSent} from './owed-sends.js';
 import {backgroundWaitNow} from './background-apply-clock.js';
 import {AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 import {kitAllows, linkedinAddress, proofOk, readableAddress, sendAllowedAt} from './submit-proof.js';   // the page's proof and kit eligibility, one definition with the cloud browser's Submit gate (ready-fill/submit-gate.js)
@@ -12,6 +13,8 @@ import {log as appLog} from './log.js';
 import {createPressLines} from './press-line.js';
 import {createStoreLane} from './background-apply-lane.js';
 import {createPressEvents, heldPress, RESERVED} from './background-press-events.js';
+import {sendOwnerFor} from './send-owner.js';
+import {createSendSteps} from './background-person-press.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, withMax} from '../renderer/max-automation.js';
 import {leftForPerson} from '../renderer/left-for-person.js';
 import {wasReady} from '../renderer/ready-groups.js';
@@ -27,11 +30,12 @@ import {isUnreadable, unreadableRun} from './run-unreadable.js';
 export const BACKGROUND_SECTION = 'Background Apply';
 // The reasons of the person's own buttons that take a form out of the hidden browser. Invariant: none of them ever replaces `submitting` (A34, 21 Dec 2026: "Open in my browser" during the press opened a second form to send).
 const OPENED = new Set(['opened_in_browser', 'opened_in_window']), TAKES_AWAY = new Set([...OPENED, 'cancelled']);   // words-ok: our own hand-off reason ids
-const FILL_ENDS = new Set(['incomplete_or_uncertain', 'captcha_runtime', 'captcha_preflight', 'judgment_unavailable', 'no_progress', 'no_form']);   // words-ok: our own hand-off reason ids. The app's own fill came to its end: no press, and not the person's word
+const FILL_ENDS = new Set(['incomplete_or_uncertain', 'captcha_runtime', 'captcha_preflight', 'judgment_unavailable', 'no_progress', 'no_form', 'kit_unread']);   // words-ok: our own hand-off reason ids. The app's own fill came to its end: no press, and not the person's word
 const LET_GO_REASONS = new Set(['stopped', 'cancelled', 'not_sent']);   // the person let the form go: a later press report never turns it into a press
 const TERMINAL = new Set(['manual_submit_required', 'needs_user_handoff', 'receipt_confirmed', 'submitting']);
 // Why (10 Nov 2026, cs 4/4, owner: "Phased: A now"): an item the cloud holds can still press, so it is not TERMINAL (queue() still refuses another mode over it), but the Mac's own claim, ready, checkpoint and reserve never act on it.
 const HELD = new Set([...TERMINAL, 'cloud']);
+const AT_READY = new Set(['ready_for_review', 'waiting_to_submit']);   // the only states whose Send may wait for our site's answer (sendWaits)
 const BEFORE_PRESS = new Set([...PRE_READY, 'ready_for_review', 'waiting_to_submit']);
 // Why (18 Dec 2026, owner: "easily restorable in the final state" and "Wait at Ready"): a kept form reopens in Background for the person's Submit.
 // Only for runs an older version queued: newer ones continue in their own mode (lib/background-continue.js; 19 Dec 2026, owner).
@@ -75,11 +79,11 @@ function unclaimable(state, session, owner) {
 const UNREADABLE_RUN = Symbol('unreadable run');
 const NO_APPLICATION = 'no_application';   // the code of `appOf`'s error: no Application record, so nothing can ever be written for the job
 /** Build a serialized controller over Applications sections/events; failed store writes reject before any launch or submit is authorized. */
-export function createBackgroundApplyStore(storage, {call = engineCall, now = backgroundWaitNow, realNow = Date.now, uuid = randomUUID, stopped = () => false, log = appLog} = {}) {
+export function createBackgroundApplyStore(storage, {call = engineCall, now = backgroundWaitNow, realNow = Date.now, uuid = randomUUID, stopped = () => false, log = appLog, sendOwner = sendOwnerFor(storage)} = {}) {
   const pressLines = createPressLines({log, now: realNow});   // one line per Submit and per later result (A90)
   const lane = createStoreLane({now: realNow});   // at most 3 calls at once, the person's job first; what this app last wrote (`known`)
   const ask = (entity, method, args = {}) => lane.run(args, () => call(storage, entity, method, args));
-  const appOf = async (url, known = false) => { const kept = known && lane.app(url); if (kept) return kept; const app = await ask('applications', 'get', {url}); if (!app) throw Object.assign(new Error('This job has no Application record. Press Apply on it first.'), {code: NO_APPLICATION}); lane.noteApp(url, app); return app; };
+  const appOf = async (url, known = false) => { const kept = known && lane.app(url); if (kept) return kept; const app = asSent(storage, await ask('applications', 'get', {url})); if (!app) throw Object.assign(new Error('This job has no Application record. Press Apply on it first.'), {code: NO_APPLICATION}); lane.noteApp(url, app); return app; };
   // One chain per Application record: each step reads a job's state and writes it back with no other step of that job between, while other jobs go on.
   // Why (owner's app.log, 18 Dec 2026, via coordinator 27): one chain for every job reopened the 7 kept forms one at a time (~8 s each, 56 s) and held the browser's poll 78 s behind them.
   // The record is looked up before the chain (a read; its id never changes); the state is read inside it. `reserve` also takes PRESS: the LinkedIn turn counts presses across jobs.
@@ -117,8 +121,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   };
   // `held` (why the page check held the form, background-apply-words.js heldWords) is true of the form as it was last judged. Kept or dropped here, in the one write (heldIn): a hand-over keeps it, and a ready
   // Background form keeps its file hold until it is judged again; any state that moves on (a restart, a refill, an answer, Stop, a press) drops it, or a row would ask about files that are attached by now.
-  const heldOnly = ({held, afterPress, afterAt, ...state}) => ({...state, ...heldIn({...state, held}), ...keptAfter(state, {afterPress, afterAt})});   // the after-Send fields live as after-send.js says
-  const save = async (app, given) => { const next = reopeningEnded(heldOnly(given)), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; lane.forget(app.id); await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); lane.noteState(app.id, state); pressLines.saved(app, state); return state; };
+  const heldOnly = ({held, afterPress, afterAt, sendWaits, ...state}) => ({...state, ...(sendWaits && AT_READY.has(state.state) ? {sendWaits} : {}), ...heldIn({...state, held}), ...keptAfter(state, {afterPress, afterAt})});   // the after-Send fields live as after-send.js says
+  const save = async (app, given) => { const next = reopeningEnded(heldOnly(given)), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; lane.forget(app.id); await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); lane.noteState(app.id, state); pressLines.saved(app, state); sendOwner.saved(app.url, state); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
   // Why (19 Dec 2026, owner: "Yes, with these changes"; ae: set it when the captcha is seen, not from the final state): a CAPTCHA met during a fill lowers the job to Background for good.
   // The limit goes on the hand-off itself (`manual`; that write rejects when it fails) and on the stored check the rows read. A failed write of the check is logged, and queue() reads the
@@ -139,6 +143,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   };
   const {reserveFor, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines});
 
+  const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, sendOwner, now, realNow, uuid});
   /** The stored run. `known`: what this app last wrote of it will do (nothing is decided on it). */
   async function read(url, {known = false} = {}) { return load(await appOf(url, known), known); }
   // Whether the run the store holds for this job ended without an answer (Stop, Cancel, a quit or an update before the press) and starts afresh when the person applies again, in ANY mode.
@@ -186,6 +191,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (why) return {ok: false, why};
       if (state.state !== 'queued') return own(state, session, owner) ? {ok: true, state} : {ok: false, why: 'not-owned', state};
       const next = await save(app, {...state, owner, state: 'preflight', launchedAt: at});
+      sendOwner.hold(url);   // taken as the fill starts, so our server does not start it too; the fill never waits for it
       return {ok: true, state: next};
     }, {state: false});
   }
@@ -278,12 +284,14 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (linkedin.wait) return {...deny('waiting'), dueAt: linkedin.until};   // D2: the 2 min gap or tomorrow's first send; the form stays ready
       if (await hasReservation(app)) return stop('attempt_already_reserved');
       if (await openPress(app)) return stop(UNKNOWN);   // the person may have sent it themselves: "did it go?", never a second send
-      if (stopped()) return stop('stopped');
+      // One Send per application (lib/send-owner.js): with Always on the site gives the permit, last before the press; without one nothing is pressed.
+      const {refused, siteAttempt} = await autoPermit(app, state, {url, stopped, stop});
+      if (refused) return refused;
       const attempt = uuid();
       // Why (2026-10-27, owner): reserve before the click; a crash or lost reply consumes the attempt and never creates a retry (the daily and per-employer limits are gone, 29 Oct 2026).
       await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(now()).toISOString(), source: 'Full automation', source_id: `background:${session}:${attempt}`, changes: {session, attempt}});
-      const next = await save(app, {...state, state: 'submitting', attempt, submittedAt: now()});
-      if (stopped()) return stop('stopped');
+      const next = await save(app, {...state, state: 'submitting', attempt, siteAttempt, submittedAt: now()});
+      if (stopped()) { sendOwner.tell(url, siteAttempt, 'not_taken'); return stop('stopped'); }
       // Counted as the permit goes out, before the click (Gitar on #4240: not when a Stop cancels it first): a press whose answer is lost still counts (D2: a refused send counts too),
       // so the cap can only err low.
       if (onLinkedin) notePress(storage, new Date(now()));
@@ -426,29 +434,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
         await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Full automation', source_id: `background:${state.session}:not-sent`, changes: {session: state.session}});
       }
       const ended = state.unsurePress && !HANDED_STATES.has(state.state) ? {state: 'needs_user_handoff', manualOverride: true, handoffAt: now()} : {};
-      return save(app, {...state, ...ended, unsurePress: false, notSentAt: realNow(), reason: 'not_sent'});
-    });
-  }
-  /**
-   * The person's own Send in the app (live view, lib/live-view-handlers.js liveSubmit) on this session's Background form at Ready: held as a press like Full automation's (reserve),
-   * so an unconfirmed outcome is "check whether it went through" (the extension's submission_outcome_unknown, a quit), never a form to refill or send again.
-   * Why (19 Dec 2026, ae's journey, A13 via coordinator 27): the press was never recorded; the judge's read of the unchanged form handed it over as incomplete, swallowing the
-   * unknown outcome, and after a relaunch the form came back Ready to send again.
-   * `press()` -> {ok, why?} clicks. Saved as `submitting` before the click; the attempt is reserved once it was pressed (or may have been: a throw); a press that never
-   * happened ({ok: false}: covered, not found) puts the form back at Ready. -> the press's answer, or {ok: false, why: 'not_ready'} (not this session's Ready form: pressed already, handed over).
-   */
-  async function personPress(url, session, press) {
-    lane.front(url);
-    return serial(url, async app => {
-      const state = await load(app);
-      if (state?.session !== session || state.state !== 'ready_for_review' || state.manualOverride) return {ok: false, why: 'not_ready'};
-      const attempt = uuid(), reserve = () => reserveFor(app, session, attempt, 'Your Send');
-      await save(app, {...state, state: 'submitting', attempt, submittedAt: now(), humanPressAt: realNow(), ...(press.shown ? {pressShown: true} : {})});
-      let pressed;
-      try { pressed = await press(); } catch (error) { await reserve(); throw error; }   // it may have clicked: held as pressed
-      if (pressed?.ok) { await reserve(); return pressed; }
-      await save(app, state);   // not pressed: back at Ready, no attempt used
-      return pressed || {ok: false};
+      const at = realNow(); sendOwner.saidNo(url, at);
+      return save(app, {...state, ...ended, unsurePress: false, notSentAt: at, reason: 'not_sent'});
     });
   }
   async function humanReceipt(url, session, owner, pressedAt) {
@@ -467,6 +454,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return serial(url, async app => {
       const state = await load(app);
       if (!state || state.session !== session || state.mode !== (fillOnly ? 'fill' : 'auto') || state.notSentAt || state.manualOverride || !BEFORE_PRESS.has(state.state) || limited(app, state) || await openPress(app)) return null;   // a limited job is never sent from our servers either
+      await sendOwner.give(url);   // given back first: our server drops a job this computer still holds
       return save(app, {...state, state: 'cloud', was: state.state, cloudAt: realNow()});
     });
   }

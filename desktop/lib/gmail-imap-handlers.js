@@ -5,6 +5,7 @@
 import {featureUsed} from './feature-steps.js';
 import {execFileSync} from 'node:child_process';
 import {read} from './keychain.js';
+import {forgetMailPush} from './mail-push.js';
 import * as hostedGmail from './hosted-gmail.js';
 import {googleSecrets} from './google-keys.js';
 import {trackFlow} from './flow-health.js';
@@ -107,6 +108,7 @@ function registerTrutoHandlers({DEMO, ipcMain, pipeline, storage, appLog, openEx
     return code === 0 && answer?.ok ? {ok: true, email: answer.email, recent: Number(answer.recent) || 0, more: answer.more === true} : {ok: false, code: answer?.code || 'failed'};
   });
   ipcMain.handle('gmailDisconnect', async () => {
+    await forgetMailPush();   // first: with the connection gone, the site could no longer stop Google's messages (lib/mail-push.js); a refused Disconnect registers again by itself
     const {code, stdout} = await run(['src.sources.gmail_truto', 'forget']);
     const answer = answerOf(stdout);
     // Removed from the repo too once Truto ended it. Unlike the app password, a copy left in the repo reads nothing: Truto's connection is gone, so the

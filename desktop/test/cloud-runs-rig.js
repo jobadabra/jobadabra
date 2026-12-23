@@ -25,11 +25,11 @@ function fakeSite(clock) {
       return answered({ok: true, held: !!row && row.jobs.length > 0 && row.state !== 'deleted'});
     },
     runsRead: async () => answered({ok: true, runs: copy([...site.runs.values()].filter(row => row.jobs.length)), attempts: copy(site.attempts)}),
-    stop: async (_s, code) => {
+    stop: async (_s, code, {of = {}} = {}) => {
       if (site.net === 'lost') return {ok: false, error: 'offline'};
       site.stopped.push(code);
-      if (!site.strict) return {ok: true};   // strict: jobadabra-web api/ready-line.js stop(): by the job's code alone, whatever run holds it live; 404 when none does
-      const live = [...site.runs.values()].filter(row => ['queued', 'running'].includes(row.state) && row.jobs.some(each => each.job === code));
+      if (!site.strict) return {ok: true};   // strict: jobadabra-web api/ready-line.js stop(): in the run it names, else whatever run holds the job live; 404 when none does
+      const live = [...site.runs.values()].filter(row => ['queued', 'running'].includes(row.state) && (!of.run || (row.run === of.run && row.task === of.task)) && row.jobs.some(each => each.job === code));
       for (const row of live) row.jobs = row.jobs.filter(each => each.job !== code);
       return live.length ? {ok: true} : {ok: false, status: 404};
     },

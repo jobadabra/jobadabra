@@ -2,8 +2,8 @@
 // record, messages, description) and its events, from the active store through the engine (lib/store/engine.js), so it reads the same on
 // every store. "Open in Notion" only when the store has pages to open (caps LINKS). Demo mode: demo/job-pages.json (fictional).
 // Guarded by test/unit/main/job-page-handlers.test.js and test/unit/renderer/job-page-timing.test.js.
+import {jobCode} from './job-code.js';
 import {whysFor} from './answer-why.js';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as engine from './store/engine.js';
@@ -58,8 +58,7 @@ export function fileBytes(url) {
   return found ? Buffer.from(found[1], 'base64') : null;
 }
 
-// A job's code, as src/notion/client.py job_code makes it: the first 8 hex digits of the SHA-1 of its trimmed URL.
-export const jobCode = url => crypto.createHash('sha1').update(String(url || '').trim()).digest('hex').slice(0, 8);
+export {jobCode};
 
 export function registerJobPageHandlers({ipcMain, storage, DEMO, here, log, dialog, call = engine.call, posting = crawledPosting}) {
   ipcMain.handle('jobFileSave', async (_, name, url) => {

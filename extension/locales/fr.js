@@ -390,6 +390,7 @@ export default {
   "read.stopped": "Arrêté : appuyez de nouveau sur Lire pour continuer",
   "error.appStatus": "L’application a répondu {status}",
   "error.unreadable": "Impossible de lire sa réponse",
+  "error.kitUnread": "Vos réponses préparées pour ce poste n’ont pas pu être lues : rien n’a été rempli. Appuyez sur Remplir à nouveau.",
   "error.unexpected": "Une erreur inattendue est survenue (détails dans le journal)",
 
   "read.filtersNotSet": "Filtres non définis",

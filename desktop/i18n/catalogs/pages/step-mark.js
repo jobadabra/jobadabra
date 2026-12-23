@@ -23,6 +23,7 @@ const rows = {
   refused: ['Not accepted', 'Nicht angenommen', 'Non acceptée', 'Non accettata', 'No aceptada', 'Neacceptată', 'Не принято'],
   closed: ['Job closed', 'Stelle geschlossen', 'Offre fermée', 'Offerta chiusa', 'Oferta cerrada', 'Job închis', 'Вакансия закрыта'],
   filled: ['All filled', 'Alles ausgefüllt', 'Tout est rempli', 'Tutto compilato', 'Todo rellenado', 'Totul completat', 'Всё заполнено'],
+  nothingFilled: ['Nothing filled', 'Nichts ausgefüllt', 'Rien de rempli', 'Niente compilato', 'Nada rellenado', 'Nimic completat', 'Ничего не заполнено'],
   sending: ['Sending…', 'Wird gesendet…', 'Envoi…', 'Invio…', 'Enviando…', 'Se trimite…', 'Отправка…'],
   reopening: ['Reopening…', 'Wird geöffnet…', 'Réouverture…', 'Riapertura…', 'Reabriendo…', 'Se redeschide…', 'Открывается…'],
 };

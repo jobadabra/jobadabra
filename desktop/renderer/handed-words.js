@@ -6,7 +6,7 @@ import {t} from '../i18n/index.js';
 
 // Our own hand-over reasons that come before any field is filled (lib/background-apply-controller.js deadEnd, extension/background-session.mjs observe).
 const UNFILLED = {no_form: 'pagesExtraLabels.noForm', posting_gone: 'pagesExtraLabels.jobClosed', run_unreadable: 'pagesNextStep.lineStartAgain', captcha_preflight: 'helperTail.triageCaptcha', sign_in_required: 'pagesReadinessTab.needSignIn', linkedin_signed_out: 'pagesReadinessTab.needSignIn',   // words-ok: our own hand-off reason ids
-  browser_session_unavailable: 'helperTail.triageNoLoad'};
+  browser_session_unavailable: 'helperTail.triageNoLoad', kit_unread: 'helperTail.kitUnread'};
 // The ones that come only after the form was filled and judged, or that our server gives for a form it filled in part.
 const FILLED = new Set(['incomplete_or_uncertain', 'captcha_runtime', 'server_needs_you']);   // words-ok: our own hand-off reason ids
 // Why (21 Dec 2026: also a run that never left the queue, no page was opened; owner, 18 Dec 2026: "Too many times the tab/session is getting lost"; 27's report: eight rows said "its filled form waits for you" after a restart had closed every form): the hidden browser

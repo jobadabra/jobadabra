@@ -155,3 +155,21 @@ test('a yes/no pair is one question, and our own panel is never read as the form
   assert.equal((await setAnswer(cdp, {id: rows[1].id, label: rows[1].label, value: 'No'})).why, 'refused');
   assert.equal(await page.evaluate(() => document.querySelectorAll('[name=x2]:checked').length), 0, 'nothing was clicked');
 }));
+
+// Why (23 Dec 2026, the owner's own send): after a bot check they chose the last dropdowns themselves; the menu keeps the choice beside its empty search box, and the review read nothing there.
+const PICKED = `<!doctype html><title>Apply</title><form>
+<label for="country">Country</label><div class="select__control"><div class="select__value-container"><div class="select__single-value">Switzerland</div><input id="country" role="combobox" aria-expanded="false" required></div><input type="hidden" name="country" value="ch"></div>
+<label for="places">Places</label><div class="select__control"><div class="select__value-container"><div class="select__multi-value"><div class="select__multi-value__label">Geneva</div></div><div class="select__multi-value"><div class="select__multi-value__label">Zurich</div></div><input id="places" role="combobox" required></div></div>
+<label for="none">Level</label><div class="select__control"><div class="select__value-container"><div class="select__placeholder">Select…</div><input id="none" role="combobox" required></div></div></form>`;
+
+test('a choice the person made in a drawn menu is read from what the menu shows; an empty menu reads as nothing chosen there', {timeout: TEST_MS + CLOSE_MS + 5000}, clocked(TEST_MS, async t => {
+  const browser = await chromium.launch({headless: true});
+  onHang(() => browser.close());
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent(PICKED);
+  at('reading the menus');
+  const rows = await readAnswers(await page.context().newCDPSession(page));
+  assert.deepEqual(rows.map(row => [row.label, row.readable ? row.value : null]), [['Country', 'Switzerland'], ['Places', 'Geneva · Zurich'], ['Level', null]]);
+  assert.equal(rows[2].shape, 'menu-input', 'what kind of field could not be read, never what is in it');
+}));

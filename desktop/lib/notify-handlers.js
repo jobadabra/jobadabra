@@ -9,12 +9,13 @@ import {createNotifyMoments} from './notify-moments.js';
 import {waitingMessageFor} from './waiting-message.js';
 import * as consent from './email-consent.js';
 import * as mail from './mail-choices.js';
+import * as phoneTelegram from './phone-telegram.js';
 import {cvAddress, view as consentView} from './email-from-cv.js';
 import {LINE, FAILED} from '../renderer/email-consent-words.js';
 import {readDetailsWith} from './install-names.js';
 import * as contact from './contact.js';
 
-// Demo mode's rows: the real views over the built-in rows, never the website. JOBADABRA_DEMO_MAIL picks the state a preview shows: `off` = switches hidden, `suggested` = e-mail not on yet (all off, with the Suggested tag), else e-mail on.
+// Demo mode's rows: the real views over the built-in rows, never the website. JOBADABRA_DEMO_MAIL picks what a preview shows, words joined by commas: `off` = switches hidden, `suggested` = e-mail not on yet (all off, with the Suggested tag), `mac` = no Always on, `old` = not in the daily message yet, `phone` = a form can be opened on the phone, `confirm` = once the address is confirmed.
 // Fictional rows for demo mode only (the real ones come from the website, never a copy in the app).
 const DEMO_ROWS = [
   {id: 'app-matches', name: 'New matches', when: 'a search finds new jobs', suggested: {mac: 'digest', always: 'digest'}}, {id: 'app-needs-you', name: 'An application needs you', when: 'an application waits', suggested: {mac: 'mail', always: 'mail'}},
@@ -25,9 +26,12 @@ const DEMO_ROWS = [
 // The two news mails, fictional like the rows; both start off (owner, 6 Nov 2026: nobody is signed up before saying yes).
 const DEMO_NEWS = [{id: 'releases', name: "What's new", when: 'a new version and what changed', on: false}, {id: 'tips', name: 'News and tips', when: 'offers, tips, and a reminder if you have been away', on: false}];
 const demoRows = (storage, state = process.env.JOBADABRA_DEMO_MAIL || '') => {
-  if (state === 'off') return {ok: true, hidden: true, rows: []};
-  const mode = state === 'suggested' ? 'mac' : mail.modeOf(storage), going = state !== 'suggested';   // the demo profile has Always on: its rows follow it, so the status beside Find jobs and the switch agree
-  return {ok: true, mode, where: mail.viewOf(DEMO_ROWS[0], mode).where, macWhere: mail.viewOf(DEMO_ROWS[0], 'mac').where, emailing: going, news: DEMO_NEWS.map(item => ({...item})), rows: DEMO_ROWS.map(row => mail.viewOf(row, mode, going)).filter(row => row.shown)};
+  const has = word => state.split(',').includes(word);
+  if (has('off')) return {ok: true, hidden: true, rows: []};
+  const mode = has('suggested') || has('mac') ? 'mac' : mail.modeOf(storage), going = !has('suggested'), joined = going && !has('old');   // the demo profile has Always on: its rows follow it, so the status beside Find jobs and the switch agree
+  const asked = row => (row.id === 'app-needs-you' && (has('phone') || has('confirm')) ? {...row, phone: true, confirm: has('confirm')} : row);
+  const chat = row => (row.id === 'app-needs-you' && (has('telegram') || has('telegram-on')) ? {...row, phone: true, telegram: {on: has('telegram-on')}} : row);
+  return {ok: true, mode, ...mail.leadsOf(mode, joined), emailing: going, news: DEMO_NEWS.map(item => ({...item})), rows: DEMO_ROWS.map(row => chat(mail.viewOf(asked(row), mode, going, joined))).filter(row => row.shown)};
 };
 
 const MOMENTS = ['confirm', 'stopped', 'waited', 'lost', 'match', 'reply', 'recruiter'];
@@ -77,8 +81,16 @@ export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
     const result = typeof on !== 'boolean' ? {ok: false, error: 'That e-mail is not one of the switches.'}
       : await mail.choose(storage, row, on, {address: on ? String(address).trim().toLowerCase() || channel.emailOf(storage) || await cvAddress(storage) : '', name: String(name), save});
     log('notify', result.ok ? 'mail switch saved' : 'mail switch not saved', {row: String(row), on: !!on, addressSaved: !!result.addressSaved, error: result.error || ''});
+    void phoneTelegram.settle(storage).catch(() => {});   // the row off: its link in Telegram ends too
     return notificationReply(result);
   });
+  // The link to a kept-open form in Telegram too (lib/phone-telegram.js): on only after the window asked its question and the person said yes.
+  ipcMain.handle('phoneTelegramSet', async (_, on) => {
+    if (DEMO) return {ok: true};
+    if (on !== true) return phoneTelegram.turnOff(storage);
+    return phoneTelegram.turnOn(storage, async () => (await mail.read(storage)).rows?.some(row => row.telegram));
+  });
+  if (!DEMO) phoneTelegram.keepSettled(storage);
   // The e-mail consent line (lib/email-consent.js): the CV's address and where it is still asked; giving it saves the CV's address through the one way to the site (channel.save), which stores the consent.
   ipcMain.handle('emailConsentView', async () => DEMO ? {address: 'alex.example@example.com', consented: false, wording: LINE, askCv: true, askAlwaysOn: true} : consentView(storage));
   ipcMain.handle('emailConsentAsked', async (_, place) => { if (!DEMO) consent.asked(storage, place); });
@@ -116,6 +128,7 @@ export function registerNotifyHandlers({ipcMain, storage, DEMO, log}) {
   ipcMain.handle('notifySave', async (_, choice) => {
     if (DEMO) return {ok: true};
     const result = await join.saveOrJoin(storage, {...(choice || {}), consentVia: undefined, consentGiven: undefined});
+    void phoneTelegram.settle(storage).catch(() => {});   // Telegram or e-mail off: the key goes from our server
     void dailyChoiceSaved();   // e-mail off: our site forgets the daily list now
     return saved(result, (choice?.by || []).join(','), !!choice?.email);
   });

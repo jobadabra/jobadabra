@@ -7,7 +7,8 @@ import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
 const desktop = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const staged = [...fs.readFileSync(path.join(desktop, 'scripts', ['stage', 'mjs'].join('.')   /* read only, never run */), 'utf8').match(/for \(const file of \[([^\]]*)\]\) copy\(`desktop\/ready-fill/)[1].matchAll(/'([^']+)'/g)].map(one => one[1]);
+const stage = fs.readFileSync(path.join(desktop, 'scripts', ['stage', 'mjs'].join('.')   /* read only, never run */), 'utf8');
+const staged = [...stage.match(/for \(const file of \[([^\]]*)\]\) copy\(`desktop\/ready-fill/)[1].matchAll(/'([^']+)'/g)].map(one => one[1]);
 
 test('every ready-fill module the main process loads by name is in the staged list', () => {
   const used = new Set();
@@ -18,4 +19,21 @@ test('every ready-fill module the main process loads by name is in the staged li
   }
   assert.ok(used.has('form-answers.mjs') && used.has('live.mjs'), 'the scan sees the modules the review loads');
   assert.deepEqual([...used].filter(name => !staged.includes(name)), []);
+});
+
+// Why (23 Dec 2026, main red after #5329): live.mjs began to import live-fields.mjs and page-fields.mjs, which were not staged: Watch live and Send failed in every built app, and worked from the repository.
+const repo = path.join(desktop, '..');
+const folders = [...stage.match(/for \(const item of \[([^\]]*)\]\) copy\(item/)[1].matchAll(/'([^']+)'/g)].map(one => one[1]);
+const walk = file => (fs.statSync(file).isDirectory() ? fs.readdirSync(file).filter(name => name !== 'node_modules').flatMap(name => walk(path.join(file, name))) : [file]);
+const slashed = file => file.split(path.sep).join('/');
+const RELATIVE = /(?:^\s*(?:import|export)\s[^'"]*?from\s+|^\s*import\s+|\bimport\()['"](\.{1,2}\/[^'"]+)['"]/gm;   // import … from, export … from, import './x', import('./x')
+/** The files `file` (repository path) loads by a relative import, as repository paths. */
+const importsOf = file => [...fs.readFileSync(path.join(repo, file), 'utf8').matchAll(RELATIVE)].map(([, to]) => path.posix.join(path.posix.dirname(file), to));
+
+test('every file a staged module imports is staged too, at every level', () => {
+  const held = new Set([...folders.flatMap(item => walk(path.join(repo, item))).map(file => slashed(path.relative(repo, file))), ...staged.map(name => `desktop/ready-fill/${name}`)]);
+  // tools/ is left out: the app injects its two browser scripts as text (lib/twin.js, src/ai/apply_run.py), which cannot import, and never loads the rest (ours, for the repository).
+  const modules = [...held].filter(file => /\.(m?js|cjs)$/.test(file) && !/^tools\//.test(file));
+  assert.ok(modules.length > 100 && modules.includes('desktop/ready-fill/live.mjs'), `only ${modules.length} modules read: this test would test little`);
+  assert.deepEqual(modules.flatMap(file => importsOf(file).filter(to => !held.has(to)).map(to => `${file} → ${to}`)), [], 'imported by a staged file, but the staging script does not copy it');
 });

@@ -19,6 +19,7 @@ import * as viewCache from './view-cache.js';
 import {backgroundApplyFor, watchStalled} from './background-apply-controller.js';
 import {e2eMs} from './e2e-timing.js';
 import {log as appLog} from './log.js';
+import {sendOwnerFor} from './send-owner.js';
 import {resumeDelay, scheduleResume} from './resume-queue.js';
 import {networkUp} from './network-up.js';
 import {serversRunSearch} from './one-place.js';
@@ -27,6 +28,8 @@ import {startScheduledApply} from './scheduled-apply.js';
 import {askInstalledTwice} from './two-installs-notice.js';
 import {startDailyMessage} from './daily-wire.js';
 import {watchOrphans} from './orphans.js';
+import {settleOwed} from './owed-sends.js';
+import {markAppliedOf} from './cloud-auto-wire.js';
 import {watchSleep, startHeartbeat} from './awake.js';
 
 import {runState} from './run-state.js';
@@ -34,6 +37,7 @@ import {isTwin} from './twin.js';
 import {startDailyCounts} from './learning-day.js';
 import {startLearnLater} from './learn-later.js';
 import {mailAfterSendParts, startMailAfterSend} from './mail-after-send.js';
+import {mailPushParts, startMailPush} from './mail-push.js';
 import {watchUnreached} from './unreached-forms.js';
 import {takeUpdateRecovery} from './update-apply-recovery.js';
 import {tellContinuing} from './background-continue-notice.js';
@@ -52,8 +56,11 @@ export function registerBackgroundHandlers(ctx) {
     const interruptedByUpdate = takeUpdateRecovery(storage, updatedAtStart);
     if (updatedAtStart) backgroundApplyFor(storage).markUpdatedStart(interruptedByUpdate);   // before any poll can hand a held job over as "closed"
     moves.catch(() => {}).then(() => backgroundApplyFor(storage).sweepInterrupted()).then(() => tellContinuing(backgroundApplyFor(storage).continuing(), toWindow, backgroundApplyFor(storage).continuingOne())).catch(error => appLog('apply', `interrupted presses not checked: ${error.message}`));
+    // A confirmed Send the store did not take is written again until it does (lib/owed-sends.js), also after a restart: this timer's first round is 30 s after the start.
+    watchStalled(() => settleOwed(storage, markAppliedOf(storage)), {onError: error => appLog('extension', `unsaved Sends not looked at: ${error.message}`)});
     // Stalled press (2026-10-29, owner): a press with no reply 3 minutes on is handed to the person by the app's own timer, extension open or not (guard test/unit/main/stalled-press-wired.test.js).
     watchStalled(() => backgroundApplyFor(storage).sweepStalled(), {onError: error => appLog('apply', `stalled presses not checked: ${error.message}`)});
+    watchStalled(() => sendOwnerFor(storage).renew(), {every: 60000, onError: error => appLog('apply', `the jobs held here were not renewed: ${error.message}`)});   // one owner per application (lib/send-owner.js): the site lets go after 3 minutes of silence
     syncCv();
     // Recent activity from Notion ⏱️ Search runs (every run's row, wherever it ran), every 15 s.
     let notionTimer;
@@ -186,6 +193,7 @@ export function registerBackgroundHandlers(ctx) {
     }, powerMonitor, {covered: () => serversRunSearch(storage), online: networkUp,
       mailBusy: () => !!pipeline.running() || pipeline.queued().length > 0});
     startMailAfterSend(storage, mailAfterSendParts(storage, {pipeline, log, notionGate}));   // one Gmail check soon after applications are sent (A182); never in a twin
+    startMailPush(storage, mailPushParts(storage, {pipeline, log, notionGate}));   // a check soon after Google says the mailbox changed (off until our site switches it on); never in a twin
     setInterval(announceRuns, 5000);
     startScheduledApply(storage, {applyBatch, tailor: tailorFor, powerMonitor});   // Ready to send and Apply for me (off until the person turns one on; never in a twin); after announceRuns, whose first look marks what is already history
     scheduleResume(pipeline, storage, {cloud: !!storage.settings().cloud?.repo, begin: resumeQueue, delayMs: resumeDelay()});  // after the schedule's own catch-up check has queued what's due; the queue is read now, not then

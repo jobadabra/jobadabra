@@ -11,6 +11,7 @@ import {log as appLog} from './log.js';
 import {keptToken} from './install-token.js';
 
 const BASE = FREE_BASE.replace(/\/api\/ai$/, '');
+export {BASE as SITE_BASE};
 export const CHANNELS = ['email', 'app', 'telegram'];
 
 export const telegramReady = storage => !!(storage.secret('TELEGRAM_BOT_TOKEN') && storage.settings().telegramChatId);

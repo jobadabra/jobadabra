@@ -10,7 +10,7 @@ import './journeys-email-buttons.test.js';
 import '../../journeys-long-question.js'; import '../../journeys-profile.js'; import '../../journeys-salary-market.js'; import '../../journeys-use.js'; import '../../journeys-manual-consent.js';
 import '../../journeys-cover-letter-notice.js'; import '../../journeys-night-redirect.js'; import '../../journeys-night-consent.js'; import '../../journeys-trial-skip.js';
 import '../../journeys-eligibility.js';
-import '../../journeys-popup.js'; import '../../journeys-form-counts.js';
+import '../../journeys-popup.js'; import '../../journeys-form-counts.js'; import '../../journeys-kit-unread.js';
 import '../../journeys-linkedin-refresh.js'; import '../../journeys-unknown-send.js';
 import '../../journeys-no-browser.js'; import '../../journeys-form-kits.js';
 import '../../journeys-reopen.js'; import '../../journeys-reopening-needs.js'; import '../../journeys-twin-choices.js'; import '../../journeys-send-step.js';
