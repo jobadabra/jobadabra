@@ -41,6 +41,7 @@ on:
       - 'app-core/src/open-choice.js'
       - 'app-core/src/owner-guard.js'
       - 'app-core/src/pay-convert.js'
+      - 'app-core/src/same-question.js'
       - 'app-core/src/saved-pointers.js'
       - 'app-core/src/start-date.js'
       - 'app-core/src/stated-answer.js'

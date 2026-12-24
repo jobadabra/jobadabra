@@ -86,3 +86,24 @@ test('a private question, or one never judged, is never brought to Your details,
     assert.deepEqual([brought, result.saved], [0, false], JSON.stringify(entry));
   }
 });
+
+test('A334: a question never judged is judged once, then saved for next time; a busy AI leaves the answer with its application', async () => {
+  const kept = {}, saved = [], asked = [], storage = {settings: () => ({questionVerdicts: kept})};
+  const deps = {remember: async (...args) => { saved.push(args[1]); return {ok: true}; }, forms: {answerMine: () => true}, log: () => {}, judge: async question => { asked.push(question); kept[keyOf(question)] = SURE; }};
+  assert.equal((await keepAnswer(storage, 'Years with Kubernetes', '6', 's1', deps)).saved, true);
+  await keepAnswer(storage, 'Years with Kubernetes', '7', 's1', deps);
+  assert.deepEqual([asked, saved], [['Years with Kubernetes'], ['Years with Kubernetes', 'Years with Kubernetes']]);
+  assert.equal((await keepAnswer(storage, 'Another one', 'a', 's1', {...deps, judge: async () => { throw new Error('busy'); }})).saved, false);
+});
+
+test('A334: the answer is held with its job before the AI is asked, so a quit in between loses nothing', async () => {
+  const order = [], deps = {remember: async () => ({ok: true}), forms: {answerMine: () => { order.push('held'); return true; }}, log: () => {}, judge: async () => { order.push('judged'); }};
+  await keepAnswer({settings: () => ({questionVerdicts: {}})}, 'Years with Kubernetes', '6', 's1', deps);
+  assert.deepEqual(order.slice(0, 2), ['held', 'judged']);
+});
+
+test('A334: a verdict given to the cut question decides for the whole one, a private one too', () => {
+  const whole = `${'Do you currently serve on any supervisory boards, advisory councils, or in comparable paid functions for any other companies'} or foundations?`, cut = whole.slice(0, 120);
+  assert.equal(reusable(verdict(cut, SURE), whole), true);
+  assert.equal(reusable(verdict(cut, {...SURE, sensitive: true}), whole), false);
+});

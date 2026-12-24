@@ -7,7 +7,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import * as learned from '../../../lib/learned.js';
 import * as waiting from '../../../lib/waiting-answers.js';
-import {answeredHere, isPlaceless, withoutPlaceless} from '../../../lib/placeless-permits.js';
+import {answeredHere, isPermit, isPlaceless, withoutPlaceless} from '../../../lib/placeless-permits.js';
 import * as sections from '../../../lib/profile-sections.js';
 import {localEnv} from '../../../lib/server-env.js';
 import {createStorage} from '../../../lib/storage.js';
@@ -64,4 +64,12 @@ test('an answer given in the app to such a question never falls back to a fact f
   assert.equal(answeredHere(storage, forms(true), HERE, 'No').ok, false, 'no form: refused in words, not saved');
   assert.deepEqual(asked, [['s1', HERE, 'No'], ['s1', HERE, 'No']]);
   assert.equal(answeredHere(storage, forms(true), 'What is your notice period?', '1 month', 's1'), null, 'any other question is saved as before');
+});
+
+test('A334: a long permit question judged under its first 120 characters is still one when it is asked whole, and its saved line is read for no job', () => {
+  const whole = 'Are you legally authorized to work, for any employer and without any restriction on hours or on duration, in the location of the role you apply for?', cut = whole.slice(0, 120);
+  const storage = {settings: () => ({questionVerdicts: {[keyOf(cut)]: {asks: 'work_right', reuse: 'details', from: ''}}})};
+  assert.deepEqual([isPlaceless(storage, whole), isPermit(storage, whole)], [true, true]);
+  assert.equal(withoutPlaceless(storage, `- ${whole}: No\n- Notice period: 1 month`), '- Notice period: 1 month');
+  assert.equal(isPermit(storage, 'Notice period'), false);
 });

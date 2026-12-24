@@ -5,6 +5,7 @@
 // Guarded by test/guards/safety/placeless-permits.test.js.
 import {keyOf} from '../renderer/question-filter.js';
 import {splitMark} from '../renderer/question-kind.js';
+import {filedAs} from '../shared/app-core/same-question.js';
 
 /** Whether a kept verdict (settings.questionVerdicts) is such a question: it asks the right to work or sponsorship, Nationality or the zones answer it, and it names no country (no row of its own: question-reuse.js fromEligibility). */
 const placeless = verdict => Boolean(verdict?.asks) && verdict.reuse === 'details' && !verdict.from;
@@ -17,10 +18,10 @@ function keysOf(storage) {
 }
 
 /** Whether this question is one; false when it was never judged. */
-export const isPlaceless = (storage, question) => keysOf(storage).has(keyOf(question));
+export const isPlaceless = (storage, question) => { const keys = keysOf(storage); return filedAs(question).some(text => keys.has(keyOf(text))); };   // a long question was judged under its cut beginning before 24 Dec 2026 (A334): either name holds it
 
 /** Whether it was judged a right-to-work or sponsorship question at all: the table answers those (app-core/src/work-answer.js), so a kept answer to one is asked once more. */
-export const isPermit = (storage, question) => Boolean(storage.settings?.()?.questionVerdicts?.[keyOf(question)]?.asks) || isPlaceless(storage, question);
+export const isPermit = (storage, question) => filedAs(question).some(text => Boolean(storage.settings?.()?.questionVerdicts?.[keyOf(text)]?.asks)) || isPlaceless(storage, question);
 
 /** The lines ({label, value}) of Work eligibility that may be read for any job. */
 export function placed(storage, lines) {
@@ -32,7 +33,7 @@ export function placed(storage, lines) {
 export function withoutPlaceless(storage, text) {
   const keys = keysOf(storage);
   if (!keys.size || !text) return text;
-  const asks = line => { const own = splitMark(line).text; return [...own.matchAll(/[:|]/g)].some(({index}) => keys.has(keyOf(own.slice(0, index)))); };
+  const asks = line => { const own = splitMark(line).text.replace(/^\s*[-*•|]\s*/, ''); return [...own.matchAll(/[:|]/g)].some(({index}) => filedAs(own.slice(0, index)).some(text => keys.has(keyOf(text)))); };
   return String(text).split('\n').filter(line => !asks(line)).join('\n');
 }
 

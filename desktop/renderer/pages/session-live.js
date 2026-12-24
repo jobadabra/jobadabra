@@ -276,7 +276,7 @@ function asksBlock(v, item, card, on) {
   v.asksKey = key;
   // A held page takes each answer as it is given; the run goes on after the last one. A closed form's answers go in with Fill it again.
   const write = answersInPage(item) && card.kind !== 'closed' ? async (asked, answer, {last}) => {
-    const given = [{question: asked.label, ...answer, toldSaved: saved => { asked.saved = saved; v.asks?.showSaved?.(asked); }}];
+    const given = [{question: asked.label, ...(asked.whole ? {whole: asked.whole} : {}), ...answer, toldSaved: saved => { asked.saved = saved; v.asks?.showSaved?.(asked); }}];
     const result = await answerInPage(item, given, on, {more: !last});
     asked.landed = given[0].landed;
     if (asked.landed?.details?.ok === false && asked.landed.details.label) v.typed[asked.landed.details.label] ||= answer.value;   // the box is asked next: one press on Use

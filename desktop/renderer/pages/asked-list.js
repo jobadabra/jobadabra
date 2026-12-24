@@ -290,7 +290,7 @@ export function askedList(state, {write = null, namesOnly = false, pageOnly = fa
     rows.push(row);
     list.append(row.node);
   }
-  list.answers = () => rows.filter(row => !row.done && !row.onPage && row.input && CONTROL[row.item.kind]).map(row => ({question: row.item.label, value: String(row.value || '').trim(), ...(row.item.kind === 'several' || row.item.consent ? answerOf(row) : {}), input: row.input}));
+  list.answers = () => rows.filter(row => !row.done && !row.onPage && row.input && CONTROL[row.item.kind]).map(row => ({question: row.item.label, ...(row.item.whole ? {whole: row.item.whole} : {}), value: String(row.value || '').trim(), ...(row.item.kind === 'several' || row.item.consent ? answerOf(row) : {}), input: row.input}));
   list.next = () => { const open = rows.filter(one => !one.done), row = open.find(one => !one.onPage && one.item.kind !== 'page') || open[0]; return row ? {question: row.item.label, kind: row.item.kind, input: row.input, onPage: !!row.onPage} : null; };
   list.used = () => rows.some(row => row.done || row.busy);   // also while one is being written: the run goes on, and the drawer is drawn again, before that write has answered
   list.rows = rows;   // isLast reads the list on screen: a row moved here by a redraw asks it, not the list it left

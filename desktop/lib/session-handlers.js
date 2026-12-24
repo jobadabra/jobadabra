@@ -54,6 +54,7 @@ import {isAgreement, keepAnswer} from './after-check-answers.js';
 import {atCheck} from '../renderer/at-check.js';
 import {sendOwnerFor} from './send-owner.js';
 import {asComing, startComing} from './background-continue.js';
+import {QUESTION_MAX} from '../shared/app-core/same-question.js';
 
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };   // a job's site, '' for no address
 
@@ -238,7 +239,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     return old.background ? openInChrome(old) : restartAs(old, 'chrome');
   });
   async function keepEditedAnswer(row, label, value) {
-    const job = String(row.url || ''), host = hostOf(job), item = {label: label.slice(0, 120), value, kind: 'text'};
+    const job = String(row.url || ''), host = hostOf(job), item = {label: label.slice(0, QUESTION_MAX), value, kind: 'text'};
     // One label is asked, so use its sole verdict even when punctuation changed the returned key (#4860).
     const defaults = await learnUse.remember([item.label], {confirmedUse: true, company: String(row.company || ''), host}).catch(() => ({}));
     const remember = Object.values(defaults || {})[0] === true;

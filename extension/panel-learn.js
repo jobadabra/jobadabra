@@ -67,7 +67,7 @@
         value = clean(chosen.textContent);
         kind = 'option';
       } else value = clean(el.value);
-      const label = question(el).slice(0, 120);
+      const label = question(el).slice(0, 1500);   // whole: a question saved cut was never found again (A334); the length app-core/src/same-question.js keeps
       if (!label || !value || value.length > 300 || SECRET.test(label)) continue;
       out.set(label.toLowerCase(), {label, value, kind});
     }
