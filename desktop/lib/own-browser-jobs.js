@@ -18,9 +18,9 @@ export const filledCount = handoff => answersFromSnapshot(handoff?.snapshot?.fie
  * waitFilled(cdp, want) -> the own copy's hand-off once it holds `want` fields or its fill stood still; handOver(id, reason) -> the controller's hand-over ({ok} or {ok: false, why}), which closes the hidden copy.
  * -> {start(item), end(id), refused(id), shown(id), stateOf(id), cdpOf(id), waiting(), openCount(), openIds()}. start answers {state}: shown | waiting | less | refused-move | not-opened.
  */
-export function createOwnBrowserJobs({makeBrowser, readHidden, keep, waitFilled, handOver, port, token, log = () => {}, told = () => {}}) {   // told(id, state): the card's state, '' when the job is not moving
+export function createOwnBrowserJobs({makeBrowser, readHidden, keep, waitFilled, handOver, port, token, log = () => {}, told = () => {}}) {   // told(id, state, raw): the card's state ('' when the job is not moving) and the move's own
   const open = new Map(), queue = [], states = new Map();   // open: id -> {browser, shown}; states: id -> the last answer, for the card
-  const said = (id, state, facts = {}) => { states.set(id, state); told(id, CARD.has(state) ? state : ''); log('apply', 'a job at a check in Jobadabra\'s browser', {session: id, state, ...facts}); return {state}; };
+  const said = (id, state, facts = {}) => { states.set(id, state); told(id, CARD.has(state) ? state : '', state); log('apply', 'a job at a check in Jobadabra\'s browser', {session: id, state, ...facts}); return {state}; };
   const free = async id => { const held = open.get(id); open.delete(id); await held?.browser.close().catch(() => false); };
 
   async function move(item) {

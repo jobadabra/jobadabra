@@ -3,9 +3,12 @@
 import path from 'node:path';
 import {createOwnBrowserJobs, filledCount} from './own-browser-jobs.js';
 import {createPageBrowser} from './page-browser/index.js';
+import {reportProblem} from './problem-report.js';
 import {keepForJob} from './ready-handoff.js';
 
 const PREFIX = 'own-browser:';
+// A move that did not happen, or a site that refused this browser too: logged and reported with its fixed code (renderer/state-checks.js 'own-browser-move'), so we know on any computer.
+const NOT_MOVED = new Set(['not-opened', 'refused-move', 'less', 'refused']);
 const SWEEP_MS = 30000;   // a sent or cancelled job's copy gives its place up
 const LOOK_MS = 1500, STILL_LOOKS = 6, FILL_MS = 120000;   // a fill that stood still for 6 looks (9 s) is done; 2 min is a hang guard, not a speed limit
 
@@ -44,7 +47,10 @@ export function wireOwnBrowser({folder, record, controller, readHidden, handoffO
     readHidden: async id => { const address = await controller().page(id).catch(() => null); return address ? readHidden(address) : null; },
     keep: keepForJob, waitFilled: (cdp, want) => waitFilled(cdp, want, {handoffOf}),
     handOver: (id, reason) => controller().handOver(id, async () => null, reason), port, token, log,
-    told: (id, state) => { const row = record(id); if (!row?.background) return; row.background.ownBrowser = state; report(id); },   // kept on the row through each poll (controller cache)
+    told: (id, state, raw) => {
+      if (NOT_MOVED.has(raw)) reportProblem({key: id, signal: 'state', check: 'own-browser-move', code: raw});
+      const row = record(id); if (!row?.background) return; row.background.ownBrowser = state; report(id);
+    },   // kept on the row through each poll (controller cache)
   });
   const page = heldPage => async id => {
     if (jobs.shown(id)) return `${PREFIX}${id}`;
