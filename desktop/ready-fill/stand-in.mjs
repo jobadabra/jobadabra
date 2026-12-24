@@ -15,6 +15,16 @@ const file = (name, base64) => (base64 ? {data: base64, name, type: 'application
 const MOST_OPEN = 12, words = (text, most) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
 const kindOf = (type, options) => (type === 'file' ? 'file' : options.length || /^(radio|combobox|select|toggle|choice)/.test(type) ? 'choice' : type === 'checkbox' ? 'tick' : 'text');
 /**
+ * Where a tab is, for the container's log: the host and the shape of the path only ("jobs.example.com/word/n-words"), never a word of the path, a query or a fragment. '' for anything that is no web address.
+ * Why (24 Dec 2026, two of the owner's fills): one ended "no-record" and one "no-form", and nothing said which page the tab was on or whose report had come.
+ */
+export function shapeOf(address) {
+  let at; try { at = new URL(String(address || '')); } catch { return ''; }
+  if (!/^https?:$/.test(at.protocol)) return '';
+  const part = text => (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(text) ? 'id' : /^\d+$/.test(text) ? 'n' : /^\d+-/.test(text) ? 'n-words' : /-/.test(text) ? 'words' : 'word');
+  return [at.hostname, ...at.pathname.split('/').filter(Boolean).slice(0, 8).map(part)].join('/');
+}
+/**
  * The required questions a fill left empty, in page order, from its own record (the body of /extension/run: `trace` and `debug.form`). -> at most 12 {label, kind: 'text' | 'choice' | 'tick' | 'file', options: the offered answers};
  * [] for a record without them, never a throw. The page's words only: never what was typed, picked or tried. They go to the person's own app in the sealed hand-off (night.mjs, `night.open`); our site's
  * 30-day store gets the labels alone (jobadabra-web api/ready-left.js; owner, 24 Dec 2026).
@@ -37,7 +47,11 @@ export async function createStandIn(batch, {answer = null, background = null, pa
   // A page the extension reports belongs to the job whose form it is (the posting, its form address, or a page below it, the way the app matches):
   // every lookup and every count is kept under that job's address, so a press on Apply or a next step stays on the same job.
   // `landed`: the addresses the night's own tab reached for a job (a redirect). A job's own form always wins over another job's landed address.
-  const landed = new Map(), bare = address => String(address || '').split('#')[0];
+  // `led`: where a posting's own address moved on to before any page of this fill was judged. It stands for the job only once the AI says that very page is a form (never a list or another posting).
+  const landed = new Map(), led = new Map(), bare = address => String(address || '').split('#')[0];
+  const ledJob = address => (address ? batch.jobs.find(job => led.get(bare(job.url)) === bare(address)) : null) || null;
+  let judged = false, lines = 0;
+  const trail = (what, row) => { if (lines++ < 40) log(what, row); };   // where the tab was and whose report came: hosts and shapes only (shapeOf)
   const jobOf = address => batch.jobs.find(job => isFormOf(bare(address), job.url)) || batch.jobs.find(job => (landed.get(bare(job.url)) || []).some(to => isFormOf(bare(address), to))) || null;
   const key = address => bare(jobOf(address)?.url ?? address);
   const jobs = new Map(batch.jobs.map(job => [key(job.url), job]));
@@ -59,17 +73,26 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       return done;
     },   // the night's AI (night-ai.mjs) when the batch has facts; otherwise the questions the kit and the rules do not cover stay open
     '/extension/me': (port, url) => {
-      const job = jobs.get(key(url));
+      const job = jobs.get(key(url)) || ledJob(url);
       return {contact: person, ...consent, contactSource: 'night', ...(file('CV.pdf', job?.cv) ? {resume: file('CV.pdf', job.cv)} : {}), ...(file('Cover letter.pdf', job?.letterPdf) ? {coverLetterFile: file('Cover letter.pdf', job.letterPdf)} : {})};
     },
     '/extension/background-apply': (port, url, body) => (background ? background(body) : {ok: false}),
-    ...(pageKind ? {'/extension/page-kind': (port, url, body) => open(() => pageKind(body))} : {}),
+    ...(pageKind ? {'/extension/page-kind': async (port, url, body) => kindSaid(body, await open(() => pageKind(body)))} : {}),
     ...(pickChoice ? {'/extension/pick-choice': (port, url, body) => open(() => pickChoice(body))} : {}),
     ...(dismissPopup ? {'/extension/dismiss-popup': (port, url, body) => open(() => dismissPopup(body))} : {}),
     ...(cookieButtons ? {'/extension/cookie-buttons': (port, url, body) => open(() => cookieButtons(body))} : {}),
-    '/extension/kit': (port, url) => { if (unread(url)) return {httpStatus: 502, error: 'NoAnswer: Notion did not answer'}; const job = jobs.get(key(url)); return job ? {job: {title: job.title, company: job.company, url: job.url}, kit: job.kit || null} : {error: 'not tracked'}; },
+    '/extension/kit': (port, url) => { if (unread(url)) return {httpStatus: 502, error: 'NoAnswer: Notion did not answer'}; const job = jobs.get(key(url)) || ledJob(url); return job ? {job: {title: job.title, company: job.company, url: job.url}, kit: job.kit || null} : {error: 'not tracked'}; },
     ...Object.fromEntries(Object.entries(routes).map(([route, handle]) => [route, (port, url, body) => handle(body)])),
   };
+  // Why (24 Dec 2026, reproduced on a made-up page): a posting's address went on to its form by itself, the form was filled, and its report was thrown away as a stranger's.
+  function kindSaid(body, found) {
+    if (!found?.kind || !body?.url) return found;
+    const job = jobOf(body.url) ? null : ledJob(body.url);
+    if (job && found.kind === 'form') landed.set(bare(job.url), [...(landed.get(bare(job.url)) || []), bare(body.url)].slice(-10));
+    judged = true;
+    trail('page judged', {kind: found.kind, at: shapeOf(body.url), job: jobOf(body.url)?.id || ''});
+    return found;
+  }
   // The night's answers for a job, each with its question's id and label (the morning matches a field by them): only answers it typed or proposed, never an empty one.
   function keepSaid(body, answers) {
     const label = Object.fromEntries((body.fields || []).map(f => [String(f.field || ''), String(f.label || '')]));
@@ -96,6 +119,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
         const list = passes.get(key(parsed.url)) || [], pass = {fields: Number(parsed.fields) || 0, unfilled: Number(parsed.unfilled) || 0, usd: Number(parsed.usd) || 0, open: openOf(parsed)};
         if (parsed.update && list.length) list[list.length - 1] = {...pass, usd: list[list.length - 1].usd}; else list.push(pass);
         passes.set(key(parsed.url), list);
+        trail('fill record', {job: jobOf(parsed.url)?.id || '', filled: pass.fields, left: pass.unfilled, as: shapeOf(parsed.url), at: shapeOf(parsed.pageUrl)});
       }
       if (route === '/extension/event' && parsed?.type === 'fill-started' && parsed.url) started.set(key(parsed.url), (started.get(key(parsed.url)) || 0) + 1);
       if (route === '/extension/event' && parsed?.type === 'stuck' && parsed.url) stuck.set(key(parsed.url), {why: String(parsed.why || ''), needs: String(parsed.needs || '')});   // the fill's own dead end: its reason and the fixed sentence, no page text
@@ -120,11 +144,17 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     said: url => said.get(key(url)) || [],
     jobOf,
     // The night's tab for the job at `posting` is now at `address`: its reports count for that job when the address still names it.
-    landed: (posting, address) => { if (carriesPosting(address, posting)) landed.set(bare(posting), [...(landed.get(bare(posting)) || []), bare(address)].slice(-10)); },
+    // `own`: the fill opened this tab itself (fill-job.mjs), so a move before any page was judged is the posting's own; the scheduled send never says it.
+    landed: (posting, address, {own = false} = {}) => {
+      const mine = carriesPosting(address, posting);
+      if (mine) landed.set(bare(posting), [...(landed.get(bare(posting)) || []), bare(address)].slice(-10));
+      else if (own && !judged && shapeOf(address) && !jobOf(address)) led.set(bare(posting), bare(address));
+      if (own) trail('tab moved', {at: shapeOf(address), job: jobOf(address)?.id || '', led: led.get(bare(posting)) === bare(address)});
+    },
     // A form added to the night while it runs (a 2nd Fill again joins the line): its kit and files are served like the others.
     add: job => { if (!batch.jobs.some(each => each.id === job.id)) batch.jobs.push(job); jobs.set(key(job.url), job); },
     // Before a form fills (again): what an earlier pass of it reported is forgotten, so its outcome is this fill's.
-    reset: url => { landed.delete(bare(url)); for (const map of [passes, roles, stuck, started, said]) map.delete(key(url)); answered = 0; ended = ''; },
+    reset: url => { landed.delete(bare(url)); led.clear(); judged = false; lines = 0; for (const map of [passes, roles, stuck, started, said]) map.delete(key(url)); answered = 0; ended = ''; },
     close: () => new Promise(resolve => server.close(resolve)),
   };
 }

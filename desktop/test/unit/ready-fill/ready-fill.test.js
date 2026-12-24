@@ -233,7 +233,7 @@ test('a held form\'s hand-off goes to the site with the night token; the job log
   assert.equal(await sendHandoff(fetchImpl, 'https://site.example', 't', 'j1', null, async () => given), 0, 'no held page, no call');
   assert.equal(await sendHandoff(fetchImpl, 'https://site.example', 't', 'j1', {}, async () => { throw new Error('page closed'); }), 0, 'a failed read loses only the stored copy');
   const line = JSON.stringify(jobLine({id: 'j1', done: {state: 'prepared', filled: 3, left: 0, ms: 9, video: null, page: {}}, blocked: 0, video: 0, handoff: 200}));
-  assert.deepEqual(JSON.parse(line), {id: 'j1', state: 'prepared', filled: 3, left: 0, ms: 9, blocked: 0, video: null, handoff: 200});
+  assert.deepEqual(JSON.parse(line), {id: 'j1', state: 'prepared', filled: 3, left: 0, wall: '', elsewhere: null, ms: 9, blocked: 0, video: null, handoff: 200});
   for (const word of ['cookiesecret', 'fieldsecret', 'boards.example.com']) assert.ok(!line.includes(word), word);
 });
 

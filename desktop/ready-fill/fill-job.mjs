@@ -41,6 +41,8 @@ async function pressFill(page, standIn, address, seconds = 25, settleMs = 3000) 
   }, FILL_BUTTON.source).catch(() => false);
 }
 
+const hostOf = address => { try { return new URL(address).hostname; } catch { return ''; } };   // `elsewhere`: whether the fill ended on another site than the job's (yes or no in the log, 24 Dec 2026)
+
 // Wait for the fill's record on one job's tab. -> {stopped: the owner stopped it, late: still at work after fillSeconds with nothing filled, settled: the settle wait is behind it}; never throws.
 // Why (23 Dec 2026, A219, both of the owner's nights "no-record", and two employers' "no-form" the same day): the AI's answer came 13 to 45 s before the form was given up, and a pass on a
 // posting reports "0 filled" while the extension is still on its way to the form or the sign-in page. So progress is counted from the last AI ask, and a record that filled nothing is judged
@@ -82,7 +84,7 @@ export async function fillJob({context, standIn, job, fillSeconds = 120, record 
   const recording = await Promise.resolve().then(() => record(page)).catch(() => null), video = async () => (await recording?.stop().catch(() => null)) || null;
   const stopped = async () => ({page, stopped: true, state: 'stopped', filled: 0, left: 0, humanCheck: false, ms: Date.now() - started, video: await video()});
   if (await onStep('opening')) return stopped();
-  page.on?.('framenavigated', frame => { if (frame === page.mainFrame()) standIn.landed?.(job.url, frame.url()); });
+  page.on?.('framenavigated', frame => { if (frame === page.mainFrame()) standIn.landed?.(job.url, frame.url(), {own: true}); });
   try { await page.goto(formUrl(job.url), {waitUntil: 'domcontentloaded', timeout: 30000}); } catch { return {page, state: 'failed', wall: 'unreachable', filled: 0, left: 0, humanCheck: false, ms: Date.now() - started, video: await video()}; }
   if (await onStep('form')) return stopped();
   const panel = await pressFill(page, standIn, job.url, undefined, settleMs);
@@ -92,5 +94,5 @@ export async function fillJob({context, standIn, job, fillSeconds = 120, record 
   if (!waited.settled) await wait(settleMs);   // the record is written once, at the fill's end; the page settles and a later pass or update may follow
   const outcome = standIn.outcome(job.url), judged = classify({outcome, panel, role: standIn.role(job.url), stuck: standIn.stuck?.(job.url) ?? null, endedOn: standIn.endedOn?.() || ''});
   const verdict = waited.late && judged.state === 'no-form' ? {state: 'failed', wall: 'timeout'} : judged;
-  return {page, ...verdict, filled: outcome?.filled || 0, left: outcome?.left || 0, open: outcome?.left ? outcome.open || [] : [], humanCheck: await checkFrameIn(page) ? await checkOn(page) : false, ms: Date.now() - started, video: await video()};
+  return {page, ...verdict, elsewhere: hostOf(page.url?.()) !== hostOf(job.url), filled: outcome?.filled || 0, left: outcome?.left || 0, open: outcome?.left ? outcome.open || [] : [], humanCheck: await checkFrameIn(page) ? await checkOn(page) : false, ms: Date.now() - started, video: await video()};
 }
