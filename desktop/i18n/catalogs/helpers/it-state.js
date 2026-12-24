@@ -297,6 +297,7 @@ export const messages = {
   "filling": "Compilazione",
   "submittingSoon": "Invio imminente",
   "inCloud": "Invio dal nostro cloud",
+  "fillingServer": "Compilazione sui nostri server",
   "submitting": "Invio…",
   "connectionOff": "Connessione disattivata",
   "fillingFields": "Compilazione · {done} di {total} campi totali",

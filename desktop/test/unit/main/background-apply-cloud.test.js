@@ -23,7 +23,7 @@ function rig() {
   const store = createBackgroundApplyStore({}, {call, now: () => 1, realNow: () => 1, uuid: () => `attempt-${++id}`});
   const make = (name, mode = 'auto') => { const job = {id: `job-${name}`, url: `https://jobs.example.test/${name}`, stage: 'Kit ready', company: 'Fictional'}; apps.set(job.url, job); sections.set(`${job.id}:📝 Application kit`, '```json\n{"eligible":true,"answers":[]}\n```'); return {job, mode}; };
   const records = new Map(), own = new Set();
-  const terminals = {list: () => [...records.values()], byUrl: url => [...records.values()].find(row => row.url === url) || null};
+  const terminals = {startForm: item => { const row = {...item, background: {}}; records.set(item.id, row); return row; }, report: () => {}, list: () => [...records.values()], byUrl: url => [...records.values()].find(row => row.url === url) || null};
   const side = createCloudSide({store, terminals, serial: work => work(), cache: (item, state) => cached.push([item.id, state.state]), itemFor: session => records.get(session) || null, closeSession: async session => { closed.push(session); return true; },
     notify: (title, body, target, kind) => notices.push([kind, session(target)]), tellAway: (item, note) => away.push([item.id, note]), applied: () => ({add: row => mails.push(row.id)}), log: () => {}, now: () => 1, ownFile: url => own.has(url)});
   const session = target => target?.session;
@@ -163,4 +163,30 @@ test('after "It was not sent" our server never presses that form again', async (
   await r.side.heldPress(row.session, 'held_press');
   assert.equal((await r.store.notSent(url)).reason, 'not_sent');
   assert.equal(await r.side.heldPress(row.session, 'held_press'), null);
+});
+
+// Why (24 Dec 2026, seen live): a job its person had marked "It was not sent" was queued for our server, then refused without a word, and stayed queued with no owner.
+test('a run that only fills takes a job marked "It was not sent"; a run that sends never does, and leaves no mark behind', async () => {
+  const r = rig(), {url} = r.records.get((await r.add('a')).session), run = (session, mode) => r.side.adopt({session, url, title: 'Job a', company: 'Fictional'}, {...config, mode}), first = 's-a';
+  await r.store.handoff(url, first, '', 'submission_outcome_unknown'); await r.store.notSent(url, first);
+  r.records.delete(first);
+  assert.equal(await run('send', 'auto'), null);
+  assert.notEqual((await r.store.read(url)).state, 'queued');
+  const filled = await run('fill', 'fill');
+  assert.deepEqual([filled?.state, filled?.mode], ['cloud', 'fill']);
+});
+
+test('a job limited to filling (a robot check seen on it) is filled by our server, never sent by it', async () => {
+  const r = rig(), {url} = r.records.get((await r.add('a')).session), run = (session, mode) => r.side.adopt({session, url, title: 'Job a', company: 'Fictional'}, {...config, mode});
+  r.records.clear(); await r.store.handoff(url, 's-a', '', 'stopped');
+  r.apps.get(url).apply_readiness = JSON.stringify({maxAutomation: 'background'});
+  assert.equal(await run('send', 'auto'), null);
+  assert.equal((await run('fill', 'fill'))?.state, 'cloud');
+});
+
+test('a mark left by a run nobody has is taken back at the next press; one that is still here is kept', async () => {
+  const r = rig(), row = await r.add('a', 'fill'), {url} = r.records.get(row.session), run = session => r.side.adopt({session, url, title: 'Job a', company: 'Fictional'}, {...config, mode: 'fill'});
+  assert.equal(await run('next'), null, 'its session is open here');
+  r.records.delete(row.session);
+  assert.equal((await run('next'))?.state, 'cloud');
 });

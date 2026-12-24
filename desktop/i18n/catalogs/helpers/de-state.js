@@ -297,6 +297,7 @@ export const messages = {
   "filling": "Wird ausgefüllt",
   "submittingSoon": "Wird bald eingereicht",
   "inCloud": "Wird aus unserer Cloud gesendet",
+  "fillingServer": "Wird auf unseren Servern ausgefüllt",
   "submitting": "Wird eingereicht…",
   "connectionOff": "Verbindung aus",
   "fillingFields": "Wird ausgefüllt · {done} von insgesamt {total} Feldern",

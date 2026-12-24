@@ -40,6 +40,7 @@ function opened({form, press}, facts) {
   if (press.reason === 'not_taken') return {kind: 'yours', title: applying('formStillTitle'), text: applying('yoursNoteOne'), row: left ? ['heldFinish'] : ['heldSend']};
   if (!facts) return {kind: 'reopening', title: t('helperFlow.reopeningTitle'), text: applying('stepOpening')};   // no Send before the page said what it still needs
   if (left) return {kind: 'yours', title: applying('answersLeft', {count: left}), text: applying('yoursAfter'), row: ['heldFinish']};
+  if (form.paused) return {kind: 'yours', title: own('paused'), text: own('pausedNote'), row: ['heldSend']};
   if (press.reason) return {kind: 'yours', title: own('notYet'), text: own(press.reason === 'reserve_failed' ? 'noAnswer' : 'again'), row: ['heldSend']};
   return {kind: 'ready', title: t('pagesPipeline.ready'), text: applying('readyNote'), row: ['heldSend']};
 }
