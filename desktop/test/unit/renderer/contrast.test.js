@@ -58,6 +58,7 @@ test('the measure is WCAG\'s: black on white is 21:1, a mid grey ~4.5:1', () => 
 // the light theme's dark green #2e9e6a on the dark card. Every colour token now has its own dark value, or is named here as one colour in both themes.
 const SAME_IN_BOTH = new Set(['--on-accent', '--on-signal', '--signal-solid', '--amber',   // the brand amber and the text on it
   '--rail', '--rail-hover', '--rail-active', '--rail-line', '--rail-dot', '--on-rail', '--on-rail-3',   // the side rail is dark in both themes
+  '--code-paper', '--code-ink',   // a QR code: a camera reads dark on white, in both themes
   '--on-navy', '--on-navy-muted', '--on-navy-2', '--on-navy-3']);   // text on the navy surfaces, dark in both themes
 test('every colour token has a dark value, or is named as one colour in both themes', () => {
   const darkOnly = declared(css.slice(media));

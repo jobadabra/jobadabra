@@ -27,6 +27,8 @@ import {detailsChanged} from './details-drafts.js';
 import {profileTab, showContact} from './profile.js';
 import {startDefault} from '../tab-choice.js';
 import {byStore} from '../store-words.js';
+import {openPhones, refreshPhones} from './phone-connect.js';
+import {view as phoneView} from '../phone-view.js';
 import {SERVICES, isListed, isRequired} from './services-list.js';
 import {addReportButtons} from './connect-report.js';
 import {openLinkedinConsent, refreshLinkedin, view as linkedinView} from './linkedin-consent.js';
@@ -143,9 +145,9 @@ function statusFrom({extension, google, gmail}) {
   const on = {ai: ai.on, notion: !!shared.state.secrets.NOTION_TOKEN, serpapi: !!shared.state.secrets.SERPAPI_API_KEY, brave: !!shared.state.secrets.BRAVE_SEARCH_API_KEY,
     cloud: !!shared.state.settings.cloud?.repo, 'tg-cloud': !!shared.state.settings.telegramCloud,
     telegram: !!(shared.state.secrets.TELEGRAM_BOT_TOKEN && shared.state.settings.telegramChatId), notify: !!shared.state.notifyBy?.includes('email'), google: !!google?.connected, gmail: !!gmail?.connected, extension: extension.on, 'linkedin-jobs': linkedinView.on, 'linkedin-easy-apply': easyApplyRow(easyApplyView).on,
-    'linkedin-messages': messagesView.on && messagesView.signedIn};
+    'linkedin-messages': messagesView.on && messagesView.signedIn, phone: phoneView.phones.length > 0};
   const detail = {ai: aiReady() && {cli: t('pagesFinalLabels.claudePlan'), codex: t('pagesFinalLabels.codexPlan'), antigravity: t('aiEngines.connectedPlan'), openai: t('pagesFinalLabels.openaiApiKey'), gemini: keyTitle('gemini'), openrouter: keyTitle('openrouter'), api: t('pagesFinalLabels.anthropicApiKey'), free: t('helperMore.builtInAi')}[aiSource(shared.state)], google: google?.connected && google.email, gmail: gmail?.connected && gmail.email, extension: extension.on && versionWords(extension.version, extension.standing),
-    telegram: on.telegram && shared.state.settings.telegramBot && `@${shared.state.settings.telegramBot}`, notify: on.notify && shared.state.settings.notifyEmail,
+    phone: phoneView.phones.map(phone => phone.name).join(', '), telegram: on.telegram && shared.state.settings.telegramBot && `@${shared.state.settings.telegramBot}`, notify: on.notify && shared.state.settings.notifyEmail,
     'linkedin-messages': messagesView.signedIn && messagesView.on && messagesWords(messagesView), cloud: shared.state.settings.cloud?.repo, 'tg-cloud': shared.state.settings.telegramCloud?.url?.replace('https://', '')};
   const needs = signinLine(linkedinView);   // #3911: LinkedIn jobs is on but its sign-in needs the person: the card says so, never "Connected"
   const words = {extension: extension.on || extension.checking ? '' : extension.words, 'linkedin-jobs': needs || t('pagesCommon.off'), 'linkedin-easy-apply': easyApplyRow(easyApplyView).words, 'linkedin-messages': messagesView.on ? messagesWords(messagesView) : t('pagesCommon.off'), ai: ai.words};
@@ -220,7 +222,7 @@ function renderConnections(status) {
     const needsYou = !!status.needsYou?.[service.id];   // #3911: LinkedIn jobs is on and its sign-in needs the person: Renew, not Manage
     const button = el('button', on[service.id] && !needsYou ? 'secondary' : 'secondary is-signal', needsYou ? t('pagesLinkedinServices.renewButton') : on[service.id] ? t('pagesCommon.manage') : service.connect || t('pagesCommon.connect'));
     button.addEventListener('click', () => (service.id === 'linkedin-jobs' ? openLinkedinConsent({mode: needsYou ? 'renew' : on['linkedin-jobs'] ? 'manage' : 'turn-on'})
-      : service.id === 'linkedin-easy-apply' ? openEasyApply() : connectsNow(service, status) ? connectExtension() : openSetting(service.id)));
+      : service.id === 'phone' ? openPhones() : service.id === 'linkedin-easy-apply' ? openEasyApply() : connectsNow(service, status) ? connectExtension() : openSetting(service.id)));
     const actions = el('span', 'service-actions');
     actions.append(stateLine(on[service.id] && !needsYou, detail[service.id], checking[service.id], words[service.id], tone[service.id]),
       ...(service.id === 'linkedin-messages' ? messagesActions() : [button]));  // state, then the way in (LinkedIn messages: its switch and Read now)
@@ -260,7 +262,7 @@ export function noteCheck(part) {
   refreshServices();
 }
 // A connection changed in the app (Always on turned on or off): the cards follow at once, from what's known.
-for (const name of ['linkedin-changed', 'easy-apply-changed', 'linkedin-messages-changed', 'always-on-way']) window.addEventListener(name, () => refreshServices());
+for (const name of ['linkedin-changed', 'easy-apply-changed', 'linkedin-messages-changed', 'phones-changed', 'always-on-way']) window.addEventListener(name, () => refreshServices());
 export function refreshServices() {
   if (shared.state?.secrets) renderServices(quickStatus());
 }
@@ -270,6 +272,7 @@ window.addEventListener('claude-help', () => { if (shared.state?.secrets) render
 export function showServicesNow() {
   if (!shared.state?.secrets) return;
   refreshLinkedin().catch(() => {});   // the LinkedIn row follows the app's switch (it redraws on 'linkedin-changed')
+  refreshPhones().catch(() => {});
   refreshEasyApply().catch(() => {});   // so does Easy Apply's, beside it ('easy-apply-changed')
   refreshMessages().then(() => window.dispatchEvent(new Event('linkedin-messages-changed'))).catch(() => {});   // and LinkedIn messages' (pages/linkedin-messages-row.js)
   renderServices(quickStatus());

@@ -56,6 +56,7 @@ import {init as sessionStop} from './pages/session-stop.js';
 import {init as sessionCancelAll} from './pages/session-cancel-all.js';
 import {init as sessionLog} from './pages/session-log.js';
 import {init as stateWatch} from './pages/state-watch.js';
+import {init as phoneRows} from './pages/phone-rows.js';
 import {init as runsPage} from './pages/runs-page.js';
 import {init as openItem} from './pages/open-item.js';
 import {init as reassign} from './pages/reassign.js';
@@ -194,6 +195,7 @@ document.addEventListener('open-schedules', () => openSetting('schedule'));   //
 sessionStop();
 sessionCancelAll();
 await sessionLog();
+phoneRows();   // Applying for the connected iPhone's copy (pages/phone-rows.js)
 stateWatch();   // states that cannot be, told to the app's reporter (pages/state-watch.js)
 await runsPage();
 employers();

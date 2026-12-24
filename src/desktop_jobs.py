@@ -273,6 +273,16 @@ def posting(db, code):
     return {'ok': False, 'error': 'job not found'}
 
 
+def postings(db, codes, limit=4000):
+    """{'ok': True, 'texts': {code: the first `limit` characters of its posting}} for the given codes, in one read; a job with no text in the crawl is left out."""
+    wanted, texts = set(codes), {}
+    for url, text in db.execute("SELECT url, substr(description, 1, ?) FROM jobs WHERE url IS NOT NULL AND description IS NOT NULL AND description != ''", (limit,)):
+        code = job_code(url)
+        if code in wanted:
+            texts[code] = text
+    return {'ok': True, 'texts': texts}
+
+
 NO_POSTING = "This job has no description yet. Paste it in the job's Description tab, then tailor."
 
 

@@ -1,0 +1,166 @@
+// The iPhones this computer allowed, and the locked copy of the lists for them. One owner of that state; the site (jobadabra-web api/phone-copy.js) only passes on what it cannot open.
+// Owner, 24 Dec 2026: "i approve" to the design. The steps and limits: jobadabra-web docs/superpowers/specs/2026-12-24-phone-copy-design.md. Bytes: lib/phone-pair.js.
+// Invariants: a phone is allowed only by the person's press here, for a request that knows the secret of the code on this screen, after its number was readable for a moment;
+//   the copy's key is locked only for phones in THIS computer's list, never for one the site names; after any phone goes, the next copy has a new key;
+//   what ends is ended here first, then at the site, asked again until it answers; no title, company, number, code or key in a log. The keys are in a sealed file of their own, so "export with keys" never holds them.
+// Guard: test/unit/main/phone-link.test.js.
+import {createCipheriv, createHash, randomBytes} from 'node:crypto';
+import * as hosted from './hosted-search.js';
+import {log as appLog} from './log.js';
+import {checked, codeText, lockFor, newHello, newSecret} from './phone-pair.js';
+import {isTwin} from './twin.js';
+
+export const WORDS_VERSION = 1, MAX_PHONES = 3, READ_MS = 1500, MAX_COPY = 1_000_000;   // WORDS_VERSION: the question's words; the site keeps the same number
+const SITE_PATH = '/api/app/phone/';   // the computer's own addresses; a phone's are /api/phone/ (owner, 24 Dec 2026: a prefix per caller)
+const FILE = 'phone-link.sealed', FRESH_MS = 7 * 86400_000, PAD = 32 * 1024;
+const fresh = () => ({phones: [], key: null, n: 0, owed: [], all: false});
+const same = what => createHash('sha256').update(JSON.stringify({...what, made: ''})).digest('base64');   // whether the lists changed; when they were made does not count
+const gone = done => done.ok || done.status === 401;   // 401: the site has no such install, so nothing is held. Never a 404: the site deletes also while the feature is off, so a 404 is a wrong address and says nothing about what is held
+
+/** The lists, locked: AES-256-GCM, filled up so its length says little. The key's name and the copy's number are sealed in, so an old copy cannot pass as a new one. */
+export function lockCopy(lists, {name, bytes}, n) {
+  const text = Buffer.from(JSON.stringify(lists)), about = Buffer.from(`jobadabra copy 1 ${name} ${n}`), iv = randomBytes(12);
+  if (text.length > MAX_COPY) throw new Error('the copy is too large');
+  const cipher = createCipheriv('aes-256-gcm', Buffer.from(bytes, 'base64'), iv).setAAD(about), full = Buffer.concat([text, Buffer.alloc((PAD - text.length % PAD) % PAD, 0x20)]);
+  return Buffer.concat([iv, cipher.update(full), cipher.final(), cipher.getAuthTag()]).toString('base64');
+}
+
+/** `lists()` -> what the copy holds (lib/phone-lists.js). `call`, `now`, `twin` and `hasKey` are for a test. */
+export function createPhoneLink({storage, lists, call = hosted.call, now = Date.now, twin = isTwin, hasKey = () => !!hosted.keyOf(storage)}) {
+  const site = (method, path, body) => (twin() ? Promise.resolve({ok: false, error: 'twin'}) : call(storage, `${SITE_PATH}${path}`, {method, ...(body ? {body} : {})}));   // the twin holds the owner's install key: it never touches the owner's phones
+  let open = null, asked = {at: -Infinity, on: false}, last = Promise.resolve();
+  const queued = job => { const run = last.then(job); last = run.catch(() => {}); return run; };   // one change at a time
+  const read = () => { const sealed = storage.readText(FILE); return sealed ? {...fresh(), ...JSON.parse(storage.unseal(sealed))} : fresh(); };   // throws when this computer cannot open it: never taken for "no phones"
+  const save = state => storage.writeText(FILE, storage.seal(JSON.stringify(state)));
+  const newKey = () => ({name: `k${randomBytes(9).toString('base64url')}`, bytes: randomBytes(32).toString('base64')});
+  const locksOf = state => Object.fromEntries(state.phones.filter(phone => phone.has !== state.key.name).map(phone => [phone.id, lockFor({...phone, name: state.key.name, copyKey: Buffer.from(state.key.bytes, 'base64')})]));
+
+  /** Out of this computer's list, with a new key for those that stay; the site is owed the news. */
+  function drop(state, ids) {
+    const phones = state.phones.filter(phone => !ids.includes(phone.id)), left = phones.length < state.phones.length;
+    return {...state, phones, key: phones.length ? (left ? newKey() : state.key) : null, owed: [...new Set([...state.owed, ...ids])]};
+  }
+  const over = done => gone(done) || !hasKey();   // no install key left: the site cannot know who asks, and deletes the copy itself after 30 days
+  async function pay() {
+    let state = read();
+    if (state.all) { if (!over(await site('DELETE', 'all'))) return false; state = {...read(), all: false, owed: []}; save(state); }
+    for (const id of state.owed) if (over(await site('DELETE', `phones?id=${id}`))) { state = {...read(), owed: read().owed.filter(one => one !== id)}; save(state); }
+    return !state.owed.length;
+  }
+  async function send(onlyNew = false) {
+    const state = read();
+    if (!state.phones.length) return {ok: true, sent: false};
+    const what = await lists();
+    if (!what) return {ok: false, error: 'not read yet'};   // the app has just started: an empty list would wipe the phone's
+    const sum = same(what);
+    if (onlyNew && state.sum === sum && state.sentKey === state.key.name && now() - state.n < FRESH_MS) return {ok: true, sent: false};   // unchanged, and well inside the 30 days the site keeps a copy
+    for (let turn = 0, n = Math.max(state.n + 1, now()); turn < 2; turn++) {
+      const done = await site('PUT', 'copy', {n, key: state.key.name, copy: lockCopy(what, state.key, n), locks: locksOf(state)});
+      if (done.ok) { save({...read(), n, sum, sentKey: state.key.name, phones: state.phones.map(phone => ({...phone, has: state.key.name}))}); return {ok: true, sent: true}; }
+      if (done.error !== 'older' || !(done.n < now() + 86400_000)) return {ok: false, error: done.error};   // a number from far ahead was not ours
+      n = done.n + 1;
+    }
+    return {ok: false, error: 'older'};
+  }
+  /** No code was ever made here, and nothing is kept or owed. A file that cannot be opened counts as used. */
+  const neverUsed = () => { try { const state = read(); return !state.used && !state.phones.length && !state.owed.length && !state.all; } catch { return false; } };
+  const said = (what, done) => { appLog('phone', what, {ok: !!done.ok, status: done.status || 0}); return done; };
+
+  return {
+    /** For Settings: the phones, and whether the site has yet to hear of a disconnect. Never a key. */
+    view() {
+      try { const state = read(); return {ok: true, phones: state.phones.map(({id, model, allowed, seen = null}) => ({id, model, allowed, seen})), telling: state.all || state.owed.length > 0, max: MAX_PHONES}; } catch { return {ok: false, phones: [], telling: false, max: MAX_PHONES}; }
+    },
+    /** Whether our site has this on. Asked once in 10 minutes at most; no answer means not now. */
+    async offered() { if (now() - asked.at > 600_000) asked = {at: now(), on: (await site('GET', 'phones')).ok === true}; return asked.on; },
+    /** The person said yes to the question and wants a code. -> {ok, text, ends}: what the QR code holds. */
+    begin: agreed => queued(async () => {
+      if (agreed !== WORDS_VERSION) return {ok: false, error: 'consent'};
+      open = null;
+      if (read().phones.length >= MAX_PHONES) return {ok: false, error: 'too_many'};
+      const done = said('code', await site('POST', 'link', {agreed}));
+      if (!done.ok) return {ok: false, error: done.error};
+      save({...read(), used: true});   // from here on the site holds something of this person: their yes
+      open = {secret: newSecret(), ends: done.ends, asks: new Map(), shown: null};
+      return {ok: true, text: codeText(done.link, open.secret), ends: done.ends};
+    }),
+    /** One look while the code is on the screen. -> {step: waiting | number | refused | over | offline, number, model, id, ready}. `refused`: a phone asked that did not know this code. */
+    look: () => queued(async () => {
+      if (!open) return {step: 'over'};
+      const done = await site('GET', 'phones');
+      if (!done.ok) return {step: 'offline'};
+      const ask = done.phones.find(phone => !phone.allowed);
+      if (!ask) { const was = open.shown; if (was) open = null; return {step: was || Date.parse(open.ends) <= now() ? 'over' : 'waiting'}; }   // it cancelled, or its time is over
+      const mine = open.asks.get(ask.id);
+      if (!ask.hello && !mine) {
+        const pair = newHello();
+        open.asks.set(ask.id, pair);
+        await site('PUT', 'phones', {id: ask.id, hello: pair.hello});
+        return {step: 'waiting'};
+      }
+      if (ask.hello && !ask.keys && mine?.hello === ask.hello) return {step: 'waiting'};
+      if (!ask.hello) { await site('PUT', 'phones', {id: ask.id, hello: mine.hello}); return {step: 'waiting'}; }   // the first answer was lost
+      const good = mine?.hello === ask.hello && checked({pledge: ask.pledge, keys: ask.keys, hello: mine.hello, secret: open.secret});
+      if (!good) { open = null; save({...read(), owed: [...new Set([...read().owed, ask.id])]}); await pay(); return {step: 'refused'}; }
+      if (open.shown?.id !== ask.id) open.shown = {id: ask.id, model: String(ask.model || 'iPhone').slice(0, 40), at: now(), ...good};
+      return {step: 'number', id: ask.id, number: good.number, model: open.shown.model, ready: now() - open.shown.at >= READ_MS};
+    }),
+    /** The person pressed Allow under this number. */
+    allow: id => queued(async () => {
+      const shown = open?.shown;
+      if (!shown || shown.id !== id || now() - shown.at < READ_MS) return {ok: false, error: 'not shown'};
+      const state = read(), key = state.key || newKey(), {priv} = open.asks.get(id), phone = {id, model: shown.model, agree: shown.agree, sign: shown.sign, priv, has: key.name, allowed: new Date(now()).toISOString()};
+      const done = said('allowed', await site('PUT', 'phones', {id, key: key.name, lock: lockFor({...phone, name: key.name, copyKey: Buffer.from(key.bytes, 'base64'), secret: open.secret})}));
+      if (!done.ok) return {ok: false, error: done.error};
+      open = null;
+      save({...read(), key, phones: [...state.phones, phone]});
+      const copy = said('copy', await send().catch(() => ({ok: false})));
+      return {ok: true, copied: copy.ok};
+    }),
+    /** Cancel, "Don't allow" or "They don't match": the code and the request end. */
+    refuse: () => queued(async () => {
+      const asks = [...(open?.asks.keys() || [])];
+      open = null;
+      if (asks.length) { save({...read(), owed: [...new Set([...read().owed, ...asks])]}); await pay(); }
+      return {ok: true};
+    }),
+    /** Out here at once. -> {ok, told}: told = the site has confirmed. */
+    disconnect: id => queued(async () => {
+      save(drop(read(), [id]));
+      const told = await pay();
+      said('disconnected', {ok: told});
+      if (read().phones.length) await send().catch(() => {});
+      return {ok: true, told};
+    }),
+    /**
+     * "Delete everything": works also when the sealed file cannot be opened. Only what the site can hold is owed until it answers.
+     * Why (review of #5405): the debt was written for everybody, so a person without a phone got the iPhone row and a request every 5 minutes.
+     */
+    forgetAll: () => queued(async () => {
+      open = null;
+      if (neverUsed()) return {ok: true, told: gone(await site('DELETE', 'all'))};   // asked once all the same, for an earlier install
+       save({...fresh(), all: true});
+      const told = await pay();
+      said('all deleted', {ok: told});
+      return {ok: true, told};
+    }),
+    send: () => queued(async () => said('copy', await send())),
+    /** A new copy when the lists changed, or a week after the last one. */
+    sync: () => queued(async () => { const done = await send(true); return done.sent || !done.ok ? said('copy', done) : done; }),
+    /** At start and every 5 minutes: pays what is owed, and learns of a phone that disconnected itself. A phone only the site knows is not ours: it goes. */
+    settle: () => queued(async () => {
+      const state = read();
+      if (!state.phones.length && !state.owed.length && !state.all) return {ok: true};   // never used: no request
+      const paid = await pay();
+      if (!read().phones.length) return {ok: paid};
+      const done = await site('GET', 'phones');
+      if (!done.ok) return {ok: false};
+      const there = done.phones.filter(phone => phone.allowed).map(phone => phone.id), here = read().phones.map(phone => phone.id);
+      const left = here.filter(id => !there.includes(id)), strange = there.filter(id => !here.includes(id));
+      if (left.length || strange.length) { save(drop(read(), [...left, ...strange])); await pay(); if (left.length && read().phones.length) await send().catch(() => {}); }
+      const seen = new Map(done.phones.map(phone => [phone.id, phone.seen || null])), kept = read();
+      if (kept.phones.some(phone => (phone.seen || null) !== (seen.get(phone.id) ?? null))) save({...kept, phones: kept.phones.map(phone => ({...phone, seen: seen.get(phone.id) ?? null}))});
+      return {ok: true, left: left.length};
+    }),
+  };
+}

@@ -23,7 +23,7 @@ from .paths import JOBS_DB
 
 # The pieces live in desktop_jobs.py, desktop_status.py and desktop_strategy.py; their names stay reachable here (src.desktop.jobs, ...),
 # and the tests patch the shared modules (digest, score, store) through this one.
-from .desktop_jobs import (GONE, blank_profile, NO_POSTING, NOT_ELIGIBLE, NOT_YET, _deleted_urls, _fit_detail, has_kit, jobs, store_posting, posting,  # noqa: F401
+from .desktop_jobs import (GONE, blank_profile, NO_POSTING, NOT_ELIGIBLE, NOT_YET, _deleted_urls, _fit_detail, has_kit, jobs, store_posting, posting, postings,  # noqa: F401
                            needs_kinds, origin_events, stage_status, with_kinds)
 from .desktop_status import NOTION_STAGES, InProcess, _mark, _matches_rows, delete_job, set_status, undo_dismiss  # noqa: F401
 from .desktop_strategy import (COMPONENTS, mark_outdated, profile_for_scores, GOAL_ROWS, _goals, _quietly, _readable, _section, _visits, calendar_jobs,  # noqa: F401
@@ -80,6 +80,7 @@ def _parse_args(argv):
     sub.add_parser('unapply').add_argument('url')  # a session ended without a submission: Applying -> Kit ready
     sub.add_parser('not-submitted').add_argument('url')  # an Applied was wrong: back to Applying (never a stage with evidence)
     sub.add_parser('posting').add_argument('code')
+    sub.add_parser('postings').add_argument('codes', nargs='+')   # the start of several jobs' postings at once: {code: text}, for the copy on the person's iPhone
     sub.add_parser('calendar')   # the Calendar's jobs: Applications rows only, no search cache (a fraction of `jobs`)
     clearing = sub.add_parser('clear-jobs')   # Settings → Clear my job list (src/clear_jobs.py): found and scored jobs go, what you acted on stays
     clearing.add_argument('--dry-run', action='store_true')   # only the counts
@@ -367,6 +368,7 @@ _COMMANDS = {
     'unapply': _unapply,
     'not-submitted': _not_submitted,
     'posting': _posting,
+    'postings': lambda db, args: (postings(db, args.codes), False),
     'calendar': _calendar,
     'clear-jobs': _clear_jobs,
     'strategy': _strategy,

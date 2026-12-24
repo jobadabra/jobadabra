@@ -40,6 +40,11 @@
    "kind": "app"
   },
   {
+   "path": "/api/app/phone/",
+   "prefix": true,
+   "kind": "app"
+  },
+  {
    "path": "/api/attribution",
    "kind": "app"
   },

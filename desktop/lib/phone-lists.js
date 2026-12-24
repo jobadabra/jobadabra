@@ -1,0 +1,31 @@
+// What the locked copy for the person's iPhone holds, and nothing else: Focus, Jobs and Applying, cut to the fields the owner approved (24 Dec 2026, "i approve"; jobadabra-web docs/superpowers/specs/2026-12-24-phone-copy-design.md).
+// Every field is picked by name here, never copied over with its row, so a new field of a job, a step or an application stays on this computer until somebody adds it here and to FIELDS' test.
+// Never in it: CV, letters, answers, Profile, salary wishes, e-mails and messages, notes, passwords, keys. Pure. Guard: test/unit/main/phone-lists.test.js.
+export const LIMITS = {focus: 20, jobs: 100, applying: 100, about: 4000, line: 300, sentDays: 7};
+const OPEN = ['unreviewed', 'saved'], STAGES = ['filling', 'needs', 'ready', 'sent'], DAY = 86400_000;
+const text = (value, most = LIMITS.line) => { const said = String(value ?? '').trim(); return said.length > most ? `${said.slice(0, most - 1).trimEnd()}…` : said; };
+const parts = value => String(value || '').split(/;\s+/).map(one => text(one)).filter(Boolean).slice(0, 8);
+const web = value => (/^https:\/\//.test(value || '') ? text(value, 2000) : '');   // a button on the phone opens nothing but a web page
+const day = value => String(value || '').slice(0, 10);
+const number = value => (Number.isFinite(value) ? value : null);
+
+/** The lines under a Focus step's title. A recruiter's own words (`detail`), what they pay and who wrote are left out: `meta` alone mixes them, so only the job and the day are taken. */
+const step = item => ({kind: text(item.kind, 40), title: text(item.headline), company: text(item.company), line: text(item.job), due: text(item.badge), tone: text(item.tone, 20), button: text(item.link_label, 60), link: web(item.link), job: web(item.job_url)});
+const job = (row, about) => ({id: text(row.code, 60), role: text(row.title), company: text(row.company), place: text(row.location), mode: text(row.work_mode, 40), fit: number(row.fit), reason: text(row.reason),
+  fits: parts(row.fit_detail?.strengths), check: parts(row.fit_detail?.gaps), found: day(row.first_seen_at), posted: day(row.posted_at), link: web(row.url), about: text(about, LIMITS.about), saved: row.status === 'saved'});
+const application = row => ({id: text(row.id, 60), role: text(row.title), company: text(row.company), place: text(row.location), fit: number(row.fit), step: row.stage, section: text(row.section, 20), mark: text(row.line), sent: row.stage === 'sent' ? day(row.sentAt) : '', form: text(row.form, 60)});
+
+/** The jobs that go in: open ones, saved first, then the newest and strongest, at most LIMITS.jobs. */
+export const chosenJobs = jobs => jobs.filter(row => row.code && OPEN.includes(row.status)).sort((a, b) => (b.status === 'saved') - (a.status === 'saved') || day(b.first_seen_at).localeCompare(day(a.first_seen_at)) || (b.fit ?? -1) - (a.fit ?? -1)).slice(0, LIMITS.jobs);
+
+/**
+ * The lists for the copy. `jobs`, `focus`: the last good reads (lib/view-cache.js). `applying`: the rows as Applying's own window drew them (stage, section, line), so the phone never says another thing about an application than this computer.
+ * `about`: a job's code -> its posting's text. A job already applied to, dismissed or closed is not in Jobs; its application is in Applying.
+ */
+export function phoneLists({jobs = [], focus = [], applying = [], about = {}, language = 'en', now = Date.now()}) {
+  const recent = row => row.stage !== 'sent' || now - Date.parse(row.sentAt) <= LIMITS.sentDays * DAY;   // a Sent row with no day is not shown: nothing says it is from this week
+  return {version: 1, made: new Date(now).toISOString(), language: text(language, 10),
+    focus: focus.filter(item => item.done !== true && item.place === 'up_next' && item.headline).slice(0, LIMITS.focus).map(step),
+    jobs: chosenJobs(jobs).map(row => job(row, about[row.code])),
+    applying: applying.filter(row => STAGES.includes(row.stage) && recent(row)).slice(0, LIMITS.applying).map(application)};
+}
