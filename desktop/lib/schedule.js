@@ -55,16 +55,25 @@ export function insightDue(settings, now = Date.now()) {
   return !settings.lastInsightAt || new Date(settings.lastInsightAt).toISOString().slice(0, 10) !== new Date(now).toISOString().slice(0, 10);
 }
 
-const EVERY_MS = 10 * 60 * 1000;
+const EVERY_MS = 10 * 60 * 1000, SETTLE_MS = 5 * 60 * 1000;
 // Every 10 minutes (and after waking): a due search, then a due Gmail check. Neither is announced before it starts (owner, 13 Dec 2026: the notice a minute ahead said nothing to act on); what it found is.
 // online(): false while no host can be reached. Then nothing starts, so a search is not counted and not shown; it is asked again every minute until the network is back.
 // Why (owner, 14 Dec 2026, asked via AskUserQuestion: "Yes, same PR"): at least 7 scheduled searches ran with no network, 5 of them ended after 2 s as failed, and each one
 // counted as the search of those 4 hours.
 // covered(): true while our servers run the search (lib/one-place.js): then this Mac does not search, and asks for the day's insight instead.
+// settled(): true once the app's own start-up work is done (no engine process runs). The search the app catches up at its start waits for two quiet looks in a row, at most
+// SETTLE_MS; never a later check, never the person's own Find jobs press. While it waits, the window says "due now", as for any check a few minutes past its time.
+// Why (A306, 24 Dec 2026, coordinator 27: "yes, build it as you propose"): after a restart the caught-up search started beside the start-up reads (load 708), spent 97 s of its 3 minutes before it read anything, and scored 0 of 769.
 export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}}, powerMonitor,
   {firstCheck = 30 * 1000, covered = async () => false, online = async () => true, retryMs = 60 * 1000, clock = Date.now,
-    mailBusy = () => false} = {}) {
-  let busy = false, retry = null, mailRetry = null, stopped = false;
+    mailBusy = () => false, settled = () => true, settleMs = SETTLE_MS, settleEvery = 1000, pause = ms => new Promise(done => setTimeout(done, ms))} = {}) {
+  let busy = false, retry = null, mailRetry = null, stopped = false, atStart = true;
+  const settle = async () => {
+    const since = clock();
+    let quiet = 0;
+    while (!stopped && quiet < 2 && clock() - since < settleMs) { quiet = settled() ? quiet + 1 : 0; if (quiet < 2) await pause(settleEvery); }
+    appLog('schedule', 'the search caught up at start waited for the start-up work', {waitedMs: clock() - since, settled: quiet >= 2});
+  };
   const wakeMark = now => ({awakeAt: awakeNow(now), slept: sleptMs(now)});
   const mailRetryReady = (settings, now) => {
     if (!mailRetry) return false;
@@ -103,13 +112,14 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
       const retrying = retryMail && mailRetryReady(storage.settings(), clock());
       if (retrying) { mailRetry = null; await mail(); }
       const servers = (due(storage.settings()) || insightDue(storage.settings(), clock())) && await covered();
-      if (!stopped && due(storage.settings()) && !servers) await search();
+      if (!stopped && due(storage.settings()) && !servers) { if (atStart) await settle(); if (!stopped) await search(); }
       if (!retrying) await runDueMail();
       if (!stopped && servers && insightDue(storage.settings(), clock())) await insight();
       const at = Date.parse(storage.settings().insightRetry?.at || '') - clock();   // the try lands at the minute the person was told, not at the next 10-minute check
       if (at > 0 && at < EVERY_MS) setTimeout(check, at);
     } finally {
       busy = false;
+      if (!retry) atStart = false;   // a start that waited for the network is still the start
       if (!stopped && mailRetry) later();
     }
   };

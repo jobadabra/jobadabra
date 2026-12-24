@@ -9,6 +9,7 @@ import * as migrate from './migrate.js';
 import * as notionGate from './notion-gate.js';
 import {startOldCancels} from './old-cancels.js';
 import * as pipeline from './pipeline.js';
+import {hasChildren} from './pipeline-run.js';
 import * as poolShare from './pool-share.js';
 import * as reminders from './interview-reminders.js';
 import {notificationLanguage} from './notification-language.js';
@@ -196,7 +197,7 @@ export function registerBackgroundHandlers(ctx) {
       search: () => pipeline.refresh(storage, log, 'scheduled', 'schedule'),
       mail: () => (notionGate.tracking(storage) ? pipeline.checkMail(storage, log, 'schedule') : skipUntilNotion('mail')),
       insight: () => pipeline.insight(storage, log, 'schedule'),
-    }, powerMonitor, {covered: () => serversRunSearch(storage), online: networkUp,
+    }, powerMonitor, {covered: () => serversRunSearch(storage), online: networkUp, settled: () => !hasChildren(),
       mailBusy: () => !!pipeline.running() || pipeline.queued().length > 0});
     startMailAfterSend(storage, mailAfterSendParts(storage, {pipeline, log, notionGate}));   // one Gmail check soon after applications are sent (A182); never in a twin
     startMailPush(storage, mailPushParts(storage, {pipeline, log, notionGate}));   // a check soon after Google says the mailbox changed (off until our site switches it on); never in a twin
