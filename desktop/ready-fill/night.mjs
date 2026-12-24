@@ -99,7 +99,7 @@ async function autoNight({batch, chromium, site, token, fetchImpl, log, told, ex
 async function personsPress({site, token, fetchImpl, log, egress}) {
   const {createHeldPress} = await import('./held-press.mjs');
   const {confirmationOf, submitOf} = await import('./held-send.mjs'), client = siteClient({site, token, fetchImpl});
-  return createHeldPress({find: page => submitOf(page, {client, extensionDir: EXTENSION_DIR}), confirm: (page, frame, was) => confirmationOf(page, frame, {client, was}), report: (job, step) => post(fetchImpl, site, token, 'press', {job, ...step}), reserve: (job, attempt) => post(fetchImpl, site, token, 'reserve', {job, attempt}), egress, tell: (_job, step) => log('held form: the person\'s Submit', step)});
+  return createHeldPress({find: page => submitOf(page, {client, extensionDir: EXTENSION_DIR}), confirm: (page, frame, was) => confirmationOf(page, frame, {client, was}), report: (job, step) => post(fetchImpl, site, token, 'press', {job, ...step}), reserve: (job, attempt) => post(fetchImpl, site, token, 'reserve', {job, attempt}), egress, log, tell: (_job, step) => log('held form: the person\'s Submit', step)});
 }
 
 // Pure: one press of a form (the night's first list, or a Fill again: the site counts its `turn` up). The container fills each press once, whatever the site
@@ -136,7 +136,7 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
       if (!await moreFor(line)) break;
       continue;
     }
-    if (done.page && ['prepared', 'partial'].includes(done.state)) { held.set(job.id, done.page); await press?.hold(job.id, done.page); }   // only a filled form is worth holding (PAGES above)
+    if (done.page && ['prepared', 'partial'].includes(done.state)) { held.set(job.id, done.page); await press?.hold(job.id, done.page, read => sendHandoff(fetchImpl, site, token, job.id, done.page, read, nights.get(job.id))); }   // only a filled form is worth holding (PAGES above)
     const usd = standIn.outcome(job.url)?.usd || 0;
     const video = await sendVideo(fetchImpl, site, token, job.id, done.video);   // before the result: the last result ends the night, and its token with it
     const night = {role: standIn.role(job.url), answers: standIn.said(job.url)};

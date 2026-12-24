@@ -9,6 +9,7 @@ import {CONTACT} from '../../e2e/lib/apply-fixtures.mjs';
 import {FORMS, hostRules, startForms} from '../../e2e/lib/forms.mjs';
 import {at, CLOSE_MS, capOf, clocked, onHang} from '../../e2e/lib/test-clock.mjs';
 import {pollUntil} from '../../e2e/lib/wait-on-state.mjs';
+import {REST_MS} from '../../ready-fill/held-save.mjs';
 import {attach} from '../../ready-fill/live.mjs';
 import {runNight} from '../../ready-fill/night.mjs';
 
@@ -39,10 +40,11 @@ const ai = params => {
 
 // One held run of the one job; `reserve` is the site's answer to the person's press.
 async function heldRun(hold, reserve = {ok: true}) {
-  const reserved = [], reports = [];
+  const reserved = [], reports = [], pages = [];   // pages: the form as the site has it, newest last
   const fetchImpl = async (url, options = {}) => {
     const route = new URL(url).pathname.split('/').pop();
     if (route === 'reserve') { const given = JSON.parse(options.body); reserved.push(given.job); if (reserve.ok) reserve = {ok: true, attempt: given.attempt}; }
+    if (route === 'handoff') pages.push(JSON.parse(options.body));
     if (route === 'press') reports.push(JSON.parse(options.body));
     if (route === 'ai') return {ok: true, status: 200, json: async () => ai(JSON.parse(options.body))};
     const value = route === 'batch' ? {ok: true, contact: CONTACT, jobs: [JOB], facts: {}} : route === 'reserve' ? reserve : {ok: true};
@@ -51,7 +53,7 @@ async function heldRun(hold, reserve = {ok: true}) {
   at('the night filling the form');
   const night = await runNight({chromium: closing, site: 'https://site.example', token: 't', fetchImpl, hold, settleMs: 0, record: async () => null,
     extraArgs: [`--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors'], launchOptions: {ignoreHTTPSErrors: true}});
-  return {night, reserved, reports, page: night.held.get('j1')};
+  return {night, reserved, reports, pages, page: night.held.get('j1')};
 }
 // The person's screen: what it hears about the send, and a click through the live view (the control's place, then the two messages the app sends).
 async function viewer(page, options) {
@@ -97,6 +99,22 @@ held('the app\'s Send clicks the form\'s own button once, the employer gets one 
     me.send();
     assert.deepEqual([reserved, forms.posts.length - before, asked], [['j1'], 1, ['form', 'after']]);
     assert.deepEqual(me.said.slice(1), ['asking', 'sent', 'sent answered confirmed']);
+  } finally { await night.close(); }
+});
+
+held('what the person changes in the live view is at the site a moment later, with the night\'s own words beside it; the page after their Send is not', async () => {
+  const {night, page, pages} = await heldRun(true), email = kept => kept.snapshot.fields.find(field => field.id === 'email')?.value;
+  try {
+    assert.deepEqual([pages.length, email(pages[0])], [1, CONTACT.email], 'as our fill left it');
+    const me = await viewer(page, night.press.view(page));
+    await me.click(page.locator('#email')); await until('the answer having the keys', () => page.evaluate('document.activeElement.id').then(id => id === 'email'));
+    me.key('End'); me.key('z');
+    await until('the change being at the site', () => email(pages.at(-1)) === `${CONTACT.email}z`);
+    assert.deepEqual(pages.at(-1).night, pages[0].night);
+    const before = pages.length;
+    me.send(); await until('the viewer hearing it arrived', () => me.said.includes('sent answered confirmed'));
+    await me.click(page.locator('body')); await new Promise(done => { setTimeout(done, REST_MS + 1000); });   // nothing to wait on: what must not happen is a save
+    assert.equal(pages.length, before);
   } finally { await night.close(); }
 });
 
