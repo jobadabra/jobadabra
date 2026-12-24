@@ -12,6 +12,8 @@ import {cloudMarks, nextApplyAt, prepared} from './scheduled-apply.js';
 import {createScheduledReport} from './scheduled-report.js';
 import {applyOf, AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 import * as site from './ready-site.js';
+import * as pipeline from './pipeline.js';
+import * as engine from './store/engine.js';
 
 const LOOK_MS = 60 * 1000, FIRST_MS = 15 * 1000;
 
@@ -19,7 +21,7 @@ const LOOK_MS = 60 * 1000, FIRST_MS = 15 * 1000;
 export function wireCloudRuns({storage, app = null, powerMonitor = null, build, jobs, kitInfo, log = () => {}, site: given = site, background = () => backgroundApplyFor(storage), report = createScheduledReport(storage), now = Date.now, markApplied}) {
   const apply = () => applyOf(storage.settings());
   const side = Object.fromEntries(['adopt', 'adoptFilled', 'tellServed', 'tellNotTaken', 'release', 'relist', 'letGo', 'savedServed', 'take', 'heldPress', 'servedEnd', 'savedHere', 'keepAgain'].map(name => [name, (...args) => background().cloud[name](...args)]));   // the controller is made on first use
-  const runs = createCloudRuns({storage, allowed: () => maySendApplications(storage), side, build, log, now, uuid: () => randomUUID().slice(0, 8), report, markApplied,
+  const runs = createCloudRuns({storage, allowed: () => maySendApplications(storage), side, build, log, now, uuid: () => randomUUID().slice(0, 8), report, markApplied, closed: url => pipeline.closePosting(storage, url, engine.call),
     schedule: {...cloudMarks(storage, now), next: kind => (kind === 'apply' && !apply().autoConfirmedAt ? null : nextApplyAt(storage.settings(), kind, now())), pick: (kind, options) => prepared(storage, kind, jobs(), options)},
     site: given, ownKey: () => ownKeyFor(storage.settings(), keysOf(storage)),
     config: mode => ({...apply(), mode, chosenAt: new Date(now()).toISOString()}),
