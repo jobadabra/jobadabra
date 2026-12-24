@@ -90,7 +90,7 @@ class Queue(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp) / queue.QUEUE
             folder.mkdir()
-            (folder / f'{1:020d}-{queue.os.getpid()}').write_text(str(time.time()))   # killed while running; its pid now belongs to a live process
+            (folder / f'{1:020d}-{queue.os.getpid()}').write_text(str(time.time()))   # clock: relative a ticket holds when its run started; killed while running, its pid now a live process's
             waits = []
 
             def wait(_):
