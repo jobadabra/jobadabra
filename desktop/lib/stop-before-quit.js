@@ -20,3 +20,6 @@ export async function stopBeforeQuit(storage, {list = terminals, ask = server.re
   log('apply', 'every application stopped before the quit', {marked: marked.length});
   return marked.length;
 }
+
+/** Which of these sessions still have their page open in the hidden browser: a Set of ids, empty when that browser does not run; rejects when it does not answer (lib/quit-on-page.js openOnes). */
+export const openPagesOf = async (storage, ids, {background = () => backgroundApplyFor(storage)} = {}) => background().heldParts.browser().sessionsWithPage(ids);

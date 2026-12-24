@@ -2,6 +2,7 @@
 import {t} from '../i18n/native.js';
 import {criticalLabel, taskLabel} from '../i18n/quit-labels.js';
 import {startsAgain} from './quit-kinds.js';
+import {t as popupWord} from '../i18n/quit-popup.js';
 export function submitted(company) {
   return {
     message: t('native.submittedQuestion', {company: company || t('native.thisCompany')}),
@@ -75,3 +76,9 @@ export function working({busy = null, queue = [], sessions = [], important = [],
     buttons: [t('native.quitDone'), t('native.quitNow'), t('native.cancel')],
   };
 }
+
+const onPageText = (held, label) => `${popupWord('quitPopup.onPage', {count: held.length})}\n${popupWord('quitPopup.onPageNote', {names: held.slice(0, SHOWN).map(label).join(', ') + (held.length > SHOWN ? '…' : '')})}`;
+/** `dialog` with the sent applications whose open page the quit closes (`held`, lib/quit-on-page.js) added to what it says; the same dialog when there are none. */
+export const withOnPage = (dialog, held, label) => (held.length ? {...dialog, detail: `${dialog.detail}\n\n${onPageText(held, label)}`} : dialog);
+/** Only such applications: open them (first), or quit anyway (owner, 24 Dec 2026: "Yes, with the 2 texts"). */
+export const onPageOnly = (held, label) => ({message: popupWord(`quitPopup.${held.length === 1 ? 'finishOne' : 'finishMany'}`), detail: onPageText(held, label), buttons: [popupWord(`quitPopup.${held.length === 1 ? 'openOne' : 'openMany'}`), popupWord('quitPopup.quitAnyway')]});
