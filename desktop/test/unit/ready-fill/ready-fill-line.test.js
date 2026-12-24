@@ -7,12 +7,12 @@ import {mock, test} from 'node:test';
 const job = id => ({id, url: `https://boards.example.com/${id}`, title: 'SRE', company: 'Acme', kit: {}, cv: '', letterPdf: ''});
 
 // A browser whose pages report a filled form to the night's stand-in as soon as they open (the extension's record), so no fill waits.
-function fakeChromium() {
+function fakeChromium(record = {}) {
   let port = 0;
   const page = () => ({
     goto: async address => {
       const post = (route, body) => fetch(`http://127.0.0.1:${port}${route}`, {method: 'POST', body: JSON.stringify(body)});
-      await post('/extension/event', {type: 'fill-started', url: address}); await post('/extension/run', {url: address, fields: 5, unfilled: 0});
+      await post('/extension/event', {type: 'fill-started', url: address}); await post('/extension/run', {url: address, fields: 5, unfilled: 0, ...record});
     },
     evaluate: async () => false, waitForFunction: async () => { throw new Error('no panel'); }, close: async () => {},
   });
@@ -177,4 +177,31 @@ test('a form that opens just after the extension looked idle is still filled, no
     await settle(); await run;
     assert.deepEqual([result.state, result.filled], ['prepared', 12]);
   } finally { mock.timers.reset(); }
+});
+
+test('a form left unfinished tells the site which required questions are empty, and nothing that was typed', {timeout: 20000}, async () => {
+  const {runNight} = await import('../../../ready-fill/night.mjs');
+  const trace = [{label: 'First name', required: true, outcome: 'filled', source: 'you', value: 'Alex'}, {label: 'Do you hold any directorships?', required: true, type: 'radio', outcome: 'left', reason: 'no answer for Alex', value: 'typed-secret'},
+    {label: 'Pronouns', required: false, outcome: 'left'}];
+  const form = [{field: 'aria:g3', label: 'Do you hold any directorships?', type: 'radio', required: true, filled: false, options: ['Yes', 'No']}];
+  const results = [];
+  const fetchImpl = async (url, init = {}) => {
+    const route = new URL(url).pathname.replace('/api/ready/', '');
+    if (route === 'result') results.push(init.body);
+    return {status: 200, json: async () => (route === 'batch' ? {ok: true, night: '2026-10-18', contact: {}, facts: {}, jobs: [job('j1')]} : {ok: true, stop: false})};
+  };
+  const night = await runNight({chromium: fakeChromium({unfilled: 1, trace, debug: {form}}), site: 'https://site.example', token: 't', fetchImpl, fillSeconds: 2, settleMs: 0, record: () => null});
+  assert.equal(results.length, 1);
+  assert.deepEqual((({state, left, empty}) => ({state, left, empty}))(JSON.parse(results[0])), {state: 'partial', left: 1, empty: ['Do you hold any directorships?']});
+  assert.deepEqual(night.nights.get('j1').open, [{label: 'Do you hold any directorships?', kind: 'choice', options: ['Yes', 'No']}], 'the hand-off to the person\'s app says how to ask it');
+  assert.doesNotMatch(results[0] + JSON.stringify(night.nights.get('j1').open), /Alex|typed-secret/);
+  await night.close();
+});
+
+test('an open question says how it is answered', async () => {
+  const {openOf} = await import('../../../ready-fill/stand-in.mjs');
+  const row = (label, type) => ({label, type, required: true, outcome: 'left'});
+  const open = openOf({trace: [row('Why us?', 'textarea'), row('Your  country', 'combobox'), row('I agree', 'checkbox'), row('Diploma', 'file'), row('Level', 'button')], debug: {form: [{label: 'Level', options: [{label: 'Junior'}, 'Senior']}]}});
+  assert.deepEqual(open.map(({label, kind, options}) => [label, kind, options]), [['Why us?', 'text', []], ['Your country', 'choice', []], ['I agree', 'tick', []], ['Diploma', 'file', []], ['Level', 'choice', ['Junior', 'Senior']]]);
+  assert.deepEqual([openOf(), openOf({trace: 'x'})], [[], []]);
 });
