@@ -45,6 +45,9 @@ import {tellContinuing} from './background-continue-notice.js';
 /** The start's look for the forms the last run left open, then the toast that says how many go on. It waits for the start-up `moves` only when they can still change a job's row (`touchJobs`). */
 function lookForCutOff({storage, moves, touchJobs, toWindow}) {
   const apply = backgroundApplyFor(storage);
+  // After the moves, beside the look: sent Sends of the last week whose reservation a quit cut off get it (send-at-once; the store logs each failure; it changes no state).
+  const repair = () => { void apply.repairSent().catch(error => appLog('apply', `sent Sends not repaired: ${error.message}`)); };
+  void (touchJobs ? moves.catch(() => {}) : Promise.resolve()).then(repair);
   return (touchJobs ? moves.catch(() => {}) : Promise.resolve()).then(() => apply.sweepInterrupted()).then(() => tellContinuing(apply.continuing(), toWindow, apply.continuingOne())).catch(error => appLog('apply', `interrupted presses not checked: ${error.message}`));
 }
 

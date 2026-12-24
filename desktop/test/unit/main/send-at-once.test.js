@@ -150,3 +150,12 @@ test('at start, a failed repair is logged, never silent (review on #5376)', asyn
   assert.equal(reserved(r).length, 0);
   assert.ok(lines.some(([, words]) => /reservation could not be added at start/.test(words)), JSON.stringify(lines));
 });
+
+test('the start runs the repair after the start-up moves, on its own and directly (review on #5376)', async () => {
+  const {readFileSync} = await import('node:fs');
+  const source = readFileSync(new globalThis.URL('../../../lib/background-handlers.js', import.meta.url), 'utf8');
+  assert.match(source, /void \(touchJobs \? moves\.catch\(\(\) => \{\}\) : Promise\.resolve\(\)\)\.then\(repair\);/, 'after the start-up moves, beside the look');
+  assert.match(source, /apply\.repairSent\(\)\.catch\(error => appLog/);
+  const controller = readFileSync(new globalThis.URL('../../../lib/background-apply-controller.js', import.meta.url), 'utf8');
+  assert.match(controller, /repairSent: \(\) => store\.reserveSent\(terminals\.list\(\)\)/);
+});
