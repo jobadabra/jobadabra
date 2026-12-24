@@ -32,7 +32,7 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
         (self.tmp / 'fix.sh').write_text('#!/bin/sh\nexit 0\n')
         self.log, self.pidfile = self.tmp / 'ship.log', self.tmp / 'watch.pid'
 
-    def watch(self, mergestates, twins='', labels='Gitar: approved', reviews=None, heads='', claude=None, variables=None, var_every='0', now='2027-01-01T00:00:00Z'):
+    def watch(self, mergestates, twins='', labels='Gitar: approved', reviews=None, heads='', claude=None, variables=None, var_every='0', now='2027-01-01T00:00:00Z', main_says='held'):
         """One look per line of mergestates (the fewest that show the case: a look costs about 3 s of bash), then the PR closes. Every look: Gitar approved, the gate green (newest row), no draft."""
         self.log.write_text('ship: opened\n')
         looks = len(mergestates)
@@ -53,6 +53,8 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
             env['SHIP_WATCH_VAR_EVERY'] = var_every
         env['SHIP_WATCH_NOW'] = now   # after CODEX_OUT_UNTIL by default: the lasting Codex rule
         env.pop('CODEX_OUT_UNTIL', None)
+        (self.tmp / 'main-hold').write_text(f'#!/bin/sh\necho "{main_says}"\n'); (self.tmp / 'main-hold').chmod(0o755)
+        env['SHIP_WATCH_MAIN_HOLD'] = str(self.tmp / 'main-hold')   # the newest main's rule (tools/draft-ready.mjs hold), never the real main in a test
         env.pop('SHIP_WATCH_DRAFT_OK', None)
         subprocess.run(['bash', str(ROOT / 'tools' / 'ship-watch.sh'), '7', str(self.log), str(self.pidfile), 'o/r'], env=env, timeout=WATCH_HANG_GUARD_S, check=True)
         return self.log.read_text().splitlines()[1:]
@@ -115,7 +117,7 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
         self.assertTrue(ready('Claude: approved · 3 small notes later', ok))
         self.assertFalse(ready('Claude: approved · 1 small note later', dict(ok, body=ok['body'].replace(SHA, 'b' * 40))), 'the newest review is of another head')
 
-    def codex(self, label, verdict=None, sha=SHA, login='chatgpt-codex-connector[bot]', before=0, then=None, now='2027-01-01T00:00:00Z'):
+    def codex(self, label, verdict=None, sha=SHA, login='chatgpt-codex-connector[bot]', before=0, then=None, now='2027-01-01T00:00:00Z', main_says='held'):
         """The watcher's lines for a PR that meets every other condition, with this Codex label and, after `before` other comments, Codex's own state comment: `verdict` (default: the label's) on `sha`.
         then: the verdicts of later looks. The marker is spaced and its keys reordered: only its meaning counts (tools/codex-label.mjs parses it too)."""
         flags = {'no findings': ('completed', False, False), 'resolved': ('completed', True, False), 'findings': ('completed', True, True)}
@@ -131,7 +133,7 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
             for page in range(1, len(rows) // 100 + 2):
                 name = 'repos_o_r_issues_7_comments_per_page_100' + (f'_page_{page}' if page > 1 else '')
                 (self.tmp / 'rest' / (name if look == 1 else f'{name}.look{look}')).write_text(json.dumps(rows[(page - 1) * 100:page * 100]))
-        return self.watch(['clean'] * len(said), labels=f'Codex: {label},Gitar: approved', heads=SHA, now=now)
+        return self.watch(['clean'] * len(said), labels=f'Codex: {label},Gitar: approved', heads=SHA, now=now, main_says=main_says)
 
     def test_a_pr_with_a_codex_label_is_ready_only_with_no_finding_left_on_this_head(self):
         """20 Dec 2026 (owner: "all the PRs should have no findings from Claude or Codex. Everything should be fixed for the PR to be considered ready")."""
@@ -154,6 +156,11 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
         self.assertFalse(ready('findings'), 'a finished review with open findings holds')
         self.assertFalse(ready('no findings', 'findings'), 'its state comment says open findings on this head: holds though the label lags')
         self.assertFalse(any('READY' in line for line in self.codex('failed', 'failed', now='2026-12-26T22:00:00Z')), 'from the end date on, the full rule again')
+
+    def test_a_running_watcher_follows_the_newest_mains_rule(self):
+        """Coordinator 27, 24 Dec 2026, after #5409 and phone #10 stayed drafts under watchers started before #5410: "the watcher asks the newest main for the verdict, not its own old copy"."""
+        self.assertTrue(any('READY' in line for line in self.codex('findings', main_says='ready')), 'its own copy holds, main says ready: READY')
+        self.assertFalse(any('READY' in line for line in self.codex('findings', main_says='Codex: Codex: findings')), 'main holds too')
 
     def test_a_failed_codex_review_is_told_once_a_failure_and_wakes_the_session(self):
         lines = self.codex('no findings', 'failed', then=['failed', 'running', 'failed'])
