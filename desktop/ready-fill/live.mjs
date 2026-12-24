@@ -357,7 +357,9 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   if (firstOpen) await cdp.send('Runtime.evaluate', {expression: FIRST_FIELD}).catch(() => {});
   // -> the objectId of the native <select> under (x, y), or null
   const selectAt = async (x, y) => {
-    const {backendNodeId} = await cdp.send('DOM.getNodeForLocation', {x: Math.round(x), y: Math.round(y), includeUserAgentShadowDOM: false}).catch(() => ({}));
+    // Why (owner, 24 Dec 2026, his iPhone: a dropdown further down the page did not open): Chrome counts this place from the top of the whole page, a press from the top of what is shown.
+    const now = await where();
+    const {backendNodeId} = await cdp.send('DOM.getNodeForLocation', {x: Math.round(x + (now?.x || 0)), y: Math.round(y + (now?.y || 0)), includeUserAgentShadowDOM: false}).catch(() => ({}));
     if (!backendNodeId) return null;
     const {object} = await cdp.send('DOM.resolveNode', {backendNodeId}).catch(() => ({}));
     if (!object?.objectId) return null;
@@ -477,7 +479,15 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
 
 // ws: a WebSocket (the `ws` package); page: the held tab (Playwright). Ready to send's server (main.mjs) calls this.
 export async function attach(ws, page, options = {}) {
-  return attachLive(wsChannel(ws), await page.context().newCDPSession(page), options);
+  const channel = wsChannel(ws), cdp = await page.context().newCDPSession(page);   // the channel first: it keeps what is said meanwhile
+  await wholePage(cdp).catch(() => {});
+  return attachLive(channel, cdp, options);
+}
+const BARS = 180;   // more than the bars of any window
+/** Why (24 Dec 2026, first live view from Cloudflare): the page was 720 pixels high in a window of 720, whose own bars left 581, so a live picture never showed the last 139 and nothing there could be pressed. The page keeps its size. */
+async function wholePage(cdp) {
+  const {result} = await cdp.send('Runtime.evaluate', {expression: 'innerHeight', returnByValue: true}), {windowId, bounds} = await cdp.send('Browser.getWindowForTarget');
+  if (bounds.height < result.value + BARS) await cdp.send('Browser.setWindowBounds', {windowId, bounds: {height: result.value + BARS}});
 }
 
 // The hand-off for a held tab. The snapshot has field identity and value, never read back anywhere but the owner's own browser.

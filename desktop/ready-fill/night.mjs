@@ -137,7 +137,7 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
       if (!await moreFor(line)) break;
       continue;
     }
-    if (done.page && ['prepared', 'partial'].includes(done.state)) { held.set(job.id, done.page); await press?.hold(job.id, done.page, read => sendHandoff(fetchImpl, site, token, job.id, done.page, read, nights.get(job.id))); }   // only a filled form is worth holding (PAGES above)
+    if (done.page && ['prepared', 'partial'].includes(done.state)) { held.set(job.id, done.page); await press?.hold(job.id, done.page, read => sendHandoff(fetchImpl, site, token, job.id, done.page, read, nights.get(job.id))); if (done.humanCheck) await press?.lookForCheck(done.page); }   // only a filled form is worth holding (PAGES above)
     const usd = standIn.outcome(job.url)?.usd || 0;
     const video = await sendVideo(fetchImpl, site, token, job.id, done.video);   // before the result: the last result ends the night, and its token with it
     const night = {role: standIn.role(job.url), answers: standIn.said(job.url)};
