@@ -189,7 +189,7 @@ class TwoPlaces(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             head, mine = Path(folder) / 'b1-1', Path(folder) / 'b2-2'
             head.touch(); mine.touch()   # the first in line has not started: its ticket is empty
-            self.assertTrue(self.queue.place_words([head, mine], mine, Path(folder), time.time()).startswith('place 2 of 2'))
+            self.assertTrue(self.queue.place_words([head, mine], mine, Path(folder), time.time()).startswith('place 2 of 2'))   # clock: relative only the place line is read, not any age
 
     def test_a_push_gives_up_its_place_after_the_owners_wait(self):
         """The owner, 24 Dec 2026: "a push waits at most 5 minutes in that line" (near_queue.MAX_WAIT)."""
