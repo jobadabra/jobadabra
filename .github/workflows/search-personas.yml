@@ -127,7 +127,7 @@ jobs:
       - uses: actions/checkout@v5
         with: {persist-credentials: false}
       - name: Stop at once when no AI is left for this week (red, and no search is run)
-        if: (inputs.chain || 'codex,claude') == 'codex,claude'
+        if: inputs.chain == '' || inputs.chain == 'codex,claude'   # both plans were asked for: only then does "both used up" mean nothing can run
         run: curl -fsS --max-time 20 https://jobadabra-ai-broker.jobpilotto.workers.dev/health | python3 tools/persona-search/measured.py limits
       - name: Wait our place in line for the searches we run at once
         # Why (13 Nov 2026, owner via sa: "each workflow should take its necessary slots" · "First come, first serve"): the night takes 1 (one persona at a time), a by-hand run its at_once; the line is the broker's (jobadabra-web lib/claims.mjs)
