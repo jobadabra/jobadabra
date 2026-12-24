@@ -170,6 +170,22 @@
   // Mark a dropdown with its answer; your click opens the menu, and the answer is picked in it.
   // The rest of a multiple-choice menu's answer: queued when a pick took, armed again by the next __jobadabraNextCombo, so flow.js sees the first pick as done (the armed count fell)
   // before the same menu is clicked for the next choice.
+  // The box a person sees as the field, from the control the menu listens on: up through the wrappers that lay it out in a row (a menu's text box beside its arrow) or only wrap it.
+  // Why (24 Dec 2026, owner's screenshots: "the yellow borders/UI seems broken"): the hint went in beside the text box inside the menu's row, squeezed against the arrow and wrapped over it,
+  // and the outline went round the text box alone. Stops at a label, the form's own blocks, a wrapper holding another field and 6 levels; never above a wrapper that adds words (a label) or is taller than the field.
+  const inRow = el => { if (!el || el.matches('form, fieldset, body, html')) return false; const style = getComputedStyle(el); return /flex|grid/.test(style.display) && !/column/.test(style.flexDirection) && el.children.length > 1; };
+  const fieldBox = control => {
+    let box = control;
+    for (let level = 0; level < 6; level++) {
+      const parent = box.parentElement;
+      if (!parent || parent.matches('form, fieldset, label, body, html')) break;
+      if ([...parent.querySelectorAll('input:not([type=hidden]), select, textarea, [role=combobox]')].some(other => !box.contains(other))) break;   // a row that also holds another field (a phone's number beside its country)
+      const row = inRow(parent);
+      if (!row && (parent.textContent.trim() !== box.textContent.trim() || parent.getBoundingClientRect().height > box.getBoundingClientRect().height + 8)) break;   // a wrapper that adds words (its label) or height is past the field
+      box = parent;
+    }
+    return box;
+  };
   const moreChoices = [];
   let armedSeq = 0;
   let openedLast = null;   // the menu our own press opened last
@@ -185,17 +201,19 @@
       return 'shown';
     }
     const control = comboControl(el); control.__jobadabraDisarm?.();   // armed again (Use in the app, a re-arm): the earlier answer's click handler goes
-    control.style.outline = '3px solid #b87400';
-    control.style.outlineOffset = '2px';
+    const box = fieldBox(control);   // the whole field the person sees: the outline goes round it and the hint under it
+    box.style.outline = '3px solid #b87400';
+    box.style.outlineOffset = '2px';
     const badge = document.createElement('div');
     badge.className = 'jobadabra-badge';
     badge.textContent = `✈️ Click to choose: ${String(answer).split(' || ')[0]}`;
     badge.style.cssText = 'margin-top:4px;font:600 12px system-ui,sans-serif;color:#8a5700';
-    control.parentElement.insertBefore(badge, control.nextSibling);
+    const under = inRow(box.parentElement) ? box.parentElement : box;   // a field in a row with another (a phone's country): the hint goes under the row, not between them
+    under.parentElement.insertBefore(badge, under.nextSibling);
     control.dataset.jobadabraArmed = labelOf(el) || field;
     if (opts.consent) control.dataset.jobadabraConsent = 'true';
     control.dataset.jobadabraArmedId = String(++armedSeq);   // which menu flow.js has passed over, whatever menus are disarmed meanwhile (__jobadabraNextCombo)
-    const done = () => { control.style.outline = ''; badge.remove(); delete control.dataset.jobadabraArmed; delete control.dataset.jobadabraConsent; delete control.dataset.jobadabraArmedId; control.removeEventListener('mousedown', onOpen, true); };
+    const done = () => { box.style.outline = ''; badge.remove(); delete control.dataset.jobadabraArmed; delete control.dataset.jobadabraConsent; delete control.dataset.jobadabraArmedId; control.removeEventListener('mousedown', onOpen, true); };
     const onOpen = event => {
       if (!event.isTrusted) return;
       // Each opening is a try in the menu's one attempt log (page/attempts.js): one that failed on this state is not made again, and a menu gets a few in all, then it is

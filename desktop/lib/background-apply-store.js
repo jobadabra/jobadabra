@@ -80,7 +80,7 @@ function unclaimable(state, session, owner) {
 const UNREADABLE_RUN = Symbol('unreadable run');
 const NO_APPLICATION = 'no_application';   // the code of `appOf`'s error: no Application record, so nothing can ever be written for the job
 /** Build a serialized controller over Applications sections/events; failed store writes reject before any launch or submit is authorized. */
-export function createBackgroundApplyStore(storage, {call = engineCall, now = backgroundWaitNow, realNow = Date.now, uuid = randomUUID, stopped = () => false, log = appLog, sendOwner = sendOwnerFor(storage)} = {}) {
+export function createBackgroundApplyStore(storage, {call = engineCall, now = backgroundWaitNow, realNow = Date.now, uuid = randomUUID, stopped = () => false, log = appLog, sendOwner = sendOwnerFor(storage), wait} = {}) {
   const pressLines = createPressLines({log, now: realNow});   // one line per Submit and per later result (A90)
   const lane = createStoreLane({now: realNow});   // at most 3 calls at once, the person's job first; what this app last wrote (`known`)
   const ask = (entity, method, args = {}) => lane.run(args, () => call(storage, entity, method, args));
@@ -97,7 +97,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return result;
   };
   /** The job's own chain (and `PRESS` when `press`): `work(app)` runs after every earlier step of that job, never beside one. */
-  const serial = async (url, work, press = false) => { const app = await appOf(url); return chain(press ? [app.id, PRESS] : [app.id], () => work(app)); };
+  const serial = async (url, work, press = false, known = false) => { const app = await appOf(url, known); return chain(press ? [app.id, PRESS] : [app.id], () => work(app)); };
   /** A step of the app's own fill in Background: `work(app, known)` goes by what this app last wrote. Never for Full automation, a press, or what the person's word starts, moves or ends: those read the store.
    * `state: false`: only the job's record is remembered. A claim takes it so: until a browser holds the run, another computer with the same store may cancel it; after that it may not (handoff). */
   const step = async (url, work, {state = true} = {}) => {
@@ -106,7 +106,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   };
   const pressing = (url, work) => serial(url, work, true);   // a press permit: one at a time across jobs (the LinkedIn turn and its count)
   // The job's automation limit (renderer/max-automation.js), from its stored check, its own state and this run's memory. Every save carries it, so ending, requeueing or refilling a hand-off never drops it.
-  // Why (19 Dec 2026, coordinator 27 on #4966): when both writes fail ("database is locked") the job in hand must still not send itself, and a limit that cannot be read is never "no limit".
+  // Why (19 Dec 2026, coordinator 27 on #4966): when both writes fail ("database is locked") the job in hand must still not send itself, and a limit that cannot be read is never "no limit". This memory holds the cause too (24 Dec 2026): only a captcha's limit may be lifted (lift-limit.js).
   const lowered = new Map();   // Application id -> what set its limit
   const limited = (app, state) => lowered.has(app.id) || state?.maxAutomation === BACKGROUND || storedMax(app.apply_readiness) === BACKGROUND;
   const load = async (app, known = false) => {
@@ -115,7 +115,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     lane.forget(app.id);   // also when what comes back cannot be read: no later step goes by the older one
     const text = await ask('applications', 'section', {app_id: app.id, name: BACKGROUND_SECTION});
     const state = readState(text);
-    // Why (21 Dec 2026, seen live): a text that cannot be read counted as "no run", so the job could never go on and a new application could start beside it. It stops every step but the person's Cancel (cancelUnread).
+    // Why (21 Dec 2026, seen live): a text that cannot be read counted as "no run", so the job could never go on and a new application could start beside it. It stops every step but the person's Cancel (cancelUnread), and its cause stays unknown, so no look lifts it.
     if (!state && String(text || '').trim()) { lowered.set(app.id, ''); throw unreadableRun(app.id, String(text).length, {log}); }
     lane.noteState(app.id, state);
     return state;
@@ -125,7 +125,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   const heldOnly = ({held, afterPress, afterAt, sendWaits, ...state}) => ({...state, ...(sendWaits && AT_READY.has(state.state) ? {sendWaits} : {}), ...heldIn({...state, held}), ...keptAfter(state, {afterPress, afterAt})});   // the after-Send fields live as after-send.js says
   const save = async (app, given) => { const next = reopeningEnded(heldOnly(given)), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND, maxWhy: limitWhy(app, next, lowered.get(app.id))} : next; lane.forget(app.id); await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); lane.noteState(app.id, state); pressLines.saved(app, state); sendOwner.saved(app.url, state); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
-  // Why (19 Dec 2026, owner: "Yes, with these changes"; ae: set it when the captcha is seen, not from the final state): a CAPTCHA met during a fill lowers the job to Background for good.
+  // Why (19 Dec 2026, owner: "Yes, with these changes"; ae: set it when the captcha is seen, not from the final state): a CAPTCHA met during a fill lowers the job to Background, until a new look at its form finds none (24 Dec 2026, lift-limit.js); a sign-in wall does for good.
   // The limit goes on the hand-off itself (`manual`; that write rejects when it fails) and on the stored check the rows read. A failed write of the check is logged, and queue() reads the
   // hand-off too and writes the check again (review of #4966: a swallowed failure left the job able to send itself). A failed read writes nothing: an old copy would undo a newer check.
   const markBackground = async (app, why) => {
@@ -142,9 +142,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return await save(app, {...state, ...checkAfter(state, reason), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     } finally { if (lowers && (storedMax(app.apply_readiness) !== BACKGROUND || whyOfHandoff(reason) === WALL)) await markBackground(app, whyOfHandoff(reason)); }
   };
-  const {reserveFor, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines, sendOwner});
-
-  const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, sendOwner, now, realNow, uuid});
+  const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load});
+  const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, reserveBehind, sendOwner, now, realNow, uuid});
   /** The stored run. `known`: what this app last wrote of it will do (nothing is decided on it). */
   async function read(url, {known = false} = {}) { return load(await appOf(url, known), known); }
   // Whether the run the store holds for this job ended without an answer (Stop, Cancel, a quit or an update before the press) and starts afresh when the person applies again, in ANY mode.
@@ -337,6 +336,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return serial(url, async app => {
       const state = await load(app);
       if (!state || state.session !== session) return null;
+      if (quit) await reserveMissing(app, state);   // the person's Send whose reservation was still on its way at the quit
       if (pageGone && sentAtCheck(state)) return manual(app, state, UNKNOWN);
       if (quit) {
         const recovered = await recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate});
@@ -489,5 +489,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
   const lift = createLift({serial, load, save, ask, lowered, endedRun, log});
-  return {lift, calls: lane.calls, queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, afterCheck, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication, front: lane.front, isFront: lane.isFront};
+  return {lift, calls: lane.calls, queue, ended, claim, handoff, ready, checkpoint, reserve, reserveSent, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, afterCheck, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication, front: lane.front, isFront: lane.isFront};
 }
