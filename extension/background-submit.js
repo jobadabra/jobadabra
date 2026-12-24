@@ -10,9 +10,9 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const auto = mode === 'auto', readBack = globalThis.__jobadabraReadBack;
   const fields = all('input, textarea, select, [role=combobox], [aria-required=true]')
     .filter(el => !el.disabled && el.type !== 'hidden' && (visible(el) || (auto && el.type === 'file' && readBack?.shownSlot(el))));
-  // Why (13 Dec 2026, owner: "Yes, in the same PR"): an unanswered Yes/No pair and an unticked "… *" consent passed this check, so the AI judge was the only thing between them and a send. The
-  // starred questions known to be empty (page/asked-fields.js, loaded with the judge's sketch) stop it, and so do required menus with no input of their own that do not show our own pick; no reader, no proof. It only ever stops more.
-  const asked = globalThis.__jobadabraAsked, nothingOpen = asked?.open().length === 0 && asked.unproven().length === 0;
+  // Why (13 Dec 2026, owner: "Yes, in the same PR"; named clauses since A299, 24 Dec 2026): an unanswered Yes/No pair and an unticked "… *" consent passed this check, so the AI judge was the only thing between them and a send. The
+  // starred questions known to be empty (page/asked-fields.js, loaded with the judge's sketch) stop it (starred_empty), and so do required menus with no input of their own that do not show our own pick (menu_unproven); no reader, no proof (no_reader). It only ever stops more.
+  const asked = globalThis.__jobadabraAsked;
   // Why (18 Dec 2026, QA N01): an unread required question is unresolved even when the controls the reader recognized are filled.
   const unreadRequired = auto && all('[data-jobadabra-unread]').some(visible);
   const wordsOut = all('[data-jobadabra-unsaid]').some(el => readBack?.stateOf(el) !== 'committed');   // page/read-back.js unsaid
@@ -27,13 +27,12 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   };
   // Why (A229, seen live 23 Dec 2026): a day rate of "❓", our own open-question mark, counted as filled. A box holding one is not an answered box.
   const ourMark = fields.some(el => el.matches?.('input, textarea') && /\((?:new|guess|two answers:[^()]*)\)|❓/i.test(el.value || ''));
-  const requiredComplete = !ourMark && nothingOpen && !unreadRequired && !wordsOut && (!auto || uploads.every(slot => !slot.required || slot.given)) && fields.length > 0 &&
-    fields.every(el => auto ? el.validity?.valid !== false : typeof el.checkValidity !== 'function' || el.checkValidity()) &&
-    fields.filter(el => el.required || el.getAttribute?.('aria-required') === 'true' || el.dataset?.jobadabraOwed && globalThis.__jobadabraRequired?.owed(el) !== false).every(el => {
+  const owedHere = el => el.required || el.getAttribute?.('aria-required') === 'true' || el.dataset?.jobadabraOwed && globalThis.__jobadabraRequired?.owed(el) !== false;
+  const answered = el => {
       if (el.type === 'checkbox' || el.type === 'radio') return el.checked || el.type === 'radio' && !!el.name && fields.some(other => other.type === 'radio' && other.name === el.name && other.form === el.form && other.getRootNode?.() === el.getRootNode?.() && other.checked);
       if (el.type === 'file') return fileGiven(el);
       // A menu that is no input: the one proof of page/asked-fields.js menus, never its words, which may be a placeholder.
-      if (globalThis.__jobadabraReadBack && el.matches?.(globalThis.__jobadabraReadBack.MENU)) return asked.menus().some(menu => menu.el === el && menu.proven);
+      if (globalThis.__jobadabraReadBack && el.matches?.(globalThis.__jobadabraReadBack.MENU)) return (asked?.menus() || []).some(menu => menu.el === el && menu.proven);
       if (auto && el.matches?.('input, textarea, select')) return readBack?.stateOf(el) === 'committed';
       if (auto && el.getAttribute('role') === 'radiogroup') return [...el.querySelectorAll('[role=radio][aria-checked=true], input[type=radio]:checked')]
         .some(radio => visible(radio) && radio.closest('[role=radiogroup]') === el);
@@ -42,7 +41,25 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
       // A menu that shows its choice beside an empty search box is answered only by our own fill's choice, still shown (page/read-back.js ownPick); no reader, no answer.
       if (el.getAttribute?.('role') === 'combobox' && el.getAttribute('aria-expanded') === 'true' && el.matches?.('input')) return globalThis.__jobadabraReadBack?.ownPick(el) === true;   // text typed over an open list is no choice (A147)
       return !!clean(el.value || el.getAttribute?.('aria-valuetext') || el.textContent) || globalThis.__jobadabraReadBack?.ownPick(el) === true;
-    });
+  };
+  const valid = el => auto ? el.validity?.valid !== false : typeof el.checkValidity !== 'function' || el.checkValidity();
+  const bare = fields.filter(owedHere).find(el => !answered(el));
+  // What kind of control it is, as one of our own words: never its label, name or value.
+  const shape = el => el.getAttribute?.('role') === 'combobox' ? (el.getAttribute('aria-expanded') === 'true' ? 'combobox_open' : 'combobox') : /^[a-z-]{2,20}$/.test(el.type || '') ? el.type : 'other';
+  // Why (A299, seen live 24 Dec 2026): a form the judge read as ready was handed back with requiredComplete:false alone, so which clause held it could not be told. Each clause has a name; none, and the form is complete.
+  const incomplete = Object.entries({
+    our_mark: ourMark,
+    no_reader: !asked,
+    starred_empty: !!asked && asked.open().length > 0,
+    menu_unproven: !!asked && asked.unproven().length > 0,
+    unread_required: unreadRequired,
+    words_unsaid: wordsOut,
+    upload_missing: auto && uploads.some(slot => slot.required && !slot.given),
+    no_fields: fields.length === 0,
+    invalid_value: !fields.every(valid),
+    [`required_empty:${bare ? shape(bare) : ''}`]: !!bare,
+  }).filter(([, failed]) => failed).map(([name]) => name);
+  const requiredComplete = incomplete.length === 0;
   const named = clean(control) ? all('button, a, [role=button], input[type=submit], input[type=button]').filter(el => visible(el) && clean(el.innerText || el.textContent || el.value || el.getAttribute?.('aria-label')).toLowerCase() === clean(control).toLowerCase()) : [];
   const button = named.length === 1 ? named[0] : null;
   // Why (2026-10-28, e2e proof of Background automation, measured): a Submit button below the fold has no element at its point, so every filled form read as not safe and went to the person;
@@ -109,7 +126,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const current = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(evidence)))].map(value => value.toString(16).padStart(2, '0')).join('');
   if (action !== 'press') {
     const headings = all('h1, h2').map(el => clean(el.innerText)).filter(Boolean).slice(0, 6);
-    return {requiredComplete, safe, send, factsOnly, held: told, fileWhy, seal: current, snapshot: {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 800), inputs: fields.length}};
+    return {requiredComplete, incomplete, safe, send, factsOnly, held: told, fileWhy, seal: current, snapshot: {title: clean(document.title).slice(0, 180), headings, text: clean(document.body?.innerText).slice(0, 800), inputs: fields.length}};
   }
   if (globalThis.__jobadabraStopped || !safe || !requiredComplete || !seal || seal !== current) return {ready: false};
   // Why (10 Nov 2026, owner: "Fix it now (Recommended)"): this check (since 18 Dec 2026 also inside shadow roots, where the tag may sit) runs in the page's own world (it reads Stop there), where page/submit-press.js does not exist, so the floor was skipped and the click was a bare
@@ -143,4 +160,12 @@ export function automaticPress(token) {
 export function siteCheckIn() {
   const panel = globalThis.__jobadabraPanelForm;
   return !!panel?.fields().some(field => panel.isSyntheticCaptcha(field) && !field.filled);   // words-ok: the panel reader's own field identity, not page knowledge
+}
+
+/** In the form's frame, in the extension's world: what the page's own reader says of a check now. -> {check: one still to solve, badge: only an invisible one's corner badge}, or null when this frame has no reader. */
+export function checkFactsIn() {
+  const panel = globalThis.__jobadabraPanelForm;
+  if (!panel?.cornerBadges) return null;
+  const check = panel.fields().some(field => panel.isSyntheticCaptcha(field) && !field.filled);   // words-ok: the panel reader's own field identity, not page knowledge
+  return {check, badge: !check && panel.cornerBadges() > 0};
 }

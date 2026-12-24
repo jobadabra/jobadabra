@@ -164,6 +164,10 @@
   {
    "date": "2026-12-21",
    "reason": "form judge: a second ask when needs_person names nothing, NAME_IT_RULE added to the fingerprint (A100)"
+  },
+  {
+   "date": "2026-12-24",
+   "reason": "form_check: the form judge's second look at a check it named (3 invented pages); BADGE_RULE, CHECK_AGAIN_RULE and CHECK_SCHEMA join the form judge's fingerprint, asked only on that second look"
   }
  ],
  "promptFingerprint": {
@@ -171,7 +175,7 @@
   "rung2-frames": "062eb0c3862f408e",
   "rung3": "8004ebdcf1667435",
   "account-judge": "82bb54b889d5f14d",
-  "form-judge": "992a290e3db5146a",
+  "form-judge": "a2724d4b52c6e3bc",
   "fill-verify": "fe0e393f3680f14e",
   "fill-repair": "b9110b61a1151dbe",
   "rung4": "20b3ddfcca2ce90f"
@@ -501,6 +505,39 @@
    },
    "outcome": "other",
    "status": "miss"
+  },
+  "check-en-corner-badge-only": {
+   "question": "form_check",
+   "expect": {
+    "outcome": "none",
+    "accept": [
+     "none"
+    ]
+   },
+   "outcome": "none",
+   "status": "exact"
+  },
+  "check-en-frame-unexplained": {
+   "question": "form_check",
+   "expect": {
+    "outcome": "unsure",
+    "accept": [
+     "unsure"
+    ]
+   },
+   "outcome": "unsure",
+   "status": "exact"
+  },
+  "check-en-human-box-above-submit": {
+   "question": "form_check",
+   "expect": {
+    "outcome": "check",
+    "accept": [
+     "check"
+    ]
+   },
+   "outcome": "check",
+   "status": "exact"
   },
   "cloudera-workday": {
    "expect": {

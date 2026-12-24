@@ -243,11 +243,11 @@ export async function pickUploadSlot(storage, body, {client} = {}) {
 }
 
 /** A judgment's log fields: fixed words, the page's own label, and what the page did with the file (lib/form-judge.js file_state). */
-const judgmentLog = answer => ({botCheck: !!answer.botCheck, ...(answer.needs ? {needs: answer.needs.slice(0, 60)} : {}), ...(answer.needsKind ? {needsKind: answer.needsKind} : {}), ...(answer.fileState ? {file: answer.fileState} : {}), ...(answer.unlisted ? {unlisted: answer.unlisted} : {}), ...(answer.reasked ? {reasked: true} : {}), ...(answer.unnamed ? {unnamed: true} : {})});
+const judgmentLog = answer => ({botCheck: !!answer.botCheck, ...(answer.check ? {check: answer.check} : {}), ...(answer.needs ? {needs: answer.needs.slice(0, 60)} : {}), ...(answer.needsKind ? {needsKind: answer.needsKind} : {}), ...(answer.fileState ? {file: answer.fileState} : {}), ...(answer.unlisted ? {unlisted: answer.unlisted} : {}), ...(answer.reasked ? {reasked: true} : {}), ...(answer.unnamed ? {unnamed: true} : {})});
 // The form judge's login-wall and account-to-create flags, only when it gave them (the apply triage read, PR C2a); an absent flag stays absent, never false.
 const pageFlags = answer => ({...(typeof answer.loginWall === 'boolean' ? {loginWall: answer.loginWall} : {}), ...(typeof answer.accountCreation === 'boolean' ? {accountCreation: answer.accountCreation} : {})});   // words-ok: the judge's own flag names, not a page word list
 // What only a form judgment carries to the extension (extension/next-step.js, ladder/silence.js).
-const formFields = (phase, answer) => phase === 'form' && !answer.error ? {step: answer.step || 'unsure', nextControl: answer.nextControl || '', submitControl: answer.submitControl || '', confidence: answer.confidence || 0, blockedKind: answer.blockedKind || '', fileState: answer.fileState, ...(answer.unnamed ? {unnamed: true} : {})} : {};
+const formFields = (phase, answer) => phase === 'form' && !answer.error ? {step: answer.step || 'unsure', nextControl: answer.nextControl || '', submitControl: answer.submitControl || '', confidence: answer.confidence || 0, ...(answer.check ? {check: answer.check} : {}), blockedKind: answer.blockedKind || '', fileState: answer.fileState, ...(answer.unnamed ? {unnamed: true} : {})} : {};
 // The AI's judgment on a sign-up page, before the account button ('ready') or after it ('result'): fixed answers, never a value the person typed (lib/account-judge.js).
 export async function decideAccountJudge(storage, body, {judge = judgeAccount, client} = {}) {
   if (body?.phase === 'format') {   // another way to write a value the site refused (lib/format-judge.js): the site's error text in, one fixed writing out
@@ -272,7 +272,7 @@ export async function decideAccountJudge(storage, body, {judge = judgeAccount, c
   }
   const phase = body?.phase === 'result' ? 'result' : body?.phase === 'form' ? 'form' : 'ready';
   noteAsk(body?.sketch?.url, {route: '/extension/account-judge'});   // the page as this ask saw it, kept by the e2e capture (lib/live-capture.js)   // 'form': the application form's own readiness (lib/form-judge.js)
-  const answer = phase === 'form' ? await judgeForm(client === undefined ? aiClient(storage, {lane: 'page'}) : client, body?.sketch || {}) : await judge(client === undefined ? aiClient(storage, {lane: 'page'}) : client, body?.sketch || {}, phase);
+  const answer = phase === 'form' ? await judgeForm(client === undefined ? aiClient(storage, {lane: 'page'}) : client, body?.sketch || {}, {again: body?.again === 'check'}) : await judge(client === undefined ? aiClient(storage, {lane: 'page'}) : client, body?.sketch || {}, phase);
   captureCall({route: '/extension/account-judge', request: {phase, sketch: body?.sketch || {}}, answer: {answer: answer.answer || '', error: answer.error || '', needsKind: answer.needsKind || '', step: answer.step || '', blockedKind: answer.blockedKind || ''}});   // the live ask a replay's miss is compared with (e2e only, scrubbed: lib/live-capture.js)
   appLog('extension', answer.error ? `account judgment ${phase}: none (${answer.error})` : `account judgment ${phase}: ${answer.answer}`, judgmentLog(answer));   // the page's own labels (and a label the AI named that the page lacks), never a value
   const judged = {rung: 2, signal: signalOf(answer)}, climb = ladderLine(judged);   // the same fixed signals as page-kind

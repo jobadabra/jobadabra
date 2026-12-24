@@ -8,6 +8,7 @@ import {api, settings, planAnswers} from './flow.js';
 import {isStopped, stopGeneration} from './stop-state.js';
 import {automaticPress, siteCheckIn, submissionPage} from './background-submit.js';
 import {checkOpen} from './check-over.js';
+import {afterNone} from './check-second-look.js';
 import {decide, logBoot} from './log.js';
 import {heldAtSend} from './held-at-send.js';
 import {formAfterAnswer, formNext, forgetJudged} from './form-ready.js';
@@ -134,8 +135,9 @@ async function writeAfterCheck(session, answers) {
   return placed;
 }
 // The hand-overs that end the run: its page stops too, so a fill already running there ends at its next stage. Any other one keeps the page, so a question can be answered in place.
+// Why (24 Dec 2026, seen live, via coordinator 27): after a lifted hold the page was as it had been judged, so nobody judged it again and the form stood in "filling"; `go` forgets that verdict, and the fresh look decides.
 // The person's own step on a held page, a check or a sign-in (check-passed.js). `reader`: fill-flow.js's page readers, which imports this file, so it hands them over (initFillFlow).
-const checks = createCheckPassed({sinceOurs: msSinceOurMove, owned, done: tabId => setApply(tabId, 'done'), go: async tabId => { setApply(tabId, WORKING); await clearCheckNeed(tabId); await pageGo({tabId, allFrames: true}); }, write: writeAfterCheck, hold: async tabId => { setApply(tabId, 'your-turn'); await pageHold(tabId); }, reader: () => reader, judge: formAfterAnswer, jobOf, isStopped,
+const checks = createCheckPassed({sinceOurs: msSinceOurMove, owned, done: tabId => setApply(tabId, 'done'), go: async tabId => { forgetJudged(tabId); setApply(tabId, WORKING); await clearCheckNeed(tabId); await pageGo({tabId, allFrames: true}); }, write: writeAfterCheck, hold: async tabId => { setApply(tabId, 'your-turn'); await pageHold(tabId); }, reader: () => reader, judge: formAfterAnswer, jobOf, isStopped,
   tell: async (session, payload) => request({owner: (await chrome.storage.local.get('backgroundOwner')).backgroundOwner, session}, payload)});
 /** fill-flow.js hands its page readers over ({askKind, readAgain}): it imports this file, so this file cannot import it. */
 export function setBackgroundReader(parts) { reader = parts; }
@@ -239,7 +241,7 @@ export async function backgroundChallenge(tabId, reason = 'captcha_runtime', aft
   // The page that showed the sign-in, so the app can tell LinkedIn's own (the person's session ran out) from a wall on the job's site (lib/easy-apply-batch.js wallReason).
   const page = reason === 'sign_in_required' ? await chrome.tabs.get(tabId).then(tab => tab?.url || '', () => '') : '';   // words-ok: our own hand-off reason id, not page knowledge
   // Which post this is and the worker's run, for the app's line about one that arrives after a pass (A200); nothing is decided from them.
-  const told = await request(context, {action: 'manual', reason, post: judged ? 'judge' : readBegan ? 'first read' : 'background', run: logBoot, ...seen, ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(missing.length ? {missing} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
+  const told = await request(context, {action: 'manual', reason, post: judged ? 'judge' : readBegan ? 'first read' : 'background', run: logBoot, ...seen, ...afterNone(context.session, Date.now(), isCheckReason(reason)), ...(page ? {page} : {}), ...(reason === 'submission_outcome_unknown' ? {...(AFTER_WORDS.has(afterPress) ? {afterPress} : {}), ...(missing.length ? {missing} : {}), ...(readAt ? {readAt} : {})} : {})}).catch(() => null);
   if (told?.ok) await owned().patch(context.session, {told: true});
   if (told?.ok && missing.length) await owned().refusedByPage(context.session);   // the app holds it as a question again: the person's answer may lift it
   const row = await owned().inspect(context.session);
@@ -326,7 +328,7 @@ async function pressRefusal(tab, session, generation) {
   return (await owned().inspect(session))?.manualRequired === true ? 'needs_user' : '';
 }
 /** What held the page back, for the log: the gate's own reason names and why a file is not in, never a page word. */
-const heldWhy = ({held, fileWhy, send}) => ({...(send ? {send} : {}), ...(held?.length ? {held: held.join(' ')} : {}), ...(fileWhy ? {file: fileWhy} : {})});
+const heldWhy = ({held, fileWhy, send, incomplete}) => ({...(send ? {send} : {}), ...(incomplete?.length ? {incomplete: incomplete.join(' ')} : {}), ...(held?.length ? {held: held.join(' ')} : {}), ...(fileWhy ? {file: fileWhy} : {})});
 /** Accept the current server judgment, inspect the real form, then consume at most one persisted Full automation permit. */
 export async function backgroundFormReady(tab, frameId, answer, seal) {
   const context = await backgroundContext(tab.id);

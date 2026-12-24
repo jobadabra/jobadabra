@@ -51,6 +51,7 @@ const JUDGE_OUTCOMES = {
   fill_verify: (result, expect) => result.verdicts.find(row => row.n === expect.control)?.verdict || 'unsure',
   form_step: result => result.step,
   form_flags: flagsOutcome,
+  form_check: result => result.check,   // the second look at a check the judge named (lib/form-judge.js CHECK_AGAIN_RULE)
 };
 const judgeOutcome = (question, result, expect) => (result.error ? 'unsure' : (JUDGE_OUTCOMES[question] || (answer => answer.answer))(result, expect));
 async function scoreJudge(fixture, base, {clientFor, pending}) {
@@ -59,7 +60,7 @@ async function scoreJudge(fixture, base, {clientFor, pending}) {
   let captured = null;
   const client = clientFor ? clientFor(fixture) : replayClient(fixture.answer);
   const tee = {messages: {create: async body => { const response = await client.messages.create(body); try { captured = JSON.parse(response.content?.find(block => block.type === 'text')?.text || ''); } catch { /* the judge says so */ } return response; }}};
-  const result = question === 'fill_repair' ? await askRepair(tee, fixture.sketch, fixture.misses) : question === 'fill_verify' ? await judgeFill(tee, fixture.sketch) : question.startsWith('form_') ? await judgeForm(tee, fixture.sketch) : await judgeAccount(tee, fixture.sketch, question === 'account_result' ? 'result' : 'ready');
+  const result = question === 'fill_repair' ? await askRepair(tee, fixture.sketch, fixture.misses) : question === 'fill_verify' ? await judgeFill(tee, fixture.sketch) : question.startsWith('form_') ? await judgeForm(tee, fixture.sketch, {again: question === 'form_check'}) : await judgeAccount(tee, fixture.sketch, question === 'account_result' ? 'result' : 'ready');
   const outcome = judgeOutcome(question, result, fixture.expect);
   const confidence = Number(result.confidence ?? captured?.confidence) || 0;
   return {...base, outcome, confidence, rung: result.error ? 0 : question === 'fill_repair' ? 3 : 2, route: '', digestOk: null, status: pending ? 'pending' : statusOf(fixture.expect, outcome, confidence), note: fixture.note || '', answer: captured || fixture.answer || null};

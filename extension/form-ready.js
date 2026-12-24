@@ -4,6 +4,7 @@
 // The answer is kept per tab for the sketch it was given (asked again only when the page changed), one look at a time. Guards: app-core/test/form-ready.test.js, desktop/test/unit/main/form-judge.test.js.
 import {backgroundContext, backgroundFormReady} from './background-apply.js';
 import {submissionPage} from './background-submit.js';
+import {secondLook} from './check-second-look.js';
 import {apiFor, gaveUpOn, settings} from './flow.js';
 import {decide} from './log.js';
 import {flagAccount} from './account-fill.js';
@@ -116,6 +117,17 @@ async function settledSketch(tab, frameId, mode) {
   return {sketch: await sketchOf(tab.id, frameId, 'MAIN'), seal: inspected?.seal};
 }
 
+/** The judge's verdict to act on: a check it named is looked at once more before anything is handed over (check-second-look.js). */
+const settledVerdict = (tab, frameId, config, background, first) => secondLook({context: background, ...first,
+  inPage: func => run(tab, frameId, func),
+  inspect: () => run(tab, frameId, submissionPage, ['inspect', {mode: background.mode}], 'MAIN'),
+  read: async () => {
+    const page = await settledSketch(tab, frameId, background.mode);
+    if (page.sketch) page.sketch.onTop = await run(tab, frameId, onTop, [], 'MAIN') || null;
+    return page;
+  },
+  ask: sketch => apiFor(tab.id, config, '/extension/account-judge', {method: 'POST', body: JSON.stringify({phase: 'form', again: 'check', sketch, background})})});
+
 // Tabs between our own "next step" press and that step's fill: tab id -> the press's mark. Why (22 Dec 2026, A167, run 50981394878): a second check judged step 2 about 50 ms after our own
 // "Save and continue", before anything was filled there, and its hand-back stopped every later fill. A look that begins in this window says nothing about the new step, so none is taken.
 // A site's check, a sign-in and the person's Stop do not come through here. Guard: desktop/test/unit/extension/step-handback.test.js.
@@ -169,7 +181,7 @@ async function lookOnce(tab, frameId, again, before, by) {
   const config = await settings();
   if (config.workerUrl && !config.workerUrl.startsWith('http://127.0.0.1')) return seen;   // your own Worker: no app to ask
   const background = await backgroundContext(tab.id);
-  const {sketch, seal} = await settledSketch(tab, frameId, background?.mode);   // with the one control reader loaded first (judge-sketch.js)
+  let {sketch, seal} = await settledSketch(tab, frameId, background?.mode);   // with the one control reader loaded first (judge-sketch.js)
   if (!sketch) return seen;
   sketch.onTop = await run(tab, frameId, onTop, [], 'MAIN') || null;   // what sits on top of the form, by structure (on-top.js)
   const sig = sigOf(sketch);
@@ -178,11 +190,12 @@ async function lookOnce(tab, frameId, again, before, by) {
   const silent = unanswered.get(tab.id);
   if (silent?.sig === sig && silent.n >= MAX_NO_ANSWER) return seen;   // asked enough times without an answer: the same page is not asked again
   let down = false;   // no reply at all: an HTTP error carries its status, so the app is there
-  const answer = await apiFor(tab.id, config, '/extension/account-judge', {method: 'POST', body: JSON.stringify({phase: 'form', sketch, background})}).catch(error => { down = !error?.status; return null; });
+  let answer = await apiFor(tab.id, config, '/extension/account-judge', {method: 'POST', body: JSON.stringify({phase: 'form', sketch, background})}).catch(error => { down = !error?.status; return null; });
   if (!answer?.answer) { await noAnswer(tab, frameId, sig, silent, down); return seen; }   // no AI or no answer: the panel keeps its own count
   unanswered.delete(tab.id);
   judged.set(tab.id, sig);
   seen.answered = true;
+  ({answer, seal, sketch} = {seal, sketch, ...await settledVerdict(tab, frameId, config, background, {answer})});
   await showVerdict(tab, frameId, config, sketch, answer, by);
   if (await backgroundFormReady(tab, frameId, answer, seal)) return seen;
   // The site's own error about what was entered, on a phone number: it is typed again in another writing the AI names from the error text (format-retry.js, at most twice), then the page is judged anew.

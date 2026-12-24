@@ -26,6 +26,8 @@ test('final click requires one visible named control, valid fields, unchanged se
   assert.equal(readied.ready, true);
   assert.deepEqual(tags, [['data-jobadabra-press', readied.token]]);
   assert.equal(clicks, 0, 'the page world never clicks: the floor lives in the extension\'s world');
+  // A299 (seen live 24 Dec 2026): a ready form was handed back with requiredComplete:false and nothing said which of its clauses it was.
+  assert.deepEqual(proof.incomplete, []);
   field.value = 'Changed';
   assert.equal((await submissionPage('press', {control: 'Send application', seal: proof.seal})).ready, false);
   assert.equal(tags.length, 1, 'a changed form is never tagged');
@@ -38,6 +40,11 @@ test('final click requires one visible named control, valid fields, unchanged se
   // Why (13 Dec 2026, owner: "Yes, in the same PR"): the send check is stricter: a question the page reader knows is empty, or no reader at all, is never complete.
   missing.push('Are you allowed to work here?');
   assert.equal((await submissionPage('inspect', {control: 'Send application'})).requiredComplete, false, 'an open starred question stops the send');
+  assert.deepEqual((await submissionPage('inspect', {control: 'Send application'})).incomplete, ['starred_empty'], 'A299: the clause is named, never the question');
+  missing.length = 0;
+  field.value = ''; field.getAttribute = name => ({role: 'combobox', 'aria-expanded': 'true'})[name] ?? null; field.matches = selector => selector === 'input';
+  assert.deepEqual((await submissionPage('inspect', {control: 'Send application'})).incomplete, ['required_empty:combobox_open'], 'A299: a required menu left open says so');
+  delete field.matches; field.value = 'Changed'; field.getAttribute = name => name === 'data-jobadabra-grounding' ? 'known' : null;
   missing.length = 0;
   const reader = globalThis.__jobadabraAsked;
   delete globalThis.__jobadabraAsked;

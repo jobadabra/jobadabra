@@ -25,14 +25,22 @@ import {besideSteps} from './search-beside.js';
 import {readAhead, stopReadAhead} from './read-ahead.js';
 
 // What a search-kind row says when it ends: the digest problem, and the counts of the run's own summary (data/reports/last-run.json) when it is this run's.
-const searchSummary = storage => (record, log) => {
+// queues({stopped}, scored): whether the scoring queue starts after this search; then its "none scored this run" warning says the jobs are scored next (scoredNext).
+const searchSummary = (storage, queues = () => false) => (record, log, outcome = {}) => {
   const problem = deliveryProblem(log);   // the digest the bot could not deliver: said on the run, not only as "Failed"
   let summary = {};
   try { summary = JSON.parse(storage.readText('data/reports/last-run.json')); } catch {}
   const fresh = summary.started_at && Date.parse(summary.started_at) >= record.id - 60000;
   return {...(problem ? {problem} : {}), ...(fresh ? {found: summary.jobs ?? null, feeds: summary.feeds ?? null, new: summary.new ?? 0, changed: summary.changed ?? 0,
-    scored: summary.score?.done ?? summary.score?.scored ?? null, usd: summary.usd ?? 0, warnings: summary.warnings || []} : {})};
+    scored: summary.score?.done ?? summary.score?.scored ?? null, usd: summary.usd ?? 0,
+    warnings: scoredNext(summary.warnings || [], queues(outcome, Number(summary.score?.done ?? summary.score?.scored) || 0))} : {})};
 };
+/**
+ * The engine's "N job(s) waiting, none scored this run" (src/daily_helpers.py none_scored), said as "none scored yet: they are scored next" when the scoring queue really starts after the search.
+ * If the queue scores none either, its own ending is the alert, as before (search-flow.js queueEnding).
+ * Why (A306, 24 Dec 2026, coordinator 27: "say 'none scored yet, they are scored next' only when the score run really was started"): a caught-up search said 0 of 769 scored while its queue scored 32 minutes later.
+ */
+export const scoredNext = (warnings, queued) => (queued ? warnings.map(line => String(line).replace(/^(\d+ job\(s\) waiting), none scored this run$/, '$1, none scored yet: they are scored next')) : warnings);
 // What runs after a Find jobs and its score queue end on this Mac (lib/auto-check.js: up to 5 new Strong matches checked); after the queue, since both use the engine.
 const afterSearch = new Set();
 /** Adds `fn` to run once each Find jobs and its score queue end (not after a stopped search); a throwing `fn` is ignored. Returns the function that removes it. */
@@ -48,9 +56,10 @@ export function refresh(storage, onLine, mode = 'run', trigger = 'you', {note = 
   let left = 0, waits = false, unusable = false;   // found jobs this search said it did not score; whether it kept jobs or postings waiting for the check after it
   const seen = line => { left = waitingOf(line) ?? left; waits = waits || waitsOf(line); unusable = unusable || answersUnusable(line); };
   const health = searchFlow(trigger, {ai: () => aiReadyOf(storage)});   // how the search ends, for Flow health
-  return tracked(storage, 'search', trigger, onLine, (tee, signal) => { health.begin(); return searchOnce(storage, line => { seen(line); tee(line); }, mode, trigger, {employers, signal, note}); }, {mode}, searchSummary(storage), {note})
+  const queueOf = (run, scored) => queueMax({left, waits, scored, stopped: !!run?.stopped || unusable, ai: aiReadyOf(storage)});   // one decision: the warning's words and the queue's start
+  return tracked(storage, 'search', trigger, onLine, (tee, signal) => { health.begin(); return searchOnce(storage, line => { seen(line); tee(line); }, mode, trigger, {employers, signal, note}); }, {mode}, searchSummary(storage, (run, scored) => queueOf(run, scored) > 0), {note})
     .then(done => {
-      const max = done?.run ? queueMax({left, waits, scored: Number(done.run.scored) || 0, stopped: !!done.run.stopped || unusable, ai: aiReadyOf(storage)}) : 0;
+      const max = done?.run ? queueOf(done.run, Number(done.run.scored) || 0) : 0;
       const queue = max ? scoreQueue(storage, onLine, trigger, {max, send}).catch(() => null) : null;
       void health.end(done?.run, queue);
       void runAfterSearch(done, queue);   // a stopped search starts nothing after it

@@ -97,6 +97,8 @@ export function createAutoLine({client, reserve, stopped = async () => false, se
     /** POST /extension/account-judge: the form phase of this job's tab is judged by the Mac's form judge, with its proof kept for `ready`; every other phase answers nothing, as the fill night does. */
     async formJudge(body) {
       if (body?.phase !== 'form' || !mine(body.background)) return {};
+      // Why (24 Dec 2026, coordinator 27): a server holds for a check as before; the second look (extension/check-second-look.js) is first proven on forms a person watches. No answer, and no AI call for it.
+      if (body.again) return {ok: true, answer: ''};
       const answer = await judge(client, body.sketch || {});
       if (answer.error) return {ok: true, answer: '', error: answer.error};
       const proof = uuid(), signature = createHash('sha256').update(JSON.stringify(body.sketch || {})).digest('hex');

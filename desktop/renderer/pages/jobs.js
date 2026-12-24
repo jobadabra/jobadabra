@@ -48,6 +48,7 @@ import {markReady, refreshReady} from './jobs-ready.js';
 import {refreshOne} from './jobs-one.js';
 import {storeName} from '../store-words.js';
 import {jobWrites} from '../job-writes.js';
+import {createListReload} from '../list-reload.js';
 import {jobPlace} from '../targets.js';
 import {wireApplyDialog} from './jobs-apply.js';
 import {readThroughStep} from '../apply-readiness-read.js';
@@ -110,7 +111,7 @@ export async function loadJobs() {
       if (saved?.result?.jobs) { showJobsData(withoutProfileVerdict(saved.result)); jobsState.jobsLoading = false; renderJobs(); $('jobs-stats').textContent += t('pagesShortJobs.m204', {"savedAgo": savedAgo(saved.at)}); jobsState.jobsLoading = true; }
     }
     const fresh = await writes.read();
-    if (fresh) { showOutdatedJobs(false); showJobsData(fresh); freshJobs = !fresh.stale; }  // from Notion now, not the cache: safe to ask about what's still Applying. null: a job was written meanwhile, its own read paints
+    if (fresh) { showOutdatedJobs(false); showJobsData(fresh); freshJobs = !fresh.stale; reload.fresh(); }  // from Notion now, not the cache: safe to ask about what's still Applying. null: a job was written meanwhile, its own read paints
     else await writes.settled();   // that write's reread paints the fresh list: a Start waits for it too (jobs-state.js)
   } catch (error) {
     if (isOutdated(error)) { shared.allJobs = []; showOutdatedJobs(true); $('jobs-stats').textContent = ''; }   // the app is older than its engine: the Restart card, not the saved list
@@ -158,21 +159,14 @@ async function showMore() {
 }
 // A refresh's lines that change the list while it runs: jobs closed outside your search, scores written to Notion so far. The list is read again
 // then, without the loading state, so the counts move as it works (owner, 7 Oct 2026: "I want to see the 2971 decrease live").
-// Each scored job counts too (owner, 7 Oct 2026: the total stayed at 51 while a refresh scored), at most one read every RELOAD_MS, the last one
-// always made, so the number climbs as the refresh works.
+// Each scored job counts too (owner, 7 Oct 2026: the total stayed at 51 while a refresh scored). How often, and when nobody looks: renderer/list-reload.js.
 export const LIST_CHANGED = /^First jobs: [1-9]\d* (?:found|scored)|^Jobs so far: [1-9]\d* new|^Closed [1-9]\d* job\(s\)|^Job Matches: \d+ created, \d+ updated \(so far\)|^Scored [1-9]\d* of \d+ job\(s\)$|^Score queue: done$|^Check queue: done$/;   // the last: the queue listed the jobs the search had no time to check (src/press/after_search.py)
-export const RELOAD_MS = 10000;
-let quietReload = null, lastReload = 0, reloadLater = null;
-function reloadQuietly() {
-  if (quietReload || reloadLater) return;
-  const wait = Math.max(0, lastReload + RELOAD_MS - Date.now());
-  reloadLater = setTimeout(() => {
-    reloadLater = null;
-    lastReload = Date.now();
-    quietReload = Promise.all([writes.read(), refreshLastRun()]).then(([fresh]) => { if (fresh?.jobs) { showJobsData(fresh); renderJobs(); } })   // the run's start too: a mid-run reload counts New since THIS run
-      .catch(() => {}).finally(() => { quietReload = null; });
-  }, wait);
-}
+const jobsShown = () => !document.querySelector('.view[data-view="jobs"]')?.hidden;
+const reload = createListReload({
+  seen: () => (document.hidden ? '' : jobsShown() ? 'page' : 'window'),
+  read: async () => { const [fresh] = await Promise.all([writes.read(), refreshLastRun()]); if (fresh?.jobs) { showJobsData(fresh); renderJobs(); } },   // the run's start too: a mid-run reload counts New since THIS run
+});
+for (const name of ['visibilitychange', 'page-opened']) document.addEventListener(name, () => reload.shown());
 // Why (#2759, as strategy.js's saved copy): a saved list older than a Profile rebuild would bring "Your Profile is empty" back for the seconds before the fresh read; only the fresh read says it.
 const withoutProfileVerdict = ({profile_empty, ...rest}) => rest;
 export function showJobsData(data) {
@@ -403,7 +397,7 @@ export async function init() {
     keepRunLine(shared.logLines, line);   // as the app keeps it: the newest "Still running" of a row, the newest tick of each kind, every result
     refreshActivity();
     scoreQueueLine(line);   // the queue after a search: its state redraws the list (score-queue-state)
-    if (LIST_CHANGED.test(line)) reloadQuietly();
+    if (LIST_CHANGED.test(line)) reload.changed();
   });
   // Running: its progress; done: the last Refresh jobs run itself, not whichever task happens to be running now. In Reports → Run history (owner, 4 Dec 2026:
   // the one-line status, red on a failed run, opens the run history), on that run.

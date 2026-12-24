@@ -35,7 +35,7 @@ export const routes = {
   '/extension/escalate': {auth: 'token', handles: [L('server-routes.js'), L('server-pages.js'), L('ladder/rung4-picture.js')], request: {url: 'string', kind: 'string?', sketch: 'object?', image: 'string?', reason: 'string?', feedback: 'any?'},
     response: {action: 'string?', control: 'any?', why: 'string?', by: 'string?', usd: 'number?', value: 'any?', option: 'any?', detail: 'any?'}},
   '/extension/account-judge': {auth: 'token', handles: [L('server-routes.js'), L('server-pages.js')],
-    request: {phase: 'string', sketch: 'object?', background: 'any?', label: 'string?', message: 'string?', tried: 'array?', verdicts: 'array?', results: 'array?'},
+    request: {phase: 'string', again: 'string?', sketch: 'object?', background: 'any?', label: 'string?', message: 'string?', tried: 'array?', verdicts: 'array?', results: 'array?'},
     response: {answer: 'string?', counts: 'any?', step: 'string?', blockedKind: 'string?', needs: 'string?', format: 'any?', verdicts: 'any?', repairs: 'any?'}},
   '/extension/pick-choice': {auth: 'token', handles: [L('server-routes.js'), L('server-pages.js')],
     request: {label: 'string', value: 'string?', options: 'array', searchable: 'boolean?', tried: 'array?', consent: 'boolean?'}, response: {choice: 'string?'}},

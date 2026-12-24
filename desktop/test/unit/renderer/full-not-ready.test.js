@@ -17,6 +17,7 @@ globalThis.window.pilot = new Proxy({
 }, {get: (all, key) => all[key] || (async () => null)});
 const {renderLive, closeLive} = await import('../../../renderer/pages/session-live.js');
 (await import('../../../renderer/pages/session-menu.js')).init(new Proxy({}, {get: () => () => []}));
+const {markOf} = await import('../../../renderer/step-mark.js');
 const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(resolve => setImmediate(resolve)); };
 const held = count => ({id: 'full', kind: 'form', url: 'https://jobs.example.test/full', company: 'Northwind', title: 'Engineer',
   background: {mode: 'fill', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', ...(count ? {count} : {})}});
@@ -27,6 +28,16 @@ test('the row: Filled only on the page\'s own count of 0 left', () => {
   assert.equal(step({total: 7, left: 0}), 'ReviewSubmit');
   for (const count of [null, {total: 0, left: 0}, {total: 7, left: 1}]) assert.equal(step(count), 'FinishForm', JSON.stringify(count));
   assert.equal(step({total: 7, left: 0}, 2), 'FinishForm', 'the live page shows fields left');
+});
+
+// A302 (seen live 24 Dec 2026): the day rate and availability stood empty and the row said "All filled"; optional questions are named, and they never block.
+test('A302: empty optional questions keep the job ready, and the row names them in place of "All filled"', () => {
+  const report = {count: {total: 5, left: 0}, optional: ['Day rate', 'Availability']};
+  const step = nextStep(held({total: 5, left: 0}), {form: report});
+  assert.deepEqual(step, ['ReviewSubmit', {optional: 2}]);
+  assert.deepEqual([markOf(step).text, markOf(step).tone], ['2 optional questions', 'good']);
+  assert.equal(markOf(['ReviewSubmit', {optional: 1}]).text, '1 optional question');
+  assert.equal(markOf(nextStep(held({total: 5, left: 0}), {form: {...report, optional: []}})).text, 'All filled');
 });
 
 test('the drawer says the same, and its button opens the live preview at the page\'s Submit without sending', async t => {
@@ -48,3 +59,4 @@ test('the drawer never says so on an unknown count', async t => {
   assert.deepEqual(footer().map(each => each.textContent), ['Finish in live preview']);
   assert.doesNotMatch(doc.body.textContent, /Review the filled application/);
 });
+

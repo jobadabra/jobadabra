@@ -5,7 +5,7 @@
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 import {codeWaits} from './code-asked.js';
-import {fileStep, turnAction} from './pipeline-stage.js';
+import {fileStep, turnAction, emptyOptional} from './pipeline-stage.js';
 import {askedHere, readinessOf} from './apply-readiness-view.js';
 import {accountNeed} from './apply-triage-mode.js';
 import {closedQuestions} from './live-card.js';
@@ -92,7 +92,7 @@ function wallStep(held, reason, now, facts) {
 }
 // "Filled" only on the page's own count of 0 left (owner, 23 Dec 2026: "Yes, ship it (Recommended)"): an unknown count, or one above 0, stays FinishForm.
 const full = (form, facts) => !facts.left && Number(form?.count?.total) > 0 && !form.count.left;
-const filledIfFull = (step, item, facts) => (step[0] === 'FinishForm' && full(facts.form || item.background, facts) ? ['ReviewSubmit', {}] : step);
+const filledIfFull = (step, item, facts) => (step[0] === 'FinishForm' && full(facts.form || item.background, facts) ? ['ReviewSubmit', emptyOptional(facts.form)] : step);
 /** No page is open for it, whatever it asked before: a copy kept here goes on from it (A118), and one that never left the queue starts. */
 const noPageYet = (held, reason) => keptHere(held) || emptyThere(held) || reason === 'not_started';   // words-ok: our own hand-off reason id, not page knowledge
 function stepOf(item, facts, now) {

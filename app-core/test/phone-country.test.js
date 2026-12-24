@@ -79,3 +79,25 @@ test('a menu that turns out to list codes once picked is corrected before the fi
   assert.match(badge('cc'), /Romania/);
   assert.deepEqual({ ...window.__jobadabraPhoneCheck() }, { country: 'other', number: 'match', corrected: true }, 'the log says it in code words, never the number');
 });
+
+test('the site sets the right country from the number we typed: confirmed as ours and never pressed', { skip }, async (t) => {
+  const { window, badge } = await fill(GROUP(), [kit('cc')], {}, t);
+  const box = window.document.getElementById('cc'), draw = (shown) => { window.document.querySelector('.select__single-value')?.remove(); window.document.querySelector('.select__control').insertAdjacentHTML('afterbegin', `<div class="select__single-value">${shown}</div>`); };
+  draw('+41');
+  assert.deepEqual([window.__jobadabraArmedCount(), window.__jobadabraReadBack.ownPick(box)], [1, false], 'another code: still to be picked');
+  draw('+40');
+  assert.deepEqual([window.__jobadabraArmedCount(), window.__jobadabraReadBack.ownPick(box), badge('cc')], [0, true, ''], 'nothing left to press, and the send check takes it');
+  assert.equal(window.__jobadabraPhone, null, 'the number the site read is not typed again');
+});
+
+test('a list our press opened and that still stands open is named, so it is closed; one the person opened is not ours', { skip }, async (t) => {
+  const { window } = await fill(GROUP(), [kit('cc')], {}, t), box = window.document.getElementById('cc');
+  box.setAttribute('aria-expanded', 'true');
+  assert.equal(window.__jobadabraLeftOpen(), '', 'not opened by us');
+  const press = new window.MouseEvent('mousedown', { bubbles: true }); press.__jpTrusted = true;
+  box.closest('.select__control').dispatchEvent(press);
+  window.__jobadabraPicking = false;
+  assert.equal(window.__jobadabraLeftOpen(), 'Country');
+  box.setAttribute('aria-expanded', 'false');
+  assert.equal(window.__jobadabraLeftOpen(), '');
+});
