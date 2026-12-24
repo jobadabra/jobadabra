@@ -66,3 +66,21 @@ test('presses on three different applications are no struggle; three on one appl
   press('continue', 'a'); press('continue', 'a');
   assert.deepEqual(told, [{signal: 'struggle', button: 'continue', code: 'repeat', n: 3}], 'the application is never named in the report');
 });
+
+test('answers to three different questions of one application are no struggle; three on one question are (A327, 24 Dec 2026)', () => {
+  const told = [];
+  const press = createPressWatch({observe: () => () => {}, later: () => {}, tell: fields => told.push(fields), now: () => 1000});
+  for (const question of ['First name', 'Location (City)', 'Phone']) press('answer', 'b262ec5c', question);
+  assert.deepEqual(told, [], 'the 15:35 alert: three Answer presses, one per question');
+  press('answer', 'b262ec5c', 'Phone'); press('answer', 'b262ec5c', 'Phone');
+  assert.deepEqual(told, [{signal: 'struggle', button: 'answer', code: 'repeat', n: 3}], 'the question is never named in the report');
+});
+
+test('each Answer and Use press names its question to the counter (A327)', async () => {
+  const {readFileSync} = await import('node:fs');
+  const read = name => readFileSync(new URL(`../../../renderer/pages/${name}`, import.meta.url), 'utf8');
+  assert.match(read('held-answer-press.js'), /pressed\('answer', item\.id, given\.map\(each => each\.question\)\.join\('\\n'\)\)/);
+  assert.match(read('need-proposal.js'), /pressed\('use', item\.id, key\)/);
+  assert.match(read('need-send.js'), /pressed\('use', item\.id, label\)/);
+  assert.match(read('press-watch.js'), /pressed = \(button, about, what\) => \{ watch \|\|= inWindow\(\); watch\(button, about, what\); \}/, 'the page helper passes the question on');
+});
