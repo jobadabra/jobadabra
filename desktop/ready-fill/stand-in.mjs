@@ -12,10 +12,13 @@ const file = (name, base64) => (base64 ? {data: base64, name, type: 'application
 // batch: {contact, jobs: [{id, url, title, company, kit, cv, letterPdf}]}. The read task (read-night.mjs) adds `background(body)`, its answer to the extension's background poll, and `pageKind(body)`, the AI's page kind;
 // a fill night passes `pageKind` too (night.mjs) and no `background`, so its poll is refused. The auto night (auto-night.mjs) adds `routes`: {route: body => answer} for the form judge and the confirmation.
 // -> {port, close, outcome(url), asked}
-// The required questions a fill left empty, in page order, from its own record: {label, kind: 'text' | 'choice' | 'tick' | 'file', options: the offered answers}. The page's words only: never what was typed, picked or tried.
-// They go to the person's own app in the sealed hand-off (night.mjs, `night.open`); our site's 30-day store gets the labels alone (jobadabra-web api/ready-left.js; owner, 24 Dec 2026).
 const MOST_OPEN = 12, words = (text, most) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
 const kindOf = (type, options) => (type === 'file' ? 'file' : options.length || /^(radio|combobox|select|toggle|choice)/.test(type) ? 'choice' : type === 'checkbox' ? 'tick' : 'text');
+/**
+ * The required questions a fill left empty, in page order, from its own record (the body of /extension/run: `trace` and `debug.form`). -> at most 12 {label, kind: 'text' | 'choice' | 'tick' | 'file', options: the offered answers};
+ * [] for a record without them, never a throw. The page's words only: never what was typed, picked or tried. They go to the person's own app in the sealed hand-off (night.mjs, `night.open`); our site's
+ * 30-day store gets the labels alone (jobadabra-web api/ready-left.js; owner, 24 Dec 2026).
+ */
 export function openOf({trace, debug} = {}) {
   const read = new Map((Array.isArray(debug?.form) ? debug.form : []).map(field => [field?.label, field]));
   return (Array.isArray(trace) ? trace : []).filter(row => row?.required && row.outcome !== 'filled' && words(row.label, 1)).slice(0, MOST_OPEN).map(row => {
