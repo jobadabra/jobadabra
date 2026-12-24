@@ -3,11 +3,14 @@
 import {anthropicApi} from './ai/anthropic-api.js';
 import {client as engineClient} from './ai/index.js';
 import {factsOf, fillFact} from './base-facts.js';
+import {keptFormsFor, setHandOver} from './kept-forms.js';
 import * as learnings from './learnings.js';
 import {log} from './log.js';
+import {handOver} from './own-answers.js';
 import * as verdicts from './question-verdicts.js';
 import * as waiting from './waiting-answers.js';
 
+setHandOver(handOver);
 const FIRST_MS = 90 * 1000, EVERY_MS = 30 * 60 * 1000;
 
 /**
@@ -63,7 +66,8 @@ export async function judgeWaiting(storage, {client = engineClient(storage), fet
 /** Starts the timer. Not in the demo. A failed round is logged and the next one asks again. */
 export function startLearnLater(storage, {demo = false} = {}) {
   if (demo) return;
-  const round = () => judgeWaiting(storage).then(asked => { if (asked) log('learnings', 'asked again about answers that waited', {asked, waiting: waiting.list(storage).length}); })
+  const collect = async () => keptFormsFor(storage).handAll();   // what the person answered on forms nobody sent (lib/own-answers.js)
+  const round = () => collect().then(() => judgeWaiting(storage)).then(asked => { if (asked) log('learnings', 'asked again about answers that waited', {asked, waiting: waiting.list(storage).length}); })
     .catch(error => log('learnings', 'the answers that wait could not be checked', {error: String(error?.message || error).slice(0, 200)}));
   setTimeout(round, FIRST_MS).unref?.();
   setInterval(round, EVERY_MS).unref?.();

@@ -1,7 +1,7 @@
 // What the person did by hand to a hidden form's answers (typed, changed, cleared), kept apart from what a fill put there, so no later fill takes its place. Pure.
 // Why (20 Dec 2026, the 70% test; coordinator 27: "what the person typed, changed, ticked or cleared wins over everything"): a kit answer was never looked up in the kept form, so a refill typed
 // the kit's "3 months" over the person's "2 months" and filled a field they had cleared.
-// An answer of theirs says so in `answer.mine`, the one flag for it. Invariants: only a read made while the form was the person's (`byPerson`) can make an answer theirs or clear it. A cleared field is only ever offered.
+// An answer of theirs says so in `answer.mine`, the one flag for it. Invariants: only a read made while the form was the person's (`byPerson`), or a control the page saw their own hand change (`hand`), can make an answer theirs; only the first can clear one. A cleared field is only ever offered.
 // What is theirs counts as in the form only when the page itself was read holding it since the form was last opened (`proven`, as kept-files.js `seen`); until then the one Submit gate sends nothing
 // (background-apply-store.js reserve). Why (Codex on #5008, coordinator 27): each sign of a changed answer we did not know (a mark, a reload, a long text) let a send through. Guard: desktop/test/guards/safety/person-wins.test.js.
 import {MAX_VALUE} from './ready-handoff.js';
@@ -45,7 +45,9 @@ function freshEntry(older, row, answer) {
 const sitesOwn = (kept, each) => each.untouched === true && !kept.answers.get(keyOf(each))?.answer.mine;
 
 // One read answer put into the kept ones.
-function take(kept, each, byPerson, here) {
+function take(kept, each, formTheirs, here) {
+  // Why (24 Dec 2026, seen in a real run): the run's own look at a ready form can come before the read of their edit; it kept what they had just typed as an ordinary value, and the later read saw no change. The page knows whose hand it was.
+  const byPerson = formTheirs || (each.hand === true && each.answer.value !== '');
   const key = keyOf(each), {value} = each.answer, before = kept.answers.get(key), old = before?.answer.value;
   if (!byPerson && (before?.answer.mine || kept.cleared.has(key))) return undefined;
   const changed = before ? old !== value : kept.blanks.has(key);
@@ -63,7 +65,7 @@ function take(kept, each, byPerson, here) {
   }
   // What the page says of it (live.mjs `ours`): `ours` = still as our fill left it, so a change is our own late fill's (a text longer than the stamp cannot say so, and then it is theirs); `mine` = no fill of ours shows on it. That last one counts only for a value first seen
   // while the form is theirs: a control of the site's own that we filled may carry no mark either.
-  const {mine, ...answer} = each.answer, {ours, untouched: _untouched, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
+  const {mine, ...answer} = each.answer, {ours, untouched: _untouched, hand: _hand, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
   // Why (A152, 22 Dec 2026, live): a page that renames its ids at each load left one entry per load for the same question. One entry a question, the newest, which takes over the older one's verdict when the value is the same (24 Dec 2026, the owner's app.log: without it the AI was asked again at every load); the person's own earlier answer is never replaced by ours.
   const older = dropOlder(kept.answers, each, key, here);
   kept.answers.delete(key);

@@ -22,10 +22,12 @@ const BY_HAND = `(() => {
     if (event.isTrusted && typeof e?.value === 'string') by[!e.value.trim() && !e.validity?.badInput ? 'add' : 'delete'](e);
   }, true);
 })()`;
+// Did a real key or press of theirs change this control (never our fill's, which drives the same events)?
+const TOUCHED = `e => { const key = (${KEY_AT})(e); return !!key && !!globalThis.__jobadabraTouched?.has(key); }`;
 const EMPTIED = `e => {
   const by = globalThis.__jobadabraByHand;
   if (e.value.trim()) by?.delete(e);
   return !!by?.has(e);
 }`;
 
-export {BY_HAND, EMPTIED, UNTOUCHED};
+export {BY_HAND, EMPTIED, TOUCHED, UNTOUCHED};

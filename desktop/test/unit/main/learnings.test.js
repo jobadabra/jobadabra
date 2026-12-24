@@ -17,6 +17,7 @@ import {save} from '../../../lib/learned.js';
 import * as contactDetails from '../../../lib/contact.js';
 import {cached} from '../../../lib/question-verdicts.js';
 import * as waiting from '../../../lib/waiting-answers.js';
+import {history} from '../../../lib/fact-history.js';
 
 const fresh = () => { const s = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-learn-')), {encrypt: v => v, decrypt: v => v}); s.saveSettings({store: 'sqlite', telemetry: false}); return s; };
 const page = s => store.openStore(s).page('answers');
@@ -77,6 +78,18 @@ test('owned, private and one-job answers teach nothing; a topic not on the list 
   const owned = JSON.parse(ai.sent[0].messages[0].content.match(/<owned>(.*)<\/owned>/)[1]);
   for (const label of ['Street', 'Employment type', 'Work modes', 'Workload']) assert.ok(owned.includes(label), label);
   assert.ok(!owned.includes('Minimum acceptable'), 'a salary to state is a learning per country, never Strategy\'s minimum');
+});
+
+test('one of two answers said again is right, and the other goes to the history; a third, the newest, stands beside the saved one', async () => {
+  const typed = async value => {
+    const s = fresh();
+    await page(s).write('## Learned from forms\n- Notice period: 3 months (two answers: 1 month)\n');
+    await learnings.learn(s, {client: fakeAi({'Kündigungsfrist?': {verdict: 'conflicts', topic: 'Notice period'}}).client, answers: [{label: 'Kündigungsfrist?', value, state: ''}]});
+    assert.equal(history(s).every(each => each.fact === each.question), true, 'so lib/fact-unfold.js never brings it back as a line');
+    return [(await lines(s))[1], history(s).map(each => each.value)];
+  };
+  assert.deepEqual(await typed('1 month'), ['Notice period: 1 month', ['3 months']]);
+  assert.deepEqual(await typed('2 weeks'), ['Notice period: 3 months (two answers: 2 weeks)', ['1 month']]);
 });
 
 test('what you typed replaces a learning no one confirmed, and confirms one it agrees with; a confirmed one gets two answers', async () => {
