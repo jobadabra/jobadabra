@@ -55,6 +55,8 @@ const ENDED = new Set(['stopped', 'cancelled']);   // words-ok: our own hand-off
  * `kept` is read at each draw: a Cancel, a send or 30 days drop the copy.
  */
 // A325: `saidNo`, the person said its last Send did not go out (lib/not-sent.js).
+// A331 (seen live in 0.9.112): a Continue the hidden browser did not answer says so on its row while it lasts (lib/fill-again.js marks it, a press that goes through clears it).
+const goOnSaid = (item, held) => { const [again, more] = goOn(held); return [again, item?.stuck === 'browser' ? {...more, silent: true} : more]; };
 const goOn = (held, stopped = false) => ['Continue', {...(held.kept === true ? {} : {fresh: true}), ...(stopped ? {stopped} : {}), ...(held.reason === 'not_sent' ? {saidNo: true} : {})}];   // words-ok: our own hand-off reason id
 /**
  * The one step of a Needs you row: [step, values]. `facts`: turnAction's ({gone, ready, left, paused}), plus `closed`: a held form's page is known to be gone (pages/held-pages.js).
@@ -118,10 +120,7 @@ function stepOf(item, facts, now) {
     return fileOpen(held) ? ['CheckFiles', {}] : ['FinishForm', values];
   }
   if (ON_FORM.has(step) && fileOpen(held)) return ['CheckFiles', {}];
-  if (step !== 'Continue' && !(step === 'StartAgain' && item?.background)) return [step, values];
-  // A331 (seen live in 0.9.112): a Continue the hidden browser did not answer says so on its row while it lasts (lib/fill-again.js marks it, a press that goes through clears it).
-  const [again, more] = goOn(held);   // a hidden-browser application is never started a second time
-  return [again, item?.stuck === 'browser' ? {...more, silent: true} : more];
+  return step === 'Continue' || (step === 'StartAgain' && item?.background) ? goOnSaid(item, held) : [step, values];   // a hidden-browser application is never started a second time
 }
 
 const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt', 'StillAsks']);   // three ways to know what is asked, one thing to do
