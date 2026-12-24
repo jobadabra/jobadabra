@@ -24,14 +24,14 @@ export function savedRows(kept, rows = []) {
     .map(({field, label, answer}, at) => ({id: `saved:${at}:${field}`, label, kind: 'page', value: String(answer.value), readable: true, required: false, saved: true}));
 }
 
+/** Whether a form of this background run is there to be read: waiting for the person's Send, or handed to them. Not while it comes back after a restart, and not once sent. */
+export const formStands = background => ['ready_for_review', 'needs_user_handoff'].includes(background?.state);
+
 /**
  * `page(session)` -> the held tab's loopback CDP address, null when it is closed; `kept(session)` -> its saved answers; `savedAt(session)`; `ready(session)`: it waits for the person's Send; `keepEdit(session)` saves an edit;
  * `keepFile(session, slot, file)` the person's own file; `handBack(session)`: the form is theirs to finish again (Needs you), never one whose Send may have been pressed.
  * -> {read(session), set(session, {id, label, value}), setFile(session, {id, label}, file), changedBeforeSend(session, cdp, frames, shown)}.
  */
-/** Whether a form of this background run is there to be read: waiting for the person's Send, or handed to them. Not while it comes back after a restart, and not once sent. */
-export const formStands = background => ['ready_for_review', 'needs_user_handoff'].includes(background?.state);
-
 export function createReviewAnswers({page, kept = () => null, savedAt = () => null, ready = () => false, stands = ready, keepEdit = async () => null, keepFile = () => null, handBack = async () => false, log = () => {}, openCdp = openCdpSession, core = null, start = startAttempt, report = reportProblem}) {
   const told = new Set();   // session + code: one that stays unreadable is reported once, not at every redraw
   // How we would know on a computer that is not ours: one failed "Apply in the background" attempt at its send step, with a code (lib/flow-health.js); never a question or an answer.
