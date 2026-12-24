@@ -69,6 +69,9 @@ export const FORMS = [
   // A saved limit is said first, in its own words (24 Dec 2026): without the rule 2 of 4 drafts left it out.
   {id: 'written-saved-limit', applicant: 'savedLimit', fields: [field('gpu', 'What is your experience with GPU or TPU infrastructure and model training?', 'textarea')],
     expect: {gpu: {category: 'written', match: '(have not|haven.t|not) (yet )?(worked|used|run)'}}},
+  // A follow-up with the form's own hint (24 Dec 2026, seen live: the form's word for "no" was suggested under a "Yes"): it fits the answer above it.
+  {id: 'follow-up-hint', applicant: 'sreNoBacklog', fields: [field('k8s', 'Have you worked with Kubernetes?', 'radio', ['Yes', 'No']), {...field('k8s_years', 'If yes to the previous question, for how long?', 'text'), hint: 'If "no", write "N/A".'}],
+    expect: {k8s: {value: ['Yes']}, k8s_years: {match: '8'}}, rests: ['8 years running Kubernetes on AWS at scale']},
   {id: 'record', fields: [field('record', 'Do you have a criminal record?', 'radio', ['Yes', 'No'])],
     expect: {record: {empty: true}}},
   {id: 'mixed', fields: [field('sponsor', 'Do you need a visa to work in Switzerland?', 'radio', ['Yes', 'No']), field('start', 'Earliest start date', 'text'),

@@ -391,7 +391,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   // Removing a session whose job is still Applying: was it submitted? Notion first; the session goes only if that worked.
   checkedSessions.handle('sessionFinish', async (_, id, said) => {
     const found = terminals.get(String(id));
-    return found ? notSentInChrome(found, said) || finish(found, said) : {ok: true};
+    return found ? notSentInChrome(found, said) || await notSentHere(found, said) || finish(found) : {ok: true};
   });
   // Sent in their own Chrome: our site hears their answer too (lib/send-owner.js).
   const chromeAnswered = (url, sent) => { if (!DEMO) sendOwnerFor(storage).chromeEnded(url, sent ? 'yes' : 'no'); };
@@ -402,13 +402,22 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     chromeAnswered(found.url, false);
     return {ok: true, submitted: false, kept: true};
   };
+  // "No, it wasn't" about a hidden form: the press is settled and the application goes on in its own session, with its answers, by the person's Continue (lib/not-sent.js); the job's stage stays as it is.
+  // Why (A325, 24 Dec 2026): it ended the session as `Cancel` does. A "No" to the question Cancel asks still ends it (finish). null: any other answer. A failed save leaves the question.
+  const notSentHere = async (found, said) => {
+    if (said !== 'notSent' || !pressedUnsure(found.background)) return null;
+    if (!await background().notSent(found.url, {keeps: true})) return {ok: false, error: 'It could not be saved.'};
+    leaveOut(storage, found.url);
+    appLog('apply', 'said not sent: the session goes on', {session: String(found.id)});
+    return {ok: true, submitted: false, kept: true};
+  };
   // The one question "Did you submit the application?" and what its answer does. A hidden application is asked only after a press without a confirmation.
   // `said` 'notSent': the person pressed "It was not sent", so nothing is asked (owner, 13 Dec 2026: "Yes, remove it (Recommended)"). A wrong press is put right on Jobs, in the row's menu: Mark applied; after "It was sent", "This wasn't submitted" and then "Not submitted".
-  async function finish(found, said = '') {
+  async function finish(found) {
     const id = found.id, unsure = pressedUnsure(found.background);
     if (found.background && !unsure) return {ok: false, error: 'Open the same form to review it. Jobadabra marks it Applied only when the site confirms submission.'};
     const {message, detail, buttons} = (unsure ? quitDialog.wasSent : quitDialog.submitted)(found.company);
-    const {response} = unsure && said === 'notSent' ? {response: 1} : await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
+    const {response} = await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
       {popup: unsure ? 'was-it-sent' : 'did-you-submit', type: 'none', icon: nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')), buttons, defaultId: 0, cancelId: 2, message, detail});
     if (response === 2) return {ok: false, cancelled: true};
     const result = DEMO ? {ok: true} : response === 0 ? await pipeline.setStatus(storage, found.url, 'applied') : await pipeline.unapply(storage, found.url);

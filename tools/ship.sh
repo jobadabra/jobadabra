@@ -13,7 +13,8 @@
 #   tools/ship.sh --body=<file>  the PR's 5-second summary (a verdict line, short bullets, a before/after table): tools/pr-body.sh puts it on top
 #   tools/ship.sh --title=<text>  the PR's title; one commit: its subject; 2+ commits: required when the PR is opened and names the whole PR (not the newest commit); on a PR already open it retitles only when given
 #   tools/ship.sh --background   start detached and return at once (the checks can take minutes): follow the log it names
-#   tools/ship.sh --draft    open the PR as a draft (nobody can merge it); tools/ship-watch.sh marks it ready at READY: every check green and no review finding left (owner, 14 Oct 2026; 13 Nov 2026)
+#   tools/ship.sh --draft    (the default since 24 Dec 2026) open the PR as a draft (nobody can merge it); tools/ship-watch.sh marks it ready at READY: every check green, Claude approved, no review finding left (owner, 14 Oct 2026; 13 Nov 2026)
+#   tools/ship.sh --ready    open it as a normal PR at once (only when the owner asks for that one PR)
 # Every run writes its whole output to a log (the first line names it; SHIP_LOG=<file> chooses it), shows each step with the seconds since
 # the start, and ends with one marker line (then MERGED / CLOSED / RED / GREEN / READY, below): `ship: DONE <sha>` (merged), `ship: REVIEW #n <url>` (owner reviews by hand: open, checks green) or `ship: FAILED (exit N) ...`. A caller that cut the run short
 # (a timeout, a piped `| tail`) reads that last line of the log to know how it ended; running it again is safe.
@@ -29,11 +30,15 @@ for arg in "$@"; do
     --remove) keep=0; args+=("$arg") ;;
     --background) background=1 ;;
     --draft) export SHIP_PR_DRAFT=1; args+=("$arg") ;;   # a draft until READY: tools/ship-watch.sh marks it ready
+    --ready) export SHIP_PR_DRAFT=""; args+=("$arg") ;;   # a normal PR from the start: the owner's ask for that one PR
     --body=*) SHIP_PR_BODY="$(cd "$(dirname "${arg#--body=}")" && pwd)/$(basename "${arg#--body=}")"; export SHIP_PR_BODY; [ -s "$SHIP_PR_BODY" ] || arg_err="ship: --body file is empty or missing: ${arg#--body=}"; args+=("$arg") ;;   # the PR's 5-second summary (tools/pr-body.sh)
     --title=*) SHIP_PR_TITLE="${arg#--title=}"; export SHIP_PR_TITLE; [ -n "$SHIP_PR_TITLE" ] || arg_err="ship: --title is empty"; args+=("$arg") ;;   # the PR's title (default: tools/pr-title.sh)
-    *) arg_err="usage: tools/ship.sh [--full] [--fix] [--keep|--remove] [--background] [--draft] [--body=<file>] [--title=<text>]" ;;
+    *) arg_err="usage: tools/ship.sh [--full] [--fix] [--keep|--remove] [--background] [--draft|--ready] [--body=<file>] [--title=<text>]" ;;
   esac
 done
+# Why (24 Dec 2026, owner, asked via coordinator 27: "New pull requests open as a draft and turn into normal ones only when everything is green and Claude has approved. So whatever isn't a draft is ready for you to merge"
+#   → "Yes, all three (Recommended)"): every PR is a draft until READY unless --ready says otherwise. Guard: tests/tooling/ci/test_ship_draft_default.py.
+export SHIP_PR_DRAFT="${SHIP_PR_DRAFT-1}"
 
 here="$(git rev-parse --show-toplevel)"
 # A repo without this toolkit (the private jobadabra-web, 20 Oct 2026: its PRs had no layout, no tags, no watcher) is shipped with THIS checkout's tools: they act on the repo of the
@@ -243,11 +248,14 @@ run_checks() {  # [why]
   [ "$check_code" = 0 ] || exit "$check_code"
   step "the push checks passed"
   # Why (23 Dec 2026, owner: "Can we detect/prevent red checks earlier in the loop ?"; yes to a small set on this Mac): 6 of the last 10 named failures were rule tests a session heard of only from CI, at the end.
-  # A PR push only: the near tests (tools/affected_near.py), one run at a time: every rule and guard test, then the change's own, nearest first, about 5 minutes of running; what is left is named. NEAR_TESTS=0 skips it.
-  if [ "$mode" = pr ] && [ -z "$external" ] && [ "${NEAR_TESTS:-1}" != 0 ] && [ -f "$here/tools/near-tests.py" ]; then
+  # A PR push only: the near tests (tools/affected_near.py): the change's own quick tests first, before any wait (at most 90 s), then one run at a time: every rule and guard test and the rest,
+  # nearest first, about 5 minutes of running, at most 5 minutes in the line; what is left is named. NEAR_TESTS=0 runs only the change's own (owner, 24 Dec 2026: "The tests that belong to a change always
+  # run on the Mac before the push, without waiting in the line").
+  if [ "$mode" = pr ] && [ -z "$external" ] && [ -f "$here/tools/near-tests.py" ]; then
     ! command -v ship_quota_wait >/dev/null 2>&1 || ship_quota_wait   # before the slot: a run that would stop on the quota must not hold it
-    step "running the near tests (all rule tests, then the change's own; about 5 minutes)"
-    python3 "$here/tools/near-tests.py" || { fail_reason="near tests failed, nothing was pushed (the list is above)"; exit 1; }
+    if [ "${NEAR_TESTS:-1}" = 0 ]; then step "running the change's own tests (NEAR_TESTS=0: the rest is left to CI)"; own=--own-only
+    else step "running the near tests (the change's own first, then all rule tests and the rest; about 5 minutes)"; own=""; fi
+    python3 "$here/tools/near-tests.py" $own || { fail_reason="near tests failed, nothing was pushed (the list is above)"; exit 1; }
   fi
 }
 checked_base="$(git merge-base HEAD origin/main)"   # the main these commits were rebased on and are checked against; the push gate fetches origin itself, so origin/main is no "before"

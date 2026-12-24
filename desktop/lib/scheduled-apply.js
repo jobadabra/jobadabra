@@ -5,7 +5,7 @@
 // made then. A job without both is never in a batch, here or on our servers (`finished`): it waits for a later run.
 // Invariants: off unless the person chose a time; Ready to send always starts mode 'fill', which never submits; Apply for me starts only while Settings holds a confirmed Full automation, and takes only a form
 // the check found fully ready (no captcha, sign-in or account, every required question answered from saved details: renderer/apply-triage-mode.js 'auto'); not checked = not taken; Strong matches
-// only, never a LinkedIn job, never a job the schedule already took; at most one run per chosen time and only for a time of today, so a day never has more runs than times; a time is marked used before
+// only, never a LinkedIn job, never a job the schedule already took; at most one run per chosen time and only for a time of today, so on the free plan a day never has more runs than times; a time is marked used before
 // its run starts, so a crash never repeats it. On Pro, once the person said yes to it (`settings.applyAll`), Apply for me has no daily limit (owner, 24 Dec 2026: "for users being Pro, there should be no limit"): when a run's forms are done the
 // next 3 follow by themselves the same day, until no job is ready, one run starts nothing, or the AI credit is gone; every other rule above holds for each of them. Guard: test/guards/safety/scheduled-apply.test.js.
 import * as pipeline from './pipeline.js';

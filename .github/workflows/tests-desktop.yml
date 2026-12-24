@@ -47,6 +47,7 @@ on:
       - 'docs/site-routes.json'
       - 'tools/about-you-readers.mjs'   # desktop/test/guards/rules/about-you-readers.test.js
       - 'tools/codex-label.mjs'   # desktop/test/guards/money/codex-review-ask.test.js
+      - 'tools/draft-ready.mjs'   # desktop/test/guards/release/draft-ready.test.js
       - 'tools/claude-review.mjs'   # desktop/test/guards/money/review-carry.test.js
       - 'tools/notes-fix.mjs'   # desktop/test/tooling/ci/notes-fix.test.js
       - 'tools/review-carry.mjs'   # desktop/test/guards/money/review-carry.test.js

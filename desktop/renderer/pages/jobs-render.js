@@ -76,7 +76,7 @@ async function tailorNow(job) {
 
 // Work in progress on a job (redrafting its kit, tailoring its CV), shown on its row while the menu is closed.
 const busyNotes = new Map();
-const toServer = new Set();   // jobs on their way to our servers (⋯, jobs-one.js): the row's status says so until they answered, about 30 s
+const toServer = jobsState.toServer;   // jobs on their way to our servers (⋯, jobs-one.js): the row's status says so until they answered, about 30 s
 const claudeStarted = new Set();
 
 document.addEventListener('sessions-loaded', () => renderStuck());
@@ -205,8 +205,9 @@ export function renderJobs() {
     const company = companyCell(parts), place = placeCell(job);   // jobs-row-cells.js: N/A and a blank avatar where nothing is named
 
     const status = el('div', 'status-cell');
-    status.append(pill(statusLabel, statusTone));
-    if (sending) status.firstChild.prepend(liveDot('live'));
+    const statePill = pill(statusLabel, statusTone);
+    status.append(statePill);
+    if (sending) statePill.prepend(liveDot('live'));
     if (gain) status.append(gain.possible && canTailor(job) ? gainButton(gain, {run: () => tailorNow(job), busy: tailoringNow(job)}) : gainPill(gain));
     // The kit's eligibility verdict: a badge, with the reason on hover.
     if (job.ineligible) {
@@ -252,6 +253,11 @@ export function renderJobs() {
       const open = el('button', 'row-main state-apply', t('pagesApplying.verifyOutcome'));
       open.addEventListener('click', () => openSession(live.id));
       box.append(open);
+    } else if (job.url && sending) {
+      // A312 (seen live in 0.9.110, via coordinator 27): the row's Apply stayed active while the job went to our servers, so a press was refused or took it away from them. The busy button a starting session shows.
+      const waiting = Object.assign(el('button', 'row-main state-opened', job.ready ? t('pagesJobs.reviewSubmit') : rowApply(shared.state?.settings, job).label), {disabled: true, title: t('pagesReadyReports.sendingServer')});   // the words it had, busy
+      waiting.setAttribute('aria-busy', 'true');
+      box.append(waiting);
     } else if (job.url && work) {
       // Why (21 Dec 2026, owner via coordinator 27, A63/A65 round): for the 6-9 s an application is being cancelled the row said Continue or Fill it again, and a press could start a new fill while the job went back to Kit ready.
       const ending = !!live?.cancelling, press = !ending && work.step && buttonOf(work.step), open = el('button', `row-main ${press ? 'state-apply' : 'state-opened'}`, ending ? t('pagesSessionStates.cancelling') : press || t('pagesCommon.open'));

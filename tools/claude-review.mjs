@@ -71,12 +71,12 @@ export function reviewsToday(prs, now = Date.now()) {
 }
 
 /** The decision for one PR head: {go, reason}. `manual`: the owner's "@claude review" comment (it runs on drafts and held PRs and re-reviews a reviewed head, but never on a fork, a closed PR or over the cap).
- * `pr`: {state, isDraft, title, head, headRepo}; `repo`; `wantedSha`: the head the dispatcher saw; `reviews`: ourReviews(); `today`, `cap`. */
+ * `pr`: {state, isDraft, title, head, headRef, headRepo}; `repo`; `wantedSha`: the head the dispatcher saw; `reviews`: ourReviews(); `today`, `cap`. */
 export function decide({pr, repo, manual = false, wantedSha = '', reviews = [], today = 0, cap = CAP_DEFAULT}) {
   if (pr.state !== 'OPEN') return {go: false, reason: 'the PR is not open'};
   if (pr.headRepo !== repo) return {go: false, reason: 'the PR comes from a fork: its code never meets the plan token'};
   if (!manual) {
-    if (pr.isDraft) return {go: false, reason: 'a draft'};
+    if (pr.isDraft && (pr.headRef || '').startsWith('fixer/')) return {go: false, reason: 'the AI fixer\'s draft'};   // every other draft is reviewed: its approval makes it ready (owner, 24 Dec 2026)
     if (isHold(pr.title)) return {go: false, reason: 'its title says DONT MERGE'};
     if (wantedSha && wantedSha !== pr.head) return {go: false, reason: 'the head moved since this was started'};
     if (reviews.some(r => r.sha === pr.head && !r.part)) return {go: false, reason: 'this head is already reviewed'};
@@ -208,7 +208,7 @@ export function usageLine(messages) {
 
 // ---- the gate and the post: gh and files; the decisions above are pure ----
 const PR_QUERY = `query($owner: String!, $name: String!, $pr: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
-  number state isDraft title headRefOid baseRefName baseRefOid headRepository { nameWithOwner }
+  number state isDraft title headRefOid headRefName baseRefName baseRefOid headRepository { nameWithOwner }
   reviews(last: 100) { nodes { author { login } submittedAt body } }
   reviewThreads(last: 100) { nodes { isResolved path line originalLine comments(first: 8) { nodes { author { login } authorAssociation body pullRequestReview { body } } } } }
   comments(last: 30) { nodes { body } }
@@ -221,7 +221,7 @@ const graphql = (query, vars, run = gh) => JSON.parse(run('api', 'graphql', '-f'
 export function readPr(repo, number, run = gh) {
   const [owner, name] = repo.split('/');
   const p = graphql(PR_QUERY, {owner, name, pr: number}, run).pullRequest;
-  return {pr: {number: p.number, state: p.state, isDraft: p.isDraft, title: p.title, head: p.headRefOid, base: p.baseRefName, headRepo: p.headRepository?.nameWithOwner || '',
+  return {pr: {number: p.number, state: p.state, isDraft: p.isDraft, title: p.title, head: p.headRefOid, headRef: p.headRefName || '', base: p.baseRefName, headRepo: p.headRepository?.nameWithOwner || '',
     labels: p.labels.nodes.map(l => l.name)}, reviews: ourReviews(p.reviews.nodes), notes: openNotes(p.reviewThreads?.nodes), held: heldNotes(p.reviewThreads?.nodes), threads: p.reviewThreads?.nodes || [], comments: p.comments.nodes.filter(Boolean).map(c => c.body)};
 }
 

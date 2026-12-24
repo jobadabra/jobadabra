@@ -27,6 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 import near_main    # noqa: E402  beside this file
+import near_own     # noqa: E402
 import near_queue   # noqa: E402
 import near_record  # noqa: E402
 BEAT = 5           # seconds between live lines
@@ -252,6 +253,42 @@ def early_python(rules, env, node, base, say, seconds, told):
     return failed + left, undecided, time.monotonic() - began
 
 
+def stage(items, node, env):
+    """Copy the shared files each area of `items` needs before its tests run (scripts/stage*.mjs)."""
+    for area in {'desktop' if area == 'integration' else area for area, _ in items} & set(STAGE):
+        subprocess.run([node, *STAGE[area]], cwd=ROOT / FOLDERS[area], env=env, check=True, capture_output=True)
+
+
+def before_line(rules, others, first, env, node, base, say, seconds, told, own_only=False):
+    """What runs before the line, never waiting for another run: the python rule batch (not with own_only), then the change's own quick tests under near_own.OWN_CAP.
+    -> (failed, not decided, seconds it took, the others still to run in the line, labels that ran). Own tests the cap cut stay in the line's list."""
+    failed, undecided, took = ([], [], 0.0) if own_only else early_python(rules, env, node, base, say, seconds, told)
+    own = [item for item in near_own.own_items(others, first, label_of) if item[0] != 'integration' or item[1].split('/')[1] not in not_installed()]
+    ran = [label_of(*item) for item in rules if item[0] == 'python'] if not own_only else []
+    if not own:
+        return failed, undecided, took, others, ran
+    began = time.monotonic()
+    stage(own, node, env)
+    say(f'{len(own)} tests of the change first, before any wait (at most {near_own.OWN_CAP}s)')
+    scratch = tempfile.mkdtemp(prefix='nt-own-')
+    try:
+        own_failed, cut, own_undecided = run(jobs([], own, node, base, False, {label_of(*item) for item in own}), dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch), node, base,
+                                             began + near_own.OWN_CAP, began + near_own.OWN_CAP, say, seconds, told)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    done = [label_of(*item) for item in own if label_of(*item) not in cut]
+    return failed + own_failed, undecided + own_undecided, took + time.monotonic() - began, [item for item in others if label_of(*item) not in done], ran + done
+
+
+def mentioned(base, ran):
+    """The log line naming the tests that mention a changed function but did not run, or ''."""
+    try:
+        names = near_own.changed_names(git('diff', '-U0', f'{base}...HEAD'))
+        return near_own.mention_line(near_own.mentioning(ROOT, names, ran))
+    except (OSError, subprocess.SubprocessError, RuntimeError):
+        return ''
+
+
 def not_installed():
     """{integration layer: what is missing to run it here}; empty when everything is installed. A test run without it would skip (read as passed) or fail (read as red)."""
     out = {}
@@ -329,19 +366,11 @@ def excuse(failed, told, changed, rules, items, env, node, base, deadline, say):
     return stop, [f'red on main too: {line} (main {commit})' for line in excused]
 
 
-def gave_up(rules, others, early_failed):
-    """The push waited near_queue.MAX_WAIT in the line: it goes without the local tests and says how many files CI takes (owner, 24 Dec 2026). A failed python rule batch, which ran before the line, still stops it."""
-    print(f'near-tests: waited {near_queue.MAX_WAIT // 60} min, went without local tests: {len([i for i in rules if i[0] != "python"]) + len(others)} files left to CI', flush=True)
-    if early_failed:
-        print(f'near-tests: {len(early_failed)} failed, fix before the push:\n  ' + '\n  '.join(early_failed), file=sys.stderr, flush=True)
-        return 1
-    return 0
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--base', default='origin/main')
     ap.add_argument('--budget', type=int, default=300, help='seconds of running after which what is left goes to CI')
+    ap.add_argument('--own-only', action='store_true', help="only the change's own quick tests (ship.sh with NEAR_TESTS=0)")
     args = ap.parse_args(argv)
     started = time.monotonic()
     say = lambda words: print(f'near-tests: [{time.monotonic() - started:.0f}s] {words}', flush=True)
@@ -374,15 +403,17 @@ def main(argv=None):
         # Why (23 Dec 2026): ship.sh's own settings reached the tests it ran; with SHIP_MODE=pr a test of ship.sh took the PR path and failed only here.
         env = {name: value for name, value in env.items() if not name.startswith('SHIP_')}
         # The python rule batch reads files only: it runs before this run waits in line, at most two on this computer at once (near_queue.python_slot).
-        # Why (24 Dec 2026, coordinator 27): four sessions waited in one line while that batch (~73 s) held the lock.
-        early_failed, early_undecided, early_took = early_python(rules, env, node, args.base, say, seconds, told_early := {})
+        # Why (24 Dec 2026, coordinator 27, then the owner: "The tests that belong to a change always run on the Mac before the push, without waiting in the line"): four sessions waited in one line while
+        #   that batch (~73 s) held the lock, and #5392 went red on CI on one own test of 64 s. So the batch, then the change's own tests (near_own), run before the line; a failure stops the push before any wait.
+        early_failed, early_undecided, early_took, others, ran_early = before_line(rules, others, first, env, node, args.base, say, seconds, told_early := {}, args.own_only)
+        if early_failed or args.own_only:
+            return near_own.stop_early(early_failed, early_undecided, mentioned(args.base, ran_early))
         waited = time.monotonic()
         held = near_queue.one_at_a_time(say, follow_up=record is not None, max_wait=near_queue.MAX_WAIT)   # a follow-up push (a fix) waits before new branches' first
         waited = time.monotonic() - waited   # another run's time is not this one's budget
         if held is None:   # the owner's 5 minutes (near_queue.MAX_WAIT): the push goes, CI tests it
-            return gave_up(rules, others, early_failed)
-        for area in {'desktop' if area == 'integration' else area for area, _ in ordered} & set(STAGE):
-            subprocess.run([node, *STAGE[area]], cwd=ROOT / FOLDERS[area], env=env, check=True, capture_output=True)
+            return near_own.gave_up(near_queue.MAX_WAIT, len([i for i in rules if i[0] != 'python']) + len(others), mentioned(args.base, ran_early))
+        stage(ordered, node, env)
     except (OSError, ValueError, ImportError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f'near-tests: not run ({error}); CI runs every test', flush=True)
         return 0
@@ -422,6 +453,7 @@ def main(argv=None):
         not_run = left + undecided + uninstalled + near_main.excused_files(line.removeprefix('red on main too: ') for line in excused)
         near_record.save(path, near_record.after(record, head, main_commit, every_other, lambda item: label_of(*item), failed, not_run))
     say(f'ran {time.monotonic() - started - waited:.0f}s, waited {waited:.0f}s for another run')
+    near_own.show(mentioned(args.base, ran_early + [label_of(*item) for item in rules + others if label_of(*item) not in set(left + uninstalled)]))
     if left:
         print(f'near-tests: {len(left)} of {len(ordered)} files left to CI, not run here (limit {args.budget}s):\n  ' + '\n  '.join(left), flush=True)
     if undecided:

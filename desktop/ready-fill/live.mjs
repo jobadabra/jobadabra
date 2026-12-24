@@ -5,6 +5,7 @@
 import {codeGroups} from './code-boxes.mjs';
 import {createFieldList} from './live-fields.mjs';
 import {CHOOSE, FIELD_UNITS} from './page-fields.mjs';
+import {BY_HAND, EMPTIED, UNTOUCHED} from './by-hand.mjs';
 
 // Pure: the input message from the viewer -> a CDP call [method, params], or null for something unknown. Only mouse and key input pass; nothing else reaches the browser.
 export function inputToCdp(message) {
@@ -190,23 +191,6 @@ const STAY = `(e, chosen) => {
   else if (last) last.over = true;
   return stays.get(e);
 }`;
-// Which controls the person emptied by hand, kept by the page from the live view's start (attachLive): a real key or press left it empty. A site's own script that empties a field sends no such event, and a page
-// that loaded again has new controls: neither is their doing, so the kept answer stays (lib/kept-theirs.js). Spaces alone are empty, as the kept answers read them (lib/ready-handoff.js snapshotValue).
-// Why (#5026, 21 Dec 2026): a reload was told by counting the empty fields, so a person who emptied every field got the old answers back.
-const BY_HAND = `(() => {
-  const by = globalThis.__jobadabraByHand ||= new WeakSet();
-  if (globalThis.__jobadabraHandsSeen) return;
-  globalThis.__jobadabraHandsSeen = true;
-  addEventListener('input', event => {
-    const e = event.composedPath()[0];
-    if (event.isTrusted && typeof e?.value === 'string') by[!e.value.trim() && !e.validity?.badInput ? 'add' : 'delete'](e);
-  }, true);
-})()`;
-const EMPTIED = `e => {
-  const by = globalThis.__jobadabraByHand;
-  if (e.value.trim()) by?.delete(e);
-  return !!by?.has(e);
-}`;
 const snapshotExpression = edits => `(() => {
   const safe = (read, none) => { try { return read(); } catch { return none; } };   // an opaque origin throws on its storage
   // label and shown (16 Dec 2026, owner: Open in my browser "starts a new session from scratch"): the question and the words a person sees, so the person's browser types the
@@ -233,7 +217,7 @@ const snapshotExpression = edits => `(() => {
   const out = e => safe(() => globalThis.__jobadabraReadBack.wordsOut(e), false);   // a list on "Other" whose words are in no box (page/read-back.js): no answer yet, so a reopened form asks it again
   const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, unseen: shows(e) ? undefined : true, emptied: gone.has(e) || out(e) || undefined, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : out(e) ? '' : e.value,
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || safe(() => globalThis.__jobadabraFillKit.questionOf(e) || globalThis.__jobadabraRequired.clean(globalThis.__jobadabraRequired.rowTitle(e)), '') || '').trim().slice(0, 300) : said(e),   // a group with no legend: the fill's own reading of its question, so a page that renames its ids is still matched by it (A152)
-      ours: ours(e), declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '', draft: e.dataset?.jobadabraDraft || undefined,   // an answer the AI wrote that nobody has read yet (page/fill-marks.js): a reopened form still says so
+      ours: ours(e), untouched: !ours(e) && (${UNTOUCHED})(e) || undefined, declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '', draft: e.dataset?.jobadabraDraft || undefined,   // an answer the AI wrote that nobody has read yet (page/fill-marks.js): a reopened form still says so
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
       picked: e.tagName === 'SELECT' ? e.value !== '' && e.selectedIndex > 0 && !e.selectedOptions?.[0]?.disabled && !e.selectedOptions?.[0]?.hidden && !e.selectedOptions?.[0]?.defaultSelected : undefined}));   // a dropdown on its placeholder or first default is no answer (Claude review on #4819)
   // The questions answered with the page's own buttons, which are no input (page/fill-checks.js choicesNow; without the fill's scripts none is read).
@@ -331,8 +315,8 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   // place cannot be proven carries null, so a press on it goes nowhere and a settled picture follows. Guard: test/unit/ready-fill/live-view.test.js, integration/extension/live-scrolled-click.test.mjs.
   let stood = null, lane = Promise.resolve(), settleTimer = null;
   const where = async () => {
-    const {cssVisualViewport: view} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
-    return view ? {x: view.pageX || 0, y: view.pageY || 0, w: view.clientWidth || 0, h: view.clientHeight || 0, at: Date.now() / 1000} : null;
+    const {cssVisualViewport: view, cssContentSize: content} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
+    return view ? {x: view.pageX || 0, y: view.pageY || 0, w: view.clientWidth || 0, h: view.clientHeight || 0, shape: `${Math.round(view.clientWidth || 0)}x${Math.round(view.clientHeight || 0)}|${Math.round(content?.height || 0)}`, at: Date.now() / 1000} : null;   // shape: the viewport's size and the page's length (live press, e03f0dca)
   };
   const samePlace = (a, b) => !!a && !!b && Math.abs(a.x - b.x) <= 2 && Math.abs(a.y - b.y) <= 2;
   const settleSoon = () => { clearTimeout(settleTimer); if (!closed) settleTimer = setTimeout(() => picture().catch(fail), SETTLE_MS); };
@@ -341,7 +325,8 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     lane = lane.then(async () => {
       const now = await where(), still = samePlace(stood, now) && frame.metadata?.timestamp > stood.at;
       stood = now;
-      send('frame', {at, data: frame.data, w: frame.metadata?.deviceWidth || 0, h: frame.metadata?.deviceHeight || 0, sx: still ? now.x : null, sy: still ? now.y : null});
+      // Why (live press, owner live on 0.9.110, 24 Dec 2026, e03f0dca): the screencast's metadata size is no more the page's than its scroll was (A226); a picture's size is the viewport the guard reads.
+      send('frame', {at, data: frame.data, w: now?.w || frame.metadata?.deviceWidth || 0, h: now?.h || frame.metadata?.deviceHeight || 0, sx: still ? now.x : null, sy: still ? now.y : null, shape: still ? now.shape : null});
       if (!still) settleSoon();
       factsSoon();
       await ack();
@@ -423,11 +408,12 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   const movedSince = async message => {
     if (message.t !== 'mouse' || message.sx === undefined) return null;
     const proven = Number.isFinite(message.sx) && Number.isFinite(message.sy), now = await where();
-    if (proven && samePlace(now, {x: message.sx, y: message.sy})) return null;   // a page that cannot say where it is takes nothing
+    const reshaped = !!message.shape && !!now && message.shape !== now.shape;   // the same scroll, another page: resized, or a block opened or closed above
+    if (proven && samePlace(now, {x: message.sx, y: message.sy}) && !reshaped) return null;   // a page that cannot say where it is takes nothing
     swallowRelease = true;
     send('moved');
     picture().catch(fail);   // A226: what the person sees is brought up to the page at once, never left for the next repaint
-    return {why: !proven ? 'picture-unsettled' : now ? 'page-scrolled' : 'page-unread', ...(proven ? {pictureX: message.sx, pictureY: message.sy} : {}), ...(now ? {pageX: now.x, pageY: now.y} : {})};
+    return {why: !proven ? 'picture-unsettled' : !now ? 'page-unread' : reshaped ? 'page-changed' : 'page-scrolled', ...(proven ? {pictureX: message.sx, pictureY: message.sy} : {}), ...(now ? {pageX: now.x, pageY: now.y} : {})};
   };
   // The page as it stands, with the place in it the guard above reads: the first thing a viewer is shown, and what a dropped press or an unproven frame brings.
   const picture = async () => {
@@ -435,7 +421,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     const {data} = await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60});
     const now = await where(), still = samePlace(before, now);
     stood = now;
-    send('first', {data, w: now?.w || 0, h: now?.h || 0, sx: still ? now.x : null, sy: still ? now.y : null});
+    send('first', {data, w: now?.w || 0, h: now?.h || 0, sx: still ? now.x : null, sy: still ? now.y : null, shape: still ? now.shape : null});
     if (!still && now) settleSoon();
   };
   const lookFirst = async message => {   // -> whether the press goes no further: dropped, or the viewer drew a list instead

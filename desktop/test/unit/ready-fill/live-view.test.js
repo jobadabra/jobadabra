@@ -61,7 +61,8 @@ test('frames go out as plain messages, each acknowledged; the first is a screens
   await attachLive(f.channel, f.cdp);
   assert.deepEqual([f.sent[0].kind, f.sent[0].w, f.sent[0].h], ['first', 1280, 720], 'the viewport size goes with the picture: a press maps back to the page');
   await f.emit('Page.screencastFrame', {data: 'jpeg-1', sessionId: 3, metadata: {deviceWidth: 1024, deviceHeight: 600}});
-  assert.deepEqual([f.sent.at(-1).kind, f.sent.at(-1).data, f.sent.at(-1).w, f.sent.at(-1).h], ['frame', 'jpeg-1', 1024, 600]);
+  // Why-changed: a frame took the screencast's metadata size (1024 x 600 here) — live press, owner live on 0.9.110, 24 Dec 2026 (e03f0dca): presses on such frames landed shifted; it is the viewport's.
+  assert.deepEqual([f.sent.at(-1).kind, f.sent.at(-1).data, f.sent.at(-1).w, f.sent.at(-1).h], ['frame', 'jpeg-1', 1280, 720]);
   assert.ok(f.calls.some(([method, params]) => method === 'Page.screencastFrameAck' && params.sessionId === 3));
   assert.ok(f.calls.some(([method, params]) => method === 'Page.setInterceptFileChooserDialog' && params.enabled === true));
 });
@@ -472,3 +473,4 @@ test('A226: a press on a proven picture is not sent when the page cannot say whe
   assert.equal(f.calls.filter(([method]) => method === 'Input.dispatchMouseEvent').length, 0);
   f.close();
 });
+

@@ -32,6 +32,7 @@ on:
       - 'app-core/src/extension.js'
       - 'app-core/src/fill-values.js'
       - 'app-core/src/filled-fields.js'
+      - 'app-core/src/follow-ups.js'
       - 'app-core/src/github-fetch.js'
       - 'app-core/src/job-answers.js'
       - 'app-core/src/job-id.js'

@@ -13,7 +13,7 @@ export const readAt = (x, y) => `(() => {
   for (let d = e?.shadowRoot?.elementFromPoint(${Number(x) || 0}, ${Number(y) || 0}); d && d !== e; d = e.shadowRoot?.elementFromPoint(${Number(x) || 0}, ${Number(y) || 0})) e = d;
   const c = e?.closest('button,a,input,select,textarea,label,iframe,[role],[aria-haspopup],[aria-expanded]') || e;
   const lists = [...document.querySelectorAll('[role=listbox],[role=menu]')].filter(l => l.getClientRects().length && getComputedStyle(l).visibility !== 'hidden').length;
-  return {tag: c?.localName, role: c?.getAttribute('role'), expanded: c?.getAttribute('aria-expanded'), lists, scrollX, scrollY, scale: visualViewport?.scale};
+  return {tag: c?.localName, role: c?.getAttribute('role'), expanded: c?.getAttribute('aria-expanded'), lists, scrollX, scrollY, scale: visualViewport?.scale, pageW: innerWidth, pageH: innerHeight};
 })()`;
 
 /**
@@ -26,7 +26,9 @@ export function watchPress(cdp, message, report, {wait = ms => new Promise(done 
   const line = async (why, places) => {
     const was = await before;
     const said = {sent: !why, why: word(why), tag: word(was?.tag), role: word(was?.role), expanded: word(was?.expanded)};
-    const place = {scrollX: number(was?.scrollX), scrollY: number(was?.scrollY), scale: number(was?.scale), zoom: number(message.zoom), ...(message.picture ? {picture: word(message.picture), ageMs: number(message.ageMs), viewScale: number(message.viewScale)} : {})};
+    const place = {scrollX: number(was?.scrollX), scrollY: number(was?.scrollY), scale: number(was?.scale), zoom: number(message.zoom), ...(message.picture ? {picture: word(message.picture), ageMs: number(message.ageMs), viewScale: number(message.viewScale)} : {}),
+      // Live press (e03f0dca, 24 Dec 2026): where on the page the press went and the two sizes, so a shifted press is told from a stale one. Numbers only.
+      x: number(message.x), y: number(message.y), pictureW: number(message.pictureW), pictureH: number(message.pictureH), pageW: number(was?.pageW), pageH: number(was?.pageH)};
     // A226: a dropped press also says where its picture stood and where the page stood, as numbers only.
     if (why) return report({...said, ...place, ...Object.fromEntries(['pictureX', 'pictureY', 'pageX', 'pageY'].filter(key => places && key in places).map(key => [key, number(places[key])]))});
     await wait(LIST_MS);

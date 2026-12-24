@@ -21,12 +21,14 @@ const page = fields => ({url: sessionTabUrl(url, 'old'), storage: {cookies: []},
 // The real store, controller, keeper and kept file; only the engine call and the browser are stand-ins. `pages`: the sessions whose tab is open, or null for a browser that does not answer.
 function world(stored, {keep = true, pages = [], reserved = false, readiness = '', stage = 'Kit ready', readable = true, startedAt = '2026-12-20T08:00:00Z', woken = () => {}} = {}) {
   const app = {id: 'app', url, stage, apply_readiness: readiness}, sections = new Map([['Background Apply', JSON.stringify({version: 1, session: 'old', owner: 'o1', chosenAt: 'c-item', manualOverride: true, state: 'needs_user_handoff', reason: 'app_closed', ...stored})]]);
+  const added = [];
   const call = async (_storage, entity, method, args) => {
     if (entity === 'applications' && method === 'get') return app;
     if (entity === 'applications' && method === 'section') return sections.get(args.name) || '';
     if (entity === 'applications' && method === 'set_section') { sections.set(args.name, args.markdown); return null; }
     if (entity === 'applications' && method === 'update') { Object.assign(app, args.fields); return null; }
-    if (entity === 'events' && method === 'list') return reserved ? [{app_id: 'app', kind: args.kind}] : [];
+    if (entity === 'events' && method === 'list') return [...(reserved ? [{app_id: 'app', kind: args.kind, source_id: 'background:old:x'}] : []), ...added.filter(event => event.kind === args.kind)];
+    if (entity === 'events' && method === 'add') { added.push(args); return args; }
     throw new Error(`unexpected ${entity}.${method}`);
   };
   const state = () => JSON.parse(sections.get('Background Apply')), first = state(), closed = [], wakes = [];
@@ -121,6 +123,19 @@ for (const mode of ['fill', 'auto']) {
     assert.deepEqual((await w.controller.handle({action: 'poll', owner: 'o2'})).jobs.map(job => [job.session, job.restored]), [['old', true]], 'the browser opens it again under the same id');
   });
 }
+
+// A325 (24 Dec 2026, live on 0.9.110): "No, it wasn't" ended the session and its form of ten answers was "Not started" again.
+test('after "No, it wasn\'t" the same application goes on with every answer and edit, in Background; an answer that ends it drops its form', async () => {
+  const sent = {mode: 'auto', autoConfirmedAt: 'a-item', reason: 'submission_outcome_unknown', attempt: 'x', submittedAt: 5}, w = world(sent, {reserved: true, pages: ['old']});
+  assert.equal(await w.controller.notSent(url, {keeps: true}), true);
+  assert.deepEqual([w.closed, w.records.get('old').background.reason, w.state().notSentPressAt], [['old'], 'not_sent', 5], 'its page closes, and the attempt is noted');
+  const result = await w.press();
+  assert.deepEqual([result.ok, result.how, result.sessions, [...w.records.keys()], w.state().state, w.state().mode], [true, 'kept', ['old'], ['old'], 'queued', 'fill'], result.error);
+  assert.deepEqual(values(w), {a: 'the person changed this', c: 'answer c', d: 'answer d', e: 'answer e'});
+  const ended = world(sent, {reserved: true});
+  await ended.controller.notSent(url);
+  assert.deepEqual(values(ended), {});
+});
 
 // Guard: safety — one Send per application, also when it goes on with nothing kept: a press, a reserved press or a run the person ended is never queued under its old id.
 test('with nothing kept, a pressed, reserved or applied application is not carried on', async () => {

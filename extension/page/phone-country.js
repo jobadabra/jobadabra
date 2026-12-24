@@ -1,6 +1,7 @@
 // The country menu beside a phone box: which menu it is, and that it shows the prefix of the number in the box.
 // A menu is the phone's by its place and content, never by a site's name: it shares a group with the number box that holds no other question, and it shows or lists calling codes, or that group is itself named a phone.
-// Invariants: only the person's own pick keeps another country (theirs in the kept form, or a real press on an option here); a kit's, an AI's or an earlier fill's answer and the site's preset never do. A number
+// Invariants: only the person's press on an option of this page keeps another country; a kit's, an AI's, an earlier fill's or a kept form's answer and the site's preset never do. A kept one counts for nothing even when it is
+// called theirs: a site guesses the country from the visitor's address, and an untouched guess is kept as theirs too (24 Dec 2026, a form reopened abroad). Another number of theirs does change it. A number
 // of the person's is never typed over. While the menu shows another code it reads as not filled (data-jobadabra-phone-dial, page/read-back.js), so the form never counts as done.
 // Why (A301, 24 Dec 2026, seen live): the kit's "Country", where the person lives, was picked in this menu, so a Romanian number stood under +41 and an employer could not have called it.
 // Used by page/fill.js and page/fill-menus.js. Guard: app-core/test/phone-country.test.js.
@@ -46,10 +47,9 @@
     const inBox = [kept?.value, phoneEl.value].find(value => digits(value).length >= 6) || saved;
     const number = sameNumber(inBox, saved) ? saved : compact(inBox), dial = number.startsWith('+') ? dialOf(number) : '';
     if (!dial) return null;   // another number with no code: nothing says which country it is of
-    const near = besidePhone(form, phoneEl), found = near.find(({row, el}) => shownCode(el) || listsCodes(row) || namedPhone(el, phoneEl));
+    const near = besidePhone(form, phoneEl), found = near.find(({row, el}) => shownCode(el) || listsCodes(row) || PHONE.test(row.label || '') || namedPhone(el, phoneEl));
     return {phone: phoneRow, dial, country: DIAL[dial], number, theirs: YOU.test(kept?.source || ''), near: near.map(({row, el}) => ({row, el})), row: found?.row, el: found?.el};
   };
-  const theirPick = (plan, all) => plan.el.hasAttribute(OWN_MARK) || all.some(answer => answer.field === plan.row.field && YOU.test(answer.source || '') && answer.use !== 'propose' && answer.use !== 'kind');
 
   // The site already shows the number's own code: that choice is our answer too, marked as a pick is, or the check before a send (page/read-back.js ownPick) reads the menu as empty.
   const noteOurs = el => {
@@ -65,8 +65,9 @@
   const phoneCountryFirst = (form, profile, all, answers, held) => {
     const plan = phonePlan(form, profile, all, held);
     window.__jobadabraPhonePlan = plan;
-    if (!plan?.el || theirPick(plan, all)) return plan && {...plan, own: !!plan.el};
+    if (!plan?.el) return plan;
     for (let i = answers.length - 1; i >= 0; i -= 1) if (answers[i].field === plan.row.field) answers.splice(i, 1);
+    if (plan.el.hasAttribute(OWN_MARK)) return {...plan, own: true};
     plan.el.setAttribute(DIAL_MARK, plan.dial.slice(1));
     if (shownCode(plan.el) === plan.dial.slice(1)) noteOurs(plan.el);
     else if (plan.row.type === 'select') {
@@ -133,7 +134,8 @@
 
   // The person chooses another country in the page: theirs from then on. A press of the fill's own is marked (data-jobadabra-driving, input-gap.js).
   const byHand = event => event.isTrusted && !document.documentElement.hasAttribute('data-jobadabra-driving');
-  const own = el => { el.removeAttribute(DIAL_MARK); el.setAttribute(OWN_MARK, ''); };
+  // The choice shown once the list has closed counts as an answer, as the fill's own pick does (read-back.js personPick does so only for a box whose text is its choice).
+  const own = el => { el.removeAttribute(DIAL_MARK); el.setAttribute(OWN_MARK, ''); el.removeAttribute('data-jobadabra-picked'); setTimeout(() => { if (el.isConnected && el.getAttribute('aria-expanded') !== 'true') noteOurs(el); }, 300); };
   const picked = event => {
     if (!byHand(event) || !(event.type === 'keydown' ? event.key === 'Enter' : event.composedPath()[0]?.closest?.('[role=option], [class*="option"]'))) return;
     for (const {el} of window.__jobadabraPhonePlan?.near || []) if (el.getAttribute('aria-expanded') === 'true') own(el);

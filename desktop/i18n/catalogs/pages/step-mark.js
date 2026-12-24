@@ -21,6 +21,7 @@ const rows = {
   byHand: ['Fill by hand', 'Selbst ausfüllen', 'À remplir soi-même', 'Da compilare a mano', 'Rellenar a mano', 'Completează manual', 'Заполнить вручную'],
   tab: ['Open its tab', 'Tab öffnen', 'Onglet à ouvrir', 'Apri la scheda', 'Abrir su pestaña', 'Deschide fila', 'Откройте вкладку'],
   sent: ['Was it sent?', 'Gesendet?', 'Envoyée ?', 'È stata inviata?', '¿Se envió?', 'S-a trimis?', 'Отправлено?'],
+  notSent: ['It wasn’t sent', 'Nicht gesendet', 'Pas envoyée', 'Non inviata', 'No se envió', 'Nu s-a trimis', 'Не отправлено'],
   refused: ['Not accepted', 'Nicht angenommen', 'Non acceptée', 'Non accettata', 'No aceptada', 'Neacceptată', 'Не принято'],
   closed: ['Job closed', 'Stelle geschlossen', 'Offre fermée', 'Offerta chiusa', 'Oferta cerrada', 'Job închis', 'Вакансия закрыта'],
   filled: ['All filled', 'Alles ausgefüllt', 'Tout est rempli', 'Tutto compilato', 'Todo rellenado', 'Totul completat', 'Всё заполнено'],

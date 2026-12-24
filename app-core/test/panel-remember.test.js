@@ -10,7 +10,7 @@ const element = tag => ({tag, children: [], listeners: {}, hidden: false, append
 
 function setup(defaultsReply) {
   const listeners = {}, sent = [];
-  const document = {addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); }, createElement: element, querySelectorAll: () => [], querySelector: () => null, title: '', documentElement: {dataset: {}}, body: {}};
+  const document = {addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); }, createElement: element, querySelectorAll: () => [], querySelector: () => null, title: '', documentElement: {dataset: {}, driving: false, hasAttribute(name) { return name === 'data-jobadabra-driving' && this.driving; }}, body: {}};
   const window = {};
   new Function('window', 'document', 'location', 'Element', SOURCE)(window, document, {href: 'https://acme.test/apply'}, class {});
   const box = element('div'), list = element('div');
@@ -19,7 +19,7 @@ function setup(defaultsReply) {
   const learn = window.__jobadabraPanelLearn.start({send, alive: () => true, mine: {box, list},
     form: {fields: () => [], question: el => el._label, visible: () => true, clean: text => String(text).trim()}});
   const type = el => (listeners.input || []).forEach(fn => fn({isTrusted: true, target: el}));
-  return {learn, box, list, sent, field, type, listeners};
+  return {learn, box, list, sent, field, type, listeners, root: document.documentElement};
 }
 
 test('typed answers are listed with Remember on; the app\'s one-employer verdict starts it off; the person\'s switch wins; Submit sends it', async () => {
@@ -47,4 +47,14 @@ test('a question the app has not judged stays on', () => {
   type(field('Driving licence', 'B'));
   learn.showMine();
   assert.equal(list.children[0].children[1].children[0].checked, true);
+});
+
+test('what our own fill typed through the real keyboard is not what the person answered; what they type after it is', () => {
+  const {learn, list, field, type, root} = setup({}), town = field('Town', 'Lisbon'), notice = field('Notice period', '1 month');
+  const labels = () => { learn.showMine(); return list.children.map(row => row.children[0].children[0].textContent); };
+  type(notice);
+  root.driving = true; type(town); type(notice); root.driving = false;
+  assert.deepEqual(labels(), [], 'typed by the fill, also over their own words');
+  type(town);
+  assert.deepEqual(labels(), ['Town']);
 });

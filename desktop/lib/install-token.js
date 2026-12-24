@@ -24,9 +24,14 @@ export function forgetToken(storage, purpose) {
 /** -> whether the site refused this purpose for today (its daily limit, 429): asking again before the next UTC day gets no token, so "check your connection" would be wrong. */
 export const refusedToday = (storage, purpose, now = Date.now()) => (storage.settings()[WAIT]?.[purpose] || 0) > now;
 
-// base: the site's origin; proof: the install's own AI key (purpose 'trial' only). -> the token, or '' (refused, offline, or waiting for tomorrow after a refusal). Never throws.
-export async function installToken(storage, install, purpose, {base, fetcher = globalThis.fetch, now = Date.now, proof = ''} = {}) {
-  const kept = keptToken(storage, install, purpose);
+// The AI key as the app's encrypted store holds it (Built-in AI's slot, or the copy beside a person's own key): `JPF1.<install>.<token>`. -> this install's token, or ''.
+const SLOTS = ['ANTHROPIC_API_KEY', 'JOBADABRA_TRIAL_KEY'];
+const slotToken = (storage, install) => SLOTS.map(name => String(storage.secret?.(name) || '')).find(key => key.startsWith(`JPF1.${install}.`))?.slice(`JPF1.${install}.`.length) || '';
+
+// base: the site's origin; proof: the install's own AI key (purpose 'trial' only); fresh: the site refused the kept token, so ask for a new one, and the kept one is replaced only when a new one came.
+// -> the token, or '' (refused, offline, or waiting for tomorrow after a refusal). Never throws.
+export async function installToken(storage, install, purpose, {base, fetcher = globalThis.fetch, now = Date.now, proof = '', fresh = false} = {}) {
+  const kept = fresh ? '' : keptToken(storage, install, purpose) || (purpose === 'ai' ? slotToken(storage, install) : '');
   if (kept) return kept;
   if ((storage.settings()[WAIT]?.[purpose] || 0) > now()) return '';
   const key = `${install}:${purpose}`;

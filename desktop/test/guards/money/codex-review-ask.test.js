@@ -26,9 +26,16 @@ test('never twice for the same head: our own ask, or anyone\'s "@codex review" a
 test('no ask where Codex reviews by itself, already reviewed this head, or should not be asked at all', () => {
   assert.equal(askFor(pull(), [], PUSHED), false, 'never reviewed: the connector reviews a PR when it opens');
   assert.equal(askFor(pull(), [summary(HEAD)], PUSHED), false, 'this head is reviewed');
-  assert.equal(askFor(pull({draft: true}), [summary(OLD)], PUSHED), false, 'a draft');
+  assert.equal(askFor(pull({draft: true, head: {sha: HEAD, ref: 'fixer/feedback-abc'}}), [summary(OLD)], PUSHED), false, "the AI fixer's draft");
   assert.equal(askFor(pull({state: 'closed'}), [summary(OLD)], PUSHED), false, 'a closed PR');
   assert.equal(askFor(pull({user: {type: 'Bot', login: 'dependabot[bot]'}}), [summary(OLD)], PUSHED), false, 'a bot\'s PR');
+});
+
+test('a draft is asked for its first review and after each push, once a head (owner, 24 Dec 2026: every PR opens as a draft)', () => {
+  assert.equal(askFor(pull({draft: true}), [], PUSHED), true, 'a new draft: the connector does not review it by itself');
+  assert.equal(askFor(pull({draft: true}), [summary(OLD)], PUSHED), true, 'a push to a draft');
+  assert.equal(askFor(pull({draft: true}), [ask(HEAD)], PUSHED), false, 'asked already for this head');
+  assert.equal(askFor(pull({draft: true}), [summary(HEAD)], PUSHED), false, 'this head is reviewed');
 });
 
 // Claude review on #4906: the commit's own time stood for the push, so an ask made after the commit but before its push (about the older head) hid the new head's re-review.

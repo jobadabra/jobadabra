@@ -102,6 +102,7 @@ function inPage(ask, codeGroups) {
   const {kind, options} = row(unit, ask.at), value = String(ask.value ?? '');
   const hears = () => { for (const name of ['input', 'change']) e.dispatchEvent(new Event(name, {bubbles: true})); };
   const put = (proto, next) => { Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(e, next); if (!next) (globalThis.__jobadabraByHand ||= new WeakSet()).add(e); hears(); return 'set'; };
+  for (const one of unit) (globalThis.__jobadabraTouched ||= new Set()).add(one.type === 'radio' ? one.id || `${one.name}=${one.value}` : one.id || one.name || '');   // the person's answer from the app: theirs, also when it is what stood there (by-hand.mjs UNTOUCHED)
   if (kind === 'choice') {
     if (value && options.filter(one => one === value).length !== 1) return 'refused';
     if (e.type === 'radio') { const one = unit.find(each => own(each) === value); if (!one) return 'refused'; if (!one.checked) one.click(); return 'set'; }

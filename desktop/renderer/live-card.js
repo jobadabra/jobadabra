@@ -134,8 +134,14 @@ const GO_ON = () => ({button: t('pagesNextStep.buttonContinue')});   // the clos
 const closedWords = (background, key) => [t(`${key}${background.kept === true ? '' : 'Fresh'}`, GO_ON()), background.refillSends === true ? t('pagesReadyTab.closedNoteAuto') : ''].filter(Boolean).join(' ');
 // A136: one that waited at the site's check says so; after the one refill the app makes by itself (lib/background-continue.js refillsOnceAfterCheck) it is not opened again without the person's press.
 const checkWords = background => [t('pagesNextStep.lineContinueCheck', GO_ON()), background.refillSends === true ? t('pagesReadyTab.closedNoteAuto') : ''].filter(Boolean).join(' ');
-const closedCard = (card, background, cancelling) => ({kind: 'closed', was: card.kind, kept: background.kept === true, live: false, title: t('pagesReadyTab.closedTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
-  note: card.kind === 'check' ? checkWords(background) : closedWords(background, 'pagesReadyTab.closedNote'), input: false, filling: '', submit: null, marks: false});
+// A325: after the person's "No, it wasn't" (lib/not-sent.js) the card says that, what is kept and that the next Send is theirs.
+const saidNo = background => background.reason === 'not_sent';   // words-ok: our own hand-off reason id
+const closedNote = (card, background) => {
+  if (card.kind === 'check') return checkWords(background);
+  return saidNo(background) && background.kept === true ? t('pagesReadyTab.notSentNote', GO_ON()) : closedWords(background, 'pagesReadyTab.closedNote');
+};
+const closedCard = (card, background, cancelling) => ({kind: 'closed', was: card.kind, kept: background.kept === true, live: false, title: t(saidNo(background) ? 'pagesReadyTab.notSentTitle' : 'pagesReadyTab.closedTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
+  note: closedNote(card, background), input: false, filling: '', submit: null, marks: false});
 
 // A closed form's questions (pages/asked-list.js draws them with an answer box).
 const unnamed = label => /^\d+ more fields?$/.test(label);   // session-needs.js's marker for fields the page did not name: there is nothing to ask about them

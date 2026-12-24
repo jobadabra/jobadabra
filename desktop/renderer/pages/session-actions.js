@@ -24,6 +24,12 @@ function letGo(item) {
   shared.openSessionId = null;
   closeDrawer();
 }
+// "No, it wasn't": only the question ended; the application stays in the list and its next Send is the person's. -> false: not ended.
+async function stays(item) {
+  if (item.background) jobsChanged(sessionJob(item), {notSent: true});
+  await refreshSessions();
+  return false;
+}
 // Removing a session whose job is still Applying asks whether it was submitted (Applied, or back to Kit ready), so
 // a job never stays stuck as Applying; any other job's session just goes.
 // After each ending (Close, Cancel, Skip) the job list is read again (jobsChanged): its row is patched only when the session's address found it.
@@ -32,7 +38,7 @@ export async function removeSession(item, said) {
   if (sessionJob(item).stage === 'Applying' || pressedUnsure(item.background)) {
     const result = await window.pilot.sessionFinish(item.id, said);
     if (result?.cancelled) return false;
-    if (result?.kept) { await refreshSessions(); return false; }   // "No" to a Send in their own Chrome: only the question ended, the form is still theirs to send
+    if (result?.kept) return stays(item);
     if (!result?.ok) { toastMessage(t('pagesSessionStates.notRemoved'), result?.error || t('pagesDynamicSessionReports.m334', {"storeName": storeName()}), sessionPlace(item), 'bad'); return false; }
     jobsChanged(sessionJob(item), result.submitted ? {stage: 'Applied', status: 'applied'} : {stage: 'Kit ready', status: 'saved', ...(pressedUnsure(item.background) ? {notSent: true} : {})});   // notSent: lib/job-flags.js sets it on every later read
     if (result.submitted) { (shared.saidSent ||= new Set()).add(item.id); await refreshSessions();  if (!document.querySelector('.view[data-view="jobs"]').hidden) renderJobs(); return true; }   // the drawer stays on it and says Sent (A106)

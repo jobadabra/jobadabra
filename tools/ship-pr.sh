@@ -189,7 +189,7 @@ ship_pr_land() {
       # Why (11 Nov 2026, owner: "you should put it as draft and a prefix \"DONT MERGE\""; 13 Nov 2026, owner via sa: "anything not a draft is safe to merge"): green is not ready. This step used to
       #   mark a draft ready on green, before Gitar's approval (a green, unapproved PR was merged on 12 Nov); the watcher marks it ready at READY, never a "DONT MERGE" draft.
       if grep -q 'DONT MERGE' <<<"$(jq -r '.title // empty' <<<"$view")"; then step "#$n: every check is green, but its title says DONT MERGE: it stays a draft (undo the hold by hand: gh pr ready $n, then strip the title prefix)"
-      elif [ "$(jq -r '.isDraft // false' <<<"$view")" = true ]; then step "#$n: every check is green: it stays a draft until READY (Gitar Approved, no unanswered comment), when the watcher marks it ready"; fi
+      elif [ "$(jq -r '.isDraft // false' <<<"$view")" = true ]; then step "#$n: every check is green: it stays a draft until READY (Claude approved this head, no open finding, no conflict), when the watcher marks it ready"; fi
       review_n="$n"; review_url="$(jq -r '.url // empty' <<<"$view")"; step "#$n: every check is green: open for the owner's review"; return 0
     fi
     if [ "$waited" -ge "$limit" ]; then ship_pr_fail "pull request #$n is not merged after ${limit}s (it merges by itself when the checks pass): $(jq -r '.url' <<<"$view")"; fi

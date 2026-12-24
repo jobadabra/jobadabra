@@ -8,6 +8,7 @@ export const jobsState = {
   claudeReady: false,
   benchmarkText: {},   // url -> the board's typical reply line (lib/benchmarks.js), refreshed with the jobs list
   lastJobsData: null,   // the list as last loaded: a deleted job is recounted from it at once
+  toServer: new Set(),   // job urls on their way to our servers (⋯, jobs-one.js): the row says so and offers no Apply until they answered, about 30 s (A312)
   jobsRead: false,   // the first read of the list ended (read or failed): the Find jobs card's "empty" waits for it
   filters: [...DEFAULT_FILTERS],   // the ticked filters (the app starts on All matches: jobs-filters.js DEFAULT_FILTERS) of the one Show menu (jobs-filters.js): a job shows when any of them holds it
   lastRuns: null,   // what window.pilot.runs() last answered: the New card's number is lastRunNew of it (jobs-view.js), as the header's and the bottom bar's
