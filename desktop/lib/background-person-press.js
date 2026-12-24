@@ -2,11 +2,12 @@
 // personPress was moved out of it as it was, 23 Dec 2026 (files stay under 500 lines). Guards: test/unit/main/background-apply-person-press.test.js, test/guards/safety/one-send-asks-first.test.js.
 import {UNKNOWN} from './after-send.js';
 import {attemptOf} from './send-owner.js';
+import {linkedinAddress} from './submit-proof.js';
 
 const ASK_AGAIN_MS = 30_000;
 
 /** Everything is the store's own (background-apply-store.js): its chain, reads and writes; `sendOwner`: lib/send-owner.js. -> {personPress, autoPermit}; a failed store write rejects, and nothing is pressed. */
-export function createSendSteps({serial, front, load, save, manual, reserveFor, sendOwner, now, realNow, uuid}) {
+export function createSendSteps({serial, front, load, save, manual, reserveFor, reserveBehind, sendOwner, now, realNow, uuid}) {
   /**
    * The person's own Send in the app (live view, lib/live-view-handlers.js liveSubmit) on this session's Background form at Ready: held as a press like Full automation's (reserve),
    * so an unconfirmed outcome is "check whether it went through" (the extension's submission_outcome_unknown, a quit), never a form to refill or send again.
@@ -17,7 +18,7 @@ export function createSendSteps({serial, front, load, save, manual, reserveFor, 
   async function personPress(url, session, press) {
     front(url);
     return serial(url, async app => {
-      const state = await load(app);
+      const state = await load(app);   // the Submit gate: the state from the store, never from memory (only the record's id, which never changes, comes from memory)
       if (state?.session !== session || state.state !== 'ready_for_review' || state.manualOverride) return {ok: false, why: 'not_ready'};
       const permit = await sendOwner.ask(url, attemptOf(state), {person: true}), siteAttempt = permit.attempt;
       if (!permit.ok) {
@@ -30,11 +31,13 @@ export function createSendSteps({serial, front, load, save, manual, reserveFor, 
       await save(app, {...state, state: 'submitting', attempt, siteAttempt, submittedAt: now(), humanPressAt: realNow(), ...(press.shown ? {pressShown: true} : {})});
       let pressed;
       try { pressed = await press(); } catch (error) { await reserve(); throw error; }   // it may have clicked: held as pressed
-      if (pressed?.ok) { await reserve(); return pressed; }
+      // Clicked: the saved "submitting" state already refuses a second Send, so the reservation is written beside the chain and the site's confirmation is Sent at once (reserveBehind).
+      // A LinkedIn Send keeps it before the answer: its daily limit and its gap read the presses (CLAUDE.md "LinkedIn Easy Apply"; coordinator 27, 24 Dec 2026).
+      if (pressed?.ok) { if (linkedinAddress(url)) await reserve(); else void reserveBehind(app, session, attempt, 'Your Send'); return pressed; }
       sendOwner.tell(url, siteAttempt, 'not_taken');
       await save(app, {...state, sendWaits: false});   // not pressed: back at Ready, no attempt used
       return pressed || {ok: false};
-    });
+    }, false, true);
   }
   /** Full automation without a permit. -> what the extension hears: it looks again by itself while the Send waits. */
   async function noPermit(app, state, why) {

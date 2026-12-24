@@ -472,7 +472,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // The page's own sending button for the app's Submit (the person's press): only while the form judge's ready stands, never after a hand-off. With `press`, the Send itself, held as a press (store.personPress).
   async function submitControl(id, press = null) {
     const item = itemFor(id); if (!item) return press ? {ok: false, why: 'not_ready'} : ''; if (press) { try { return await store.personPress(item.url, item.id, press); } finally { const state = await store.read(item.url, {known: true}).catch(() => null); if (state) cache(item, state); } }   // cached as pressed, so the 3-minute sweep (sweepStalled) can hand it over (Codex on #4938)
-    const state = await store.read(item.url);
+    const state = await store.read(item.url, {known: true});   // only to find the button: this app's own last write (it wrote the Ready); the press re-reads the store (Why, A298 follow-up 24 Dec 2026: ~15 s of a 63 s Send)
     return state?.session === item.id && state.state === 'ready_for_review' && !state.manualOverride && typeof state.submitControl === 'string' ? state.submitControl : '';
   }
   /** The person's Submit in Chrome ('submit-pressed'), or the page's refusal of it ('submit-refused'): the store's mark, which holds every automatic send of the job. */
