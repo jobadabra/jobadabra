@@ -43,7 +43,7 @@ export const clearAnswers = id => batch.delete(id);
 // An answer you typed or picked: the extension puts it in the form's field `label` (owner, 27 Oct 2026: "How the user can change the value?":
 // with the takeover off, a queued line for Claude reached nothing). -> {ok, outcome} for the row, or {ok: false, error}, or {ok: false, kept: true} at a check.
 export async function sendAnswer(item, key, label, value, line, rememberQueued = false) {
-  pressed('use', item.id);
+  pressed('use', item.id, label);
   const filled = await window.pilot.sessionFillField(item.id, label, value).catch(error => ({ok: false, error: error.message}));
   if (filled?.afterCheck) return {ok: false, kept: true};   // still open: it goes in once the check is done (lib/after-check-answers.js)
   if (filled?.ok) return {ok: true, confirmed: true, remembered: filled.remembered === true, outcome: `Filled in the form: ${value}`};
