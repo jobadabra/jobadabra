@@ -239,6 +239,19 @@ def near_of(files):
     return json.loads(out) if files else {}
 
 
+def second_push(record, head, main_commit, others, seconds):
+    """Of the change's tests, those this push has to run (tools/near_record.py); all of them without a usable record."""
+    if not record:
+        return others
+    try:
+        since = order(near_of(git('diff', '--name-only', record['head'], 'HEAD').split()), seconds)[1]
+    except subprocess.CalledProcessError:   # the recorded commit is gone
+        return others
+    plan = near_record.plan(record, head, main_commit, others, since, lambda item: label_of(*item))
+    print(f'near-tests: second push: {len(plan["run"])} of {len(others)} files of the change (and every rule test); the rest passed on {plan["passed_on"][:8]} or before', flush=True)
+    return plan['run']
+
+
 def run_on_main(label, items, tree, env, node, base, deadline):
     """The failing test names of one file on the main checkout `tree`, or None when it did not run there within the time left."""
     area, name = items[label]
@@ -295,16 +308,7 @@ def main(argv=None):
         except (OSError, ValueError):
             seconds = {}
         rules, others = order(near, seconds)
-        if record:
-            try:
-                since = order(near_of(git('diff', '--name-only', record['head'], 'HEAD').split()), seconds)[1]
-            except subprocess.CalledProcessError:   # the recorded commit is gone
-                record = None
-        if record:
-            every = len(others)
-            second = near_record.plan(record, head, main_commit, others, since, lambda item: label_of(*item))
-            others = second['run']
-            print(f'near-tests: second push: {len(others)} of {every} files of the change (and every rule test); the rest passed on {second["passed_on"][:8]} or before', flush=True)
+        others = second_push(record, head, main_commit, others, seconds)
         cycles = any(f.endswith(('.js', '.mjs', '.cjs')) and f.startswith(('desktop/', 'extension/', 'app-core/')) for f in changed)   # Why (23 Dec 2026, #5329): a cycle turned "pure checks" red
         ordered = rules + others
         node = find_node()[0] if any(area in FOLDERS or area == 'integration' for area, _ in ordered) else None
