@@ -9,11 +9,11 @@ const JOBS = {jobs: [{role: 'Office Assistant', company: 'Practice Co'}]}, hash 
 function open(sealed, key, about) { const all = Buffer.from(sealed, 'base64'), cipher = createDecipheriv('aes-256-gcm', key, all.subarray(0, 12)).setAAD(Buffer.from(about)).setAuthTag(all.subarray(-16)); return Buffer.concat([cipher.update(all.subarray(12, -16)), cipher.final()]); }
 
 function world() {
-  const w = {now: 1_800_000_000_000, down: false, files: new Map(), phones: [], copy: null, calls: [], link: '', twin: false, lists: JOBS};
+  const w = {now: 1_800_000_000_000, down: false, files: new Map(), phones: [], copy: null, calls: [], link: '', twin: false, lists: JOBS, key: true};
   const storage = {readText: name => w.files.get(name) || '', writeText: (name, text) => w.files.set(name, text), seal: text => Buffer.from(text).toString('base64'), unseal: text => { if (w.broken) throw new Error('cannot open'); return Buffer.from(text, 'base64').toString(); }};
   const call = async (_, route, {method, body}) => {
     const path = route.replace('/api/app/phone/', ''); w.calls.push(`${method} ${path.split('?')[0]}`);
-    if (w.down) return {ok: false, error: 'offline'};
+    if (w.down) return {ok: false, error: 'offline', ...(w.down === 404 ? {status: 404} : {})};
     if (path === 'link') { w.link = randomBytes(32).toString('base64url'); return {ok: true, link: w.link, ends: new Date(w.now + 600_000).toISOString()}; }
     if (method === 'DELETE' && path === 'all') { w.phones = []; w.copy = null; return {ok: true}; }
     if (method === 'DELETE') { w.phones = w.phones.filter(one => one.id !== path.split('id=')[1]); return {ok: true}; }
@@ -23,7 +23,7 @@ function world() {
     if (body.hello) one.hello = body.hello; else Object.assign(one, {lock: body.lock, key: body.key, allowed: 'now'});
     return {ok: true};
   };
-  w.app = createPhoneLink({storage, lists: async () => w.lists, call, now: () => w.now, twin: () => w.twin});
+  w.app = createPhoneLink({storage, lists: async () => w.lists, call, now: () => w.now, twin: () => w.twin, hasKey: () => w.key});
   /** A phone reads the code and asks. */
   w.scans = (text, id = `phone-${w.phones.length + 1}-${w.calls.length}`) => { const secret = text.split('.')[1], agree = createECDH('prime256v1'), shown = Buffer.concat([agree.generateKeys(), createECDH('prime256v1').generateKeys(), randomBytes(32)]);
     const one = {id, model: 'iPhone17,3', secret, agree, shown, pledge: hash('jobadabra pledge 1', shown).toString('base64'), hello: null, keys: null, allowed: null}; w.phones.push(one); return one; };
@@ -108,4 +108,15 @@ test('a new copy goes only when the lists changed, or after a week; lists not re
 });
 test('a first copy that did not go out is sent by the next look', async () => {
   const w = world(); w.lists = null; await w.connects(); assert.equal(w.copy, null); w.lists = JOBS; assert.equal((await w.app.sync()).sent, true); assert.deepEqual(w.reads(w.phones[0]), JOBS);
+});
+test('"Delete everything" of a person who never connected a phone is asked once and leaves no debt, whatever the site says', async () => {
+  for (const down of [true, 404, false]) {
+    const w = world(); w.down = down; await w.app.forgetAll();
+    assert.equal(w.app.view().telling, false); assert.equal(w.files.size, 0); await w.app.settle(); assert.deepEqual(w.calls, ['DELETE all']);
+  }
+});
+test('once a code was made the delete is owed: a 404 does not count as done, a missing install key ends it', async () => {
+  const w = world(); await w.app.begin(1); w.down = 404; assert.equal((await w.app.forgetAll()).told, false); assert.equal(w.app.view().telling, true);
+  w.key = false; await w.app.settle(); assert.equal(w.app.view().telling, false);
+  const calls = w.calls.length; await w.app.settle(); assert.equal(w.calls.length, calls);
 });

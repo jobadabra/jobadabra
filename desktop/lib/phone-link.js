@@ -15,7 +15,7 @@ const SITE_PATH = '/api/app/phone/';   // the computer's own addresses; a phone'
 const FILE = 'phone-link.sealed', FRESH_MS = 7 * 86400_000, PAD = 32 * 1024;
 const fresh = () => ({phones: [], key: null, n: 0, owed: [], all: false});
 const same = what => createHash('sha256').update(JSON.stringify({...what, made: ''})).digest('base64');   // whether the lists changed; when they were made does not count
-const gone = done => done.ok || done.status === 401;   // 401: the site has no such install, so nothing is held
+const gone = done => done.ok || done.status === 401;   // 401: the site has no such install, so nothing is held. Never a 404: the site deletes also while the feature is off, so a 404 is a wrong address and says nothing about what is held
 
 /** The lists, locked: AES-256-GCM, filled up so its length says little. The key's name and the copy's number are sealed in, so an old copy cannot pass as a new one. */
 export function lockCopy(lists, {name, bytes}, n) {
@@ -25,8 +25,8 @@ export function lockCopy(lists, {name, bytes}, n) {
   return Buffer.concat([iv, cipher.update(full), cipher.final(), cipher.getAuthTag()]).toString('base64');
 }
 
-/** `lists()` -> what the copy holds (lib/phone-lists.js). `call`, `now` and `twin` are for a test. */
-export function createPhoneLink({storage, lists, call = hosted.call, now = Date.now, twin = isTwin}) {
+/** `lists()` -> what the copy holds (lib/phone-lists.js). `call`, `now`, `twin` and `hasKey` are for a test. */
+export function createPhoneLink({storage, lists, call = hosted.call, now = Date.now, twin = isTwin, hasKey = () => !!hosted.keyOf(storage)}) {
   const site = (method, path, body) => (twin() ? Promise.resolve({ok: false, error: 'twin'}) : call(storage, `${SITE_PATH}${path}`, {method, ...(body ? {body} : {})}));   // the twin holds the owner's install key: it never touches the owner's phones
   let open = null, asked = {at: -Infinity, on: false}, last = Promise.resolve();
   const queued = job => { const run = last.then(job); last = run.catch(() => {}); return run; };   // one change at a time
@@ -40,10 +40,11 @@ export function createPhoneLink({storage, lists, call = hosted.call, now = Date.
     const phones = state.phones.filter(phone => !ids.includes(phone.id)), left = phones.length < state.phones.length;
     return {...state, phones, key: phones.length ? (left ? newKey() : state.key) : null, owed: [...new Set([...state.owed, ...ids])]};
   }
+  const over = done => gone(done) || !hasKey();   // no install key left: the site cannot know who asks, and deletes the copy itself after 30 days
   async function pay() {
     let state = read();
-    if (state.all) { if (!gone(await site('DELETE', 'all'))) return false; state = {...read(), all: false, owed: []}; save(state); }
-    for (const id of state.owed) if (gone(await site('DELETE', `phones?id=${id}`))) { state = {...read(), owed: read().owed.filter(one => one !== id)}; save(state); }
+    if (state.all) { if (!over(await site('DELETE', 'all'))) return false; state = {...read(), all: false, owed: []}; save(state); }
+    for (const id of state.owed) if (over(await site('DELETE', `phones?id=${id}`))) { state = {...read(), owed: read().owed.filter(one => one !== id)}; save(state); }
     return !state.owed.length;
   }
   async function send(onlyNew = false) {
@@ -61,6 +62,8 @@ export function createPhoneLink({storage, lists, call = hosted.call, now = Date.
     }
     return {ok: false, error: 'older'};
   }
+  /** No code was ever made here, and nothing is kept or owed. A file that cannot be opened counts as used. */
+  const neverUsed = () => { try { const state = read(); return !state.used && !state.phones.length && !state.owed.length && !state.all; } catch { return false; } };
   const said = (what, done) => { appLog('phone', what, {ok: !!done.ok, status: done.status || 0}); return done; };
 
   return {
@@ -77,6 +80,7 @@ export function createPhoneLink({storage, lists, call = hosted.call, now = Date.
       if (read().phones.length >= MAX_PHONES) return {ok: false, error: 'too_many'};
       const done = said('code', await site('POST', 'link', {agreed}));
       if (!done.ok) return {ok: false, error: done.error};
+      save({...read(), used: true});   // from here on the site holds something of this person: their yes
       open = {secret: newSecret(), ends: done.ends, asks: new Map(), shown: null};
       return {ok: true, text: codeText(done.link, open.secret), ends: done.ends};
     }),
@@ -128,8 +132,18 @@ export function createPhoneLink({storage, lists, call = hosted.call, now = Date.
       if (read().phones.length) await send().catch(() => {});
       return {ok: true, told};
     }),
-    /** "Delete everything": works also when the sealed file cannot be opened. */
-    forgetAll: () => queued(async () => { open = null; save({...fresh(), all: true}); const told = await pay(); said('all deleted', {ok: told}); return {ok: true, told}; }),
+    /**
+     * "Delete everything": works also when the sealed file cannot be opened. Only what the site can hold is owed until it answers.
+     * Why (review of #5405): the debt was written for everybody, so a person without a phone got the iPhone row and a request every 5 minutes.
+     */
+    forgetAll: () => queued(async () => {
+      open = null;
+      if (neverUsed()) return {ok: true, told: gone(await site('DELETE', 'all'))};   // asked once all the same, for an earlier install
+       save({...fresh(), all: true});
+      const told = await pay();
+      said('all deleted', {ok: told});
+      return {ok: true, told};
+    }),
     send: () => queued(async () => said('copy', await send())),
     /** A new copy when the lists changed, or a week after the last one. */
     sync: () => queued(async () => { const done = await send(true); return done.sent || !done.ok ? said('copy', done) : done; }),
