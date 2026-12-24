@@ -53,11 +53,10 @@ function take(kept, each, byPerson, here) {
   // What the page says of it (live.mjs `ours`): `ours` = still as our fill left it, so a change is our own late fill's (a text longer than the stamp cannot say so, and then it is theirs); `mine` = no fill of ours shows on it. That last one counts only for a value first seen
   // while the form is theirs: a control of the site's own that we filled may carry no mark either.
   const {mine, ...answer} = each.answer, {ours, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
-  // Why (A152, 22 Dec 2026, live): a page that renames its ids at each load left one entry per load for the same question. One entry a question, the newest; the person's own earlier answer is never replaced by ours.
-  // A verdict on the same question with the same value goes to its new entry, or every load of such a page asks the AI again (24 Dec 2026, the owner's app.log).
+  // Why (A152, 22 Dec 2026, live): a page that renames its ids at each load left one entry per load for the same question. One entry a question, the newest, which takes over the older one's verdict when the value is the same (24 Dec 2026, the owner's app.log: without it the AI was asked again at every load); the person's own earlier answer is never replaced by ours.
   const older = dropOlder(kept.answers, each, key, here), checked = !theirs && older.find(one => one.checked && one.answer.value === value);
   kept.answers.delete(key);
-  if (checked) { const {draft, ...verdict} = checked.answer; kept.answers.set(key, {...checked, ...row, answer: {...verdict, field: each.field, ...(answer.draft ? {draft: answer.draft} : {})}}); return undefined; }
+  if (checked) { const {draft: _draft, ...verdict} = checked.answer; kept.answers.set(key, {...checked, ...row, answer: {...verdict, field: each.field, ...(answer.draft ? {draft: answer.draft} : {})}}); return undefined; }
   kept.answers.set(key, {...row, answer: theirs ? {...answer, mine: true} : answer});
   return undefined;
 }
