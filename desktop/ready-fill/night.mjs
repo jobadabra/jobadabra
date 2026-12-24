@@ -121,6 +121,7 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
   // night keeps at most about 15 pages open besides the held forms.
   const close = async () => { await endNight(context, profile); await standIn.close().catch(() => {}); };
   // The night's forms in a line (owner, 18 Oct 2026): after each form the night is read again, and a form a Fill again added since joins the end of the line.
+  const {checkOn} = await import('./held-send.mjs'), judging = siteClient({site, token, fetchImpl});   // loaded here: a readiness night needs neither
   const nights = new Map();   // job id -> what the morning replays (its role and AI answers), also for the container's own /handoff (main.mjs)
   const line = [...batch.jobs], taken = new Set();   // taken: the presses this night already filled (the floor in moreFor)
   while (line.length) {
@@ -129,14 +130,14 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
     standIn.reset(job.url);
     held.delete(job.id);   // filled again: its earlier tab is no longer held, and stays open (see PAGES above)
     const onStep = stepper({fetchImpl, site, token, job: job.id, takes: true, pauses: takePauses});
-    const done = await fillJob({context, standIn, job, fillSeconds, onStep, settleMs, ...(record ? {record} : {})}).catch(error => ({state: 'failed', wall: error instanceof NotTaken ? SITE_SILENT : 'error', filled: 0, left: 0, humanCheck: false, ms: 0, page: null, video: null, error: String(error).slice(0, 80)}));
+    const done = await fillJob({context, standIn, job, fillSeconds, onStep, settleMs, checkOn: page => checkOn(page, {client: judging, extensionDir: EXTENSION_DIR}), ...(record ? {record} : {})}).catch(error => ({state: 'failed', wall: error instanceof NotTaken ? SITE_SILENT : 'error', filled: 0, left: 0, humanCheck: false, ms: 0, page: null, video: null, error: String(error).slice(0, 80)}));
     if (done.stopped) {   // the owner stopped it: nothing is reported (the site already put the row back), its video goes (its tab stays: PAGES above)
       told.add(job.id); discard(done.video?.path);
       log('job stopped', {id: job.id});
       if (!await moreFor(line)) break;
       continue;
     }
-    if (done.page && ['prepared', 'partial'].includes(done.state)) { held.set(job.id, done.page); await press?.hold(job.id, done.page, read => sendHandoff(fetchImpl, site, token, job.id, done.page, read, nights.get(job.id))); if (done.humanCheck) await press?.lookForCheck(done.page); }   // only a filled form is worth holding (PAGES above)
+    if (done.page && ['prepared', 'partial'].includes(done.state)) { held.set(job.id, done.page); await press?.hold(job.id, done.page, read => sendHandoff(fetchImpl, site, token, job.id, done.page, read, nights.get(job.id))); if (done.humanCheck) await press?.checkStands(done.page); }   // only a filled form is worth holding (PAGES above)
     const usd = standIn.outcome(job.url)?.usd || 0;
     const video = await sendVideo(fetchImpl, site, token, job.id, done.video);   // before the result: the last result ends the night, and its token with it
     const night = {role: standIn.role(job.url), answers: standIn.said(job.url)};

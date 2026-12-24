@@ -69,6 +69,20 @@ test('a check, an unsure answer, no answer and a read that did not look all leav
   }
 });
 
+test('a new look that cannot read the form: the stored check serves for an hour, then the form is opened again; the limit stays', async () => {
+  const w = rig();
+  w.read = captcha;
+  await w.check();
+  w.time += LOOK_AGAIN_MS;
+  w.read = {unreadable: true, why: 'timeout'};
+  await w.check();
+  assert.equal((await w.check()).check.captcha, true, 'the stored check');
+  assert.deepEqual(w.looks, [false, true]);
+  w.time += 61 * 60 * 1000;
+  await w.check();
+  assert.deepEqual([w.looks, storedMax(w.app.apply_readiness)], [[false, true, true], BACKGROUND]);
+});
+
 test('a sign-in wall is never lifted, nor a captcha\'s limit once a sign-in wall was met too, in either order', async () => {
   for (const reasons of [['sign_in_required'], ['captcha_runtime', 'sign_in_required'], ['sign_in_required', 'captcha_runtime']]) {
     const w = rig();

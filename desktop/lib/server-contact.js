@@ -7,7 +7,7 @@ import * as viewCache from './view-cache.js';
 import * as contactDetails from './contact.js';
 import {cvFallbackFor} from './contact-from-cv.js';
 import {hashOf} from './cv-check.js';
-import {changedFactsFor} from './changed-facts.js';
+import {changedFactsFor, setContactSource} from './changed-facts.js';
 import {keptFormsFor} from './kept-forms.js';
 import {log} from './log.js';
 import {choicesFor} from './menu-choices.js';
@@ -103,5 +103,7 @@ export async function me(storage, url = '') {
   }
   if (url) await changedFactsFor(storage).drop(url);   // an earlier fill's answer whose saved fact changed never goes back on the page (A309)
   const ownFiles = url ? keptFormsFor(storage).files.forJob(url) : [];   // the files the person chose by hand for this very job (lib/kept-files.js)
-  return {...details, resume, ownFiles, keptBoxes: url ? keptFormsFor(storage).boxesFor(url) : [], keptAnswers: url ? keptFormsFor(storage).theirsFor(url) : null, coverLetterFile, coverLetterText, coverLetterStatus, menuChoices: choicesFor(storage), acceptConsents: storage.settings().acceptConsents !== false};   // lib/menu-choices.js: all of them; the extension keeps the form tab's site (the url here is the posting's)
+  return {...details, resume, ownFiles, keptBoxes: url ? keptFormsFor(storage).boxesFor(url) : [], keptAnswers: url ? changedFactsFor(storage).named(url, keptFormsFor(storage).theirsFor(url)) : null, coverLetterFile, coverLetterText, coverLetterStatus, menuChoices: choicesFor(storage), acceptConsents: storage.settings().acceptConsents !== false};   // lib/menu-choices.js: all of them; the extension keeps the form tab's site (the url here is the posting's)
 }
+
+setContactSource(async storage => (await contactOf(storage)).contact);

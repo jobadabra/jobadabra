@@ -140,14 +140,13 @@ export function createHeldPress({reserve, report = () => {}, egress = null, tell
       });
     },
     /**
-     * A page just held shows a check's frame: is it one the person must pass, or only a corner badge? The judge says, and the site hears it before the run ends, so the message that a form waits can name the check.
+     * A check stands on a page just held (held-send.mjs checkOn judged it): the site hears it before the run ends, so the message that a form waits can name the check.
      * Why (24 Dec 2026): a check was reported only after the person's Send, and that message had gone long before.
      */
-    async lookForCheck(page) {
-      const form = forms.get(page), turn = form?.turn;
+    async checkStands(page) {
+      const form = forms.get(page);
       if (!form) return;
-      const found = await within(Promise.resolve().then(() => find(page)).catch(() => null), findMs);
-      if (found && form.turn === turn && !form.own) checked(form, found.check === true);
+      checked(form, true);
       await form.reporting;
     },
     /** beforePress(message): asked before the page gets a press; onOpen(say) -> the end: the viewer hears where the form stands, now and at each step. */

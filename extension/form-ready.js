@@ -118,7 +118,9 @@ async function settledSketch(tab, frameId, mode) {
 }
 
 /** The judge's verdict to act on: a check it named is looked at once more before anything is handed over (check-second-look.js). */
-const settledVerdict = (tab, frameId, config, background, first) => secondLook({context: background, ...first,
+// Why (24 Dec 2026, CI run 51541338060 and once locally): a look that began while the form was still held at a check carried that old state; the person's pass landed meanwhile, so the look's "check"
+// skipped the second look (held forms get none) and then handed the passed form over again: their "Check again" did nothing. The run is read again here, after the judge answered.
+const settledVerdict = async (tab, frameId, config, background, first) => secondLook({context: await backgroundContext(tab.id).catch(() => background), ...first,
   inPage: func => run(tab, frameId, func),
   inspect: () => run(tab, frameId, submissionPage, ['inspect', {mode: background.mode}], 'MAIN'),
   read: async () => {

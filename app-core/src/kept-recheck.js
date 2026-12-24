@@ -11,7 +11,7 @@ import { readsAsKnockout } from './knockout-check.js';
 const DATE_OR_NUMBER = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d[\d\s'.,]*)$/;
 // A kept link is asked once too: one typed before the fill read what a box asks for may stand in a box that wants a piece of work (A110, 21 Dec 2026).
 const LINK = /^(?:https?:\/\/|www\.)\S+$/i;
-const plain = ({ recheck, mine, permit, gone, doubt, facts, asked, ...answer }) => answer;   // the marks never reach the page
+const plain = ({ recheck, key, mine, permit, gone, doubt, facts, asked, ...answer }) => answer;   // the marks never reach the page
 // Why (20 and 21 Dec 2026, coordinator 27: a kept form "may hold such an answer from before the fix"; A71, a wrong "No" to the right to work): a choice, a tick or a short answer to a written
 // question may be a declaration nothing saved states (declared-facts.js) or a knockout read only once (knockout-check.js), so one never judged (no `declares`), or judged by an older build
 // ('none'), is asked once, then 'settled'. By the control's shape only; what the person answered themselves (`mine`) is never asked.
@@ -35,7 +35,7 @@ export function recheckKept(kept, all, canAsk, old = new Set()) {
   // The restored value goes with its question (kept_value, answer-facts.js FACT_RULE): the check judges it, a value typed by hand and saved nowhere is not lost (Codex review on #4933).
   const fields = again.map((a) => { const f = all.find((each) => each.field === a.field); return f && (stale(a) ? f : { ...f, kept_value: String(a.value) }); }).filter(Boolean);
   const asked = new Set(fields.map((f) => f.field));
-  return { answers: rows.filter((a) => !asked.has(a.field)).map(suggested).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, ...(rows.find((a) => a.field === f.field)?.gone ? { gone: true } : {}), key: rows.find((a) => a.field === f.field)?.recheck, ...(LINK.test(String(rows.find((a) => a.field === f.field)?.value ?? '').trim()) ? { link: true } : {}), ...(stale(rows.find((a) => a.field === f.field)) ? { replace: true } : {}) })),
+  return { answers: rows.filter((a) => !asked.has(a.field)).map(suggested).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, ...(rows.find((a) => a.field === f.field)?.gone ? { gone: true } : {}), key: rows.find((a) => a.field === f.field)?.recheck ?? rows.find((a) => a.field === f.field)?.key, ...(LINK.test(String(rows.find((a) => a.field === f.field)?.value ?? '').trim()) ? { link: true } : {}), ...(stale(rows.find((a) => a.field === f.field)) ? { replace: true } : {}) })),
     // A stale permit answer is downgraded before its mark goes: a failed check must not bring it back as one to type (Codex review on #5098).
     held: rows.filter((a) => asked.has(a.field)).map((a) => plain(stale(a) ? suggested(a) : a)) };
 }
@@ -64,6 +64,8 @@ export const keptOnly = (kept, asked) => (kept?.held?.length && asked.length ===
  * no verdict is only proposed and stays unchecked.
  */
 export function settleKept(kept, answers) {
+  // Why (A328, 24 Dec 2026, seen live on 0.9.111): an old answer whose fact had changed stayed in the kept form when the AI gave another, and the next restart typed it. One no longer confirmed is dropped there (`drop`); the AI's is offered.
+  const without = (asked, held) => ({ ...asked, drop: true, answer: { ...held, use: 'propose' } });
   const list = answers || [], checked = [];
   if (!kept?.rechecked?.length) return { answers: list, checked };
   const settled = list.map((a) => {
@@ -86,6 +88,7 @@ export function settleKept(kept, answers) {
     // No word on it is "not known", never "ordinary": the old value is shown, not typed, and stays unchecked.
     if (choice && !a.declares) return { ...held, use: 'propose' };
     // The same value: the person's own text with the check's use, confidence and note, so its doubt stays a proposal (Codex review on #4933).
+    if (asked.gone && String(a.value).trim() !== String(held.value).trim()) { checked.push(without(asked, held)); return a.value === '' ? a : { ...a, use: 'propose', guess: undefined }; }
     if (a.value === '' || String(a.value).trim() === String(held.value).trim()) { const verdict = a.value === '' ? a : { ...a, value: held.value }; checked.push({ ...asked, answer: verdict }); return verdict; }
     // Another value: this page proposes the AI's; the kept form keeps the person's own value, checked but only proposed, never typed unasked (review on #4933).
     checked.push({ ...asked, answer: { ...held, use: 'propose' } });

@@ -331,6 +331,8 @@ async function pressRefusal(tab, session, generation) {
 }
 /** What held the page back, for the log: the gate's own reason names and why a file is not in, never a page word. */
 const heldWhy = ({held, fileWhy, send, incomplete}) => ({...(send ? {send} : {}), ...(incomplete?.length ? {incomplete: incomplete.join(' ')} : {}), ...(held?.length ? {held: held.join(' ')} : {}), ...(fileWhy ? {file: fileWhy} : {})});
+// The hand-over a judged form goes to before anything else is looked at: its open questions when a check was named by the judge alone (check-second-look.js questionsFirst), else the check the judge named; null for neither.
+const handOverOf = answer => (answer.questionsFirst ? ['incomplete_or_uncertain'] : answer.botCheck ? ['captcha_runtime', '', 0, true] : null);   // words-ok: our own hand-off reason ids, not page knowledge
 /** Accept the current server judgment, inspect the real form, then consume at most one persisted Full automation permit. */
 export async function backgroundFormReady(tab, frameId, answer, seal) {
   const context = await backgroundContext(tab.id);
@@ -351,7 +353,8 @@ export async function backgroundFormReady(tab, frameId, answer, seal) {
   if (row.manualRequired || row.attempt || isStopped()) return true;
   // The frame first: a check solved there is judged again in that frame, not in the page around it (review on #5112).
   await owned().patch(context.session, {frameId: frameId || 0}).catch(() => {});   // a lost write never stops the hand-over below
-  if (answer.botCheck) { await backgroundChallenge(tab.id, 'captcha_runtime', '', 0, true); return true; }   // words-ok: our own hand-off reason id, not page knowledge
+  const handed = handOverOf(answer);
+  if (handed) { await backgroundChallenge(tab.id, ...handed); return true; }
   if (!answer.background?.proof) { await backgroundChallenge(tab.id, 'judgment_unavailable'); return true; }
   const generation = stopGeneration();
   const inspected = await script(tab.id, frameId, submissionPage, ['inspect', {control: (answer.step === 'middle' ? answer.nextControl : answer.submitControl) || '', mode: context.mode, step: answer.step || ''}]).catch(() => null);

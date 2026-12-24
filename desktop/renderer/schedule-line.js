@@ -1,4 +1,5 @@
 // The schedule line under a task on the Actions page: "runs every 4 h · next Today 05:29", from the real schedule (Settings → Automation) and the next run the app computes. Guarded by test/unit/renderer/actions-layout.test.js.
+import {autoConfirmed} from './apply-settings-model.js';
 import '../i18n/screens-helpers.js';
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
@@ -56,3 +57,6 @@ export function scheduleLine(value, nextAt, now = new Date(), kind = '') {
   if (!date || Number.isNaN(date.getTime())) return every;
   return t('helperFlow.scheduleNext', {every, day: dayWord(date, now), clock: date.toTimeString().slice(0, 5)});
 }
+
+/** Whether to ask someone on Pro whose Apply for me was turned on with the limit in its words: once, whatever they answer. Pure. */
+export const moreDue = ({settings, license} = {}) => license?.kind === 'pro' && !!settings?.setupDone && Number(settings.schedule?.apply) > 0 && autoConfirmed(settings) && !settings.applyAll;

@@ -17,6 +17,7 @@ const STATES = {
   unknown: {background: {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: AT}, kind: 'unknown', tone: 'warn', path: ['done', 'done', 'now']},
   refused: {background: {state: 'needs_user_handoff', reason: 'submission_outcome_unknown', submittedAt: AT, afterPress: 'spam'}, kind: 'refused', tone: 'bad', path: ['done', 'done', 'failed']},
   waits: {background: {mode: 'auto', state: 'waiting_to_submit', readyAt: AT, sendWaits: true}, kind: 'waits', tone: 'warn', path: ['done', 'now', 'todo']},
+  answerCheck: {background: {mode: 'auto', state: 'waiting_to_submit', readyAt: AT, answerCheck: true}, kind: 'waits', tone: 'warn', path: ['done', 'now', 'todo']},
   sent: {background: {state: 'receipt_confirmed', submittedAt: AT}, kind: 'sent', tone: 'good', path: ['done', 'done', 'done']},
 };
 for (const [name, want] of Object.entries(STATES)) {
@@ -151,4 +152,9 @@ test('no answer from our server: Full automation says that the Send waits, the p
   const waits = of(STATES.waits.background), person = of({state: 'ready_for_review', readyToSendAt: AT, sendWaits: true});
   assert.deepEqual([waits.title, waits.text], ['Send waits', 'Our server did not answer. Jobadabra sends it as soon as it does.']);
   assert.deepEqual([person.kind, person.title, person.text], ['ready', 'Nothing was sent yet', 'Our server did not answer. Press Send again.']);
+});
+
+test('an answer nobody could check: the ready form names it, and Send is the person\'s', () => {
+  const status = of({mode: 'fill', state: 'ready_for_review', readyToSendAt: AT, uncheckedAnswer: 'How long is your notice period?'});
+  assert.deepEqual([status.kind, status.text], ['ready', 'We could not check this answer: “How long is your notice period?”. Read it, then press Send.']);
 });

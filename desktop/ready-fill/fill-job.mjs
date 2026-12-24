@@ -1,6 +1,6 @@
 // One job of the night (private spec jobadabra-lab:docs/specs/2026-10-17-ready-to-send.md): open the job's form (the address the app's Apply opens, lib/form-address.js) in a tab of the night's browser, ask the real extension to fill it the way the app's "Apply" does (the address hash, then the panel's Fill
 // button), and read what it reported to the stand-in. The tab stays open, filled, for the morning. Nothing here presses Submit or an account button: the extension copy holds the account press and no-submit.mjs refuses a submission.
-// -> {state, filled, left, humanCheck, wall, ms}, never a field value. Guard: desktop/test/unit/ready-fill/ready-fill.test.js (classify) and the one-night image check (hosted/ready-fill/image-check.mjs in jobadabra-web).
+// -> {state, filled, left, humanCheck (true | false | null: could not be judged), wall, ms}, never a field value. Guard: desktop/test/unit/ready-fill/ready-fill.test.js (classify) and the one-night image check (hosted/ready-fill/image-check.mjs in jobadabra-web).
 import {formUrl} from '../../desktop/lib/form-address.js';   // in the image: /desktop/lib, reached by the same path from /night
 import {startFillVideo} from './fill-video.mjs';
 
@@ -22,8 +22,8 @@ export function classify({outcome, panel, role, stuck = null, endedOn = ''}) {
   return {state: outcome.left === 0 ? 'prepared' : 'partial', wall: ''};
 }
 
-// A human check on the page, by structure (a widget iframe or a site key box): reported so the morning page says "a check waits for you". Never solved here.
-export const humanCheckIn = page => page.evaluate(() => !!document.querySelector('iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], iframe[src*="challenges.cloudflare"], [data-sitekey], .g-recaptcha, .h-captcha, .cf-turnstile')).catch(() => false);
+// Whether the page holds a check's frame or box at all, by structure: an invisible check's corner badge has one too, so this alone says nothing (`checkOn`, held-send.mjs, does). Never solved here.
+export const checkFrameIn = page => page.evaluate(() => !!document.querySelector('iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], iframe[src*="challenges.cloudflare"], [data-sitekey], .g-recaptcha, .h-captcha, .cf-turnstile')).catch(() => false);
 
 // The app's "Apply" marks the tab with the address hash; the extension may start the fill by itself, and the person's click on Fill is the other way. Never both: a second pass only repeats the first.
 async function pressFill(page, standIn, address, seconds = 25, settleMs = 3000) {
@@ -73,11 +73,11 @@ async function waitForRecord(run, spent) {
   return {};
 }
 
-// Why (7 Nov 2026, ts 5/7, owner: "windows unit tests are still very slow"): settleMs is the two settle waits (the panel's buttons, the record at the fill's end), 3 s each; ready-fill-line.test.js spent 3 s per form (15 s a file) on them with a stand-in that has settled already, so a test passes 0. A night never does.
+// Why (7 Nov 2026, ts 5/7, owner: "windows unit tests are still very slow"): settleMs is the two settle waits (the panel's buttons, the record at the fill's end), 3 s each; ready-fill-line.test.js spent 3 s per form (15 s a file) on them with a stand-in that has settled already, so a test passes 0. A night never does; still so on 24 Dec 2026, when the options got `checkOn(page)`, the judge of a site's check (held-send.mjs).
 // context: the night's Playwright context; standIn: createStandIn(); job: {id, url}. -> the outcome plus the tab and the fill's video ({path, bytes, secs} or null).
 // record(page): starts the fill's video (Watch the fill, owner 18 Oct 2026: every form the night opens, 3 minutes at most); it stops once the outcome is read, before the tab is held.
 // onStep(step, n): the live line (site src/ready-line.js STEPS); it answers true when the owner stopped this form: the fill ends at once with {stopped}, its tab closed by the caller.
-export async function fillJob({context, standIn, job, fillSeconds = 120, record = page => startFillVideo(page), onStep = async () => false, settleMs = 3000}) {
+export async function fillJob({context, standIn, job, fillSeconds = 120, record = page => startFillVideo(page), onStep = async () => false, settleMs = 3000, checkOn = async () => null}) {
   const started = Date.now(), page = await context.newPage();
   const recording = await Promise.resolve().then(() => record(page)).catch(() => null), video = async () => (await recording?.stop().catch(() => null)) || null;
   const stopped = async () => ({page, stopped: true, state: 'stopped', filled: 0, left: 0, humanCheck: false, ms: Date.now() - started, video: await video()});
@@ -92,5 +92,5 @@ export async function fillJob({context, standIn, job, fillSeconds = 120, record 
   if (!waited.settled) await wait(settleMs);   // the record is written once, at the fill's end; the page settles and a later pass or update may follow
   const outcome = standIn.outcome(job.url), judged = classify({outcome, panel, role: standIn.role(job.url), stuck: standIn.stuck?.(job.url) ?? null, endedOn: standIn.endedOn?.() || ''});
   const verdict = waited.late && judged.state === 'no-form' ? {state: 'failed', wall: 'timeout'} : judged;
-  return {page, ...verdict, filled: outcome?.filled || 0, left: outcome?.left || 0, humanCheck: await humanCheckIn(page), ms: Date.now() - started, video: await video()};
+  return {page, ...verdict, filled: outcome?.filled || 0, left: outcome?.left || 0, humanCheck: await checkFrameIn(page) ? await checkOn(page) : false, ms: Date.now() - started, video: await video()};
 }

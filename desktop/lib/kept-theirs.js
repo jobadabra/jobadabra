@@ -35,7 +35,7 @@ export const unprovenFields = kept => { const proven = new Set(kept?.proven || [
 
 // A new entry of ours: with the verdict of an older one of the same question (`older`) that was checked holding the same value, else as read.
 function freshEntry(older, row, answer) {
-  const checked = older.find(one => one.checked && one.answer.value === answer.value);
+  const checked = older.find(one => (one.checked || one.doubted) && one.answer.value === answer.value);
   if (!checked) return {...row, answer};
   const {draft: _draft, ...verdict} = checked.answer;   // the page's own mark is the last word on it
   return {...checked, ...row, answer: {...verdict, field: row.field, ...(answer.draft ? {draft: answer.draft} : {})}};
@@ -53,7 +53,7 @@ function take(kept, each, byPerson, here) {
   }
   kept.blanks.delete(key); kept.cleared.delete(key);
   // A checked answer read again with the same value keeps its verdict: the next restore asks no AI (markChecked).
-  if (before && !changed && (before.checked || before.answer.mine)) {
+  if (before && !changed && (before.checked || before.doubted || before.answer.mine)) {
     const {draft, ...verdict} = before.answer;   // read since ("Keep as is" changes no word): the page's own mark is the last word on it
     if (draft !== each.answer.draft) kept.answers.set(key, {...before, answer: each.answer.draft && !verdict.mine ? {...verdict, draft: each.answer.draft} : verdict});
     return undefined;
@@ -116,7 +116,7 @@ export function keptTheirs(old, read, {byPerson = false, others = []} = {}) {
 }
 
 // An earlier fill's value comes back by itself only when it was judged an ordinary answer. Not judged (no `declares`): the answer call shows it or asks (app-core/src/kept-recheck.js).
-const judged = ({answer}) => answer.mine === true || !!answer.declares;
+const judged = ({answer, doubted}) => answer.mine === true || (!!answer.declares && !doubted);
 // A declaration left for the person ('held', app-core/src/declared-facts.js) is offered, never filled, like a field they cleared.
 const offered = ({answer}) => answer.mine !== true && answer.declares === 'held';
 const ourMark = each => APP_WORDS.test(String(each.answer.value));

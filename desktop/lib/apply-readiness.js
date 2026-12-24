@@ -15,6 +15,7 @@ import {keepMax, owesLook, whyOfRead} from '../renderer/max-automation.js';
 import {VERSION, isFresh, rowCheck, unpack} from '../renderer/row-check.js';
 export {VERSION, isFresh, rowCheck, unpack};   // the stored check's reading is pure and shared with the one Apply rule (renderer/row-check.js)
 const CLOSED = 'Closed';   // the store's word for a posting that is gone, as an application's stage and as a match's status (src/desktop_jobs.py GONE)
+const UNREAD_WAIT_MS = 60 * 60 * 1000;   // a new look that could not read the form is tried again after an hour
 const NOT_SENT = ['Saved', 'Kit ready'], AT_ONCE = 50;   // compared again after a saved answer: jobs still to be sent, the newest checks, as many as one check's match takes
 /** Notion's text column holds 2000 characters: a stored check stays under this (the questions go first, then the match's names). */
 export const MAX_CHARS = 1800;
@@ -58,6 +59,8 @@ export function createReadiness({storage, prepareKit, settled = awakeAgain, read
   let matching = 0;   // matches at work: the app's own retry waits for them
   const atWork = new Map();   // url -> the last check of that job still under way
   const pending = createPendingMatch(storage, clock);   // the forms whose questions no match has judged yet
+  const unread = new Map();   // url -> when its new look could not be read: the stored check serves for an hour before the form is opened again
+  const looksNow = (url, text) => owesLook(text, clock().getTime()) && !(clock().getTime() - unread.get(url) < UNREAD_WAIT_MS);
   const recordOf = url => call(storage, 'applications', 'get', {url}).catch(error => { log('apply', 'readiness: the record was not read', {error: String(error?.message || error).slice(0, 200)}); return null; });
   const current = read => consentRead(read, storage.settings?.());
 
@@ -67,7 +70,7 @@ export function createReadiness({storage, prepareKit, settled = awakeAgain, read
    */
   async function storedCheck(job, {refreshCompact = false} = {}) {
     const text = (await recordOf(String(job?.url || '')))?.apply_readiness, entry = unpack(text);
-    if (!isFresh(entry, job) || owesLook(text, clock().getTime())) return null;   // a job a captcha limited gets a new look at its form, at most once a week (renderer/max-automation.js)
+    if (!isFresh(entry, job) || looksNow(String(job.url), text)) return null;   // a job a captcha limited gets a new look at its form, at most once a week (renderer/max-automation.js)
     const {read} = entry;
     const shown = current(read);   // Why (#5072 Codex): a blocker the settings leave on a consent is compared with the saved answers too, so a saved answer clears it
     if (!restsOnSaved(shown.match)) return shown;
@@ -201,6 +204,7 @@ export function createReadiness({storage, prepareKit, settled = awakeAgain, read
   /** One read of the job's form; a job a captcha limited also gets a new look for a check. A look nobody answered counts as one, so it is not taken again before next week. */
   async function freshRead(job, record) {
     const look = owesLook(record?.apply_readiness, clock().getTime()), read = await readForm(job, {look});
+    if (look && read?.unreadable === true) unread.set(String(job.url), clock().getTime());
     return look && read && read.unreadable !== true ? {...read, checkLook: read.checkLook || 'unsure'} : read;
   }
 

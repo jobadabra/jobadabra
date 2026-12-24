@@ -1,4 +1,5 @@
 // Canonical per-application background state through the existing store interface; reserve a submit once before any browser click.
+import {checkTurn} from './answer-check.js';
 import {call as engineCall} from './store/engine.js';
 import {KIT_SECTION, kitOf} from './store/kit-section.js';
 import {randomUUID} from 'node:crypto';
@@ -8,7 +9,6 @@ import {backgroundWaitNow} from './background-apply-clock.js';
 import {AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 import {kitAllows, linkedinAddress, proofOk, readableAddress, sendAllowedAt} from './submit-proof.js';   // the page's proof and kit eligibility, one definition with the cloud browser's Submit gate (ready-fill/submit-gate.js)
 import {notePress, sendTurn} from './easy-apply-limits.js';
-import {PRE_READY} from './update-apply-recovery.js';
 import {log as appLog} from './log.js';
 import {createPressLines} from './press-line.js';
 import {createStoreLane} from './background-apply-lane.js';
@@ -20,8 +20,9 @@ import {createLift, limitWhy} from './lift-limit.js';
 import {leftForPerson} from '../renderer/left-for-person.js';
 import {wasReady} from '../renderer/ready-groups.js';
 import {refillMode} from './refill-mode.js';
-import {handoffReason, sentAtCheck, settleUnsure, unsureRestart} from './unsure-restore.js';
-import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow, keepsNeeds, reopeningEnded} from './background-continue.js';
+import {handoffReason, sentAtCheck} from './unsure-restore.js';
+import {BEFORE_PRESS, RESTORE_MODES, RESTORE_STATES, keptHandoff, restorable, createRestartRecovery} from './background-apply-restart.js';
+import {CONTINUES, continuesAfterRestart, noPress, olderRun, reopeningEnded} from './background-continue.js';
 import {handedWord, keptAfter, replacesWord, UNKNOWN} from './after-send.js';
 import {namedRefusal, refusedState} from './named-refusal.js';
 import {heldIn} from './background-apply-words.js';
@@ -37,14 +38,6 @@ const TERMINAL = new Set(['manual_submit_required', 'needs_user_handoff', 'recei
 // Why (10 Nov 2026, cs 4/4, owner: "Phased: A now"): an item the cloud holds can still press, so it is not TERMINAL (queue() still refuses another mode over it), but the Mac's own claim, ready, checkpoint and reserve never act on it.
 const HELD = new Set([...TERMINAL, 'cloud']);
 const AT_READY = new Set(['ready_for_review', 'waiting_to_submit']);   // the only states whose Send may wait for our site's answer (sendWaits)
-const BEFORE_PRESS = new Set([...PRE_READY, 'ready_for_review', 'waiting_to_submit']);
-// Why (18 Dec 2026, owner: "easily restorable in the final state" and "Wait at Ready"): a kept form reopens in Background for the person's Submit.
-// Only for runs an older version queued: newer ones continue in their own mode (lib/background-continue.js; 19 Dec 2026, owner).
-const RESTORE_MODES = new Set(['fill', 'auto']), RESTORE_STATES = new Set(['preflight', 'filling', 'ready_for_review', 'waiting_to_submit']);
-// Why (coordinator 27, 18 Dec 2026, live on a Doctolib form: "This form was closed… Fill it again" on a form kept with its answers): a form the check handed to the person before any press
-// (one question left: `incomplete_or_uncertain`) is the commonest form waiting for them, so it comes back too, refilled to stop at the same question. Never a bot check, a press or a press without a confirmation.
-const KEPT_HANDOFFS = new Set(['incomplete_or_uncertain']);   // words-ok: our own hand-off reason id
-const keptHandoff = state => state.state === 'needs_user_handoff' && KEPT_HANDOFFS.has(state.reason) && !state.attempt && !state.submittedAt && !state.notSentAt;
 // Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026: two forms held for a captcha on 18 Dec, their pages gone after a restart): Fill it again ended nothing, so `queue` kept the
 // held run and the button answered "This job already has an application session", its own. The person's Fill it again ends any hand-off with no press and no reserved press, except a
 // Submit with no confirmation and a form taken to their browser or a Jobadabra window (always theirs), and a captcha or bot check whose page is still open (theirs to solve there): with the
@@ -56,10 +49,6 @@ const NOT_CARRIED = new Set(['cancelled', 'mode_changed', 'posting_gone', 'no_fo
 const mayCarryOn = (state, {pageGone = true} = {}) => !!state && RESTORE_MODES.has(state.mode) && noPress(state) && !NOT_CARRIED.has(state.reason) &&
   (refillable(state, pageGone) || (!state.manualOverride && RESTORE_STATES.has(state.state)));
 const HANDED_STATES = new Set(['needs_user_handoff', 'manual_submit_required']);
-const restorable = state => !!state && RESTORE_MODES.has(state.mode) && ((!state.manualOverride && RESTORE_STATES.has(state.state)) || keptHandoff(state));
-// Why (19 Dec 2026, owner: "Yes, resume after updates (Recommended)"): an update may resume pre-ready work with its own batch confirmation. A fresh form proof and full wait still gate any automatic press.
-const updateCanContinue = (state, stage) => !state.manualOverride && !state.readyAt && !state.reason && PRE_READY.has(state.state) &&
-  !!state.chosenAt && (state.mode === 'fill' ? canStart(stage) : state.mode === 'auto' && !!state.autoConfirmedAt && STARTABLE_STAGES.includes(stage));
 // The hand-offs that end a run with nothing left to settle: the person's Stop or Cancel, a quit before the press, a mode change, a page with no form to reach (8 Nov 2026), a posting that is gone, a fill that stood still. Applying again starts a new run.
 // Every other reason stays with the person (a bot check, an unknown or reserved press, a form taken to their own browser, where they may have submitted it).
 const FINISHED_REASONS = new Set(['stopped', 'cancelled', 'app_closed', 'app_updated', 'mode_changed', 'no_form', 'posting_gone', 'no_progress', 'filled_on_server', 'server_needs_you']);   // the last two: a form our server filled and never sent (lib/cloud-runs.js)   // words-ok: our own hand-off reason ids, not page knowledge
@@ -122,7 +111,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   };
   // `held` (why the page check held the form, background-apply-words.js heldWords) is true of the form as it was last judged. Kept or dropped here, in the one write (heldIn): a hand-over keeps it, and a ready
   // Background form keeps its file hold until it is judged again; any state that moves on (a restart, a refill, an answer, Stop, a press) drops it, or a row would ask about files that are attached by now.
-  const heldOnly = ({held, afterPress, afterAt, sendWaits, ...state}) => ({...state, ...(sendWaits && AT_READY.has(state.state) ? {sendWaits} : {}), ...heldIn({...state, held}), ...keptAfter(state, {afterPress, afterAt})});   // the after-Send fields live as after-send.js says
+  const heldOnly = ({held, afterPress, afterAt, sendWaits, answerCheck, uncheckedAnswer, ...state}) => ({...state, ...(uncheckedAnswer && state.state === 'ready_for_review' ? {uncheckedAnswer} : {}), ...(answerCheck && state.state === 'waiting_to_submit' ? {answerCheck} : {}), ...(sendWaits && AT_READY.has(state.state) ? {sendWaits} : {}), ...heldIn({...state, held}), ...keptAfter(state, {afterPress, afterAt})});   // the after-Send fields live as after-send.js says
   const save = async (app, given) => { const next = reopeningEnded(heldOnly(given)), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND, maxWhy: limitWhy(app, next, lowered.get(app.id))} : next; lane.forget(app.id); await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); lane.noteState(app.id, state); pressLines.saved(app, state); sendOwner.saved(app.url, state); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
   // Why (19 Dec 2026, owner: "Yes, with these changes"; ae: set it when the captcha is seen, not from the final state): a CAPTCHA met during a fill lowers the job to Background, until a new look at its form finds none (24 Dec 2026, lift-limit.js); a sign-in wall does for good.
@@ -143,6 +132,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     } finally { if (lowers && (storedMax(app.apply_readiness) !== BACKGROUND || whyOfHandoff(reason) === WALL)) await markBackground(app, whyOfHandoff(reason)); }
   };
   const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load});
+  const {recoverBeforePress, requeue, goOn} = createRestartRecovery({save: (...given) => save(...given), manual: (...given) => manual(...given), hasReservation: app => hasReservation(app), limited: (...given) => limited(...given), stopped, realNow, log});   // lib/background-apply-restart.js
   const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, reserveBehind, sendOwner, now, realNow, uuid});
   /** The stored run. `known`: what this app last wrote of it will do (nothing is decided on it). */
   async function read(url, {known = false} = {}) { return load(await appOf(url, known), known); }
@@ -257,7 +247,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   async function reserve(url, session, owner, proof, config) {
     return pressing(url, async app => {
-      const state = await load(app);
+      let state = await load(app);
       const deny = reason => ({submit: false, reason, state: state?.state || ''});
       if (!own(state, session, owner) || state.mode !== 'auto' || state.manualOverride || HELD.has(state.state)) return deny('manual_or_already_attempted');
       if (limited(app, state)) return deny('kept_at_background');   // the last gate: `ready` already made it Background
@@ -273,9 +263,11 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (linkedin.stop) return stop(linkedin.stop);
       if (!proofOk(proof) || proof.signature !== state.signature) return stop('page_changed_or_incomplete');
       if (proof.botCheck !== false) return stop('bot_check_unknown');   // Why (2026-10-28, owner: add bot_check to the form judge): only an explicit "no robot check" from the judge lets the automatic press go; a check, or no word about it, is the person's
-      // Why (20 Dec 2026, coordinator 27: "the wrong file sent to an employer"; the same day the kit's answer took the place of the person's): a form filled again may hold the kit's file or answer where the
-      // person had chosen, typed or cleared theirs; it waits for them, also when their copy cannot be read (lib/kept-files.js, lib/kept-theirs.js).
-      if (proof.filesLeft?.length || proof.notTheirs) return stop('incomplete_or_uncertain');   // words-ok: our own hand-off reason id
+      // Why (20 Dec 2026, coordinator 27: "the wrong file sent to an employer"; 24 Dec: an answer only being checked waits for its check first; the same day the kit's answer took the place of the person's): a form filled again may hold the kit's file or answer where the
+      // person had chosen, typed or cleared theirs; it waits for them, also when their copy cannot be read (lib/kept-files.js, lib/kept-theirs.js). One whose saved line only reads differently waits for its check first (lib/answer-check.js, #5384).
+      const turn = await checkTurn({state, proof, now: now(), save: next => save(app, next), deny, stop: () => stop('incomplete_or_uncertain')});   // words-ok: our own hand-off reason id
+      state = turn.state;
+      if (turn.refused) return turn.refused;
       const checks = config.auto || {};   // Why (2026-10-29, owner: "remove all checks"): no facts, fit or limit gate here; the wait, the page's proof and the kit's eligibility stay
       const kit = kitOf(await ask('applications', 'section', {app_id: app.id, name: KIT_SECTION}));
       if (!kitAllows({stage: app.stage, kit, allowIneligible: state.allowIneligible})) return stop('not_eligible');   // Why (2026-11-07, owner): stage proof always applies; only explicit false is overridden by this item's saved opt-in (lib/submit-proof.js).
@@ -305,21 +297,6 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (confirmed !== true) return manual(app, state, 'submission_outcome_unknown');
       return save(app, {...state, state: 'receipt_confirmed', receiptAt: now()});
     });
-  }
-  async function recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate}) {
-    const stoppedOnQuit = wasStopped || stopped();
-    const unsure = unsureRestart(state, {now: realNow(), mayRefill: !stoppedOnQuit && kept && canStart(app.stage)});
-    if (unsure) return settleUnsure(unsure, {refill: next => requeue(app, next), ask: () => manual(app, state, UNKNOWN), keep: next => save(app, next)});
-    if (!stoppedOnQuit && continuesAfterRestart(state, app.stage, {now: realNow()})) return goOn(app, state);
-    if (!stoppedOnQuit && state.manualOverride && !olderRun(state)) return null;   // refused: it stays the person's with its own reason; what follows is for older runs
-    if (!stoppedOnQuit && olderRun(state) && noPress(state) && canStart(app.stage)) {
-      const continueFill = updated && resumeOnUpdate && updateCanContinue(state, app.stage);
-      if (continueFill || kept && restorable(state)) return await hasReservation(app)
-        ? manual(app, state, 'submission_outcome_unknown') : requeue(app, state, continueFill);
-    }
-    // Why (7 Nov 2026, owner, QA 12, and 19 Dec 2026, coordinator 27): a closed pre-submit form needs a handoff unless it can be safely reopened above. A person's Stop remains a Stop.
-    if (!keptHandoff(state) && (state.manualOverride || !BEFORE_PRESS.has(state.state))) return null;
-    return manual(app, state, stoppedOnQuit ? 'stopped' : updated ? 'app_updated' : 'app_closed');   // words-ok: our own hand-off reason ids, not page knowledge
   }
   /**
    * A press the app's quit cut off: the job is still `submitting` with no receipt, and the hidden browser that pressed it died with the app, so nothing will ever read the site's reply.
@@ -352,16 +329,6 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * The attempt stays used: a press made on our servers has no reservation here, so one is written and `reserve` refuses this job too. `notSentAt` goes with every later run of the job.
    * Invariant: called only from a press in the app's window (lib/session-handlers.js, lib/apply-handlers.js), never for the extension, a page, the AI or a server. Guard: test/guards/safety/pressed-unsure.test.js.
    */
-  // A restored form starts over at the queue, its owner and its last judgment cleared: only a fresh judgment of the reopened page makes it ready again.
-  // A run that continues by itself keeps its mode and its original stamps (`goOn` below, and the update recovery of older runs). An older version's kept form waits at Ready for the person.
-  // `keepMode`: the run keeps its mode and stamps. `resumed`: its page was cut off mid-run and goes on (the extension refuses that for a form already handed to the person); otherwise it is reopened afresh from its kept form.
-  const requeue = (app, state, keepMode = false, resumed = keepMode) => save(app, {...state,
-    ...(state.mode === 'auto' && !keepMode ? {mode: 'fill', restoredFrom: 'auto', autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}),
-    state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0, ...keepsNeeds(state),
-    restoredAt: resumed ? 0 : realNow(), resumedAt: resumed ? realNow() : state.resumedAt, reopenedBy: '',
-    manualOverride: false, reason: '', handoffAt: 0});
-  // A run that continues by itself (lib/background-continue.js) keeps its mode and its own confirmation, unless its job may run in Background only; a reserved press is asked about instead.
-  const goOn = async (app, state) => (await hasReservation(app) && !state.refusedPress ? manual(app, state, UNKNOWN) : requeue(app, {...state, reopens: reopenedNow(state, realNow())}, state.mode === 'fill' || !(limited(app, state) || backgroundOnly(state)), !(state.manualOverride || state.state === 'queued' && state.restoredAt)));   // a held form reopens afresh, also after a second restart while it still waits in the queue: found mid-question it was refused (journey, 21 Dec 2026)
   /** The hidden browser restarted under a filled form (lib/browser-unanswered.js): it is queued again, refilled from its kept form when there is one (`kept`; an older version's run needs it). -> the saved state, or null (not restorable, stopped, applied meanwhile, another session's). */
   async function restore(url, session, {kept = true} = {}) {
     return serial(url, async app => {
@@ -395,7 +362,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const {state, run} = found;
       return save(app, {...state, continues: CONTINUES, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
         ...(state.readyToSendAt && !wasReady(state) ? {readyToSendAt: 0} : {}),   // one with a question open is Ready again only once its own check says so (owner, 21 Dec 2026)
-        restoredAt: realNow(), resumedAt: 0, reopenedBy: 'person', reopeningNeeds: false, manualOverride: false, reason: '', handoffAt: 0});
+        restoredAt: realNow(), resumedAt: 0, reopenedBy: 'person', reopeningNeeds: false, checkRefillAt: 0, manualOverride: false, reason: '', handoffAt: 0});
     });
   }
   /**

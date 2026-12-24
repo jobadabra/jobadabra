@@ -71,9 +71,9 @@ export async function openAgain(env, known, { context, client, url = '' }) {
   // (env.askCovered, once a run) goes back to the answer call like a permit one. Never one the person emptied.
   const covered = client ? known.open.filter((each) => !each.answer?.value && !each.emptied && env.askCovered?.(each.label, url)) : [];
   if (covered.length) known = { ...known, open: known.open.filter((each) => !covered.includes(each)), covered: covered.map((each) => each.field) };
-  // Why (A309, 24 Dec 2026, seen live): only the open questions were asked again when a saved line was new, so an answer already given stayed ("1 month" of notice after the Profile said 0). An answer of ours that
+  // Why (A309, 24 Dec 2026, seen live; A328, the same day: one already in doubt from an earlier restart goes straight to the answer call, not judged again): only the open questions were asked again when a saved line was new, so an answer already given stayed ("1 month" of notice after the Profile said 0). An answer of ours that
   // was asked on other saved lines (`facts`, desktop/lib/kept-forms.js answersFor) is judged with them: one a new line bears on is `doubt`, read again by the answer call (kept-recheck.js). Never the person's own, nor one that quotes its saved line (`cited`): that line itself is compared (desktop/lib/changed-facts.js).
-  const given = known.answers.filter((each) => each.facts && !each.mine && !each.asked.answer?.cited).map((each) => ({ field: each.field, label: each.asked.label, facts: each.facts, given: each, answer: each.asked.answer }));
+  const given = known.answers.filter((each) => each.facts && !each.mine && !each.doubt && !each.asked.answer?.cited).map((each) => ({ field: each.field, label: each.asked.label, facts: each.facts, given: each, answer: each.asked.answer }));
   if (!known.open.length && !given.length) return known;
   const lines = factLines(await context()), stays = [], restamp = [], doubted = new Set();
   const groups = new Map();   // questions asked on the same saved lines are judged together

@@ -29,13 +29,49 @@ const CONTROL = wanted => {
   return found.length === 1 ? found[0] : null;
 };
 
-/** -> {frame, click()} for the button that sends the application on this page, {check: true} while the site asks for a check (never past an unsolved one), or null when the judge names none or the page has no single such control. */
-export async function submitOf(page, {client, extensionDir, judge = judgeForm}) {
+/** The frame that holds the form (the one with the most fields) and its sketch, or null. */
+async function formOf(page, extensionDir) {
   let best = null;
-  for (const frame of page.frames()) {   // the form may sit in a frame: the one with the most fields is it
+  for (const frame of page.frames()) {   // the form may sit in a frame
     const sketch = await sketchOf(frame, extensionDir).catch(() => null);
     if (sketch?.controls.length && (!best || sketch.controls.length > best.sketch.controls.length)) best = {frame, sketch};
   }
+  return best;
+}
+
+// In the extension's service worker: what its own panel reader says of a check on this page, in each frame it reads (extension/background-submit.js checkFactsIn, asked the same way). [{check, badge}], empty when it reads none.
+const PANEL_FACTS = async url => {
+  const tab = (await globalThis.chrome.tabs.query({})).find(each => each.url === url);
+  if (!tab) return [];
+  const rows = await globalThis.chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, func: () => {
+    const panel = globalThis.__jobadabraPanelForm;
+    if (!panel?.cornerBadges) return null;
+    const check = panel.fields().some(field => panel.isSyntheticCaptcha(field) && !field.filled);   // words-ok: the panel reader's own field identity, not page knowledge
+    return {check, badge: !check && panel.cornerBadges() > 0};
+  }});
+  return rows.map(row => row.result).filter(Boolean);
+};
+const panelFacts = page => Promise.resolve(page.context().serviceWorkers?.()[0]?.evaluate(PANEL_FACTS, page.url())).catch(() => []);
+
+/**
+ * Does a site's check stand on this filled page, for its person to solve? -> true | false | null (nobody could say: never told as "no check").
+ * A box the panel's reader finds is one, with no AI; else the form judge is asked once, told of a corner badge only when that reader proved it. Presses and solves nothing.
+ * Why (24 Dec 2026, the first real fills): any check's frame counted, so an invisible check's badge made nearly every Greenhouse and Lever form "a check waits for you".
+ */
+export async function checkOn(page, {client, extensionDir, judge = judgeForm, facts = panelFacts}) {
+  try {
+    const seen = await facts(page) || [];
+    if (seen.some(each => each.check)) return true;
+    const form = await formOf(page, extensionDir);
+    if (!form) return null;
+    const said = await judge(client, {...form.sketch, ...(seen.some(each => each.badge) ? {cornerBadge: true} : {})});
+    return typeof said?.botCheck === 'boolean' ? said.botCheck : null;
+  } catch { return null; }
+}
+
+/** -> {frame, click()} for the button that sends the application on this page, {check: true} while the site asks for a check (never past an unsolved one), or null when the judge names none or the page has no single such control. */
+export async function submitOf(page, {client, extensionDir, judge = judgeForm}) {
+  const best = await formOf(page, extensionDir);
   if (!best) return null;
   const said = await judge(client, best.sketch);
   if (said.botCheck) return {check: true};

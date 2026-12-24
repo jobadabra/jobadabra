@@ -34,8 +34,10 @@ export function watchStalled(sweep, {every = 30000, set = setInterval, clear = c
   const timer = set(() => { Promise.resolve().then(sweep).catch(onError); }, every);
   return () => clear(timer);
 }
-/** When a ready job's Full automation wait runs out: its ready time plus the wait of `current` (the poll's config: its auto.waitMin, else the default); 0 when it is not ready. */
-export const dueAtOf = (state, current) => (state.readyAt ? state.readyAt + (current?.auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0);
+/** When a ready job's Full automation wait runs out: its ready time plus the wait of `current` (the poll's config: its auto.waitMin, else the default), or the next look at an answer being checked (answer-check.js) when that is later; 0 when it is not ready. */
+export const dueAtOf = (state, current) => (state.readyAt ? Math.max(state.readyAt + (current?.auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000, state.answerCheck?.at || 0) : 0);
+/** What holds a ready form's Send, for its card: our site has not answered (sendWaits), one answer is being checked, or could not be and is named (answer-check.js). -> only the ones that are so. Pure. */
+export const sendHolds = state => ({...(state.sendWaits ? {sendWaits: true} : {}), ...(state.answerCheck ? {answerCheck: true} : {}), ...(state.uncheckedAnswer ? {uncheckedAnswer: state.uncheckedAnswer} : {})});
 /** Only an extension request can supply the e2e proof that it looked at this due job (`at`: the controller's clock now); app clock wakes are not evidence. -> the decision, or null. */
 export function decisionForPoll(state, dueAt, via, at) {
   if (process.env.JOBADABRA_E2E !== '1' || via !== 'extension' || state.mode !== 'auto' || !dueAt) return null;
