@@ -1,8 +1,8 @@
 // Guard: release — without it a Store version Microsoft accepted is announced twice or never, or a refused version is submitted again by itself (tools/msix-store-watch.mjs; owner, 5 Nov 2026).
-// Owner: "when Microsoft accepts a new release version, I'd like to get a message on telegram", (5 Nov 2026). Since 7 Nov 2026 (owner: "Weekly, a fixed day") the watcher only reports; the weekly run submits. GitHub tags, msstore's text and Telegram are fakes.
+// Owner: "when Microsoft accepts a new release version, I'd like to get a message on telegram", (5 Nov 2026). Since 24 Dec 2026 (owner: "As soon as the last is accepted … No waiting for Monday") an acceptance says what goes next and asks for the pick (pick=1); the watcher itself still submits nothing. GitHub tags, msstore's text and Telegram are fakes.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {broken, decide, github, recovered, messageOf, reasonOf, tell} from '../../../../tools/msix-store-watch.mjs';
+import {broken, decide, github, recovered, messageOf, nextLine, reasonOf, tell} from '../../../../tools/msix-store-watch.mjs';
 
 // What `msstore submission status` printed in runs 41463009597 (Pending) and 41642087630 (Last Published), ANSI colours kept.
 const PENDING = 'Retrieving submission status\nFound \x1b[38;5;2mPending Submission\x1b[0m.\nSubmission Status = \x1b[38;5;2mCertification\x1b[0m\n';
@@ -34,23 +34,34 @@ function world({submitted = ['0.8.86'], announced = [], followed = [], down = fa
     dispatch: async tag => { dispatched.push(tag); },   // the watcher must never call it: the weekly run is the one submit
   };
   const sender = async text => { if (down) return 'ci-alert: not sent (Telegram 502)'; messages.push(text); return 'ci-alert: sent'; };
-  return {gh, sender, tags, dispatched, messages, env: (verdict, version = '0.8.86') => ({VERSION: version, VERDICT: verdict, REASON: 'bad capability', GITHUB_REPOSITORY: 'jobadabra/jobadabra', GITHUB_RUN_ID: '9'})};
+  return {gh, sender, tags, dispatched, messages, env: (verdict, version = '0.8.86', next = {}) => ({VERSION: version, VERDICT: verdict, REASON: 'bad capability', GITHUB_REPOSITORY: 'jobadabra/jobadabra', GITHUB_RUN_ID: '9', ...next})};
 }
 
-test('accepted: one "live" message and nothing is submitted; a second hour changes nothing', async () => {
+// Why-changed: an acceptance asked for nothing (7 Nov 2026, "Weekly, a fixed day") — owner, 24 Dec 2026: "As soon as the last is accepted … No waiting for Monday."
+test('accepted: one "live" message that says what goes next, one ask for the pick, nothing submitted here; a second hour changes nothing', async () => {
   const w = world();
-  await tell(w.env('live'), w);
+  const lines = await tell(w.env('live', '0.8.86', {NEXT_VERSION: '0.8.90', NEXT_WHY: 'sent'}), w);
   assert.equal(w.messages.length, 1);
-  assert.match(w.messages[0].text, /Jobadabra 0\.8\.86 is live/);
-  assert.deepEqual(w.dispatched, [], 'the newest stable waits for the weekly run (7 Nov 2026), it is not sent on at once');
-  await tell(w.env('live'), w);   // the next hourly run: 0.8.86 is announced, nothing is pending
+  assert.match(w.messages[0].text, /Jobadabra 0\.8\.86 is live.*Microsoft accepted it\. 0\.8\.90 is sent next\./s);
+  assert.ok(lines.includes('pick=1'), 'the workflow starts the pick (msix-store-weekly.yml)');
+  assert.deepEqual(w.dispatched, [], 'the watcher never starts msix-store.yml itself: the pick is the one way there');
+  assert.deepEqual(await tell(w.env('live'), w), ['nothing to tell: 0.8.86 is not pending'], 'the next hourly run: told once, asked once');
   assert.equal(w.messages.length, 1, 'exactly once');
   assert.ok(w.tags.has('msstore-followed-0.8.86'));
 });
 
+test('the acceptance\'s next line: the pick, two this week, or nothing newer yet; unknown says nothing', () => {
+  assert.equal(nextLine({version: '0.9.97', why: 'sent'}), '0.9.97 is sent next.');
+  assert.equal(nextLine({why: 'cap'}), 'Two versions went out in the last 7 days. The next one waits until Monday or Thursday.');
+  assert.equal(nextLine({why: 'none'}), 'Nothing newer to send yet: the next stable goes once it is a day old.');
+  assert.equal(nextLine({}), '');
+  assert.match(messageOf('live', {version: '0.9.96', next: {why: 'none'}}).text, /Microsoft accepted it\. Nothing newer to send yet/);
+});
+
 test('refused: the owner hears the reason and nothing is started', async () => {
   const w = world();
-  await tell(w.env('failed'), w);
+  const lines = await tell(w.env('failed'), w);
+  assert.ok(!lines.includes('pick=1'), 'a refusal never asks for the pick');
   assert.equal(w.messages.length, 1);
   assert.match(w.messages[0].text, /Microsoft did not accept Jobadabra 0\.8\.86.*Why: bad capability.*not sent again by itself/s);
   assert.deepEqual(w.dispatched, []);

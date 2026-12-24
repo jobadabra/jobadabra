@@ -1,10 +1,11 @@
-name: Release · Weekly Microsoft Store submission
-run-name: 'Microsoft Store · weekly submission'
+name: Release · Microsoft Store submission (after each acceptance, Mon and Thu)
+run-name: 'Microsoft Store · next submission'
 
-# One Microsoft Store submission a week, on Monday: the newest stable that has been out a day with no red run on its commit (tools/msix-store-weekly.mjs), started as msix-store.yml, the one submit path.
-# Why (7 Nov 2026, owner: "To release less often on Microsoft store" · "And guide our users if they want more frequent updates, to download the exe"; chosen: "Weekly, a fixed day"): Microsoft took 5 days over
-# 0.8.86 while ~15 stables were skipped behind it. Started by the Worker (app-core/src/scheduler.js, Mondays 07:00 UTC) because GitHub's own cron barely fires; by hand: gh workflow run msix-store-weekly.yml --ref main
-# (dry_run prints the pick and starts nothing). A week with nothing to send ends green and says why.
+# The next Microsoft Store submission: the newest stable that has been out a day with no red run on its commit and is newer than the last one sent (tools/msix-store-weekly.mjs), started as msix-store.yml,
+# the one submit path; at most two in any 7 days. Why-changed: once a week on Monday (7 Nov 2026, owner: "Weekly, a fixed day") — owner, 24 Dec 2026, on "microsoft versions are way behind":
+# "Let's change to publishing twice a week." and "As soon as the last is accepted: when Microsoft accepts a version, the newest stable that is at least one day old is sent automatically. No waiting
+# for Monday." Started by the Store watcher right after an acceptance (msix-store-watch.yml) and by the Worker on Mondays and Thursdays 07:00 UTC (app-core/src/scheduler.js), for a stable that
+# came out while nothing was in review; by hand: gh workflow run msix-store-weekly.yml --ref main (dry_run prints the pick and starts nothing). A run with nothing to send ends green and says why.
 on:
   workflow_dispatch:
     inputs:
@@ -21,13 +22,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  weekly:
-    name: Pick this week's stable and start its Store submission
+  pick:
+    name: Pick the next stable and start its Store submission
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: write   # start msix-store.yml for the pick
+      actions: write   # read the last week's submissions; start msix-store.yml for the pick
     steps:
       - uses: actions/checkout@v5
         with:
@@ -41,10 +42,10 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
         run: node tools/msix-store-weekly.mjs
 
-  # A pick that fails to start tells the owner, like the other store workflows (desktop/e2e/ci-alert.mjs); a week with nothing to send is green and silent.
+  # A pick that fails to start tells the owner, like the other store workflows (desktop/e2e/ci-alert.mjs); a run with nothing to send is green and silent.
   alert:
-    name: Tell the owner the weekly Store submission failed
-    needs: weekly
+    name: Tell the owner the Store submission did not start
+    needs: pick
     if: ${{ failure() && !inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

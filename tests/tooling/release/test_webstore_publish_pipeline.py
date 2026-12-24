@@ -202,7 +202,10 @@ class MicrosoftStoreAcceptanceReachesTheOwner(unittest.TestCase):
     def test_the_watch_reads_partner_center_only_when_a_version_waits_and_never_submits(self):
         self.assertIn('needs.pending.outputs.version', self.WATCH.split('\n  check:')[1].split('steps:')[0], 'the Windows job runs only for a pending version')
         self.assertNotIn('msstore publish', self.WATCH, 'the watch never submits')
-        self.assertNotIn('actions: write', self.WATCH, 'nor starts a submission: the weekly run is the one that does (owner, 7 Nov 2026)')
+        # Why-changed: the watcher had no actions: write (7 Nov 2026) — owner, 24 Dec 2026: "As soon as the last is accepted … No waiting for Monday.": only its tell job may start the pick, never msix-store.yml.
+        jobs = re.split(r'\n  (?=[a-z][a-z-]*:\n)', self.WATCH.split('\njobs:\n')[1])
+        self.assertEqual([job.split(':')[0] for job in jobs if 'actions: write' in job.split('steps:')[0]], ['tell'], 'only the tell job may start a workflow')
+        self.assertNotRegex(self.WATCH, r'workflow run msix-store\.yml|workflows/msix-store\.yml/dispatches', 'nor starts a submission itself: the pick does')
         self.assertRegex(self.WATCH.split('\n  check:')[1], r'runs-on: windows-', 'msstore keeps its secret in the OS keyring')
         tell = self.WATCH[self.WATCH.index('\n  tell:'):]
         self.assertIn('!inputs.look_only', tell.split('steps:')[0], 'the read-only look never messages, claims or starts anything')
@@ -278,16 +281,25 @@ if __name__ == '__main__':
     unittest.main()
 
 
-class MicrosoftStoreGetsOneVersionAWeek(unittest.TestCase):
-    """Owner, 7 Nov 2026: "To release less often on Microsoft store" · "Weekly, a fixed day". The Worker starts msix-store-weekly.yml on Mondays; it picks the tag
-    (desktop/test/tooling/release/msix-store-weekly.test.js) and starts msix-store.yml, the one submit path. Neither a promotion nor the watcher starts a submission."""
+class MicrosoftStoreGetsTheNextVersionAfterEachAcceptance(unittest.TestCase):
+    """Owner, 7 Nov 2026: "To release less often on Microsoft store"; then 24 Dec 2026: "Let's change to publishing twice a week." and "As soon as the last is accepted: when Microsoft
+    accepts a version, the newest stable that is at least one day old is sent automatically. No waiting for Monday." The Worker starts msix-store-weekly.yml on Mondays and Thursdays, and the
+    watcher starts it right after an acceptance; it picks the tag (desktop/test/tooling/release/msix-store-weekly.test.js, at most two in 7 days) and starts msix-store.yml, the one submit path.
+    Neither a promotion nor the watcher starts msix-store.yml itself."""
     def test_the_weekly_run_starts_msix_store_and_the_worker_starts_the_weekly_run(self):
         weekly = (WORKFLOWS / 'msix-store-weekly.yml').read_text()
         self.assertIn('node tools/msix-store-weekly.mjs', weekly)
         self.assertIn('actions: write', weekly, 'it starts msix-store.yml')
         self.assertIn("actions/workflows/msix-store.yml/dispatches", (ROOT / 'tools' / 'msix-store-weekly.mjs').read_text())
         self.assertIn("workflow: 'msix-store-weekly.yml'", (ROOT / 'app-core' / 'src' / 'scheduler.js').read_text(), 'GitHub cron barely fires; the Worker starts it')
-        self.assertNotIn('schedule:', weekly, 'one start path, the Worker')
+        self.assertNotIn('schedule:', weekly, 'the Worker and the watcher start it, never GitHub cron')
+
+    def test_the_watcher_starts_the_pick_only_after_an_acceptance_it_just_told(self):
+        watch = (WORKFLOWS / 'msix-store-watch.yml').read_text()
+        start = watch.index('gh workflow run msix-store-weekly.yml')
+        step = watch[watch.rindex('- name:', 0, start):start]
+        self.assertIn("steps.tell.outputs.pick == '1'", step, 'only after the tool told a new acceptance (a refusal starts nothing)')
+        self.assertIn("steps.next.outputs.next_why == 'sent'", step, 'only when the pick found something to send')
 
     def test_nothing_else_starts_a_store_submission(self):
         for path in (*WORKFLOWS.glob('*.yml'), ROOT / 'tools' / 'release-stable.sh', ROOT / 'tools' / 'msix-store-watch.mjs'):

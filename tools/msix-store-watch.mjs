@@ -1,16 +1,17 @@
 // Tells the owner on Telegram when Microsoft finishes reviewing a Store submission (owner, 5 Nov 2026: "when Microsoft accepts a new release version, I'd like to get a message on telegram").
 // Used by .github/workflows/msix-store-watch.yml; no AI, no new secret.
-// Why (7 Nov 2026, owner: "Weekly, a fixed day"): it no longer sends the newest stable on after a verdict (the 5 Nov "Auto-send newest"): the next submission is the weekly one (msix-store-weekly.yml),
-// from a stable that has run a day without a red; sending on at once made a submission after every review, whatever the day.
+// Why-changed: the watcher only reported, the next submission waited for Monday (7 Nov 2026, owner: "Weekly, a fixed day") — owner, 24 Dec 2026: "As soon as the last is accepted: when Microsoft
+// accepts a version, the newest stable that is at least one day old is sent automatically. No waiting for Monday." and "Let's change to publishing twice a week.": an acceptance says what goes
+// next (NEXT_VERSION / NEXT_WHY, from msix-store-weekly.mjs next) and its workflow starts the pick (msix-store-weekly.yml, the same rules, at most two submissions in 7 days). It still submits nothing itself.
 //   node tools/msix-store-watch.mjs pending                     -> version=<newest submitted, not yet announced | ''> on $GITHUB_OUTPUT
 //   node tools/msix-store-watch.mjs decide <status.txt> <get.txt> -> verdict=live|failed|waiting|unknown, reason=<one line> on $GITHUB_OUTPUT
-//   node tools/msix-store-watch.mjs tell                        (env VERSION, VERDICT, REASON, GH_TOKEN, GITHUB_REPOSITORY, CI_ALERTS_TELEGRAM_*)
+//   node tools/msix-store-watch.mjs tell                        (env VERSION, VERDICT, REASON, NEXT_VERSION, NEXT_WHY, GH_TOKEN, GITHUB_REPOSITORY, CI_ALERTS_TELEGRAM_*) -> pick=1 on $GITHUB_OUTPUT after a new acceptance
 //   node tools/msix-store-watch.mjs broken | recovered          (a failed check tells the owner once per broken streak; a green check ends the streak)
 // State is git tags (owner, 2 Nov 2026): msstore-submitted-X.Y.Z (written by msix-store.yml after a good publish), msstore-announced-X.Y.Z (the verdict message went out),
 // msstore-followed-X.Y.Z (X's message is out: X is no longer pending; msstore-autosent-X.Y.Z tags from before 7 Nov 2026 are left alone). A claim is created
 // before its action, atomically (GitHub refuses a ref that exists), so a restart or a second run never repeats a message; a failed send releases its claim and X stays
 // pending, so the next hour retries it. A runner that dies between a claim and its send loses that message (at most once); the 5-minute job cap and 15 s Telegram timeout make it rare.
-// Invariants: a refused version is never sent again by this tool; nothing here submits or starts anything.
+// Invariants: a refused version is never sent again by this tool; nothing here submits; only a newly told acceptance asks for the pick (pick=1), which applies its own rules.
 import fs from 'node:fs';
 import {delivered, send as sendAlert} from '../desktop/e2e/ci-alert.mjs';
 import {notice} from '../desktop/e2e/lib/notice.mjs';
@@ -55,12 +56,21 @@ export function reasonOf(getText, status = '') {
   return `Microsoft gave no reason in the API (status ${status || 'unknown'}); read it in Partner Center`;
 }
 
+/** What goes to the Store after an acceptance, in the owner's words: `next` = {version, why} from msix-store-weekly.mjs next ('sent' | 'cap' | 'none'); none known: ''. */
+export function nextLine({version = '', why = ''} = {}) {
+  if (why === 'sent' && version) return `${version} is sent next.`;
+  if (why === 'cap') return 'Two versions went out in the last 7 days. The next one waits until Monday or Thursday.';
+  if (why === 'none') return 'Nothing newer to send yet: the next stable goes once it is a day old.';
+  return '';
+}
+
 /** The Telegram notice (lib/notice.mjs): `kind` live | failed | ended | broken. */
-export function messageOf(kind, {version, reason = '', run = '', repo = ''}) {
+export function messageOf(kind, {version, reason = '', run = '', repo = '', next = {}}) {
   // Why (10 Nov 2026, owner: every message reads like the Central scout one): the headline names the version and what happened, the one verdict line says what it means for the owner.
-  if (kind === 'live') return notice({icon: '✅', title: `Jobadabra ${version} is live on the Microsoft Store`, verdict: 'Microsoft accepted it.', run: STORE_PAGE, linkText: 'Open the Store page'});
+  // Why (24 Dec 2026, owner via coordinator 27, "As soon as the last is accepted"): the acceptance also says what goes next (nextLine).
+  if (kind === 'live') return notice({icon: '✅', title: `Jobadabra ${version} is live on the Microsoft Store`, verdict: ['Microsoft accepted it.', nextLine(next)].filter(Boolean).join(' '), run: STORE_PAGE, linkText: 'Open the Store page'});
   if (kind === 'failed') {
-    return notice({title: `Microsoft did not accept Jobadabra ${version}`, verdict: 'It is not sent again by itself: the weekly run sends the next newer stable that passes.', run,
+    return notice({title: `Microsoft did not accept Jobadabra ${version}`, verdict: 'It is not sent again by itself: the next newer stable that passes goes on Monday or Thursday.', run,
       bullets: [`Why: ${reason}`, `To retry once fixed: gh workflow run msix-store.yml -R ${repo} --ref main -f tag=desktop-v${version}`]});
   }
   if (kind === 'ended') return notice({icon: 'ℹ️', title: `Microsoft Store review of ${version} ended`, verdict: 'Check Partner Center to see whether it was accepted.', bullets: [`It left Microsoft's review before its verdict was read; ${reason} was submitted after it`]});
@@ -141,8 +151,11 @@ export async function tell(env, deps = {}) {
   for (const old of older) {
     if (await announce(gh, old, messageOf('ended', {version: old, reason: version}), env, sender, 'review-ended')) out.push(`told the owner: ${old} left review, verdict not read`);
   }
-  if (await announce(gh, version, messageOf(verdict === 'live' ? 'live' : 'failed', {version, reason, run, repo: env.GITHUB_REPOSITORY}), env, sender, verdict)) out.push(`told the owner: ${version} ${verdict}`);
-  else out.push(`${version} was already announced`);
+  const next = {version: env.NEXT_VERSION || '', why: env.NEXT_WHY || ''};
+  if (await announce(gh, version, messageOf(verdict === 'live' ? 'live' : 'failed', {version, reason, run, repo: env.GITHUB_REPOSITORY, next}), env, sender, verdict)) {
+    out.push(`told the owner: ${version} ${verdict}`);
+    if (verdict === 'live') out.push('pick=1');   // the workflow starts the pick (msix-store-weekly.yml); a refusal starts nothing
+  } else out.push(`${version} was already announced`);
   for (const done of [...older, version]) await gh.claim(`msstore-followed-${done}`);
   return out;
 }
@@ -178,7 +191,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     write('verdict', verdict);
     write('reason', verdict === 'failed' ? reasonOf(getFile && fs.existsSync(getFile) ? fs.readFileSync(getFile, 'utf8') : '', status) : '');
   } else if (command === 'tell') {
-    try { for (const line of await tell(process.env)) console.log(line); }
+    try { for (const line of await tell(process.env)) { console.log(line); if (line === 'pick=1' && process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'pick=1\n'); } }
     catch (error) { console.error(error.message); process.exit(1); }
   } else if (command === 'broken' || command === 'recovered') {
     try { for (const line of await (command === 'broken' ? broken : recovered)(process.env)) console.log(line); }

@@ -32,9 +32,10 @@ export const STORE_WATCH_MINUTE = 20;
 // The AI code review (code-review.yml), UTC HH:MM: the slots of its GitHub cron ('10 */8 * * *'), which stays as the backup (a second start reads from where the last review ended, so it reads nothing twice).
 // Why (4 Dec 2026, triage; owner via AskUserQuestion: "Yes, Worker trigger (Recommended)"): GitHub's schedule started none from 2 Dec 13:49 to 3 Dec 17:30 while 24 product commits landed; the review is the Finder's most precise detector (76%).
 export const CODE_REVIEW_SLOTS = ['00:10', '08:10', '16:10'];
-// The weekly Microsoft Store submission (msix-store-weekly.yml), Monday, UTC HH:MM. Why (7 Nov 2026, owner: "Weekly, a fixed day"; "To release less often on Microsoft store"): Microsoft took 5 days to certify
+// The Microsoft Store pick (msix-store-weekly.yml), Monday and Thursday, UTC HH:MM; the Store watcher also starts it right after an acceptance. Why-changed: Monday only (7 Nov 2026, owner: "Weekly, a fixed day")
+// — owner, 24 Dec 2026: "Let's change to publishing twice a week." (with "As soon as the last is accepted"; at most two submissions in 7 days, tools/msix-store-weekly.mjs). Before: Microsoft took 5 days to certify
 // one version while a stable came out every day. It rides the ten-minute trigger (a 4th trigger cannot be registered), after the night's passes (the last starts 05:30) and the AI agent (04:40).
-export const STORE_WEEKLY = {day: 1, time: '07:00'};
+export const STORE_PICK = {days: [1, 4], time: '07:00'};
 // The daily Chrome Web Store check (extension-store-publish.yml, watch: tools/webstore-watch.mjs), UTC HH:MM. Why (owner, 18 Dec 2026, via coordinator 27, "All three"): the store can stay behind the
 // latest stable (a version held back by another in review) with nothing to say so; once a day it resubmits once or tells the owner. It rides the ten-minute trigger, at a minute no other job uses.
 export const CHROME_STORE_WATCH = '09:30';
@@ -67,7 +68,7 @@ export function jobsFor(cron, now = new Date()) {
     // Why (5 Nov 2026, owner: "when Microsoft accepts a new release version, I'd like to get a message on telegram"): Microsoft certifies for hours to days, so an hourly look (minute 20) tells him within the hour;
     // it rides this trigger (no 4th trigger can be registered) and costs one Ubuntu minute unless a submitted version waits (msix-store-watch.yml).
     if (now.getUTCMinutes() === STORE_WATCH_MINUTE) jobs.push({workflow: 'msix-store-watch.yml'});
-    if (now.getUTCDay() === STORE_WEEKLY.day && hhmm(now) === STORE_WEEKLY.time) jobs.push({workflow: 'msix-store-weekly.yml'});
+    if (STORE_PICK.days.includes(now.getUTCDay()) && hhmm(now) === STORE_PICK.time) jobs.push({workflow: 'msix-store-weekly.yml'});
     if (hhmm(now) === CHROME_STORE_WATCH) jobs.push({workflow: 'extension-store-publish.yml', inputs: {watch: 'true'}});
     return jobs;
   }
