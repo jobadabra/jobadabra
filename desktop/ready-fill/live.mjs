@@ -213,8 +213,8 @@ const snapshotExpression = edits => `(() => {
   // same answers back with no AI (desktop/lib/ready-handoff.js answersFromSnapshot); a dropdown shows its option's text, a radio its own label.
   // A label tied to no box names its question too (page/required-mark.js untied); the placeholder is the last resort (A143).
   const said = e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || safe(() => globalThis.__jobadabraRequired.untied(e)?.textContent, '') || e.placeholder || '').trim().slice(0, 300);
-  // A code the site sent is on no snapshot: it is not kept with the form and does not go to another browser (code-boxes.mjs).
-  const boxed = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')], codes = new Set((${codeGroups.toString()})(boxed).flat()), controls = boxed.filter(e => !codes.has(e));
+  // A code the site sent is on no snapshot, nor a robot check's own answer box: neither is kept with the form nor goes to another browser (code-boxes.mjs, lib/kept-secrets.js).
+  const boxed = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea:not([name$="captcha-response"])')], codes = new Set((${codeGroups.toString()})(boxed).flat()), controls = boxed.filter(e => !codes.has(e));
   const usable = e => !e.disabled && !e.readOnly && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
     && !e.autocomplete?.split(' ').includes('one-time-code') && !e.validity?.badInput && (e.value === '' || e.validity?.valid !== false);
   // Why (20 Dec 2026, the 70% test): a form of several steps on one page holds its later steps hidden and empty; read as emptied, they took away the person's tick and answers of step 2.

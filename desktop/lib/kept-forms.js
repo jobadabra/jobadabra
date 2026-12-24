@@ -18,6 +18,7 @@ import {log as appLog} from './log.js';
 import {createKeptDrafts} from './kept-drafts.js';
 import {createKeptFiles} from './kept-files.js';
 import {createKeptQuestions, onlyOffered, pairing, rememberedOf, withQuestions} from './kept-questions.js';
+import {withoutSecrets} from './kept-secrets.js';
 import {isPermit} from './placeless-permits.js';
 import {keyOf as asKey} from '../renderer/question-filter.js';
 import {reliability} from './reliability-records.js';
@@ -60,7 +61,8 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const drafts = createKeptDrafts(folder && path.join(folder, 'drafts'), {now});   // what they picked or typed in the drawer and nothing has taken yet
   const afterCheck = createKeptDrafts(folder && path.join(folder, 'after-check'), {now});   // what they answered while a site's check stood (lib/after-check-answers.js)
   const fresh = kept => kept?.version === 1 && now() - kept.at < KEEP_DAYS * DAY_MS;
-  const load = session => { try { return JSON.parse(fs.readFileSync(file(session), 'utf8')); } catch { return null; } };
+  const onDisk = session => { try { return JSON.parse(fs.readFileSync(file(session), 'utf8')); } catch { return null; } };
+  const load = session => withoutSecrets(onDisk(session));   // a code or a check's answer is never given back, nor written (lib/kept-secrets.js)
   const signedIn = kept => now() - (kept.cookiesAt ?? kept.at) < COOKIE_MS;
   const opened = kept => { try { return kept.sealed && unseal && signedIn(kept) ? JSON.parse(unseal(kept.sealed)) : []; } catch { return []; } };
   // A sign-in older than a day leaves the file as soon as it is read, not only at the next sweep (review of #4853).
@@ -107,16 +109,16 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   }
   function write(session, next) {
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
-    return writePrivate(file(session), JSON.stringify(next));   // 0600, whole or not at all: a quit mid-write never leaves half a file
+    return writePrivate(file(session), JSON.stringify(withoutSecrets(next)));   // 0600, whole or not at all: a quit mid-write never leaves half a file
   }
   /** Drops a session's kept form, with the files the person chose for it unless `keepFiles` (the job may start again: kept-files.js adopt). */
   const forget = (session, {keepFiles = false} = {}) => { questions.forget(session); if (!keepFiles) { files.forget(session); drafts.forget(session); afterCheck.forget(session); } if (file(session)) fs.rmSync(file(session), {force: true}); };
-  /** Drops every kept form older than KEEP_DAYS, or unreadable, and removes the cookies of one older than a day. -> how many were dropped. */
+  /** Drops every kept form older than KEEP_DAYS, or unreadable, and removes the cookies of one older than a day and any code an older version kept. -> how many were dropped. */
   function sweep() {
     // Why (20 Dec 2026, found by fa): a file chosen 30 days ago went while its form, saved again since, was still kept, and the reopened form would have taken the kit's CV instead.
     const held = session => fresh(load(session));
     questions.sweep(KEEP_DAYS * DAY_MS, held); files.sweep(KEEP_DAYS * DAY_MS, held); drafts.sweep(KEEP_DAYS * DAY_MS, held); afterCheck.sweep(KEEP_DAYS * DAY_MS, held);
-    for (const session of sessions()) stale(session, load(session));
+    for (const session of sessions()) { const was = onDisk(session), kept = withoutSecrets(was); if (kept !== was) write(session, kept); stale(session, kept); }
     return sessions().filter(session => !fresh(load(session))).map(session => forget(session, {keepFiles: true})).length;
   }
   // A later capture in an older session must never outrank a newer session. Ties provide no order.
