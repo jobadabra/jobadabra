@@ -20,3 +20,16 @@ test('A342: Sent says it is empty only after a fresh read; before, it says the l
   assert.equal(sentEmpty({fresh: false}), 'loading');
   assert.equal(sentEmpty({fresh: true}), 'empty');
 });
+
+// 27's condition: when the saved copy on screen has sent rows, Sent lists THOSE, never "Loading…" (the loading words are only for an empty list read before a fresh one).
+test('A342: a stale answer keeps the saved copy, so Sent still lists its sent rows; "Loading…" is only for a list with none', async () => {
+  const {install} = await import('../../tiny-dom.js');
+  install();
+  globalThis.window.pilot = new Proxy({}, {get: () => async () => null});   // the page's imports ask the app for nothing here
+  const {justSent} = await import('../../../renderer/pages/applying-page.js');
+  const now = Date.parse('2026-12-24T12:00:00Z'), saved = [{url: 'https://jobs.example.test/a', title: 'SRE', company: 'Acme', status: 'applied', stage: 'Applied', applied_on: '2026-12-20'}];
+  const fallback = {stale: true, jobs: [{url: 'https://jobs.example.test/a', title: 'SRE', company: 'Acme', status: 'applied', stage: null, applied_on: ''}]};
+  const shown = keepShown(saved, fallback) ? saved : fallback.jobs;
+  assert.equal(justSent(shown, now).length, 1, 'Sent lists the saved sent row');
+  assert.equal(justSent(fallback.jobs, now).length, 0, 'the fallback alone would have shown none: this was the bug');
+});
