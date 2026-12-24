@@ -52,10 +52,9 @@ export async function pressPosting(step) {
   // Tier 2: the posting before its form. Press its "Apply" button once (by rule), then wait for the form.
   let pressed = false, buttonsSeen = [], lookAfterPress = null;   // lookAfterPress: the fresh page-kind answer asked after an Apply that brought no form (the frame it lists may have come with the press)
   Object.assign(step, {pressed, buttonsSeen, lookAfterPress});
-  // Why (24 Dec 2026): a posting's Apply led to a job list, and the first Apply there opened another job's form. The digest (climbPosting) may still name a way on, by meaning. A check in front keeps its own path.
-  const strange = noJobPage(kind) && kind.botCheck !== true;
-  if (role === 'no-form' && strange) decide('fill', 'the AI says this is no job page: no Apply is pressed here', {host, confidence: kind.confidence});
-  if (role === 'no-form' && !strange && !triedApply.has(key)) {
+  if (role === 'no-form' && !triedApply.has(key)) {
+    // Why (24 Dec 2026): a posting's Apply led to a job list, and the first Apply there opened another job's form. The digest (climbPosting) may still name a way on, by meaning. A check in front keeps its own path.
+    if (noJobPage(kind) && kind.botCheck !== true) { decide('fill', 'the AI says this is no job page: no Apply is pressed here', {host, confidence: kind.confidence}); return true; }
     triedApply.add(key);
     // The shared phrases, and the button the page-kind AI named on this page (any language; already checked against the page and the schema).
     const phrases = [...await applyPhrases(), ...(kind?.applyButton ? [{key: 'apply_button', phrase: kind.applyButton}] : [])];
