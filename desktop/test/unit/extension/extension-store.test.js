@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {handleExtension} from '../../../shared/app-core/extension.js';
-import {KIT_SECTION, extensionStore, kitOf} from '../../../lib/store/extension-store.js';
+import {readsChanged} from '../../../lib/shared-read.js';
+import {KIT_SECTION, extensionStore, kitOf, matchAt} from '../../../lib/store/extension-store.js';
 
 const URL_ = 'https://job-boards.greenhouse.io/acme/jobs/123';
 const KIT = {answers: [{field: 'why', question: 'Why us?', answer: 'Because', needs_review: false, category: 'motivation', internal: 'x'}],
@@ -129,4 +130,19 @@ test('an update with no store to place it (the Cloudflare worker) is skipped: no
   const gone = storeEnv();
   assert.deepEqual(await ask(gone.env, 'run', {...RUN, update: 'zz'}), {ok: false, skipped: true});   // the row is gone: no update, no new row
   assert.deepEqual([gone.added.length, gone.updated.length], [0, 0]);
+});
+
+test('one job asked for several times at once is one run of the store; another job, a later ask, or one after a write has its own', async () => {
+  const asked = [], answers = [], call = (_storage, entity, method, {url}) => { asked.push(`${entity}.${method} ${url}`); return new Promise(done => { answers.push(() => done({url})); }); };
+  const get = url => matchAt({}, url, {call}), tick = () => new Promise(done => { setImmediate(done); });
+  const all = [get('a'), get('a'), get('a'), get('b')];
+  await tick();
+  assert.deepEqual(asked, ['matches.get a', 'matches.get b']);
+  readsChanged();
+  all.push(get('a')); await tick();
+  assert.equal(asked.length, 3, 'the read under way began before the write');
+  answers.forEach(answer => answer());
+  assert.deepEqual((await Promise.all(all)).map(match => match.url), ['a', 'a', 'a', 'b', 'a']);
+  const later = get('a'); await tick(); answers.at(-1)(); await later;
+  assert.equal(asked.length, 4);
 });

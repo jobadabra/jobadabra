@@ -6,12 +6,15 @@ import {jobKey, runRecord} from '../../shared/app-core/extension.js';
 import {withHeld} from '../../shared/app-core/fill-values.js';
 import {byQueryId, queryIdsOf, sameJobId} from '../../shared/app-core/job-id.js';
 import {KIT_SECTION, kitOf} from './kit-section.js';
+import {sharedRead} from '../shared-read.js';
 import {JOB_ANSWERS_SECTION, jobAnswersOf} from '../../shared/app-core/job-answers.js';
 
 export {KIT_SECTION, kitOf};   // their home is ./kit-section.js (a leaf module)
 
 /** One job of the search's matches by its address, as the store holds it, or null: never the whole list for one job (the kit look-up, lib/server-env.js). */
-export const matchAt = (storage, url, {call = engine.call} = {}) => call(storage, 'matches', 'get', {url});
+// Why (24 Dec 2026, A308): one opened form asks for its kit, place and source together, and each was a Python run of its own: the same address asked while it is being read shares that answer.
+const oneMatch = sharedRead('match', (storage, url, call) => call(storage, 'matches', 'get', {url}), {keyOf: (_storage, url) => url});
+export const matchAt = (storage, url, {call = engine.call} = {}) => oneMatch(storage, url, call);
 
 export function extensionStore(storage, {call = engine.call} = {}) {
   const store = (entity, method, kwargs) => call(storage, entity, method, kwargs);
