@@ -51,11 +51,22 @@ test('until CODEX_OUT_UNTIL only open Codex findings hold a draft (owner, 22 Dec
   assert.notEqual(holdOf({...ready, labels: ['Claude: approved', 'Codex: failed']}, '2026-12-26T22:00:00Z'), '', 'from the end date on, the full rule');
 });
 
-test('the label workflow checks out every script it runs (the sweep failed on "Cannot find module" from its first run, 24 Dec 2026)', async () => {
+test('the label and sweep workflows check out every script they run (the sweep failed on "Cannot find module" from its first run, 24 Dec 2026)', async () => {
   const {readFileSync} = await import('node:fs');
-  const flow = readFileSync(new URL('../../../../.github/workflows/pr-labels-shared.yml', import.meta.url), 'utf8');
-  const sparse = new Set([...flow.matchAll(/^ {12}(tools\/[\w.-]+)/gm)].map(found => found[1]));
-  const runs = [...new Set([...flow.matchAll(/(?:node|python3) (tools\/[\w.-]+)/g)].map(found => found[1]))];
-  assert.ok(runs.length > 3, 'the steps were read');
-  for (const script of runs) assert.ok(sparse.has(script), `${script} runs but is not in the sparse checkout`);
+  for (const [name, least] of [['pr-labels-shared.yml', 3], ['ready-sweep.yml', 1]]) {
+    const flow = readFileSync(new URL(`../../../../.github/workflows/${name}`, import.meta.url), 'utf8');
+    const sparse = new Set([...flow.matchAll(/^ {12}(tools\/[\w.-]+)/gm)].map(found => found[1]));
+    const runs = [...new Set([...flow.matchAll(/(?:node|python3) (tools\/[\w.-]+)/g)].map(found => found[1]))];
+    assert.ok(runs.length >= least, `${name}: the steps were read`);
+    for (const script of runs) assert.ok(sparse.has(script), `${name}: ${script} runs but is not in the sparse checkout`);
+  }
+});
+
+test('the one sweep flips with the CI app\'s token for exactly the four repos and pull requests only, never on a PR\'s code', async () => {
+  const {readFileSync} = await import('node:fs');
+  const flow = readFileSync(new URL('../../../../.github/workflows/ready-sweep.yml', import.meta.url), 'utf8');
+  assert.ok(!/pull_request/.test(flow.split('\npermissions:')[0]), 'no PR trigger: only main\'s own code holds the key');
+  assert.match(flow, /repositories: jobadabra,jobadabra-web,jobadabra-phone,jobadabra-lab\n/);
+  assert.deepEqual([...flow.matchAll(/permission-([\w-]+):/g)].map(found => found[1]), ['pull-requests']);
+  assert.match(flow, /GH_FLIP_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);
 });
