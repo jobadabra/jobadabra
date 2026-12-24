@@ -57,7 +57,7 @@ export const stillReady = (v, id) => v?.id === id && showsReview(v.item, v.card)
  * Send, with the answers the person read. -> main's answer; a form that changed in between is read again, what changed is marked, and nothing was sent.
  */
 export async function sendRead(v, problem) {
-  pressed('send');
+  pressed('send', v.id);
   const result = await Promise.resolve(window.pilot.liveSubmit(v.id, v.review.rows())).catch(error => ({ok: false, error: error.message}));
   if (result?.ok) return result;
   if (result?.changed) { await v.review.read(); v.review.markChanged(result.changed); problem(w('notSent'), w('notSentHint', {questions: result.changed.join(' · ')})); return result; }

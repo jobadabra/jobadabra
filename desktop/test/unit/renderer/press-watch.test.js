@@ -57,3 +57,12 @@ test('the app lets a struggle out with its fixed code and number, and nothing el
   assert.deepEqual(cleanProblem({signal: 'struggle', button: 'send', code: 'repeat', n: 3, text: 'Acme'}), {signal: 'struggle', code: 'repeat', button: 'send', n: 3});
   assert.equal(cleanProblem({signal: 'struggle', code: 'anything'}).code, 'other');
 });
+
+test('presses on three different applications are no struggle; three on one application are (A298, 24 Dec 2026)', () => {
+  const told = [];
+  const press = createPressWatch({observe: () => () => {}, later: () => {}, tell: fields => told.push(fields), now: () => 1000});
+  for (const id of ['a', 'b', 'c']) press('continue', id);
+  assert.deepEqual(told, []);
+  press('continue', 'a'); press('continue', 'a');
+  assert.deepEqual(told, [{signal: 'struggle', button: 'continue', code: 'repeat', n: 3}], 'the application is never named in the report');
+});

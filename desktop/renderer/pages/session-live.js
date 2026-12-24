@@ -441,7 +441,7 @@ export function renderLive(shown, on) {
     if (view?.id === item.id) renderLive(view.item, view.on);
   };
   const submit = () => button(t('pagesSession.submit'), 'primary', () => press(async () => {
-    pressed('send');
+    pressed('send', item.id);
     const result = await window.pilot.liveSubmit(item.id);
     if (!result?.ok) on.problem(t('pagesJobs.notSubmitted'), result?.error || t('pagesCommon.tryAgain'));
     return !!result?.ok;

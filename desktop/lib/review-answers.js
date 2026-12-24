@@ -29,15 +29,16 @@ export function savedRows(kept, rows = []) {
  * `keepFile(session, slot, file)` the person's own file; `handBack(session)`: the form is theirs to finish again (Needs you), never one whose Send may have been pressed.
  * -> {read(session), set(session, {id, label, value}), setFile(session, {id, label}, file), changedBeforeSend(session, cdp, frames, shown)}.
  */
-export function createReviewAnswers({page, kept = () => null, savedAt = () => null, ready = () => false, keepEdit = async () => null, keepFile = () => null, handBack = async () => false, log = () => {}, openCdp = openCdpSession, core = null, start = startAttempt, report = reportProblem}) {
+export function createReviewAnswers({page, kept = () => null, savedAt = () => null, ready = () => false, stands = ready, keepEdit = async () => null, keepFile = () => null, handBack = async () => false, log = () => {}, openCdp = openCdpSession, core = null, start = startAttempt, report = reportProblem}) {
   const told = new Set();   // session + code: one that stays unreadable is reported once, not at every redraw
   // How we would know on a computer that is not ours: one failed "Apply in the background" attempt at its send step, with a code (lib/flow-health.js); never a question or an answer.
   const first = key => !told.has(key) && !!told.add(key);
-  const tell = (session, reason) => {
+  const tell = (session, reason, outcome = 'failed') => {
     if (!first(`${session}\n${reason}`)) return;
     const attempt = start('background', 'review');
-    attempt.step('send'); attempt.end('failed', reason);
+    attempt.step('send'); attempt.end(outcome, reason);
   };
+  const slow = session => tell(session, 'send-slow', 'ok');   // it went out: heard of, and no failed try
   async function onPage(session, work) {
     const address = await page(session).catch(() => undefined);
     if (!address) return {ok: false, closed: address === null, busy: address === undefined};
@@ -60,7 +61,8 @@ export function createReviewAnswers({page, kept = () => null, savedAt = () => nu
     // Looking at a form is no send: an unreadable required answer is its own kind of problem, one report per form and shape.
     const hidden = rows.find(row => !row.readable && row.required);
     if (hidden && first(`${session}\nunread ${hidden.shape}`)) report({key: session, signal: 'state', check: 'review-unread', code: hidden.shape});
-    if (!rows.length) tell(session, 'review-no-answers');
+    // Why (A298, 24 Dec 2026): a drawer opened while its form came back after a restart, or read once it was sent, holds nothing to read; only a form that stands must show its answers.
+    if (!rows.length && stands(session)) tell(session, 'review-no-answers');
     return {ok: true, rows, saved: savedRows(kept(session), rows), savedAt: savedAt(session), open};
   }
   // Why (owner's 0.9.85 QA, #5117 part 3): a page can ask something new after the form became Ready to send; it stayed there although it could not be sent. Read in turn: a box is empty for a moment while a
@@ -116,5 +118,5 @@ export function createReviewAnswers({page, kept = () => null, savedAt = () => nu
     if (!changed || changed.length) tell(session, changed ? 'send-form-changed' : 'review-page-silent');
     return changed;
   }
-  return {read, set, setFile, changedBeforeSend, turn: inTurn, tell};
+  return {read, set, setFile, changedBeforeSend, turn: inTurn, tell, slow};
 }

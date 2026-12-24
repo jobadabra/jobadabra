@@ -14,12 +14,13 @@ export const REPEAT = {presses: 3, ms: 30_000};   // the same button pressed thi
 
 /** The watcher with its parts handed in, so a test needs no window. `observe(onChange)` starts watching the page and returns its stop; `later` is setTimeout; `tell(fields)` sends the report. -> pressed(button). */
 export function createPressWatch({observe, later = setTimeout, tell, now = Date.now}) {
-  const presses = new Map();   // button -> the times of its last presses
-  return button => {
+  const presses = new Map();   // button and application -> the times of its last presses
+  return (button, about = '') => {
     if (!BUTTONS.includes(button)) return;
     try {
-      const recent = [...(presses.get(button) || []).filter(at => now() - at < REPEAT.ms), now()];
-      presses.set(button, recent.length >= REPEAT.presses ? [] : recent);
+      const key = `${button} ${about}`;   // the same button on three different jobs is no struggle (A298); `about` stays here
+      const recent = [...(presses.get(key) || []).filter(at => now() - at < REPEAT.ms), now()];
+      presses.set(key, recent.length >= REPEAT.presses ? [] : recent);
       if (recent.length >= REPEAT.presses) tell({signal: 'struggle', button, code: 'repeat', n: recent.length});   // counts only: which button and how often, never why
       let changed = false;
       const stop = observe(() => { changed = true; });
@@ -40,4 +41,4 @@ const inWindow = () => createPressWatch({
 });
 let watch = null;
 /** Starts a one-second watch for a press of the button with this fixed id. */
-export const pressed = button => { watch ||= inWindow(); watch(button); };
+export const pressed = (button, about) => { watch ||= inWindow(); watch(button, about); };
