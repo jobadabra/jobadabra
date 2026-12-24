@@ -261,16 +261,36 @@ test('class: a close or a second open at any await point of liveOpen leaves no l
   }
 });
 
-test('the page going away on its own tells the window, once; our own close tells nothing (the window asks again)', async () => {
+// Why-changed: a closed connection told the window at once (28 Oct 2026) — A288, owner live on 0.9.107, 23 Dec 2026: the lid was closed, and the picture stayed gone though its page was open.
+test('a connection that closes while its page is open comes back by itself, in the same window, and the window hears nothing of it', async () => {
   const s = setup();
   await s.call('liveOpen', 's1');
-  s.attached[0].cdp.ons['Session.closed']();
-  s.attached[0].cdp.ons['Session.closed']();
-  assert.deepEqual(s.sent.filter(([, p]) => p.message.kind === 'closed'), [['liveEvent', {session: 's1', message: {kind: 'closed'}}]]);
+  await s.attached[0].cdp.ons['Session.closed']({code: 1006});
+  assert.equal(s.attached.length, 2, 'asked for again, once');
+  assert.deepEqual([s.attached[0].options.firstOpen, s.attached[1].options.firstOpen], [true, false], 'the page keeps its place');
+  s.attached[1].channel.send({kind: 'first', data: 'jpeg'});
+  assert.deepEqual(s.sent, [['liveEvent', {session: 's1', message: {kind: 'first', data: 'jpeg'}}]]);
+  await s.call('liveInput', 's1', {t: 'key', key: 'a'});
+  assert.deepEqual([s.attached[0].inputs.length, s.attached[1].inputs.length], [0, 1], 'the person\'s keys reach the new connection');
+  await s.call('liveClose', 's1');
+  await s.attached[1].cdp.ons['Session.closed']();
+  assert.equal(s.attached.length, 2, 'our own close brings nothing back');
+});
+
+test('a page that is really gone tells the window, once; hidden meanwhile, nothing comes back', async () => {
+  let there = true;
+  const s = setup({page: async () => (there ? 'ws://127.0.0.1:9/devtools/page/A' : null)});
+  await s.call('liveOpen', 's1');
+  there = false;
+  const {ons} = s.attached[0].cdp;
+  await Promise.all([ons['Session.closed'](), ons['Session.closed']()]);
+  assert.deepEqual(s.sent, [['liveEvent', {session: 's1', message: {kind: 'closed'}}]]);
   const t = setup();
-  await t.call('liveOpen', 's1'); await t.call('liveClose', 's1');
-  t.attached[0].cdp.ons['Session.closed']();
-  assert.equal(t.sent.length, 0);
+  await t.call('liveOpen', 's1');
+  const back = t.attached[0].cdp.ons['Session.closed']();
+  await t.call('liveClose', 's1');
+  await back;
+  assert.deepEqual([t.sent, t.opened.length - t.closed.filter(entry => entry !== 'channel').length], [[], 0], 'no word, and no connection left open');
 });
 
 // Why (seen live by the owner, 21 Dec 2026, 0.9.84): nothing said where a Send was for tens of seconds, and a second press answered "Not submitted" while the first was being sent.
