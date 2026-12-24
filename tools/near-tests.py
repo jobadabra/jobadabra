@@ -329,6 +329,15 @@ def excuse(failed, told, changed, rules, items, env, node, base, deadline, say):
     return stop, [f'red on main too: {line} (main {commit})' for line in excused]
 
 
+def gave_up(rules, others, early_failed):
+    """The push waited near_queue.MAX_WAIT in the line: it goes without the local tests and says how many files CI takes (owner, 24 Dec 2026). A failed python rule batch, which ran before the line, still stops it."""
+    print(f'near-tests: waited {near_queue.MAX_WAIT // 60} min, went without local tests: {len([i for i in rules if i[0] != "python"]) + len(others)} files left to CI', flush=True)
+    if early_failed:
+        print(f'near-tests: {len(early_failed)} failed, fix before the push:\n  ' + '\n  '.join(early_failed), file=sys.stderr, flush=True)
+        return 1
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--base', default='origin/main')
@@ -371,11 +380,7 @@ def main(argv=None):
         held = near_queue.one_at_a_time(say, follow_up=record is not None, max_wait=near_queue.MAX_WAIT)   # a follow-up push (a fix) waits before new branches' first
         waited = time.monotonic() - waited   # another run's time is not this one's budget
         if held is None:   # the owner's 5 minutes (near_queue.MAX_WAIT): the push goes, CI tests it
-            print(f'near-tests: waited {near_queue.MAX_WAIT // 60} min, went without local tests: {len([i for i in rules if i[0] != "python"]) + len(others)} files left to CI', flush=True)
-            if early_failed:
-                print(f'near-tests: {len(early_failed)} failed, fix before the push:\n  ' + '\n  '.join(early_failed), file=sys.stderr, flush=True)
-                return 1
-            return 0
+            return gave_up(rules, others, early_failed)
         for area in {'desktop' if area == 'integration' else area for area, _ in ordered} & set(STAGE):
             subprocess.run([node, *STAGE[area]], cwd=ROOT / FOLDERS[area], env=env, check=True, capture_output=True)
     except (OSError, ValueError, ImportError, RuntimeError, subprocess.CalledProcessError) as error:
