@@ -177,12 +177,16 @@ test('a run our servers hold is left as it is: its page is there, not in this ap
   assert.equal((await r.store.read(URL)).reason, 'captcha_runtime');
 });
 
-test('a check on a form nobody sent is not asked about: it is filled again as before', async () => {
+// A136 as the owner changed it (24 Dec 2026: "Yes, once by itself"): after a restart it is filled again once from its kept answers; the check that stands again is then the person's.
+test('a check on a form nobody sent is not asked about: a restart fills it again once, and only once', async () => {
   const r = rig();
   await r.store.queue(URL, SESSION, 'fill', {mode: 'fill', chosenAt: '2026-12-19T11:00:00Z'});
   await r.store.claim(URL, SESSION, OWNER);
   await r.store.handoff(URL, SESSION, OWNER, 'captcha_runtime');
-  assert.equal(await restart(r), null);
-  assert.equal(await r.store.interrupted(URL, SESSION, {pageGone: true}), null);
+  assert.equal(await r.store.interrupted(URL, SESSION, {pageGone: true}), null, 'its page gone while the app runs: not asked about, not reopened');
+  assert.equal((await restart(r))?.state, 'queued', 'the restart opens it once');
+  await r.store.claim(URL, SESSION, OWNER);
+  await r.store.handoff(URL, SESSION, OWNER, 'captcha_runtime');
+  assert.equal(await restart(r), null, 'not a second time');
   assert.equal((await r.store.read(URL)).reason, 'captcha_runtime');
 });
