@@ -11,7 +11,7 @@ test('a notice period becomes the first free day after it, as a date; a notice e
   assert.equal(startFromNotice({ amount: 1, unit: 'month', month_end: false }, { now: DEC_18 }), '2027-01-19');
   assert.equal(startFromNotice({ amount: 2, unit: 'month', month_end: true }, { now: DEC_18 }), '2027-03-01', 'two months end 18 Feb, then run to the end of February');
   assert.equal(startFromNotice({ amount: 2, unit: 'week', month_end: false }, { now: DEC_18 }), '2027-01-02');
-  assert.equal(startFromNotice({ amount: 0, unit: 'day', month_end: false }, { now: DEC_18 }), '2026-12-19', 'free now: tomorrow');
+  assert.equal(startFromNotice({ amount: 0, unit: 'day', month_end: false }, { now: DEC_18 }), '2026-12-21', 'free now: tomorrow');
   assert.equal(startFromNotice({ amount: 3, unit: 'month', month_end: false }, { now: Date.parse('2026-11-30T10:00:00Z') }), '2027-03-01', 'a short month: no 30 February');
 });
 
@@ -68,6 +68,27 @@ test('a start answer that names no date ("immediately") is left as the AI gave i
   assert.deepEqual((await ask([field], answered('Immediately'), [{ ...SAVED_DATE, date: '' }]))[0].value, 'Immediately');
   const got = await ask([field], answered('2026-11-01'), [{ field: 'start', kind: 'date', notice: true, amount: 3, unit: 'month', month_end: false, date: '2026-11-01' }]);
   assert.deepEqual([got[0].value, got[0].use], ['2027-03-19', 'fill']);
+});
+
+test('availability in general, or notice and start together, gets both: the saved notice and the date the code counts', async () => {
+  const both = { field: 'both', label: 'What is your current availability, and what is your earliest possible start date?', type: 'text', required: true };
+  const read = { field: 'both', kind: 'both', notice: true, amount: 2, unit: 'month', month_end: false, date: '' }, says = (value) => [{ ...answered(value)[0], field: 'both', declares: 'none' }];
+  const one = async (value, ask1) => (await ask([both], says(value), [{ ...read, ...ask1 }], 'Notice period: 2 months'))[0];
+  const got = await one('Kündigungsfrist 2 Monate, frühestens ab {date}.');
+  assert.deepEqual([got.value, got.use], ['Kündigungsfrist 2 Monate, frühestens ab 2027-02-19.', 'fill']);
+  assert.equal((await one('2 months, so from 1 March 2027')).value, '', 'a date of the AI\'s own is never typed');
+  assert.equal((await one('2 months, from {date}', { amount: 40 })).value, '', 'a notice the code cannot count');
+  assert.equal((await one('From {date}', { notice: false, amount: 0, unit: '' })).value, '', 'no notice saved');
+});
+
+test('no notice at all: a date box gets the next working day, a sentence says "immediately" with no date', async () => {
+  const none = { amount: 0, unit: 'day', month_end: false };
+  assert.equal(startFromNotice(none, { now: DEC_18 }), '2026-12-21', '18 Dec 2026 is a Friday');
+  assert.equal(startFromNotice(none, { now: Date.parse('2026-12-21T12:00:00Z') }), '2026-12-22');
+  const box = { field: 'both', label: 'What is your availability?', type: 'text', required: true }, read = { field: 'both', kind: 'both', notice: true, ...none, date: '' };
+  const one = async (value) => (await ask([box], [{ ...answered(value)[0], field: 'both', declares: 'none' }], [read], 'Notice period: none, available immediately'))[0];
+  assert.deepEqual([(await one('I can start immediately.')).value, (await one('I can start immediately.')).use], ['I can start immediately.', 'fill']);
+  assert.equal((await one('I can start on 19 December.')).value, '', 'a date of the AI\'s own is never typed');
 });
 
 test('notice duration stays a duration, while ambiguous availability waits for the person', async () => {

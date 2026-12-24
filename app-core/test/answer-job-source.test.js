@@ -25,6 +25,13 @@ test('the floor keeps an option that names the recorded source and clears every 
   }
 });
 
+test('a list that offers only the kind of place: typed once the second reading agreed it means the recorded source', () => {
+  const kinds = ['LinkedIn', 'Company website', 'Job board', 'Other'], picked = { ...answer('Job board'), first_heard: true };
+  assert.equal(floorJobSource({ ...picked, agreed: true }, kinds, 'Example Board').value, 'Job board');
+  assert.equal(floorJobSource(picked, kinds, 'Example Board').value, '', 'not agreed: left to the person');
+  assert.equal(floorJobSource({ ...picked, agreed: true }, [...kinds, 'Example Board'], 'Example Board').value, '', 'an option names the source itself: that one, or the person');
+});
+
 test('A242: with no recorded source a saved line answers, once the second reading agreed; it is never a personal trait', () => {
   const options = fields[0].options, saved = { ...answer('Other', 'other_saved'), category: 'demographic', first_heard: true };
   assert.deepEqual([floorJobSource({ ...saved, agreed: true }, options, '').value, floorJobSource({ ...saved, agreed: true }, options, '').category], ['Other', 'normal']);
@@ -56,4 +63,10 @@ test('the ask is given the job\'s recorded source and told to answer a how-did-y
   assert.equal(out.answers.find((a) => a.field === 'heard').value, 'Example Board');
   const none = await answerForm({ ...env, jobSource: async () => '' }, { url: 'https://example.test/job/2', fields }, agreeing(async () => reply([answer('LinkedIn')])));
   assert.ok(!none.answers.some((a) => a.field === 'heard' && a.value), 'no recorded source: nothing typed, the field is left for the person');
+});
+
+test('"added by hand" is our own note, never a source the form or the AI gets', async () => {
+  const { answerContext } = await import('../src/extension.js');
+  const env = (found) => ({ PROFILE_TEXT: '', ANSWERS_TEXT: '', jobSource: async () => found, store: { findJob: async () => null, kit: async () => null } });
+  assert.deepEqual([(await answerContext(env('added by hand'), 'https://example.test/job/4')).via, (await answerContext(env('Example Board'), 'https://example.test/job/4')).via], ['', 'Example Board']);
 });
