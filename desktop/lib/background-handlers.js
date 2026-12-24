@@ -42,6 +42,12 @@ import {watchUnreached} from './unreached-forms.js';
 import {takeUpdateRecovery} from './update-apply-recovery.js';
 import {tellContinuing} from './background-continue-notice.js';
 
+/** The start's look for the forms the last run left open, then the toast that says how many go on. It waits for the start-up `moves` only when they can still change a job's row (`touchJobs`). */
+function lookForCutOff({storage, moves, touchJobs, toWindow}) {
+  const apply = backgroundApplyFor(storage);
+  return (touchJobs ? moves.catch(() => {}) : Promise.resolve()).then(() => apply.sweepInterrupted()).then(() => tellContinuing(apply.continuing(), toWindow, apply.continuingOne())).catch(error => appLog('apply', `interrupted presses not checked: ${error.message}`));
+}
+
 export function registerBackgroundHandlers(ctx) {
   const {BrowserWindow, DEMO, announceRuns, app, applyBatch, tailorFor, backupNow, checkForUpdate, cloud, dialog, focusReminder, log, notify, powerMonitor, restartTelegram, resumeQueue, shell, skipUntilNotion, storage, syncCv, toWindow, updatedAtStart} = ctx;
   if (!DEMO) {
@@ -49,13 +55,13 @@ export function registerBackgroundHandlers(ctx) {
     // User data left on this Mac -> Notion (source of truth), once. It runs while the window loads, so the
     // window reads again what moved (e.g. open questions read before they reached Notion looked like none).
     // Why (2026-10-28, red main after #2339): the move runs for seconds behind the first reads and drops this Mac's profile.md and answers.md once Notion has them, so anything
-    // that writes or packs those files must know when it is over: the line below is that signal (desktop/e2e/suites/settings.mjs waits for it; guard test/unit/main/startup-moves-signal.test.js); the crash sweep below waits for the same moves to settle.
-    const moves = startupMove.track(critical.during('Moving your data to Notion', () => migrate.run(storage, log)), outcome => appLog('migrate', 'startup moves finished', outcome));
+    // that writes or packs those files must know when it is over: the line below is that signal (desktop/e2e/suites/settings.mjs waits for it; guard test/unit/main/startup-moves-signal.test.js); the crash sweep below waits for the same moves to settle, but only when they can still change a job's row (migrate.movesTouchJobs).
+    const touchJobs = migrate.movesTouchJobs(storage), moves = startupMove.track(critical.during('Moving your data to Notion', () => migrate.run(storage, log)), outcome => appLog('migrate', 'startup moves finished', outcome));
     moves.then(moved => { if (moved.length) toWindow('moved', moved); }, () => {});   // a failed move is already in the log line above
     // Crash rule (2026-10-29, owner): a press the last run's quit cut off is handed to the person once the store is settled; never retried (guard test/unit/main/crash-rule-wired.test.js).
     const interruptedByUpdate = takeUpdateRecovery(storage, updatedAtStart);
     if (updatedAtStart) backgroundApplyFor(storage).markUpdatedStart(interruptedByUpdate);   // before any poll can hand a held job over as "closed"
-    moves.catch(() => {}).then(() => backgroundApplyFor(storage).sweepInterrupted()).then(() => tellContinuing(backgroundApplyFor(storage).continuing(), toWindow, backgroundApplyFor(storage).continuingOne())).catch(error => appLog('apply', `interrupted presses not checked: ${error.message}`));
+    lookForCutOff({storage, moves, touchJobs, toWindow});
     // A confirmed Send the store did not take is written again until it does (lib/owed-sends.js), also after a restart: this timer's first round is 30 s after the start.
     watchStalled(() => settleOwed(storage, markAppliedOf(storage)), {onError: error => appLog('extension', `unsaved Sends not looked at: ${error.message}`)});
     // Stalled press (2026-10-29, owner): a press with no reply 3 minutes on is handed to the person by the app's own timer, extension open or not (guard test/unit/main/stalled-press-wired.test.js).

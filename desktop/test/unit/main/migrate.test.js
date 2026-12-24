@@ -278,3 +278,26 @@ test('every migrate step says why it waits on this Mac\'s store: this Mac\'s dat
   assert.deepEqual(migrate.STEPS.filter(step => step.onMac === 'workspace').map(step => step.name).sort(), [...workspace].sort());
   assert.equal(migrate.STEPS.filter(step => !['data', 'workspace'].includes(step.onMac)).length, 0);
 });
+
+// Why (24 Dec 2026, the owner's app.log): the look for forms a quit cut off waited 15 to 19 s at every start for a check that found nothing.
+test('the start waits for the moves only when they can still change a job\'s row', async () => {
+  const storage = connected(), needs = schema.load();
+  const ids = {NOTION_PROFILE_PAGE_ID: 'p', ...Object.fromEntries(Object.keys(needs.databases).map(name => [name, `db-${name}`])), ...Object.fromEntries(Object.keys(needs.pages).map(name => [name, 'page']))};
+  storage.saveSettings({notionIds: ids, reachedViaFilled: true, originFilled: true});
+  assert.equal(migrate.movesTouchJobs(storage), true, 'never checked');
+  const step = migrate.STEPS.filter(each => each.name === 'workspace');
+  await migrate.run(storage, () => {}, step, async () => { throw new Error('no network'); });
+  assert.equal(migrate.movesTouchJobs(storage), true, 'a failed check says nothing');
+  const live = async url => { const [name] = Object.keys(needs.databases).filter(each => String(url).endsWith(`databases/db-${each}`)); const db = needs.databases[name];
+    return new Response(JSON.stringify({title: [{plain_text: db.title}], properties: Object.fromEntries(Object.entries(db.columns).map(([column, {type, options = []}]) => [column, {type, [type]: type === 'relation' ? {type: 'dual_property'} : {options}}]))}), {status: 200}); };
+  await migrate.run(storage, () => {}, step, live);
+  assert.equal(migrate.movesTouchJobs(storage), false, 'checked for this version and this workspace');
+  for (const change of [{notionMoveIn: 'fresh'}, {originFilled: false}, {reachedViaFilled: false}, {workspaceReady: 'an older version'}, {notionIds: {...ids, [Object.keys(needs.databases)[0]]: 'another'}}]) {
+    const was = storage.settings();
+    storage.saveSettings(change);
+    assert.equal(migrate.movesTouchJobs(storage), true, JSON.stringify(Object.keys(change)));
+    storage.saveSettings(Object.fromEntries(Object.keys(change).map(key => [key, was[key]])));
+  }
+  storage.saveSettings({store: 'sqlite'});
+  assert.equal(migrate.movesTouchJobs(storage), false, 'nothing moves on this computer\'s own store');
+});

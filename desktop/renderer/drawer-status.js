@@ -45,7 +45,7 @@ function kindOf(background, card, send, submitted, names) {
   if (background.sendWaits && background.state === 'waiting_to_submit') return 'waits';
   if (pressedRefused(background) || card?.refused && card.kind === 'review') return 'refused';   // card.refused: the site named what it still needs (A169)
   if (pressedUnsure(background) && background.state !== 'queued') return pressedForm(background) ? 'yours' : 'unknown';
-  if ((background.restored || background.pressed) && (card?.kind === 'waiting' || card?.kind === 'filling')) return 'reopening';
+  if ((background.restored || background.pressed) && (card?.kind === 'waiting' && !card.queued || card?.kind === 'filling')) return 'reopening';
   if (card?.kind === 'waiting') return 'queued';
   if (card?.kind === 'filling' || card?.kind === 'countdown') return 'working';
   if (names.length) return 'yours';   // never "Ready to send" above a question still open

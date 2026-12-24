@@ -26,6 +26,19 @@ const unfinished = state => (state.manualOverride ? state.state === 'needs_user_
 /** Pure: whether a card's kept `background` state is worth asking the store about; the store decides with continuesAfterRestart. */
 export const mayContinue = background => !!background && unfinished(background);
 
+// Why (A292, 24 Dec 2026, the owner's restart to 0.9.109): for the first minute a form that was coming back by itself still said "Read the answers, then send" in its row and "This form was closed … Continue" in its
+// drawer. From the start until its own look has answered, the window is told it is coming back. In memory only, for the window only: every decision reads the saved run. Guard: test/journeys-restart-first-form.js.
+const coming = new Set();   // session ids
+/** Whether the start brings `item` back by itself, as far as its list entry says; the store decides. Never one with a press on it. */
+export const comesBack = item => !!item && !item.outcome && item.stuck !== 'stopped' && mayContinue(item.background);
+/** At the app's start, before the window reads the list: `items` are the sessions the last run left. */
+export const startComing = items => { coming.clear(); for (const item of items) if (comesBack(item) && noPress(item.background) && Date.parse(item.startedAt)) coming.add(item.id); };   // with no start time the look at the last run's forms skips it
+/** `id` was looked at: from now on its own state says it. -> whether it was still said to be coming back. */
+export const lookedAt = id => coming.delete(id);
+/** `item` as the window draws it: one that is coming back is a reopened form waiting to open. Any other as it is. */
+export const asComing = item => (item && coming.has(item.id) && comesBack(item)   // asked again: a Stop meanwhile is shown at once
+  ? {...item, background: {...item.background, ...keepsNeeds(item.background), state: 'queued', reason: '', manualOverride: false, waitsForSlot: false, restored: true, pressed: false}} : item);
+
 /** Pure: whether the saved `state` of a job at `stage` continues by itself at `now`, after its page was lost (a restart of the app or of the hidden browser). */
 export function continuesAfterRestart(state, stage, {now = 0} = {}) {
   if (olderRun(state) || !state.chosenAt || state.cloudAt || !noPress(state)) return false;

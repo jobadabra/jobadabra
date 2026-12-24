@@ -42,7 +42,7 @@ import {isUnreadable, NOT_STARTED, reportStanding, UNREAD} from './run-unreadabl
 import {createEnqueue} from './background-enqueue.js';
 import {stopBackground} from './background-stop.js';
 import {refillMode} from './refill-mode.js';
-import {mayContinue} from './background-continue.js';
+import {comesBack, lookedAt} from './background-continue.js';
 import {batchSettings, decisionForPoll, dueAtOf, formSignature} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, NOTICES, refusedFor, stateWords, heldWords} from './background-apply-words.js';
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
@@ -180,10 +180,10 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   // A stopped or changed-mode job is handed over before any command is collected; a missing record skips only its own session.
   async function stateForPoll(item) {
     // Why (5 Nov 2026, [ap] 6/7, measured: 2 store subprocesses of ~80 ms per open job on every poll, 1,508 in 30 min): this controller is the state's one writer and
-    // keeps what it last wrote (cache); the store is read once per job after an app start. Every store verdict (claim, reserve…) still reads the store itself, so a job
+    // keeps what it last wrote (cache); the store is read once per job after an app start, by the start-up look when it was just there (`known`, 24 Dec 2026: read again, 9 rows held back the first form for 12 s). Every store verdict (claim, reserve…) still reads the store itself, so a job
     // in preflight still costs its claim each poll; one filling, ready or waiting costs nothing.
     let state = latest.get(item.id);
-    if (!state) state = await store.read(item.url).catch(error => seen(item, error));
+    if (!state) state = await store.read(item.url, {known: true}).catch(error => seen(item, error));
     if (!state || state.ok === false || state.session !== item.id) return null;   // a refusal or another run's state is never kept: the next poll reads again
     latest.set(item.id, state);
     if (!state.manualOverride && (stop() || item.stuck === 'stopped')) state = await markManual(item, 'stopped');
@@ -256,7 +256,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const reopenedAtWork = found.filter(([, each]) => each && isReopened(each.state) && AT_WORK.has(each.state.state));
     const commands = {checks: [], handoffs: [], claims: [], active, reopened: reopenedAtWork.length, others: reopenedAtWork.filter(([item]) => !store.isFront?.(item.url)).length};
     for (const [item, each] of found) await alone(item, () => commandsForPoll(item, each, commands, via));
-    const {checks, handoffs, claims} = commands, jobs = await claimAll(claims);
+    const {checks, handoffs, claims} = commands, jobs = await claimAll(claims); startChecks.opened(jobs, id => reopened.has(id));
     // Why (2026-10-30, owner: triage read, PR C2a; 21 Dec 2026, A57: jobs being claimed count as opened): a form read never runs beside an application at work: a read waits until none is being opened, filled or sent, and an application waits (at most the read's timeout) for a read that is queued or out (Gitar, #2602).
     jobs.push(...readCommands({filling: jobs.length > 0}));
     return {ok: true, jobs, checks, handoffs, closes: reader.takeEnded().map(session => ({session}))};   // pages of reads Cancel or a timeout ended: the extension closes them (#2624)
@@ -276,10 +276,12 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const restart = options.quit ? {...options, ...(keeper.has(item.id, item.url) ? {kept: true} : {}), ...(item.stuck === 'stopped' ? {wasStopped: true} : {}), ...(updateInterrupted.has(item.id) ? {resumeOnUpdate: true} : {})} : options;
     const state = await store.interrupted(item.url, item.id, restart).catch(error => { threw = true; return seen(item, error); });
     if (options.quit) unsaved[threw ? 'add' : 'delete'](item.id);
+    const wasComing = lookedAt(item.id);   // before any new state is told to the window (A292)
     if (state?.state === 'queued') return restored(item, state);
     // Why (19 Dec 2026, ae via coordinator 27): a Stop saved just before the app was killed was missing from the list (saved 1.5 s later), whose card still said Ready. Nothing to hand over on a card that looks live: the store's record wins.
     if (!state) {
       if (options.quit && !threw) await refreshAfterQuit(item);
+      if (wasComing) terminals.report(item.id, {event: 'note', message: ''});   // it does not come back after all: the window draws its own state again
       return null;
     }
     cache(item, state);
@@ -304,8 +306,6 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     serial(async () => { asking = false; if (!owner) ({owner} = await browserOf().start({port, token: token()})); }).then(() => wakeBrowser('reopened forms'), error => log('apply', 'the hidden browser did not start for the reopened forms', {error: String(error?.message || error)}));
   };
   // After the hidden browser restarted under them (lib/browser-unanswered.js): every unfinished form it held is queued again in its own mode (lib/background-continue.js). -> true, for the health check.
-  /** Whether restoreOpen brings this list item back: the one pick, which the lost-browser watch reads too (createFillWatch kept). */
-  const comesBack = item => !!item && !item.outcome && item.stuck !== 'stopped' && mayContinue(item.background);
   async function restoreOpen() {
     // Side by side: each job's own store chain keeps its steps in order (lib/background-apply-store.js); 7 forms took 56 s one after another (owner's app.log, 18 Dec 2026).
     await Promise.all(terminals.list().filter(comesBack).map(async item => {
@@ -320,11 +320,11 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   async function handOverAll(fits, options) {
     const handed = [];
     const items = terminals.list().filter(entry => entry.background && !entry.outcome && fits(entry));   // side by side, as restoreOpen
-    (await (options.quit ? startChecks.all(items) : Promise.all(items.map(item => handOverInterrupted(item, options))))).forEach((state, i) => { if (state) handed.push(items[i].id); });
+    (await (options.quit ? startChecks.all(items, {later: item => !!item.background.manualOverride && !comesBack(item)}) : Promise.all(items.map(item => handOverInterrupted(item, options))))).forEach((state, i) => { if (state) handed.push(items[i].id); });
     return handed;
   }
   let updatedStart = false, updateInterrupted = new Set();
-  const startChecks = createStartChecks({check: item => handOverInterrupted(item, updatedStart ? {quit: true, updated: true} : {quit: true})});   // Why (7 Nov 2026, review; 21 Dec 2026, one look for both): a poll can reach a held job before the start-up sweep, so they share this one check and its word "updated"
+  const startChecks = createStartChecks({said: facts => log('apply', 'first form opened again after the start', facts), calls: () => store.calls?.() ?? 0, check: item => handOverInterrupted(item, updatedStart ? {quit: true, updated: true} : {quit: true})});   // Why (7 Nov 2026, review; 21 Dec 2026, one look for both; 24 Dec 2026, its log): a poll can reach a held job before the start-up sweep, so they share this one check, its word "updated" and the one line that says how soon the first form was open again
   /** Mark a version change and its proven interrupted sessions before the poll or startup sweep can run. */
   const markUpdatedStart = (sessions = []) => { updatedStart = true; updateInterrupted = new Set(sessions); };
   const heldBefore = (item, startedBefore = started) => Date.parse(item.startedAt) < startedBefore;   // a job an earlier run of the app held: its quit cut it off

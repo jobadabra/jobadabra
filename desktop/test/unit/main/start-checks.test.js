@@ -16,6 +16,18 @@ test('a poll goes on with the forms already looked at; the slow one stays pendin
   assert.equal(checks.pending('slow'), false);
 });
 
+test('the forms that do not come back are looked at after the others, and are pending until then', async () => {
+  const asked = [], waiting = new Map();
+  const checks = createStartChecks({patience: 5, check: ({id}) => { asked.push(id); return new Promise((go, fail) => { waiting.set(id, {go, fail}); }); }});
+  const sweep = checks.all([{id: 'done-1', over: true}, {id: 'back-1'}, {id: 'back-2'}], {later: item => !!item.over});
+  await checks.some([{id: 'back-1'}]);
+  assert.deepEqual([asked, checks.pending('done-1')], [['back-1', 'back-2'], true], 'never handed out before its own look');
+  waiting.get('back-1').go('one'); waiting.get('back-2').fail(new Error('no answer'));
+  await assert.rejects(sweep);
+  await checks.some([{id: 'done-1'}]);
+  assert.deepEqual(asked, ['back-1', 'back-2', 'done-1'], 'a failed look of another form does not leave it out');
+});
+
 test('a look that fails is over too, so the next one asks again', async () => {
   let tries = 0;
   const checks = createStartChecks({check: async () => { if (!tries++) throw new Error('no answer'); return null; }});
