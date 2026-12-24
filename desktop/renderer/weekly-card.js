@@ -16,8 +16,10 @@
 // Only what the message holds is read out of it; the link line at the end belongs to Telegram, and the report's
 // confidence and its "priorities from recurring evidence" live on the Notion page, not here, so the card omits them
 // rather than inventing them.
-const HEAD = /^📊\s*(?:Weekly report|Search analysis)(?:\s*·\s*last 7 days)?\s*:?$/;
-const SUBTITLE = /^Last 7 days$/i;   // the plain layout (src/tgcard.py) puts it on its own line under the title
+// The days under the title: "15 Dec – 21 Dec" (src/ai/insights_text.py days_words); older messages said "Last 7 days", which names no days.
+const RANGE = String.raw`\d{1,2}\s+\p{L}+\.?\s*–\s*\d{1,2}\s+\p{L}+\.?`;
+const HEAD = new RegExp(String.raw`^📊\s*(?:Weekly report|Search analysis)(?:\s*·\s*(?:last 7 days|(${RANGE})))?\s*:?$`, 'u');
+const SUBTITLE = new RegExp(String.raw`^(?:Last 7 days|(${RANGE}))$`, 'iu');   // the plain layout (src/tgcard.py) puts it on its own line under the title
 const FINDING = /^(?:💡\s*|Finding:\s*)(.+)$/;
 const WORKED = /^(?:✅\s*)?Worked\s*$/;
 const CHANGE = /^(?:🔧\s*)?Change next week\s*$/;
@@ -27,6 +29,12 @@ const BULLET = /^[•·]\s+(.+)$/;
 const LINK = /^Full report in Notion(?:\s*\(https?:\/\/[^)\s]*\))?$/;
 // The engine writes its message up for Telegram (<b>, <i>, <a>); Notion hands it back plain.
 const plain = line => line.replace(/<\/?[bia](?:\s[^>]*)?>/g, '').trim();
+
+/** The dates the message names, in its head or on the line under it: {days}, or nothing. */
+function daysOf([head, under = '']) {
+  const days = HEAD.exec(head)[1] || SUBTITLE.exec(under)?.[1];
+  return days ? {days} : {};
+}
 
 export function parseWeekly(text) {
   const lines = String(text ?? '').split('\n').map(plain).filter(Boolean);
@@ -53,5 +61,5 @@ export function parseWeekly(text) {
     if (!weekly.headline) weekly.headline = line;
     else weekly.summary = weekly.summary ? `${weekly.summary} ${line}` : line;  // a wrapped summary is one paragraph
   }
-  return weekly.headline ? weekly : null;  // a head with nothing under it is not a card
+  return weekly.headline ? {...weekly, ...daysOf(lines)} : null;  // a head with nothing under it is not a card
 }

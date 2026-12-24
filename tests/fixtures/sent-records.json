@@ -1,0 +1,15 @@
+{
+  "_": "One set of applications for every place that asks 'was it sent' (src/sent.py and desktop/renderer/jobs-view.js isSent). today = the day the counts are made.",
+  "today": "2026-12-21",
+  "records": [
+    {"id": "this-morning", "stage": "Applied", "origin": "Outbound", "applied_on": "2026-12-21", "sent": true, "week": true},
+    {"id": "first-day-of-week", "stage": "Confirmation received", "origin": "Outbound", "applied_on": "2026-12-15", "sent": true, "week": true},
+    {"id": "day-before-week", "stage": "Applied", "origin": "Outbound", "applied_on": "2026-12-14", "sent": true, "week": false},
+    {"id": "rejected", "stage": "Rejected", "origin": "Outbound", "applied_on": "2026-12-18", "sent": true, "week": true},
+    {"id": "undated", "stage": "Confirmation received", "origin": "Outbound", "applied_on": "", "sent": true, "week": false},
+    {"id": "recruiter-not-applied", "stage": "Screening", "origin": "Inbound", "applied_on": "", "sent": false, "week": false},
+    {"id": "recruiter-applied", "stage": "Screening", "origin": "Inbound", "applied_on": "2026-12-20", "sent": true, "week": true},
+    {"id": "filling-or-unconfirmed", "stage": "Applying", "origin": "Outbound", "applied_on": "", "sent": false, "week": false},
+    {"id": "kit-ready", "stage": "Kit ready", "origin": "Outbound", "applied_on": "", "sent": false, "week": false}
+  ]
+}

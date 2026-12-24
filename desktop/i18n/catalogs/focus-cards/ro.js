@@ -127,7 +127,6 @@ export const messages = {
   "state.m005": "Despre ce job este acest e-mail?",
   "state.m009": "Deschide e-mailul",
   "state.m010": "Deschide conversația",
-  "suggestions.m007": "Săptămâna ta",
   "suggestions.m009": "Analizează acum",
   "suggestions.m010": "de la ultima analiză ({value})",
   "suggestions.m011": "de când ai început",

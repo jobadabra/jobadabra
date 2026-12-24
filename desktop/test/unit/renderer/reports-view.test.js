@@ -23,7 +23,7 @@ test('the demo\'s reports are the writers\' output (regenerate: python3 desktop/
 test('the weekly report in full: finding, priorities, what worked, change, focus, numbers, the week\'s daily insights', () => {
   const [week] = weeklyReports(insights);
   assert.equal(week.title, 'Quiet week: 2 applications, 1 interview');
-  assert.deepEqual(week.groups.map(group => group.title), ['', 'Priorities from recurring evidence', 'What worked', 'Change next week', 'Focus', 'Numbers', 'Daily insights this week']);
+  assert.deepEqual(week.groups.map(group => group.title), ['', 'Priorities from recurring evidence', 'What worked', 'Change next week', 'Focus', 'Numbers', 'Daily insights, 3 Oct – 9 Oct']);
   assert.match(words(week.groups[0])[0], /^Replies came only from jobs posted under 3 days ago$/);
   assert.ok(words(week.groups.at(-1)).some(line => /Timing: Replies come within 2 days of applying — Useful/.test(line)));
 });

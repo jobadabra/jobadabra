@@ -15,6 +15,7 @@ import argparse
 import os
 import sys
 
+from .. import sent
 from .ledger import OUTCOME_STAGES, REPLY
 from .origin import INBOUND, origin as origin_of, row_origin as _row_origin
 
@@ -105,9 +106,7 @@ def counts(stage, inbound, applied_on):
     applied to it (an Applied on date, at an outcome stage).
     Why (8 Dec 2026, owner: "Fix the data (Recommended)"): the funnel's Applied is the Jobs screen's Applied card's rule
     (desktop/renderer/jobs-view.js isSent): an inbound job you applied to counts on both; it stays in the Inbound funnel too."""
-    if inbound:
-        return bool(applied_on) and stage in OUTCOME_STAGES
-    return stage in OUTCOME_STAGES + PREPARED_STAGES
+    return sent.is_sent(stage, inbound, applied_on) or (not inbound and stage in PREPARED_STAGES)
 
 
 def funnel(apps):

@@ -6,9 +6,12 @@ Used by src/ai/insights.py (and learning.py's evidence). Tests: tests/unit/ai/te
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
+from .. import sent, tz
 from ..notion import funnel
 from ..notion.ledger import OUTCOME_STAGES, REPLY
 from ..notion.origin import INBOUND, origin
+
+TZ = tz.local_zone()
 
 INTERVIEW_STAGES = {'Screening', 'Interview scheduled', 'Interviewing', 'Offer'}
 # Any of these means a human answered: the basis for reply rate and time to first reply.
@@ -79,14 +82,17 @@ def region(location):
 
 def application_stats(stores, now):
     """The owner's applications with outcomes, and reply rates per group (flagged when small)."""
-    rows = stores.applications.list(stages=list(OUTCOME_STAGES))
-    kinds, first_reply = defaultdict(set), {}
+    kinds, first_reply, contacts = defaultdict(set), {}, {}
     for app_key, events in events_by_app(stores).items():
+        contacts[app_key] = [event.get('kind') or '' for event in sorted(events, key=lambda event: event.get('at') or '')]   # the first contact decides inbound
         for event in events:
             kind, at = event.get('kind') or '', (event.get('at') or '')[:10]
             kinds[app_key].add(kind)
             if kind in RESPONSE_KINDS and at and (app_key not in first_reply or at < first_reply[app_key]):
                 first_reply[app_key] = at
+    rows = [row for row in stores.applications.list(stages=list(OUTCOME_STAGES))
+            if sent.is_sent(row.get('stage'), origin(source=row.get('source') or '', stage=row.get('stage') or '', notes=row.get('notes') or '',
+                                                     kinds=contacts.get(key(row['id']), []), origin=row.get('origin') or '') == INBOUND, row.get('applied_on'))]
     apps = []
     for row in rows:
         applied = (row.get('applied_on') or '')[:10]
@@ -112,13 +118,14 @@ def application_stats(stores, now):
         groups[group] = {value: dict(c, n=sum(c.values()), too_small=sum(c.values()) < MIN_GROUP)
                          for value, c in table.items()}
     dates = sorted(a['applied'] for a in apps if a['applied'])
-    week, month = (now - timedelta(days=7)).date().isoformat(), (now - timedelta(days=30)).date().isoformat()
+    first, last = sent.week(now.astimezone(TZ).date())
+    month = (now - timedelta(days=30)).date().isoformat()
     return {
         'applications': len(apps), 'outcomes': dict(Counter(a['outcome'] for a in apps)),
         'interview_rate_of_decided': _share(sum(a['outcome'] == 'interview' for a in decided), len(decided)),
         'reply_rate_of_all': _share(sum(a['outcome'] in ('interview', 'rejected', 'replied') for a in apps), len(apps)),
         'days_to_first_reply': sorted(a['days_to_reply'] for a in apps if a['days_to_reply'] is not None),
-        'applied_last_7_days': sum(d >= week for d in dates), 'applied_last_30_days': sum(d >= month for d in dates),
+        'period': {'from': first, 'to': last}, 'applied_last_7_days': sum(first <= d <= last for d in dates), 'applied_last_30_days': sum(d >= month for d in dates),
         'days_since_last_application': (now.date() - date.fromisoformat(dates[-1])).days if dates else None,
         'by_group': groups, 'min_group_for_conclusions': MIN_GROUP,
         'funnel': funnel_stats(stores),
@@ -153,12 +160,12 @@ def sent_today(stores, today):
 
 def week_stats(stores, now):
     """The last 7 days: outcome events and the daily insights with their feedback."""
-    since = (now - timedelta(days=7)).date().isoformat()
+    since = sent.week(now.astimezone(TZ).date())[0]
     events = [{'kind': e.get('kind'), 'at': (e.get('at') or '')[:10], 'event': e.get('note'), 'source': e.get('source')}
               for e in stores.events.list() if (e.get('at') or '')[:10] >= since and e.get('source') != 'Backfill' and not (e.get('changes') or {}).get('not_a_job')]   # not_a_job: src/ai/not_a_job.py
     return {'events_last_7_days': sorted(events, key=lambda e: e['at']),
             'event_counts': dict(Counter(e['kind'] for e in events)),
-            'insights_last_7_days': [i for i in recent_insights(stores, now.date(), days=7) if i['category'] != WEEKLY]}
+            'insights_last_7_days': [i for i in recent_insights(stores, now.date(), days=sent.DAYS - 1) if i['category'] != WEEKLY]}
 
 
 def interview_stats(stores):

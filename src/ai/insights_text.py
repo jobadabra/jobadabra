@@ -1,5 +1,6 @@
 """What the Insights messages say: the honesty rules shared by both prompts, the weekly report's schema and prompt, and the weekly Telegram text and Notion page body.
 Guarded by tests/unit/ai/test_insights.py."""
+from datetime import date
 import re
 from html import escape
 
@@ -56,8 +57,9 @@ WEEKLY_SCHEMA['properties']['next_action'] = {
                                                    'it says what the button does, never one job or employer; empty when door is none'}}}
 
 WEEKLY_SYSTEM = """You write the owner's search analysis inside Jobadabra (on Mondays, or whenever they ask: "Analyze my job search"). Look back at the \
-last 7 days (applications sent, replies, the market, the daily insights and how the owner rated them) \
-and forward to next week. Same rules as the daily insight: only numbers from the statistics; no claims \
+days data.applications.period names (applications sent, replies, the market, the daily insights and how the owner rated them) \
+and forward to next week. The report is read days later, so name those days as dates ("15 Dec – 21 Dec") wherever you say when, \
+in the headline too, and never write "last 7 days" or "this week". Same rules as the daily insight: only numbers from the statistics; no claims \
 about why applications fail below {min_group} applications in a group; direct and specific, no filler, \
 no emojis. "worked" may be empty in a quiet week; never pad it.
 
@@ -67,8 +69,15 @@ The owner's profile (their CV and preferences) follows.
 WEEKLY_SYSTEM = WRITING_RULES + '\n\n' + learning.RULES + '\n' + HONEST + '\n' + WEEKLY_SYSTEM
 
 
-def weekly_message(report, page_url='', tried=None):
-    """The weekly message. `tried`: what try_line.chosen gave, for its last block."""
+def days_words(period):
+    """'15 Dec – 21 Dec' in the message's language, from {'from', 'to'} ISO days."""
+    first, last = (date.fromisoformat(period[end]) for end in ('from', 'to'))
+    day = lambda value: cards.join(' ', [str(value.day), cards.words(f'focus.month.{value.month}')])
+    return cards.words('weekly.period', {'first': day(first), 'last': day(last)})
+
+
+def weekly_message(report, page_url='', tried=None, *, period=None):
+    """The weekly message. `period`: the days its figures count, named under its title (none = no subtitle); `tried`: what try_line.chosen gave, for its last block."""
     # No summary paragraph: it restated the numbers in 80 words (owner, 19 Dec 2026, via coordinator 27: every message "scans in 2-3 seconds"); it stays in the full report.
     blocks = [cards.block(escape(report['headline']), cards.fact(cards.words('weekly.finding'), report.get('finding')))]
     if report['worked']:
@@ -78,7 +87,12 @@ def weekly_message(report, page_url='', tried=None):
     if tried:
         blocks.append(try_line.block(tried))
     footer = cards.join('', [f'<a href="{escape(page_url, quote=True)}">', cards.words('weekly.fullReport'), '</a>']) if page_url else ''
-    return cards.card(cards.words('weekly.title'), cards.words('weekly.period'), blocks, emoji='📊', footer=footer)
+    return cards.card(cards.words('weekly.title'), days_words(period) if period else '', blocks, emoji='📊', footer=footer)
+
+
+def counted(counts):
+    """{'Rejected': 3, 'Replied': 2} as '3 rejected, 2 replied'; 'none' when empty."""
+    return ', '.join(f'{count} {name.lower()}' for name, count in counts.items()) or 'none'
 
 
 def weekly_blocks(report, stats):
@@ -104,19 +118,20 @@ def weekly_blocks(report, stats):
     blocks += [para('heading_3', 'Change next week')] + [para('bulleted_list_item', c) for c in report['change']]
     blocks += [para('heading_3', 'Focus'), para('paragraph', report['focus'])]
     apps, market, week = stats['applications'], stats['market'], stats['week']
+    days = ' – '.join(f'{value.day} {value:%b}' for value in (date.fromisoformat(apps['period'][end]) for end in ('from', 'to')))
     blocks += [para('heading_3', 'Numbers'),
-               para('bulleted_list_item', f"Applications: {apps['applications']} total, {apps['applied_last_7_days']} this week; "
-                                          f"outcomes {apps['outcomes']}; interview rate of decided {apps['interview_rate_of_decided']}"),
-               para('bulleted_list_item', f"Replies this week: {week['event_counts'] or 'none'}"),
+               para('bulleted_list_item', f"Applications: {apps['applications']} total, {apps['applied_last_7_days']} from {days}; "
+                                          f"outcomes {counted(apps['outcomes'])}; interview rate of decided {apps['interview_rate_of_decided']}"),
+               para('bulleted_list_item', f"Replies, {days}: {counted(week['event_counts'])}"),
                para('bulleted_list_item', f"Market: {market['open_jobs']} open jobs, {market['eligible']} eligible, "
                                           f"{market['language_blocked']} need a language you don't have, "
-                                          f"{market['new_last_7_days']} new this week"),
+                                          f"{market['new_last_7_days']} new, {days}"),
                para('bulleted_list_item', 'Top technologies in best-fit jobs: ' + ', '.join(
                    f"{t['tech']} {t['jobs']}{'' if t['in_profile'] else ' (not in profile)'}"
                    for t in market['technologies_in_good_fit_jobs'][:8]))]
     daily = [para('bulleted_list_item', f"{i['date']} · {i['category']}: {i['headline']} — {i['feedback'] or 'no feedback'}")
              for i in week['insights_last_7_days']]
-    blocks += [para('heading_3', 'Daily insights this week')] + (daily or [para('paragraph', 'None.')])
+    blocks += [para('heading_3', f'Daily insights, {days}')] + (daily or [para('paragraph', 'None.')])
     return blocks[:95]
 
 
@@ -143,7 +158,7 @@ def week_part(report, data, day, locale='en'):
     say = lambda key, **values: notification_language.render(f'weekly.{key}', values, locale=locale)
     applications, market = data.get('applications') or {}, data.get('market') or {}
     good = next((value for key, value in market.items() if key.startswith('good_fit')), None)
-    figures = [{'n': str(applications.get('applied_last_7_days') or 0), 'label': say('figSent')}]
+    figures = [{'n': str(applications.get('applied_last_7_days') or 0), 'label': say('figSent', days=days_words(applications['period']))}]
     if good is not None:
         figures.append({'n': str(good), 'label': say('figGood')})
     if market.get('new_last_7_days') is not None:

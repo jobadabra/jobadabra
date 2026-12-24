@@ -106,7 +106,7 @@
   "weekly.change": "Change next week",
   "weekly.focus": "Focus",
   "weekly.title": "Search analysis",
-  "weekly.period": "Last 7 days",
+  "weekly.period": "{first} – {last}",
   "weekly.fullReport": "Full report in Notion",
   "try.lead": "One thing you haven't tried",
   "try.open": "Open",
@@ -311,7 +311,7 @@
   "weekly.week": "Your week",
   "weekly.toChange": "What to change",
   "weekly.fullReportShort": "Full report",
-  "weekly.figSent": "sent this week",
+  "weekly.figSent": "sent {days}",
   "weekly.figGood": "good fits open",
   "weekly.figNew": "new jobs",
   "weekly.figReplied": "replied (usual {usual})"

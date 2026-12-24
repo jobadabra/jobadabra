@@ -149,10 +149,11 @@ export function renderWeeklyCard(weekly, target = $('activity-card')) {
 }
 
 // The weekly report's card itself (Recent activity draws it; Reports → Weekly adds the report's other sections under it).
-export function weeklyCard(weekly) {
+export function weeklyCard(weekly, {dated = true} = {}) {
   const box = el('div', 'insight-card');
   box.dataset.guidance = 'weekly';   // the UI Finder checks its words against who the candidate is
-  box.append(cardHead(t('pagesExtraCommon.lastSeven'), weekly.headline, {subtitles: [weekly.finding && `💡 ${weekly.finding}`, weekly.summary]}));
+  box.append(cardHead(weekly.days || t('pagesExtraLabels.weeklyReport'), weekly.headline, {subtitles: [weekly.finding && `💡 ${weekly.finding}`, weekly.summary]}));
+  if (!dated) box.querySelector('.insight-kicker').remove();
   if (weekly.focus) {
     const words = el('div', 'insight-next-words');
     words.append(el('b', '', t('pagesStatus.focusNext')), el('p', '', weekly.focus));

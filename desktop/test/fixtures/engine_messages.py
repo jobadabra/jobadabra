@@ -20,7 +20,7 @@ plain = cron_runs.plain
 out['weekly'] = plain(insights.weekly_message({
     'headline': 'Quiet week: 2 applications', 'finding': 'Replies came from fresh jobs', 'summary': 'You sent 2 applications.',
     'worked': ['Recruiter channel: 5 of 5'], 'change': ['Send the drafted kits', 'Log salary answers'], 'focus': 'Send kits scored 60+'},
-    'https://app.notion.com/p/x'))
+    'https://app.notion.com/p/x', period={'from': '2026-12-15', 'to': '2026-12-21'}))
 out['insight'] = plain(insights.message({
     'headline': 'Go appears in 40% of roles', 'category': 'Skills', 'basis': 'Jobs', 'confidence': 'Medium', 'sample_size': 12,
     'evidence': ['9 of 12 postings'], 'action': 'Add Go to your CV'}))

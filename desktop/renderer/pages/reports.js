@@ -46,10 +46,10 @@ function weeklyTab() {
   newer.addEventListener('click', () => { state.week--; draw(); });
   nav.append(older, newer);
   const head = el('div', 'job-panel-head');
-  head.append(el('p', 'muted small', [dayLabel(week.day), week.confidence && t('pagesShortReady.m296', {"confidence": week.confidence})].filter(Boolean).join(' · ')), nav);
+  head.append(el('p', 'muted small', [week.days || dayLabel(week.day), week.confidence && t('pagesShortReady.m296', {"confidence": week.confidence})].filter(Boolean).join(' · ')), nav);
   // The card Recent activity draws for this report, then the report's other sections in the same shape.
   const {weekly, extra} = weeklyCardOf(week);
-  const card = weeklyCard(weekly);
+  const card = weeklyCard(weekly, {dated: false});   // the line above already names the days
   card.classList.add('is-flat');   // inside #reports-body, already a card: no box in a box (as Form fills' cards)
   for (const part of extra) {
     const section = el('section', 'insight-section');

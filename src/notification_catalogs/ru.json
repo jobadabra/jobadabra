@@ -132,7 +132,7 @@
   "weekly.change": "Изменить на следующей неделе",
   "weekly.focus": "Приоритет",
   "weekly.title": "Анализ поиска",
-  "weekly.period": "Последние 7 дней",
+  "weekly.period": "{first} – {last}",
   "weekly.fullReport": "Полный отчёт в Notion",
   "try.lead": "Вы ещё не пробовали",
   "try.open": "Открыть",
@@ -359,7 +359,7 @@
   "weekly.week": "Ваша неделя",
   "weekly.toChange": "Что изменить",
   "weekly.fullReportShort": "Полный отчёт",
-  "weekly.figSent": "отправлено за неделю",
+  "weekly.figSent": "отправлено {days}",
   "weekly.figGood": "подходящих вакансий",
   "weekly.figNew": "новых вакансий",
   "weekly.figReplied": "ответов (обычно {usual})"

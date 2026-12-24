@@ -1824,6 +1824,7 @@ button.secondary.row-icon, .ss-need-actions > .ss-need-button.row-icon, .focus-l
 .insight-head { display: grid; gap: var(--sp-2); }
 /* The same card drawn inside a container that is already a card (Reports → Form fills): its parts and spacing, no second box. */
 .insight-card.is-flat { padding: 0; border: 0; border-radius: 0; background: none; }
+#reports-body .job-panel-head + .insight-card { margin-top: var(--sp-4); }   /* the dates, the week buttons, then room before the title */
 .insight-kicker { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
 .insight-category { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 /* The card's type scale, one step down from the mockup's: its display title was drawn for a short phrase, while a

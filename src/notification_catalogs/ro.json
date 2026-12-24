@@ -120,7 +120,7 @@
   "weekly.change": "De schimbat săptămâna viitoare",
   "weekly.focus": "Prioritate",
   "weekly.title": "Analiza căutării",
-  "weekly.period": "Ultimele 7 zile",
+  "weekly.period": "{first} – {last}",
   "weekly.fullReport": "Raportul complet în Notion",
   "try.lead": "Ceva ce n-ai încercat",
   "try.open": "Deschide",
@@ -336,7 +336,7 @@
   "weekly.week": "Săptămâna ta",
   "weekly.toChange": "Ce să schimbi",
   "weekly.fullReportShort": "Raportul complet",
-  "weekly.figSent": "trimise săptămâna asta",
+  "weekly.figSent": "trimise {days}",
   "weekly.figGood": "potriviri bune deschise",
   "weekly.figNew": "joburi noi",
   "weekly.figReplied": "răspunsuri (de obicei {usual})"
