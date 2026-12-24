@@ -2,7 +2,9 @@
 // Guard: privacy — an unchecked draft sent at night says more of the person than they saved, with nobody there to read it.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {answererFor} from '../../../ready-fill/night-ai.mjs';
+import * as beside from '../../../shared/app-core/drafts-beside.js';
+import * as engine from '../../../shared/app-core/extension.js';
+import {createAnswerer, engineOf} from '../../../ready-fill/night-ai.mjs';
 
 const LINE = 'Kubernetes: used at Northwind Labs for about one year', DRAFT = 'I ran Kubernetes at Northwind Labs for about one year.';
 const KIT = {field: 'proud', label: 'A project you are proud of', type: 'textarea', value: 'I built the nightly backups at Northwind Labs and wrote the handbook the on-call team still uses today, on my own.'};
@@ -17,7 +19,7 @@ test('one check a form: a carried draft is typed, a kit text nothing carries is 
       : {eligible: true, eligibility_note: '', answers: [{field: 'k', value: DRAFT, confidence: 'high', note: '', category: 'written', use: 'fill'}]};
     return new Response(JSON.stringify({stop_reason: 'end_turn', usage: {}, content: [{type: 'text', text: JSON.stringify(value)}]}), {status: 200});
   };
-  const answer = await answererFor({batch, site: 'https://site.example', token: 't', fetchImpl}), url = batch.jobs[0].url;
+  const answer = createAnswerer({batch, site: 'https://site.example', token: 't', fetchImpl, ...engineOf(engine, beside)}), url = batch.jobs[0].url;
   const first = await answer({url, fields: [{field: 'k', label: 'Your Kubernetes experience', type: 'textarea', required: true}], page_text: '', drafts_later: true, kit_drafts: [KIT]});
   assert.deepEqual([calls, first.answers.find(each => each.field === 'k').value], [['answers', 'check'], DRAFT]);
   const second = await answer({url, drafts: first.drafts_later.id});

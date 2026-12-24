@@ -59,13 +59,16 @@ export function createAnswerer({batch, site, token, answerForm, drafts = null, f
   };
 }
 
+/** What createAnswerer needs of the engine's two modules (app-core/src/extension.js, drafts-beside.js). */
+export const engineOf = ({answerForm, answerContext, PRICE, DEFAULT_MODEL}, beside) => ({answerForm, drafts: {...beside, answerContext, price: PRICE, model: DEFAULT_MODEL}});
+
 // The engine is the Worker's own module (copied into the image next to these files, or two folders up in the repo); loaded only when the batch has facts, so a night without them needs neither it nor its SDK.
 async function engine() {
   for (const where of ['./app-core/src/extension.js', '../../app-core/src/extension.js']) {
     try {
-      const [{answerForm, answerContext, PRICE, DEFAULT_MODEL}, beside] = await Promise.all([import(where), import(where.replace('extension.js', 'drafts-beside.js'))]);
-      return {answerForm, drafts: {...beside, answerContext, price: PRICE, model: DEFAULT_MODEL}};
-    } catch (error) { if (error.code !== 'ERR_MODULE_NOT_FOUND' || !String(error.message).includes('/extension.js')) throw error; }
+      const main = await import(where);   // first alone: a missing engine is told by this very file, whichever way the system writes its path
+      return engineOf(main, await import(where.replace('extension.js', 'drafts-beside.js')));
+    } catch (error) { if (error.code !== 'ERR_MODULE_NOT_FOUND' || !/[\\/]extension\.js/.test(String(error.message).split(' imported from ')[0])) throw error; }
   }
   throw new Error('the answer engine is not in the image');
 }
