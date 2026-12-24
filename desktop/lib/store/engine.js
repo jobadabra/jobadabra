@@ -7,6 +7,7 @@ import {log} from '../log.js';
 import * as pipelineRun from '../pipeline-run.js';
 import {awakeSinceWake, sleptMs, WAKE_SETTLE_MS} from '../awake.js';
 import {killTree} from '../kill-tree.js';
+import {storeTook} from '../send-step.js';
 
 // A call asked again after the sleep broke it: Why (D21, 20 Dec 2026): a Notion read that the Mac's sleep broke failed the background poll; asked once more after waking, it answers.
 // Writes that set a value (the same call twice leaves the same store) are asked again too: a section is found by its title and replaced. Never `add`, `attach` or `finish`.
@@ -42,7 +43,9 @@ export async function call(storage, entity, method, kwargs = {}, options = {}) {
   } finally { if (deadline) clearInterval(deadline); }
   const {code, stdout, slept} = done;
   const out = String(stdout || '');
-  log('store', `${entity}.${method}`, {exit: code, bytes: Buffer.byteLength(out), ms: now() - started});
+  const took = now() - started;
+  storeTook(took);
+  log('store', `${entity}.${method}`, {exit: code, bytes: Buffer.byteLength(out), ms: took});
   const last = out.trim().split('\n').pop();
   let answer;
   try { answer = JSON.parse(last); } catch { answer = null; }

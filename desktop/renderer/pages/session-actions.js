@@ -121,7 +121,7 @@ const CAPPED_WORDS = {captcha: 'pagesReadyTab.cappedCaptcha', limit: 'pagesReady
 // Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): the press said nothing for ~10 s (the store reads before the answer), then moved the view to the new session's
 // stage (openSession's stage event: the Filling tab), so the person's next click landed on another session. It says so at once, and the view never moves: a drawer showing the old run follows the new one.
 export async function fillAgainSession(item) {
-  pressed('continue');
+  pressed('continue', item.id);
   const result = await whileReopening(item.id, () => { const answer = window.pilot.sessionFillAgain(item.id); void refreshSessions(); return answer; });
   if (result?.cancelled || result?.needsExtension) { await refreshSessions(); return; }
   if (!result?.ok) { toastMessage(t('pagesReadyTab.fillAgainFailed'), result?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); await refreshSessions(); return; }

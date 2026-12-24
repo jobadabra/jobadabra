@@ -123,7 +123,7 @@ export function createRowApply(job, {rerender, refresh = async () => {}}) {
   };
   /** applyOne and what its answer says on the row and in a pop-up. */
   const launch = async (button, pick) => {
-    pressed('apply');
+    pressed('apply', job.url);
     const result = await window.pilot.applyOne(job.url, details, pick);
     if (result.background) return queuedInBackground(result);   // a hidden-browser mode queued the job: no tab opened, so the row does not read "Opened"
     if (result.ok) { shared.openedInChrome.add(pageKey(job.url)); wired.startedApplying(job); rerender(); if (result.extensionNote) wired.toastMessage(t('pagesFinalCopy.olderExtension'), result.extensionNote, jobPlace(job), 'warn'); } else if (result.needsExtension || result.cancelled) { /* the install dialog is open (extension-needed.js), or Not now in the first-Apply dialog */ }

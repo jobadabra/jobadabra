@@ -301,7 +301,7 @@ function sendRig({pressed = {ok: true}, facts = {fields: 1, filled: 1, left: [],
   let at = 1000, clicked = false;
   registerLiveViewHandlers({storage: {path: name => name}, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: () => {}, dialog: {}, log: (...args) => logs.push(args), clock: () => at,
     page: async () => 'ws://127.0.0.1:9/devtools/page/A', submitControl: async (_id, press) => (press ? press() : clicked ? '' : control), openCdp: async () => ({detach: async () => {}}),
-    review: {tell: (...args) => slow.push(args)}, beingSent: () => clicked, sendStep: (id, send) => told.push(send && {id, ...send}),
+    review: {tell: (...args) => slow.push(args), slow: session => slow.push([session, 'slow'])}, beingSent: () => clicked, sendStep: (id, send) => told.push(send && {id, ...send}),
     core: {pageFacts: async () => { await reading(); return facts; }, pressText: async () => { await clicking(); clicks.push('click'); clicked = pressed.ok; if (pressed.throws) { clicked = true; throw new Error('lost'); } return pressed; }}});
   return {told, logs, gates, reached, clicks, slow, handles, later: ms => { at += ms; }, send: (...shown) => handles.get('liveSubmit')(null, 's1', ...shown)};
 }
@@ -319,7 +319,7 @@ test('a Send says each step until its click is done, and a second press at any s
   assert.equal(s.clicks.length, 1);
   assert.deepEqual(s.told.slice(1), [{id: 's1', step: 'pressing', at: 1000, since: 10000}, null], 'clicked: the stored run says the rest');
   assert.deepEqual(s.slow, []);
-  assert.deepEqual(s.logs.find(([, what]) => what === 'the person\'s Send')[2], {session: 's1', sent: true, checkMs: 9000, pressMs: 4000}, 'the log says where the time went');
+  assert.deepEqual(s.logs.find(([, what]) => what === 'the person\'s Send')[2], {session: 's1', sent: true, checkMs: 9000, pressMs: 4000, clickMs: 13000, storeClickMs: 0}, 'the log says where the time went');
 });
 test('a Send that did not happen says why, and can be pressed again; one that may have clicked is never pressed twice', async () => {
   for (const given of [{pressed: {ok: false, why: 'covered'}}, {facts: {fields: 1, filled: 0, left: [{label: 'CV'}], active: ''}}, {control: ''}]) {
@@ -339,11 +339,28 @@ test('a Send that did not happen says why, and can be pressed again; one that ma
   assert.equal(lost.told.at(-1), null, 'no step outlives its Send');
   assert.equal(lost.logs.find(([, what]) => what === 'the person\'s Send')[2].sent, true, 'the click may have gone out');
 });
-test('a Send whose click takes over 20 seconds is reported with a code, once it is over', async () => {
+test('a slow Send that went out is slow, never a failed try (A298, 24 Dec 2026); one that did not go out still fails', async () => {
   const s = sendRig(), sent = s.send();
   await s.reached.reading; s.later(21000); s.gates.reading(); s.gates.clicking();
   await sent;
-  assert.deepEqual(s.slow, [['s1', 'send-slow']]);
+  assert.deepEqual(s.slow, [['s1', 'slow']]);
+  const not = sendRig({pressed: {ok: false, why: 'silent'}}), tried = not.send();
+  await not.reached.reading; not.later(21000); not.gates.reading(); not.gates.clicking();
+  await tried;
+  assert.deepEqual(not.slow, [['s1', 'send-slow']]);
+});
+test('the log times the click and the word Sent apart, each with what the store took of it (A298)', async () => {
+  const {storeTook, withSend} = await import('../../../lib/send-step.js');
+  const s = sendRig(), sent = s.send();
+  await s.reached.reading; storeTook(8000); s.later(9000); s.gates.reading();
+  await s.reached.clicking; storeTook(3000); s.later(4000); s.gates.clicking();
+  await sent;
+  const said = s.logs.find(([, what]) => what === 'the person\'s Send')[2];
+  assert.deepEqual([said.clickMs, said.storeClickMs, said.pressMs], [13000, 11000, 4000]);
+  storeTook(27000); s.later(30000);
+  withSend('s1', {state: 'receipt_confirmed'}); withSend('s1', {state: 'receipt_confirmed'});
+  const after = s.logs.filter(([, what]) => what === 'the person\'s Send: the drawer says Sent');
+  assert.deepEqual(after.map(line => line[2]), [{session: 's1', sentMs: 43000, storeMs: 38000}], 'once');
 });
 test('the window gets the step beside the stored run, and it is never saved', async () => {
   const {setSend, withSend} = await import('../../../lib/send-step.js'), send = {step: 'pressing', at: 1, since: 2}, ready = {state: 'ready_for_review'};

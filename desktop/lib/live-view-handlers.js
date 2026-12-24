@@ -1,6 +1,7 @@
 // The app screen's thin connection to a hidden-browser session's live view (spec 2026-10-27-background-apply-execution, step B): the core is
 // desktop/ready-fill/live.mjs attachLive (any channel, any CDP session); here the channel is the window's IPC, so a phone viewer later reuses the
 // core with its own channel. Guards: test/guards/rules/ipc.test.js (every call handled), test/unit/ready-fill/live-view-handlers.test.js.
+import {storeMs, whenSaidSent} from './send-step.js';
 import {createLeftWatch} from './page-left.js';
 import {createPressCount, watchPress} from './press-log.js';
 import {reportProblem} from './problem-report.js';
@@ -36,7 +37,7 @@ export const readFormEdit = address => readHandoff(address, undefined, {edits: t
 // Why (5 Nov 2026, owner: the preview is "sometimes broken (\"Try again\")"; spec 2026-11-05-applying-redesign, decision 4): a page that is gone never comes back by asking again, so the card says why and names the way on it really has, Continue (A131, 22 Dec 2026: it named a button the drawer does not offer).
 const CLOSED = 'This application\'s form is no longer open in Jobadabra\'s browser: it was stopped, cancelled or the app restarted. Once nothing is left to answer, Continue opens it again.';
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const SLOW_SEND_MS = 20000;   // from the press to the click done: past it we hear of it (flow-health.js), on any computer
+const SLOW_SEND_MS = 20000;   // from the press to the app's answer: past it we hear of it (flow-health.js), on any computer
 const PRESS_FAILED = {not_ready: 'This application was already sent, or it was handed to you. Check it in Applying.', covered: 'Something on the page covers its Submit button. Close it in the live page, then press Submit again.',
   not_found: 'The page\'s Submit button is not where it was. Use the page\'s own button in the live view.',
   server: 'Our server is filling this form right now. Press Send again when it is done.'};   // lib/send-owner.js: one owner at a time
@@ -250,16 +251,19 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     if (there?.has(id)) return there.send(id);
     if (sends.has(id)) return sends.get(id);
     if (!DEMO && beingSent(id)) return {ok: true, sending: true};   // clicked already, the site has not answered: nothing is pressed again
-    const at = clock();
-    let clickAt = 0;
+    const at = clock(), storeAt = storeMs();
+    let clickAt = 0, clicked = null;   // `clicked`: the click itself done, {clickMs, storeClickMs}
+    const done = () => { clicked = {clickMs: clock() - at, storeClickMs: storeMs() - storeAt}; };
+    if (!DEMO) whenSaidSent(id, () => log('apply', 'the person\'s Send: the drawer says Sent', {session: id, sentMs: clock() - at, storeMs: storeMs() - storeAt}));
     const clicking = () => { pressed.add(id); clickAt = clock(); sendStep(id, {step: 'pressing', at, since: clickAt}); };
     const work = async () => {
       let result = null;
-      try { return (result = await sendNow(id, shown, clicking)); } finally {
+      try { return (result = await sendNow(id, shown, clicking, done)); } finally {
         const over = clock();
         sendStep(id, null);
-        if (over - at > SLOW_SEND_MS) review?.tell?.(id, 'send-slow');
-        log('apply', 'the person\'s Send', {session: id, sent: result ? result.ok : !!clickAt, checkMs: (clickAt || over) - at, pressMs: clickAt ? over - clickAt : 0});
+        // A slow Send that went out is slow, never a failed try (A298); one that did not go out stays a failure with the same code.
+        if (over - at > SLOW_SEND_MS) { if (result?.ok) review?.slow?.(id); else review?.tell?.(id, 'send-slow'); }
+        log('apply', 'the person\'s Send', {session: id, sent: result ? result.ok : !!clickAt, checkMs: (clickAt || over) - at, pressMs: clickAt ? over - clickAt : 0, ...clicked});
       }
     };
     if (!DEMO) sendStep(id, {step: 'checking', at, since: at});
@@ -267,7 +271,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     sends.set(id, run);
     return run.finally(() => sends.delete(id));
   });
-  async function sendNow(id, shown, clicking) {
+  async function sendNow(id, shown, clicking, done = () => {}) {
     if (DEMO) return {ok: false, error: 'The demo app has no hidden browser.'};
     const control = await submitControl(id).catch(() => '');
     if (!control) return {ok: false, error: 'Jobadabra has not found this form ready to send. Use the page\'s own Submit in the live view.'};
@@ -286,7 +290,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       if (!changed) return {ok: false, error: 'The page could not be read. Press Submit again in a moment.'};
       if (changed.length) return {ok: false, changed};
       // Held as a press before the click, like Full automation's (A13, 19 Dec 2026): no receipt is "check whether it went through", never Ready to send again.
-      const press = Object.assign(() => pressText(cdp, control), {shown: liveWindow?.session() === id});   // pressed with the form's own window open (lib/press-line.js)
+      const press = Object.assign(async () => { const answer = await pressText(cdp, control); if (answer?.ok) done(); return answer; }, {shown: liveWindow?.session() === id});   // pressed with the form's own window open (lib/press-line.js)
       clicking();
       const pressed = await submitControl(id, press);
       log('apply', pressed.ok ? 'the person pressed Submit in the live view: pressed' : 'the person pressed Submit in the live view: not pressed', {session: id, why: pressed.why || ''});

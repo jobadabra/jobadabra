@@ -45,7 +45,7 @@ function afterName(key, question) {
  * fill it again), 'words' (the list took its catch-all and nobody could say which box takes the words: the live preview), 'refused' (the page took none of the answers: said in a toast, the form stays as it was), or 'failed' (the call itself failed, e.g. a browser that did not answer: same toast; a pick stays chosen to be sent again).
  */
 export async function answerInPage(item, given, on, {more = false} = {}) {
-  pressed('answer');
+  pressed('answer', item.id);
   const result = await Promise.resolve(window.pilot.sessionAnswerHeld(item.id, given.map(sent), more)).catch(error => ({ok: false, error: String(error?.message || error)}));
   if (result?.gone) return 'gone';
   for (const one of given) one.landed = result?.written?.find(each => each?.label === one.question && each.chose) || null;   // the list's own option that went in, when it is not the answer's words (A243)

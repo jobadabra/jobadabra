@@ -152,7 +152,7 @@ if command -v node >/dev/null && [ -f "$repo/tools/commit-checks.mjs" ] && git -
   commitchecks="$(cd "$repo" && timed "commit checks" node tools/commit-checks.mjs --base origin/main --skip "$commit_skip" 2>&1)" || block "$commitchecks"
 fi
 # A suite leaves the e2e backbone only by naming the input its result depends on (ai, clock, outside) and why: an entry of desktop/e2e/lanes.json (tools/lanes-check.mjs; spec rule E).
-if [ "$ship_push" = 0 ] && command -v node >/dev/null && [ -f "$repo/tools/lanes-check.mjs" ] && git -C "$repo" rev-parse --verify -q origin/main >/dev/null; then
+if command -v node >/dev/null && [ -f "$repo/tools/lanes-check.mjs" ] && git -C "$repo" rev-parse --verify -q origin/main >/dev/null; then
   lanes="$(cd "$repo" && timed "lane registry" node tools/lanes-check.mjs --base origin/main 2>&1)" || block "$lanes"
 fi
 # Rules E/F: expectation edits cite their reason; changed harness modules name their job (push and CI use this same fast gate).
@@ -162,7 +162,7 @@ fi
 # The renderer class tests (they read every renderer and lib file) run when a push touches those files: a CI red caught in 0.4 s here.
 # Why (28 Oct 2026): 10 of the last 34 red desktop-test PR runs that named a file failed in one of these seven (desktop/test/tooling/ci/renderer-class-push.test.js); the whole desktop suite on push is 108 s (rule H).
 class_tests="test/guards/rules/card-system.test.js test/guards/rules/no-question-mark.test.js test/guards/rules/text-fields.test.js test/guards/rules/solid-buttons.test.js test/unit/renderer/roomy-cards.test.js test/guards/rules/mac-words.test.js test/guards/rules/design.test.js"
-if [ "$ship_push" = 0 ] && command -v node >/dev/null && [ -d "$repo/desktop/test" ] && grep -qE '^desktop/(renderer|lib)/|^desktop/test/text-(buttons|fields)-allowed\.json$' <<<"$(git -C "$repo" diff --name-only origin/main...HEAD 2>/dev/null)"; then
+if command -v node >/dev/null && [ -d "$repo/desktop/test" ] && grep -qE '^desktop/(renderer|lib)/|^desktop/test/text-(buttons|fields)-allowed\.json$' <<<"$(git -C "$repo" diff --name-only origin/main...HEAD 2>/dev/null)"; then
   classes="$(cd "$repo/desktop" && timed "renderer class tests" node --test $class_tests 2>&1)" || block "a renderer class test fails (CI would be red):
 $(echo "$classes" | grep -E '^not ok|✖|^# fail' | head -6)"
 fi
@@ -195,7 +195,7 @@ $(grep -E '✖|AssertionError' <<<"$words" | head -6 | grep . || tail -6 <<<"$wo
 fi
 # JS cycles and measured browser/runtime boundaries ratchet against main (owner, 29 Oct 2026); old violations never block.
 # Why (1 Nov 2026, owner "Yes, delete Group 1", prune audit pa): 12,394 s of 145,185 s of gate time in 30 days for 6 stops in 1,403 runs; the ship push (SHIP_PR=1) leaves it to the PR's Fast checks
-# (CI_GATES=1 runs this script), like the lane registry; CI_GATES=1 and a direct push to main still run it. Guard: tests/tooling/hooks/test_pre_push_pr.py.
+# (CI_GATES=1 runs this script); CI_GATES=1 and a direct push to main still run it. Guard: tests/tooling/hooks/test_pre_push_pr.py.
 if [ "$ship_push" = 0 ] && command -v python3 >/dev/null && [ -f "$repo/tools/arch-check.py" ] && git -C "$repo" rev-parse --verify -q origin/main >/dev/null; then
   if architecture="$(cd "$repo" && timed "JS architecture" python3 tools/arch-check.py --base origin/main 2>&1)"; then
     [ -z "$architecture" ] || printf '%s\n' "$architecture" >&2
@@ -204,8 +204,9 @@ if [ "$ship_push" = 0 ] && command -v python3 >/dev/null && [ -f "$repo/tools/ar
   fi
 fi
 # Spacing comes from the scale: raw margin/padding/gap px in desktop/renderer/*.css may only shrink against the base (tools/spacing-scale.mjs; owner, 7 Nov 2026, "Measured check"); same
-# gating as the architecture check above (the PR's Fast checks run it with CI_GATES=1), old values never block.
-if [ "$ship_push" = 0 ] && command -v node >/dev/null && [ -f "$repo/tools/spacing-scale.mjs" ] && git -C "$repo" rev-parse --verify -q origin/main >/dev/null; then
+# old values never block. Why (24 Dec 2026, coordinator 27 for the owner): it was left to the PR's Fast checks on a ship push, and #5368 went red on one raw 16 px; it, the lane
+# registry and the renderer class tests take about 1 s or less on CI and read only files, so every push runs them; only the architecture check (10 s) stays with the PR.
+if command -v node >/dev/null && [ -f "$repo/tools/spacing-scale.mjs" ] && git -C "$repo" rev-parse --verify -q origin/main >/dev/null; then
   if spacing="$(cd "$repo" && timed "design spacing" node tools/spacing-scale.mjs --base origin/main 2>&1)"; then
     [ -z "$spacing" ] || printf '%s\n' "$spacing" >&2
   else

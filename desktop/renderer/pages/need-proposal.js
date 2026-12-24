@@ -100,7 +100,7 @@ export function proposedRow(item, label, proposal) {
     const at = Date.now();
     used.set(key, {state: 'waiting', value, at, report});
     armCheck(timers, key, at, renderSessionPage);   // the limit runs even when nothing redraws while the fill is awaited
-    pressed('use');
+    pressed('use', item.id);
     const filled = await window.pilot.sessionFillField(item.id, label, value, !!proposal.key).catch(error => ({ok: false, error: error.message}));
     if (!isCurrent(used.get(key), at)) return;   // a newer Use was pressed after this one timed out: its own answer decides the row
     if (filled?.afterCheck) { used.set(key, {state: 'kept', value, at}); renderSessionPage(); return; }
