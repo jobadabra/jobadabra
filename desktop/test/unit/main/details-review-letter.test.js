@@ -11,7 +11,8 @@ import {createStorage} from '../../../lib/storage.js';
 import * as store from '../../../lib/store/index.js';
 import * as review from '../../../lib/details-review.js';
 import * as sections from '../../../lib/profile-sections.js';
-import {homeOf} from '../../../lib/answer-home.js';
+import {placeAnswer} from '../../../lib/fact-join.js';
+import {LINE_RULES} from '../../../lib/profile-move.js';
 import {RUBRIC, record, sigOf, verdictOf} from '../../../lib/answer-clarity.js';
 import {wordingReply} from '../../fake-wording.js';
 
@@ -106,5 +107,5 @@ test('an answer the judge calls prose is not moved into Your details, even with 
     const parsed = JSON.parse(request.messages[0].content), items = Array.isArray(parsed) ? parsed : parsed.items;
     return {content: [{type: 'text', text: JSON.stringify({items: items.map(({id}) => ({id, home: 'languages', topic: 'a fact', clarity: 'prose'}))})}]};
   }}};
-  assert.equal(await homeOf('Anything to add?', 'I speak English, French and German fluently.', {client}), '');
+  assert.equal((await placeAnswer('Anything to add?', 'I speak English, French and German fluently.', [], {client}, LINE_RULES)).home, '');
 });
