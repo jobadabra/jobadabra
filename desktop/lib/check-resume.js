@@ -48,7 +48,7 @@ export async function lookAgain(item, kept, {askAgain, browser} = {}) {
   if (!retried(kept) || (kept.check?.again || 0) < CHECK_TRIES || !askAgain) return null;
   const pages = await browser().sessionsWithPage([item.id]).catch(() => null);
   if (pages && !pages.has(item.id)) return null;
-  if (!pages || !(await askAgain(item))) return {ok: false, busy: true};   // a browser or a store that does not answer changes nothing
+  if (!pages || !(await askAgain(item))) return {ok: false, busy: true, code: pages ? 'store-silent' : 'browser-silent'};   // a browser or a store that does not answer changes nothing
   browser().checkLook(item.id).catch(() => {});   // not awaited: the look asks the AI; what it finds arrives as the session's next state
   return {ok: true, how: 'running', sessions: [item.id], mode: 'fill', capped: ''};
 }
