@@ -431,8 +431,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       return {ok: true, closed: await browserOf().closeSession(id)};
     });
   }
-  /** The person's "It was not sent" on a pressed job (store.notSent), and its tab closes. -> whether the job held such a press. Called only by the window's own handlers. */
-  const notSent = url => serial(async () => { const item = terminals.byUrl(url), state = await store.notSent(url); if (state && item?.background) { cache(item, state); await browserOf().closeSession(item.id).catch(() => false); } return !!state; });
+  /** The person's "It was not sent" on a pressed job (store.notSent), and its tab closes; `keeps`: the session goes on with its kept form (A325), else that form goes with it. -> whether the job held such a press. Called only by the window's own handlers. */
+  const notSent = (url, {keeps = false} = {}) => serial(async () => { const item = terminals.byUrl(url), state = await store.notSent(url); if (state && item?.background) { cache(item, state); if (!keeps) keeper.forget?.(item.id); await browserOf().closeSession(item.id).catch(() => false); } return !!state; });
   /**
    * The person's Stop on one hidden-browser application (the card, ⌘K): handed to them in the store at once. -> the saved state, or null (unknown, already theirs, being sent or sent).
    * Why (5 Nov 2026, review of [ap] 6/7): the Stop was only a mark on the session that the next poll read, and the job's own fill report cleared it first

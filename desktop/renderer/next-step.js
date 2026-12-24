@@ -54,7 +54,8 @@ const ENDED = new Set(['stopped', 'cancelled']);   // words-ok: our own hand-off
  * Going on with a form that is gone, always the same application and one word for it (owner, 21 Dec 2026, on the picture: "Yes, as shown (Recommended)"): from what the app kept, else (`fresh`) from the saved answers and the kit.
  * `kept` is read at each draw: a Cancel, a send or 30 days drop the copy.
  */
-const goOn = (held, stopped = false) => ['Continue', {...(held.kept === true ? {} : {fresh: true}), ...(stopped ? {stopped} : {})}];
+// A325: `saidNo`, the person said its last Send did not go out (lib/not-sent.js).
+const goOn = (held, stopped = false) => ['Continue', {...(held.kept === true ? {} : {fresh: true}), ...(stopped ? {stopped} : {}), ...(held.reason === 'not_sent' ? {saidNo: true} : {})}];   // words-ok: our own hand-off reason id
 /**
  * The one step of a Needs you row: [step, values]. `facts`: turnAction's ({gone, ready, left, paused}), plus `closed`: a held form's page is known to be gone (pages/held-pages.js).
  * A pressed Submit with no confirmation wins over everything: any other step could send the application twice.
@@ -131,7 +132,7 @@ export const buttonOf = ([step]) => (WORKING.has(step) ? '' : BUTTON_AS[step] ? 
 const LINE_AS = {CancelRun: 'StartAgain'};   // a step said in another step's words
 const namedLine = ({count, question}) => (count ? t('pagesNextStep.lineNamedMore', {count: count + 1, question}) : t('pagesNextStep.lineNamed', {question}));
 /** The row's one line for a step: what is left, with the first question by name when it is known. */
-export const lineOf = step => (step[1].kitUnread ? t('helperTail.kitUnreadTitle') : step[1].here ? t('pagesReadyReview.codeTitle') : stepLine(step));
+export const lineOf = step => (step[1].kitUnread ? t('helperTail.kitUnreadTitle') : step[1].here ? t('pagesReadyReview.codeTitle') : step[1].saidNo && !step[1].fresh ? t('pagesReadyTab.notSentNote', {button: t('pagesNextStep.buttonContinue')}) : stepLine(step));
 function stepLine([step, values]) {
   if (values.ending || step === 'OpenPage') return endingTitle(values.ending);
   if (step === 'ReadDraft') return t(`pagesNextStep.lineReadDraft${values.count ? 'More' : ''}`, {question: values.question, count: values.count + 1});

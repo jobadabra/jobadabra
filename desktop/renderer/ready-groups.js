@@ -46,7 +46,7 @@ export const sendTitleKey = held => (pressedRefused(held) ? 'pagesApplying.refus
 
 /** The hand-overs that end a Ready form's run for good (a subset of lib/background-apply-store.js FINISHED_REASONS): the person's Stop or Cancel, a mode change, or a posting
  * or form that went away. A closed app or an update restart keeps it in Ready to send: its kept copy reopens (review on #4917). */
-const LET_GO = new Set(['stopped', 'cancelled', 'mode_changed', 'no_form', 'posting_gone', 'no_progress']);   // words-ok: our own hand-off reason ids, not page knowledge
+const LET_GO = new Set(['stopped', 'cancelled', 'mode_changed', 'no_form', 'posting_gone', 'no_progress', 'not_sent']);   // words-ok: our own hand-off reason ids, not page knowledge
 /**
  * Whether a form reached Ready to send in this run (the store's readyToSendAt stamp, lib/background-apply-store.js ready).
  * Ready to send means only Send is left. Why (owner, 21 Dec 2026, live, on a form that stood here with a required question open): "The session is in "Ready to send" but asks for "Answer"... This is a bug.

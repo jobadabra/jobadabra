@@ -72,6 +72,36 @@ test('after "It was not sent" the form can be filled again, as often as needed, 
   }
 });
 
+// A325 (24 Dec 2026): the same application goes on after "No, it wasn't". It is never sent by itself, and a press made after that answer is a press like any other.
+test('after "It was not sent" the same application goes on, for the person\'s own Send only, and a later press holds it again', async () => {
+  for (const cloud of [false, true]) {
+    const r = await pressed({cloud}), carry = mode => r.restart().carryOn(URL1, 'run-1', {mode, pageGone: true});
+    assert.equal(await carry('fill'), null, 'before the answer nothing goes on');
+    const reserved = r.events.splice(0), said = await r.restart().notSent(URL1);
+    if (!cloud) r.events.push(...reserved);   // the settled press's own reservation reaches the store after the answer (reserveBehind)
+    assert.deepEqual([said.session, said.mode, said.autoConfirmedAt, said.attempt, said.submittedAt], ['run-1', 'fill', '', '', 0]);
+    assert.equal((await carry('auto')).mode, 'fill', 'never back in Full automation');
+    const store = r.restart();
+    await store.claim(URL1, 'run-1', 'browser');
+    assert.equal((await store.ready(URL1, 'run-1', 'browser', PROOF)).state, 'ready_for_review');
+    assert.equal((await store.reserve(URL1, 'run-1', 'browser', PROOF, AUTO)).submit, false);
+    assert.equal(await store.sendToCloud(URL1, 'run-1'), null);
+    assert.equal((await store.personPress(URL1, 'run-1', async () => ({ok: true}))).ok, true, 'their own Send');
+    assert.equal(await carry('fill'), null, 'pressed again: it waits for its own answer');
+    r.put({...r.state(), state: 'needs_user_handoff', reason: 'stopped', manualOverride: true, attempt: '', submittedAt: 0});   // a Stop saved over the press: only the store's events still know it
+    assert.equal(await carry('fill'), null, 'the reserved press counts, whatever the run says');
+  }
+});
+
+test('a run that only carries the word "not sent", with no press counted, does not go on', async () => {
+  const r = rig(), store = r.restart();
+  await store.queue(URL1, 'run-1', 'auto', AUTO);
+  for (const more of [{reason: 'not_sent'}, {reason: 'not_sent', notSentAt: 5}, {reason: 'stopped', notSentAt: 5}]) {
+    r.put({...r.state(), state: 'needs_user_handoff', manualOverride: true, ...more});
+    assert.equal(await r.restart().carryOn(URL1, 'run-1', {mode: 'auto', pageGone: true}), null, JSON.stringify(more));
+  }
+});
+
 test('after "It was not sent" Full automation refuses the job for good: a batch, a later fill\'s end, and a restart', async () => {
   for (const cloud of [false, true]) {
     const r = await pressed({cloud});
@@ -137,7 +167,7 @@ function windowRig(choice) {
     storage: {settings: () => settings, saveSettings: patch => { settings = {...settings, ...patch}; }}, dialog: {showMessageBox: async (_w, options) => { dialogs.push(options); return {response: choice}; }},
     review: {queueClose() {}, forget() {}}, server: {}, claudeConsent: async () => true, apply: {applyOne: async () => { calls.push('fill again'); return {ok: true}; }},
     pipeline: {unapply: async () => { calls.push('Kit ready'); return {ok: true}; }, setStatus: async (_s, _u, status) => { calls.push(status); return {ok: true}; }},
-    background: () => ({notSent: async url => { calls.push(`not sent ${url}`); return true; }, cancel: async () => { calls.push('cancel'); return {ok: true}; }, handOver: async () => { calls.push('hand over'); return {ok: true}; }})});
+    background: () => ({notSent: async (url, {keeps} = {}) => { calls.push(`not sent ${url}${keeps ? ' kept' : ''}`); return true; }, cancel: async () => { calls.push('cancel'); return {ok: true}; }, handOver: async () => { calls.push('hand over'); return {ok: true}; }})});
   terminals.startForm({id: 'a', url: URL1, company: 'Northwind'});
   terminals.record('a').background = {mode: 'auto', state: 'needs_user_handoff', reason: 'submission_outcome_unknown'};
   return {act: (name, ...args) => handlers.get(name)({}, ...args), calls, dialogs, settings: () => settings};
@@ -160,8 +190,9 @@ test('the window asks "was it sent?": No opens the job again, Yes marks it Appli
 // Why (owner, 13 Dec 2026, "Yes, remove it (Recommended)"): the button "It was not sent" was followed by the same question once more. The press is the answer.
 test('the button "It was not sent" is the answer: no question follows, and it answers only a press without a confirmation', async () => {
   const w = windowRig(2);
-  assert.deepEqual(await w.act('sessionFinish', 'a', 'notSent'), {ok: true, submitted: false});
-  assert.deepEqual([w.calls, w.dialogs.length, w.settings().scheduledApply.notSent, terminals.get('a')], [['Kit ready', `not sent ${URL1}`], 0, [URL1], null]);
+  // Why-changed: it ended the session (A325, 24 Dec 2026, live on 0.9.110): owner, 21 Dec 2026: "We never want to reset a sessions. We just want to continue/resume until we get it done."
+  assert.deepEqual(await w.act('sessionFinish', 'a', 'notSent'), {ok: true, submitted: false, kept: true});
+  assert.deepEqual([w.calls, w.dialogs.length, w.settings().scheduledApply.notSent, terminals.get('a')?.outcome], [[`not sent ${URL1} kept`], 0, [URL1], ''], 'the session stays, its job keeps its stage, and both schedules leave it out');
   const held = windowRig(2);
   terminals.record('a').background = {mode: 'fill', state: 'ready_for_review'};
   assert.equal((await held.act('sessionFinish', 'a', 'notSent')).ok, false, 'a form that was never pressed has no such answer');

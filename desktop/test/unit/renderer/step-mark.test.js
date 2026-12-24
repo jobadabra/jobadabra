@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {messages} from '../../../i18n/catalogs/pages/step-mark.js';
-import {STEPS, WORKING, lineOf} from '../../../renderer/next-step.js';
+import {STEPS, WORKING, lineOf, nextStep} from '../../../renderer/next-step.js';
 import {MEANS, UNMARKED, buttonTip, markOf} from '../../../renderer/step-mark.js';
 
 const values = {question: 'Expected salary', count: 2, name: 'cv.pdf', url: 'https://jobs.example.test'};
@@ -32,6 +32,8 @@ test('Continue and Apply stay bare, unless the site stands behind a check or a s
   assert.deepEqual([markOf(['Continue', {fresh: true}]), markOf(['Apply', {}])], [null, null]);
   assert.equal(buttonTip(['Continue', {fresh: true}]), 'Goes on with your saved answers and CV');
   assert.deepEqual([markOf(['Continue', {siteCheck: true}]).text, markOf(['Apply', {check: true}]).text, markOf(['Apply', {account: true}]).text], ['Robot check', 'Robot check', 'Sign-in needed']);
+  const saidNo = markOf(nextStep({background: {mode: 'fill', state: 'needs_user_handoff', reason: 'not_sent', manualOverride: true, kept: true}}));
+  assert.deepEqual([saidNo.text, saidNo.tip], ['It wasn’t sent', 'Your answers are kept. Continue fills the same form again, then you press Send.'], 'A325: after "No, it wasn\'t" the row says why it is here again');
   assert.equal(markOf(['Reopening', {fresh: true}]).text, 'Starting…', 'nothing kept: no saved form is reopened');
 });
 

@@ -12,7 +12,7 @@ import {notePress, sendTurn} from './easy-apply-limits.js';
 import {log as appLog} from './log.js';
 import {createPressLines} from './press-line.js';
 import {createStoreLane} from './background-apply-lane.js';
-import {createPressEvents, heldPress, RESERVED} from './background-press-events.js';
+import {createPressEvents, heldPress, pressId, RESERVED} from './background-press-events.js';
 import {sendOwnerFor} from './send-owner.js';
 import {createSendSteps} from './background-person-press.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, withMax} from '../renderer/max-automation.js';
@@ -20,6 +20,7 @@ import {leftForPerson} from '../renderer/left-for-person.js';
 import {wasReady} from '../renderer/ready-groups.js';
 import {refillMode} from './refill-mode.js';
 import {handoffReason, sentAtCheck} from './unsure-restore.js';
+import {notSentRun, pressSettled, settles} from './not-sent.js';
 import {BEFORE_PRESS, RESTORE_MODES, RESTORE_STATES, keptHandoff, restorable, createRestartRecovery} from './background-apply-restart.js';
 import {CONTINUES, continuesAfterRestart, noPress, olderRun, reopeningEnded} from './background-continue.js';
 import {handedWord, keptAfter, replacesWord, UNKNOWN} from './after-send.js';
@@ -42,10 +43,10 @@ const AT_READY = new Set(['ready_for_review', 'waiting_to_submit']);   // the on
 // Submit with no confirmation and a form taken to their browser or a Jobadabra window (always theirs), and a captcha or bot check whose page is still open (theirs to solve there): with the
 // page gone nothing is left to settle, so it is filled again and stops at the check for them. Their "It was not sent" follows endedRun's own rule. Guard: test/unit/main/fill-again.test.js.
 const ALWAYS_THEIRS = new Set(['submission_outcome_unknown', 'opened_in_browser', 'opened_in_window']), ON_ITS_PAGE = new Set(['captcha_runtime', 'bot_check_unknown']);   // words-ok: our own hand-off reason ids
-const refillable = (state, pageGone) => HANDED_STATES.has(state.state) && state.manualOverride === true && noPress(state) && !ALWAYS_THEIRS.has(state.reason) && (pageGone || !ON_ITS_PAGE.has(state.reason));
+const refillable = (state, pageGone) => HANDED_STATES.has(state.state) && state.manualOverride === true && pressSettled(state) && !ALWAYS_THEIRS.has(state.reason) && (pageGone || !ON_ITS_PAGE.has(state.reason));
 // What lib/continue-application.js may carry on in its own session: a hand-off with no press, or a run the browser left behind. A stopped one goes on only by the person's own press (owner, 20 Dec 2026). Never one they cancelled or moved, nor one with no form to reach.
-const NOT_CARRIED = new Set(['cancelled', 'mode_changed', 'posting_gone', 'no_form', 'not_sent']);   // words-ok: our own hand-off reason ids, not page knowledge
-const mayCarryOn = (state, {pageGone = true} = {}) => !!state && RESTORE_MODES.has(state.mode) && noPress(state) && !NOT_CARRIED.has(state.reason) &&
+const NOT_CARRIED = new Set(['cancelled', 'mode_changed', 'posting_gone', 'no_form']);   // words-ok: our own hand-off reason ids, not page knowledge
+const mayCarryOn = (state, {pageGone = true} = {}) => !!state && RESTORE_MODES.has(state.mode) && pressSettled(state) && !NOT_CARRIED.has(state.reason) &&
   (refillable(state, pageGone) || (!state.manualOverride && RESTORE_STATES.has(state.state)));
 const HANDED_STATES = new Set(['needs_user_handoff', 'manual_submit_required']);
 // The hand-offs that end a run with nothing left to settle: the person's Stop or Cancel, a quit before the press, a mode change, a page with no form to reach (8 Nov 2026), a posting that is gone, a fill that stood still. Applying again starts a new run.
@@ -130,7 +131,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return await save(app, {...state, ...checkAfter(state, reason), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     } finally { if (lowers && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app); }
   };
-  const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load});
+  const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, hasReservation, reservations} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load});
   const {recoverBeforePress, requeue, goOn} = createRestartRecovery({save: (...given) => save(...given), manual: (...given) => manual(...given), hasReservation: app => hasReservation(app), limited: (...given) => limited(...given), stopped, realNow, log});   // lib/background-apply-restart.js
   const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, reserveBehind, sendOwner, now, realNow, uuid});
   /** The stored run. `known`: what this app last wrote of it will do (nothing is decided on it). */
@@ -170,7 +171,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const kept = limited(app, old);
       if (kept && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app);   // an earlier write of the check failed: the hand-off still says it
       const run = kept ? lowerMode(mode, BACKGROUND) : mode;
-      return save(app, {version: 1, continues: CONTINUES, session, mode: run, ...(kept ? {maxAutomation: BACKGROUND} : {}), ...(old?.notSentAt ? {notSentAt: old.notSentAt} : {}), ...(run === 'fill' && config.readyToSendAt ? {readyToSendAt: config.readyToSendAt} : {}), chosenAt: config.chosenAt, allowIneligible: config.allowIneligible === true, ...(run === 'auto' ? {autoConfirmedAt: config.autoConfirmedAt || '', linkedinConfirmedAt: config.linkedinConfirmedAt || ''} : {}), state: 'queued', owner: '', manualOverride: false, queuedAt: realNow()});   // Why (7 Nov 2026, owner, #3363; 14 Nov 2026, plan 4b-1): a batch keeps its confirmation, its LinkedIn yes and its eligibility choice on its item, and (13 Dec 2026) the person's "It was not sent", so no later run sends it by itself; and (owner, 18 Dec 2026, "Only forward") a Ready to send form filled again keeps its Ready stamp, so it stays in Ready to send; and (owner, 19 Dec 2026) a job kept at Background runs as Background under a Full automation pick, carrying no Full automation confirmation; and (owner, 19 Dec 2026, "Yes, always continue (Recommended)") `continues` lets a restart go on with it (lib/background-continue.js).
+      return save(app, {version: 1, continues: CONTINUES, session, mode: run, ...(kept ? {maxAutomation: BACKGROUND} : {}), ...(old?.notSentAt ? {notSentAt: old.notSentAt, settledPresses: old.settledPresses || []} : {}), ...(run === 'fill' && config.readyToSendAt ? {readyToSendAt: config.readyToSendAt} : {}), chosenAt: config.chosenAt, allowIneligible: config.allowIneligible === true, ...(run === 'auto' ? {autoConfirmedAt: config.autoConfirmedAt || '', linkedinConfirmedAt: config.linkedinConfirmedAt || ''} : {}), state: 'queued', owner: '', manualOverride: false, queuedAt: realNow()});   // Why (7 Nov 2026, owner, #3363; 14 Nov 2026, plan 4b-1): a batch keeps its confirmation, its LinkedIn yes and its eligibility choice on its item, and (13 Dec 2026) the person's "It was not sent" with the presses it settled (24 Dec 2026, A325: lib/not-sent.js), so no later run sends it by itself; and (owner, 18 Dec 2026, "Only forward") a Ready to send form filled again keeps its Ready stamp, so it stays in Ready to send; and (owner, 19 Dec 2026) a job kept at Background runs as Background under a Full automation pick, carrying no Full automation confirmation; and (owner, 19 Dec 2026, "Yes, always continue (Recommended)") `continues` lets a restart go on with it (lib/background-continue.js).
     });
   }
   async function claim(url, session, owner, at = now()) {   // `at`: the poll's own time, one for all it hands out together
@@ -339,10 +340,10 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   // Every check of carryOn, on the state read now. -> {state, run: 'fill' | 'auto'}, or null when the run may not go on.
   async function carryable(app, session, {mode, pageGone}) {
-    const reserved = hasReservation(app);   // both reads at once: each is a store run of its own (A60)
+    const reserved = reservations(app);   // both reads at once: each is a store run of its own (A60)
     reserved.catch(() => {});   // its failure is thrown where it is awaited
     const state = await load(app);
-    if (state?.session !== session || !mayCarryOn(state, {pageGone}) || await reserved) return null;
+    if (state?.session !== session || !mayCarryOn(state, {pageGone}) || !settles(state, await reserved)) return null;   // a press up to their "No" is settled (A325), a later one never is
     const run = mode === 'auto' && refillMode(state).mode === 'auto' && !limited(app, state) ? 'auto' : 'fill';   // decided on the state just loaded, whatever the press went by (refill-mode.js)
     return (run === 'auto' ? STARTABLE_STAGES.includes(app.stage) : canStart(app.stage)) ? {state, run} : null;
   }
@@ -398,14 +399,12 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     sendOwner.chromeEnded(url, 'no');   // a Send in their own Chrome is answered by the same "It was not sent"
     return serial(url, async app => {
       const state = await load(app);
-      // Their answer while it is filled again (unsurePress) ends that run too: the window removes the session and closes its page, so a run left active would hold the job for good.
+      // Their answer while it is filled again (unsurePress) stops that fill too: its page closes, and the run waits for their Continue (lib/not-sent.js).
       if (!state?.unsurePress && (state?.state !== 'needs_user_handoff' || state.reason !== 'submission_outcome_unknown')) return null;
-      if (!(await ask('events', 'list', {kind: RESERVED})).some(event => event.app_id === app.id)) {
-        await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Full automation', source_id: `background:${state.session}:not-sent`, changes: {session: state.session}});
-      }
-      const ended = state.unsurePress && !HANDED_STATES.has(state.state) ? {state: 'needs_user_handoff', manualOverride: true, handoffAt: now()} : {};
+      const presses = await reservations(app), said = pressId(state.session, 'not-sent');
+      if (!presses.length) await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Full automation', source_id: said, changes: {session: state.session}});
       const at = realNow(); sendOwner.saidNo(url, at);
-      return save(app, {...state, ...ended, unsurePress: false, notSentAt: at, reason: 'not_sent'});
+      return save(app, notSentRun(state, {at, now: now(), presses: [...presses, said, ...(state.attempt ? [pressId(state.session, state.attempt)] : [])]}));
     });
   }
   async function humanReceipt(url, session, owner, pressedAt) {
