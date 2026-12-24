@@ -109,6 +109,10 @@ Fixed codes, counts and times only: check shown, tapped, passed, refused, given 
 - [x] 1/4 (switched off: nothing in the app starts it, and it opens pages of this computer only) (proof: desktop/integration/app/page-browser.test.js)
 - [x] A real check on a real employer form passed in it with the live view's calls on, by itself (owner's one-minute test, 24 Dec 2026; nothing sent) (proof: none: a live trial on the owner's Mac, not a test)
 - [ ] One real check passed by the owner's click
-- [ ] 2/4 (proof: desktop/integration/app/page-browser-live.test.js) · [ ] 3/4 · [ ] 4/4
+- [x] 2/4 (proof: desktop/integration/app/page-browser-live.test.js @457c4be5)
+- [x] 3/4 a job held at a check moves as one copy, at most 3 (proof: desktop/integration/app/own-browser-move.test.js, desktop/test/unit/main/own-browser-mark.test.js)
+- [ ] 4/4
+
+3/4 design, 24 Dec 2026 (owner: "Yes, use the new sentence (Recommended)", "Reopen it there, filled (Recommended)"): no second owner in the store. The job is handed over with the store's existing `opened_in_window` mark and its hidden copy closed before the own copy is shown; the own browser's extension has no backgroundOwner and claims nothing. After a restart it opens there again, filled, unless Submit was pressed.
 
 Plan changed 24 Dec 2026 by the owner's pick "New, at most 3 at once (Recommended)": the new browser becomes the default for every fill once a ~30-recorded-form comparison shows it fills like Chrome; until then only for jobs stopped at a check.

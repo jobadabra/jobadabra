@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {FOLDER, practiceRefusal} from './gate.js';
-import {practiceJobs} from './jobs.js';
+import {allPracticeJobs} from './jobs.js';
 import {loadCases, startPractice} from './server.js';
 
 const say = text => console.log(`practice: ${text}`);
@@ -63,15 +63,15 @@ async function main() {
   if (busy) throw new Error(`practice refuses to start: ${busy}`);
   fs.rmSync(folder, {recursive: true, force: true});   // only the folder the gate just approved, and no other practice app holds it
   fs.mkdirSync(folder, {recursive: true});
-  // The harness reads these when it loads: a visible window, no trace, its files inside the practice folder.
-  Object.assign(process.env, {E2E_TRACE: '0', E2E_HIDDEN: '0', E2E_ARTIFACTS: path.join(folder, 'artifacts')});
+  // The harness reads these when it loads: a visible window (hidden for a start check), no trace, its files inside the practice folder.
+  Object.assign(process.env, {E2E_TRACE: '0', E2E_HIDDEN: process.env.PRACTICE_HIDDEN === '1' || process.env.PRACTICE_BEHIND === '1' ? '1' : '0', E2E_ARTIFACTS: path.join(folder, 'artifacts')});   // PRACTICE_HIDDEN=1: a session's own check that it starts, with no window; PRACTICE_BEHIND=1: the window is shown behind the person's, taking no focus
   const [{launch, initialSettings}, {chromium}, {makeOpenShim}, {storeSettings}, {applicantDraft}, {seedLivePosting}, {storeCall}] = await Promise.all([
     import('../e2e/lib/app.mjs'), import('../e2e/lib/visit-page.mjs'), import('../e2e/lib/extension.mjs'), import('../e2e/lib/store.mjs'), import('../e2e/lib/applicant-seed.mjs'),
     import('../e2e/lib/seed-data.mjs'), import('../e2e/lib/store-call.mjs'),
   ]);
-  const jobs = practiceJobs();
+  const jobs = allPracticeJobs();
   const ledger = path.join(folder, 'practice-caught.jsonl');
-  held.server = await startPractice({cases: loadCases(jobs.map(job => job.name)), ledgerFile: ledger});
+  held.server = await startPractice({cases: [...new Set(jobs.map(job => job.dir))].flatMap(dir => loadCases(jobs.filter(job => job.dir === dir).map(job => job.name), dir)), ledgerFile: ledger});
   const server = held.server;
   const browserArguments = [`--host-resolver-rules=${server.hostRules()}`, '--ignore-certificate-errors', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])];
   await proveHostRule(chromium, browserArguments, jobs[0].url);
@@ -109,6 +109,7 @@ async function main() {
   await page.reload();
   const stored = await storeCall({profile: folder, store: 'sqlite'}, 'applications', 'list', {});
   await page.waitForSelector('.view:not([hidden])', {timeout: 30000});
+  if (process.env.PRACTICE_BEHIND === '1') await held.app.app.evaluate(({BrowserWindow}) => { for (const win of BrowserWindow.getAllWindows()) win.showInactive(); });   // shown, never focused or raised (lib/e2e-hidden.js keeps it from taking the screen)
   await held.app.shot('practice-start');   // the window as painted, kept in <folder>/artifacts: the evidence of what the person would see
   say(`${Array.isArray(stored) ? stored.length : '?'} jobs read back from the store; ${jobs.length} practice jobs are in the Jobs list; the hidden browser reaches only ${server.hosts.length} practice hosts`);
   say(ai ? 'AI: your signed-in Claude Code answers' : 'AI: Claude Code is not signed in here; choose an AI in Settings before applying');

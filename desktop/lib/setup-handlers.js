@@ -38,7 +38,10 @@ import {backgroundBrowserAddon} from './background-browser-download.js';
 import {fillingHidden} from './lifecycle.js';
 import {registerBackgroundBrowserHandlers} from './background-browser-handlers.js';   // Jobadabra's browser, downloaded on use
 import {heldFormsFor} from './held-form-wiring.js';
-import {registerLiveViewHandlers, requiredLeft} from './live-view-handlers.js';
+import {handoffOver, readHandoff, registerLiveViewHandlers, requiredLeft} from './live-view-handlers.js';
+import {openCdpSession} from './cdp-session.js';
+import {extensionToken} from './server-env.js';
+import {wireOwnBrowser} from './own-browser-wiring.js';
 import {beingSent} from '../renderer/session-state.js';
 import {setSend} from './send-step.js';
 import {createLiveWindow, sweepOldWindows} from './live-window.js';
@@ -84,7 +87,10 @@ export function registerSetupHandlers(ctx) {
   };
   sweepOldWindows(storage);
   let liveViews = null;   // the live view's handlers: a closing window gives its stream up through them
-  liveViews = registerLiveViewHandlers({served: tell => heldFormsFor(storage, {tell, log: (what, data) => appLog('apply', what, data)}), DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: heldPage,   // a hidden-browser session's held tab, in the app
+  // 3/4: a job held at a robot check moves to the app's own browser when its preview is asked for (own-browser-wiring.js); every other page is the hidden Chrome's.
+  const own = wireOwnBrowser({folder: storage.path('page-browsers'), record: id => terminals.record(id), controller: () => backgroundApplyFor(storage), readHidden: address => readHandoff(address), handoffOf: handoffOver,
+    port: Number(process.env.JOBADABRA_PORT || 47111), token: () => extensionToken(storage), log: appLog, report: id => terminals.report(id, {event: 'note', message: ''}), packaged: !!ctx.app?.isPackaged});
+  liveViews = registerLiveViewHandlers({served: tell => heldFormsFor(storage, {tell, log: (what, data) => appLog('apply', what, data)}), DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: own.page(heldPage), openCdp: own.openCdp(openCdpSession),   // a hidden-browser session's held tab, or its own-browser copy (3/4)
     // submitControl with `press`: the person's Send, held as a press (store.personPress).
     submitControl: (id, press) => backgroundApplyFor(storage).submitControl(id, press), stop: id => stopSession(storage, id),
     onPerson: (id, acted) => { parts()?.browser().checkTried(id, acted).catch(() => appLog('apply', 'check: the person could not be said to the page', {session: id})); },

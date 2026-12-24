@@ -1,5 +1,5 @@
 // The app's side of the page browser: one job's page held off-screen by a second process of this app, with our extension and no control connection (spec 2026-12-23-check-from-the-phone-design.md, 1/4).
-// NOT WIRED (23 Dec 2026): nothing in the app starts it yet, and its process opens addresses of this computer only (process.js). A person's applications still use lib/background-browser.js.
+// Used by lib/own-browser-jobs.js for a job held at a robot check (3/4, `site`: a real site); every other application still uses lib/background-browser.js.
 // Guards: test/unit/main/page-browser.test.js, integration/app/page-browser.test.js.
 import {spawn as spawnProcess} from 'node:child_process';
 import fs from 'node:fs';
@@ -18,8 +18,18 @@ const KEPT = ['PATH', 'HOME', 'USER', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR', 'TEMP', 
 /** Pure: the environment of the second process: only the names in KEPT. */
 export const cleanEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([name]) => KEPT.some(kept => kept.toLowerCase() === name.toLowerCase())));
 
-/** Pure: how the second process is started: a source checkout names the app's folder, a packaged app knows its own. */
-export const command = ({execPath, packaged, desktop, folder}) => [execPath, [...(packaged ? [] : [desktop]), FLAG, `${FOLDER}${folder}`]];
+/** Pure: how the second process is started: a source checkout names the app's folder, a packaged app knows its own; `switches`: practiceSwitches's, before the app's own flags. */
+export const command = ({execPath, packaged, desktop, folder, switches = []}) => [execPath, [...switches, ...(packaged ? [] : [desktop]), FLAG, `${FOLDER}${folder}`]];
+
+const PRACTICE_SWITCH = /^(--host-resolver-rules=.+|--ignore-certificate-errors)$/;
+/**
+ * Pure: the practice app's host map for this browser too (practice/launch.mjs, through the e2e harness's JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS), so it reaches the practice server and no other address.
+ * Only in a source checkout started by the harness (JOBADABRA_E2E=1); a packaged app never takes it, whatever its environment says. Guard: test/guards/safety/practice-isolation.test.js.
+ */
+export function practiceSwitches({env = process.env, packaged = false} = {}) {
+  if (packaged || env.JOBADABRA_E2E !== '1') return [];
+  try { const list = JSON.parse(env.JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS || '[]'); return Array.isArray(list) ? list.filter(arg => typeof arg === 'string' && PRACTICE_SWITCH.test(arg)) : []; } catch { return []; }
+}
 
 /**
  * One page browser. `folder`: its own folder, never the app's (profile and extension copy live there). `extensionFrom`: the extension to copy.
@@ -41,11 +51,11 @@ export function createPageBrowser({folder, execPath = process.execPath, packaged
   };
   const ended = why => { child = null; for (const id of [...waiting.keys()]) settle(id, why); };
 
-  async function open({url, port, token, live = false}) {
+  async function open({url, port, token, live = false, site = false}) {
     if (child) throw new Error('This page browser already holds a page.');
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
     const extension = await copyWithAbilities({port, from: extensionFrom, into: path.join(folder, 'extension')});
-    const [file, args] = command({execPath, packaged, desktop, folder});
+    const [file, args] = command({execPath, packaged, desktop, folder, switches: practiceSwitches({packaged})});
     const mine = child = spawn(file, args, {env: cleanEnv(), stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true});
     let said = '';
     mine.stderr?.on('data', data => { said = (said + data).slice(-2000); });
@@ -55,7 +65,7 @@ export function createPageBrowser({folder, execPath = process.execPath, packaged
     mine.on('exit', code => { if (child === mine) { log('the page browser ended', {code, said: code ? said.trim().slice(-300) : ''}); ended('The page browser ended.'); } });
     try {
       await started;
-      return await ask('open', {url, extension, settings: {workerUrl: `http://127.0.0.1:${port}`, token}, live: live === true}, START_MS);
+      return await ask('open', {url, extension, settings: {workerUrl: `http://127.0.0.1:${port}`, token}, live: live === true, site: site === true}, START_MS);
     } catch (error) { await close(); throw error; }
   }
   async function close() {

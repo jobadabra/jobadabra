@@ -103,7 +103,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const previous = record.background?.waitDecision, before = record.background?.state;
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
-    record.background = {...testClock, ...(record.background?.server ? {server: record.background.server} : {}), mode: state.mode, state: state.state, receiptWriteFailed: receiptWriteFailed(record.background, state.state), submittedAt: state.submittedAt || 0, humanSubmittedAt: state.humanSubmittedAt || 0, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
+    record.background = {...testClock, ...(record.background?.server ? {server: record.background.server} : {}), ...(record.background?.ownBrowser ? {ownBrowser: record.background.ownBrowser} : {}), mode: state.mode, state: state.state, receiptWriteFailed: receiptWriteFailed(record.background, state.state), submittedAt: state.submittedAt || 0, humanSubmittedAt: state.humanSubmittedAt || 0, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
       dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, reopeningNeeds: !!state.reopeningNeeds, ...news.card(item.id, state.state), unsurePress: !!state.unsurePress, refusedAt: state.refusedAt || 0, afterMissing: state.afterMissing || [], restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, ...sendHolds(state), runAt: Math.max(state.resumedAt || 0, state.restoredAt || 0), ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.check ? {check: state.check} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
     const words = stateWords(record.background);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
@@ -481,16 +481,16 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     await (settled ? store.pressRefused : store.pressedInChrome)(url, press);
     log('apply', settled ? 'the page refused the Submit pressed in Chrome' : 'Submit pressed in Chrome: no automatic send of this job', {session: press.session});
   };
-  async function handOver(id, read) {
+  async function handOver(id, read, reason = 'opened_in_browser') {   // reason: also `opened_in_window`, a job moved to the app's own browser (own-browser-jobs.js)
     return serial(async () => {
       if (!owner) ({owner} = await browserOf().start({port, token: token()}));
       const item = itemFor(id); if (!item) return {ok: false};
       const address = await browserOf().pageSocket(id).catch(() => null);
       const handoff = address ? await read(address).catch(() => null) : null;
-      const manual = await markManual(item, 'opened_in_browser');
+      const manual = await markManual(item, reason);
       if (manual.ok === false) return {ok: false, why: manual.why || ''};   // not saved: the hidden form stays and nothing opens (A34)
       await browserOf().closeSession(id).catch(() => false);
-      log('apply', 'background application opened in the person\'s browser', {session: item.id, handoff: !!handoff});
+      log('apply', 'background application opened in the person\'s browser', {session: item.id, handoff: !!handoff, reason});
       return {ok: true, handoff};
     });
   }
