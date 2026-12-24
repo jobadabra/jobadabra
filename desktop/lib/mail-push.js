@@ -52,14 +52,14 @@ export function readAt(since, {readAt: last = 0, day = '', reads = 0} = {}, now)
   return Math.max(since + COLLECT_MS, last + (today >= MANY ? MANY_GAP_MS : GAP_MS));
 }
 
-/** One request to the site -> {status, ...its answer}; status 0 when it could not be reached. */
+/** One request to the site -> {status, ...its answer}; status 0 with `why` (no key | TimeoutError | another error's name) when it could not be asked. */
 async function askSite(storage, method, route, body, fetcher = globalThis.fetch) {
   const key = installKey(storage);
-  if (!key) return {status: 0};
+  if (!key) return {status: 0, why: 'no key'};
   try {
     const response = await fetcher(`${SITE_BASE}${route}`, {method, signal: AbortSignal.timeout(SLOW_MS * 2), headers: {...siteHeaders(storage, key), ...(body ? {'content-type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
     return {...await response.json().catch(() => ({})), status: response.status};
-  } catch { return {status: 0}; }
+  } catch (error) { return {status: 0, why: String(error?.cause?.code || error?.name || 'error').slice(0, 40)}; }
 }
 
 /** An application was sent, so an answer may come; also when the app cannot tell (no saved list yet). */
@@ -84,7 +84,7 @@ const mailsOf = run => Number(/Mail: (\d+) new/.exec(run?.summary || '')?.[1] ||
 export function startMailPush(storage, {check, busy, tracking = () => true, lastFound = () => 0, awaiting = () => awaits(storage), readItem = service => readKeychain(service, {exec: execFileSync}) || '', twin = () => false, clock = Date.now, log = appLog,
   ask = (method, route, body) => askSite(storage, method, route, body), timers = {set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id)}}) {
   if (twin()) return {stop() {}, forget: async () => {}};
-  let timer = null, stopped = false, said = '', ready = null, pending = null, suspect = null, registering = null, gone = 0, okBefore = storage.settings().lastMailOkAt || '';
+  let timer = null, stopped = false, silent = false, said = '', ready = null, pending = null, suspect = null, registering = null, gone = 0, okBefore = storage.settings().lastMailOkAt || '';
   const kept = () => storage.settings().mailPush || {};
   const keep = patch => storage.saveSettings({mailPush: {...kept(), ...patch}});
   const say = (text, fields) => { if (text !== said) log('mail', `push: ${text}`, fields); said = text; };   // a state is said once, not every 30 seconds
@@ -135,7 +135,8 @@ export function startMailPush(storage, {check, busy, tracking = () => true, last
     const site = await ask('GET', MAILBOX);
     if (stopped) return OFF_MS;
     if (gone !== before) return READY_MS;
-    if (site.status !== 200) { say('the site did not answer', {status: site.status}); return site.status >= 400 && site.status < 500 ? OFF_MS : LOOK_MS; }   // a refusal does not change in 30 seconds
+    if (site.status !== 200) { silent = true; say('the site did not answer', {status: site.status, ...(site.why ? {why: site.why} : {})}); return site.status >= 400 && site.status < 500 ? OFF_MS : LOOK_MS; }   // a refusal does not change in 30 seconds
+    if (silent) { silent = false; say('the site answers again', {working: !!site.working}); }   // Why (24 Dec 2026, the owner's first hour with it): one failed look after a start read as "broken", since nothing said that the next one worked
     if (!site.on) { say('off for this installation'); return OFF_MS; }
     const every = Math.max(LOOK_MS, Math.min(HOUR, (Number(site.every) || 0) * SECOND));
     if (!site.known || kept().box !== mailbox.box) return register(mailbox, every);
