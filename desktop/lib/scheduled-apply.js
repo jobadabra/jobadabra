@@ -294,25 +294,28 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     if (end !== 'offline') goesOn(more.slot, end);
   }
 
+  // One look at one schedule: nothing, its due run, or the next jobs of today's Apply for me.
+  async function lookAt(kind) {
+    const settings = storage.settings(), on = isOn(settings, kind), since = saved(settings)[kind]?.since;
+    if (!on) { if (since) save(kind, {}); if (kind === 'apply' && saved(settings).more) save('more', null); return; }   // off: turned on again it waits for its next time
+    if (!since) { save(kind, {since: new Date(clock()).toISOString()}); return; }
+    const slot = dueSlot(settings, kind, clock()), next = nextApplyAt(settings, kind, clock());
+    // Why (13 Dec 2026, owner: "we should popup if this is a problem/blocking"): the window asks for the download just before a run that would be skipped (once a day, renderer/pages/schedule-needs-browser.js).
+    if (next !== null && next <= clock() + TICK_MS && browserMissing() && !cloud()?.elsewhere(kind, next)) askBrowser();
+    const more = kind === 'apply' && slot === null && saved(settings).more;
+    if (slot === null && !more) return;
+    if (cloud() ? cloud().elsewhere(kind, slot ?? more.slot) : storage.settings().cloudRuns?.entries?.length) { log('apply', 'scheduled run left alone: our servers have it, or have not answered', {kind}); return; }
+    if (more) await runMore(more);
+    else if (!(await waits(kind))) await runOnce(kind, slot, since);
+  }
+
   async function check() {
     if (busy) return;
     busy = true;
     try {
       await cloud()?.back();   // asked before anything starts here: a run our servers have is not done twice
       report.together(Object.keys(MODES).every(kind => isOn(storage.settings(), kind) && dueSlot(storage.settings(), kind, clock()) !== null));
-      for (const kind of Object.keys(MODES)) {
-        const settings = storage.settings(), on = isOn(settings, kind), since = saved(settings)[kind]?.since;
-        if (!on) { if (since) save(kind, {}); if (kind === 'apply' && saved(settings).more) save('more', null); continue; }   // off: turned on again it waits for its next time
-        if (!since) { save(kind, {since: new Date(clock()).toISOString()}); continue; }
-        const slot = dueSlot(settings, kind, clock()), next = nextApplyAt(settings, kind, clock());
-        // Why (13 Dec 2026, owner: "we should popup if this is a problem/blocking"): the window asks for the download just before a run that would be skipped (once a day, renderer/pages/schedule-needs-browser.js).
-        if (next !== null && next <= clock() + TICK_MS && browserMissing() && !cloud()?.elsewhere(kind, next)) askBrowser();
-        const more = kind === 'apply' && slot === null && saved(settings).more;
-        if (slot === null && !more) continue;
-        if (cloud() ? cloud().elsewhere(kind, slot ?? more.slot) : storage.settings().cloudRuns?.entries?.length) { log('apply', 'scheduled run left alone: our servers have it, or have not answered', {kind}); continue; }
-        if (more) await runMore(more);
-        else if (!(await waits(kind))) await runOnce(kind, slot, since);
-      }
+      for (const kind of Object.keys(MODES)) await lookAt(kind);
     } finally { busy = false; report.together(false); }
   }
 
