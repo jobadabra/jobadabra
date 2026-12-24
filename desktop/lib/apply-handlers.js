@@ -62,7 +62,7 @@ import {underWay} from './under-way.js';
 import {onKeyVerdict, onPlanVerdict} from './ai/refusals.js';
 import {inUse} from './ai-needed.js';
 import {ENGINE} from '../renderer/ai-engines.js';
-import {batchHooks, createBatchState} from './apply-batch-state.js';
+import {batchHooks, createBatchState} from './apply-batch-state.js'; import {recordBatch} from './apply-batch-record.js';
 import {applyOf, batchOf, modeBuilt, modeRunner} from '../renderer/apply-settings-model.js';
 import {pressedUnsure} from '../renderer/ready-groups.js';
 import {postingGone} from '../renderer/open-to-apply.js';
@@ -155,7 +155,7 @@ export function registerApplyHandlers(ctx) {
   ipcMain.handle('applyCheckConfirm', async (_, plan, autoUrls) => {
     const blocked = needsNotion('apply') || aiNeeded() || await allowanceBlock();   // checked again: the answer may come many minutes after Start
     if (blocked) { checkFirst.cancel(plan); return blocked; }
-    return withNote(await trackBatch('checked', track, () => checkFirst.confirm(plan, Array.isArray(autoUrls) ? autoUrls : [])));   // the In Chrome group opens Chrome tabs: the stale-extension note applies
+    return withNote(await recordBatch(storage, {}, () => trackBatch('checked', track, () => checkFirst.confirm(plan, Array.isArray(autoUrls) ? autoUrls : []))));   // the In Chrome group opens Chrome tabs: the stale-extension note applies
   });
   ipcMain.handle('applyCheckCancel', async (_, plan) => {
     const {held} = checkFirst.cancel(plan);
@@ -224,7 +224,7 @@ export function registerApplyHandlers(ctx) {
     const hooks = hooksFor(options, list, noBrowser, applyMode);
     // Why (17 Dec 2026, the owner's app quit mid-batch on 16 Dec without asking): a batch the person started is work a quit must not cut off unasked (lib/critical.js), like an export.
     const important = !list && !noBrowser ? work => critical.during('Preparing your Apply batch', work) : work => work();
-    const started = await important(() => runBatch(options, {mode, applyMode, list, batch, hooks, noBrowser}));
+    const started = await recordBatch(storage, {on: !list && !noBrowser, asked: Number(options?.n) || 0, state: batches.current}, () => important(() => runBatch(options, {mode, applyMode, list, batch, hooks, noBrowser})));
     return hidden ? started : withNote(started);
   };
   ipcMain.handle('apply', (_, options) => applyBatch(options));

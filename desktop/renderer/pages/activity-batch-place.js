@@ -10,7 +10,7 @@ export function placeBatch(list = document.getElementById('activity-recent'), {o
   if (open) opener = open;
   if (!list) return;
   for (const node of list.querySelectorAll('.recent-batch')) node.remove();
-  const rows = [batchRowView(shared.applyBatch, shared.applyBatchDone), ...[...shared.applyStarts.values()].map(start => singleStartRow(start))].filter(Boolean);
+  const rows = [batchRowView(shared.applyBatch), ...[...shared.applyStarts.values()].map(start => singleStartRow(start))].filter(Boolean);
   const actions = {when: ms => displayDate(new Date(ms), {weekday: 'short', hour: '2-digit', minute: '2-digit'}), stop: () => window.pilot.applyBatchStop?.(), open: () => opener()};
   const items = rows.map(row => drawBatchRow(row, actions));
   const heading = list.querySelector('.recent-group');

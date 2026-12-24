@@ -267,7 +267,7 @@ export function queueScoreResult(run) {
 // A finished run that saved nothing (no result, summary, count, update or message): its pill says No result, its line that the result was not saved, and its
 // run panel offers Read again (pages/activity-render.js), the same in the Actions banner, the drawer, Recent runs and Actions → Runs.
 export const unsavedRun = run => !!run && !run.live && !run.waiting && !!run.ok && !run.off && !run.interrupted && !run.stopped && !run.result && !run.summary && !run.message
-  && run.new == null && !run.updates?.length && !run.tally && !queueScoreResult(run);   // tally: a scheduled Apply run's numbers (lib/scheduled-report.js)
+  && run.new == null && !run.updates?.length && !run.tally && !run.batch && !queueScoreResult(run);   // tally: a scheduled Apply run's numbers (lib/scheduled-report.js)
 export function runStatus(run, warned) {
   if (run.live) return [t('helpers.running'), 'info', {dot: true}];
   if (run.waiting) return [t('helpers.queued'), 'neutral'];
@@ -276,6 +276,8 @@ export function runStatus(run, warned) {
   if (run.interrupted) return [t('helperState.interrupted'), 'warn'];   // the app was closed while it ran (lib/pipeline.js takeQueue)
   if (run.stopped === 'you') return [t('helperState.stoppedYou'), 'neutral'];   // Stop on Actions or Recent activity: not a failure
   if (run.tally?.waits || run.tally?.untailored) return [t('helperMore.waiting'), 'warn'];   // a scheduled Apply run that did not start: it waits for Jobadabra's browser, or for a tailored CV (lib/scheduled-apply.js)
+  if (run.batch?.halted) return [t('helperState.stopped'), 'warn'];   // an Apply batch the AI stopped (lib/apply-batch-record.js)
+  if (run.batch && !run.batch.jobs.some(job => job.status === 'started')) return [t('helperState.notRun'), 'warn'];   // an Apply batch that started no application
   if (!run.ok && run.retryAt) return [t('helperState.triesAgain'), 'warn'];   // the AI was busy and the app asks again by itself (lib/ai-retry.js): not a failure
   if (!run.ok) return stoppedHead(run) ? [t('helperState.stopped'), 'bad'] : [t('helpers.failed'), 'bad'];
   if (FINDING.has(run.kind) && cappedRun(run)) return [t('helperState.limitReached'), 'warn'];   // its one answer was not given: never "Completed"

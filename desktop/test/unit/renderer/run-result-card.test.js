@@ -24,7 +24,7 @@ const ENDS = {
 
 test('every kind, in every end: the top\'s tone is the pill\'s, a clean top for every kind and never on a No result run', () => {
   assert.ok(KINDS.length >= 17, `found ${KINDS.length} kinds`);
-  assert.deepEqual([...CLEAN_TOP].sort(), [...KINDS].sort(), 'every kind has its top (owner, 25 Oct 2026: "Every action run result, should have its status in a consistent way")');
+  assert.deepEqual([...CLEAN_TOP].sort(), [...KINDS, 'readyToSend', 'applyForMe'].sort(), 'every kind has its top (owner, 25 Oct 2026: "Every action run result, should have its status in a consistent way")');
   for (const kind of KINDS) {
     for (const [end, fields] of Object.entries(ENDS)) {
       const run = {id: 1, kind, ...fields, new: fields.ok && end !== 'unsaved' ? 2 : undefined};

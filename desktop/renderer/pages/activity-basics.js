@@ -5,7 +5,8 @@ import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import '../../i18n/screens.js';
 import {getLocale, t} from '../../i18n/index.js';
-import {scheduledLine} from '../../i18n/scheduled-words.js';
+import {applyRunLine} from '../apply-run-model.js';
+import {oneWorded} from '../row-actions.js';
 import {billingLabel} from '../ai-engine-view.js';
 import {costText, dollars} from '../ai-cost.js';
 import {resumeOffered} from '../claude-help.js';
@@ -108,6 +109,7 @@ export const KIND = {search: {icon: '🔎', line: 'search', name: t('pagesCommon
   prepare: {icon: '📝', line: 'file-text', name: t('pagesActivity.preparation')}, interview: {icon: '🎤', line: 'mic', name: t('pagesActivity.interviewReview')},
   add: {icon: '📥', line: 'inbox', name: t('pagesActivity.logged')}, import: {icon: '➕', line: 'search', name: t('pagesActivity.addJob')}, rejection: {icon: '🔍', line: 'search', name: t('pagesActivity.rejectionReview')},
   prep: {icon: '🎤', line: 'mic', name: t('pagesActivity.prepKit')},
+  applyBatch: {icon: '📨', line: 'layers', name: t('pagesApplyBatch.rowName')},   // an Apply batch the person started, once it ended (lib/apply-batch-record.js)
   readyToSend: {icon: '📨', line: 'send', name: t('screenStaticAutomation.text334')}, applyForMe: {icon: '📨', line: 'send', name: t('screenStaticAutomation.text337')}};   // a scheduled run's report (lib/scheduled-report.js), named as in Settings → Schedules
 export const KITS_CARD = new Set(['kits', 'prepare', 'tailor']);   // the runs whose result is a list of jobs on the kits card
 export const kindOf = run => (KIND[run?.kind] ? run.kind : 'search');
@@ -200,10 +202,13 @@ export function siteRow(site, live = true, since = '') {
     const button = keepPress(key, Object.assign(el('button', 'secondary item-action', action[0]), {type: 'button', title: site.url}));
     button.addEventListener('click', async () => {
       const done = await pressWhile(key, '', async () => action[1]()).catch(error => ({ok: false, error: error.message}));
-      if (done?.ok === false) setPress(key, {text: plainError(done.error || t('pagesActivity.couldNotNow'))});
+      if (done?.ok !== false) return;
+      setPress(key, {text: plainError(done.error || t('pagesActivity.couldNotNow'))});
+      if (button.classList.contains('row-icon')) shared.sayRefused?.(action[0], done, {place: {activity: true}});   // an icon has no room for the words
     });
     li.append(button);
   }
+  oneWorded(li);
   return li;
 }
 // A phase's label, with the sources the engine said it used ("Job boards: jobs.ch, …") instead of a fixed list.
@@ -241,7 +246,7 @@ export function outcome(run, fresh = null) {
   return deliveryHead({...run, kind: kindOf(run)}) ? t('pagesDynamicActivity.m8', {"capital": capital(said)}) : said;
 }
 function outcomeOf(run, fresh) {
-  if (run.tally) return scheduledLine(run.tally, getLocale());   // a scheduled Apply run's report
+  if (run.tally || run.batch) return applyRunLine(run, getLocale());   // a scheduled Apply run's report, or an Apply batch
   const problem = problemOf(run);
   if (problem) return problem;
   if (fresh) return newWords(fresh);   // a search the Jobs screen counts too: its words, never the row's own count (owner, 8 Dec 2026)

@@ -28,7 +28,13 @@ test('the form tab is closed: the app sees it, and Reopen opens the form again w
   const closed = await formsOpen();
   assert.deepEqual([closed.known, closed.ids], [true, []], `the app never saw the tab closed: ${JSON.stringify(closed)}`);
   const opened = kit.browser.opened.length;
-  const reopened = await kit.handlers.get('sessionReopen')({}, 'tab-closed', false);
+  // The extension reports the new tab as Chrome opens it: on a Mac, Reopen waits for that report (session-handlers.js verifyOpenedTab), elsewhere it does not.
+  const reopening = kit.handlers.get('sessionReopen')({}, 'tab-closed', false);
+  let answered = false;
+  reopening.finally(() => { answered = true; });
+  while (kit.browser.opened.length === opened && !answered) await new Promise(setImmediate);   // no clock: Reopen opens the tab or answers by itself
+  if (kit.browser.opened.length > opened) await chrome.report([{id: 8, url: kit.browser.opened.at(-1), session: 'tab-closed'}]);
+  const reopened = await reopening;
   assert.equal(reopened.ok, true, `Reopen failed: ${JSON.stringify(reopened)}`);
   assert.equal(kit.browser.opened.length, opened + 1, 'Reopen opened no tab');
   assert.equal(markOf(kit.browser.opened.at(-1)), 'tab-closed', 'the reopened tab has no fill mark of the same session');

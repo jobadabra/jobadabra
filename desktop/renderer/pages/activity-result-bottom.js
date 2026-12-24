@@ -19,12 +19,21 @@ import {renderRunCard, renderCardSkeleton} from './activity-run-card.js';
 import {renderMailCard} from './activity-mail.js';
 import {renderInsightCard, renderInterviewCard, renderKitsCard, renderWeeklyCard} from './activity-cards.js';
 import {WORDS} from '../run-result-card.js';
+import {getLocale} from '../../i18n/index.js';
+import {applyRunView} from '../apply-run-model.js';
+import {renderApplyCard} from './activity-apply.js';
 
 // `lines`: the run's log; `shownText`: its result text (run-cards.js cardText); `tabs`: a live Find jobs using your browser's site rows;
 // `readingNow`: its Notion page is being read. Returns which view it drew, and its result in one
 // line for the top (`title`, the finding's `headline` element, the questions it `asks`).
 // clean-code-ok: Why (23 Dec 2026): an old function that this change makes shorter (a parameter and its branches are gone); splitting it is not this redesign.
 export function drawResultBottom({run, lines, shownText, tabs, readingNow}) {
+  const apply = applyRunView(run, getLocale());   // an Apply batch or a scheduled Apply run: its own card, nothing below applies
+  if (apply) {
+    for (const id of ['activity-help', 'activity-result']) show($(id), false);
+    show($('activity-card'), renderApplyCard(apply));
+    return {apply, title: apply.title, summary: apply.summary, asks: 0};
+  }
   const own = kindOf(run) === 'search' ? newJobsCard(run, lines) : null;
   const card = (own?.items.length ? own : null) || (shownText ? parseRunMessage(shownText) : null) || own;
   // A Gmail check's message has no digest header but plenty of structure (the interview it is about, the topics to

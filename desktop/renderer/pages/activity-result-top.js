@@ -24,10 +24,10 @@ function detailLines(head, warnings, summary) {
 const proFlag = next => (next?.pro ? '1' : '');
 // `warnings`: the run's warning lines not said elsewhere; `partial`: the sources that did not answer (pages/activity-partial.js);
 // `added`: the jobs the run added (its one number); `title`: its result in one line (pages/activity-result-bottom.js); `asks`: the questions it left you;
-// `links`: the run logged a job (its links are drawn); `hasLog`: it has log lines; `summary`: a line under the title; `step` / `count`: a running run's
+// `go`: an Apply run's next step ({go, label, line}); `links`: the run logged a job (its links are drawn); `hasLog`: it has log lines; `summary`: a line under the title; `step` / `count`: a running run's
 // step in words and its count (the sites a browser run read), for its running top. Returns {next, clean, shown, hint}: whether the top offers the run's next step (the footer then does not repeat it), says the result, is drawn at all, and the box's own way out (the footer's line).
 // clean-code-ok: Why (23 Dec 2026): an old function that this change makes shorter (a parameter and its branches are gone); splitting it is not this redesign.
-export function drawResultTop({run, warnings, partial, added = 0, title = '', asks = 0, links = false, hasLog = true, summary = '', step = '', count = null}) {
+export function drawResultTop({run, warnings, partial, added = 0, title = '', asks = 0, links = false, hasLog = true, summary = '', step = '', count = null, go = null}) {
   // Warnings (Notion busy, a step skipped…) shown plainly above the log, not buried in it. A run whose row says
   // Warnings — its own verdict — still says so when neither its log nor its report has a line about it: the list's
   // pill and this card never contradict each other.
@@ -50,7 +50,7 @@ export function drawResultTop({run, warnings, partial, added = 0, title = '', as
   for (const each of TOP_TONES) $('activity-warnings').classList.toggle(`tone-${each}`, each === (tone === 'good' && !clean ? 'warn' : tone));
   show($('activity-warnings-again'), false);
   show($('activity-warnings'), problem || !!clean || !!live);
-  Object.assign($('activity-warnings-fix').dataset, {go: '', pro: '', read: ''});
+  Object.assign($('activity-warnings-fix').dataset, {go: '', pro: '', read: '', apply: ''});
   show($('activity-warnings-progress'), !!going);
   if (going) {
     $('activity-warnings-count').textContent = going.count ? t('pagesShortActivity.m47', {"displayNumber": displayNumber(going.count.done), "displayNumber2": displayNumber(going.count.total), "percent": going.count.percent}) : '';
@@ -75,7 +75,12 @@ export function drawResultTop({run, warnings, partial, added = 0, title = '', as
     show($('activity-warnings-fix'), !!clean.next);
     $('activity-warnings-fix').textContent = clean.next?.label || '';
     Object.assign($('activity-warnings-fix').dataset, {view: clean.next?.view || '', rerun: '', sites: '', score: '', go: clean.next ? '1' : '', pro: proFlag(clean.next)});
-    return {next: !!clean.next, clean: true, shown: true, hint: ''};
+    if (go) {   // an Apply run's own next step (renderer/apply-run-model.js)
+      show($('activity-warnings-fix'), true);
+      $('activity-warnings-fix').textContent = go.label;
+      $('activity-warnings-fix').dataset.apply = go.go;
+    }
+    return {next: !!clean.next || !!go, clean: true, shown: true, hint: go?.line || ''};
   }
   if (problem) {
     // The headline says what it means for you ("9 jobs still need scoring"), not which card this is.
@@ -125,5 +130,5 @@ export function drawPlainTop(run, {waiting = '', name = t('pagesExtraCommon.run'
   for (const id of ['activity-warnings-progress', 'activity-warnings-list', 'activity-warnings-more', 'activity-warnings-external', 'activity-warnings-limit', 'activity-warnings-again']) show($(id), false);
   show($('activity-warnings-fix'), !!head?.fix?.retry && !!run.pageId);   // only a run with a page can be read again
   $('activity-warnings-fix').textContent = head?.fix?.label || '';
-  Object.assign($('activity-warnings-fix').dataset, {view: '', rerun: '', sites: '', score: '', go: '', pro: ''});
+  Object.assign($('activity-warnings-fix').dataset, {view: '', rerun: '', sites: '', score: '', go: '', pro: '', apply: ''});
 }
