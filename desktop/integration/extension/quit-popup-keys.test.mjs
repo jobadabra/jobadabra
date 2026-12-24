@@ -171,3 +171,16 @@ test('A239: work that ends while the question is open leaves it; with nothing le
   assert.deepEqual(await said(), ['drawn'], 'it never quits by itself');
   await page.close();
 });
+
+test('only sent applications waiting on their page: the title asks to finish them and Enter opens them; beside other work it is the usual question', async () => {
+  const waits = count => ({title: 'waits for you', note: 'Acme.', waits: false, onPage: count});
+  for (const [rows, title, main] of [[[waits(1)], 'Finish this application first?', 'Open the application'], [[waits(2)], 'Finish these applications first?', 'Open the applications'], [[waits(1), SEARCH], 'Jobadabra is still working', 'Keep working']]) {
+    const {page, said, text, focus} = await open({kind: '', rows});
+    assert.ok((await text()).startsWith(title), title);
+    assert.match(await text(), /Quit anyway/);
+    assert.equal(await focus(), main);
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await said(), ['drawn', 'keep']);
+    await page.close();
+  }
+});

@@ -24,7 +24,7 @@ function notice({name, text}) {
 }
 
 // The first that holds gives the title and its sign.
-const TITLES = [['waiting', 'waitTitle', 'clock'], ['idle', 'doneTitle', 'clock'], ['safe', 'safeTitle', 'cloud'], ['selling', 'offTitle', 'cloud'], ['on', 'onTitle', 'cloud'], ['pausing', 'pauseTitle', 'clock']];
+const TITLES = [['waiting', 'waitTitle', 'clock'], ['idle', 'doneTitle', 'clock'], ['safe', 'safeTitle', 'cloud'], ['selling', 'offTitle', 'cloud'], ['on', 'onTitle', 'cloud'], ['finishOne', 'finishOne', 'clock'], ['finishMany', 'finishMany', 'clock'], ['pausing', 'pauseTitle', 'clock']];
 const titleOf = said => TITLES.find(([when]) => said[when])?.slice(1) || ['workingTitle', 'clock'];
 function leadOf({waiting, selling, on}, offer, every) {
   if (waiting) return word('waitText');
@@ -80,12 +80,14 @@ export function openQuitPopup(view, {pilot = window.pilot, limit = LIMIT_MS, ask
 
   // Owner, 23 Dec 2026 (A265): nothing at work is lost by a quit, so Quit is the main button: all of it goes on on our servers (`safe`), or all of it goes on at the next start (`pausing`). Anything that would be lost keeps the old title and order.
   const safe = () => rows.length > 0 && rows.every(row => row.server), pausing = () => rows.length > 0 && rows.every(row => row.goesOn);
+  // Owner, 24 Dec 2026 ("Yes, with the 2 texts"): with nothing else open, the question is about the sent applications that wait on a page this quit closes (lib/quit-on-page.js), and the main button opens them. -> 'One', 'Many' or ''.
+  const waitsOnPage = () => (!state.waiting && !state.broke && rows.length > 0 && rows.every(row => row.onPage) ? (rows[0].onPage === 1 ? 'One' : 'Many') : '');
   const heading = ({selling}) => {
     if (state.broke) {
       const name = el('h2', '', word('brokeTitle', {what: state.broke})), head = el('div', 'dialog-head', el('span', 'dialog-icon', icon('alert'))); name.id = 'quit-title'; head.append(name);
       return [head, el('p', 'dialog-lead', word('brokeText'))];
     }
-    const on = state.always === 'turned', said = {waiting: state.waiting, idle: !rows.length, safe: safe(), selling, on, pausing: pausing()}, [title, glyph] = titleOf(said);
+    const on = state.always === 'turned', said = {waiting: state.waiting, idle: !rows.length, safe: safe(), selling, on, pausing: pausing(), [`finish${waitsOnPage()}`]: true}, [title, glyph] = titleOf(said);
     const mark = el('span', 'dialog-icon', icon(glyph)), name = el('h2', '', word(title)), head = el('div', 'dialog-head', mark); name.id = 'quit-title'; head.append(name);
     if (on && !state.waiting) head.append(pill(word('on'), 'good'));
     const lead = leadOf(said, offer, every);
@@ -107,7 +109,7 @@ export function openQuitPopup(view, {pilot = window.pilot, limit = LIMIT_MS, ask
   // A239: with nothing left to stop (`idle`), Quit is the main button (owner, 23 Dec 2026).
   const footer = ({selling, idle, sure}) => {
     const quitWord = state.waiting ? 'quitNow' : (state.always === 'turned' || !rows.length || sure) && !state.broke ? 'quit' : 'quitAnyway';
-    const keepButton = button(selling || idle || sure ? 'secondary' : 'primary', word(idle ? 'stayOpen' : 'keep'), keep), quitButton = button(idle || sure ? 'primary' : 'secondary', word(quitWord), () => leave('quit'));
+    const keepButton = button(selling || idle || sure ? 'secondary' : 'primary', word(idle ? 'stayOpen' : waitsOnPage() ? `open${waitsOnPage()}` : 'keep'), keep), quitButton = button(idle || sure ? 'primary' : 'secondary', word(quitWord), () => leave('quit'));
     keepButton.dataset.quit = 'keep'; quitButton.dataset.quit = 'quit';
     const foot = el('div', 'dialog-foot'); foot.append(...(selling ? [keepButton, quitButton, turnButton()] : idle || sure ? [keepButton, quitButton] : [quitButton, keepButton]));
     return {foot, keepButton, quitButton};
