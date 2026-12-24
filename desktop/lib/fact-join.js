@@ -1,9 +1,11 @@
 // Where a new answer belongs and which saved fact it states: one AI call reads the answer beside the lines Availability & compensation already holds, so one fact asked in five wordings stays one line.
 // Why (A307, owner, 24 Dec 2026): "How long is your notice period?" was saved beside "Notice period", so a changed fact left its old copies in every other wording and forms were filled from those.
-// Invariants: the AI only points at a line it was shown (an id the code made); an answer that says something else is never merged or dropped here; no word on it = saved beside the others, as before.
+// Invariants: an answer leaves the lines a form reads only when the AI says "same" AND the code sees the same value (lib/same-answer.js); any other difference (month or year, on site or remote, a city, a minimum) keeps both.
+//   The AI only points at a line it was shown (an id the code made); an answer that says something else is never merged or dropped here; no word on it = saved beside the others, as before.
 // Guard: test/unit/main/fact-join.test.js.
 import {anthropicApi} from './ai/anthropic-api.js';
 import {CATALOG} from './fact-catalog.js';
+import {sameAnswer, unitsDiffer} from './same-answer.js';
 
 /** The one section whose answers join: a right to work has its own table, and a language is a line of its own. */
 export const JOINS = 'availability';
@@ -19,10 +21,12 @@ And says: "same" when q's answer and that saved item's say the same thing in oth
 
 const same = value => String(value || '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 const isOpen = line => !String(line.value || '').trim() || /^❓/.test(String(line.value).trim());
+// An empty fact takes an answer only when its label says all there is to say (Notice period). Pay never: its question holds the period, the place or the contract the amount is for, and the fact's label would drop that.
+const takes = label => CATALOG.some(fact => fact.home === JOINS && fact.kind !== 'salary' && same(fact.label) === same(label));
 /** Pure: what a new answer may join: the section's lines, then the facts it always holds (lib/fact-catalog.js) that nothing answers yet. -> [{id, label, open}] with the line as the AI reads it. */
 export function candidates(lines) {
   const have = new Set(lines.map(line => same(line.label))), missing = CATALOG.filter(fact => fact.home === JOINS && !have.has(same(fact.label))).map(fact => ({label: fact.label, value: ''}));
-  return [...lines, ...missing].slice(0, MAX_LINES).map((line, at) => ({id: `s${at + 1}`, label: line.label, open: isOpen(line), line: `${line.label.slice(0, MAX_LABEL)}: ${isOpen(line) ? UNANSWERED : String(line.value).slice(0, MAX_VALUE)}`}));
+  return [...lines, ...missing].slice(0, MAX_LINES).map((line, at) => ({id: `s${at + 1}`, label: line.label, value: line.value, open: isOpen(line), line: `${line.label.slice(0, MAX_LABEL)}: ${isOpen(line) ? UNANSWERED : String(line.value).slice(0, MAX_VALUE)}`}));
 }
 
 /**
@@ -38,6 +42,7 @@ export async function placeAnswer(question, value, lines, {client = null, apiKey
   const said = (JSON.parse(response.content?.find(block => block.type === 'text')?.text || '{}').items || []).find(item => item.id === 'q');
   // Prose never moves (3 Nov 2026), whatever home it named; 'stay' and 'unsure' are no section.
   const home = said && same(said.topic) && said.clarity !== 'prose' && rules.homes.includes(said.home) && !['stay', 'unsure'].includes(said.home) ? said.home : '';
-  const fact = home === JOINS ? saved.find(each => each.id === said.same_fact) : null;
-  return {home, fact: fact?.label || '', says: !fact ? '' : fact.open ? 'open' : said.says === 'same' ? 'same' : 'other'};
+  const mine = {label: question, value}, found = home === JOINS ? saved.find(each => each.id === said.same_fact) : null;
+  const fact = found && !unitsDiffer(mine, found) && (!found.open || takes(found.label)) ? found : null;
+  return {home, fact: fact?.label || '', says: !fact ? '' : fact.open ? 'open' : said.says === 'same' && sameAnswer(mine, found) ? 'same' : 'other'};
 }

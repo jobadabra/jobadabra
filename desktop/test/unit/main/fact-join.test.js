@@ -36,7 +36,7 @@ const NOTICE = {label: 'Notice period', value: '0 months'};
 test('the same fact with the same answer in other words: no second line, and the wording is linked to the fact', async t => {
   const storage = fresh(t), judge = ai({fact: 'Notice period', says: 'same'});
   await sections.save(storage, 'availability', [NOTICE]);
-  const done = await questions.remember(storage, LONG, 'None, I can start at once', undefined, {ai: judge});
+  const done = await questions.remember(storage, LONG, '0 Months', undefined, {ai: judge});
   assert.deepEqual([done.ok, done.home], [true, 'availability']);
   assert.deepEqual(await lines(storage), [NOTICE]);
   assert.deepEqual(joinedTo(cached(storage), 'Notice period'), [LONG]);
@@ -91,7 +91,7 @@ test('Answer once joins too, and the open question leaves the page; prose, anoth
   await sections.save(storage, 'availability', [NOTICE]);
   await page.write(`## Common questions\n- ${LONG}: ❓\n- Which languages do you speak?: ❓\n- Anything else?: ❓\n`);
   const open = async question => (await questions.list(storage)).find(each => each.question === question).key;
-  assert.equal((await questions.answer(storage, await open(LONG), 'none', undefined, null, {ai: ai({fact: 'Notice period', says: 'same'})})).home, 'availability');
+  assert.equal((await questions.answer(storage, await open(LONG), '0 months.', undefined, null, {ai: ai({fact: 'Notice period', says: 'same'})})).home, 'availability');
   assert.equal((await questions.answer(storage, await open('Which languages do you speak?'), 'German B2', undefined, null, {ai: ai({fact: 'Notice period', says: 'same', home: 'languages'})})).home, 'languages');
   assert.deepEqual(await questions.answer(storage, await open('Anything else?'), 'Dear team', undefined, null, {ai: ai({fact: 'Notice period', says: 'same', clarity: 'prose'})}), {ok: true});
   assert.deepEqual([await lines(storage), (await sections.read(storage)).languages], [[NOTICE], [{label: 'Which languages do you speak?', value: 'German B2'}]]);
@@ -102,7 +102,7 @@ test('Answer once joins too, and the open question leaves the page; prose, anoth
 test('the review of Your details joins the same way', async t => {
   const storage = fresh(t);
   await openStore(storage).page('profile').write(`## Other\n- ${LONG}: ❓\n\n## ${sections.SECTIONS.availability}\n- Notice period: 0 months\n`);
-  const done = await answerReview(storage, `details:open:${JSON.stringify({page: 'profile', label: LONG})}`, 'none', {ai: ai({fact: 'Notice period', says: 'same'})});
+  const done = await answerReview(storage, `details:open:${JSON.stringify({page: 'profile', label: LONG})}`, '0 months', {ai: ai({fact: 'Notice period', says: 'same'})});
   assert.equal(done.ok, true);
   assert.deepEqual(await lines(storage), [NOTICE]);
   assert.doesNotMatch(await openStore(storage).page('profile').text(), /How long/, 'the open question left the page');
@@ -126,12 +126,12 @@ test('no answer is ever lost: after every way an answer can land, each value giv
     assert.equal(now.length, given.length, `one place each after "${question}: ${value}"`);
   };
   await give(LONG, '2 months', '');                          // the empty fact takes it
-  await give('Kündigungsfrist?', 'Zwei Monate', 'same');     // says the same: no line of its own
+  await give('Kündigungsfrist?', '2 Months.', 'same');       // says the same: no line of its own
   await give('Your notice?', '1 month', 'other');            // another answer: beside it
   await give('Your notice?', '3 weeks', 'other');            // the same wording again: the newer one takes the line
   await give('Notice period', '6 weeks', '');                // the fact itself answered again
   assert.deepEqual(await lines(storage), [{label: 'Your notice?', value: '3 weeks'}, {label: 'Notice period', value: '6 weeks'}]);
-  assert.deepEqual(history(storage).map(({question, value, fact}) => [question, value, fact]), [['Kündigungsfrist?', 'Zwei Monate', 'Notice period'], ['Your notice?', '1 month', 'Your notice?'], ['Notice period', '2 months', 'Notice period']]);
+  assert.deepEqual(history(storage).map(({question, value, fact}) => [question, value, fact]), [['Kündigungsfrist?', '2 Months.', 'Notice period'], ['Your notice?', '1 month', 'Your notice?'], ['Notice period', '2 months', 'Notice period']]);
 });
 
 test('a very long question is compared with its answer still in sight', async () => {
