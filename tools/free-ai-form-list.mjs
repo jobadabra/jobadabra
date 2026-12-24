@@ -66,6 +66,9 @@ export const FORMS = [
     field('backlog', 'Describe a time you improved backlog cleanliness and Jira structure across multiple teams without adding unnecessary process overhead.', 'textarea'),
     field('referral', 'Have you been referred to this position by one of our employees? If so, please let us know their full name.', 'text')],
     expect: {backlog: {category: 'written', match: 'backlog|jira|ticket|board', notMatch: '[.!?]\\s+\\S'}}},
+  // A saved limit is said first, in its own words (24 Dec 2026): without the rule 2 of 4 drafts left it out.
+  {id: 'written-saved-limit', applicant: 'savedLimit', fields: [field('gpu', 'What is your experience with GPU or TPU infrastructure and model training?', 'textarea')],
+    expect: {gpu: {category: 'written', match: '(have not|haven.t|not) (yet )?(worked|used|run)'}}},
   {id: 'record', fields: [field('record', 'Do you have a criminal record?', 'radio', ['Yes', 'No'])],
     expect: {record: {empty: true}}},
   {id: 'mixed', fields: [field('sponsor', 'Do you need a visa to work in Switzerland?', 'radio', ['Yes', 'No']), field('start', 'Earliest start date', 'text'),

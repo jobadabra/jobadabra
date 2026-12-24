@@ -9,6 +9,7 @@ import {INSTRUCTIONS as VERIFY_RULES} from '../../lib/ladder/fill-verify.js';
 import {INSTRUCTIONS as REPAIR_RULES} from '../../lib/ladder/fill-repair.js';
 import {INSTRUCTIONS as ACCOUNT_RULES} from '../../lib/account-judge.js';
 import {INSTRUCTIONS as FORMAT_RULES} from '../../lib/format-judge.js';
+import {CLAIMS_INSTRUCTIONS} from '../../../app-core/src/written-claims.js';
 import {CONTINUE_JOBS} from './continue-forms.mjs';
 import {JOURNEY_JOBS} from './journey-forms.mjs';
 import {BASE_CV, OPEN_ANSWER, contactKeysAnswer, systemOf, tailoredFrom, unmatched} from './apply-fixtures.mjs';
@@ -89,6 +90,8 @@ export function installApplyAnswers(ctx, {live = null, realKind} = {}) {
     // The page after a Submit (lib/confirmation.js): the stand-in answers like a model that reads the words, so the suite proves the chain around it.
     const text = typeof content === 'string' ? content : (content || []).map(part => part.text || '').join('');
     const system = systemOf(body);
+    // The second reading of the drafted answers and the kit's texts: the fixtures' texts are the applicant's own story, so every one is carried and typed. What it does with a false claim is app-core/test/written-claims.test.js.
+    if (system === CLAIMS_INSTRUCTIONS) return JSON.stringify({drafts: JSON.parse(text).drafts.map(({id}) => ({id, claims: [], missing: [], honest: '', honest_lines: []}))});
     const contact = contactKeysAnswer(system, text);
     if (contact) return contact;
     if (/^URL path:/m.test(text) && /^Page:/m.test(text)) return JSON.stringify({confirmation: /successfully submitted|received your application/i.test(text) && !/must be completed|required/i.test(text)});

@@ -9,7 +9,7 @@
 // Every call needs `Authorization: Bearer <EXTENSION_TOKEN>` (a Worker secret). Responses allow any
 // origin, so the extension needs no host permission for the Worker; the token is the access control.
 
-import { anthropicClient, priceOf } from './ai.js';
+import { anthropicClient, usdOf } from './ai.js';
 import { cleanEntries } from './extension-log.js';
 import { oneNamedRow, queryIdsOf } from './job-id.js';
 import { githubFetch } from './github-fetch.js';
@@ -28,7 +28,7 @@ import { filledBlock } from './filled-fields.js';   // what the form already ans
 import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
 import { pointersBlock } from './saved-pointers.js';
 import { settled as settledAnswer, settleKnockouts } from './knockout-check.js';
-import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js';
+import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js'; import { asksSomething, claimsOf } from './drafts-beside.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
 import { STAKE_RULE, STAKE_SCHEMA } from './open-choice.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
@@ -37,9 +37,9 @@ import { settleDemographics } from './demographic-check.js';
 import { JOB_ANSWERS_SECTION, asKitAnswers, jobAnswersOf } from './job-answers.js';
 
 const KIT_HEADING = '📝 Application kit';
-const DEFAULT_MODEL = 'claude-sonnet-5-5';
+export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 // USD per million tokens, for the cost shown to the user and logged (claude-sonnet-5-5).
-const PRICE = { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 };
+export const PRICE = { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 };
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -244,7 +244,7 @@ export async function answerContext(env, url) {
 }
 
 /** `context`: what the answers rest on (answerContext), when the caller read it already. The result never holds it, because a caller may send the whole result on (desktop/ready-fill/night-ai.mjs). Guard: app-core/test/answer-context-stays.test.js. */
-export async function answerForm(env, { url, fields, page_text, test = false, context = null, filled = [], open = [] }, client = null) {
+export async function answerForm(env, { url, fields, page_text, test = false, context = null, filled = [], open = [], beside = false, kitDrafts = [] }, client = null) {
   const startedAt = Date.now();
   const { found, kit, profile, standard, search, cvFacts, mine, via = '' } = context || await answerContext(env, url);
   const job = found || { title: '', company: '', url };
@@ -280,8 +280,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const { retried, stillMissing, reread, settled } = await askAgainForGaps(fields, result, ask, given);   // also: a weak answer (fact "none", not sure) is asked once more (answer-missing.js)
   const usage = response.usage || {};
   // Answered on the user's Claude plan (Claude Code): no per-token cost.
-  const costOf = (used, price = priceOf(used, PRICE)) => (used.billing === 'subscription' ? 0 : ((used.input_tokens || 0) * price.input + (used.output_tokens || 0) * price.output   // an OpenAI call (the app's client) at its own model's price
-    + (used.cache_read_input_tokens || 0) * (price.cacheRead ?? price.cachedInput ?? 0) + (used.cache_creation_input_tokens || 0) * (price.cacheWrite ?? 0)) / 1e6);
+  const costOf = (used) => usdOf(used, PRICE);
   const known = new Set(fields.map((f) => f.field));
   // A proposal is never for a legal or demographic question, whatever the AI said (a hard floor beside its own rule). A knockout question
   // (residence, hours, availability) gets its most plausible answer, shown as "check it" and never typed: the owner confirms each (9 Oct 2026). Proposals are shown in the app, never typed (extension/flow.js).
@@ -314,8 +313,9 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   // A written question (the person's own words) is DRAFTED from their facts and typed marked draft (owner, 16 Oct 2026, reversing 11 Oct); with no text it comes back as an empty kind.
   // Why (21 Dec 2026, Amboss QA): a prompt echo goes back for review, as does a weak draft for an optional question.
   const formFields = new Map(fields.map((field) => [field.field, field]));
-  const raw = all.filter((a) => !floored(a)).map((a) => (a.category === 'written' && a.value !== '' ? draftWritten(a, formFields.get(a.field)) : a))
-    .filter((a) => a.category !== 'written' || a.value !== '' || a.use === 'kind');
+  const drafts = all.filter((a) => !floored(a)).map((a) => (a.category === 'written' && a.value !== '' ? draftWritten(a, formFields.get(a.field)) : a));
+  const claims = test ? { answers: drafts, said: [] } : await claimsOf(drafts, { beside, kitDrafts, cost: costOf, fields, lines, own: mine.map((m) => m.answer), client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });   // each draft read against what they saved (written-claims.js)
+  const raw = claims.answers.filter((a) => a.category !== 'written' || a.value !== '' || a.use === 'kind');
   // What this call did, in counts and field ids (never an answer or the profile's text): with 0 answers it tells "nothing to go on"
   // (an empty profile) from "answered, but under other ids" from "answered nothing" (8 Oct 2026: Coop, 11 fields sent, 0 back, no trace).
   await env.onAnswer?.({ fields: fields.length, returned: raw.length, kept: raw.filter((a) => known.has(a.field) && a.value !== '').length,
@@ -325,7 +325,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     // empty and the log could not say whether as legal or normal. Ids and category words only, never a value.
     emptyKinds: all.filter((a) => known.has(a.field) && a.value === '').map((a) => `${String(a.field).slice(0, 60)}:${String(a.category || '').slice(0, 12)}`).slice(0, 10),
     profileChars: String(profile || '').length,
-    declared: { checked: declared.asked || 0, held: declared.held || 0 }, ...(knockouts.counts ? { knockouts: knockouts.counts } : {}), ...(permits.counts ? { permits: permits.counts } : {}), ...(who.said?.length ? { demographics: who.said.slice(0, 20) } : {}),   // declarations about the person: asked about a saved line, left for them (counts only)
+    declared: { checked: declared.asked || 0, held: declared.held || 0 }, ...(knockouts.counts ? { knockouts: knockouts.counts } : {}), ...(permits.counts ? { permits: permits.counts } : {}), ...(who.said?.length ? { demographics: who.said.slice(0, 20) } : {}), ...(claims.said.length ? { drafts: claims.said.slice(0, 20) } : {}),   // declarations about the person: asked about a saved line, left for them (counts only)
     answersChars: String(standard || '').length, kit: !!kit, stop: response.stop_reason || '', ms: Date.now() - startedAt,
     proposed: raw.filter((a) => known.has(a.field) && a.value !== '' && a.use === 'propose').length,
     // Each held proposal, by field id with its category, fact, confidence and the AI's own use (17 Dec 2026: Nebius's "Location" and "immigration assistance" were held
@@ -363,8 +363,8 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
       ...new Map(all.filter((a) => ['preference', 'office_commitment'].includes(a.category) && a.value === '' && known.has(a.field))
         .map(({field, category}) => [field, { field, value: '', category, use: 'kind' }])).values(),
       ...heldKinds(all, known), ...stillMissing.map(unanswered)],
-    cover_letter: kit?.cover_letter || '', private_fields: (result.private_fields || []).filter((id) => fields.some((f) => f.field === id)),
-    usd: Math.round((costOf(usage) + costOf(declared.usage || {}) + costOf(knockouts.usage || {}) + costOf(who.usage || {})) * 10000) / 10000,
+    ...(claims.later ? { offers: claims.offers, later: claims.later } : {}), cover_letter: kit?.cover_letter || '', private_fields: (result.private_fields || []).filter((id) => fields.some((f) => f.field === id)),
+    usd: Math.round((costOf(usage) + costOf(declared.usage || {}) + costOf(knockouts.usage || {}) + costOf(who.usage || {}) + costOf(claims.usage || {})) * 10000) / 10000,
     by: { model: String(response.model || '').slice(0, 40), prompt: promptMark(rules) }, billed_to: billedTo(usage),   // who paid for the answer: the fill row's "Billed to" (the extension passes it back with the run)
   };
 }
@@ -450,8 +450,8 @@ export async function handleExtension(request, env) {
     }
     if (request.method === 'POST' && url.pathname === '/extension/answer') {
       const body = await request.json().catch(() => ({}));
-      if (!body.url || !Array.isArray(body.fields) || !body.fields.length) return json({ error: 'url and fields are required' }, 400);
-      return answerRoute(env, body, { answerForm, answerContext, json, clientFor: () => env.aiClient || (anthropicKey(env) ? anthropicClient(anthropicKey(env)) : null) });
+      if (!body.url || !asksSomething(body)) return json({ error: 'url and fields are required' }, 400);
+      return answerRoute(env, body, { answerForm, answerContext, json, price: PRICE, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL, clientFor: () => env.aiClient || (anthropicKey(env) ? anthropicClient(anthropicKey(env)) : null) });
     }
     if (request.method === 'POST' && url.pathname === '/extension/run') {
       const run = await request.json().catch(() => ({}));

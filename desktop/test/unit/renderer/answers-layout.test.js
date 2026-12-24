@@ -89,6 +89,12 @@ test('a saved line that is no learning is folded under Other saved answers, neve
   assert.deepEqual(fold.querySelectorAll('.qa-row').map(row => row.querySelector('b').textContent), ['Authorised to work in Switzerland?', 'Notice period']);
   press(fold.querySelectorAll('.qa-row')[1], 'Change');
   assert.ok(node.querySelector('.qa-other .qa-edit input'), 'it is changed right there');
+  const {searchAnswers} = await import('../../../renderer/pages/application-answers.js');
+  searchAnswers('notice period');
+  await (await import('../../../renderer/pages/jobs-questions.js')).loadQuestions({force: true});   // a redraw with the search on
+  assert.ok(node.querySelector('.qa-other').open, 'a search opens the list its match is in');
+  assert.equal(node.querySelectorAll('.qa-empty').length, 0, 'and never says nothing was found beside the match');
+  searchAnswers('');
 });
 
 // Why (owner's screen, 23 Dec 2026): "Missing answer" stood beside a Review button with nothing to review, and "CV file" was listed as something learned.

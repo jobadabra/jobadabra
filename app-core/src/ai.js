@@ -6,4 +6,4 @@ import Anthropic from '@anthropic-ai/sdk';
 export const anthropicClient = apiKey => new Anthropic({ apiKey, fetch: (...args) => globalThis.fetch(...args) });
 
 // Prices live in ai-prices.js (no SDK there: the desktop tests read them); re-exported for the Worker's callers.
-export { OPENAI_PRICES, priceOf } from './ai-prices.js';
+export { OPENAI_PRICES, costOf as usdOf, priceOf } from './ai-prices.js';

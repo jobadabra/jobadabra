@@ -30,13 +30,26 @@ export function answerEnv(batch, fetchFn = fetch) {
 const cleanFields = list => list.slice(0, 80).map(f => ({field: String(f.field || '').slice(0, 200), label: String(f.label || '').slice(0, 300), type: String(f.type || '').slice(0, 30), required: !!f.required,
   ...(f.multiple ? {multiple: true} : {}), ...(Array.isArray(f.options) && f.options.length ? {options: f.options.slice(0, 60).map(o => String(o).slice(0, 150))} : {})}));
 
+// `drafts` ({answerContext, price, model} and app-core/src/drafts-beside.js): the check of the drafted answers, the kit's own among them. It ends before the first reply goes out: the container's way to the AI is open only while a question is answered.
+async function withDraftsCheck(body, {env, client, answerForm, drafts}) {
+  const kitDrafts = drafts.kitDraftsOf(body.kit_drafts), fields = cleanFields(body.fields), ask = {url: body.url, fields, page_text: body.page_text, beside: true, kitDrafts};
+  const {later, offers, ...done} = fields.length ? await answerForm(env, ask, client)
+    : {answers: [], eligible: true, ...(kitDrafts.length ? await drafts.kitOnly(kitDrafts, {context: await drafts.answerContext(env, body.url), client, price: drafts.price, model: drafts.model}) : {})};
+  if (!later) return {...done, usd: 0};
+  const {answers} = await later, ofKit = new Set(kitDrafts.map(draft => draft.field)), kits = answers.filter(answer => ofKit.has(answer.field)), asked = new Map(answers.filter(answer => !ofKit.has(answer.field)).map(answer => [answer.field, answer]));
+  return {...done, usd: 0, answers: done.answers.map(answer => asked.get(answer.field) || answer),
+    ...(kits.length ? {drafts_later: {offers: offers.filter(offer => ofKit.has(offer.field)), id: drafts.keepDrafts(Promise.resolve({answers: kits}), () => {})}} : {})};
+}
+
 // answerForm: the engine (passed in so a test can fake it). -> the handler of /extension/answer: (body) => {answers, ...}. The cost is counted by the site per call, so the usd here is 0.
-export function createAnswerer({batch, site, token, answerForm, fetchImpl = fetch, log = console}) {
+export function createAnswerer({batch, site, token, answerForm, drafts = null, fetchImpl = fetch, log = console}) {
   if (!batch.facts || !Object.values(batch.facts).some(Boolean)) return async () => ({answers: [], usd: 0});   // no facts, nothing to answer from
   const env = answerEnv(batch, fetchImpl), client = siteClient({site, token, fetchImpl});
   return async body => {
-    if (!body?.url || !Array.isArray(body.fields) || !body.fields.length) return {answers: [], usd: 0};
+    if (body?.drafts && drafts) return {answers: (await drafts.takeDrafts(body.drafts))?.answers, usd: 0};
+    if (!body?.url || !Array.isArray(body.fields) || !(body.fields.length || drafts && body.kit_drafts?.length)) return {answers: [], usd: 0};
     try {
+      if (drafts && body.drafts_later === true) return await withDraftsCheck(body, {env, client, answerForm, drafts});
       const done = await answerForm(env, {url: body.url, fields: cleanFields(body.fields), page_text: body.page_text}, client);
       return {...done, usd: 0};
     } catch (error) {
@@ -46,10 +59,16 @@ export function createAnswerer({batch, site, token, answerForm, fetchImpl = fetc
   };
 }
 
+/** What createAnswerer needs of the engine's two modules (app-core/src/extension.js, drafts-beside.js). */
+export const engineOf = ({answerForm, answerContext, PRICE, DEFAULT_MODEL}, beside) => ({answerForm, drafts: {...beside, answerContext, price: PRICE, model: DEFAULT_MODEL}});
+
 // The engine is the Worker's own module (copied into the image next to these files, or two folders up in the repo); loaded only when the batch has facts, so a night without them needs neither it nor its SDK.
 async function engine() {
   for (const where of ['./app-core/src/extension.js', '../../app-core/src/extension.js']) {
-    try { return (await import(where)).answerForm; } catch (error) { if (error.code !== 'ERR_MODULE_NOT_FOUND' || !String(error.message).includes('/extension.js')) throw error; }
+    try {
+      const main = await import(where);   // first alone: a missing engine is told by this very file, whichever way the system writes its path
+      return engineOf(main, await import(where.replace('extension.js', 'drafts-beside.js')));
+    } catch (error) { if (error.code !== 'ERR_MODULE_NOT_FOUND' || !/[\\/]extension\.js/.test(String(error.message).split(' imported from ')[0])) throw error; }
   }
   throw new Error('the answer engine is not in the image');
 }
@@ -57,6 +76,6 @@ async function engine() {
 // -> the /extension/answer handler for this batch (no facts: one that answers nothing).
 export async function answererFor({batch, site, token, fetchImpl = fetch, log = console}) {
   const has = batch.facts && Object.values(batch.facts).some(Boolean);
-  try { return createAnswerer({batch, site, token, answerForm: has ? await engine() : null, fetchImpl, log}); }
+  try { return createAnswerer({batch, site, token, ...(has ? await engine() : {answerForm: null}), fetchImpl, log}); }
   catch (error) { log.error(`night AI off: ${String(error.message).slice(0, 120)}`); return createAnswerer({batch: {...batch, facts: {}}, site, token, answerForm: null, fetchImpl, log}); }
 }
