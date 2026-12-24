@@ -83,7 +83,7 @@ export function jobsFor(cron, now = new Date()) {
 export const LEGACY_NAMES = {'site-replays.yml': 'replay-offline.yml'};
 const isNotFound = error => /\b404\b/.test(String(error?.message));
 
-export const TITLES = {'desktop.yml': 'Nightly beta', 'e2e.yml': 'E2E check · on time (Worker cron)', 'self-heal-stats.yml': 'Self-heal stats · on time (Worker cron)', 'site-replays.yml': 'Replay check · on time (Worker cron)', 'search-personas.yml': 'Search check · nightly (Worker cron)', 'ai-user-agents.yml': 'AI user agent · nightly (Worker cron)', 'pr-verdict.yml': 'PR verdict sweep · on time (Worker cron)', 'pr-labels.yml': 'PR labels sweep · on time (Worker cron)', 'msix-store-weekly.yml': 'Microsoft Store · weekly submission', 'code-review.yml': 'AI code review · on time (Worker cron)'};
+export const TITLES = {'desktop.yml': 'Nightly beta', 'e2e.yml': 'E2E check · on time (Worker cron)', 'self-heal-stats.yml': 'Self-heal stats · on time (Worker cron)', 'site-replays.yml': 'Replay check · on time (Worker cron)', 'search-personas.yml': 'Search check · nightly (Worker cron)', 'ai-user-agents.yml': 'AI user agent · nightly (Worker cron)', 'pr-verdict.yml': 'PR verdict sweep · on time (Worker cron)', 'pr-labels.yml': 'PR labels sweep · on time (Worker cron)', 'msix-store-weekly.yml': 'Microsoft Store · next submission', 'code-review.yml': 'AI code review · on time (Worker cron)'};
 
 // dispatch(env, inputs, workflow) starts a workflow on main (index.js); notify(text) tells the owner when it could not, on Telegram; report(text) on GitHub, in the
 // watchdog's issue (watchdog.js), where the owner looks. Neither can reach anyone when the token is the problem: the GitHub-side watchdog covers that.

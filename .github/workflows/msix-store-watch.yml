@@ -98,6 +98,7 @@ jobs:
       - name: What goes next (the pick's rules; starts nothing)
         id: next
         if: needs.check.outputs.verdict == 'live'
+        continue-on-error: true   # a pick that cannot be read never holds the acceptance message: it then says nothing of what comes next, and the pick is not started (Claude review on #5388)
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/msix-store-weekly.mjs next
