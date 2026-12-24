@@ -36,13 +36,15 @@ class NearOwnTest(unittest.TestCase):
             self.assertEqual(near_own.stop_early([], [], ''), 0, 'NEAR_TESTS=0 with the own tests green: the push goes')
 
     def test_the_names_a_diff_defines_and_the_tests_that_mention_them(self):
-        diff = '\n'.join(['+++ b/x.js', '+export function sendAnswer(item) {', "-const keyOf = (q) => q.trim();", '+def gave_up(a, b):', '+  sendAnswer(x);', '-let n = 3;'])
-        self.assertEqual(near_own.changed_names(diff), ['gave_up', 'keyOf', 'sendAnswer'], 'a call or a plain value is not a definition')
+        diff = '\n'.join(['+++ b/x.js', '+export function sendAnswer(item) {', "-const keyOf = (q) => q.trim();", '+def gave_up(a, b):', '+  sendAnswer(x);', '-let n = 3;',
+                          '+++ b/tests/test_x.py', '+def helper_in_a_test(a):', '+    def test_something(self):'])
+        self.assertEqual(near_own.changed_names(diff), ['gave_up', 'keyOf', 'sendAnswer'], 'a call, a plain value or a test file\'s own function is not a changed function')
         asked = []
-        grep = lambda args: (asked.append(args), 'desktop/test/a.test.js\ntests/test_b.py\n')[1]
+        grep = lambda args: (asked.append(args), 'desktop/test/a.test.js\ntests/test_b.py\n' if args[1] == 'sendAnswer' else '\n'.join(f't/{n}.js' for n in range(11)))[1]
         self.assertEqual(near_own.mentioning(ROOT, ['sendAnswer'], ['tests/test_b.py'], grep), ['desktop/test/a.test.js'], 'one that ran is not listed')
         self.assertEqual(asked[0][:2], ['-e', 'sendAnswer'])
-        self.assertEqual(near_own.mentioning(ROOT, [], [], grep), [], 'no name: no grep')
+        self.assertEqual(near_own.mentioning(ROOT, ['show'], [], grep), [], 'a common word (11 files) counts for nothing')
+        self.assertEqual(near_own.mentioning(ROOT, [], [], grep), [], 'no name: nothing')
         line = near_own.mention_line([f't/{n}.test.js' for n in range(25)])
         self.assertIn('25 tests mention a changed function but were not run', line)
         self.assertIn('… and 5 more', line)

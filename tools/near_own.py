@@ -11,6 +11,7 @@ OWN_CAP = 90   # seconds of running for the change's own tests before the line; 
 TEST_FOLDERS = ('desktop/test', 'desktop/integration', 'app-core/test', 'extension/test', 'tests')
 NAME = re.compile(r'^[+-](?!\+\+|--).*?(?:\bfunction\s+|\bdef\s+|\b(?:const|let)\s+)([A-Za-z_][A-Za-z0-9_]{3,})\s*(?:\(|=\s*(?:async\s*)?(?:\(|[A-Za-z_]+\s*=>))')
 SHOWN = 20
+COMMON = 10   # a name found in more test files than this is a common word (show, stage, watch), not a sign that a test reaches this function
 
 
 def own_items(others, first, label_of):
@@ -18,18 +19,31 @@ def own_items(others, first, label_of):
     return [item for item in others if label_of(*item) in first]
 
 
+def is_test(path):
+    """Whether a repo-relative path is a test file's (under TEST_FOLDERS, or a test/ folder)."""
+    return path.startswith(tuple(folder + '/' for folder in TEST_FOLDERS)) or '/test/' in path
+
+
 def changed_names(diff):
-    """The functions a diff (git diff -U0) adds, removes or edits by their defining line: function x(, def x(, const x = (…) =>. -> sorted names."""
-    return sorted({match.group(1) for line in diff.splitlines() if (match := NAME.match(line))})
+    """The functions a diff (git diff -U0) adds, removes or edits by their defining line (function x(, def x(, const x = (…) =>) in a file that is not a test. -> sorted names."""
+    names, path = set(), ''
+    for line in diff.splitlines():
+        if line.startswith('+++ '):
+            path = line[6:] if line.startswith('+++ b/') else ''
+        elif path and not is_test(path) and (match := NAME.match(line)) and not match.group(1).startswith('test_'):
+            names.add(match.group(1))
+    return sorted(names)
 
 
 def mentioning(root, names, ran, grep=None):
-    """Test files under TEST_FOLDERS that name one of `names` as a word and are not in `ran` (repo-relative labels). -> sorted paths."""
-    if not names:
-        return []
+    """Test files under TEST_FOLDERS that name one of `names` as a word and are not in `ran` (repo-relative labels); a name in more than COMMON files counts for nothing. -> sorted paths."""
     grep = grep or (lambda args: subprocess.run(['git', 'grep', '-l', '-w', *args], cwd=root, capture_output=True, text=True, timeout=60).stdout)
-    args = [part for name in names for part in ('-e', name)] + ['--', *[folder for folder in TEST_FOLDERS if (Path(root) / folder).is_dir()]]
-    return sorted(set(grep(args).split()) - set(ran))
+    folders = [folder for folder in TEST_FOLDERS if (Path(root) / folder).is_dir()]
+    found = set()
+    for name in names:
+        files = {path for path in grep(['-e', name, '--', *folders]).split() if path.endswith(('.py', '.js', '.mjs', '.cjs'))}   # test code, not a fixture's data
+        found |= files if len(files) <= COMMON else set()
+    return sorted(found - set(ran))
 
 
 def mention_line(paths):
