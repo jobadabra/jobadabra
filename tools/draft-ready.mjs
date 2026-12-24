@@ -12,7 +12,11 @@ const REVIEWERS = ['jobadabra-review', 'github-actions'];
 const CLAUDE_OK = /^Claude: approved( · [0-9]+ small notes? later)?$/;
 
 /** The reason a draft stays a draft, or '' when it may be marked ready. `pr`: {draft, title, labels: [names], headRef, head, user, mergeable, verdict, reviews: [{login, body, submittedAt}]}. */
-export function holdOf(pr) {
+// Until this time only a finished Codex review with open findings holds a draft (owner, 22 Dec 2026: "until 27 Dec 2026 READY needs only green checks and Claude"); the same end as tools/ship-watch.sh.
+export const CODEX_OUT_UNTIL = process.env.CODEX_OUT_UNTIL || '2026-12-26T22:00:00Z';
+
+/** `now`: an ISO time in UTC (the sweep's clock; tests pass one). */
+export function holdOf(pr, now = new Date().toISOString()) {
   const labels = pr.labels || [];
   const claude = labels.filter(name => name.startsWith('Claude: '));
   const codex = labels.filter(name => name.startsWith('Codex: '));
@@ -25,7 +29,8 @@ export function holdOf(pr) {
   if (pr.mergeable !== 'clean' && pr.mergeable !== 'draft' && pr.mergeable !== 'has_hooks') return `merge state ${pr.mergeable || 'unknown'}`;
   if (!(claude.length === 1 && CLAUDE_OK.test(claude[0]))) return 'Claude has not approved';
   if (!newest || !(newest.body || '').includes(`claude-review sha=${pr.head}`) || !/^\*\*Claude review: ✅ Approve\*\*/.test(newest.body || '')) return 'Claude\'s newest review is not an approval of this head';
-  if (codex.length && !(codex.length === 1 && ['Codex: no findings', 'Codex: resolved'].includes(codex[0]))) return `Codex: ${codex.join(', ')}`;
+  const codexOut = now < CODEX_OUT_UNTIL;
+  if (codexOut ? codex.includes('Codex: findings') : codex.length && !(codex.length === 1 && ['Codex: no findings', 'Codex: resolved'].includes(codex[0]))) return `Codex: ${codex.join(', ')}`;
   if (labels.includes('Working on PR comments')) return 'a session is working on its comments';
   return '';
 }
@@ -34,10 +39,13 @@ const gh = (...args) => execFileSync('python3', [fileURLToPath(new URL('./gh_ret
 const json = path => JSON.parse(gh('api', path));
 
 /** Reads one open draft into holdOf's shape. `api`: path -> parsed JSON (the REST answer). "All checks passed" is a commit status that tools/pr-verdict.py writes
- *  (context CONTEXT, since 26 Oct 2026), not a check run; the combined status lists the newest one per context. */
+ *  (context CONTEXT, since 26 Oct 2026); the combined status lists the newest one per context. Where no status says (jobadabra-web), the check run of that name. */
 export function readDraft(repo, pull, api = json) {
   const full = api(`repos/${repo}/pulls/${pull.number}`);
-  const verdict = (api(`repos/${repo}/commits/${pull.head.sha}/status`).statuses || []).find(s => s.context === CONTEXT);
+  const status = (api(`repos/${repo}/commits/${pull.head.sha}/status?per_page=100`).statuses || []).find(s => s.context === CONTEXT);
+  // jobadabra-web's verdict is a check run of that name, not a status: read it there when no status says (owner via 27, 24 Dec 2026: "read both shapes").
+  const run = status ? null : (api(`repos/${repo}/commits/${pull.head.sha}/check-runs?check_name=${encodeURIComponent(CONTEXT)}`).check_runs || [])[0];
+  const verdict = status || (run && {state: run.status === 'completed' ? run.conclusion : 'pending'});
   const reviews = api(`repos/${repo}/pulls/${pull.number}/reviews?per_page=100`).map(r => ({login: r.user?.login, body: r.body, submittedAt: r.submitted_at}));
   return {draft: pull.draft, title: pull.title, labels: (pull.labels || []).map(l => l.name), headRef: pull.head.ref, head: pull.head.sha, user: pull.user?.type,
     mergeable: full.mergeable_state, verdict: verdict?.state || 'pending', reviews};

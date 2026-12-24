@@ -178,13 +178,17 @@ while :; do
       | (try (capture("<!-- codex-review-state:v1 (?<state>.+?) -->").state | fromjson | .code_review) catch null) // {}
       | . as $r | (.commit_sha != $head and ($ours | any(contains("<!-- codex-carried: \($head) from=\($r.commit_sha) -->")))) as $carried
       | ($ours | any(contains("<!-- codex-later: \($r.commit_sha) -->"))) as $later
-      | if .commit_sha != $head and ($carried | not) then "" elif .status == "failed" then "failed" elif .status == "completed" and ($later or (.has_unresolved_findings != true and (.has_any_findings == false or (.has_any_findings == true and .has_unresolved_findings == false)))) then "clear" else "" end' <<<"$view" 2>/dev/null)" || codex_said=""
-    codex='(.labels // []) as $l | ($l | map(select(startswith("Codex: ")))) as $c | $c == [] or ($said == "clear" and ($c == ["Codex: no findings"] or $c == ["Codex: resolved"]))'
-    if [ "$codex_said" != failed ]; then codex_failed=""
+      | if .commit_sha != $head and ($carried | not) then "" elif .status == "failed" then "failed" elif .status == "completed" and ($later or (.has_unresolved_findings != true and (.has_any_findings == false or (.has_any_findings == true and .has_unresolved_findings == false)))) then "clear" elif .status == "completed" and .has_unresolved_findings == true then "open" else "" end' <<<"$view" 2>/dev/null)" || codex_said=""
+    # Why (24 Dec 2026, owner, 22 Dec: "until 27 Dec 2026 READY needs only green checks and Claude", Codex's limit is used up; coordinator 27, after web #854 stayed a draft on "CODEX FAILED"):
+    #   until CODEX_OUT_UNTIL only a finished Codex review with open findings holds a PR; failed, not reviewed, not re-reviewed and reviewing do not. After it, the full rule above again.
+    #   The clock is SHIP_WATCH_NOW when set (tests), else the UTC time; ISO times in UTC compare as text. Guard: tests/tooling/ci/test_ship_watch_ready_clean.py.
+    codex_out=false; [ "${SHIP_WATCH_NOW:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" \< "${CODEX_OUT_UNTIL:-2026-12-26T22:00:00Z}" ] && codex_out=true   # clock: relative to a fixed end date the owner set
+    codex='(.labels // []) as $l | ($l | map(select(startswith("Codex: ")))) as $c | $c == [] or ($out and ($c | index("Codex: findings") | not) and $said != "open") or ($said == "clear" and ($c == ["Codex: no findings"] or $c == ["Codex: resolved"]))'
+    if [ "$codex_said" != failed ] || [ "$codex_out" = true ]; then codex_failed=""   # until CODEX_OUT_UNTIL a failed review holds nothing, so nothing to tell
     elif [ -n "$green" ] && [ "$codex_failed" != "$head" ]; then
       codex_failed="$head"; say "CODEX FAILED #$n ${head:0:7} (Codex did not finish its review of this head, perhaps its limit is used up; the PR is held: tell the owner, the owner decides)"
     fi
-    if [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] && jq -e --arg said "$codex_said" "$codex" <<<"$view" >/dev/null 2>&1 \
+    if [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] && jq -e --arg said "$codex_said" --argjson out "$codex_out" "$codex" <<<"$view" >/dev/null 2>&1 \
       && jq -e --argjson on "$claude_on" "(.mergeState == \"clean\" or .mergeState == \"has_hooks\" or (.isDraft == true and .mergeState == \"draft\")) and $approved" <<<"$view" >/dev/null 2>&1; then
       if [ "$draft" != true ] || [ "${SHIP_WATCH_DRAFT_OK:-}" = 1 ]; then   # already ready (or the AI fixer's draft, which the owner marks ready himself)
         [ "$ready" = "$head" ] || say "READY #$n ${head:0:7}"; ready="$head"
