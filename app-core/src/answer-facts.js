@@ -6,6 +6,8 @@ import { sameCountry } from './country-names.js';
 import { nothingAtStake } from './open-choice.js';
 
 // What the applicant saved that an answer can follow from. A fixed list: the AI names one, the code checks it; "none" = nothing saved settles it.
+/** The facts Your details and the saved answers hold: a change of one reaches the answers given from it (kept-open.js, desktop/lib/changed-facts.js). Experience and education may rest on the CV's own text. */
+export const SAVED_FACTS = new Set(['work_permit', 'sponsorship', 'home_location', 'relocation', 'work_mode', 'languages', 'salary', 'notice_period', 'start_date', 'office_commitment', 'other_saved']);
 export const FACT_KEYS = ['work_permit', 'sponsorship', 'home_location', 'relocation', 'work_mode', 'languages', 'salary', 'notice_period',
   'start_date', 'office_commitment', 'years_experience', 'employment_history', 'education', 'links', 'referral_source', 'job_source', 'employee_of_this_company',
   'relatives_at_this_company', 'contact', 'drafted_kit', 'other_saved', 'none'];

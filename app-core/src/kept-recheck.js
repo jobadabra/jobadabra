@@ -11,7 +11,7 @@ import { readsAsKnockout } from './knockout-check.js';
 const DATE_OR_NUMBER = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d[\d\s'.,]*)$/;
 // A kept link is asked once too: one typed before the fill read what a box asks for may stand in a box that wants a piece of work (A110, 21 Dec 2026).
 const LINK = /^(?:https?:\/\/|www\.)\S+$/i;
-const plain = ({ recheck, mine, permit, gone, ...answer }) => answer;   // the marks never reach the page
+const plain = ({ recheck, mine, permit, gone, doubt, facts, asked, ...answer }) => answer;   // the marks never reach the page
 // Why (20 and 21 Dec 2026, coordinator 27: a kept form "may hold such an answer from before the fix"; A71, a wrong "No" to the right to work): a choice, a tick or a short answer to a written
 // question may be a declaration nothing saved states (declared-facts.js) or a knockout read only once (knockout-check.js), so one never judged (no `declares`), or judged by an older build
 // ('none'), is asked once, then 'settled'. By the control's shape only; what the person answered themselves (`mine`) is never asked.
@@ -29,7 +29,7 @@ export function recheckKept(kept, all, canAsk, old = new Set()) {
   if (!kept) return null;
   const fieldOf = (a) => all.find((each) => each.field === a.field), dated = (a) => a.recheck && (DATE_OR_NUMBER.test(String(a.value ?? '').trim()) || LINK.test(String(a.value ?? '').trim()));
   // A value the kit now marks old (kit-dates.js, A230) is read again however often it was restored; with no AI it is only proposed, never typed.
-  const gone = (a) => !a.mine && old.has(String(a.value ?? '').trim());
+  const gone = (a) => !a.mine && (a.doubt === true || old.has(String(a.value ?? '').trim()));   // `doubt`: a saved line changed since bears on it (kept-open.js, A309)
   const rows = kept.answers.map((a) => (gone(a) ? { ...a, use: 'propose', gone: true } : !stale(a) && !dated(a) && mayDeclare(a, fieldOf(a)) ? { ...a, choice: true } : a));
   const again = canAsk ? rows.filter((a) => stale(a) || dated(a) || a.gone || a.choice) : [];
   // The restored value goes with its question (kept_value, answer-facts.js FACT_RULE): the check judges it, a value typed by hand and saved nowhere is not lost (Codex review on #4933).

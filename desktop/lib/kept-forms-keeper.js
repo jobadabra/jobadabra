@@ -28,7 +28,7 @@ export const fileLeftOf = names => (names.length ? names[0] || true : '');
 const capped = (promise, ms) => Promise.race([promise, new Promise(resolve => { setTimeout(resolve, ms, null); })]);
 
 /** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, outlives, keepEdit, settle, reseed, launch, has, sweep}. */
-export function createFormKeeper({kept, page, send, read = readHandoff, readEdit = readFormEdit, log = () => {}, missing = () => {}, readMs = READ_MS, editMs = EDIT_MS}) {
+export function createFormKeeper({kept, page, send, read = readHandoff, readEdit = readFormEdit, log = () => {}, missing = () => {}, changed = null, factChanged = () => {}, readMs = READ_MS, editMs = EDIT_MS}) {
   const edits = new Map();
   /**
    * Reads `item`'s held tab into its kept form; `byPerson`: the form was theirs to edit, so what differs is their doing. `handed`: read at or after a hand-over, where a
@@ -49,7 +49,14 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
       saved = unknown();
     }
     lost(item, {read: !!handoff, kept: !!saved || !!kept.read(item.id)});
+    if (saved) oldFact(item.id).catch(() => {});   // not waited for: a fact changed during the fill is found here
     return saved;
+  }
+  /** 'fact_changed' while the form holds an answer whose saved fact changed (lib/changed-facts.js), else ''; told to `factChanged`, which has it filled again (lib/refill-changed.js). */
+  async function oldFact(id) {
+    if (!await changed?.held(id)) return '';
+    if (await changed.held(id, {sure: true})) factChanged();
+    return 'fact_changed';   // words-ok: our own reason id
   }
   /** A form that reached its answers has no kept form after this read (lib/state-checks.js keptMissing): told to `missing`, never allowed to break the read. */
   function lost(item, {read: wasRead, kept: has}) {
@@ -129,7 +136,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   };
   return {keepServed, savedAt: id => kept.savedAt?.(id) || 0, forget: id => kept.forget(id), waitingAnswers: id => waitingAnswers(kept, id), answersPlaced: (id, placed) => answersPlaced(kept, id, placed), snap, snapAll, outlives, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url) || !!kept.unread?.(id),   // one that cannot be read goes on in its own session too: a new one would fill as if nothing had been changed
     /** Why the one Submit gate sends nothing (lib/kept-forms.js notTheirs), '' when the page holds what the person left. */
-    notTheirs: id => kept.notTheirs?.(id) || '', heldSend, editable, sweep: () => kept.sweep(),
+    notTheirs: id => kept.notTheirs?.(id) || '', oldFact, heldSend, editable, sweep: () => kept.sweep(),
     /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */
     filesLeft: id => kept.files?.left(id) || [],
     /** Whether the person chose a file by hand for the job at `url` (or for session `id`, also when its list cannot be read): only this computer has it. */
