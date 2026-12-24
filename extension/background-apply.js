@@ -326,7 +326,7 @@ async function pressRefusal(tab, session, generation) {
   return (await owned().inspect(session))?.manualRequired === true ? 'needs_user' : '';
 }
 /** What held the page back, for the log: the gate's own reason names and why a file is not in, never a page word. */
-const heldWhy = ({held, fileWhy, send}) => ({...(send ? {send} : {}), ...(held?.length ? {held: held.join(' ')} : {}), ...(fileWhy ? {file: fileWhy} : {})});
+const heldWhy = ({held, fileWhy, send, incomplete}) => ({...(send ? {send} : {}), ...(incomplete?.length ? {incomplete: incomplete.join(' ')} : {}), ...(held?.length ? {held: held.join(' ')} : {}), ...(fileWhy ? {file: fileWhy} : {})});
 /** Accept the current server judgment, inspect the real form, then consume at most one persisted Full automation permit. */
 export async function backgroundFormReady(tab, frameId, answer, seal) {
   const context = await backgroundContext(tab.id);
