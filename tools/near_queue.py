@@ -12,9 +12,10 @@ LOCK = 'jobadabra-near-tests.lock'
 QUEUE = 'jobadabra-near-tests.queue'   # one ticket per run, named <arrival ns>-<pid>; it only decides the order, the lock below stays the one thing that keeps two runs apart
 TOOK = 'jobadabra-near-runs.json'   # how long the last runs held the lock, for "about N min"
 SECOND = LOCK + '.2'   # the second place, taken only while the computer has room
-# Two runs at once only below this 1-minute load per processor and with this much memory free. Checked 24 Dec 2026: two runs share no port (the OS picks), no browser
+# Two runs at once only while this share of the processor stood idle over the last 2 s, and with this much memory free. Not the load number: on 24 Dec 2026 it
+# stood at 400 while the processor was 25% idle (coordinator 27). Checked 24 Dec 2026: two runs share no port (the OS picks), no browser
 # profile (each a fresh temp folder) and no temp path (each run its own TMPDIR). Why (coordinator 27, 24 Dec 2026): 9 pushes waited in one line, the oldest 12.5 min.
-ROOMY_LOAD, ROOMY_FREE_GB = 0.75, 6
+ROOMY_IDLE, ROOMY_FREE_GB = 40, 6
 STALE = 60   # a waiting run touches its ticket every second; a ticket left untouched this long is not a waiting run (its pid may have been reused)
 SAY_AGAIN = 60
 
@@ -62,13 +63,30 @@ def free_gb():
         return 0.0
 
 
-def roomy(load=None, free=None):
-    """Whether a second run may start beside one: a low load per processor and enough free memory."""
+def idle_share(seconds=2):
+    """Percent of the processor idle over `seconds`, measured (macOS iostat, Linux /proc/stat); 0 when it cannot be measured (then no second run)."""
+    import subprocess
     try:
-        load = os.getloadavg()[0] / (os.cpu_count() or 1) if load is None else load
-    except OSError:
-        return False
-    return load < ROOMY_LOAD and (free_gb() if free is None else free) >= ROOMY_FREE_GB
+        with open('/proc/stat') as stat:
+            first = [int(n) for n in stat.readline().split()[1:]]
+        time.sleep(seconds)
+        with open('/proc/stat') as stat:
+            second = [int(n) for n in stat.readline().split()[1:]]
+        spent = [b - a for a, b in zip(first, second)]
+        return 100 * (spent[3] + spent[4]) / max(sum(spent), 1)
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        out = subprocess.run(['iostat', '-c', '2', '-w', str(seconds)], capture_output=True, text=True, timeout=seconds + 10).stdout.splitlines()
+        heads = next(line.split() for line in out if ' id ' in f' {line} ')   # the column names; the last line is the 2 s just measured (the first is since boot)
+        return float(out[-1].split()[len(out[-1].split()) - len(heads) + heads.index('id')])
+    except (OSError, IndexError, ValueError, subprocess.SubprocessError):
+        return 0.0
+
+
+def roomy(idle=None, free=None):
+    """Whether a second run may start beside one: the processor measured idle enough, and enough free memory."""
+    return (idle_share() if idle is None else idle) >= ROOMY_IDLE and (free_gb() if free is None else free) >= ROOMY_FREE_GB
 
 
 def started_at(ticket):
@@ -159,7 +177,7 @@ def one_at_a_time(say, temp=None, follow_up=False):
             continue
         running = [other for other in line if other.stat().st_size > 0]
         waiting = [other for other in line if other not in running]
-        places = 2 if roomy() else 1
+        places = 2 if running and waiting[:1] == [ticket] and roomy() else 1   # measured only when one runs and this ticket is next in line
         if ticket in waiting and waiting.index(ticket) < places - len(running):
             for place in range(places):
                 try:

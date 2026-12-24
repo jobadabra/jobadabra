@@ -38,8 +38,8 @@ SLOW_FILE = 20     # seconds: a file that took longer last time starts after the
 # Why (24 Dec 2026, coordinator 27 after cp's #5373): on a loaded Mac the rule batches used ~270 of the 300 s before the change's tests started, and the picked extension-contract test never ran.
 # The rule batches still run whole: never cut by the limit, only stopped past HANG.
 FIRST = (0, 1, 3)   # affected_near CHANGED, IMPORTS, NAMES
-# Four workers only while the Mac is quiet: the 1-minute load per processor below this. Above it, two, as before (coordinator 27, 24 Dec 2026).
-QUIET_LOAD = 0.5
+# Four workers only while the Mac is quiet: at least this percent of the processor idle, measured (not the load number, which stood at 400 at 25% idle). Else two, as before.
+QUIET_IDLE = 60
 CYCLES = 'import cycles (tools/arch-check.py)'
 # Only the test runner's own time limit counts as "ran out of time" (load). A wait inside a test that never came true (a Playwright or app-probe time-out, a TimeoutError) or any
 # thrown error is a real failure and stops the push.
@@ -88,11 +88,8 @@ def command(area, name, node, base, root=None):
 
 
 def workers():
-    """2, or 4 while the 1-minute load per processor is under QUIET_LOAD."""
-    try:
-        return 4 if os.getloadavg()[0] / (os.cpu_count() or 1) < QUIET_LOAD else 2
-    except OSError:
-        return 2
+    """2, or 4 while at least QUIET_IDLE percent of the processor stood idle over 2 s (measured, near_queue.idle_share)."""
+    return 4 if near_queue.idle_share() >= QUIET_IDLE else 2
 
 
 def jobs(rules, others, node, base, cycles, first=frozenset(), width=2):

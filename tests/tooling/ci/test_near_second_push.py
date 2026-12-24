@@ -153,9 +153,9 @@ class TwoPlaces(unittest.TestCase):
         self.queue = load('near_queue')
 
     def test_room_needs_both_a_low_load_and_free_memory(self):
-        self.assertTrue(self.queue.roomy(load=0.2, free=8))
-        self.assertFalse(self.queue.roomy(load=2.0, free=8))
-        self.assertFalse(self.queue.roomy(load=0.2, free=2))
+        self.assertTrue(self.queue.roomy(idle=55, free=8))
+        self.assertFalse(self.queue.roomy(idle=25, free=8), 'busy processor')
+        self.assertFalse(self.queue.roomy(idle=55, free=2), 'little memory')
 
     def run_two(self, room, first_follow_up=False, second_follow_up=False):
         import threading
