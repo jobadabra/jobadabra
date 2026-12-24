@@ -18,6 +18,9 @@ export const cached = storage => storage.settings().questionVerdicts || {};
 /** The person's saved Only this job preference on a cache entry, independent of the classifier's verdict. */
 export const isJobOnly = entry => entry?.onlyJob === true;
 
+/** A verdict given before the rules last changed (VERSION): ensure() judges such a one again. */
+export const isOld = entry => Boolean(entry) && entry.v !== VERSION;
+
 /** A right-to-work verdict that does not say which country the question is about (lib/work-check.js needs it). */
 export const lacksCountry = entry => Boolean(entry?.asks) && typeof entry.country !== 'string';
 

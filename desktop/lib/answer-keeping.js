@@ -1,7 +1,7 @@
 // What happens to an answer typed in the drawer once it is in the page: saved for the next applications when the app's own verdict says it is reusable, otherwise kept with this application only.
 // Why (owner, 22 Dec 2026: "The saving decision should happen automatically"; the pop-up "Use what you typed for your next applications too?" also came for a question judged one_job and listed nothing): the person is not asked.
 // The verdict is the AI's, kept in settings.questionVerdicts (lib/question-verdicts.js); a question never judged, a sensitive one, an agreement, the person's own words or this role's pay stay with this application.
-import {cached, ensure, isJobOnly} from './question-verdicts.js';
+import {cached, ensure, isJobOnly, isOld} from './question-verdicts.js';
 import {learnedNow} from './learned-told.js';
 import {keyOf} from '../renderer/question-filter.js';
 import {filedAs} from '../shared/app-core/same-question.js';
@@ -12,9 +12,19 @@ export const judgeOne = (storage, question, ai) => ensure(storage, [question], {
 /** Whether the app's own verdict lets an answer to `question` be reused on other applications. Never on a guess: no verdict, no saving. */
 export const reusable = (storage, question) => !whyNot(storage, question);
 
+// Its own verdict, else the one its cut beginning was given (A334).
+const entryOf = (storage, question) => { const known = cached(storage); return filedAs(question).map(text => known[keyOf(text)]).find(Boolean); };
+
+// Whether the AI is asked before the answer is filed: no verdict yet, or "one job" said under older rules (24 Dec 2026: "Outline your practical experience with Linux" and its like, judged on 16 Dec, still sent each answer
+// to one job; made-up questions of that shape, asked today, are the person's). "Only this job" is the person's own word and stays.
+function toJudge(storage, question) {
+  const entry = entryOf(storage, question);
+  return !entry || (entry.reuse === 'one_job' && isOld(entry) && !isJobOnly(entry));
+}
+
 /** Why an answer to `question` is not reused, in fixed words for the log; '' when it is. */
 function whyNot(storage, question) {
-  const known = cached(storage), entry = filedAs(question).map(text => known[keyOf(text)]).find(Boolean);   // its own verdict, else the one its cut beginning was given (A334)
+  const entry = entryOf(storage, question);
   if (!entry) return 'not judged';
   if (entry.reuse === 'consent') return 'consent';
   if (entry.sensitive !== false) return 'sensitive';   // before 'one job': what is private is never brought anywhere else (#5285 review)
@@ -39,7 +49,7 @@ function savedAs(found) {
  */
 export async function keepAnswer(storage, question, answer, session, {remember, forms, log, declare, judge, options = {}}) {
   // Why (A334, owner, 24 Dec 2026: "Let's make sure all the knowledge is preserved."): a question met for the first time had no verdict, so its answer stayed with one job for good. It is judged now, once; a busy AI leaves it as before.
-  if (judge && whyNot(storage, question) === 'not judged') {
+  if (judge && toJudge(storage, question)) {
     if (session) forms.answerMine(session, question, answer);   // held with its job before the AI is asked: a quit or a slow AI loses nothing
     await Promise.resolve(judge(question)).catch(() => {});
   }
