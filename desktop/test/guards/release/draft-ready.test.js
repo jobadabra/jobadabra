@@ -1,0 +1,27 @@
+// Guard: release — the fallback that marks a draft ready (tools/draft-ready.mjs) never marks a PR the owner must not merge: red, conflicting, not approved on this head, with findings, held or the AI fixer's.
+// Why (24 Dec 2026, owner via coordinator 27: "whatever isn't a draft is ready for you to merge"): a wrong flip shows the owner a PR as mergeable.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {holdOf} from '../../../../tools/draft-ready.mjs';
+
+const head = 'a'.repeat(40);
+const approval = {login: 'jobadabra-review[bot]', body: `**Claude review: ✅ Approve**\n<!-- claude-review sha=${head} -->`, submittedAt: '2026-12-24T10:00:00Z'};
+const ready = {draft: true, title: '[ae] Something', labels: ['Claude: approved'], headRef: 'topic', head, user: 'User', mergeable: 'draft', verdict: 'success', reviews: [approval]};
+
+test('a READY draft whose watcher died is marked ready', () => {
+  assert.equal(holdOf(ready), '');
+  assert.equal(holdOf({...ready, labels: ['Claude: approved · 2 small notes later', 'Codex: resolved']}), '', 'low notes later and resolved Codex do not hold');
+});
+
+test('anything short of READY stays a draft', () => {
+  const holds = {
+    'not green': {verdict: 'failure'}, 'checks running': {verdict: 'pending'}, 'a conflict': {mergeable: 'dirty'}, 'behind main, unknown': {mergeable: 'unknown'},
+    'no Claude label': {labels: []}, 'notes to fix': {labels: ['Claude: 2 notes to fix']}, 'Codex findings': {labels: ['Claude: approved', 'Codex: 1 finding']},
+    'Codex failed': {labels: ['Claude: approved', 'Codex: failed']}, 'approval of an older head': {head: 'b'.repeat(40)},
+    'newest review asks for changes': {reviews: [approval, {...approval, body: `**Claude review: ❌ Changes requested**\n<!-- claude-review sha=${head} -->`, submittedAt: '2026-12-24T11:00:00Z'}]},
+    'a review by someone else': {reviews: [{...approval, login: 'stranger'}]}, 'DONT MERGE': {title: '[ae] DONT MERGE try'},
+    "the AI fixer's draft": {headRef: 'fixer/x'}, 'ai-fixer label': {labels: ['Claude: approved', 'ai-fixer']}, "a bot's draft": {user: 'Bot'},
+    'a session works on it': {labels: ['Claude: approved', 'Working on PR comments']}, 'already ready': {draft: false},
+  };
+  for (const [why, change] of Object.entries(holds)) assert.notEqual(holdOf({...ready, ...change}), '', why);
+});

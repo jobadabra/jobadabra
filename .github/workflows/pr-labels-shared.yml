@@ -116,6 +116,15 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number || github.event.issue.number || 'all' }}
         run: node tools/codex-label.mjs "$PR"
+      # Why (24 Dec 2026, owner via coordinator 27: "whatever isn't a draft is ready for you to merge"): a draft whose session's watcher died would stay a draft although READY. The sweep marks it,
+      #   after the labels above are fresh; the rule mirrors tools/ship-watch.sh READY (guard desktop/test/guards/release/draft-ready.test.js). A failed sweep never fails the labels.
+      - name: Mark READY drafts ready
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node tools/draft-ready.mjs
       - name: Set the label from Gitar's verdict
         if: ${{ !cancelled() && github.event_name != 'check_run' && github.event.comment.user.login != 'chatgpt-codex-connector[bot]' }}
         env:
