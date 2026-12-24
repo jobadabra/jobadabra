@@ -1,0 +1,66 @@
+{
+ "shape": "a long country list the fill opened to read its choices closes only at a real press on its own box and covers the next question",
+ "origin": "hand-cut",
+ "why": "24 Dec 2026, seen live on 0.9.110: the list stood open from the reading on, no press reached the question under it and it stayed empty (12 of 63 fills since 20 Dec)",
+ "control": {
+  "build": "0.9.961",
+  "failed": "the question under the list stays empty"
+ },
+ "sample": "an application form with a phone group (names and values removed)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/read-menu-open/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "city",
+     "question": "Preferred office",
+     "value": "Lisbon",
+     "confidence": "high",
+     "note": "",
+     "category": "normal",
+     "use": "fill"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "present": [
+   "#city-box[data-value=\"Lisbon\"]",
+   "#cc-list[hidden]"
+  ],
+  "valueHas": [
+   "#phone|721555012"
+  ],
+  "traced": [
+   "Preferred office:filled"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 45
+ },
+ "start": "panel",
+ "contact": {
+  "phoneParts": [
+   "+40",
+   "721",
+   "555",
+   "012"
+  ]
+ }
+}
