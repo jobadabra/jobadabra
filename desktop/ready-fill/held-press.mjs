@@ -8,7 +8,8 @@
 // Invariants: no saved mode, no timer and no AI word opens this; never LinkedIn; never after the page answered 401, 403 or 429. The log and what the app hears are fixed words, never an answer or an address.
 // Guard: desktop/test/guards/safety/held-press.test.js; in a real browser desktop/integration/extension/held-form-press.test.mjs.
 import {PRESS_WINDOW_MS} from './auto-commands.mjs';
-import {isPress} from './live.mjs';
+import {handoff as handoffOf, isPress} from './live.mjs';
+import {createSaver} from './held-save.mjs';
 import {BLOCKED_STATUS, gatePersonPress, personRefusal} from './submit-gate.js';
 
 export const FIND_MS = 90000;    // hang guard for finding the Submit button: one AI ask, 36-42 s seen on the server
@@ -56,7 +57,7 @@ async function within(work, ms) {
  * -> {hold(jobId, page), view(page): the live view's options (live.mjs), allow(request) -> Promise<boolean> (no-submit.mjs), answered(response), failed(request), stateOf(jobId) -> {state, reason}}.
  * States: idle · asking · sent (reason: '' until the employer's page answered, then `answered` or `no_answer`, and what the page then showed: `moved_on`, or `form_open`, the form without naming what is wrong) · refused (final: the job's attempt was used elsewhere, or the page refused us).
  */
-export function createHeldPress({reserve, report = () => {}, egress = null, tell = () => {}, now = Date.now, look = pressedOn, opened = openedAt, askMs = ASK_MS,
+export function createHeldPress({reserve, report = () => {}, egress = null, tell = () => {}, log = () => {}, now = Date.now, look = pressedOn, opened = openedAt, askMs = ASK_MS,
   find = async () => null, confirm = async () => ({confirmed: false, check: false}), findMs = FIND_MS, heardMs = HEARD_MS, restMs = CHECK_REST_MS}) {
   const forms = new Map();   // page -> the form
   const formOf = request => { try { return forms.get(request.frame().page()) || null; } catch { return null; } };   // a service worker's request has no frame: never the person's press
@@ -125,10 +126,11 @@ export function createHeldPress({reserve, report = () => {}, egress = null, tell
     return false;
   }
   return {
-    /** From now on this page is `jobId`'s held form; a form filled again gets its new page. */
-    async hold(jobId, page) {
-      for (const [each, form] of forms) if (form.job === jobId) forms.delete(each);
+    /** From now on this page is `jobId`'s held form; a form filled again gets its new page. `save(read)`: puts the page as it stands at the site (held-save.mjs). */
+    async hold(jobId, page, save = null) {
+      for (const [each, form] of forms) if (form.job === jobId) { form.saver?.end(); forms.delete(each); }
       const form = {job: jobId, page, documents: await documentsOf(page.frames()), again: null, attempt: crypto.randomUUID(), state: 'idle', reason: '', status: 0, press: null, looking: null, sending: null, sentFrame: null, own: null, resting: null, turn: 0, check: false, confirmed: false, at: null, viewers: new Set(), reporting: Promise.resolve()};
+      if (save) form.saver = createSaver({save, read: handoffOf, idle: () => form.state === 'idle', log});
       forms.set(page, form);
       page.on('request', request => {   // the press opened another page: that page's sends are not this press's
         if (!request.isNavigationRequest() || request.method() !== 'GET') return;
@@ -142,7 +144,7 @@ export function createHeldPress({reserve, report = () => {}, egress = null, tell
       const form = forms.get(page);
       if (!form) return {};
       const onOpen = viewer => { form.viewers.add(viewer); viewer({state: form.state, reason: form.reason, confirmed: form.confirmed, at: form.at}); if (form.check) viewer({check: true}); return () => form.viewers.delete(viewer); };
-      return {beforePress: message => (isPress(message) ? press(form, message) : undefined), onOpen, onSend: () => this.send(page), onEdited: () => lookAgain(form), listFields: true};
+      return {beforePress: message => (isPress(message) ? press(form, message) : undefined), onOpen, onSend: () => this.send(page), onEdited: () => { lookAgain(form); form.saver?.touched(); }, listFields: true};
     },
     /** The person's Send from the app: one click on the page's own sending button, and allow() below does the rest. `idle` is said only when nothing left the browser. */
     async send(page) {
