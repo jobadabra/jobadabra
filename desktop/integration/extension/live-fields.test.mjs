@@ -2,10 +2,13 @@
 // A fictional local page with a frame, a real headless Chromium, the live view over a stand-in channel; no network, no AI.
 import assert from 'node:assert/strict';
 /* global window, document */
+import fs from 'node:fs';
 import http from 'node:http';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {chromium} from '../../e2e/lib/visit-page.mjs';
 import {pollUntil} from '../../e2e/lib/wait-on-state.mjs';
+import {submitOf} from '../../ready-fill/held-send.mjs';
 import {attachLive} from '../../ready-fill/live.mjs';
 
 const PAGE = `<!doctype html><body><form action="/sent" method="post">
@@ -119,4 +122,27 @@ test('a view that is not the person\'s own gets no list and changes nothing', {t
   await me.input({t: 'look'});
   assert.equal(me.heard.some(m => m.kind === 'look'), false);
   assert.deepEqual([me.list(), await me.page.inputValue('#name')], [undefined, 'Alex']);
+});
+
+// Why (24 Dec 2026, the first real held form): both kept their things under one page name, so after a fill that attached a file the phone was told of no question, and after the list a Send found no reader.
+test('the list and the Send\'s own reader stand on one page, whichever came first', {timeout: 60000}, async t => {
+  const extensionDir = fileURLToPath(new URL('../../../extension', import.meta.url)), sketches = [];
+  const send = page => submitOf(page, {extensionDir, judge: async (_client, sketch) => { sketches.push(sketch); return {}; }});
+  for (const first of ['reader', 'list']) {
+    const me = await opened(t);
+    if (first === 'reader') await send(me.page);
+    await me.input({t: 'fields'});
+    assert.equal(me.list().length, 10, `${first} first: every question is listed`);
+    assert.equal(await me.set('Years of experience', '9'), true);
+    await send(me.page);
+    assert.ok(sketches.pop()?.controls.length, `${first} first: the Send still reads the form`);
+    assert.equal(me.sent(), 0);
+  }
+});
+
+test('no page name is made by both the held form\'s code and the extension', () => {
+  const made = folder => new Set(fs.readdirSync(new URL(folder, import.meta.url), {recursive: true}).filter(name => /\.m?js$/.test(name)).flatMap(name => [...fs.readFileSync(new URL(name, new URL(folder, import.meta.url)), 'utf8').matchAll(/(?:globalThis|window)\.(__jobadabra\w+) *(?:\|\|)?=(?!=)/g)].map(([, own]) => own)));
+  const ours = made('../../ready-fill/'), theirs = made('../../../extension/');
+  assert.ok(ours.has('__jobadabraListed') && theirs.has('__jobadabraAsked'));
+  assert.deepEqual([...ours].filter(name => theirs.has(name)), []);
 });

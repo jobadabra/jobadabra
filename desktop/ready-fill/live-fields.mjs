@@ -12,7 +12,7 @@ const MAX_FIELDS = 200, MAX_TEXT = 10000;
 const LIST = `(() => {
   if (innerWidth < 100 || innerHeight < 50) return [];
 ${FIELD_UNITS}
-  const kept = globalThis.__jobadabraAsked ||= {next: 1, ids: new WeakMap(), units: new Map()};
+  const kept = globalThis.__jobadabraListed ||= {next: 1, ids: new WeakMap(), units: new Map()};
   const optionText = e => (e.labels?.[0]?.textContent || e.getAttribute('aria-label') || e.value || '').replace(/\\s+/g, ' ').trim().slice(0, 200);
   const typeOf = e => e.tagName === 'TEXTAREA' ? 'long' : e.tagName === 'SELECT' ? (e.multiple ? 'page' : 'list') : listed(e) || e.readOnly ? 'page' : e.type === 'radio' ? 'choice' : e.type === 'checkbox' ? 'tick'
     : ['number', 'email', 'tel', 'url', 'date'].includes(e.type) ? e.type : ['text', 'search'].includes(e.type) ? 'text' : 'page';
@@ -55,7 +55,7 @@ ${FIELD_UNITS}
 })()`;
 // The box ready for the person's words: focused, all of it selected. A date box takes no typed text, so it is set as a page hears it. -> 'type' | 'done' | ''
 const TAKE = `function (n, value) {
-  const u = globalThis.__jobadabraAsked?.units.get(n), e = u?.[0];
+  const u = globalThis.__jobadabraListed?.units.get(n), e = u?.[0];
   if (!e?.isConnected || e.disabled || e.readOnly) return '';
   e.scrollIntoView({block: 'center'});
   if (e.tagName === 'SELECT') return (${CHOOSE}).call(e, value) ? 'done' : '';
@@ -67,13 +67,13 @@ const TAKE = `function (n, value) {
     return e.value === value ? 'done' : '';
   }
   if (!['TEXTAREA', 'INPUT'].includes(e.tagName) || ['file', 'password'].includes(e.type) || e.getAttribute('role') === 'combobox') return '';
-  globalThis.__jobadabraAsked.was = e.value;
+  globalThis.__jobadabraListed.was = e.value;
   e.focus(); e.select();
   return e.ownerDocument.activeElement === e || e.getRootNode().activeElement === e ? 'type' : '';
 }`;
 // After the typing: the box is left, as a person leaves it, so the page checks it. -> whether it holds the words: also written the site's own way ("0791234567" as "079 123 45 67"), never the old answer it kept.
 const LEAVE = `function (n, value) {
-  const asked = globalThis.__jobadabraAsked, e = asked?.units.get(n)?.[0];
+  const asked = globalThis.__jobadabraListed, e = asked?.units.get(n)?.[0];
   if (!e) return false;
   e.blur();
   const plain = text => text.toLowerCase().replace(/[^\\p{L}\\p{N}]/gu, '');
