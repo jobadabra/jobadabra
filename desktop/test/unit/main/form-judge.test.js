@@ -208,3 +208,23 @@ test('a second ask that fails leaves the first answer; a file in doubt is not as
   assert.equal((await judgeForm(inTurn([{...vague, needs: 'Mail ada@example.test or 0041 791234567'}, fine], []), optional)).unlisted, 'Mail … or … …');
 });
 
+
+// Why (24 Dec 2026, A314, seen live): the option a person did not choose was named as missing, and a complete form got no Send.
+test('an answered choice question is one line with its question; the option not chosen is never shown, and naming it is naming nothing', async () => {
+  const radio = (label, state) => ({type: 'radio', label, required: false, state, of: 'Will you need visa sponsorship?', answered: true});
+  const form = {...page, controls: [...page.controls, radio('No, I already have the right to work there', 'unchecked'), radio('Yes, I would need sponsorship', 'checked')], buttons: ['Envoyer']};
+  const seen = [], ready = {answer: 'ready', needs: '', needs_kind: '', step: 'final', submit_control: 'Envoyer', confidence: 0.95, bot_check: false};
+  const got = await judgeForm(fake(ready, seen), form);
+  const sent = seen[0].messages[0].content;
+  assert.ok(!sent.includes('No, I already have the right to work there'), 'the option not chosen is not listed');
+  assert.match(sent, /- radio · Yes, I would need sponsorship · an option of the question "Will you need visa sponsorship\?" · checked/);
+  assert.deepEqual([got.answer, got.submitControl], ['ready', 'Envoyer']);
+  // The judge names it all the same (from memory of such forms): that is naming nothing listed, so it is asked once more with the open controls, and may then say ready.
+  const asks = [], answers = [{answer: 'needs_person', needs: 'No, I already have the right to work there', needs_kind: 'choice', step: 'final', confidence: 0.95, bot_check: false}, ready];
+  const again = await judgeForm({messages: {create: async body => { asks.push(body); return {content: [{type: 'text', text: JSON.stringify(answers[asks.length - 1])}], stop_reason: 'end_turn'}; }}}, form);
+  assert.deepEqual([asks.length, again.answer, again.submitControl, again.reasked, again.namedNotChosen], [2, 'ready', 'Envoyer', true, true], 'and the log can say what it named');
+  // Not answered: every option is listed, and one of them may be named.
+  const open = {...form, controls: form.controls.map(item => (item.type === 'radio' ? {...item, state: 'unchecked', answered: false} : item))};
+  const needs = await judgeForm(fake({answer: 'needs_person', needs: 'Yes, I would need sponsorship', needs_kind: 'choice', step: 'final', confidence: 0.9, bot_check: false}), open);
+  assert.deepEqual([needs.answer, needs.needs, needs.namedNotChosen], ['needs_person', 'Will you need visa sponsorship?', undefined], 'the person is asked the question, not one option\'s words');
+});

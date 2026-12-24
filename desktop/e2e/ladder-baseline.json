@@ -168,6 +168,10 @@
   {
    "date": "2026-12-24",
    "reason": "form_check: the form judge's second look at a check it named (3 invented pages); BADGE_RULE, CHECK_AGAIN_RULE and CHECK_SCHEMA join the form judge's fingerprint, asked only on that second look"
+  },
+  {
+   "date": "2026-12-24",
+   "reason": "form_ready: an answered choice question whose other options are unticked is ready (A314, 24 Dec 2026); one new invented page"
   }
  ],
  "promptFingerprint": {
@@ -1678,6 +1682,17 @@
    "status": "exact"
   },
   "ready-de-form-robotics-title-no-check": {
+   "question": "form_ready",
+   "expect": {
+    "outcome": "ready",
+    "accept": [
+     "ready"
+    ]
+   },
+   "outcome": "ready",
+   "status": "exact"
+  },
+  "ready-en-choice-answered-other-options-unticked": {
    "question": "form_ready",
    "expect": {
     "outcome": "ready",

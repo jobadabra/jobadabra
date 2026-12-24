@@ -10,6 +10,8 @@ import {chromium} from '../../e2e/lib/visit-page.mjs';
 import {functionSource} from '../../e2e/ladder-capture.mjs';
 import {PAGE_FILES} from '../../../extension/page-files.js';
 import {submissionPage} from '../../../extension/background-submit.js';
+import {accountSketch as kept} from '../../lib/account-judge.js';
+import {judgedSketch} from '../../lib/form-judge.js';
 
 const CV = {data: Buffer.from('%PDF cv').toString('base64'), name: 'cv.pdf', type: 'application/pdf'};
 const SUBMIT = '<button type="submit">Submit application</button>';
@@ -153,4 +155,18 @@ test('a required search box with a picked value goes on after the live view is c
     assert.deepEqual(left, [], `${name}: nothing left`);
     assert.equal(judged.proof.requiredComplete, true, `${name}: complete, so it goes on`);
   }
+});
+
+// Why (24 Dec 2026, A314, seen live): with "Yes, I would need sponsorship" chosen, the judge named the option not chosen, "No, I already have the right to work there", as still missing: each option
+// stood in its list alone, unticked, with no word of its question. The form was complete and got no Send.
+const VISA = 'Will you need visa sponsorship to work in the country where this role is based?', NO_NEED = 'No, I already have the right to work there', NEED = 'Yes, I would need sponsorship';
+const RADIOS = `<fieldset><label>${VISA} *</label><div><input type="radio" id="v1" name="visa-q"><label for="v1">${NO_NEED}</label></div>
+<div><input type="radio" id="v2" name="visa-q"><label for="v2">${NEED}</label></div></fieldset>`;
+test('a question answered by one of its options is one line for the judge, with its question; unanswered, every option is still listed', async () => {
+  const options = sketch => judgedSketch(kept(sketch)).controls.filter(item => item.type === 'radio').map(item => [item.label, item.state, item.of, item.answered === true]);
+  const answered = await filled(withField(YES_NO, RADIOS), {press: 'button[data-option=yes]', act: page => page.check('#v2')});
+  assert.deepEqual(options(answered.sketch), [[NEED, 'checked', VISA, true]], 'the option not chosen is no open control');
+  const open = await filled(withField(YES_NO, RADIOS), {press: 'button[data-option=yes]'});
+  assert.deepEqual(options(open.sketch), [[NO_NEED, 'unchecked', VISA, false], [NEED, 'unchecked', VISA, false]], 'nothing chosen: both stay, named by their question');
+  assert.equal(answered.sketch.controls.length, open.sketch.controls.length, 'the page\'s own list keeps every control: the fill check numbers them');
 });
