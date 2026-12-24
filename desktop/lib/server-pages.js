@@ -243,7 +243,7 @@ export async function pickUploadSlot(storage, body, {client} = {}) {
 }
 
 /** A judgment's log fields: fixed words, the page's own label, and what the page did with the file (lib/form-judge.js file_state). */
-const judgmentLog = answer => ({botCheck: !!answer.botCheck, ...(answer.check ? {check: answer.check} : {}), ...(answer.needs ? {needs: answer.needs.slice(0, 60)} : {}), ...(answer.needsKind ? {needsKind: answer.needsKind} : {}), ...(answer.fileState ? {file: answer.fileState} : {}), ...(answer.unlisted ? {unlisted: answer.unlisted} : {}), ...(answer.reasked ? {reasked: true} : {}), ...(answer.unnamed ? {unnamed: true} : {})});
+const judgmentLog = answer => ({botCheck: !!answer.botCheck, ...(answer.check ? {check: answer.check} : {}), ...(answer.needs ? {needs: answer.needs.slice(0, 60)} : {}), ...(answer.needsKind ? {needsKind: answer.needsKind} : {}), ...(answer.fileState ? {file: answer.fileState} : {}), ...(answer.unlisted ? {unlisted: answer.unlisted} : {}), ...(answer.namedNotChosen ? {namedNotChosen: true} : {}), ...(Number.isInteger(answer.open) ? {open: answer.open} : {}), ...(answer.reasked ? {reasked: true} : {}), ...(answer.unnamed ? {unnamed: true} : {})});
 // The form judge's login-wall and account-to-create flags, only when it gave them (the apply triage read, PR C2a); an absent flag stays absent, never false.
 const pageFlags = answer => ({...(typeof answer.loginWall === 'boolean' ? {loginWall: answer.loginWall} : {}), ...(typeof answer.accountCreation === 'boolean' ? {accountCreation: answer.accountCreation} : {})});   // words-ok: the judge's own flag names, not a page word list
 // What only a form judgment carries to the extension (extension/next-step.js, ladder/silence.js).

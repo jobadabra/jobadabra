@@ -85,12 +85,22 @@ function verdictOf(found) {
   return found.needs || found.needs_kind || found.blocked_kind || found.login_wall === true || found.account_to_create === true || nextOnFinal
     ? 'unsure' : 'ready';
 }
+// Why (24 Dec 2026, A314, seen live on a real form): a question answered by one of its options listed the other options as unticked controls, with no word of the question; the judge named one as missing
+// ("No, I already have the right to work there" while "Yes, I would need sponsorship" was chosen) and a complete form got no Send. An answered question is one line: its chosen option. Structure only
+// (the page's own radio groups, extension/account-fill.js optionOf); what an answer means stays the judge's.
+const notChosen = item => item.type === 'radio' && item.answered && item.state === 'unchecked';
+/** The sketch (lib/account-judge.js accountSketch) as the form judge reads it: without the options an answered question did not take; their labels are kept in `notChosen`, for the log. Pure. */
+export const judgedSketch = sketch => ({...sketch, controls: sketch.controls.filter(item => !notChosen(item)), notChosen: sketch.controls.filter(notChosen).map(item => item.label)});
+// For the verdict's log line (A314: the judge named a control on a page whose own list showed none open): whether it named an option the question did not take, and how many controls the sketch showed as open.
+const forLog = (said, sketch, namedNotChosen) => ({...(namedNotChosen ? {namedNotChosen} : {}), ...(said === 'needs_person' ? {open: sketch.controls.filter(item => OPEN.has(item.state)).length} : {})});
+/** What the person still owes, as the page names it: an option of an unanswered choice question is shown as its question, never as one option's words. */
+const needsOf = (label, sketch) => (label && sketch.controls.find(item => item.type === 'radio' && item.label === label)?.of?.slice(0, 80)) || label;
 /** One ask of the model about this sketch; `more`: text added after it. -> {found} (its answer as it wrote it) or {error}. */
 async function ask(client, sketch, asked, {more = '', again = false} = {}) {
   const base = asked.length ? FILE_SCHEMA : schema;
   const response = await client.messages.create({model: MODEL, max_tokens: 1000, system: asked.length ? INSTRUCTIONS + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE + CONFIDENCE_RULE + FILE_RULE : INSTRUCTIONS + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE + CONFIDENCE_RULE, output_config: {format: {type: 'json_schema', schema: again ? askedAgain(base) : base}, effort: 'low'},
       messages: [{role: 'user', content: [`Address path: ${sketch.path || '(none)'}`, `Title: ${sketch.title || '(none)'}`, `Headings: ${sketch.headings.join(' | ') || '(none)'}`,
-        `Controls (type · label · required · state):\n${sketch.controls.map(item => `- ${item.type} · ${item.label || '(no label)'}${item.required ? ' · required' : ''}${item.state ? ` · ${item.state}` : ''}${item.beside ? ` · the page wrote beside it after our file went in: "${item.beside}"` : ''}`).join('\n') || '(none)'}`,
+        `Controls (type · label · required · state):\n${sketch.controls.map(item => `- ${item.type} · ${item.label || '(no label)'}${item.of ? ` · an option of the question "${item.of}"` : ''}${item.required ? ' · required' : ''}${item.state ? ` · ${item.state}` : ''}${item.beside ? ` · the page wrote beside it after our file went in: "${item.beside}"` : ''}`).join('\n') || '(none)'}`,
         `Buttons and links: ${sketch.buttons.join(' | ') || '(none)'}`, ...(sketch.onTop ? [`ON TOP of the form: ${sketch.onTop.shape} (${sketch.onTop.role}): ${sketch.onTop.text || '(no text)'} · buttons: [${sketch.onTop.buttons.join(' | ')}]`] : []), `Visible texts:\n${sketch.texts.map(text => `- ${text}`).join('\n') || '(none)'}`, ...(sketch.cornerBadge ? [BADGE_RULE] : []), `Frames: ${sketch.frames.join(' | ') || '(none)'}`].join('\n') + (again ? `\n\n${CHECK_AGAIN_RULE}` : '') + more}]});
   if (response.stop_reason === 'max_tokens') return {error: 'cut off'};
   const found = JSON.parse(response.content?.find(block => block.type === 'text')?.text || '');
@@ -107,20 +117,20 @@ async function askUntilNamed(client, sketch, asked, again) {
   return {found: unnamed ? {...second.found, answer: 'unsure', needs: '', needs_kind: ''} : second.found, reasked: true, ...(unnamed ? {unnamed} : {}), ...dropped(first.found, sketch)};
 }
 /** -> {unlisted} for a named control the page does not list, else nothing. */
-const dropped = (found, sketch) => (found?.needs && !listed(found.needs, sketch) ? {unlisted: String(found.needs).replace(/\S+@\S+|\d{4,}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 60)} : {});
+const dropped = (found, sketch) => (found?.needs && !listed(found.needs, sketch) ? {...(sketch.notChosen?.some(label => plain(label) === plain(found.needs)) ? {namedNotChosen: true} : {}), unlisted: String(found.needs).replace(/\S+@\S+|\d{4,}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 60)} : {});
 /** The judge's answer on an application form, held to its fixed words. `again`: the second look at a check it named, answered with `check` (none | check | unsure) too. A needs_person that names nothing listed is asked once more, with the open controls. */
 export async function judgeForm(client, raw, {again = false} = {}) {
   if (!client) return {error: 'no AI'};
-  const sketch = accountSketch(raw), asked = sketch.controls.filter(item => item.beside);
+  const sketch = judgedSketch(accountSketch(raw)), asked = sketch.controls.filter(item => item.beside);
   try {
-    const {found, error, reasked, unlisted, unnamed} = await askUntilNamed(client, sketch, asked, again);
+    const {found, error, reasked, unlisted, unnamed, namedNotChosen} = await askUntilNamed(client, sketch, asked, again);
     if (error) return {error};
     const check = again ? checkSaid(found) : '';
     if (HOLDS.has(check)) return heldForCheck(check);
     const blocked = found.answer === 'blocked', robot = found.bot_check === true, said = verdictOf(found);   // a ready that names a robot check is the person's
-    return heldByFile({answer: said, ...(typeof found.bot_check === 'boolean' ? {botCheck: robot} : {}), ...(typeof found.login_wall === 'boolean' ? {loginWall: found.login_wall} : {}), ...(typeof found.account_to_create === 'boolean' ? {accountCreation: found.account_to_create} : {}), blockedKind: blocked ? (['dialog', 'error', 'overlay', 'gone'].includes(found.blocked_kind) ? found.blocked_kind : 'overlay') : '', needs: blocked ? '' : listed(found.needs, sketch), needsKind: ['consent', 'choice', 'upload', 'field', 'other'].includes(found.needs_kind) ? found.needs_kind : '',
+    return heldByFile({answer: said, ...(typeof found.bot_check === 'boolean' ? {botCheck: robot} : {}), ...(typeof found.login_wall === 'boolean' ? {loginWall: found.login_wall} : {}), ...(typeof found.account_to_create === 'boolean' ? {accountCreation: found.account_to_create} : {}), blockedKind: blocked ? (['dialog', 'error', 'overlay', 'gone'].includes(found.blocked_kind) ? found.blocked_kind : 'overlay') : '', needs: blocked ? '' : needsOf(listed(found.needs, sketch), sketch), needsKind: ['consent', 'choice', 'upload', 'field', 'other'].includes(found.needs_kind) ? found.needs_kind : '',
       confidence: Math.max(0, Math.min(1, Number(found.confidence) || 0)),
       step: ['middle', 'final'].includes(found.step) ? found.step : 'unsure', nextControl: found.step === 'middle' ? listedButton(found.next_control, sketch) : '',
-      submitControl: (said === 'ready' || unnamed) && found.step === 'final' ? listedButton(found.submit_control, sketch) : '', ...(reasked ? {reasked} : {}), ...(unnamed ? {unnamed} : {}), ...(unlisted ? {unlisted} : {}), ...CHECK_FIELD[check]}, found, asked);
+      submitControl: (said === 'ready' || unnamed) && found.step === 'final' ? listedButton(found.submit_control, sketch) : '', ...(reasked ? {reasked} : {}), ...(unnamed ? {unnamed} : {}), ...(unlisted ? {unlisted} : {}), ...forLog(said, sketch, namedNotChosen), ...CHECK_FIELD[check]}, found, asked);
   } catch (error) { return {error: String(error?.message || 'AI failed').replace(/\s+/g, ' ').slice(0, 120)}; }
 }

@@ -132,9 +132,17 @@ export function accountSketch() {
   const hiddenSlot = el => el.type === 'file' && !!window.__jobadabraReadBack?.shownSlot(el) && !el.closest('[id^=jobadabra], [id^=jobadabra]');   // a CV slot whose input the page hides, by its visible zone (read-back.js), as the panel counts it
   const listed = [...document.querySelectorAll('input, select, textarea')].filter(el => (shown(el) || hiddenSlot(el)) && !['hidden', 'submit', 'button', 'image', 'reset'].includes(el.type));
   listed.forEach((el, index) => el.setAttribute('data-jobadabra-n', String(index + 1)));   // the number the fill ladder's repair names a control by (page/repair-act.js); the judges number them the same way
+  // A radio is one option of a question: the question it belongs to, and whether that question has its answer (another option of its name is chosen).
+  // Why (24 Dec 2026, A314, seen live): each option was listed alone, so with "Yes, I would need sponsorship" chosen the judge named the other option as still missing and a complete form got no Send.
+  const optionOf = el => {
+    if (el.type !== 'radio') return {};
+    const of = clean(window.__jobadabraFillKit?.questionOf?.(el) || el.closest('fieldset')?.querySelector('legend')?.innerText, 100);
+    const answered = !!el.name && [...(el.form || document).querySelectorAll('input[type=radio]')].some(other => other.name === el.name && other.checked);
+    return {...(of ? {of} : {}), ...(answered ? {answered} : {})};
+  };
   const besideOf = words => (words ? {beside: words} : {});   // what the page wrote beside an upload field since our file went in: the form judge says what it means
   const controls = listed.map(el => ({
-    type: el.type, label: clean(nameOf(el), 80), match: matchOf(el), ...ladderOf(el),
+    type: el.type, label: clean(nameOf(el), 80), match: matchOf(el), ...ladderOf(el), ...optionOf(el),
     required: !!el.required || el.getAttribute('aria-required') === 'true' || !!(window.__jobadabraRequired?.untied?.(el) && window.__jobadabraRequired.marked(el)),
     at: (box => `${Math.max(0, Math.min(100, Math.round(100 * (box.left + box.width / 2) / innerWidth)))},${Math.max(0, Math.min(100, Math.round(100 * (box.top + box.height / 2) / innerHeight)))}`)((shown(el) ? el : window.__jobadabraReadBack.shownSlot(el)).getBoundingClientRect()),   // where it is on screen (% of the window): the closer look matches the picture to the control
     ...(el.tagName === 'SELECT' ? {options: [...el.options].map(item => clean(item.text, 40)).filter(Boolean).slice(0, 40)} : {}),
