@@ -21,6 +21,7 @@ import {createKeptQuestions, onlyOffered, pairing, rememberedOf, withQuestions} 
 import {withoutSecrets} from './kept-secrets.js';
 import {isPermit} from './placeless-permits.js';
 import {keyOf as asKey} from '../renderer/question-filter.js';
+import {sameQuestion} from '../shared/app-core/same-question.js';
 import {reliability} from './reliability-records.js';
 
 export const KEEP_DAYS = 30;   // a form kept longer is dropped: its posting and its sign-in are most likely gone
@@ -35,6 +36,10 @@ const keyOf = answer => `${answer.field}\n${answer.label}`;
 const restedOn = (answer, record) => (record?.answer && !answer.mine && !answer.permit && answer.value ? {...answer, facts: record.facts, asked: {label: record.label, answer: record.answer}} : answer);
 // Our own answer that is not to be trusted: marked so before (`doubted`), or one to type while the newest word on its question is another value only offered (an older build typed it back: A328).
 const inDoubt = (each, record) => !each.answer.mine && (each.doubted === true || (each.answer.use === 'fill' && record?.answer?.use === 'propose' && !!plainText(record.answer.value) && plainText(record.answer.value) !== plainText(each.answer.value)));
+// Is a kept field's label this question? Either may be cut: the page's reading at LABEL, a form's report at 120 (app-core/src/same-question.js). Two whole questions that only begin alike are two.
+// Why (24 Dec 2026, review of #5419): the drawer sends the whole question, and an answer to a long one was held nowhere.
+const LABEL = 300;   // ready-handoff.js answersFromSnapshot
+const isAsked = (label, question) => [question, String(question).slice(0, LABEL)].some(text => asKey(label) === asKey(text)) || sameQuestion(label, question) || sameQuestion(question, label);
 const plainText = value => String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 const sameJob = (kept, jobUrl) => !!addressKey(jobUrl) && addressKey(kept?.jobUrl) === addressKey(jobUrl);
 
@@ -204,7 +209,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
    * -> true when the form is kept and has exactly this question.
    */
   function answerMine(session, question, value) {
-    const kept = load(session), same = each => asKey(each.label) === asKey(question);
+    const kept = load(session), same = each => isAsked(each.label, question);
     if (!fresh(kept) || !Array.isArray(kept.answers) || !value) return false;
     const fields = [...new Map([...kept.answers, ...questions.of(session, kept.jobUrl)].filter(same).map(each => [each.field, each])).values()];
     if (fields.length !== 1) return false;
