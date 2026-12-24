@@ -488,3 +488,4 @@ test('A272: a form our server ended as "stopped", with no Stop of the person\'s,
     assert.equal(record.background.server.empty, true, send_ ? 'a send' : 'a fill');
   }
 });
+

@@ -34,10 +34,10 @@ export const runName = (slot, tries = 0) => { const at = new Date(slot + tries *
 
 /**
  * deps: {storage, allowed() -> bool, schedule: {next(kind) -> ms | null, pick(kind, {except}) -> jobs, used(kind, slot, urls), again(urls)}, side (lib/background-apply-cloud.js), build(list) -> {batch}, stamp(job, built) -> what an auto job carries,
- * site: {runSend, runTakeBack, runsRead, stop, handoff}, report: {expect, began}, markApplied(url, why), config(mode), uuid(), now() -> ms, log}.
+ * site: {runSend, runTakeBack, runsRead, stop, handoff}, report: {expect, began}, markApplied(url, why), closed(url) (its posting is closed: the job's stage Closed), config(mode), uuid(), now() -> ms, log}.
  * -> {leave(why), back({all}), elsewhere(kind, slot), stopFor(session), stopForUrl(url), holds(session), handoff(session), codeOf(session), heldPress(session, step), beforeDelete(), afterDelete()}; none throws.
  */
-export function createCloudRuns({storage, allowed, schedule, side, build, stamp, site, ownKey = () => '', report, markApplied, config, uuid, now = Date.now, log = () => {}}) {
+export function createCloudRuns({storage, allowed, schedule, side, build, stamp, site, ownKey = () => '', report, markApplied, closed = async () => {}, config, uuid, now = Date.now, log = () => {}}) {
   const copies = createHeldCopies({storage, site, side, waits: [FILLED, NEEDS], now, log});
   const book = () => ({entries: [], tries: {}, ...storage.settings().cloudRuns});
   const write = patch => storage.saveSettings({cloudRuns: {...book(), ...patch}});
@@ -180,13 +180,15 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
   // What the server told of one form, as the window draws it (renderer/server-form.js).
   const formFacts = (entry, row, told, reason) => ({sentAt: entry.at, endedAt: Date.parse(told.at) || 0, until: Date.parse(row.at) + COPY_MS, why: reason === NEEDS ? whyOf(told) : '', left: told.left || 0,
     ...(reason === NEEDS && [undefined, 'failed', 'no-form', 'stopped'].includes(told.state) ? {empty: true} : {})});   // empty: the server filled nothing (A270); `stopped` with no Stop of the person's says so too (A272)
-  // One form of an ended run comes into Applying. -> 'back' (in the list) | 'again' (may be picked again) | 'done' (the person stopped their named job) | 'later' (the store could not be read).
+  // One form of an ended run comes into Applying. -> 'back' (in the list) | 'again' (may be picked again) | 'done' (the person stopped their named job) | 'closed' (its posting is closed: marked so) | 'later' (the store could not be read).
   async function bringBack(entry, row, job) {
     const named = entry.kind === 'one';
     // A named job is in the list as the server's: it is let go first. One stopped there just leaves; one that ended with nothing still comes back to the person, never silently.
     if (named && !await side.release(job)) return 'later';
     if (named && job.stopped) return 'done';
     const told = (row && row.state !== 'deleted' ? row.jobs : []).find(each => each.job === job.code), reason = reasonOf(told) || (named ? NEEDS : undefined);
+    // A335 (seen live 24 Dec 2026): a posting our server found closed was lost: a named job came back to Needs you with no reason, a scheduled one was picked again. It is closed, and stays out.
+    if (told?.state === 'closed') { await closed(job.url).catch(() => null); return 'closed'; }
     if (!reason) return 'again';
     const filled = await site.handoff(storage, job.code).catch(() => null);   // the page to keep here (A118); none: the card offers Open in my browser, as before
     const facts = formFacts(entry, row || {at: new Date(entry.at).toISOString()}, told || {}, reason);

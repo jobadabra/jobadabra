@@ -9,6 +9,7 @@ import {judgeNew} from './details-review.js';
 import {claudeAi} from './question-ai.js';
 import * as kinds from './details-kinds.js';
 import * as notes from './details-notes.js';
+import {unfold} from './fact-unfold.js';
 import * as surveys from './survey-move.js';
 import {list} from './set-aside.js';
 import {undo as undoSetAside} from './set-aside-undo.js';
@@ -45,6 +46,13 @@ async function carryRights(storage, copy, log) {
   return carried;
 }
 
+// Answers folded into a different one get their line back (lib/fact-unfold.js); a failure is logged and tried again at the next open. Counts, never a value.
+async function unfoldTold(storage, log) {
+  const back = await unfold(storage).catch(failed => { log('profile', 'folded answers not brought back', {error: failed.message}); return 0; });
+  if (back) log('profile', 'folded answers got their lines back', {back});
+  return back;
+}
+
 export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected, needsNotion, log, ai = () => claudeAi(storage), copy}) {
   const tidied = () => {
     const {detailsTidy: lines, surveyTidy: survey, eligibilityFold: fold} = storage.settings(), live = [lines, survey, fold].filter(done => done && !done.undone);
@@ -65,6 +73,7 @@ export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected,
       } catch (failed) { error = displayText(failed, failed.message); log('profile', 'the facts move stopped', {error: failed.message}); }
     }
     try {
+      const back = await unfoldTold(storage, log);
       const tidy = await kinds.tidy(storage, {ai: ai(), ...(copy ? {copy} : {})}).catch(failed => { error = error || failed.message; log('profile', 'the kinds tidy stopped', {error: failed.message}); return {changed: 0}; });
       const split = await notes.split(storage, {ai: ai(), ...(copy ? {copy} : {})}).catch(failed => { error = error || failed.message; log('profile', 'the notes split stopped', {error: failed.message}); return {changed: 0}; });
       if (split.changed) log('profile', 'long Your details lines got a note for the AI', {changed: split.changed});   // a count, never a value
@@ -72,7 +81,7 @@ export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected,
       if (!moved.changed && moved.reason && moved.reason !== 'no-ai') log('profile', 'survey answers not moved', {reason: moved.reason});   // a reason word, never a value
       if (moved.changed) log('profile', 'survey answers got their lists', {changed: moved.changed});   // a count, never a value
       if (tidy.changed) log('profile', 'Your details lines got their kinds', {changed: tidy.changed});   // a count, never a value
-      changed = (tidy.changed || 0) + (split.changed || 0) + (moved.changed || 0);
+      changed = back + (tidy.changed || 0) + (split.changed || 0) + (moved.changed || 0);
       // The AI's word on each answer not judged yet, after the tidy and split changed what they change (lib/details-review.js judgeNew): unclear ones are queued.
       const judged = await judgeNew(storage, {ai: ai()}).catch(failed => { log('profile', 'the answers check stopped', {error: failed.message}); return {judged: 0}; });
       if (judged.judged) log('profile', 'answers checked', {judged: judged.judged, unclear: judged.unclear, unsure: judged.queued});   // counts, never a value
