@@ -149,6 +149,10 @@
   const missWhy = (result, current, row, armed) => (result?.error ? 'fill-error' : result?.held ? 'page-held' : current?.field !== row.field ? 'field-moved' : armed ? 'menu-armed' : 'not-held');
   // Which refusal a fill-error was (A216): the page is stopped (a hand-over, Stop), its helpers did not load, or the type of what was thrown.
   const errorKind = result => (result.stopped ? 'stopped' : result.errorKind || 'not-loaded');
+  /** What a text box of `row` holds before the person's Use replaces it; '' for any other control. */
+  const standing = row => { const el = elOf(row.field); return ['TEXTAREA', 'INPUT'].includes(el?.tagName) && !row.custom && !['combobox', 'radio', 'checkbox', 'file'].includes(row.type) ? String(el.value || '') : ''; };
+  /** The page did not take the person's text (A297): the one that stood there is put back by the fill's own writer, so a refusal leaves the box neither empty nor half typed. */
+  const putBack = (row, was) => { if (was.trim() && elOf(row.field)?.value !== was) window.__jobPilottoFillKnownFields?.([{field: row.field, value: was}]); };
   // A write count alone is only an attempt. Verify that the same control still holds the requested value.
   window.__jobadabraFillOne = async (label, value, person = false) => {
     try {
@@ -161,6 +165,7 @@
       if (!wanted) return {ok: false, why: 'value-refused'};
       // The person's own press is a new try: what the fill's own tries used up on this control (page/attempts.js) does not refuse it.
       for (const mark of ['data-jobadabra-tried', 'data-jobadabra-gaveup']) fieldElement(row)?.removeAttribute?.(mark);   // (a group or a stand-in may be no element)
+      const was = person ? standing(row) : '';
       const result = await window.__jobadabraExtensionFill([{field: row.field, value: wanted, source: 'you, from Jobadabra', ...(person ? {pressed: true} : {})}], {}, null, '', false);
       const el = fieldElement(row);
       const current = await find(label);
@@ -170,6 +175,7 @@
       // Chrome's page translation rewrites the form's words, but not the answers.
       const armed = !!el?.closest('[data-jobadabra-armed]');
       const why = ok ? '' : missWhy(result, current, row, armed);
+      if (!ok && !armed) putBack(row, was);
       return {ok, armed, ...(why ? {why} : {}), ...(why === 'fill-error' ? {kind: errorKind(result)} : {}), ...(armed ? {label: row.label} : {}),   // the armed menu is read back under the field's own words
         translated: /\btranslated-(ltr|rtl)\b/.test(document.documentElement.className)};
     } catch { return {ok: false, why: 'threw'}; }

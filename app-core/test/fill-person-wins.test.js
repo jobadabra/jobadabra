@@ -247,3 +247,15 @@ test('A297: the person\'s Use replaces the draft that stands in the box, on a fo
     assert.equal(box.value, 'My own words.\nIn two lines.', 'a later pass leaves it');
   }
 });
+
+test('A297: a text the page does not take puts the one that stood there back, still marked as a draft', { skip }, async () => {
+  const label = 'Why us?', html = `<label for="l">${label} *</label><textarea id="l" name="l" required></textarea>`;
+  const pages = { 'empties it': box => { box.value = ''; }, 'cuts it': box => { box.value = box.value.slice(0, 5); }, 'calls it wrong': box => box.setAttribute('aria-invalid', 'true') };
+  for (const [name, refuses] of Object.entries(pages)) {
+    const window = open(html), box = window.document.getElementById('l');
+    await fill(window, [{ field: 'l', question: label, value: 'I like this work.', confidence: 'high', use: 'fill', category: 'written', draft: 'draft', declares: 'none' }]);
+    box.addEventListener('input', () => { box.removeAttribute('aria-invalid'); if (/own words/.test(box.value)) refuses(box); });
+    const used = await window.__jobadabraFillOne(label, 'My own words.', true);
+    assert.deepEqual([used.ok, used.why, box.value, box.dataset.jobadabraDraft], [false, 'not-held', 'I like this work.', 'draft'], name);
+  }
+});
