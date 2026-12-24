@@ -159,12 +159,12 @@ test('what is left comes as the ring counts it, and an older extension sends no 
   assert.equal(heard.at(-1).pending, undefined);
 });
 
-test('text we drafted and the person has not read comes through as drafts (an outline’s text is never kept), and is not a failure reason', () => {
+test('text we drafted and the person has not read comes through as drafts (an outline’s text only with no line left to complete: until then it may hold their words), and is not a failure reason', () => {
   review._reset();
   const heard = [];
   review.setReporter(state => heard.push(state));
   review.report(sessions, form({left: 2, missing: [], pending: ['Describe a production incident', 'Why us?'], why: [],
-    drafts: [{label: 'Describe a production incident', outline: true, text: 'never read'}, {label: 'Why us?'}, {nope: 1}, 7]}), 1000);
+    drafts: [{label: 'Describe a production incident', outline: true, text: '• Add: a number\nmy own words'}, {label: 'Why us?'}, {nope: 1}, 7]}), 1000);
   assert.deepEqual(heard.at(-1).drafts, [{label: 'Describe a production incident', outline: true}, {label: 'Why us?', outline: false}]);
   assert.deepEqual(heard.at(-1).reasons, []);
 });

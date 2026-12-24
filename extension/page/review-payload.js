@@ -3,6 +3,9 @@
 // Page world, loaded with the panel (background.js). Guard: app-core/test/review-payload.test.js.
 (() => {
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
+  // The text of a draft of ours that nobody has touched: the person's first edit ends its mark (page/fill-marks.js). An outline keeps its mark while a line is still to complete, so until then it may hold their words and
+  // stays in the page. Why-changed (A297, 24 Dec 2026, seen live): no outline's text was sent, so the drawer showed an empty box for a question the form had our text in.
+  const ourText = ({draft, el}) => { const text = String(el?.value || ''); return draft && text.length <= 4000 && !(draft === 'outline' && /^\s*•\s*Add:/m.test(text)) ? text : ''; };
   window.__jobadabraReviewPayload = (state, watch, {agree, find}) => {
     const cut = window.__jobadabraCut || String;   // required-mark.js (A231)
     const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
@@ -18,7 +21,7 @@
         missing: asked.filter(f => f.required && !f.filled).slice(0, 30).map(f => cut(String(f.label || 'A required field'))),
         // What is filled, so the app can tick each field off as it happens (it keeps the time it first saw each one).
         // What is left, counted as the ring counts it: required, or an answer Claude wrote that is empty again.
-        drafts: state.list.filter(f => f.draft).slice(0, 30).map(f => ({label: cut(String(f.label || '')), outline: f.draft === 'outline', ...(f.draft === 'draft' && String(f.el?.value || '').length <= 4000 ? {text: String(f.el?.value || '')} : {})})),   // text: ours only, the person's first edit ends the draft mark (A205)
+        drafts: state.list.filter(f => f.draft).slice(0, 30).map(f => ({label: cut(String(f.label || '')), outline: f.draft === 'outline', ...(ourText(f) ? {text: ourText(f)} : {})})),   // text: ours only, the person's first edit ends the draft mark (A205)
           // typed by us, not yet read by the person: counted as left, said as drafted
         pending: asked.filter(f => (f.required || f.ai || f.draft) && !f.filled).slice(0, 30).map(f => cut(String(f.label || 'A required field'))),
         busy: !!state.busy, over: !!state.over, account: !!state.account, /* optional: the session page's "Optional questions" card, never a consent (owner, 9 Oct 2026) */ optional: state.list.filter(f => !f.required && !f.ai && !f.filled && !(agree.test(f.label) || f.category === 'legal')).slice(0, 30).map(f => cut(String(f.label || ''))).filter(Boolean), proposals: state.list.filter(f => !f.filled && (f.suggested || f.wants) && !(state.manual || []).includes(f) && (f.required || f.ai || !(agree.test(f.label) || f.category === 'legal'))).filter(f => !personalChoice(f)).slice(0, 30).map(f => ({label: cut(String(f.label || '')), value: String(f.suggested || '').slice(0, 200), key: f.wants || '', guess: !!f.guess, options: (() => { try { return JSON.parse(f.options || '[]').slice(0, 60).map(o => String(o).slice(0, 80)); } catch { return []; } })()})),

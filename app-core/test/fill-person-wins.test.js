@@ -230,3 +230,20 @@ test('the work-rights table\'s answer is typed into a field kept as left for the
   await fill(other, table('Yes'), [gone('q2', 'Current company *')]);
   assert.equal(values(other).q2, '');
 });
+
+// A297 (24 Dec 2026, seen live on 0.9.109, 3 of 3 tries): Use in the drawer was refused for every text box that already held our draft: the fill skips a box that is not empty.
+test('A297: the person\'s Use replaces the draft that stands in the box, on a form nobody reopened; an automatic refill never does', { skip }, async () => {
+  const label = 'Why us?', html = `<label for="l">${label} *</label><textarea id="l" name="l" required></textarea>${field('q1', 'Notice period')}`;
+  for (const draft of ['draft', 'outline']) {
+    const window = open(html), box = window.document.getElementById('l');
+    await fill(window, [{ field: 'l', question: label, value: 'I like this work.', confidence: 'high', use: 'fill', category: 'written', draft, declares: 'none' }, kit('q1', 'Notice period', '3 months')]);
+    assert.deepEqual([box.value, box.dataset.jobadabraDraft], ['I like this work.', draft]);
+    const refill = await window.__jobadabraFillOne(label, 'Another draft.');
+    assert.deepEqual([refill.ok, box.value, box.dataset.jobadabraDraft], [false, 'I like this work.', draft], 'nobody pressed Use');
+    const used = await window.__jobadabraFillOne(label, 'My own words.\nIn two lines.', true);
+    assert.deepEqual([used.ok, box.value, box.dataset.jobadabraDraft], [true, 'My own words.\nIn two lines.', undefined], JSON.stringify(used));
+    assert.deepEqual([(await window.__jobadabraFillOne('Notice period', '2 months', true)).ok, window.document.getElementById('q1').value], [true, '2 months'], 'a one-line box too');
+    await fill(window, [{ field: 'l', question: label, value: 'A later draft.', confidence: 'high', use: 'fill', category: 'written', draft, declares: 'none' }]);
+    assert.equal(box.value, 'My own words.\nIn two lines.', 'a later pass leaves it');
+  }
+});

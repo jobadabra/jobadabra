@@ -87,7 +87,8 @@
     const plain = [];
     for (const item of answers) {
       const row = rowOf[item.field];
-      if (!row || row.filled || row.legal || contactFields.has(item.field)) continue;
+      // Why (A297, 24 Dec 2026): the person's own Use (`pressed`, page/propose.js) replaces what stands in a text box, our draft most of all; any other answer only ever goes in an empty one.
+      if (!row || (row.filled && !item.pressed) || row.legal || contactFields.has(item.field)) continue;
       if (['combobox', 'radio', 'checkbox'].includes(row.type) || row.custom) continue;   // a custom dropdown is operated by page/controls.js below
       plain.push({field: item.field, value: item.value});
     }
