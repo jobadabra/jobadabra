@@ -252,14 +252,14 @@ test('what the page shows after the send decides the word, and only a page that 
   }
 });
 
-test('a check that needs the person is reported as soon as the form is held, before any press; a page that only looks like it, or no answer, is not (24 Dec 2026)', async () => {
-  for (const [find, told, said] of [['check', [{check: true}], ['check true']], [true, [], []], [false, [], []]]) {
-    const w = await sendWorld({find});
-    await w.press.lookForCheck(w.page);
-    assert.deepEqual([w.told, w.said.filter(step => /check/.test(step)), w.asked], [told, said, []], String(find));
-  }
-  const w = await world();
-  await w.press.lookForCheck({});   // a page nobody holds
+// Which page has a check (a badge, a box, no answer): desktop/integration/extension/night-real-check.test.mjs.
+test('a check judged on a form just held is reported before any press, once, and presses nothing (24 Dec 2026)', async () => {
+  let clicks = 0;
+  const w = await sendWorld({clicks: () => { clicks += 1; }});
+  await w.press.checkStands(w.page);
+  await w.press.checkStands(w.page);
+  assert.deepEqual([w.told, w.said.filter(step => /check/.test(step)), w.asked, clicks], [[{check: true}], ['check true'], [], 0]);
+  await w.press.checkStands({});   // a page nobody holds
 });
 
 test('never past an unsolved check: Send clicks nothing, and the drawer goes on once it is solved', async () => {
