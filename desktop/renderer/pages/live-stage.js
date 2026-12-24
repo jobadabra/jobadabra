@@ -43,7 +43,7 @@ export function buildStage({id, buttons = [], takes, streams, onPicture = () => 
     if (!streams()) return;   // a picture still in flight after Hide is not shown
     if (message.w && message.h) { view.w = message.w; view.h = message.h; }
     // A226: null is a picture whose place in the page is not proven; a press says so and goes nowhere (ready-fill/live.mjs).
-    view.sx = message.sx ?? null; view.sy = message.sy ?? null; view.kind = message.kind; view.at = message.at;
+    view.sx = message.sx ?? null; view.sy = message.sy ?? null; view.shape = message.shape ?? null; view.kind = message.kind; view.at = message.at;
     if (view.sx !== null) view.seen = `${view.sx},${view.sy}`;
     view.place?.();
     onPicture();
@@ -60,7 +60,7 @@ function setZoom(view, step) {
   view.zoomText.textContent = `${view.zoom}%`;
 }
 /** What the press log says about the picture pressed on: which kind, how old, how large it was shown. Numbers and a code only. */
-const pictureOf = v => (v.at ? {picture: v.kind === 'first' ? 'still' : 'stream', ageMs: Date.now() - v.at, viewScale: v.img.getBoundingClientRect().width / v.w} : {});
+const pictureOf = v => (v.at ? {picture: v.kind === 'first' ? 'still' : 'stream', ageMs: Date.now() - v.at, viewScale: v.img.getBoundingClientRect().width / v.w, pictureW: v.w, pictureH: v.h} : {});
 // The person's mouse, wheel and keys on the picture go to the page as theirs; while the fill runs they wait (the card says so).
 const nativePasteKey = event => !event.altKey && (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v')
   || (event.shiftKey && event.key === 'Insert'));
@@ -87,7 +87,7 @@ export function wireInput(v) {
     if (type === 'mousePressed') { v.place(); dropped = !gate.steady(); if (dropped) { if (v.takes()) { noteMoved(v); unsent('picture-moved'); } return; } }
     if (type === 'mouseReleased' && dropped) { dropped = false; return; }
     const at = toPage(event.clientX, event.clientY, v.img.getBoundingClientRect(), v.w, v.h);
-    send({t: 'mouse', type, ...at, ...(type === 'mousePressed' ? {sx: v.sx === undefined ? 0 : v.sx, sy: v.sy === undefined ? 0 : v.sy, ...(v.zoom ? {zoom: v.zoom} : {}), ...pictureOf(v)} : {}), button: type === 'mouseMoved' ? 'none' : 'left', buttons: event.buttons, clickCount: type === 'mouseMoved' ? 0 : 1});
+    send({t: 'mouse', type, ...at, ...(type === 'mousePressed' ? {sx: v.sx === undefined ? 0 : v.sx, sy: v.sy === undefined ? 0 : v.sy, ...(v.shape ? {shape: v.shape} : {}), ...(v.zoom ? {zoom: v.zoom} : {}), ...pictureOf(v)} : {}), button: type === 'mouseMoved' ? 'none' : 'left', buttons: event.buttons, clickCount: type === 'mouseMoved' ? 0 : 1});
   };
   let moved = 0;
   v.img.addEventListener('mousedown', event => { v.screen.focus(); mouse('mousePressed')(event); });

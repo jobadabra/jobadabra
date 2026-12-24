@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {forgetToken, installToken} from '../../../lib/install-token.js';
+import {createPlan} from '../../../lib/plan.js';
 
 const storageOf = (settings = {}) => ({settings: () => settings, saveSettings: patch => Object.assign(settings, patch)});
 const site = (status = 200) => {
@@ -49,6 +50,29 @@ test('an offline ask is tried again on the next call; a refused kept token is fo
   forgetToken(storage, 'report');
   await installToken(storage, 'install-1', 'report', {base: 'https://site', fetcher});
   assert.equal(asks.length, 2);
+});
+
+test('the site answers 401 and gives no new token: the kept one is still there afterwards; a new one replaces it', async () => {
+  const kept = {siteTokens: {ai: {install: 'install-1', value: 'old'}}, plan: {at: 1, status: {mode: 'on', plan: 'pro'}}, telemetryId: 'install-1'};
+  for (const [status, after] of [[429, 'old'], [503, 'old'], [200, 'tok-1']]) {
+    const storage = storageOf(structuredClone(kept)), {fetcher} = site(status), sent = [];
+    const answers = async (url, options) => { if (String(url).endsWith('/api/install-token')) return fetcher(url, options); sent.push(options.headers['x-api-key']); return {ok: false, status: 401, json: async () => ({})}; };
+    await createPlan(storage, {fetcher: answers}).refresh();
+    assert.match(sent[0], /\.old$/);
+    assert.equal(sent.length, status === 200 ? 2 : 1, 'asked again only with a new token');
+    assert.equal(storage.settings().siteTokens.ai.value, after, `the site said ${status}`);
+    assert.equal(storage.settings().plan.status.plan, 'pro', 'the last answer stands');
+  }
+});
+
+test('a key only the encrypted store still holds is used, never asked for again; another installation\'s is not', async () => {
+  for (const slot of ['ANTHROPIC_API_KEY', 'JOBADABRA_TRIAL_KEY']) {
+    const {asks, fetcher} = site(), storage = {...storageOf(), secret: name => (name === slot ? 'JPF1.install-1.from-store' : '')};
+    assert.equal(await installToken(storage, 'install-1', 'ai', {base: 'https://site', fetcher}), 'from-store');
+    assert.equal(asks.length, 0);
+    assert.equal(await installToken(storage, 'install-1', 'index', {base: 'https://site', fetcher}), 'tok-1', 'the AI key is no other purpose\'s');
+    assert.equal(await installToken(storage, 'install-2', 'ai', {base: 'https://site', fetcher}), 'tok-1');
+  }
 });
 
 test('tokens kept under the old names are used, so no install asks again after the update', async () => {

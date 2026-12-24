@@ -37,11 +37,11 @@ test('with nothing to seal with, no cookie is kept; LinkedIn and an empty page k
   assert.deepEqual(fs.readdirSync(dir).filter(name => name.endsWith('.json')), ['s1.json']);
 });
 
-test('the copy goes when the application is sent, cancelled or dismissed, and after 30 days', t => {
+test('the copy goes when the application is sent or cancelled, and after 30 days; "It was not sent" keeps it', t => {
   let clock = NOW;
   const kept = createKeptForms(folder(t), {now: () => clock, seal, unseal});
   const keeper = createFormKeeper({kept, page: async () => null, send: async () => {}, log: () => {}});
-  for (const ended of [{state: 'receipt_confirmed'}, {state: 'needs_user_handoff', manualOverride: true, reason: 'cancelled'}, {state: 'needs_user_handoff', manualOverride: true, reason: 'not_sent'}]) {
+  for (const ended of [{state: 'receipt_confirmed'}, {state: 'needs_user_handoff', manualOverride: true, reason: 'cancelled'}]) {
     assert.equal(keeper.keepServed('s1', JOB, HANDOFF), true);
     keeper.settle('s1', ended);
     assert.equal(keeper.has('s1', JOB), false, ended.reason || ended.state);
@@ -49,6 +49,8 @@ test('the copy goes when the application is sent, cancelled or dismissed, and af
   keeper.keepServed('s1', JOB, HANDOFF);
   keeper.settle('s1', {state: 'needs_user_handoff', manualOverride: true, reason: 'filled_on_server'});
   assert.equal(keeper.has('s1', JOB), true, 'its own state keeps it');
+  keeper.settle('s1', {state: 'needs_user_handoff', manualOverride: true, reason: 'not_sent'});   // A325: the application goes on with these answers
+  assert.equal(keeper.has('s1', JOB), true, 'said not sent');
   clock += KEEP_DAYS * 24 * 3600000;
   assert.equal(keeper.has('s1', JOB), false);
 });

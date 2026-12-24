@@ -69,7 +69,7 @@ test('wired to the picture: a press just after it moved sends neither the press 
   const {wireInput} = await import('../../../renderer/pages/live-stage.js');
   let top = 100, width = 0;
   const img = {isConnected: false, addEventListener: (type, fn) => { handlers[type] = fn; }, getBoundingClientRect: () => ({left: 0, top: width ? top : 0, width, height: 450})};
-  const v = {id: 'a', img, screen: {addEventListener() {}, focus() {}, parentNode: node()}, w: 800, h: 450, sx: 0, sy: 40, takes: () => true};
+  const v = {id: 'a', img, screen: {addEventListener() {}, focus() {}, parentNode: node()}, w: 800, h: 450, sx: 0, sy: 40, shape: '800x450|2400', takes: () => true};
   const timer = globalThis.setInterval, watches = [], cleared = [];
   const stop = globalThis.clearInterval;
   globalThis.setInterval = fn => watches.push(fn);
@@ -82,6 +82,7 @@ test('wired to the picture: a press just after it moved sends neither the press 
   press();
   assert.deepEqual(sent.map(m => m.type), ['mousePressed', 'mouseReleased'], 'a still picture takes the click');
   assert.deepEqual([sent[0].sx, sent[0].sy], [0, 40], 'the press says where its picture was');
+  assert.equal(sent[0].shape, '800x450|2400', 'and the page shape it showed (live press, e03f0dca): another page under the same scroll takes no press');
   top = 178;   // pushed down under the pointer
   press();
   assert.equal(sent.length, 2, 'nothing more was sent');
@@ -92,4 +93,18 @@ test('wired to the picture: a press just after it moved sends neither the press 
   globalThis.setInterval = timer; globalThis.clearInterval = stop;
   clearTimeout(v.holdTimer);
   delete globalThis.window; delete globalThis.document; delete globalThis.Node;
+});
+
+// Live press (seen live in 0.9.110, e03f0dca: the owner had zoomed 50 %, 150 %, back to 100 % and gone Small to Large): a point on the picture maps to the same page point whatever the
+// picture's zoom, the drawer's size or the page's scroll, because the mapping reads the picture's box at the press and the page size it shows. Guard of renderer/live-card.js toPage.
+test('live press: a point on the picture lands on the same page point at every zoom, size and scroll', async () => {
+  const {toPage} = await import('../../../renderer/live-card.js');
+  const page = {w: 1440, h: 813}, targets = [[617, 352], [5, 5], [1435, 808]];
+  for (const zoom of [50, 100, 150]) for (const drawer of [600, 1248]) for (const scrolled of [0, 340]) {
+    const width = drawer * zoom / 100, box = {left: 16, top: 94 - scrolled, width, height: width * page.h / page.w};   // the window's own scroll moves the picture's box, not the page
+    for (const [x, y] of targets) {
+      const at = toPage(box.left + x * width / page.w, box.top + y * box.height / page.h, box, page.w, page.h);
+      assert.deepEqual([at.x, at.y], [x, y], `zoom ${zoom}, drawer ${drawer}, window scroll ${scrolled}`);
+    }
+  }
 });

@@ -6,7 +6,7 @@ import {installId} from './pool-share.js';
 import {FREE_BASE} from './ai-free.js';
 import {siteHeaders} from './device-secret.js';
 import {siteOffForUser} from './recipes.js';
-import {forgetToken, installToken} from './install-token.js';
+import {installToken} from './install-token.js';
 import {notificationLanguage} from './notification-language.js';
 import {refreshLanguage} from './notify-channel.js';
 
@@ -19,9 +19,9 @@ export const OFF = {mode: 'off', plan: 'free'};
 export function createPlan(storage, {fetcher = globalThis.fetch, now = () => Date.now(), stored = false} = {}) {
   const off = () => siteOffForUser() && !stored;
   // This install's own token for the site (the one Free AI uses), whatever engine is chosen: an own-key user has no JPF1 key saved, so it is asked for here.
-  async function siteKey() {
+  async function siteKey({fresh = false} = {}) {
     const install = installId(storage);
-    const token = await installToken(storage, install, 'ai', {base: SITE, fetcher});
+    const token = await installToken(storage, install, 'ai', {base: SITE, fetcher, fresh});
     if (!token) throw new Error('no token');
     return `JPF1.${install}.${token}`;
   }
@@ -39,7 +39,7 @@ export function createPlan(storage, {fetcher = globalThis.fetch, now = () => Dat
     if (siteOffForUser()) return stored ? state() : OFF;
     try {
       let response = await fetcher(`${SITE}/api/pro/status`, {headers: siteHeaders(storage, await siteKey())});
-      if (response.status === 401) { forgetToken(storage, 'ai'); response = await fetcher(`${SITE}/api/pro/status`, {headers: siteHeaders(storage, await siteKey())}); }
+      if (response.status === 401) response = await fetcher(`${SITE}/api/pro/status`, {headers: siteHeaders(storage, await siteKey({fresh: true}))});   // no new key: the kept one stays, and so does the last answer
       if (response.status === 404) storage.saveSettings({plan: {at: now(), status: OFF}});
       else if (response.ok) { const body = await response.json(); if (body.ok) storage.saveSettings({plan: {at: now(), status: {...body, ok: undefined}}}); }
     } catch { /* offline: the last answer stands */ }
