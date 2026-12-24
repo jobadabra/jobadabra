@@ -172,7 +172,7 @@
   // before the same menu is clicked for the next choice.
   // The box a person sees as the field, from the control the menu listens on: up through the wrappers that lay it out in a row (a menu's text box beside its arrow) or only wrap it.
   // Why (24 Dec 2026, owner's screenshots: "the yellow borders/UI seems broken"): the hint went in beside the text box inside the menu's row, squeezed against the arrow and wrapped over it,
-  // and the outline went round the text box alone. Stops at a label, the form's own blocks, a wrapper holding another field and 6 levels; never above a wrapper taller than the field by more than a line.
+  // and the outline went round the text box alone. Stops at a label, the form's own blocks, a wrapper holding another field and 6 levels; never above a wrapper that adds words (a label) or is taller than the field.
   const inRow = el => { if (!el || el.matches('form, fieldset, body, html')) return false; const style = getComputedStyle(el); return /flex|grid/.test(style.display) && !/column/.test(style.flexDirection) && el.children.length > 1; };
   const fieldBox = control => {
     let box = control;
@@ -181,7 +181,7 @@
       if (!parent || parent.matches('form, fieldset, label, body, html')) break;
       if ([...parent.querySelectorAll('input:not([type=hidden]), select, textarea, [role=combobox]')].some(other => !box.contains(other))) break;   // a row that also holds another field (a phone's number beside its country)
       const row = inRow(parent);
-      if (!row && parent.getBoundingClientRect().height > box.getBoundingClientRect().height + 8) break;
+      if (!row && (parent.textContent.trim() !== box.textContent.trim() || parent.getBoundingClientRect().height > box.getBoundingClientRect().height + 8)) break;   // a wrapper that adds words (its label) or height is past the field
       box = parent;
     }
     return box;
