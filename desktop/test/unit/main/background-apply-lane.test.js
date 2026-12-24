@@ -58,9 +58,10 @@ test("the person's Send reads the store before it presses, and its confirmation 
   await store.claim(URL_1, 's1', 'b'); await store.ready(URL_1, 's1', 'b', proof); took();
   let pressed = 0;
   assert.equal((await store.personPress(URL_1, 's1', async () => { pressed++; return {ok: true}; })).ok, true);
-  assert.deepEqual(took().slice(0, 2), ['applications.get', 'applications.section']);
+  // The state is read from the store before the press; the job's record (its id never changes) is the one this app already looked up (A298 follow-up, 24 Dec 2026).
+  assert.deepEqual(took().slice(0, 1), ['applications.section']);
   assert.equal((await store.receipt(URL_1, 's1', 'attempt-1', true)).state, 'receipt_confirmed');
-  assert.deepEqual(took(), ['applications.set_section']);
+  assert.deepEqual(took().filter(call => call !== 'events.add'), ['applications.set_section'], 'the reservation is written beside the chain (send-at-once.test.js)');
   const other = rig();
   await other.store.claim(URL_1, 's1', 'b'); await other.store.ready(URL_1, 's1', 'b', proof);
   other.set({state: 'needs_user_handoff', manualOverride: true, reason: 'stopped'});   // changed in the store by something else
