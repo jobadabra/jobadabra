@@ -3,7 +3,7 @@
 import { savedLines } from './declared-facts.js';
 import { settleDemographics } from './demographic-check.js';
 import { filledOf, openOf } from './filled-fields.js';
-import { keptOnly, recheckKept, settleKept } from './kept-recheck.js';
+import { keptOnly, recheckKept, settleKept, whyAskedAgain } from './kept-recheck.js';
 import { factLines, openAgain } from './kept-open.js';
 import { oldKitValues } from './kit-dates.js';
 import { answersFrom, promptMark } from './answer-from.js';
@@ -42,7 +42,7 @@ export async function answerRoute(env, body, { answerForm, answerContext, json: 
   for (const said of still?.restamp || []) await env.onAsked?.(body.url, said);
   // The open and re-asked questions by the page's own ids, never their words, so the log says which question stayed (A161).
   const ids = (some) => (some || []).slice(0, 5).map((id) => String(id).slice(0, 60));
-  if (night) await env.onNightAnswers?.({ fields: all.length, fromNight: night.answers.length, asked: fields.length, ...(who.said.length ? { demographics: who.said.slice(0, 20) } : {}), open: still.stays?.length || 0, ...(still.stays?.length ? { openIds: ids(still.stays) } : {}), ...(still.covered ? { coveredIds: ids(still.covered) } : {}), ...(still.again ? { again: still.again } : {}) });
+  if (night) await env.onNightAnswers?.({ fields: all.length, fromNight: night.answers.length, asked: fields.length, ...(fields.length ? { why: whyAskedAgain(known, fields, night.rechecked, env.isPermit) } : {}), ...(who.said.length ? { demographics: who.said.slice(0, 20) } : {}), open: still.stays?.length || 0, ...(still.stays?.length ? { openIds: ids(still.stays) } : {}), ...(still.covered ? { coveredIds: ids(still.covered) } : {}), ...(still.again ? { again: still.again } : {}) });
   if (night && !fields.length) return json({ answers: [...night.answers, ...back], eligible: true, usd: 0, night: true, kept_fields: keptFields });
   // The desktop app can answer with the user's own Claude Code (env.aiClient); the Worker needs its key.
   if (!aiClient) return json({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);

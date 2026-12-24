@@ -33,6 +33,14 @@ export const allProven = kept => { const proven = new Set(kept?.proven || []); r
 /** The fields whose answer is not proven, by the page's own ids: for the log of a held send, never a word or a value of theirs. */
 export const unprovenFields = kept => { const proven = new Set(kept?.proven || []); return owed(kept || {}).filter(each => !proven.has(keyOf(each))).map(each => String(each.field).slice(0, 60)).slice(0, 5); };
 
+// A new entry of ours: with the verdict of an older one of the same question (`older`) that was checked holding the same value, else as read.
+function freshEntry(older, row, answer) {
+  const checked = older.find(one => one.checked && one.answer.value === answer.value);
+  if (!checked) return {...row, answer};
+  const {draft: _draft, ...verdict} = checked.answer;   // the page's own mark is the last word on it
+  return {...checked, ...row, answer: {...verdict, field: row.field, ...(answer.draft ? {draft: answer.draft} : {})}};
+}
+
 // One read answer put into the kept ones.
 function take(kept, each, byPerson, here) {
   const key = keyOf(each), {value} = each.answer, before = kept.answers.get(key), old = before?.answer.value;
@@ -53,18 +61,21 @@ function take(kept, each, byPerson, here) {
   // What the page says of it (live.mjs `ours`): `ours` = still as our fill left it, so a change is our own late fill's (a text longer than the stamp cannot say so, and then it is theirs); `mine` = no fill of ours shows on it. That last one counts only for a value first seen
   // while the form is theirs: a control of the site's own that we filled may carry no mark either.
   const {mine, ...answer} = each.answer, {ours, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
-  // Why (A152, 22 Dec 2026, live): a page that renames its ids at each load left one entry per load for the same question. One entry a question, the newest; the person's own earlier answer is never replaced by ours.
-  dropOlder(kept.answers, each, key, here);
+  // Why (A152, 22 Dec 2026, live): a page that renames its ids at each load left one entry per load for the same question. One entry a question, the newest, which takes over the older one's verdict when the value is the same (24 Dec 2026, the owner's app.log: without it the AI was asked again at every load); the person's own earlier answer is never replaced by ours.
+  const older = dropOlder(kept.answers, each, key, here);
   kept.answers.delete(key);
-  kept.answers.set(key, {...row, answer: theirs ? {...answer, mine: true} : answer});
+  kept.answers.set(key, theirs ? {...row, answer: {...answer, mine: true}} : freshEntry(older, row, answer));
   return undefined;
 }
 
 // One entry a question (A152): an entry under an id this page no longer has goes when the question stands once on it under a new id. Never the person's own, never one whose id is still on the page,
 // never a question that stands more than once (repeated sections, "Confirm email"): those are different fields.
+// -> the entries it dropped.
 function dropOlder(answers, each, key, here) {
-  if (!each.label || here.labels.get(each.label) !== 1) return;
-  for (const [other, one] of [...answers]) if (other !== key && one.label === each.label && !here.fields.has(one.field) && one.answer.mine !== true) answers.delete(other);
+  if (!each.label || here.labels.get(each.label) !== 1) return [];
+  const older = [...answers].filter(([other, one]) => other !== key && one.label === each.label && !here.fields.has(one.field) && one.answer.mine !== true);
+  for (const [other] of older) answers.delete(other);
+  return older.map(([, one]) => one);
 }
 
 // An answer given in the drawer is kept under the question's words; the page may label the same box differently ("Salary *"). It moves to the page's own words for that very field id, never to

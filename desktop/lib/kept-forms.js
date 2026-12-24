@@ -17,7 +17,7 @@ import {allProven, keptTheirs, markedKept, theirsOf, unprovenFields} from './kep
 import {log as appLog} from './log.js';
 import {createKeptDrafts} from './kept-drafts.js';
 import {createKeptFiles} from './kept-files.js';
-import {createKeptQuestions, onlyOffered, withQuestions} from './kept-questions.js';
+import {createKeptQuestions, onlyOffered, pairing, rememberedOf, withQuestions} from './kept-questions.js';
 import {isPermit} from './placeless-permits.js';
 import {keyOf as asKey} from '../renderer/question-filter.js';
 import {reliability} from './reliability-records.js';
@@ -149,14 +149,17 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const answerAgain = answer => ({...answer, declares: 'none', permit: true, ...(answer.declares === 'held' ? {use: 'propose'} : {})});
   const reread = (kept, asks = again) => (kept?.answers?.some(asks) ? {...kept, answers: kept.answers.map(each => (asks(each) ? {...each, checked: undefined, answer: answerAgain(each.answer)} : each))} : kept);
   function answersFor(url, fields, jobUrl) {
-    const before = keptOf(url, jobUrl), kept = reread(before, each => again(each) || left(each));
-    const said = kept ? questions.of(kept.session, kept.jobUrl) : [];
+    const before = keptOf(url, jobUrl), said = before ? questions.of(before.session, before.jobUrl) : [], {same, recordOf, current} = pairing(fields);
+    const readingOf = each => recordOf(each, said)?.answer?.permit_read;   // how the first fill read a permit question: the table answers it again with no AI (app-core/src/work-answer.js settledAgain)
+    // One the table answered before is put to it again when its reading is kept: no AI, and a permit changed since gives today's answer.
+    const asksAgain = each => again(each) || left(each) || (!!each.tabled && !each.answer.mine && !!readingOf(each));
+    const kept = reread(before, asksAgain);
     if (!kept?.answers.length && !said.length) return null;   // a form left with every question open still has those (Codex on #4984)
-    const asks = new Set((before?.answers || []).filter(each => again(each) || left(each)).map(keyOf)), held = new Set((before?.answers || []).map(keyOf));
-    const readings = new Map(said.filter(each => each.answer?.permit_read).map(each => [keyOf(each), {permit_read: each.answer.permit_read}]));   // how the first fill read a permit question: the table answers it again with no AI (app-core/src/work-answer.js settledAgain)
-    const found = matchAnswers(kept.answers.map(each => (each.checked || each.answer.mine ? each : {...each, answer: {...each.answer, recheck: keyOf(each), ...(asks.has(keyOf(each)) ? readings.get(keyOf(each)) : {})}})), fields);
-    const unplaced = each => !held.has(keyOf(each)) && !!each.answer && again(each);   // one not on the page is filled again from this record (app-core/src/kept-open.js), so it is asked first
-    return withQuestions(found, said.filter(each => !asks.has(keyOf(each)) && !unplaced(each)), [...(kept.emptied || []), ...(kept.cleared || [])]);   // what was said of it before is no check of it
+    const held = before.answers, asks = held.filter(asksAgain), reading = each => { const read = asks.some(one => keyOf(one) === keyOf(each)) && readingOf(each); return read ? {permit_read: read} : {}; };
+    const found = matchAnswers(kept.answers.map(each => (each.checked || each.answer.mine ? each : {...each, answer: {...each.answer, recheck: keyOf(each), ...reading(each)}})), fields);
+    const unplaced = each => !held.some(one => same(one, each)) && !!each.answer && again(each);   // one not on the page is filled again from this record (app-core/src/kept-open.js), so it is asked first
+    const trusted = said.filter(each => !asks.some(one => same(one, each)) && !unplaced(each));   // what was said of it before is no check of it
+    return {...withQuestions(found, current(trusted), [...(kept.emptied || []), ...(kept.cleared || [])]), seen: rememberedOf(fields, said, found.answers)};
   }
   /** How many of our own answers a finished fill (`run`: {pageUrl, trace}) of a restored form only offered (kept-questions.js onlyOffered); 0 for a first fill. */
   function offeredAgain(run, jobUrl) {

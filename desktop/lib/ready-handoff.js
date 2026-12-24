@@ -15,7 +15,8 @@ const forms = new Map();           // the job's address -> {addresses, handoff (
 const MAX_ANSWERS = 200;
 export const MAX_VALUE = 20000;   // Why (20 Dec 2026): at 2,000 a letter the person had edited came back cut, and both sides of the check before Submit were cut alike; no form's box takes more than this
 const DRAFTS = new Set(['draft', 'outline']);   // page/fill-marks.js: what the AI wrote and the person has not read yet, finished or not; typed back, it is marked again
-const words = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** A question's words, for telling whether two wordings are the same one: no case, marks or punctuation. Pure. */
+export const words = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // Pure: what the hand-off's `night` may carry: a role word and answers with the question they were for (any other key is dropped).
 export function nightOf(given) {
