@@ -130,3 +130,29 @@ def one_at_a_time(say, temp=None):
             say(f'waiting: {words}')
             said, last = words, now
         time.sleep(1)
+
+
+PY_SLOTS = 2   # python rule batches at once on this computer, outside the one-run lock (coordinator 27, 24 Dec 2026: "at most two ... or the queue only moves into the processor")
+
+
+def python_slot(say, temp=None, slots=PY_SLOTS):
+    """Wait for one of PY_SLOTS places for a python rule batch; -> an open file whose closing frees the place. These tests only read files, git and their own temp
+    folders (checked 24 Dec 2026: no port, browser or shared temp path among the 46), so they need not wait in the one-run line (one_at_a_time)."""
+    temp = Path(temp or tempfile.gettempdir())
+    try:
+        import fcntl
+    except ImportError:   # Windows: nothing runs this beside another there
+        return open(os.devnull, 'a')
+    told = False
+    while True:
+        for n in range(slots):
+            handle = open(temp / f'jobadabra-near-python-{n}.lock', 'a')
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return handle
+            except OSError:
+                handle.close()
+        if not told:
+            say(f'waiting: {slots} python rule batches already run on this computer')
+            told = True
+        time.sleep(1)

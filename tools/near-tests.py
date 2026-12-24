@@ -34,6 +34,12 @@ FOLDERS = {'desktop': 'desktop', 'worker': 'app-core', 'integration': 'desktop'}
 STAGE = {'desktop': ['scripts/stage.mjs', '--files-only'], 'worker': ['scripts/stage-shared.mjs']}
 HANG = 900         # seconds: the rule batch is never cut by the limit; past this something hangs and the push is stopped
 SLOW_FILE = 20     # seconds: a file that took longer last time starts after the quick ones
+# The change's own quick tests (changed, imports a changed file, names one) run before the rule batches; those reached only through a helper, and slow ones, after them.
+# Why (24 Dec 2026, coordinator 27 after cp's #5373): on a loaded Mac the rule batches used ~270 of the 300 s before the change's tests started, and the picked extension-contract test never ran.
+# The rule batches still run whole: never cut by the limit, only stopped past HANG.
+FIRST = (0, 1, 3)   # affected_near CHANGED, IMPORTS, NAMES
+# Four workers only while the Mac is quiet: the 1-minute load per processor below this. Above it, two, as before (coordinator 27, 24 Dec 2026).
+QUIET_LOAD = 0.5
 CYCLES = 'import cycles (tools/arch-check.py)'
 # Only the test runner's own time limit counts as "ran out of time" (load). A wait inside a test that never came true (a Playwright or app-probe time-out, a TimeoutError) or any
 # thrown error is a real failure and stops the push.
@@ -44,7 +50,7 @@ SHOWN = 25         # lines of a failure printed
 
 
 def order(near, seconds):
-    """(rules, others): lists of (area, path relative to its folder). rules is every rule and guard test (one batch per area). others is the rest in the order they run: by how
+    """(rules, others, first): `first`, the labels of others that run before the rule batches (first_of). (rules, others): lists of (area, path relative to its folder). rules is every rule and guard test (one batch per area). others is the rest in the order they run: by how
     near each is (affected_near: changed, imports, through a helper, names it), slow ones of the same nearness after the quick ones."""
     rules, direct = [], []
     for area, kinds in near.items():
@@ -53,7 +59,7 @@ def order(near, seconds):
         for name in kinds['direct']:
             direct.append((rank.get(name, 1), seconds.get(label_of(area, name[cut:]), 0) > SLOW_FILE, len(direct), (area, name[cut:])))
         rules += [(area, name[cut:]) for name in kinds['rules']]
-    return rules, [item for *_, item in sorted(direct)]
+    return rules, [item for *_, item in sorted(direct)], {label_of(*item) for rank, slow, _, item in direct if rank in FIRST and not slow}
 
 
 def label_of(area, name):
@@ -81,25 +87,37 @@ def command(area, name, node, base, root=None):
     return folder, [node, *flags, f'--test-reporter={ROOT}/desktop/test/reporter-by-file.mjs', name]
 
 
-def jobs(rules, others, node, base, cycles):
-    """What to run, in order: dicts of {label, folder, argv, weight (workers it takes), files (a batch's own, else none), required (never cut by the limit)}."""
-    out = []
+def workers():
+    """2, or 4 while the 1-minute load per processor is under QUIET_LOAD."""
+    try:
+        return 4 if os.getloadavg()[0] / (os.cpu_count() or 1) < QUIET_LOAD else 2
+    except OSError:
+        return 2
+
+
+def jobs(rules, others, node, base, cycles, first=frozenset(), width=2):
+    """What to run, in order: dicts of {label, folder, argv, weight (workers it takes), files (a batch's own, else none), required (never cut by the limit)}.
+    The cycle check, then the change's tests in `first` (labels), then the rule batches, then the rest of the change's tests. `width`: the workers (workers())."""
+    lead, batches = [], []
     if cycles:
         folder, argv = command('check', CYCLES, node, base)
-        out.append({'label': CYCLES, 'folder': folder, 'argv': argv, 'weight': 1, 'files': [], 'required': True, 'area': 'check', 'name': CYCLES})
+        lead.append({'label': CYCLES, 'folder': folder, 'argv': argv, 'weight': 1, 'files': [], 'required': True, 'area': 'check', 'name': CYCLES})
     for area in sorted({area for area, _ in rules}, key=lambda area: area != 'python'):   # python is one process: it fits beside the cycle check
         names = [name for found, name in rules if found == area]
         folder, argv = command(area, names[0], node, base)
         if area == 'python':
             argv = argv[:-1] + [name[:-3].replace('/', '.') for name in names]
         else:
-            argv = argv[:-1] + ['--test-concurrency=2'] + names
-        out.append({'label': f'{len(names)} rule and guard tests ({area})', 'folder': folder, 'argv': argv, 'weight': 1 if area == 'python' else 2,
-                    'files': [(area, name) for name in names], 'required': True, 'area': area, 'name': ''})
-    for area, name in others:
+            argv = argv[:-1] + [f'--test-concurrency={width}'] + names
+        batches.append({'label': f'{len(names)} rule and guard tests ({area})', 'folder': folder, 'argv': argv, 'weight': 1 if area == 'python' else 2,
+                        'files': [(area, name) for name in names], 'required': True, 'area': area, 'name': ''})
+
+    def single(area, name):
         folder, argv = command(area, name, node, base)
-        out.append({'label': label_of(area, name), 'folder': folder, 'argv': argv, 'weight': 1, 'files': [], 'required': False, 'area': area, 'name': name})
-    return out
+        return {'label': label_of(area, name), 'folder': folder, 'argv': argv, 'weight': 1, 'files': [], 'required': False, 'area': area, 'name': name}
+    early = [single(*item) for item in others if label_of(*item) in first]
+    rest = [single(*item) for item in others if label_of(*item) not in first]
+    return lead + early + batches + rest
 
 
 def failed_files(job, text):
@@ -145,7 +163,7 @@ def judge(job, text, retry, node, base, say):
     return [label_of(a, n) for a, n in failed_files(job, text)] if job['files'] else [job['label']], [], []
 
 
-def run(queue, env, node, base, deadline, hang, say, seconds, told):
+def run(queue, env, node, base, deadline, hang, say, seconds, told, width=2):
     """(failing files, files left to CI, files that timed out twice) over jobs()'s list, two workers. A job that is not required does not start or keep running past `deadline`;
     a required one only stops at `hang`. A file that timed out runs once more, alone, after the others. `told` gets the output of each failed single file, by label."""
     queue, again, running, failed, left, undecided = list(queue), [], {}, [], [], []
@@ -168,7 +186,7 @@ def run(queue, env, node, base, deadline, hang, say, seconds, told):
                         del running[process]
             while True:
                 used = sum(job['weight'] for job, *_ in running.values())
-                if queue and used + queue[0]['weight'] <= 2:
+                if queue and used + queue[0]['weight'] <= width:
                     job, retry = queue.pop(0), False
                 elif not queue and again and not running:
                     job, retry = again.pop(0), True
@@ -190,7 +208,7 @@ def run(queue, env, node, base, deadline, hang, say, seconds, told):
                     undecided += new_undecided
                     again += new_again
                 elif job['required']:
-                    say(f'✔ {job["label"]} {seconds[job["label"]]:.0f}s')
+                    say(f'✔ {job["label"]} {seconds[job["label"]]:.0f}s' + slowest(job, output, seconds))
                 output.close()
             if time.monotonic() > beat:
                 running_now = ', '.join('%s %.0fs' % (job['label'].rsplit('/', 1)[-1], time.monotonic() - began) for job, _, began, _ in running.values())
@@ -205,6 +223,36 @@ def run(queue, env, node, base, deadline, hang, say, seconds, told):
         failed += [job['label'] for job in queue if job['required']]   # past `hang` a rule test that never finished stops the push: it may be the broken one
         left += [job['label'] for job in queue if not job['required']]
     return failed, left, undecided
+
+
+FILE_LINE = re.compile(r'^(?:OK|FAILED) +(\S+) +\(.*?, (\d+) ms\)$', re.M)   # desktop/test/reporter-by-file.mjs: one line per file with its time
+
+
+def slowest(job, output, seconds, top=5):
+    """', slowest: a.test.js 41s, …' for a passed node rule batch (its per-file times kept in `seconds` as 'rule <label>'), else ''. Python's batch prints no per-file time.
+    Why (24 Dec 2026, coordinator 27): only the batch's total was kept, so nobody could say which rule tests cost the ~270 s on a loaded Mac."""
+    if job['area'] == 'python' or not job['files']:
+        return ''
+    output.seek(0)
+    found = [(int(ms) / 1000, name) for name, ms in FILE_LINE.findall(output.read())]
+    for took, name in found:
+        seconds[f'rule {job["folder"].name}/{name}'] = round(took, 1)
+    return (', slowest: ' + ', '.join(f'{name.rsplit("/", 1)[-1]} {took:.0f}s' for took, name in sorted(found, reverse=True)[:top])) if found else ''
+
+
+def early_python(rules, env, node, base, say, seconds, told):
+    """Run the python rule batch outside the one-run lock -> (failed, not decided, seconds it took); nothing when there is none. Never cut by the limit, as every rule batch."""
+    batch = [item for item in rules if item[0] == 'python']
+    if not batch:
+        return [], [], 0.0
+    began = time.monotonic()
+    with near_queue.python_slot(say):
+        scratch = tempfile.mkdtemp(prefix='nt-py-')
+        try:
+            failed, left, undecided = run(jobs(batch, [], node, base, False), dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch), node, base, began + HANG, began + HANG, say, seconds, told, 1)
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+    return failed + left, undecided, time.monotonic() - began
 
 
 def not_installed():
@@ -249,6 +297,9 @@ def second_push(record, head, main_commit, others, seconds):
         return others
     plan = near_record.plan(record, head, main_commit, others, since, lambda item: label_of(*item))
     print(f'near-tests: second push: {len(plan["run"])} of {len(others)} files of the change (and every rule test); the rest passed on {plan["passed_on"][:8]} or before', flush=True)
+    # Why (24 Dec 2026, cp's #5373 via coordinator 27): the first push's "left to CI" list sat in the same ship log this push writes over, so nobody saw that extension-contract never ran here.
+    if record.get('left'):
+        print(f'near-tests: the last push left {len(record["left"])} to CI; each runs now (not passed yet):\n  ' + '\n  '.join(record['left']), flush=True)
     return plan['run']
 
 
@@ -307,7 +358,7 @@ def main(argv=None):
             seconds = json.loads(durations.read_text())
         except (OSError, ValueError):
             seconds = {}
-        rules, others = order(near, seconds)
+        rules, others, first = order(near, seconds)
         others = second_push(record, head, main_commit, others, seconds)
         cycles = any(f.endswith(('.js', '.mjs', '.cjs')) and f.startswith(('desktop/', 'extension/', 'app-core/')) for f in changed)   # Why (23 Dec 2026, #5329): a cycle turned "pure checks" red
         ordered = rules + others
@@ -316,6 +367,9 @@ def main(argv=None):
         env.pop('E2E_HEADED', None)   # never a visible browser from a push
         # Why (23 Dec 2026): ship.sh's own settings reached the tests it ran; with SHIP_MODE=pr a test of ship.sh took the PR path and failed only here.
         env = {name: value for name, value in env.items() if not name.startswith('SHIP_')}
+        # The python rule batch reads files only: it runs before this run waits in line, at most two on this computer at once (near_queue.python_slot).
+        # Why (24 Dec 2026, coordinator 27): four sessions waited in one line while that batch (~73 s) held the lock.
+        early_failed, early_undecided, early_took = early_python(rules, env, node, args.base, say, seconds, told_early := {})
         waited = time.monotonic()
         held = near_queue.one_at_a_time(say)
         waited = time.monotonic() - waited   # another run's time is not this one's budget
@@ -336,14 +390,17 @@ def main(argv=None):
     others = [item for item in others if item in ordered]
     if uninstalled:
         print(f'near-tests: {len(uninstalled)} files left to CI, they cannot run here ({"; ".join(sorted(set(missing.values())))}):\n  ' + '\n  '.join(uninstalled), flush=True)
-    say(f'waited {waited:.0f}s for another run; {len(rules)} rule and guard tests (all of them), then {len(others)} tests of the change, nearest first, until {args.budget}s of running')
+    say(f'waited {waited:.0f}s for another run; {len(first & {label_of(*item) for item in others})} quick tests of the change, then {len(rules)} rule and guard tests (all of them), then the other tests of the change, nearest first, until {args.budget}s of running; {workers()} workers')
     # Why (23 Dec 2026): a test killed at the budget never removes its temp folder, and this computer's disk filled up. So each run has its own, removed whole at the end.
     scratch = tempfile.mkdtemp(prefix='nt-')
     told, excused = {}, []
     try:
-        began = started + waited
+        began = started + waited + early_took   # the time the python batch took before the line is not this run's budget
         own = dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch)
-        failed, left, undecided = run(jobs(rules, others, node, args.base, cycles), own, node, args.base, began + args.budget, began + HANG, say, seconds, told)
+        width = workers()
+        failed, left, undecided = run(jobs([item for item in rules if item[0] != 'python'], others, node, args.base, cycles, first, width), own, node, args.base, began + args.budget, began + HANG, say, seconds, told, width)
+        failed, undecided = early_failed + failed, early_undecided + undecided
+        told = {**told_early, **told}
         stop_rules = {label_of(*item) for item in rules} | {CYCLES}
         failed, excused = excuse(failed, told, set(changed), stop_rules, {label_of(*item): item for item in others}, own, node, args.base, began + args.budget, say)
     finally:

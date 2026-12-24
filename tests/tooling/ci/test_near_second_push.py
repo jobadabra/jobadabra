@@ -108,3 +108,40 @@ class Queue(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Order(unittest.TestCase):
+    """The change's quick tests go first; every rule batch still runs whole, never cut by the limit; two python rule batches at most beside the line (24 Dec 2026, coordinator 27)."""
+    def setUp(self):
+        import sys
+        sys.path.insert(0, str(ROOT / 'tools'))
+        self.nt = load('near-tests')
+
+    def test_the_change_quick_tests_lead_and_every_rule_batch_stays_required(self):
+        rules = [('desktop', 'test/guards/g.test.js'), ('python', 'tests/guards/test_g.py')]
+        out = self.nt.jobs(rules, [A, B], 'node', 'origin/main', True, {label(A)})
+        names = [job['label'] for job in out]
+        self.assertEqual(names[:2], [self.nt.CYCLES, label(A)])
+        batches = [job for job in out if job['files']]
+        self.assertEqual(len(batches), 2, 'no rule batch is dropped')
+        self.assertTrue(all(job['required'] for job in batches), 'never cut by the limit')
+        self.assertLess(names.index(batches[-1]['label']), names.index(label(B)), 'the other tests come after the rule batches')
+
+    def test_two_python_rule_batches_at_most_at_once(self):
+        queue = load('near_queue')
+        with tempfile.TemporaryDirectory() as folder:
+            one, two = queue.python_slot(print, folder), queue.python_slot(print, folder)
+            said = []
+            import threading
+            third = threading.Thread(target=lambda: said.append(queue.python_slot(said.append, folder)))
+            third.start()
+            for _ in range(500):   # until the third says it waits (a state, not a pause)
+                if said:
+                    break
+                time.sleep(0.01)
+            self.assertEqual(said, ['waiting: 2 python rule batches already run on this computer'], 'the third waits')
+            one.close()
+            third.join(5)
+            self.assertEqual(len(said), 2, 'it goes once a place is free')
+            two.close()
+            said[1].close()
