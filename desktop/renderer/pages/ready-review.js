@@ -12,6 +12,7 @@ import {answerControl} from '../question-control.js';
 import {oncePerDocument, reviewGroups} from '../review-rows.js';
 import {actionButton} from './action-row.js';
 import {fileLink, openable} from './form-file.js';
+import {keepRead, lastRead, marksOf} from './read-answers.js';
 
 const w = (key, values) => t(`pagesReadyReview.${key}`, values);
 /** A document by what it is, whatever the page calls its button; any other question by its own words. */
@@ -39,17 +40,42 @@ function editor(row, value, onChange) {
  * `session`: its id; `knockouts()`: the form report's labels that can reject; `unread()`: those the AI wrote and nobody read yet; `on`: {showLive(), toast(title, text, tone), changed(): the read's result is in (the drawer's title and Send follow), needsYou(): the form went to Needs you}.
  * -> {root, read(), follow(report): read again when the form's report changed, rows(): what is shown now (null before a read), state: 'reading' | 'silent' | 'closed' | 'read', count, open: the required questions left, markChanged(labels), regroup(): drawn again when the report marks other questions}.
  */
-export function readyReview({session, knockouts = () => [], unread = () => [], on}) {
+export function readyReview({session, knockouts = () => [], unread = () => [], waits = () => true, on}) {
   const root = el('div', 'rv'), drafts = new Map();   // drafts: a row's name -> what is being typed there
   const review = {root, state: 'reading', count: 0, left: [], busy: 0, read, follow, rows: () => (review.state === 'read' ? data.rows : null), 
-    regroup() { if (review.state === 'read' && marks !== marksNow()) draw(); },   // the form's report came, or changed, after the read
-    markChanged(labels) { changed = new Set(labels.map(keyOf)); draw(); }};
-  let data = {rows: [], saved: [], savedAt: null}, changed = new Set(), turn = 0, marks = '';
+    regroup() { if (stale) read(); else if (review.state === 'read' && marks !== marksNow()) draw(); },   // the form's report came, or changed, after the read
+    markChanged(labels) { refused = new Set(labels.map(keyOf)); draw(); }};
+  let data = {rows: [], saved: [], savedAt: null}, refused = new Set(), turn = 0, marks = '';
   let files = [];   // the names of the files in the form that can be opened (form-file.js)
-  let followed = '', told = null;   // told: {row: value} as the person last saw them, until a read has landed after the form's report changed
+  // `told`: the answers as the person last read them (read-answers.js), until a read has landed after the form's report changed; at first what they read before the app restarted. `differs`: each question that is
+  // not as they read it, with the mark it had then. `stale`: the form is being filled again, so what stands here is no longer its page.
+  let followed = '', told = lastRead(session), differs = new Map(), stale = false;
+  const own = new Set();   // the questions the person answered here since the last read
+  const readNow = () => new Map([...marksOf(data.rows)].map(([key, {mark}]) => [key, differs.has(key) ? differs.get(key).mark : mark]));
+  const isChanged = row => refused.has(keyOf(row.label)) || [...differs.values()].some(each => each.label === row.label);
+  /** The person set this answer themself: nothing to tell them about it. */
+  function ownAnswer({label}) {
+    refused.delete(keyOf(label));
+    for (const [key, each] of marksOf(data.rows)) if (each.label === label) { differs.delete(key); own.add(key); }
+  }
+  /** After a read: what is not as the person read it. An answer that is again the one they read loses its mark, a reopened form's too. */
+  function compare() {
+    const now = marksOf(data.rows), before = differs;
+    differs = new Map();
+    for (const [key, {label, mark}] of now) {
+      const read = before.has(key) ? before.get(key).mark : told && !own.has(key) ? told.get(key) : mark;
+      if (read !== mark) differs.set(key, {label, mark: read});
+    }
+    told = null;
+    own.clear();
+    keepRead(session, new Map([...now].map(([key, {mark}]) => [key, mark])));   // shown with its mark, so read: the next opening starts from here
+  }
   const marksNow = () => JSON.stringify([knockouts(), unread()]);
 
   async function read() {
+    // Why (A293, 24 Dec 2026): a form that is filled again is empty at first; reading it then would make each answer put back look like a change. It is read once it waits for the person again (regroup).
+    if (!waits()) { if (review.state === 'read') told ||= readNow(); stale = true; review.state = 'reading'; turn += 1; draw(); return; }
+    stale = false;
     const mine = turn += 1, first = review.state !== 'read';
     if (first) { review.state = 'reading'; draw(); }
     const [result, names] = await Promise.all([Promise.resolve(window.pilot.reviewRead(session)).catch(() => null), openable(session)]);
@@ -58,10 +84,7 @@ export function readyReview({session, knockouts = () => [], unread = () => [], o
     if (result?.ok) { data = result; files = names; }
     review.count = oncePerDocument(data.rows).length + (data.saved || []).length;
     review.left = result?.open || [];
-    if (told && review.state === 'read') {   // here, not after one read: a newer read may overtake the one the report asked for
-      changed = new Set([...changed, ...data.rows.filter(row => told.get(nameOf(row)) !== row.value).map(row => keyOf(row.label))]);
-      told = null;
-    }
+    if (review.state === 'read') compare();   // here, not after one read: a newer read may overtake the one the report asked for
     draw(); on.changed();
   }
   /**
@@ -73,7 +96,7 @@ export function readyReview({session, knockouts = () => [], unread = () => [], o
     const labels = list => (list || []).map(one => one?.label ?? one), key = JSON.stringify([report.left, labels(report.filled), labels(report.optional), labels(report.pending), labels(report.missing), labels(report.manual)]);
     if (key === followed || review.busy) return;   // a correction on its way reads the page again itself
     followed = key;
-    if (review.state === 'read') told ||= new Map(data.rows.map(row => [nameOf(row), row.value]));
+    if (review.state === 'read') told ||= readNow();
     await read();
     if (review.state === 'silent') followed = '';   // the next report asks again
   }
@@ -84,6 +107,7 @@ export function readyReview({session, knockouts = () => [], unread = () => [], o
       lock(false);
       if (!result?.ok) { on.toast(w('notTaken'), w('notTakenHint'), 'warn'); return; }   // what they typed stays in its box
       drafts.delete(nameOf(row));
+      ownAnswer(row);
       await after(result);
     } finally { hold(-1); }
   }
@@ -95,6 +119,7 @@ export function readyReview({session, knockouts = () => [], unread = () => [], o
       const result = await Promise.resolve(window.pilot.reviewFile(session, {id: row.id, label: row.label})).catch(() => null);
       if (result?.why === 'cancelled') return;
       if (!result?.ok) { on.toast(w('notTaken'), w('notTakenHint'), 'warn'); return; }
+      ownAnswer(row);
       await after(result);
     } finally { hold(-1); }
   }
@@ -133,7 +158,7 @@ export function readyReview({session, knockouts = () => [], unread = () => [], o
   function rowNode(row) {
     const node = el('li', 'rv-row'), head = el('span', 'rv-q', titleOf(row)), editing = drafts.has(nameOf(row));
     node.rowName = nameOf(row);
-    const said = row.saved ? w('saved', {time: date(data.savedAt || Date.now(), {timeStyle: 'short'})}) : changed.has(keyOf(row.label)) ? w('changed') : row.draft ? t('pagesNextStep.readDraftTitle', {count: 1}) : '';
+    const said = row.saved ? w('saved', {time: date(data.savedAt || Date.now(), {timeStyle: 'short'})}) : isChanged(row) ? w('changed') : row.draft ? t('pagesNextStep.readDraftTitle', {count: 1}) : '';
     if (said) head.append(el('span', row.saved ? 'rv-said' : 'rv-said is-changed', said));
     node.append(head);
     if (editing) { node.append(editLine(row)); return node; }

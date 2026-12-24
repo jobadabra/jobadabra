@@ -133,3 +133,24 @@ test('A142: the mark is not lost when another read overtakes, or when the page d
   waits[2](other); await tick();
   assert.match(body(), /Changed since you read it.*b@example\.test/);
 });
+
+test('A293: while a form is filled again its page is not read as its answers, and the same answers come back without a mark', async t => {
+  t.after(closeLive);
+  let reads = 0;
+  const landed = known.reviewRead, item = itemOf('again');
+  known.reviewRead = async () => { reads += 1; return read; };
+  t.after(() => { known.reviewRead = landed; });
+  read = {ok: true, rows: [ROW], saved: [], open: []};
+  renderLive(item, {}); await tick();
+  const before = reads;
+  read = {ok: true, rows: [{...ROW, id: 'page:new', value: ''}], saved: [], open: ['Email']};
+  renderLive({...item, background: {...item.background, state: 'filling', restored: true}}, {}); await tick();
+  formReport({id: 'again', left: 1, missing: ['Email']}); await tick();
+  assert.equal(reads, before, 'an empty form is not read');
+  read = {ok: true, rows: [{...ROW, id: 'page:new'}], saved: [], open: []};
+  formReport({id: 'again', left: 0, filled: ['Email']}); await tick();
+  renderLive(item, {}); await tick();
+  assert.match(body(), /a@example.test/);
+  assert.doesNotMatch(body(), /Changed since you read it/);
+  assert.equal(!!button('Send').disabled, false);
+});

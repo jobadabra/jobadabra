@@ -53,19 +53,21 @@ import {trackHeld, trackUse} from './answer-flow.js';
 import {isAgreement, keepAnswer} from './after-check-answers.js';
 import {atCheck} from '../renderer/at-check.js';
 import {sendOwnerFor} from './send-owner.js';
+import {asComing, startComing} from './background-continue.js';
 
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };   // a job's site, '' for no address
 
 /** -> the session listener for terminals.onChange: each change also writes the live step log, and a new step of the log tells the window ('journal': the Sessions page redraws if shown). */
 export function watchSessions(toWindow, storage) {
   journal.onChange(() => toWindow('session', 'journal', {}));
+  startComing(terminals.list());
   applicationReport.restored(terminals.list());   // main.js calls this once, after the kept sessions and their forms are back
   return (event, payload) => {
     if (event === 'update') { journal.observe(payload); appliedAgain(storage, payload); }   // before the window hears it: the job list it reads has no old mark
     applyFlowWatch.session(event, payload);   // how each application ends, for Flow health
     openFlow.session(event, payload);   // and how long the person waited for the form to open
     applicationReport.session(event, payload);
-    toWindow('session', event, payload);
+    toWindow('session', event, asComing(payload));
   };
 }
 const REOPEN_MS = 15 * 1000;
@@ -349,7 +351,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
   const demoSessions = () => JSON.parse(fs.readFileSync(demoPath(here, 'sessions.json'), 'utf8'));
   checkedSessions.handle('sessions', () => {
     const started = Date.now();
-    const list = DEMO ? demoSessions() : terminals.list().map(item => (item.background ? {...item, journal: journal.journalOf(item.id)} : item));
+    const list = DEMO ? demoSessions() : terminals.list().map(asComing).map(item => (item.background ? {...item, journal: journal.journalOf(item.id)} : item));
     // Why (21 Dec 2026, owner): Needs you must identify a posting even when its job row hasn't loaded.
     const identified = list.map(item => item.url?.trim() ? {...item, jobCode: jobCode(item.url)} : item);
     const ms = Date.now() - started;

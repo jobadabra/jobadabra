@@ -1,6 +1,7 @@
 // One-time moves of user data from this Mac to Notion, the source of truth (the Mac keeps only keys, large
 // files and caches). Each step runs at start-up while it has something to move, and only deletes the local
 // copy after Notion confirmed it has the data, so nothing is ever lost. A failed step retries next start.
+import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as contact from './contact.js';
@@ -13,6 +14,21 @@ import * as schema from './schema.js';
 import * as pipeline from './pipeline.js';
 import * as strategy from './strategy.js';
 import {writePrivate} from './private-file.js';
+
+// What the 'workspace' step's check rests on: the databases' ids and what this version needs in them.
+const workspaceKey = (ids, needs = schema.load()) => (needs ? createHash('sha256').update(JSON.stringify([needs, Object.keys(needs.databases || {}).map(name => ids?.[name] || '')])).digest('hex').slice(0, 16) : '');
+// The steps that write job rows, each with the setting that says it is done.
+const ROW_STEPS = ['reachedViaFilled', 'originFilled'];
+/**
+ * Whether the start-up moves can still change what a job's row holds or lacks: the look for forms a quit cut off (lib/background-handlers.js) waits for them only then.
+ * Why (24 Dec 2026, the owner's app.log): it waited 15 to 19 s at every start for a check that found nothing to do.
+ * Invariant: true whenever it is not certain: another version's columns, another workspace, a check that failed or left something to do by hand, a strategy still to move in.
+ */
+export function movesTouchJobs(storage) {
+  if (!notionGate.notionInUse(storage)) return false;   // run() does nothing then
+  const settings = storage.settings(), key = workspaceKey(settings.notionIds);
+  return !key || settings.workspaceReady !== key || !!settings.notionMoveIn || ROW_STEPS.some(name => !settings[name]);
+}
 
 // onMac: why the step does not run while the data lives on this Mac (the rule in run(): nothing in migrate runs unless Notion is the store).
 // 'data': it moves (or deletes) this Mac's data into Notion, or fills Notion's rows: "Move my data to Notion" (lib/store-move.js) copies and
@@ -31,6 +47,7 @@ export const STEPS = [
   {name: 'workspace', onMac: 'workspace', run: async (storage, fetcher) => {
     const fixed = await schema.repair(storage.secret('NOTION_TOKEN'), storage.settings().notionIds || {}, schema.load(), fetcher);
     for (const step of fixed.manual || []) log('notion', `Do by hand in Notion: ${step}`);
+    storage.saveSettings({workspaceReady: fixed.manual?.length ? undefined : workspaceKey(fixed.ids)});
     if (!fixed.created.length && !fixed.columns.length && !fixed.renamed?.length) return false;
     storage.saveSettings({notionIds: fixed.ids});
     return true;

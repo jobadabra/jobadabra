@@ -92,3 +92,38 @@ test('a page that does not answer shows no answers, only Read it again', async (
   assert.deepEqual([review.rows(), rowsOf(review).length], [null, 0]);
   assert.match(text(review.root), /did not answer.*Read it again/);
 });
+
+test('A293: a form that comes back after a restart marks only an answer that is really different from the one that was read', async t => {
+  const before = answer, kept = new Map();
+  globalThis.localStorage = {getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value)};
+  t.after(() => { answer = before; delete globalThis.localStorage; });
+  const page = (load, values) => ({ok: true, saved: [], open: [], rows: Object.entries(values).map(([label, value]) => ({...row(label, value), id: `page:${load}:${label}`}))});   // a new id at each load, as on Ashby
+  const all = {Name: 'Mara Lindqvist', 'E-mail': 'mara@example.test', City: 'Bern'}, empty = {Name: '', 'E-mail': '', City: ''};
+  const marked = review => rowsOf(review).filter(node => /Changed since you read it/.test(text(node))).map(node => node.rowName.split('\n')[1]);
+  const opened = waits => readyReview({session: 'back', waits, on: {showLive() {}, toast() {}, changed() {}, needsYou() {}}});
+  answer = page(1, all);
+  await opened().read();
+  assert.doesNotMatch([...kept.values()].join(''), /Mara|mara@|Bern|Name|City/, 'no answer and no question is kept in words');
+
+  // The restart: the drawer is open while the form is filled again, and its reports come one by one.
+  let ready = false;
+  answer = page(2, empty);
+  const review = opened(() => ready);
+  await review.read();
+  await review.follow({id: 'back', left: 3, missing: ['Name', 'E-mail', 'City']});
+  answer = page(2, all);
+  await review.follow({id: 'back', left: 0, filled: Object.keys(all)});
+  assert.equal(review.state, 'reading', 'nothing of a form being filled is shown as its answers');
+  ready = true; review.regroup(); await new Promise(setImmediate);
+  assert.deepEqual([review.state, marked(review)], ['read', []], 'the same answers');
+
+  // The next one brings back a different city, and in the same window the form is filled once more.
+  answer = page(3, {...all, City: 'Zurich'});
+  const next = opened(() => ready);
+  await next.read();
+  assert.deepEqual(marked(next), ['City']);
+  ready = false; answer = page(4, empty);
+  await next.follow({id: 'back', left: 3});
+  ready = true; answer = page(4, all); next.regroup(); await new Promise(setImmediate);
+  assert.deepEqual(marked(next), [], 'the answer that was read is back');
+});

@@ -41,7 +41,7 @@ export function liveLine(id) {
 export const showsReview = (item, card) => item.background?.state === 'ready_for_review' && !item.background.manualOverride && card.live && !card.asks && !card.names;
 /** The view's review, made and read once per open form; `on`: ready-review.js. */
 export function reviewOf(v, on) {
-  if (!v.review) { v.review = readyReview({session: v.id, knockouts: on.knockouts, unread: on.unread, on}); v.review.read(); }
+  if (!v.review) { v.review = readyReview({session: v.id, knockouts: on.knockouts, unread: on.unread, waits: on.waits, on}); v.review.read(); }
   v.review.regroup();
   return v.review;
 }

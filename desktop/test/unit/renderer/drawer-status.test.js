@@ -42,6 +42,15 @@ test('a reopening form names its step from what the page said, never a made-up o
   assert.equal(of(background).path[0].label, 'Reopening');
 });
 
+// 24 Dec 2026, the owner's restart: six kept forms said "Reopening" while two at a time were opened.
+test('a kept form queued behind the others waits for its turn; the one being opened says Reopening', () => {
+  const queued = of({state: 'queued', restored: true, waitsForSlot: true});
+  assert.deepEqual([queued.kind, queued.title, queued.moving, queued.path[0].label], ['queued', 'Waiting for its turn', false, 'Filled']);
+  assert.match(queued.text, /^Jobadabra restarted\. It opens this form again and puts back the same answers\. Nothing is sent\.$/);
+  assert.equal(of({state: 'queued', restored: true, pressed: true, waitsForSlot: true}).text, 'Jobadabra opens this form again and puts back the same answers. Nothing is sent.');
+  assert.equal(of({state: 'queued', restored: true}).kind, 'reopening');
+});
+
 test('a form with answers left names them and does not send the person to the site to submit', () => {
   const status = drawerStatus({background: {state: 'ready_for_review'}, card: {kind: 'review', step: 'finishForm', title: 'Finish the fields', note: 'submit it yourself'}, names: ['Salary expectation', 'Notice period']});
   // Why-changed: the title named every question — owner, 22 Dec 2026, via coordinator 27, A138 ("too long/verbose"): only the count; the names are the list under it.
