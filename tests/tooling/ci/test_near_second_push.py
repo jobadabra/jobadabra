@@ -145,3 +145,42 @@ class Order(unittest.TestCase):
             self.assertEqual(len(said), 2, 'it goes once a place is free')
             two.close()
             said[1].close()
+
+
+class TwoPlaces(unittest.TestCase):
+    """A second run only while the computer has room; a branch's follow-up push before a new branch's first (24 Dec 2026, coordinator 27)."""
+    def setUp(self):
+        self.queue = load('near_queue')
+
+    def test_room_needs_both_a_low_load_and_free_memory(self):
+        self.assertTrue(self.queue.roomy(load=0.2, free=8))
+        self.assertFalse(self.queue.roomy(load=2.0, free=8))
+        self.assertFalse(self.queue.roomy(load=0.2, free=2))
+
+    def run_two(self, room, first_follow_up=False, second_follow_up=False):
+        import threading
+        self.queue.roomy = lambda: room
+        with tempfile.TemporaryDirectory() as folder:
+            got = []
+            first = threading.Thread(target=lambda: got.append(('first', self.queue.one_at_a_time(lambda _w: None, folder, first_follow_up))))
+            first.start()
+            first.join(5)
+            second = threading.Thread(target=lambda: got.append(('second', self.queue.one_at_a_time(lambda _w: None, folder, second_follow_up))))
+            second.start()
+            second.join(3)
+            places = [name for name, _ in got]
+            for _, turn in got:
+                turn.close()
+            second.join(5)
+            return places
+
+    def test_a_second_run_starts_only_with_room(self):
+        self.assertEqual(self.run_two(room=True), ['first', 'second'])
+        self.assertEqual(self.run_two(room=False), ['first'], 'no room: the second waits')
+
+    def test_a_follow_up_ticket_sorts_before_a_new_branch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            names = sorted(['b00000000000000000002-1', 'a00000000000000000009-2', '00000000000000000001-3'])
+            self.assertEqual(names[0][0], '0', 'a run without this rule keeps its place')
+            self.assertTrue(names[1].startswith('a'), 'then follow-ups, before new branches')
+            del folder

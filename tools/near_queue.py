@@ -1,4 +1,5 @@
-"""The queue for tools/near-tests.py: one run at a time on a computer, first come, first served, and each waiting run says its place."""
+"""The queue for tools/near-tests.py: one run at a time on a computer (two while it has room, roomy()), first come, first served, a branch's follow-up push before a new
+branch's first, and each waiting run says its place."""
 # Why (24 Dec 2026): every waiter polled one lock once a second, so the next holder was random: with five pushes waiting one waited 23 minutes while later ones went first.
 import json
 import os
@@ -10,6 +11,10 @@ from pathlib import Path
 LOCK = 'jobadabra-near-tests.lock'
 QUEUE = 'jobadabra-near-tests.queue'   # one ticket per run, named <arrival ns>-<pid>; it only decides the order, the lock below stays the one thing that keeps two runs apart
 TOOK = 'jobadabra-near-runs.json'   # how long the last runs held the lock, for "about N min"
+SECOND = LOCK + '.2'   # the second place, taken only while the computer has room
+# Two runs at once only below this 1-minute load per processor and with this much memory free. Checked 24 Dec 2026: two runs share no port (the OS picks), no browser
+# profile (each a fresh temp folder) and no temp path (each run its own TMPDIR). Why (coordinator 27, 24 Dec 2026): 9 pushes waited in one line, the oldest 12.5 min.
+ROOMY_LOAD, ROOMY_FREE_GB = 0.75, 6
 STALE = 60   # a waiting run touches its ticket every second; a ticket left untouched this long is not a waiting run (its pid may have been reused)
 SAY_AGAIN = 60
 
@@ -40,6 +45,38 @@ def tickets(folder, now):
     return live
 
 
+def free_gb():
+    """Memory the computer can give at once, in GB (free + inactive pages on macOS, MemAvailable on Linux); 0 when it cannot be read."""
+    try:
+        with open('/proc/meminfo') as meminfo:
+            return next(int(line.split()[1]) for line in meminfo if line.startswith('MemAvailable')) / 2**20
+    except (OSError, StopIteration, ValueError):
+        pass
+    try:
+        import subprocess
+        out = subprocess.run(['vm_stat'], capture_output=True, text=True, timeout=5).stdout
+        size = int(out.split('page size of ')[1].split()[0])
+        pages = sum(int(line.split(':')[1].strip().rstrip('.')) for line in out.splitlines() if line.startswith(('Pages free', 'Pages inactive', 'Pages speculative')))
+        return pages * size / 2**30
+    except (OSError, IndexError, ValueError, subprocess.SubprocessError):
+        return 0.0
+
+
+def roomy(load=None, free=None):
+    """Whether a second run may start beside one: a low load per processor and enough free memory."""
+    try:
+        load = os.getloadavg()[0] / (os.cpu_count() or 1) if load is None else load
+    except OSError:
+        return False
+    return load < ROOMY_LOAD and (free_gb() if free is None else free) >= ROOMY_FREE_GB
+
+
+def started_at(ticket):
+    """(when its run started, the place it holds: 0 or 1) from a running ticket's text; an old run's text is only the time."""
+    words = ticket.read_text().split()
+    return float(words[0]), int(words[1]) if len(words) > 1 else 0
+
+
 def usual(temp):
     """Seconds a run usually holds the lock: the middle of the last ones, else 5 minutes."""
     try:
@@ -53,7 +90,7 @@ def place_words(line, ticket, temp, now):
     place = line.index(ticket) + 1
     took = usual(temp)
     try:
-        first = max(took - (now - float(line[0].read_text())), 30)   # what is left of the running one
+        first = max(took - (now - started_at(line[0])[0]), 30)   # what is left of the running one
     except (OSError, ValueError):
         first = took
     minutes = max(round((first + took * max(place - 2, 0)) / 60), 1) if place > 1 else 1
@@ -82,11 +119,12 @@ class Turn:
         self.handle.close()
 
 
-def left_behind(handle, ticket, fcntl):
-    """Drop a ticket marked running while nothing holds the lock: its run was killed and its pid now belongs to another process. True when it was dropped."""
+def left_behind(handles, ticket, fcntl):
+    """Drop a ticket marked running while nothing holds its place: its run was killed and its pid now belongs to another process. True when it was dropped."""
     try:
         if not ticket.stat().st_size:
             return False
+        handle = handles[started_at(ticket)[1]]
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         return False
@@ -99,31 +137,39 @@ def left_behind(handle, ticket, fcntl):
     return True
 
 
-def one_at_a_time(say, temp=None):
-    """Wait for this computer's turn. A run that dies keeps neither the lock nor its place."""
+def one_at_a_time(say, temp=None, follow_up=False):
+    """Wait for this computer's turn. A run that dies keeps neither its place nor its ticket. `follow_up`: this branch pushed before (a fix of its PR): it waits
+    before every new branch's first push, after the other follow-ups (coordinator 27, 24 Dec 2026)."""
     temp = Path(temp or tempfile.gettempdir())
-    handle = open(temp / LOCK, 'a')
+    handles = [open(temp / LOCK, 'a'), open(temp / SECOND, 'a')]
     try:
         import fcntl
     except ImportError:   # Windows: no lock, nothing runs this beside another there
-        return Turn(handle)
+        handles[1].close()
+        return Turn(handles[0])
     folder = temp / QUEUE
     folder.mkdir(exist_ok=True)
-    ticket = folder / f'{time.time_ns():020d}-{os.getpid()}'
+    ticket = folder / f'{"a" if follow_up else "b"}{time.time_ns():020d}-{os.getpid()}'   # after a ticket of a run without this rule (digits), follow-ups first
     said, last = '', 0.0
     while True:
         ticket.touch()
         now = time.time()
         line = tickets(folder, now)
-        if line and line[0] == ticket:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                ticket.write_text(str(now))   # not empty = running, since when
-                return Turn(handle, ticket, temp)
-            except OSError:   # a run of a branch without this queue holds the lock
-                words = 'next, after the run that holds the lock'
-        elif line and left_behind(handle, line[0], fcntl):
+        if any(left_behind(handles, other, fcntl) for other in line if other != ticket):
             continue
+        running = [other for other in line if other.stat().st_size > 0]
+        waiting = [other for other in line if other not in running]
+        places = 2 if roomy() else 1
+        if ticket in waiting and waiting.index(ticket) < places - len(running):
+            for place in range(places):
+                try:
+                    fcntl.flock(handles[place], fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    continue
+                ticket.write_text(f'{now} {place}')   # not empty = running, since when, in which place
+                handles[1 - place].close()
+                return Turn(handles[place], ticket, temp)
+            words = 'next, after the run that holds the lock'   # a run of a branch without this queue holds it
         else:
             words = place_words(line, ticket, temp, now) if ticket in line else said
         if words != said and (now - last >= SAY_AGAIN or words.split(',')[0] != said.split(',')[0]):

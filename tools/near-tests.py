@@ -371,7 +371,7 @@ def main(argv=None):
         # Why (24 Dec 2026, coordinator 27): four sessions waited in one line while that batch (~73 s) held the lock.
         early_failed, early_undecided, early_took = early_python(rules, env, node, args.base, say, seconds, told_early := {})
         waited = time.monotonic()
-        held = near_queue.one_at_a_time(say)
+        held = near_queue.one_at_a_time(say, follow_up=record is not None)   # a branch's follow-up push (a fix) waits before new branches' first
         waited = time.monotonic() - waited   # another run's time is not this one's budget
         for area in {'desktop' if area == 'integration' else area for area, _ in ordered} & set(STAGE):
             subprocess.run([node, *STAGE[area]], cwd=ROOT / FOLDERS[area], env=env, check=True, capture_output=True)
