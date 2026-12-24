@@ -13,7 +13,7 @@ import {markedSession} from './session-tab.js';
 import {linkedinAddress} from './submit-proof.js';
 import {writePrivate} from './private-file.js';
 import {boxesProven, keptBoxes, provenBoxes} from './kept-boxes.js';
-import {allProven, keptTheirs, markedKept, theirsOf, unprovenFields} from './kept-theirs.js';
+import {allProven, keptTheirs, markedKept, theirsOf, unprovenFields, withoutMarks} from './kept-theirs.js';
 import {log as appLog} from './log.js';
 import {createKeptDrafts} from './kept-drafts.js';
 import {createKeptFiles} from './kept-files.js';
@@ -67,7 +67,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const afterCheck = createKeptDrafts(folder && path.join(folder, 'after-check'), {now});   // what they answered while a site's check stood (lib/after-check-answers.js)
   const fresh = kept => kept?.version === 1 && now() - kept.at < KEEP_DAYS * DAY_MS;
   const onDisk = session => { try { return JSON.parse(fs.readFileSync(file(session), 'utf8')); } catch { return null; } };
-  const load = session => withoutSecrets(onDisk(session));   // a code or a check's answer is never given back, nor written (lib/kept-secrets.js)
+  const load = session => withoutMarks(withoutSecrets(onDisk(session)));   // our own mark for an open question is no answer (A330); a code or a check's answer is never given back, nor written (lib/kept-secrets.js)
   const signedIn = kept => now() - (kept.cookiesAt ?? kept.at) < COOKIE_MS;
   const opened = kept => { try { return kept.sealed && unseal && signedIn(kept) ? JSON.parse(unseal(kept.sealed)) : []; } catch { return []; } };
   // A sign-in older than a day leaves the file as soon as it is read, not only at the next sweep (review of #4853).
