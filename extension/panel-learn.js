@@ -43,7 +43,12 @@
   // which saves them (desktop/lib/learned.js). Never a password, card, code or a long free text.
   const typed = new Set();
   for (const kind of ['input', 'change']) {
-    document.addEventListener(kind, event => { if (event.isTrusted && event.target?.matches?.('input, textarea, select')) typed.add(event.target); }, true);
+    document.addEventListener(kind, event => {
+      if (!event.isTrusted || !event.target?.matches?.('input, textarea, select')) return;
+      // Our own fill types some boxes through Chrome's real keyboard, and those events are trusted too: what it typed last is ours, never "what you answered yourself".
+      // Why (24 Dec 2026): such a text went to the app at Submit as the person's confirmed answer.
+      typed[document.documentElement?.hasAttribute?.('data-jobadabra-driving') ? 'delete' : 'add'](event.target);
+    }, true);
   }
   const SECRET = /password|passwort|mot de passe|card\s*number|cvv|cvc|iban|\bssn\b|social security|captcha|one-?time|verification code|security code/i;
   const learned = () => {

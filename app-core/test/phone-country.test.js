@@ -56,10 +56,34 @@ test('a restored form keeps only the number: its country is still set', { skip }
   assert.match((await fill(GROUP('+41'), [], { kept }, t)).badge('cc'), /Romania/);
 });
 
-test('the person\'s own pick and their own number win', { skip }, async (t) => {
-  assert.equal((await fill(GROUP('+41'), [], { kept: [{ field: 'cc', label: 'Country', value: '+41', mine: true }] }, t)).badge('cc'), '');
+test('a number of the person\'s own decides the country', { skip }, async (t) => {
   assert.equal((await fill(GROUP('+41'), [], { kept: [{ field: 'phone', label: 'Phone', value: '079 555 01 23', mine: true }] }, t)).badge('cc'), '', 'another number of theirs: the saved prefix says nothing of it');
   assert.match((await fill(GROUP('+41'), [], { kept: [{ field: 'phone', label: 'Phone', value: '+49 30 5550123', mine: true }] }, t)).badge('cc'), /Germany/, 'a number of theirs that names its code');
+});
+
+test('a kept country never outranks the number: the site\'s guess from the visitor\'s address is corrected, also when the kept copy calls it theirs', { skip }, async (t) => {
+  const kept = [{ field: 'cc', label: 'Country', value: '+62', mine: true }, { field: 'phone', label: 'Phone', value: NUMBER, mine: true }];
+  for (const [shown, note] of [['+62', 'the site guessed it again'], ['', 'an empty menu, the kept value comes first']]) {
+    const { badge, state } = await fill(GROUP(shown), [], { kept }, t);
+    assert.match(badge('cc'), /Romania/, note);
+    assert.notEqual(state('cc'), 'committed');
+  }
+  // A menu that shows names only, labelled as the phone's, beside a number box in no named group.
+  const names = `<form><label for="mail">Email</label><input id="mail"><div>${menu('cc', 'Indonesia').replace('>Country<', '>Phone country code<')}${phone(NUMBER)}</div></form>`;
+  assert.match((await fill(names, [], { kept: [{ field: 'cc', label: 'Phone country code', value: 'Indonesia', mine: true }] }, t)).badge('cc'), /Romania/);
+  const select = `<form><label for="mail">Email</label><input id="mail"><fieldset><legend>Phone</legend><label for="cc">Phone country code</label><select id="cc"><option>Indonesia</option><option>Romania</option><option>Switzerland</option></select>${phone(NUMBER)}</fieldset></form>`;
+  assert.equal((await fill(select, [], { kept: [{ field: 'cc', label: 'Phone country code', value: 'Indonesia', mine: true }] }, t)).window.document.getElementById('cc').value, 'Romania');
+});
+
+test('the person presses another country on the page: that one stays', { skip }, async (t) => {
+  const { window, badge } = await fill(GROUP('+40'), [], {}, t), box = window.document.getElementById('cc'), option = window.document.createElement('div');
+  option.setAttribute('role', 'option'); option.textContent = 'Switzerland +41'; window.document.body.append(option);
+  box.setAttribute('aria-expanded', 'true');
+  const press = new window.MouseEvent('mousedown', { bubbles: true, composed: true }); press.__jpTrusted = true; option.dispatchEvent(press);
+  box.setAttribute('aria-expanded', 'false'); option.remove();
+  window.document.querySelector('.select__single-value').textContent = '+41';
+  await window.__jobadabraExtensionFill([kit('cc', 'Romania')], profile, null);
+  assert.deepEqual([badge('cc'), window.__jobadabraReadBack.stateOf(box)], ['', 'committed']);
 });
 
 test('a Country question that is not the phone\'s keeps its own answer', { skip }, async (t) => {

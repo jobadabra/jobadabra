@@ -41,6 +41,9 @@ function freshEntry(older, row, answer) {
   return {...checked, ...row, answer: {...verdict, field: row.field, ...(answer.draft ? {draft: answer.draft} : {})}};
 }
 
+// The site's own value, nobody's hand on it (live.mjs `untouched`): not kept, the site sets it again; never theirs, so it outranks no saved fact (24 Dec 2026). One already kept as theirs is read as before.
+const sitesOwn = (kept, each) => each.untouched === true && !kept.answers.get(keyOf(each))?.answer.mine;
+
 // One read answer put into the kept ones.
 function take(kept, each, byPerson, here) {
   const key = keyOf(each), {value} = each.answer, before = kept.answers.get(key), old = before?.answer.value;
@@ -60,7 +63,7 @@ function take(kept, each, byPerson, here) {
   }
   // What the page says of it (live.mjs `ours`): `ours` = still as our fill left it, so a change is our own late fill's (a text longer than the stamp cannot say so, and then it is theirs); `mine` = no fill of ours shows on it. That last one counts only for a value first seen
   // while the form is theirs: a control of the site's own that we filled may carry no mark either.
-  const {mine, ...answer} = each.answer, {ours, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
+  const {mine, ...answer} = each.answer, {ours, untouched: _untouched, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
   // Why (A152, 22 Dec 2026, live): a page that renames its ids at each load left one entry per load for the same question. One entry a question, the newest, which takes over the older one's verdict when the value is the same (24 Dec 2026, the owner's app.log: without it the AI was asked again at every load); the person's own earlier answer is never replaced by ours.
   const older = dropOlder(kept.answers, each, key, here);
   kept.answers.delete(key);
@@ -108,7 +111,7 @@ export function keptTheirs(old, read, {byPerson = false, others = []} = {}) {
   const unsaid = each => each.answer.value === '' && !each.emptied && kept.answers.has(keyOf(each));
   const labels = new Map(), here = {fields: new Set([...read, ...others].map(one => one.field)), labels};
   for (const one of [...read, ...others]) labels.set(one.label, (labels.get(one.label) || 0) + 1);
-  for (const each of read) if (!unsaid(each)) take(kept, each, byPerson, here);
+  for (const each of read) if (!unsaid(each) && !sitesOwn(kept, each)) take(kept, each, byPerson, here);
   const page = [...read.map(({field, label, answer}) => ({field, label, value: answer.value})), ...others];
   rehome(kept.answers, page);
   const answers = [...kept.answers.values()], cleared = [...kept.cleared.values()];

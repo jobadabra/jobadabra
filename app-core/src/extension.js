@@ -16,7 +16,7 @@ import { githubFetch } from './github-fetch.js';
 import { askAgainForGaps, unanswered } from './answer-missing.js';
 import { withholdOwner } from './owner-guard.js';
 import { BILLED, billedTo, heldInNotion, learnings, notionExtras, runBlocks, runData, runRecord } from './extension-run-record.js';
-export { BILLED, billedTo, learnings, runData, runRecord };
+export { BILLED, billedTo, learnings, runData, runRecord, ANSWER_SCHEMA as ANSWER_SCHEMA_FOR_TESTS };
 import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, PRIVATE_RULE, PRIVATE_SCHEMA, floorBoxGuess, floorInventedFigure, floorJobSource, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay, payPathOf } from './pay-convert.js';
@@ -32,7 +32,7 @@ import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './writte
 import { ANSWER_EXAMPLES } from './answer-examples.js';
 import { STAKE_RULE, STAKE_SCHEMA } from './open-choice.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
-import { isStated } from './stated-answer.js';
+import { isStated } from './stated-answer.js'; import { FOLLOWS_RULE, FOLLOWS_SCHEMA, settleFollows } from './follow-ups.js';
 import { settleDemographics } from './demographic-check.js';
 import { JOB_ANSWERS_SECTION, asKitAnswers, jobAnswersOf } from './job-answers.js';
 
@@ -149,7 +149,7 @@ export function anthropicKey(env) {
 const ANSWER_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['eligible', 'eligibility_note', 'answers', 'pay_asks', 'start_asks', 'permit_asks', 'private_fields'],
+  required: ['eligible', 'eligibility_note', 'answers', 'pay_asks', 'start_asks', 'permit_asks', 'private_fields', 'follow_ups'],
   properties: {
     eligible: { type: 'boolean' },
     eligibility_note: { type: 'string' },
@@ -166,7 +166,7 @@ const ANSWER_SCHEMA = {
         },
       },
     },
-    permit_asks: PERMIT_ASKS_SCHEMA,   // right-to-work and sponsorship questions, only read: the code answers them from the person's table (work-answer.js)
+    follow_ups: FOLLOWS_SCHEMA, permit_asks: PERMIT_ASKS_SCHEMA,   // right-to-work and sponsorship questions, only read: the code answers them from the person's table (work-answer.js)
     private_fields: PRIVATE_SCHEMA,   // ID, card and bank fields, only named: the record never keeps their values (fill-values.js)
     start_asks: START_ASKS_SCHEMA,   // an earliest-start question answered from the saved notice period; the code counts the date (start-date.js). Empty when none.
     answers: {
@@ -190,8 +190,6 @@ const ANSWER_SCHEMA = {
   },
 };
 
-export const ANSWER_SCHEMA_FOR_TESTS = ANSWER_SCHEMA;   // app-core/test/answer-facts.test.js
-
 const INSTRUCTIONS = `You fill in a job application form for the applicant described in <profile> and <standard_answers>.
 Use only the applicant details given here; never a name, e-mail address, phone number, country, city, street address or other location from any other context (such as an account you are signed in with): when a detail is not given, leave it empty.
 The applicant reviews every answer and clicks Submit themselves.
@@ -207,7 +205,7 @@ ${LINK_RULE}\n${STAKE_RULE}\n${PRIVATE_RULE}
 ${PERMIT_RULE}
 ${DECLARATION_RULE} ${DECLARES_RULE}
 ${LEGAL_CHOICE_RULE}
-${CONSENT_RULE}
+${CONSENT_RULE}\n${FOLLOWS_RULE}
 Base a proposal on what is stated (their country, their CV, that they chose to apply to this job) and on what the posting expects (its hours, place, duties). Leave a field out (no answer) when nothing given points to an answer: never invent employers, dates, numbers, links, tools, projects, skills, experience or personal details: an experience or skill claim that <profile>, <standard_answers> and the CV facts do not state is not typed (use: "propose"), it is a suggestion the applicant checks. A legal question (a signature, a date of signing, or a statement outside the consent rule) is never answered: return it with value "" and category "legal", so the applicant sees it is theirs to decide; never propose an answer to a demographic question or to a fact only the applicant can know (a criminal record, a registration with an office, their health). Voluntary demographic questions (gender, ethnicity, veteran, disability) are answered only from the applicant's saved survey answers (the voluntary surveys section of <profile>, or <standard_answers>; the answer saved for that very question beats a general one such as "decline all"); otherwise choose the "decline to answer" option if there is one. A demographic question with no saved answer and no decline option (a salutation Mr/Ms, Herr/Frau, a gender) is returned with value "" and category "demographic": never guess it from the applicant's name.
 category, in whatever language the form is: knockout = a question the employer can reject on by itself (work authorisation, visa or sponsorship, location, a required licence or language); office_commitment = a commitment to relocate, commute or work at an office or on-site (see the saved-fact rule); legal = a signature, a date of signing or a statement outside the consent rule; consent = an agreement, certification or acknowledgement the form asks to accept (the separate consent rule above); demographic = gender, ethnicity, disability, veteran or similar voluntary questions; contact = name, email, phone, address; preference = whether and how the applicant is kept informed (notifications by SMS or email, job alerts, a newsletter, a talent pool): a choice, not a legal consent, so give it your most plausible answer with use: "propose" (at_stake "agreement" for whether, "nothing" for only how); ${WRITTEN_RULE}; normal = anything else.
 ${ANSWER_EXAMPLES}
@@ -305,8 +303,9 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const floorsApplied = choiceChecked.map((a) => floorInventedFigure(floorBoxGuess(floorLinkKind(floorUngrounded(test ? a : typeGuess(a), given, { test, options: optionsOf[a.field] }), labelOf[a.field] || '', given, { test }), test ? '' : typeOf[a.field]), labelOf[a.field] || '', given, typeOf[a.field], { test }));
   // Who the person is: only a decline option or a saved answer (demographic-check.js). Test mode invents by design and is never sent.
   const who = test ? { answers: floorsApplied } : await settleDemographics(floorsApplied, { fields, lines, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
+  const follow = test ? { answers: floorsApplied, said: [] } : settleFollows(holdUnjudged(who.answers, fields), result.follow_ups, { fields, filled });   // a follow-up fits the answer above it (follow-ups.js)
   // Test harness only (owner-guard.js): an answer that is the owner's own value is never typed, whatever its kind or category; the field stays empty.
-  const { answers: all, withheld } = withholdOwner(test ? floorsApplied : holdUnjudged(who.answers, fields), labelOf, env.ownerValues);
+  const { answers: all, withheld } = withholdOwner(follow.answers, labelOf, env.ownerValues);
   await env.onAnswerCall?.({ url, fields, answers: all, withheld });   // the desktop app keeps the asked fields and answer kinds for the e2e evidence (no values); a no-op elsewhere
   // A legal question is never answered, whatever use the AI gave (16 Oct 2026: a legal answer with use "fill" passed this floor and only the page's category mark held it); a proposal on a demographic one never is either.
   const floored = (a) => a.category === 'legal' || (a.use === 'propose' && a.category === 'demographic');
@@ -325,7 +324,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     // empty and the log could not say whether as legal or normal. Ids and category words only, never a value.
     emptyKinds: all.filter((a) => known.has(a.field) && a.value === '').map((a) => `${String(a.field).slice(0, 60)}:${String(a.category || '').slice(0, 12)}`).slice(0, 10),
     profileChars: String(profile || '').length,
-    declared: { checked: declared.asked || 0, held: declared.held || 0 }, ...(knockouts.counts ? { knockouts: knockouts.counts } : {}), ...(permits.counts ? { permits: permits.counts } : {}), ...(who.said?.length ? { demographics: who.said.slice(0, 20) } : {}), ...(claims.said.length ? { drafts: claims.said.slice(0, 20) } : {}),   // declarations about the person: asked about a saved line, left for them (counts only)
+    declared: { checked: declared.asked || 0, held: declared.held || 0 }, ...(follow.said.length ? { follow_ups: follow.said.slice(0, 20) } : {}), ...(knockouts.counts ? { knockouts: knockouts.counts } : {}), ...(permits.counts ? { permits: permits.counts } : {}), ...(who.said?.length ? { demographics: who.said.slice(0, 20) } : {}), ...(claims.said.length ? { drafts: claims.said.slice(0, 20) } : {}),   // declarations about the person: asked about a saved line, left for them (counts only)
     answersChars: String(standard || '').length, kit: !!kit, stop: response.stop_reason || '', ms: Date.now() - startedAt,
     proposed: raw.filter((a) => known.has(a.field) && a.value !== '' && a.use === 'propose').length,
     // Each held proposal, by field id with its category, fact, confidence and the AI's own use (17 Dec 2026: Nebius's "Location" and "immigration assistance" were held

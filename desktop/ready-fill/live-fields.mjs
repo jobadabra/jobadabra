@@ -57,6 +57,7 @@ ${FIELD_UNITS}
 const TAKE = `function (n, value) {
   const u = globalThis.__jobadabraListed?.units.get(n), e = u?.[0];
   if (!e?.isConnected || e.disabled || e.readOnly) return '';
+  for (const one of u) (globalThis.__jobadabraTouched ||= new Set()).add(one.type === 'radio' ? one.id || one.name + '=' + one.value : one.id || one.name || '');   // the person's own answer (by-hand.mjs UNTOUCHED)
   e.scrollIntoView({block: 'center'});
   if (e.tagName === 'SELECT') return (${CHOOSE}).call(e, value) ? 'done' : '';
   if (e.type === 'radio') { const pick = /^\\d+$/.test(value) ? u[Number(value)] : null; if (!pick?.isConnected || pick.disabled) return ''; if (!pick.checked) pick.click(); return pick.checked ? 'done' : ''; }

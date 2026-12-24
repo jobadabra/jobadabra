@@ -166,7 +166,15 @@
           || (!el.labels?.length && titleRequired(window.__jobadabraTitleAbove?.(el, 'label, legend'))),
         ...(options.length ? {options} : {unlisted: true}), ...(window.__jobadabraReadBack.takesSeveral(el) ? {multiple: true} : {}), filled: window.__jobadabraReadBack.answered(el), legal: LEGAL.test(labelOf(el))});
     }
-    return fields.filter(f => f.field);
+    return fields.filter(f => f.field).map(f => { const hint = hintOf(f); return hint ? {...f, hint} : f; });
+  };
+
+  // The form's own help text under a box, tied to it by aria-describedby ('If "no", list "N/A"'): it goes to the AI with the question. Never an error or an alert, a hidden text or the label again.
+  const hintOf = ({field, label}) => {
+    const el = window.__jobadabraDeep?.byId(field) || document.getElementById(field), errors = (el?.getAttribute('aria-errormessage') || '').split(/\s+/);
+    const parts = (el?.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && !errors.includes(id)).map(id => window.__jobadabraRequired.reference(el, id));
+    const said = clean(parts.filter(part => part && visible(part) && !part.closest('[role=alert], [aria-live=assertive]')).map(part => part.textContent).join(' ')).slice(0, 300);
+    return said && !String(label || '').includes(said) ? said : '';
   };
 
   // What each control holds after a fill, for the person's own record (Reports → Form fills; app-core/src/fill-values.js): never a password, a one-time code or a card. Apart from

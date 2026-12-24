@@ -286,7 +286,7 @@ async function openQuestions(tab, form, kitAnswers, me, config, wanted = () => t
   const fromKit = new Set(kitAnswers.filter(a => !consentsOn || a.category !== 'legal').map(a => a.field).filter(Boolean));
   const contact = new Set((await inPage(tab.id, (rows, profile) => window.__jobadabraProfileEntries(rows, profile).map(e => e.field),
     [form || [], me?.contact || config.profile || {}]).catch(() => [])) || []);
-  const eligible = (form || []).filter(f => !f.filled && f.type !== 'file' && (f.legal ? consentsOn || twoWay(f) : !fromKit.has(f.field)) && !PERSONAL.test(f.field)).map(row => ({field: row.field, label: row.label, type: answerFieldType(row), required: row.required, options: row.options, ...(row.multiple ? {multiple: true} : {})}));
+  const eligible = (form || []).filter(f => !f.filled && f.type !== 'file' && (f.legal ? consentsOn || twoWay(f) : !fromKit.has(f.field)) && !PERSONAL.test(f.field)).map(row => ({field: row.field, label: row.label, type: answerFieldType(row), required: row.required, options: row.options, ...(row.hint ? {hint: row.hint} : {}), ...(row.multiple ? {multiple: true} : {})}));
   const ask = [...new Map(eligible.map(field => [field.field, field])).values()];
   // Why (#2200; 30 Oct 2026, owner): contact boxes go to the AI only beside other questions that need it, and only such a list gets the form's filled context (A157, 22 Dec 2026); triage's saved-facts check reads the same profile-covered ids without changing that call rule; what a pick opened is asked alone under the same rule (`wanted`).
   const open = ask.some(f => !contact.has(f.field)) ? ask.filter(wanted) : [];

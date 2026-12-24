@@ -15,7 +15,7 @@ export { promptMark };
 
 const askedOf = (fields) => fields.slice(0, 80).map((f) => ({
   field: String(f.field || '').slice(0, 200), label: String(f.label || '').slice(0, 8000),
-  type: String(f.type || '').slice(0, 30), required: !!f.required, ...(f.multiple ? { multiple: true } : {}),
+  type: String(f.type || '').slice(0, 30), required: !!f.required, ...(f.hint ? { hint: String(f.hint).slice(0, 300) } : {}), ...(f.multiple ? { multiple: true } : {}),
   ...(Array.isArray(f.options) && f.options.length ? { options: f.options.slice(0, 60).map((o) => String(o).slice(0, 150)) } : {}),
 }));
 
