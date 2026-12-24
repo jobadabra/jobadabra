@@ -11,13 +11,11 @@ import {runNight} from '../../ready-fill/night.mjs';
 
 const NIGHT_MS = 240000;   // hang guard only
 const BOARD = 'https://board.example.com', EMPLOYER = 'https://apply.example.net';
-const POSTING = `${BOARD}/jobs/companies/acme/engineer-london-464191`, MOVED = `${POSTING}/apply`;
-const FORM = `${EMPLOYER}/apply-ui/company/acme/publication/e1308aa1-6397-4e82-9f36-fb6a37e01d87?from=board`;
-const formPage = (script = '') => `<!doctype html><title>Your application</title><h1>Your application</h1><form><label>First name <input name="first" required></label>
-  <label>Last name <input name="last" required></label><label>Email <input type="email" name="email" required></label><button type="submit">Send application</button></form><script>${script}</script>`;
+const POSTING = `${BOARD}/jobs/companies/acme/engineer-london-464191`;
+const formPage = () => `<!doctype html><title>Your application</title><h1>Your application</h1><form><label>First name <input name="first" required></label>
+  <label>Last name <input name="last" required></label><label>Email <input type="email" name="email" required></label><button type="submit">Send application</button></form>`;
 const posting = apply => `<!doctype html><title>Engineer</title><h1>Engineer</h1><p>We build things. Join us.</p>${apply}`;
-const link = (to, more = '') => posting(`<a href="${to}" ${more}>Apply now</a>`);
-// Each way an Apply leaves the posting: the page at each address, or {to} for a redirect.
+const link = to => posting(`<a href="${to}">Apply now</a>`);
 const OTHER_FORM = `${EMPLOYER}/apply-ui/company/acme/publication/77777777-6397-4e82-9f36-fb6a37e01d87`;
 const LIST = `${EMPLOYER}/jobs`;
 const SHAPES = {
