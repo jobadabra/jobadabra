@@ -31,8 +31,7 @@ class JsImports:
 
     def get(self, path, default=None):
         if path not in self.known:
-            found = (self.picker.resolve_js(path, spec) for spec in self.picker.IMPORT_RE.findall(self.picker.read(path)))
-            self.known[path] = {f for f in found if f}
+            self.known[path] = self.picker.imports_of(path)
         return self.known[path]
 
 

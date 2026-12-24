@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the near tests (tools/affected_near.py) before a PR push, and first on CI: one run at a time on this computer, two workers, a live line every few seconds, every failure
+"""Run the near tests (tools/affected_near.py) before a PR push, and first on CI: one run at a time on this computer in the order they came (tools/near_queue.py), two workers, a live line every few seconds, every failure
 listed at the end.
 
 The order: the import-cycle check; then every rule and guard test, one batch per language, which always runs whole; then the tests the change itself touched; then the ones
@@ -217,25 +217,6 @@ def cannot_run(items, changed_tests, missing):
     return '', runnable, left
 
 
-def one_at_a_time(say):
-    """A lock for this computer: two sessions' runs beside each other would both miss the budget. The file stays open (and locked) until this process ends."""
-    handle = open(Path(tempfile.gettempdir()) / 'jobadabra-near-tests.lock', 'w')
-    try:
-        import fcntl
-    except ImportError:   # Windows: no lock, nothing runs this beside another there
-        return handle
-    said = False
-    while True:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return handle
-        except OSError:
-            if not said:
-                say('waiting: another near-tests run is on this computer')
-                said = True
-            time.sleep(1)
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--base', default='origin/main')
@@ -251,6 +232,7 @@ def main(argv=None):
             say('integration tests are not run here: the Integration workflow runs them on CI')
         sys.path.insert(0, str(ROOT / 'tools'))
         from check import find_node
+        import near_queue
         record = Path(tempfile.gettempdir()) / 'jobadabra-near-seconds.json'   # how long each file took last time, only to start slow ones later
         try:
             seconds = json.loads(record.read_text())
@@ -265,7 +247,7 @@ def main(argv=None):
         # Why (23 Dec 2026): ship.sh's own settings reached the tests it ran; with SHIP_MODE=pr a test of ship.sh took the PR path and failed only here.
         env = {name: value for name, value in env.items() if not name.startswith('SHIP_')}
         waited = time.monotonic()
-        held = one_at_a_time(say)
+        held = near_queue.one_at_a_time(say)
         waited = time.monotonic() - waited   # another run's time is not this one's budget
         for area in {'desktop' if area == 'integration' else area for area, _ in ordered} & set(STAGE):
             subprocess.run([node, *STAGE[area]], cwd=ROOT / FOLDERS[area], env=env, check=True, capture_output=True)
