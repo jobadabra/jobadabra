@@ -101,9 +101,10 @@ export async function runRestartSteps(ctx, {urls}) {
     } finally { await skipJob(ctx.page, autoForm); await closeHiddenBrowser(ctx.profile); }
   }, {safety: true, needs, hangError: hangOf(ctx, waiting)});
 
-  // Coordinator 27, 20 Dec 2026: nothing visits a site that asked "are you human?" with nobody there; the person's press opens the form again with its answers, and the check stays theirs to solve.
+  // Owner, 24 Dec 2026 (A136 changed, asked with choices: "Yes, once by itself"; before, coordinator 27, 20 Dec: nothing visits a site that asked "are you human?" with nobody there): after a restart the app fills such a
+  // form again once, in Background, from its kept answers; the check that stands again is the person's, a later start opens nothing, and their press brings the form back with its answers. The check is never ticked by the app.
   const checkForm = autoFormOf(FORMS.submitter, '?check=restart'), check = {what: '', state: ''};
-  await ctx.run('the app quits on a form stopped at a bot check: after it starts again nothing opens by itself, Fill it again brings the same form back with its answers to the check, and nothing is sent', async () => {
+  await ctx.run('the app quits on a form stopped at a bot check: after it starts again the app fills it once by itself to the check, a second start opens nothing, Continue brings the same form back with its answers, and nothing is sent', async () => {
     const unlinked = linkRuntime(ctx.profile);
     if (unlinked) throw new Error(unlinked);
     const atCheck = stateReader(ctx, checkForm.url, check), stopped = record => /^captcha_/.test(record?.reason || '');
@@ -116,11 +117,18 @@ export async function runRestartSteps(ctx, {urls}) {
       const before = await answers(), session = await sessionOf(ctx.page, checkForm.url);
       if (!Object.values(before).some(value => value && value !== true)) throw new Error(`the form at the check holds no answer to bring back: ${JSON.stringify(before)}`);
       await ctx.relaunch();
+      // The one refill: waited for by the job's own state, with no card opened (opening it mid-fill would make the form the person's: review_requested).
+      check.what = 'after the start the form at the check was not filled again to its check by itself';
+      await waitOn(ctx, check, atCheck, record => stopped(record) && record.restored && !record.pressed);
+      const refilled = await answers();
+      if (JSON.stringify(refilled) !== JSON.stringify(before)) throw new Error(`the form filled again by itself does not hold the same answers: ${JSON.stringify({before, refilled})}`);
+      if (check.state.mode !== 'fill' || refilled.robot !== false || ctx.forms.posts.length !== posted) throw new Error(`the one refill was not a Background fill that stops at the check: ${JSON.stringify({state: check.state, robot: refilled.robot, posts: ctx.forms.posts.length - posted})}`);
+      await ctx.relaunch();   // a second start: the one try is used up
       await openSessionCard(ctx.page, checkForm);
       const word = stepWords.buttonContinue, again = ctx.page.getByRole('dialog').getByRole('button', {name: word, exact: true});
-      check.what = `the form at the check offered no ${word} after the start`;
+      check.what = `the form at the check offered no ${word} after the second start`;
       await waitOn(ctx, check, () => again.isVisible().catch(() => false), Boolean);
-      if (!stopped(await atCheck()) || await page()) throw new Error(`after the start the form at the check was opened with nobody there: ${JSON.stringify(check.state)}`);
+      if (!stopped(await atCheck()) || await page()) throw new Error(`after the second start the form at the check was opened with nobody there: ${JSON.stringify(check.state)}`);
       await again.click();
       check.what = 'the pressed form never came back to its check';
       await waitOn(ctx, check, atCheck, record => stopped(record) && record.restored && record.pressed);

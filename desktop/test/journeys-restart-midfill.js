@@ -227,6 +227,7 @@ test('a filled form that waited at a site\'s check: after a restart it is opened
   await controller.sweepInterrupted();   // the app's own look at start, which reads the forms already handed over too
   const opened = await poll(controller);
   assert.deepEqual(opened.jobs.map(job => [job.session, job.mode, job.restored]), [[session, 'fill', true]], 'opened again, never as Full automation');
+  assert.equal(opened.jobs[0].held, undefined, 'not sent as a held start: the hidden browser refuses those over a row it keeps at a check, and the page would never open (found by the apply journey, 24 Dec 2026)');
   assert.deepEqual([(await store.read(url)).autoConfirmedAt, record.background.reopeningNeeds], ['', true], 'no confirmation to send with, and still the person\'s on the list');
   await controller.handle({action: 'manual', session, owner, reason: 'captcha_runtime'});   // the check stands again   // words-ok: our own hand-off reason id
   assert.equal((await store.read(url)).reason, 'captcha_runtime');   // words-ok: our own hand-off reason id

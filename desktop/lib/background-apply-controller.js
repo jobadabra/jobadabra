@@ -414,7 +414,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     return serial(async () => {
       const item = itemFor(id); if (!item) return {ok: false};
       if (!owner) owner = (await browserOf().start({port, token: token(), reuseOnly: true}))?.owner || '';
-      if (!owner || (!isTheirs(item) && (await markManual(item, 'review_requested')).ok === false)) return {ok: false, unavailable: !owner};
+      if (!owner || (!isTheirs(item) && (what === 'check' || (await markManual(item, 'review_requested')).ok === false))) return {ok: false, unavailable: !owner};   // Why (24 Dec 2026, #5408's journey): an open drawer looks for the site's check by itself; that look made a form the app was filling again the person's (review_requested) and ended the fill. Only a field the person asks for takes it.
       const shown = await browserOf().reveal(id, label, what, place);
       return {ok: shown === true || shown?.ok === true, found: shown?.found ?? null};
     });

@@ -8,6 +8,10 @@ import {answersPlaced, reopenAnswers, waitingAnswers} from './after-check-answer
 import {sessionTabUrl} from './session-tab.js';
 import {codePage} from './code-step.js';
 import {FACT_UNSURE} from './answer-check.js';
+import {ONCE} from './background-apply-restart.js';
+
+// Whose start a reopened form's is when it is not sent as `held`: the person's own press, and the one refill after a restart of a form held at a site's check (owner, 24 Dec 2026).
+const OWN_START = new Set(['person', ONCE]);
 
 const READ_MS = 3000;   // one read of a held tab (its address, then the page): a busy browser is skipped, the next step reads again
 // The hand-overs after which nothing of the form is wanted again: the person ended it, or the page or posting is gone. Any other (the app closed, a check, "Open in my browser") keeps it for "Fill it again", a Stop too (owner, 20 Dec 2026: "Yes, keep them (Recommended)"; Cancel still deletes it).
@@ -129,7 +133,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     reopenAnswers(kept, job.session);
     await reseed(job.session, job.url);
     // A form filled again after a Submit with no result (lib/unsure-restore.js) is not `held`: the extension's own row still remembers that press and would turn it back; this run is a Background fill and never presses.
-    return {...command, restored: true, ...(claimed.restoredAt && claimed.reopenedBy !== 'person' && !claimed.unsurePress ? {held: true} : {})};
+    return {...command, restored: true, ...(claimed.restoredAt && !OWN_START.has(claimed.reopenedBy) && !claimed.unsurePress ? {held: true} : {})};
   }
   /**
    * When the computer goes away (quit, sleep, lock): every form of `items` (the sessions) that a tab holds is read in. -> how many were kept.

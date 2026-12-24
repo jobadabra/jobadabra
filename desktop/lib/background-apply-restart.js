@@ -25,6 +25,9 @@ const updateCanContinue = (state, stage) => !state.manualOverride && !state.read
  * The store's restart recovery. `save(app, state)`, `manual(app, state, reason)` and `hasReservation(app)` are the store's own; `limited(app, state)`: the job may run in Background only;
  * `stopped()`: a Stop was asked; `realNow()`: the wall clock; `log`: the app's log. -> {recoverBeforePress, requeue, goOn}, each answering the saved state, or null when nothing changes.
  */
+/** `reopenedBy` of the one refill the app makes by itself after a restart for a form held at a site's check. */
+export const ONCE = 'check-refill';
+
 export function createRestartRecovery({save, manual, hasReservation, limited, stopped, realNow, log}) {
   async function recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate}) {
     const stoppedOnQuit = wasStopped || stopped();
@@ -45,16 +48,18 @@ export function createRestartRecovery({save, manual, hasReservation, limited, st
   // A restored form starts over at the queue, its owner and its last judgment cleared: only a fresh judgment of the reopened page makes it ready again.
   // A run that continues by itself keeps its mode and its original stamps (`goOn` below, and the update recovery of older runs). An older version's kept form waits at Ready for the person.
   // `keepMode`: the run keeps its mode and stamps. `resumed`: its page was cut off mid-run and goes on (the extension refuses that for a form already handed to the person); otherwise it is reopened afresh from its kept form.
-  const requeue = (app, state, keepMode = false, resumed = keepMode) => save(app, {...state,
+  const requeue = (app, state, keepMode = false, resumed = keepMode, by = '') => save(app, {...state,
     ...(state.mode === 'auto' && !keepMode ? {mode: 'fill', restoredFrom: 'auto', autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}),
     state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0, ...keepsNeeds(state),
-    restoredAt: resumed ? 0 : realNow(), resumedAt: resumed ? realNow() : state.resumedAt, reopenedBy: '',
+    restoredAt: resumed ? 0 : realNow(), resumedAt: resumed ? realNow() : state.resumedAt, reopenedBy: by,
     manualOverride: false, reason: '', handoffAt: 0});
   // A form held at a site's check is filled again once after a restart (A136 as changed, 24 Dec 2026): in Background, never on LinkedIn, whose own stop rule holds. The mark stays until the person goes on themselves (the store's carryOn);
   // reopeningNeeds: it stays the person's on the list until the new page is judged (A265). -> the refill, or null when this form is not one.
+  // Why (24 Dec 2026, found by the apply journey): the hidden browser still keeps this form's row as "held at a check" and refuses any start the app makes over it by itself (a `held` start, lib/kept-forms-keeper.js launch):
+  // the one refill was handed back in 4 s without its page ever opening. `reopenedBy` says whose start this is, so that one start is not sent as held.
   const afterRestart = (app, state, kept) => (continuesAfterRestart(state, app.stage, {now: realNow()}) ? goOn : onceAtCheck(app, state, kept));
   const onceAtCheck = (app, state, kept) => (!linkedinAddress(app.url) && refillsOnceAfterCheck(state, app.stage, {kept}) ? refillOnce : null);
-  const refillOnce = async (app, state) => { if (await hasReservation(app)) return manual(app, state, UNKNOWN); log('apply', 'a form held at a site\'s check is filled again once by itself', {session: state.session, reason: state.reason, was: state.mode}); return requeue(app, {...state, checkRefillAt: realNow(), reopeningNeeds: true}); };
+  const refillOnce = async (app, state) => { if (await hasReservation(app)) return manual(app, state, UNKNOWN); log('apply', 'a form held at a site\'s check is filled again once by itself', {session: state.session, reason: state.reason, was: state.mode}); return requeue(app, {...state, checkRefillAt: realNow(), reopeningNeeds: true}, false, false, ONCE); };
   // A run that continues by itself (lib/background-continue.js) keeps its mode and its own confirmation, unless its job may run in Background only; a reserved press is asked about instead.
   const goOn = async (app, state) => (await hasReservation(app) && !state.refusedPress ? manual(app, state, UNKNOWN) : requeue(app, {...state, reopens: reopenedNow(state, realNow())}, state.mode === 'fill' || !(limited(app, state) || backgroundOnly(state)), !(state.manualOverride || state.state === 'queued' && state.restoredAt)));   // a held form reopens afresh, also after a second restart while it still waits in the queue: found mid-question it was refused (journey, 21 Dec 2026)
   return {recoverBeforePress, requeue, goOn};
