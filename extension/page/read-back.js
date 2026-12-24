@@ -185,7 +185,12 @@
   }, true);
   /** Whether a list shows a catch-all whose words are in no box yet (unsaid, or a known box that is still empty): the kept form does not keep that choice as an answer (desktop/ready-fill/live.mjs), so a reopened form asks it again. */
   const wordsOut = el => unsaid(el) || !!el.dataset?.jobadabraOwes && D.all('[data-jobadabra-owed]').some(box => JSON.parse(box.dataset.jobadabraOwed)[0] === el.dataset.jobadabraOwes && window.__jobadabraRequired?.owed(box) && !String(box.value || '').trim());
-  const stateOf = el => (el && unsaid(el) ? 'mismatch' : readState(el));
+  // The calling code in a text ("Romania +40" -> "40"), and the one a menu shows as its choice; '' when none. A phone's country menu that shows another code than the number's (data-jobadabra-phone-dial,
+  // page/phone-country.js) is not answered: the number under it would reach nobody (A301, 24 Dec 2026).
+  const dialIn = text => /\+\s?(\d{1,4})(?!\d)/.exec(String(text ?? ''))?.[1] || '';
+  const dialShown = el => dialIn(el.tagName === 'SELECT' ? el.options[el.selectedIndex]?.text : el.matches(MENU) ? el.textContent : (value => (value ? comboShown(el, value) : ''))(comboValue(el)));
+  const wrongDial = el => { const dial = el.getAttribute?.('data-jobadabra-phone-dial'), shown = dial && dialShown(el); return !!shown && shown !== dial; };
+  const stateOf = el => (el && (unsaid(el) || wrongDial(el)) ? 'mismatch' : readState(el));
   // A choice as it stands: none, another than the fill picked, or kept.
   const choiceState = (el, value, shown) => { if (!value) return 'empty'; return pickedOther(el, shown()) ? 'mismatch' : 'committed'; };
   const readState = el => {
@@ -227,7 +232,7 @@
   // Is the question of such a menu answered, as far as the fill can tell? Why (13 Dec 2026): a placeholder's words read as a choice, so the fill called the menu filled and never answered it. Our pick
   // and words once seen among its own options (choiceThere) are an answer; any other words are still to answer, and a hidden value beside it proves nothing (it may be a form's token). Every other control: its state.
   const answered = el => (!el.matches(MENU) ? stateOf(el) === 'committed'
-    : oursShown(el) || (!!words(el) && el.getAttribute('data-jobadabra-choice-there') === words(el)));
+    : !wrongDial(el) && (oursShown(el) || (!!words(el) && el.getAttribute('data-jobadabra-choice-there') === words(el))));
   // With its list open: do the words it shows name one of its options, not picked by us? Then the site or the person chose it: noted, and the fill never changes it. An option that is disabled or has an
   // empty value is the list's own placeholder.
   const choiceThere = (el, options) => {
@@ -366,5 +371,5 @@
     if (el.hasAttribute('data-jobadabra-picked')) return severalAt(el) ? oursAmong(el) : !pickedOther(el, String(shown).slice(0, 320)) || chipsOf(el).some(names => minePicks(el).some(pick => names.has(pick)));
     return gave ? gave === alnum(String(shown).slice(0, 160)) : ourMark(el);
   };
-  window.__jobadabraReadBack = {writtenByUs, notePicks, customSelects, searchLists, listed, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, wordsOut, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, siteChrome, comboValue, takes, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass, shownFor};
+  window.__jobadabraReadBack = {dialIn, dialShown, writtenByUs, notePicks, customSelects, searchLists, listed, choicesOf, optionsOf, takesSeveral, stateOf, MENU, answered, wordsOut, choiceThere, notePick, ownPick, holds: el => stateOf(el) === 'committed', chosen, hiddenAway, siteChrome, comboValue, takes, fileState, fileWhy, fileSilent, besideFile, newWords, shownText, baseline, namesIn, shownSlot, pass, shownFor};
 })();

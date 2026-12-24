@@ -9,7 +9,7 @@
   window.__jobadabraFillLoaded = true;
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {LEGAL, clean, norm, once, sleep, visible, labelOf, questionOf, radioOps, putBackBoxes, tickConsents, fillConsentChoices, markAttention,
-    describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armUnpicked, armDemographics, armPhoneCountry, armProfileMenus,
+    describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armUnpicked, armDemographics, phoneCountryFirst, armPhoneCountry, armProfileMenus,
     buildTrace, nameOf, markReviewAnswers} = window.__jobadabraFillKit;
 
   const letterBoxes = () => Array.from(D.all('textarea')).filter(el => visible(el) && window.__jobadabraUpload.fileKind(`${el.id} ${el.name} ${labelOf(el)}`, window.__jobadabraAliases || []) === 'cover_letter');
@@ -218,6 +218,7 @@
     let held = false;
     const gate = async () => { if (!held && await (window.__jobadabraGate?.() ?? true) === false) held = true; return !held; };
     const {form, open, held: theirs, rowOf, reach, proposedOf, all, answers} = await describePlan(fromFill, resume?.keptAnswers, profile, resume?.keptBoxes);   // the person's own answers first (page/fill-theirs.js): no other source is given their fields
+    const phonePlan = phoneCountryFirst(form, profile, all, answers, theirs);   // the menu beside the phone goes by the number, never by another source (page/phone-country.js)
     const {contact, contactFields, fromCvFields} = planContact(answers, form, profile, theirs);
     const todo = [], review = [], armed = []; D.all('.jobadabra-badge').forEach(badge => badge.remove());
     const consentChoices = await gate() ? fillConsentChoices(all.filter(answer => !theirs.has(answer.field)), form, acceptConsents) : {filled: [], armed: []};
@@ -233,7 +234,7 @@
     // Why (A277, 23 Dec 2026): a decline clicked before the AI had answered kept the person's own saved answer out; so did one clicked over an answer proposed to them.
     const undecided = new Set([...(asked || []), ...Object.keys(proposedOf)]);
     const declinesWait = armDemographics(open, answers, answered, armed, undecided);
-    armPhoneCountry(form, profile, answers, answered, armed, theirs);
+    armPhoneCountry(phonePlan, form, answers, answered, armed, theirs);
     armProfileMenus(open, profile, answers, answered, armed);
     if (window.__jobadabraControls && await gate()) filled += await fillControls(answers, todo);
     armUnpicked(answers, rowOf, armed);
