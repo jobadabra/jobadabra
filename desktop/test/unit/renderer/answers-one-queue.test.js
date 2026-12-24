@@ -37,17 +37,15 @@ answers.searchAnswers('');
 const view = key => node.querySelectorAll('.segmented button').find(button => button.dataset.view === key);
 const press = key => view(key).listeners.click[0]();
 
-test('the banner, the New filter and its rows count the drawer\'s list; no website rule is a row', () => {
+test('the To check filter and its rows count the drawer\'s list; no website rule is a row', () => {
   press('all');
-  const banner = Number(node.querySelector('.qa-banner').textContent.match(/(\d+) to check/)[1]);
   const filter = Number(view('new').textContent.match(/\d+/)[0]);
   press('new');
   const rows = node.querySelectorAll('.qa-learned .qa-row');
-  assert.equal(banner, 2, 'one form question + one saved answer to check, as the drawer walks them');
-  assert.equal(filter, banner);
-  assert.equal(rows.length, banner);
+  assert.equal(filter, 2, 'one form question + one saved answer to check, as the drawer walks them');
+  assert.equal(rows.length, filter);
   assert.match(node.textContent, /Make it sure/);
-  assert.match(node.textContent, /Missing answer/);
+  assert.match(node.textContent, /One question/);
   assert.doesNotMatch(node.textContent, /Website rule|Salutation/);
 });
 

@@ -45,13 +45,13 @@ export function desktopAiBanner() {
   lead.setAttribute('role', 'status');
   text.append(el('b', '', state === 'connected' ? link.connected(whenText(view.lastUsedAt)) : say.title), lead);
   const press = async (run, from) => { from.disabled = true; const done = await run(); if (done.text) lead.textContent = done.text; from.disabled = false; };
-  const copy = button(say.button, 'desktop-ai-copy', canConnect(family) && state === 'off' ? 'secondary' : 'primary', null);
+  const copy = button(say.button, 'desktop-ai-copy', canConnect(family) && state === 'off' ? 'secondary' : 'secondary is-signal', null);
   copy.addEventListener('click', () => press(() => copyDesktopAi(family), copy));
   const later = button(say.notNow, 'desktop-ai-later', 'secondary', null);
   later.addEventListener('click', () => { box.remove(); seams.answerEntry({key: KEY, title: say.title}, 'Not now'); });
   const actions = el('div', 'qa-desktop-ai-actions');
   if (state === 'off' && canConnect(family)) {
-    const connect = button(link.connect, 'desktop-ai-connect', 'primary', null);
+    const connect = button(link.connect, 'desktop-ai-connect', 'secondary is-signal', null);   // an outline: an offer, not the tab's main action (owner, 24 Dec 2026)
     connect.addEventListener('click', () => press(() => pressConnect(family), connect));
     actions.append(connect);
   }

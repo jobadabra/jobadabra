@@ -62,6 +62,7 @@ const FOLD_SETTERS = {
   'page-parts.js': 'a new list drawn per action; doneOpen is the caller\'s choice',
   'survey-rows.js': 'a new editor drawn when the person presses Edit; it opens while sorting or with notes',
   'components.js': 'opens a panel the person asked to go to',
+  'pages/application-answers.js': 'Other saved answers: remembers the person\'s toggle, and a search opens it only while it has a match',
   'pages/experience.js': 'versions: remembers the person\'s toggle; What changed: a new box per answer',
   'pages/experience-profile.js': 'remembers the person\'s toggle per card',
   'pages/job-preferences.js': 'remembers the person\'s toggle per side',

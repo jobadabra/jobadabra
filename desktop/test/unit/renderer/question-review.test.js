@@ -157,7 +157,7 @@ test('every way in opens the same drawer: Jobs\' card, Profile → What we learn
   const read = file => readScreenSource(new URL(`../../../renderer/pages/${file}`, import.meta.url), 'utf8');
   assert.match(read('question-review.js'), /\$\('learned-review'\)\?\.addEventListener\('click', \(\) => openQuestionReview\(\{queue: 'learned'\}\)\)/);
   assert.match(read('application-answers.js'), /const openDrawer = start => [^\n]*openQuestionReview\(\{queue: 'learned', start\}\)/);
-  assert.match(read('application-answers.js'), /answers-review-go[\s\S]{0,200}openDrawer\(\)/);
+  assert.match(read('application-answers.js'), /openDrawer\(\)\), \{id: 'answers-review-go'\}/);
   assert.match(read('nav.js'), /'Check what we learned'[\s\S]{0,300}openQuestionReview\(\{queue: 'learned'\}\)/);
 });
 

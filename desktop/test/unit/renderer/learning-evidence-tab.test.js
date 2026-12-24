@@ -11,7 +11,7 @@ const RUNS = [fill('r1', 'Acme', '2026-10-21', 'Travel?'), fill('r2', 'Northwind
 const ITEMS = [{id: 'h', type: 'heading_2', text: 'Learned from forms'}, {id: 'a', type: 'bulleted_list_item', text: 'Willing to travel: Yes, up to 20%'},
   {id: 'b', type: 'bulleted_list_item', text: 'Notice period: 3 months'}];
 
-test('a learning shows its three newest fills as chips, then +N; a learning no fill taught shows its state only', async () => {
+test('an open learning shows its three newest fills as chips, then +N; its row names the newest; one no fill taught shows its state only', async () => {
   globalThis.window.pilot = new Proxy({textOutline: async name => ({ok: true, items: name === 'answers' ? ITEMS : [], store: 'sqlite', link: null}),
     formFills: async () => ({runs: RUNS}), learnedLabels: async () => ({'travel': 'Willing to travel'})}, {get: (all, key) => all[key] || (() => null)});
   const node = globalThis.document.createElement('div');
@@ -20,9 +20,12 @@ test('a learning shows its three newest fills as chips, then +N; a learning no f
   await (await import('../../../renderer/pages/application-answers.js')).loadApplicationAnswers();
   await new Promise(resolve => setTimeout(resolve, 20));   // the fills are read after the page draws
   const rowOf = words => node.querySelectorAll('.qa-learned .qa-row').find(each => each.textContent.includes(words));
-  const travel = rowOf('Willing to travel');
+  assert.match(rowOf('Willing to travel').textContent, /From the Northwind form · 26 Oct/);
+  assert.doesNotMatch(node.textContent, /used in/, 'no form quoted it: no count is made up');
+  rowOf('Willing to travel').click();
+  const travel = node.querySelector('.qa-panel');
   assert.deepEqual(travel.querySelectorAll('.qa-evidence .chip-button').map(each => each.textContent), ['Northwind · 26 Oct', 'Bluefin · 24 Oct', 'Lumen · 22 Oct']);
   assert.match(travel.querySelector('.qa-evidence .chip-tag').textContent, /^\+1$/);
-  assert.match(travel.textContent, /Confirmed/, 'the state stays first');
-  assert.equal(rowOf('Notice period').querySelectorAll('.qa-evidence').length, 0);
+  assert.match(rowOf('Willing to travel').textContent, /Confirmed/);
+  assert.equal(rowOf('Notice period').querySelectorAll('.muted').length, 0);
 });

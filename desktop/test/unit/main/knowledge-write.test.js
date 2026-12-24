@@ -69,6 +69,8 @@ test('a guess of the fill becomes a question, three a form at most, and says not
   assert.deepEqual(await lines(s), ['## Common questions', 'Willing to travel: Yes', H, 'Pets: Some (guess)', 'Hobbies: Some (guess)', 'Team size: Some (guess)']);
   assert.equal(learnt.counts.added, 0);
   assert.equal(learnt.counts.asked, 3);
+  assert.deepEqual(learnt.guessed.map(each => each.topic), ['Pets', 'Hobbies', 'Team size'], 'the form of each guess is known');
+  assert.ok(!learnt.evidence.some(each => each.topic === 'Pets'), 'a guess answers nothing');
   assert.deepEqual(words.list(s), [], 'an AI\'s answer is never kept as the person\'s words');
 });
 

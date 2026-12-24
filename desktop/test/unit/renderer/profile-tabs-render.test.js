@@ -50,10 +50,8 @@ for (const [store, items] of Object.entries({sqlite: LOCAL, notion: NOTION})) {
     // Owner, 28 Oct 2026: no Saved answers box, no Website-specific questions; an unanswered line is never "Not set" here (it is New once a form asks it).
     assert.doesNotMatch(text, /Website-specific questions|Saved answers|portfolio/i);
     const list = node.querySelector('.qa-learned');
-    assert.ok(!list.querySelectorAll('.qa-value').some(value => value.textContent === 'Not set'), 'no row "Not set"');
-    assert.ok(list.querySelectorAll('.qa-group').length, 'section headers drawn');
-    assert.equal(list.querySelectorAll('.qa-row button.qa-add').length, 0, 'no per-row button on a confirmed answer');
-    list.querySelector('.qa-row .qa-chevron').listeners.click[0]();
+    assert.ok(!list.querySelectorAll('.qa-said').some(value => value.textContent === 'Not set'), 'no row "Not set"');
+    list.querySelector('.qa-row button').click();
     const field = node.querySelector('.qa-edit input');
     field.value = 'Yes, EU citizen';
     field.dispatch('input');

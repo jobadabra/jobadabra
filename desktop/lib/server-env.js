@@ -277,6 +277,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       // Why (PR B2, owner 28 Oct 2026): what the fill's AI answered becomes one learning per topic, judged by the AI against the ones kept (lib/learnings.js).
       const learnt = await learnings.learn(storage, {answers: learnings.fromFill(run), client: engineClient(storage), owned: (await factsOf(storage).catch(() => [])).map(fact => fact.label),
         job: {company: job?.company || '', place: job?.location || ''}, propose: items => proposalReporter(items)}).catch(error => { console.error('Learnings:', error.message); return null; });
+      verdicts.noteGuessed(storage, learnt?.guessed);   // first: noteLearned below keeps the cache's size
       if (learnt) verdicts.noteLearned(storage, learnt.evidence, {url: run.url, company: job?.company || ''});
       noteForm(storage, jobOfTab(run.pageUrl) || run.url, {...(added === null ? {} : {...counted, asks_added: added + (learnt?.counts.asked || 0)}),
         ...(learnt ? {learned_gained: learnt.counts.added, learned_widened: learnt.counts.extended, learned_conflict: learnt.counts.conflicts, learned_matched: learnt.counts.same} : {})});
