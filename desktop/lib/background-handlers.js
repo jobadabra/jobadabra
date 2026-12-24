@@ -53,7 +53,7 @@ function lookForCutOff({storage, moves, touchJobs, toWindow}) {
 }
 
 export function registerBackgroundHandlers(ctx) {
-  const {BrowserWindow, DEMO, announceRuns, app, applyBatch, tailorFor, backupNow, checkForUpdate, cloud, dialog, focusReminder, log, notify, powerMonitor, restartTelegram, resumeQueue, shell, skipUntilNotion, storage, syncCv, toWindow, updatedAtStart} = ctx;
+  const {BrowserWindow, DEMO, announceRuns, app, applyBatch, tailorFor, backupNow, checkForUpdate, cloud, dialog, focusReminder, licenseState, log, notify, powerMonitor, restartTelegram, resumeQueue, shell, skipUntilNotion, storage, syncCv, toWindow, updatedAtStart} = ctx;
   if (!DEMO) {
     askInstalledTwice({dialog, shell, storage, window: BrowserWindow.getAllWindows()[0], packaged: app.isPackaged});   // the one-time "installed twice" note (Windows, both copies); resolves, never rejects (lib/two-installs-notice.js)
     // User data left on this Mac -> Notion (source of truth), once. It runs while the window loads, so the
@@ -205,7 +205,7 @@ export function registerBackgroundHandlers(ctx) {
     startMailAfterSend(storage, mailAfterSendParts(storage, {pipeline, log, notionGate}));   // one Gmail check soon after applications are sent (A182); never in a twin
     startMailPush(storage, mailPushParts(storage, {pipeline, log, notionGate}));   // a check soon after Google says the mailbox changed (off until our site switches it on); never in a twin
     setInterval(announceRuns, 5000);
-    startScheduledApply(storage, {applyBatch, tailor: tailorFor, powerMonitor});   // Ready to send and Apply for me (off until the person turns one on; never in a twin); after announceRuns, whose first look marks what is already history
+    startScheduledApply(storage, {applyBatch, tailor: tailorFor, powerMonitor, pro: () => licenseState?.()?.license?.kind === 'pro'});   // Ready to send and Apply for me (off until the person turns one on; never in a twin); after announceRuns, whose first look marks what is already history
     scheduleResume(pipeline, storage, {cloud: !!storage.settings().cloud?.repo, begin: resumeQueue, delayMs: resumeDelay()});  // after the schedule's own catch-up check has queued what's due; the queue is read now, not then
   }
   if (DEMO) setInterval(announceRuns, 5000);   // a demo run's end is said in the window too (lib/app-notify.js)

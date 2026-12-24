@@ -6,7 +6,8 @@
 // Invariants: off unless the person chose a time; Ready to send always starts mode 'fill', which never submits; Apply for me starts only while Settings holds a confirmed Full automation, and takes only a form
 // the check found fully ready (no captcha, sign-in or account, every required question answered from saved details: renderer/apply-triage-mode.js 'auto'); not checked = not taken; Strong matches
 // only, never a LinkedIn job, never a job the schedule already took; at most one run per chosen time and only for a time of today, so a day never has more runs than times; a time is marked used before
-// its run starts, so a crash never repeats it. Guard: test/guards/safety/scheduled-apply.test.js.
+// its run starts, so a crash never repeats it. On Pro, once the person said yes to it (`settings.applyAll`), Apply for me has no daily limit (owner, 24 Dec 2026: "for users being Pro, there should be no limit"): when a run's forms are done the
+// next 3 follow by themselves the same day, until no job is ready, one run starts nothing, or the AI credit is gone; every other rule above holds for each of them. Guard: test/guards/safety/scheduled-apply.test.js.
 import * as pipeline from './pipeline.js';
 import * as terminals from './terminals.js';
 import {startable} from './apply.js';
@@ -73,6 +74,11 @@ export const mayTake = (jobs, {taken = [], later = [], open = () => false, allow
   return jobs.filter(job => startable(job, {allowIneligible}) && (job.fit ?? -1) >= MIN_FIT && readableAddress(job.url) && !linkedinAddress(job.url) && !job.notSent && !before.has(job.url) && !open(job.url)).sort((a, b) => last.has(a.url) - last.has(b.url) || finished(b) - finished(a) || b.fit - a.fit);
 };
 
+/** The person said yes to Apply for me without a daily limit (renderer/pages/schedule-apply.js). It counts only while they are on Pro. Pure. */
+export const saidAll = settings => settings.applyAll?.answer === 'yes';
+const AT_WORK = new Set([...FILLING, 'waiting_to_submit', 'submitting']);
+const dayOf = ms => new Date(ms).toDateString();
+
 /** How many jobs this run may start: 3, less the forms Ready to send already holds for the person. Pure. */
 export const roomFor = (kind, sessions) => (kind === 'ready'
   ? Math.max(0, PER_RUN - sessions.filter(item => item.background?.mode === 'fill' && !item.outcome && (FILLING.has(item.background.state) || SERVER.has(item.background.reason))).length) : PER_RUN);
@@ -136,6 +142,7 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
   // One row in this Mac's run history: Recent activity shows it, and lib/app-notify.js announces it like any finished run.
   tellWaits = (kind, tally = {waits: 1}) => { const at = new Date(clock()).toISOString(); pipeline.saveRuns(storage, [{id: clock(), kind: kind === 'apply' ? 'applyForMe' : 'readyToSend', trigger: 'schedule', where: 'mac', startedAt: at, endedAt: at, ok: true, tally}, ...pipeline.runs(storage)]); },
   askBrowser = () => tellWindow('scheduleBrowser', {}),
+  pro = () => false,
   report = createScheduledReport(storage, {list, sessions, clock, log})}) {
   const save = (name, value) => storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: value}});
   const remember = (name, urls) => { if (urls.length) storage.saveSettings({scheduledApply: {...saved(storage.settings()), [name]: [...(saved(storage.settings())[name] || []), ...urls].slice(-KEEP_TAKEN)}}); };
@@ -246,7 +253,8 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     } finally { report.began(mark, started); }
     remember('taken', started);
     remember('later', [...ready].filter(url => !started.includes(url)));   // it did not start: the others go first next time
-    return log('apply', 'scheduled run', {kind, started: started.length, ok: result?.ok === true});
+    log('apply', 'scheduled run', {kind, started: started.length, ok: result?.ok === true});
+    return started.length;
   }
 
   // Recent activity says once a day that a run did not start, also after a restart.
@@ -270,6 +278,20 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
     save(kind, {since: new Date(clock()).toISOString()});
     const end = await run(kind, slot).catch(error => log('apply', 'scheduled run failed', {kind, error: String(error?.message || error).slice(0, 200)}));
     if (end === 'offline') save(kind, {since});
+    else if (kind === 'apply') goesOn(slot, end);
+  }
+  // No daily limit: the time `slot` has more jobs to send as long as its last run started one. A run that started nothing (none ready, no AI credit, Full automation off) ends it, so it can never go round for nothing.
+  const noLimit = () => pro() && saidAll(storage.settings());
+  function goesOn(slot, started) {
+    const more = noLimit() && started > 0 ? {slot, at: clock()} : null;
+    if (more || saved(storage.settings()).more) save('more', more);
+  }
+  // The next jobs of today's Apply for me, once the last ones are through; -> whether a run was made. Yesterday's rest is not made up: the next chosen time starts afresh.
+  async function runMore(more) {
+    if (!noLimit() || dayOf(more.slot) !== dayOf(clock())) { save('more', null); return; }
+    if (sessions.list().some(item => item.background?.mode === 'auto' && !item.outcome && AT_WORK.has(item.background.state)) || await waits('apply')) return;
+    const end = await run('apply', more.slot).catch(error => log('apply', 'scheduled run failed', {kind: 'apply', error: String(error?.message || error).slice(0, 200)}));
+    if (end !== 'offline') goesOn(more.slot, end);
   }
 
   async function check() {
@@ -280,14 +302,16 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
       report.together(Object.keys(MODES).every(kind => isOn(storage.settings(), kind) && dueSlot(storage.settings(), kind, clock()) !== null));
       for (const kind of Object.keys(MODES)) {
         const settings = storage.settings(), on = isOn(settings, kind), since = saved(settings)[kind]?.since;
-        if (!on) { if (since) save(kind, {}); continue; }   // off: turned on again it waits for its next time
+        if (!on) { if (since) save(kind, {}); if (kind === 'apply' && saved(settings).more) save('more', null); continue; }   // off: turned on again it waits for its next time
         if (!since) { save(kind, {since: new Date(clock()).toISOString()}); continue; }
         const slot = dueSlot(settings, kind, clock()), next = nextApplyAt(settings, kind, clock());
         // Why (13 Dec 2026, owner: "we should popup if this is a problem/blocking"): the window asks for the download just before a run that would be skipped (once a day, renderer/pages/schedule-needs-browser.js).
         if (next !== null && next <= clock() + TICK_MS && browserMissing() && !cloud()?.elsewhere(kind, next)) askBrowser();
-        if (slot === null) continue;
-        if (cloud() ? cloud().elsewhere(kind, slot) : storage.settings().cloudRuns?.entries?.length) { log('apply', 'scheduled run left alone: our servers have it, or have not answered', {kind}); continue; }
-        if (!(await waits(kind))) await runOnce(kind, slot, since);
+        const more = kind === 'apply' && slot === null && saved(settings).more;
+        if (slot === null && !more) continue;
+        if (cloud() ? cloud().elsewhere(kind, slot ?? more.slot) : storage.settings().cloudRuns?.entries?.length) { log('apply', 'scheduled run left alone: our servers have it, or have not answered', {kind}); continue; }
+        if (more) await runMore(more);
+        else if (!(await waits(kind))) await runOnce(kind, slot, since);
       }
     } finally { busy = false; report.together(false); }
   }
@@ -326,9 +350,9 @@ export function createScheduledApply(storage, {applyBatch, tailor = async () => 
 }
 
 /** Looks every 10 minutes, a minute after the app starts and a minute after the computer wakes; never in a twin, which runs nothing on a schedule (lib/twin.js). -> {stop()}. */
-export function startScheduledApply(storage, {applyBatch, tailor, powerMonitor}) {
+export function startScheduledApply(storage, {applyBatch, tailor, powerMonitor, pro}) {
   if (isTwin()) return {stop: () => {}};
-  const {check, ahead, look} = createScheduledApply(storage, {applyBatch, tailor});
+  const {check, ahead, look} = createScheduledApply(storage, {applyBatch, tailor, pro});
   const tick = async () => { await check(); await ahead(); await check(); };   // again: a time that came while jobs were prepared
   const timer = setInterval(tick, TICK_MS), reports = setInterval(look, LOOK_MS), first = setTimeout(tick, 60 * 1000);
   powerMonitor?.on('resume', () => setTimeout(tick, 60 * 1000));
