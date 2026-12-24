@@ -198,6 +198,12 @@ export function createReadiness({storage, prepareKit, settled = awakeAgain, read
     return stopped() ? first : make(false);
   }
 
+  /** One read of the job's form; a job a captcha limited also gets a new look for a check. A look nobody answered counts as one, so it is not taken again before next week. */
+  async function freshRead(job, record) {
+    const look = owesLook(record?.apply_readiness, clock().getTime()), read = await readForm(job, {look});
+    return look && read && read.unreadable !== true ? {...read, checkLook: read.checkLook || 'unsure'} : read;
+  }
+
   async function oneJob(job, {notices = 'none', form = false, held: joined = null, schedule = false} = {}) {
     const asked = cancels, why = form ? cannotRead() : '';
     // Why (A184, 22 Dec 2026): a sent job, as its record says (read once: it also says whether a kit is there, A289), has nothing left to check, whoever asks: its form is not opened. A redraft of its kit (or Ready's, sent meanwhile) still gets one.
@@ -217,8 +223,7 @@ export function createReadiness({storage, prepareKit, settled = awakeAgain, read
     if (cancels !== asked) return {kit, check: null, stored: false, cancelled: true};
     const stored = await keptCheck(job, {refreshCompact: form}) || joined;
     if (stored) return {kit, check: stored, stored: true};
-    const look = owesLook(record?.apply_readiness, clock().getTime()), seen = await readForm(job, {look});
-    const read = look && seen && seen.unreadable !== true ? {...seen, checkLook: seen.checkLook || 'unsure'} : seen;   // a look nobody answered counts as one, so it is not taken again before next week
+    const read = await freshRead(job, record);
     if (!read && cancels !== asked) return {kit, check: null, stored: false, cancelled: true};   // a read Stop cut short is not a result (jobs-triage.js)
     if (storable(read)) await save(job, read);
     else if (read && read.unreadable !== true) pending.keep(job, read);
