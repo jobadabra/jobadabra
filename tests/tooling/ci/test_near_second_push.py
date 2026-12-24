@@ -1,6 +1,7 @@
 """Guard: release — without it the pre-push tests (tools/near-tests.py) could skip a test that never passed, or excuse a failure the branch added, and push it as green.
 The record of what passed (tools/near_record.py), the "red on main too" excuse (tools/near_main.py) and a dead run's place in the queue (tools/near_queue.py)."""
 import importlib.util
+import os
 import tempfile
 import time
 import unittest
@@ -178,10 +179,15 @@ class TwoPlaces(unittest.TestCase):
 
     def test_a_follow_up_ticket_sorts_before_a_new_branch(self):
         with tempfile.TemporaryDirectory() as folder:
-            names = sorted(['b00000000000000000002-1', 'a00000000000000000009-2', '00000000000000000001-3'])
-            self.assertEqual(names[0][0], '0', 'a run without this rule keeps its place')
-            self.assertTrue(names[1].startswith('a'), 'then follow-ups, before new branches')
-            del folder
+            pid = os.getpid()   # alive, so tickets() keeps every one
+            first = self.queue.ticket_name(False, ns=2, pid=pid)   # a new branch came first
+            fix = self.queue.ticket_name(True, ns=9, pid=pid)   # a follow-up came later
+            old = f'{1:020d}-{pid}'   # a run without this rule
+            for name in (first, fix, old):
+                (Path(folder) / name).write_text('')
+            line = [path.name for path in self.queue.tickets(Path(folder), 0)]
+            self.assertEqual(line, [old, fix, first], 'an old run keeps its place, then the follow-up, then the new branch')
+            self.assertNotEqual(self.queue.ticket_name(True, ns=1, pid=1)[0], self.queue.ticket_name(False, ns=1, pid=1)[0], 'the prefix follows follow_up')
 
     def test_the_place_line_reads_a_head_ticket_that_has_not_started(self):
         with tempfile.TemporaryDirectory() as folder:

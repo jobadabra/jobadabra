@@ -31,6 +31,11 @@ def alive(pid):
     return True
 
 
+def ticket_name(follow_up, ns=None, pid=None):
+    """A ticket's file name: after a ticket of a run without this rule (digits), a branch's follow-up push (a) before a new branch's first (b), each in the order it came."""
+    return f'{"a" if follow_up else "b"}{time.time_ns() if ns is None else ns:020d}-{os.getpid() if pid is None else pid}'
+
+
 def tickets(folder, now):
     """The live tickets, oldest first; a dead or abandoned one is removed."""
     live = []
@@ -170,7 +175,7 @@ def one_at_a_time(say, temp=None, follow_up=False, max_wait=None):
         return Turn(handles[0])
     folder = temp / QUEUE
     folder.mkdir(exist_ok=True)
-    ticket = folder / f'{"a" if follow_up else "b"}{time.time_ns():020d}-{os.getpid()}'   # after a ticket of a run without this rule (digits), follow-ups first
+    ticket = folder / ticket_name(follow_up)
     said, last, since = '', 0.0, time.time()
     while True:
         ticket.touch()
