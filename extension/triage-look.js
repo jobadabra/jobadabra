@@ -8,6 +8,8 @@ import {STILL_MS, readWhileDrawing} from './ladder/still-drawing.js';
 import {decide} from './log.js';
 import {brokenOf, closedOf} from './ladder/site-broken.js';
 import {verdictOf} from './triage-verdict.js';
+import {checkLookAt} from './limit-look.js';
+import {settings} from './flow.js';
 
 // Why (13 Dec 2026, live check): a posting answered with a 404 was reported as a page that could not be read, so the person was told "Couldn't read" and every later check opened it again.
 const GONE_POSTING = {unreadable: true, why: 'posting_gone'};
@@ -112,7 +114,10 @@ async function reportOf({look, simple, why}, step, parts) {
   if (gone('triage questions')) return null;
   const asked = await requiredQuestions(step.tab.id, parts);
   if (gone('triage questions read')) return null;   // the tab moved on while its labels were read: the page it moved to has its own look
-  return {look, simple, why, questions: asked?.questions ?? null, ...(asked?.picks.length ? {picks: asked.picks} : {}), ...(asked?.consentControls ? {consentControls: asked.consentControls} : {})};
+  const {limited = async () => false, checkLook = async tab => checkLookAt(tab, await settings())} = parts;
+  const check = await limited() ? await checkLook(step.tab).catch(() => 'unsure') : '';   // a job a captcha limited: is there still a check?
+  if (gone('triage check look')) return null;
+  return {look, simple, why, ...(check ? {checkLook: check} : {}), questions: asked?.questions ?? null, ...(asked?.picks.length ? {picks: asked.picks} : {}), ...(asked?.consentControls ? {consentControls: asked.consentControls} : {})};
 }
 
 // Question types a saved fact or answer can settle: a box to type or choose in. A radio or checkbox names its OPTION ("Yes", "I agree"), not the question: those, the button menus and the Yes/No pairs come from the page's own reader (page/asked-fields.js questions).

@@ -35,10 +35,10 @@ export function createBackgroundReads({reader, terminals, latest, browserOf, sta
     await startBrowser();
     if (generation !== triageCancels) return null;   // Cancel came while the browser was starting: the read is never queued behind it (Gitar on #2636)
     tellWindow('triageStep', {url, step: 'queued'});
-    return reader.read(url);
+    return reader.read(url, {look: job?.look === true});
   }
   // A form read's step or answer: no application item behind it. `over`: the app gave this read up, so the extension presses nothing more for it.
-  const readNews = ({action, session, step, ...rest}, id = String(session || '')) => (action === 'triage-read' ? {ok: reader.report(id, rest)} : {ok: reader.step(id, String(step || '')), ...(reader.holds(id) ? {} : {over: true})});
+  const readNews = ({action, session, step, ...rest}, id = String(session || '')) => (action === 'triage-read' ? {ok: reader.report(id, rest)} : {ok: reader.step(id, String(step || '')), ...(reader.holds(id) ? {} : {over: true}), ...(reader.looks?.(id) ? {look: true} : {})});
   const cancelTriage = () => { triageCancels += 1; return reader.cancelAll(); };
   return {readCommands, cannotRead, canRead, triageRead, cancelTriage, readNews};
 }

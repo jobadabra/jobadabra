@@ -289,7 +289,7 @@ export async function consider(tab, jobUrl) {
    * lookAfterPress: pressPosting, routeAfterApply (initial null and the fresh post-press answer). Some assignments carry an unchanged value onward. */
   const step = {tab, jobUrl, key, live, gen, flow: fillFlowParts};
   // Why (7 Nov 2026, owner, #3519; #3548): a triage read is not an application: it loads the page, reads its controls, opens a posting's own form frame or presses its Apply once (20 Dec 2026, A26), and reports (extension/triage-look.js), skipping the watch, the judge and the plan; `told` gives the app each step.
-  if (await ownSpan(tab.id, `consider ${tab.id}/${gen} backgroundLook`, () => backgroundLook(tab, told => lookAtForm(step, {prepare: preparePage, press: pressPosting, leftFrame: openLeftFrame, told})))) return;
+  if (await ownSpan(tab.id, `consider ${tab.id}/${gen} backgroundLook`, () => backgroundLook(tab, (told, limited) => lookAtForm(step, {prepare: preparePage, press: pressPosting, leftFrame: openLeftFrame, told, limited})))) return;
   await ownSpan(tab.id, `consider ${tab.id}/${gen} preparePage`, () => preparePage(step));
   if (!await ownSpan(tab.id, `consider ${tab.id}/${gen} readPage`, () => readPage(step))) return;
   if (!await ownSpan(tab.id, `consider ${tab.id}/${gen} askPage`, () => askPage(step))) return;

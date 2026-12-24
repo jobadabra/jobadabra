@@ -15,7 +15,8 @@ import {createStoreLane} from './background-apply-lane.js';
 import {createPressEvents, heldPress, RESERVED} from './background-press-events.js';
 import {sendOwnerFor} from './send-owner.js';
 import {createSendSteps} from './background-person-press.js';
-import {BACKGROUND, lowerMode, maxOfReason, storedMax, withMax} from '../renderer/max-automation.js';
+import {BACKGROUND, lowerMode, maxOfReason, storedMax, WALL, whyOfHandoff, withMax} from '../renderer/max-automation.js';
+import {createLift, limitWhy} from './lift-limit.js';
 import {leftForPerson} from '../renderer/left-for-person.js';
 import {wasReady} from '../renderer/ready-groups.js';
 import {refillMode} from './refill-mode.js';
@@ -106,7 +107,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   const pressing = (url, work) => serial(url, work, true);   // a press permit: one at a time across jobs (the LinkedIn turn and its count)
   // The job's automation limit (renderer/max-automation.js), from its stored check, its own state and this run's memory. Every save carries it, so ending, requeueing or refilling a hand-off never drops it.
   // Why (19 Dec 2026, coordinator 27 on #4966): when both writes fail ("database is locked") the job in hand must still not send itself, and a limit that cannot be read is never "no limit".
-  const lowered = new Set();   // Application ids
+  const lowered = new Map();   // Application id -> what set its limit
   const limited = (app, state) => lowered.has(app.id) || state?.maxAutomation === BACKGROUND || storedMax(app.apply_readiness) === BACKGROUND;
   const load = async (app, known = false) => {
     const kept = known === true && lane.state(app.id);
@@ -115,31 +116,31 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     const text = await ask('applications', 'section', {app_id: app.id, name: BACKGROUND_SECTION});
     const state = readState(text);
     // Why (21 Dec 2026, seen live): a text that cannot be read counted as "no run", so the job could never go on and a new application could start beside it. It stops every step but the person's Cancel (cancelUnread).
-    if (!state && String(text || '').trim()) { lowered.add(app.id); throw unreadableRun(app.id, String(text).length, {log}); }
+    if (!state && String(text || '').trim()) { lowered.set(app.id, ''); throw unreadableRun(app.id, String(text).length, {log}); }
     lane.noteState(app.id, state);
     return state;
   };
   // `held` (why the page check held the form, background-apply-words.js heldWords) is true of the form as it was last judged. Kept or dropped here, in the one write (heldIn): a hand-over keeps it, and a ready
   // Background form keeps its file hold until it is judged again; any state that moves on (a restart, a refill, an answer, Stop, a press) drops it, or a row would ask about files that are attached by now.
   const heldOnly = ({held, afterPress, afterAt, sendWaits, ...state}) => ({...state, ...(sendWaits && AT_READY.has(state.state) ? {sendWaits} : {}), ...heldIn({...state, held}), ...keptAfter(state, {afterPress, afterAt})});   // the after-Send fields live as after-send.js says
-  const save = async (app, given) => { const next = reopeningEnded(heldOnly(given)), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; lane.forget(app.id); await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); lane.noteState(app.id, state); pressLines.saved(app, state); sendOwner.saved(app.url, state); return state; };
+  const save = async (app, given) => { const next = reopeningEnded(heldOnly(given)), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND, maxWhy: limitWhy(app, next, lowered.get(app.id))} : next; lane.forget(app.id); await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); lane.noteState(app.id, state); pressLines.saved(app, state); sendOwner.saved(app.url, state); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
   // Why (19 Dec 2026, owner: "Yes, with these changes"; ae: set it when the captcha is seen, not from the final state): a CAPTCHA met during a fill lowers the job to Background for good.
   // The limit goes on the hand-off itself (`manual`; that write rejects when it fails) and on the stored check the rows read. A failed write of the check is logged, and queue() reads the
   // hand-off too and writes the check again (review of #4966: a swallowed failure left the job able to send itself). A failed read writes nothing: an old copy would undo a newer check.
-  const markBackground = async app => {
+  const markBackground = async (app, why) => {
     try {
       const fresh = await ask('applications', 'get', {url: app.url});
       if (!fresh) throw new Error('no Application record');
-      await ask('applications', 'update', {app_id: app.id, fields: {apply_readiness: withMax(fresh.apply_readiness, BACKGROUND)}});
+      await ask('applications', 'update', {app_id: app.id, fields: {apply_readiness: withMax(fresh.apply_readiness, BACKGROUND, why)}});
     } catch (error) { log('apply', 'background: the job\'s automation limit was not stored on its check; its hand-off keeps it', {app: app.id, error: String(error?.message || error).slice(0, 200)}); }
   };
   const manual = async (app, state, asked) => {
     const reason = handoffReason(state, asked), lowers = maxOfReason(reason) === BACKGROUND;
-    if (lowers) lowered.add(app.id);
+    if (lowers && (!lowered.has(app.id) || whyOfHandoff(reason) === WALL)) lowered.set(app.id, whyOfHandoff(reason));
     try {
       return await save(app, {...state, ...checkAfter(state, reason), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
-    } finally { if (lowers && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app); }
+    } finally { if (lowers && (storedMax(app.apply_readiness) !== BACKGROUND || whyOfHandoff(reason) === WALL)) await markBackground(app, whyOfHandoff(reason)); }
   };
   const {reserveFor, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines, sendOwner});
 
@@ -179,7 +180,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (!config?.chosenAt || config.mode !== mode) throw new Error('Confirm this Apply mode in Settings first.');
       // Why (19 Dec 2026, owner: "A job runs at the lower of the batch's pick and its own max"): a job kept at Background (renderer/max-automation.js) is filled, never sent, under a Full automation pick.
       const kept = limited(app, old);
-      if (kept && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app);   // an earlier write of the check failed: the hand-off still says it
+      if (kept && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app, limitWhy(app, old, lowered.get(app.id)));   // an earlier write of the check failed: the hand-off still says it
       const run = kept ? lowerMode(mode, BACKGROUND) : mode;
       return save(app, {version: 1, continues: CONTINUES, session, mode: run, ...(kept ? {maxAutomation: BACKGROUND} : {}), ...(old?.notSentAt ? {notSentAt: old.notSentAt} : {}), ...(run === 'fill' && config.readyToSendAt ? {readyToSendAt: config.readyToSendAt} : {}), chosenAt: config.chosenAt, allowIneligible: config.allowIneligible === true, ...(run === 'auto' ? {autoConfirmedAt: config.autoConfirmedAt || '', linkedinConfirmedAt: config.linkedinConfirmedAt || ''} : {}), state: 'queued', owner: '', manualOverride: false, queuedAt: realNow()});   // Why (7 Nov 2026, owner, #3363; 14 Nov 2026, plan 4b-1): a batch keeps its confirmation, its LinkedIn yes and its eligibility choice on its item, and (13 Dec 2026) the person's "It was not sent", so no later run sends it by itself; and (owner, 18 Dec 2026, "Only forward") a Ready to send form filled again keeps its Ready stamp, so it stays in Ready to send; and (owner, 19 Dec 2026) a job kept at Background runs as Background under a Full automation pick, carrying no Full automation confirmation; and (owner, 19 Dec 2026, "Yes, always continue (Recommended)") `continues` lets a restart go on with it (lib/background-continue.js).
     });
@@ -487,5 +488,6 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {calls: lane.calls, queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, afterCheck, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication, front: lane.front, isFront: lane.isFront};
+  const lift = createLift({serial, load, save, ask, lowered, endedRun, log});
+  return {lift, calls: lane.calls, queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, afterCheck, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication, front: lane.front, isFront: lane.isFront};
 }

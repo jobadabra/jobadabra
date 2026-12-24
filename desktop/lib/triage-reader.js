@@ -100,10 +100,10 @@ export function createTriageReader({uuid = randomUUID, set = setTimeout, clear =
   }
   return {
     /** Queues one job's read; resolves with the read flags, {unreadable: true, why} when the page could not be read (or not in time), or null when it was cancelled. Takes the job's URL. */
-    read(url) {
+    read(url, {look = false} = {}) {
       const address = String(url || '');
       return new Promise(resolve => {
-        const row = {id: nameOf(), resolve, url: address, queued: now(), marks: {}, timer: set(() => finish(row.id, {unreadable: true, why: 'timeout'}), timeoutMs)};   // row.id: a second try has a new name, the deadline stays
+        const row = {id: nameOf(), resolve, look, url: address, queued: now(), marks: {}, timer: set(() => finish(row.id, {unreadable: true, why: 'timeout'}), timeoutMs)};   // row.id: a second try has a new name, the deadline stays
         waiting.set(row.id, row);
         queue.push({id: row.id, url: address});
         tellReady();
@@ -123,6 +123,8 @@ export function createTriageReader({uuid = randomUUID, set = setTimeout, clear =
     step: (id, step) => id === active && REPORTED.has(step) && mark(id, step),
     /** Whether `id` is the read that is out: one the app gave up on presses nothing any more. */
     holds: id => !!id && id === active,
+    /** Whether the read that is out also looks for a check (a job a captcha limited, lib/apply-readiness.js). */
+    looks: id => !!id && id === active && waiting.get(id)?.look === true,
     /** True while a read is queued or out, so a real application is never started beside it. */
     busy: () => waiting.size > 0,
     /** The extension's answer for the active read: {simple, why} from the light look, or {botCheck, loginWall, accountCreation} from the judge and allFactsSaved from the answer plan, or {unreadable: true} when the page never became a form ({opened: false}: its window could not be opened, so it is tried once more). Returns false for any other id. */
