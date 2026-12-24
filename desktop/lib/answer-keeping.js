@@ -4,7 +4,7 @@
 import {cached, ensure, isJobOnly, isOld} from './question-verdicts.js';
 import {learnedNow} from './learned-told.js';
 import {keyOf} from '../renderer/question-filter.js';
-import {filedAs} from '../shared/app-core/same-question.js';
+import {filedAs} from './same-question.js';
 
 /** Asks the AI for the verdict of one question that has none; kept by lib/question-verdicts.js like every other. */
 export const judgeOne = (storage, question, ai) => ensure(storage, [question], {ai, marketScope: true});

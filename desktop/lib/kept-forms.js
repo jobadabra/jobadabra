@@ -21,7 +21,7 @@ import {createKeptQuestions, onlyOffered, pairing, rememberedOf, withQuestions} 
 import {withoutSecrets} from './kept-secrets.js';
 import {isPermit} from './placeless-permits.js';
 import {keyOf as asKey} from '../renderer/question-filter.js';
-import {sameQuestion} from '../shared/app-core/same-question.js';
+import {sameQuestion} from './same-question.js';
 import {reliability} from './reliability-records.js';
 
 export const KEEP_DAYS = 30;   // a form kept longer is dropped: its posting and its sign-in are most likely gone

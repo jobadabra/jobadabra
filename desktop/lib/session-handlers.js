@@ -54,7 +54,7 @@ import {isAgreement, keepAnswer} from './after-check-answers.js';
 import {atCheck} from '../renderer/at-check.js';
 import {sendOwnerFor} from './send-owner.js';
 import {asComing, startComing} from './background-continue.js';
-import {QUESTION_MAX} from '../shared/app-core/same-question.js';
+import {QUESTION_MAX} from './same-question.js';
 
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };   // a job's site, '' for no address
 

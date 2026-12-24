@@ -5,7 +5,7 @@
 // Guarded by test/guards/safety/placeless-permits.test.js.
 import {keyOf} from '../renderer/question-filter.js';
 import {splitMark} from '../renderer/question-kind.js';
-import {filedAs} from '../shared/app-core/same-question.js';
+import {filedAs} from './same-question.js';
 
 /** Whether a kept verdict (settings.questionVerdicts) is such a question: it asks the right to work or sponsorship, Nationality or the zones answer it, and it names no country (no row of its own: question-reuse.js fromEligibility). */
 const placeless = verdict => Boolean(verdict?.asks) && verdict.reuse === 'details' && !verdict.from;
