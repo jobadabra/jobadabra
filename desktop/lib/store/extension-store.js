@@ -11,9 +11,9 @@ import {JOB_ANSWERS_SECTION, jobAnswersOf} from '../../shared/app-core/job-answe
 
 export {KIT_SECTION, kitOf};   // their home is ./kit-section.js (a leaf module)
 
-/** One job of the search's matches by its address, as the store holds it, or null: never the whole list for one job (the kit look-up, lib/server-env.js). */
 // Why (24 Dec 2026, A308): one opened form asks for its kit, place and source together, and each was a Python run of its own: the same address asked while it is being read shares that answer.
 const oneMatch = sharedRead('match', (storage, url, call) => call(storage, 'matches', 'get', {url}), {keyOf: (_storage, url) => url});
+/** One job of the search's matches by its address, as the store holds it, or null: never the whole list for one job (the kit look-up, lib/server-env.js). Throws when the store gives no answer. */
 export const matchAt = (storage, url, {call = engine.call} = {}) => oneMatch(storage, url, call);
 
 export function extensionStore(storage, {call = engine.call} = {}) {
