@@ -4,7 +4,7 @@
 // Why (18 Dec 2026, owner: "easily restorable in the final state"; "Wait at Ready"): a filled form the quit closed is reopened from its kept answers and waits at Ready for the person's Submit.
 // Why (31 Oct 2026, owner, a8): move the app's test clock past the cut-off wait and read its handoff decision; the step's hang cap is the only real clock.
 // Job: wait on state
-/* global window */
+/* global document, window */
 import {HIDDEN_NEED, autoFormOf, backgroundOf, closeHiddenBrowser, evaluateOn, hiddenTargets, kitSeeder, linkRuntime, openSessionCard, sessionOf, skipJob, withBotCheckJudge} from './background-proof.mjs';
 import {hangOf, moveAppWaitClock, pollOwnedBackground, startJob, waitOn} from './apply-hold.mjs';
 import {FORMS} from './forms.mjs';
@@ -117,9 +117,13 @@ export async function runRestartSteps(ctx, {urls}) {
       const before = await answers(), session = await sessionOf(ctx.page, checkForm.url);
       if (!Object.values(before).some(value => value && value !== true)) throw new Error(`the form at the check holds no answer to bring back: ${JSON.stringify(before)}`);
       await ctx.relaunch();
-      // The one refill: waited for by the job's own state, with no card opened (opening it mid-fill would make the form the person's: review_requested).
+      // The drawer is open on it while the app refills (24 Dec 2026, #5408's red: the drawer's own look for the check made the form the person's, review_requested, and ended the refill).
+      await openSessionCard(ctx.page, checkForm);
       check.what = 'after the start the form at the check was not filled again to its check by itself';
       await waitOn(ctx, check, atCheck, record => stopped(record) && record.restored && !record.pressed);
+      // The same open drawer then shows the check's own page by itself, with no press (about 0.3 s after the hand-over on this Mac).
+      check.what = 'the open drawer did not show the check\'s page after the refill stopped at it';
+      await waitOn(ctx, check, () => ctx.page.evaluate(() => { const img = document.querySelector('.live-img'); return !!img?.complete && img.naturalWidth > 0; }), Boolean);
       const refilled = await answers();
       if (JSON.stringify(refilled) !== JSON.stringify(before)) throw new Error(`the form filled again by itself does not hold the same answers: ${JSON.stringify({before, refilled})}`);
       if (check.state.mode !== 'fill' || refilled.robot !== false || ctx.forms.posts.length !== posted) throw new Error(`the one refill was not a Background fill that stops at the check: ${JSON.stringify({state: check.state, robot: refilled.robot, posts: ctx.forms.posts.length - posted})}`);

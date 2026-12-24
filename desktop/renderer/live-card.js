@@ -183,9 +183,17 @@ const askingClosed = (closed, background, {asks, open = 0, left = asks}) => ({..
 /** The card of a form whose site check is still open before any Send (A166): the check first, the questions left listed under it (`names`). */
 const checkOnForm = (card, auto, asks, takes) => ({...card, kind: 'check', live: true, title: t('helperFlow.checkAfterSendTitle'), tone: 'warn', frame: 'warn',
   note: t(auto ? 'helperFlow.checkOnFormNoteAuto' : 'helperFlow.checkOnFormNote'), input: true, submit: null, marks: false, ...(asks ? {names: asks, ...(takes ? {answers: true} : {})} : {})});
+/** A card that only gains the questions the form still asks, or null. */
+function namedCard(card, background, asks, options) {
+  if (!asks) return null;
+  if (card.kind === 'unsure' && pressedForm(background)) return {...card, names: asks};   // Codex on #5087: the drawer names what the form still asks (names only: the page takes the answer, the person's own Send comes after)
+  if (card.kind === 'served' && card.saved) return {...card, asks, open: options.open || 0};   // A333: the questions our servers named are asked under its own words, each with a box (pages/asked-list.js)
+  return null;
+}
 function cardOf(background, facts, options) {
   const card = openCard(background, facts, options), asks = options.asks || 0;
-  if (card.kind === 'unsure' && pressedForm(background) && asks) return {...card, names: asks};   // Codex on #5087: the drawer names what the form still asks (names only: the page takes the answer, the person's own Send comes after)
+  const named = namedCard(card, background, asks, options);
+  if (named) return named;
   if (background.state === 'submitting') return card;   // never "closed, nothing sent yet, Fill it again", nor questions: its Submit is out, and only the site's reply or the person settles it
   if (GONE_KINDS.has(card.kind) && (options.closed || formGone(background))) {
     const closed = closedCard(card, background, !!options.cancelling);
@@ -285,7 +293,7 @@ function stepRow(card) {
  * Why (27, 18 Dec 2026: "every drawer state the text names a button for actually renders that button"): one pure list, so a test reads each card's words against its buttons.
  */
 export function liveButtons(card, {window = false} = {}) {
-  if (card.saved || card.empty) return {row: ['fillAgain'], menu: ['skip']};
+  if ((card.saved && !card.asks) || card.empty) return {row: ['fillAgain'], menu: ['skip']};   // one that names questions (A333) asks first: Answer, then Continue (owner, 24 Dec 2026, on the picture)
   if (card.asks) return askButtons(card, window);
   if (KIND_BUTTONS[card.kind]) return KIND_BUTTONS[card.kind](card);
   const row = stepRow(card);

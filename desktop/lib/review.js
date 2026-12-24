@@ -8,6 +8,7 @@
 //  2. The last form states come back after a restart only for sessions that still exist (desktop/test/unit/main/review.test.js).
 //  3. A job address alone never moves a session to a tab of another browser run that still reports; the tab's own session mark still does (desktop/test/unit/main/session-tab.test.js). The same holds for every other job-address match (focus report, account handlers, stuck report): they ask this file's heldElsewhere (desktop/test/guards/rules/tab-match-class.test.js).
 import {UNKNOWN} from './after-send.js';
+import {listenServed} from './served-told.js';
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 import {pressedUnsure, sendTitleKey} from '../renderer/ready-groups.js';
@@ -270,6 +271,24 @@ const behindBound = (id, tab, boot, payload) => {
 // The steps a card shows as one line, with no counts (extension/page-mark.js): being read, a posting, Apply pressed, a sign-in or sign-up form, its button pressed.
 export const LINE_PAGES = ['reading', 'posting', 'opening', 'other', 'account', 'sign-up', 'signing-in', 'signing-up'];
 const EMPTY = {letterFailed: false, letterAsked: false, letterGiven: false, total: 0, left: 0, ready: false, needs: '', manual: [], missing: [], pending: [], reasons: [], optional: [], knockouts: [], proposals: [], personalChoices: [], choices: [], asks: [], filled: []};
+/**
+ * The questions our server left open on a form it filled (lib/ready-handoff.js openOf), as this session's form state until a page of it reports here: the row, the card and the answer path read them like any
+ * closed form's (renderer/asked-items.js). `left`: the server's own count, which may be more than it named (the rest is on the page). A text or a choice with its options is answered in the drawer; a tick, a file
+ * and a choice whose list was never read wait for the page. Nothing is written while a page of this session has reported its own state. -> true when written.
+ */
+export function noteServed(id, open, {left = 0, filled = 0} = {}, now = Date.now()) {
+  if (!id || !Array.isArray(open) || !open.length || last.get(id)?.total > 0) return false;
+  const type = {text: 'text', choice: 'select', tick: 'checkbox', file: 'file'};
+  // One with no place on the page (`field`) has nowhere to keep an answer given here: it waits for the page, like a choice whose list was never read.
+  const here = each => !!each.field && !(each.kind === 'choice' && !each.options.length);
+  const payload = {pending: open.map(each => each.label), asks: open.map(each => ({label: each.label, required: true, type: here(each) || each.kind === 'file' || each.kind === 'tick' ? type[each.kind] : '', options: here(each) ? each.options : []})),
+    manual: open.filter(each => each.kind === 'tick').map(each => each.label)};
+  const labels = payload.pending.map(label => String(label).slice(0, 120)), count = Math.max(left, open.length);
+  const state = {id, ...EMPTY, served: true, total: filled + count, left: count, missing: labels, pending: labels, manual: payload.manual.map(label => String(label).slice(0, 120)), asks: cleanAsks(payload.asks), ...fullField(payload)};
+  last.set(id, state); save(); reporter({...state, at: now});
+  return true;
+}
+listenServed(noteServed);
 // The extension's word for a session's page, as it happens (the worker sends it, so a page with no panel moves the card too). 'form': the line goes, the panel's report brings the counts.
 export function notePage(id, page, now = Date.now()) {
   if (!id || ![...LINE_PAGES, 'form'].includes(page)) return false;
