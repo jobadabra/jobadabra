@@ -6,7 +6,7 @@ import {t} from '../i18n/index.js';
 import {lineOf} from './next-step.js';
 
 /** Each meaning and its one icon (icons.js). */
-export const MEANS = {question: 'chat', fields: 'edit', check: 'shield', signin: 'key', email: 'mail', file: 'paperclip', read: 'eye', byHand: 'external', unsure: 'help', unfilled: 'alert', refused: 'x-circle', filled: 'send', working: 'refresh'};
+export const MEANS = {question: 'chat', fields: 'edit', check: 'shield', signin: 'key', email: 'mail', file: 'paperclip', read: 'eye', byHand: 'external', unsure: 'help', unfilled: 'alert', refused: 'x-circle', filled: 'send', working: 'refresh', notSent: 'info'};
 // Every step with a mark: [meaning, words, tone]. A step that is not here is said by its button alone (UNMARKED), and the guard fails for one that is in neither.
 const MARKS = {
   Answer: ['question', 'questions'], AnswerNamed: ['question', 'questions'], StillAsks: ['question', 'questions'], AnswerIt: ['question', 'asks'],
@@ -26,8 +26,10 @@ const countOf = ([step, values]) => (['AnswerNamed', 'ReadDraft'].includes(step)
 const UNFILLED = ['unfilled', 'nothingFilled'];
 // A code asked after the Send is in the person's mail and typed in the drawer: the label says where it is, the button what to do (owner, 24 Dec 2026: "Yes, 'Code in your email'", where it said "Robot check").
 const IN_MAIL = ['email', 'codeInMail'];
+// A Continue after the person's "No, it wasn't" (A325; words via coordinator 27, 24 Dec 2026): the row says why it is here again.
+const SAID_NO = ['notSent', 'notSent'];
 /** What the site stands behind wins over the step itself: Continue and Apply on such a job still say so. */
-const markFor = ([step, values]) => (values.kitUnread ? UNFILLED : values.siteCheck || values.check ? MARKS.SolveCheck : values.here ? IN_MAIL : values.account ? MARKS.SignIn : MARKS[step]);
+const markFor = ([step, values]) => (values.kitUnread ? UNFILLED : values.siteCheck || values.check ? MARKS.SolveCheck : values.here ? IN_MAIL : values.saidNo ? SAID_NO : values.account ? MARKS.SignIn : MARKS[step]);
 
 /** `step`: [name, values] of next-step.js. -> {icon, text, tone, tip}, `tip` the whole sentence; null when the step's button says everything. */
 export function markOf(step) {

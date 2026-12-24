@@ -11,13 +11,13 @@ import {FACT_UNSURE} from './answer-check.js';
 
 const READ_MS = 3000;   // one read of a held tab (its address, then the page): a busy browser is skipped, the next step reads again
 // The hand-overs after which nothing of the form is wanted again: the person ended it, or the page or posting is gone. Any other (the app closed, a check, "Open in my browser") keeps it for "Fill it again", a Stop too (owner, 20 Dec 2026: "Yes, keep them (Recommended)"; Cancel still deletes it).
-const ENDS = new Set(['cancelled', 'posting_gone', 'no_form', 'not_sent']);   // words-ok: our own hand-off reason ids, not page knowledge
+const ENDS = new Set(['cancelled', 'posting_gone', 'no_form']);   // words-ok: our own hand-off reason ids, not page knowledge
 // Why (18 Dec 2026, QA N17): capture the held form during manual entry without reading and writing the whole form for each keystroke.
 const EDIT_MS = 250;
 const RECHECK_MS = 60_000, RECHECKS = 10;   // an answer the AI could not check yet is looked at again
 const HANDED = new Set(['needs_user_handoff', 'manual_submit_required']);
 // The hand-overs whose page is not the form: a check or a sign-in in front of it, and what came after a press with no confirmation (never filled again). An earlier copy stays as it was.
-const NOT_THE_FORM = new Set(['captcha_preflight', 'sign_in_required', 'linkedin_signed_out', 'submission_outcome_unknown']);   // words-ok: our own hand-off reason ids
+const NOT_THE_FORM = new Set(['captcha_preflight', 'sign_in_required', 'linkedin_signed_out', 'submission_outcome_unknown', 'not_sent']);   // words-ok: our own hand-off reason ids
 /** Whether the page of a form handed over for `reason` is worth keeping: every reason but the ones that end it, and those whose page is not the form. */
 const outlives = reason => !ENDS.has(reason) && !NOT_THE_FORM.has(reason);
 const holdsAnswers = handoff => answersFromSnapshot(handoff?.snapshot?.fields).length > 0;
