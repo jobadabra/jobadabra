@@ -188,7 +188,7 @@
   // The calling code in a text ("Romania +40" -> "40"), and the one a menu shows as its choice; '' when none. A phone's country menu that shows another code than the number's (data-jobadabra-phone-dial,
   // page/phone-country.js) is not answered: the number under it would reach nobody (A301, 24 Dec 2026).
   const dialIn = text => /\+\s?(\d{1,4})(?!\d)/.exec(String(text ?? ''))?.[1] || '';
-  const dialShown = el => dialIn(el.tagName === 'SELECT' ? el.options[el.selectedIndex]?.text : (value => (value ? comboShown(el, value) : ''))(comboValue(el)));
+  const dialShown = el => dialIn(el.tagName === 'SELECT' ? el.options[el.selectedIndex]?.text : el.matches(MENU) ? el.textContent : (value => (value ? comboShown(el, value) : ''))(comboValue(el)));
   const wrongDial = el => { const dial = el.getAttribute?.('data-jobadabra-phone-dial'), shown = dial && dialShown(el); return !!shown && shown !== dial; };
   const stateOf = el => (el && (unsaid(el) || wrongDial(el)) ? 'mismatch' : readState(el));
   // A choice as it stands: none, another than the fill picked, or kept.

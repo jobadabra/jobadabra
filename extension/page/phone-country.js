@@ -51,6 +51,13 @@
   };
   const theirPick = (plan, all) => plan.el.hasAttribute(OWN_MARK) || all.some(answer => answer.field === plan.row.field && YOU.test(answer.source || '') && answer.use !== 'propose' && answer.use !== 'kind');
 
+  // The site already shows the number's own code: that choice is our answer too, marked as a pick is, or the check before a send (page/read-back.js ownPick) reads the menu as empty.
+  const noteOurs = el => {
+    const back = window.__jobadabraReadBack;
+    if (el.matches(back.MENU)) back.notePick(el);
+    else if (el.tagName !== 'SELECT') el.setAttribute('data-jobadabra-picked', back.shownFor(el.id || el.name).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 160));
+  };
+
   /**
    * Before any answer is typed: the phone's menu loses every answer but the person's own, and a list the page can fill at once gets the option with the number's code.
    * `answers` is changed in place. -> the plan armPhoneCountry goes by (null: no phone, or nothing to go by).
@@ -61,7 +68,8 @@
     if (!plan?.el || theirPick(plan, all)) return plan && {...plan, own: !!plan.el};
     for (let i = answers.length - 1; i >= 0; i -= 1) if (answers[i].field === plan.row.field) answers.splice(i, 1);
     plan.el.setAttribute(DIAL_MARK, plan.dial.slice(1));
-    if (plan.row.type === 'select' && shownCode(plan.el) !== plan.dial.slice(1)) {
+    if (shownCode(plan.el) === plan.dial.slice(1)) noteOurs(plan.el);
+    else if (plan.row.type === 'select') {
       const option = (plan.row.options || []).filter(text => codeIn(text) === plan.dial.slice(1));
       plan.row.filled = false;
       answers.push({field: plan.row.field, value: option.find(text => text.includes(plan.country)) || option[0] || plan.country, source: 'your details (phone prefix)', use: 'fill'});

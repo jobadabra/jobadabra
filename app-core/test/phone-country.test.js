@@ -41,6 +41,16 @@ test('it already shows the number\'s code: nothing is pressed again', { skip }, 
   assert.deepEqual([badge('cc'), state('cc')], ['', 'committed']);
 });
 
+test('a right country the site had already chosen counts as our answer, so the send check takes it, also on a restored form', { skip }, async (t) => {
+  const own = ({ window }) => window.__jobadabraReadBack.ownPick(window.document.getElementById('cc'));
+  assert.equal(own(await fill(GROUP('🇷🇴 +40'), [kit('cc')], {}, t)), true);
+  assert.equal(own(await fill(GROUP('+40', NUMBER), [], { kept: [{ field: 'phone', label: 'Phone', value: NUMBER, mine: false }] }, t)), true);
+  const button = (shown) => `<form><fieldset><legend>Phone</legend><div class="select__container"><button type="button" id="cc" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="Country">${shown}</button></div>${phone()}</fieldset></form>`;
+  const drawn = await fill(button('RO (+40)'), [], {}, t);
+  assert.deepEqual([own(drawn), drawn.badge('cc')], [true, ''], 'a menu drawn as a button');
+  assert.equal(own(await fill(GROUP('+41'), [], {}, t)), false, 'another code is never ours');
+});
+
 test('a restored form keeps only the number: its country is still set', { skip }, async (t) => {
   const kept = [{ field: 'phone', label: 'Phone', value: '0721 555 012', mine: false }];
   assert.match((await fill(GROUP('+41'), [], { kept }, t)).badge('cc'), /Romania/);
