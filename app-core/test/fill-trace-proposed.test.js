@@ -10,6 +10,6 @@ test('a later pass keeps the rows of questions the AI proposed for, under the re
   const flow = read('extension/fill-tab-finish.js'), fill = read('extension/page/fill-report.js');
   const reason = flow.match(/const PROPOSED = '([^']+)'/)?.[1];
   assert.ok(reason && fill.includes(`reason = '${reason}'`), 'fill-tab-finish.js PROPOSED is page/fill-report.js\'s own reason');
-  assert.match(flow, /\.filter\(row => row\.source === 'Claude \(on the page\)' \|\| row\.source === DECLINED \|\| row\.reason === PROPOSED \|\| String\(row\.reason \|\| ''\)\.startsWith\(WRITTEN\) \|\| KIND_REASON\.test\(String\(row\.reason \|\| ''\)\)\)/);   // legal, demographic and "the AI gave no answer" kinds too (11 Oct 2026, Umantis Anrede)
+  assert.match(flow, /\.filter\(row => row\.source === 'Claude \(on the page\)' \|\| row\.source === 'kit' \|\| row\.source === DECLINED \|\| row\.reason === PROPOSED \|\| String\(row\.reason \|\| ''\)\.startsWith\(WRITTEN\) \|\| KIND_REASON\.test\(String\(row\.reason \|\| ''\)\)\)/);   // legal, demographic and "the AI gave no answer" kinds too (11 Oct 2026, Umantis Anrede); a kit's text typed after its check (24 Dec 2026)
   assert.ok(fill.includes(`reason = '${flow.match(/const WRITTEN = '([^']+)'/)?.[1]}: your own words to write'`), 'fill-tab-finish.js WRITTEN is page/fill-report.js\'s own reason word');
 });
