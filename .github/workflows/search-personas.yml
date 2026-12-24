@@ -126,6 +126,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: {persist-credentials: false}
+      - name: Stop at once when no AI is left for this week (red, and no search is run)
+        if: (inputs.chain || 'codex,claude') == 'codex,claude'
+        run: curl -fsS --max-time 20 https://jobadabra-ai-broker.jobpilotto.workers.dev/health | python3 tools/persona-search/measured.py limits
       - name: Wait our place in line for the searches we run at once
         # Why (13 Nov 2026, owner via sa: "each workflow should take its necessary slots" · "First come, first serve"): the night takes 1 (one persona at a time), a by-hand run its at_once; the line is the broker's (jobadabra-web lib/claims.mjs)
         env:
@@ -542,6 +545,11 @@ jobs:
       - name: The table in the run's summary
         if: always()
         run: cat result/table.md >> "$GITHUB_STEP_SUMMARY"
+      - name: A night that measured nothing is not a pass
+        if: always() && hashFiles('result/verdict.json') != ''
+        env:
+          PERSONAS: ${{ inputs.personas || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]' }}
+        run: python3 tools/persona-search/measured.py verdict result/verdict.json
       - name: Red when a persona is below the earlier runs' range or a press is over 3 minutes
         if: inputs.personas == '' && (inputs.presses || '2') == '2' && (inputs.chain || 'codex,claude') == 'codex,claude' && (inputs.judge_tier || 'small') == 'small' && (inputs.search_tier || 'small') == 'small'   # a by-hand subset or a 1-run look measures, it is no verdict
         env:
