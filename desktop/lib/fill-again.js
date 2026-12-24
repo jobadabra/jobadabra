@@ -12,6 +12,7 @@ import {LINKEDIN_NOTICES} from './easy-apply-batch.js';
 import {refillMode} from './refill-mode.js';
 import {isUnreadable, UNREADABLE_WORDS} from './run-unreadable.js';
 import {linkedinAddress} from './submit-proof.js';
+import {sentAtCheck} from './unsure-restore.js';
 
 export {refillMode};
 
@@ -39,6 +40,7 @@ async function start(item, {controller, read, linkedinPaused = () => false, log 
   const known = controller.heldParts?.lastRun?.(item.id), quick = known?.session === item.id && controller.heldParts.store.mayCarryOn(known);
   const kept = quick ? known : await read(item.url).catch(nothing), refused = refusal(kept);
   if (refused) return refused;
+  if (await askedIfSent(item, kept, controller)) return {ok: false, code: 'sent-unsure', error: UNSURE};
   const refill = refillMode(kept);
   const fresh = async () => {
     const now = quick ? await read(item.url).catch(nothing) : kept;
@@ -47,6 +49,17 @@ async function start(item, {controller, read, linkedinPaused = () => false, log 
   const result = await continueApplication(item, {kept, refill, controller, fresh});
   log('apply', 'background application filled again by the person', {session: item.id, how: result?.how || '', was: kept.mode, mode: result?.mode || refill.mode, capped: result?.capped || '', ok: !!result?.ok, next: result?.sessions?.[0] || ''});
   return result;
+}
+
+// A run its site stopped after the Send, whose page is gone while the app went on: it asks "Was it sent?" from now on. A page still open, or a browser that does not answer, changes nothing. -> whether it asks now.
+async function askedIfSent(item, kept, controller) {
+  const {store, browser, cache} = controller.heldParts || {};
+  if (!store || !browser || !sentAtCheck(kept)) return false;
+  const pages = await browser().sessionsWithPage([item.id]).catch(() => null);
+  if (!pages || pages.has(item.id)) return false;
+  const state = await store.interrupted(item.url, item.id, {pageGone: true}).catch(nothing);
+  if (state) cache(item, state);
+  return !!state;
 }
 
 // A new run from the job's own address: only when the store may not carry the old one on (lib/continue-application.js). -> enqueue's answer with {mode, capped}.

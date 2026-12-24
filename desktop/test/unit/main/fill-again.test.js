@@ -167,6 +167,23 @@ for (const reason of ['captcha_runtime', 'bot_check_unknown']) {
   });
 }
 
+// Guard: safety — a sent run its site stopped is asked about, never filled again on a press of Continue (A288, 24 Dec 2026: that press was refused with "The same form is open for you" on a page that was gone).
+test('Continue on a sent run whose page is gone asks "Was it sent?"; with the page still open, or a browser that does not answer, nothing changes', async () => {
+  const stored = {mode: 'fill', chosenAt: 'c1', state: 'manual_submit_required', reason: 'captcha_runtime', attempt: 'a1', submittedAt: NOW - 60000}, press = w => fillAgain(w.records.get('old'), {controller: w.controller, read: next => w.store.read(next)});
+  const gone = world(stored), answer = await press(gone);
+  assert.deepEqual([answer.ok, answer.code], [false, 'sent-unsure']);
+  const after = JSON.parse(gone.sections.get('Background Apply'));
+  assert.deepEqual([after.session, after.reason, after.state, after.attempt], ['old', 'submission_outcome_unknown', 'needs_user_handoff', 'a1']);
+  assert.equal(gone.records.get('old').background.reason, 'submission_outcome_unknown', 'the drawer asks at once');
+  const open = world(stored, {pages: ['old']});
+  assert.equal((await press(open)).ok, false);
+  assert.equal(JSON.parse(open.sections.get('Background Apply')).reason, 'captcha_runtime', 'the page is still there to finish it on');
+  const silent = world(stored);
+  silent.controller.heldParts.browser = () => ({sessionsWithPage: async () => { throw new Error('busy'); }});
+  await press(silent);
+  assert.equal(JSON.parse(silent.sections.get('Background Apply')).reason, 'captcha_runtime');
+});
+
 // Owner, 19 Dec 2026: "A job runs at the lower of the batch's pick and its own max" (#4966): a refill of a job kept at Background never goes on in Full automation, and says so.
 test('a Full automation job kept at Background is filled again in Background: a held reason that does not say why is "limit", a captcha says captcha', () => {
   const auto = {mode: 'auto', autoConfirmedAt: 'a1'};

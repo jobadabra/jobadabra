@@ -16,6 +16,7 @@ import {keepPanelAway} from './panel-away.js';
 import {CV_FILES} from '../renderer/cv-files.js';
 import {traceOf} from '../renderer/live-trace.js';
 import {watchPictures} from './live-quiet.js';
+import {createComeBack} from './live-back.js';
 import {reliability} from './reliability-records.js';
 
 const liveModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live.mjs')).href);
@@ -72,7 +73,7 @@ export async function requiredLeft(page, id, openCdp = openCdpSession) {
  * Submit presses only the judge's button, only after a fresh read of the page finds no required field empty (the person's press: never retried).
  */
 export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWindow, page, submitControl = async () => '', stop = () => false, getWindow = () => null, dialog, log = () => {}, onPerson = () => {},
-  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, formDone = () => false, clock = Date.now, served = null}) {
+  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, formDone = () => false, clock = Date.now, served = null, comeBack = createComeBack({log})}) {
   // Why (2026-10-28, Gitar on #2339, twice): a close or a newer open can land at ANY await of an open (the page's address, the CDP session, the attach). Each open takes
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
   const tokens = new Map();  // session -> the token of the open (or close) that is current
@@ -115,12 +116,16 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     return at === null ? result : {...result, savedAt: at};
   });
   ipcMain.handle('liveOpen', async (event, session, options) => {
-    const id = String(session || ''), say = sayTo(event?.sender);
+    const id = String(session || '');
     log('apply', 'live view asked', {session: id});   // each ask is the person's Watch live (or a watched page coming back): the app log says when a picture streamed
     if (DEMO) return {ok: false, error: 'The demo app has no hidden browser.'};
     const mine = Symbol('live');
     tokens.set(id, mine); viewers.set(id, event?.sender); retire(id);
     if (there?.has(id)) { await there.open(id); return {ok: true}; }   // its events say where it stands: connecting, open, offline or over
+    return show(id, mine, sayTo(event?.sender), {keepPlace: options?.keepPlace === true});
+  });
+  // One opening of the view, the person's or (`again`) one that comes back by itself after its connection closed (live-back.js): the same open `mine`, for the same window.
+  async function show(id, mine, say, {keepPlace = false, again = false} = {}) {
     const dropped = {ok: false, error: 'The live page was closed before it opened.'};
     const address = await page(id).catch(() => undefined);
     if (stale(id, mine)) return dropped;
@@ -138,11 +143,20 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     const view = {quiet, input: message => input(message), close: over,
       leave: async () => leaveField([cdp, ...(await frames.list().catch(() => [])).map(frame => frame.cdp)])};
     views.set(id, view);
-    // Why (2026-10-28, review of the live-view fix): the window that shows the view (the app's or the page's own) marks it open once main says ok; when the page goes away on its own (a restart of the hidden form) it must hear it and ask again.
-    cdp.on?.('Session.closed', () => { if (views.get(id) !== view) return; views.delete(id); view.close(); say('liveEvent', {session: id, message: {kind: 'closed'}}); });
+    // Why (2026-10-28, review of the live-view fix; 24 Dec 2026, A288): the window that shows the view marks it open once main says ok, so it must hear when the page went away. A view that was showing is asked for again first (a sleep closes the
+    // connection, not the page), and the window keeps its last picture meanwhile: it hears of it only when that did not work.
+    let shown = false;
+    cdp.on?.('Session.closed', async ({code = 0} = {}) => {
+      if (views.get(id) !== view) return;
+      views.delete(id); view.close();
+      log('apply', 'live view: the connection to the page closed', {session: id.slice(0, 16), code, shown});
+      if (!shown && again) return;   // a try that failed: the next one is live-back.js's
+      const end = shown ? await comeBack(id, {current: () => !stale(id, mine), open: () => show(id, mine, say, {again: true})}) : 'failed';
+      if (['failed', 'gone'].includes(end) && !stale(id, mine)) say('liveEvent', {session: id, message: {kind: 'closed'}});
+    });
     try {
       const onEdited = reportEdits(id, keepEdit, channel, () => stale(id, mine), log);
-      const firstOpen = !opened.has(id) && options?.keepPlace !== true;   // Open in form scrolled the held page to the asked field: that place is kept (A134); a plain first opening still starts at the first field (A80)
+      const firstOpen = !opened.has(id) && !keepPlace;   // Open in form scrolled the held page to the asked field: that place is kept (A134); a plain first opening still starts at the first field (A80)
       const clickLog = (on, message) => watchPress(on, message, line => pressLine(id, line));
       await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited, firstOpen, watchPress: clickLog,
         onFile: (slot, file) => { try { keepFile(id, slot, file); } catch (error) { log('apply', 'the chosen file could not be kept', {session: id, error: String(error?.code || 'failed')}); } }});
@@ -154,10 +168,11 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       return {ok: false, error: 'The live page could not be opened. Press Watch live to ask again.'};
     }
     if (stale(id, mine)) { over(); await cdp.detach().catch(() => {}); return dropped; }
-    opened.add(id);
-    onPerson(id, false);
+    if (views.get(id) !== view) return dropped;   // it closed while it was being opened
+    opened.add(id); shown = true;
+    if (!again) onPerson(id, false);   // nobody asked for one that came back by itself
     return {ok: true};
-  });
+  }
   // A click or a key of the person's in the view, told once in a few seconds: a held check is looked at again, and a page after it counts as asked again (extension/check-passed.js tried).
   const actedAt = new Map();
   const actedOn = (id, message) => {
