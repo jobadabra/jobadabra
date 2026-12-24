@@ -40,6 +40,9 @@ paragraph, greeting or sign-off of a cover letter or other document, or a headin
 A line "(not answered yet)" is clear.
 ${MEANING}`;
 
+/** How a line's home is judged (the model, the homes, how sure a value is, the words): also the first half of what lib/fact-join.js asks about one new answer. */
+export const LINE_RULES = {model: MODEL, homes: HOMES, clarity: clarity.CLARITY, instructions: INSTRUCTIONS};
+
 const bare = text => String(text || '').replace(/^[^\p{L}\p{N}]+/u, '').trim().toLowerCase();
 const OURS = new Set([...Object.values(sections.SECTIONS), '📇 Contact details', 'contact', 'links'].map(bare));
 const plain = text => String(text || '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();

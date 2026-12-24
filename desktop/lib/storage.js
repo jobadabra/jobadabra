@@ -12,9 +12,9 @@ import {log} from './log.js';
 // Which AI the settings pick, as one fixed word (never a key). Every change of it is logged below: on 8 Dec 2026 the owner's app moved to Built-in AI and no line said when or by whom (14 Dec).
 const aiOf = settings => (settings.aiFree || settings.aiTrial ? 'built-in' : settings.aiEngine || 'none');
 
-// Why (#3122, 3 Nov 2026, owner; list trimmed 11 Nov 2026 when Adzuna and Jooble were deleted; Gemini's and OpenRouter's keys added 14 Dec 2026): JOBADABRA_REPO_TRIAL_KEY is the repo key (JPT1.…) that GitHub's Always on sends instead of the Free AI key. It is written by
+// Why (#3122, 3 Nov 2026, owner; list trimmed 11 Nov 2026 when Adzuna and Jooble were deleted; Gemini's and OpenRouter's keys added 14 Dec 2026, this computer's own `DEVICE_SECRET` 24 Dec 2026, lib/device-secret.js): JOBADABRA_REPO_TRIAL_KEY is the repo key (JPT1.…) that GitHub's Always on sends instead of the Free AI key. It is written by
 // ensureRepoKey() and read by payload() through the constant REPO_KEY (lib/ai-free.js, lib/github.js), so a text search for the literal name finds only this line.
-export const SECRET_NAMES = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'NOTION_TOKEN', 'TELEGRAM_BOT_TOKEN', 'SERPAPI_API_KEY', 'BRAVE_SEARCH_API_KEY', 'EXTENSION_TOKEN', 'GITHUB_TOKEN', 'REPORT_TOKEN', 'CLOUDFLARE_API_TOKEN', 'JOBADABRA_TRIAL_KEY', 'JOBADABRA_REPO_TRIAL_KEY',
+export const SECRET_NAMES = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'OPENROUTER_API_KEY', 'NOTION_TOKEN', 'TELEGRAM_BOT_TOKEN', 'SERPAPI_API_KEY', 'BRAVE_SEARCH_API_KEY', 'EXTENSION_TOKEN', 'GITHUB_TOKEN', 'REPORT_TOKEN', 'CLOUDFLARE_API_TOKEN', 'JOBADABRA_TRIAL_KEY', 'JOBADABRA_REPO_TRIAL_KEY', 'DEVICE_SECRET',
   'DESKTOP_AI_TOKEN_HASH', 'ANTHROPIC_OWN_KEY', 'DESKTOP_AI_PAIR'];   // ANTHROPIC_OWN_KEY: the person's key while Free AI holds the slot (lib/ai-free.js OWN_KEY); DESKTOP_AI_*: lib/desktop-ai-pairing.js (the hash of the paired token and of a one-time code; never a token)
 
 export function createStorage(dir, crypto) {

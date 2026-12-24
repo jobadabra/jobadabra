@@ -89,7 +89,8 @@ test('Try again on a held check: the same open page is looked at, also after it 
   const looked = [], browser = pages => () => ({sessionsWithPage: async () => pages, checkLook: async id => { looked.push(id); }});
   const askAgain = item => r.store.afterCheck(item.url, item.id, 'o1', {retry: true}), item = {id: 's1', url: URL_}, kept = await r.saved();
   assert.equal(await lookAgain(item, kept, {askAgain, browser: browser(new Set())}), null, 'page gone: the usual way goes on');
-  assert.deepEqual(await lookAgain(item, kept, {askAgain, browser: browser(null)}), {ok: false, busy: true});
+  // A331: a silent browser's refusal says so in its code (lib/fill-again.js wakes it once and words it)
+  assert.deepEqual(await lookAgain(item, kept, {askAgain, browser: browser(null)}), {ok: false, busy: true, code: 'browser-silent'});
   assert.equal((await lookAgain(item, kept, {askAgain, browser: browser(new Set(['s1']))})).how, 'running');
   assert.deepEqual([looked, (await r.saved()).check], [['s1'], {again: 0, solved: false}]);
   assert.equal((await r.tell({action: 'check-passed', solved: true})).ok, true, 'and it may go on again');

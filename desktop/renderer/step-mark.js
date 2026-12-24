@@ -29,7 +29,11 @@ const IN_MAIL = ['email', 'codeInMail'];
 // A Continue after the person's "No, it wasn't" (A325; words via coordinator 27, 24 Dec 2026): the row says why it is here again.
 const SAID_NO = ['notSent', 'notSent'];
 /** What the site stands behind wins over the step itself: Continue and Apply on such a job still say so. */
-const markFor = ([step, values]) => (values.kitUnread ? UNFILLED : values.siteCheck || values.check ? MARKS.SolveCheck : values.here ? IN_MAIL : values.saidNo ? SAID_NO : values.account ? MARKS.SignIn : MARKS[step]);
+const SILENT = ['unfilled', 'browserSilent'];   // A331: Continue refused because the hidden browser did not answer
+// In this order: the first that holds names the row; none, and the step's own mark.
+const WINS = [[values => values.kitUnread, UNFILLED], [values => values.silent, SILENT], [values => values.siteCheck || values.check, MARKS.SolveCheck], [values => values.here, IN_MAIL],
+  [values => values.saidNo, SAID_NO], [values => values.account, MARKS.SignIn]];
+const markFor = ([step, values]) => WINS.find(([holds]) => holds(values))?.[1] || MARKS[step];
 
 /** `step`: [name, values] of next-step.js. -> {icon, text, tone, tip}, `tip` the whole sentence; null when the step's button says everything. */
 export function markOf(step) {

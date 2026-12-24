@@ -7,6 +7,7 @@ import {isTwin} from './twin.js';
 import {read as keychainRead} from './keychain.js';
 import {installId} from './pool-share.js';
 import {installToken} from './install-token.js';
+import {siteHeaders} from './device-secret.js';
 import {fitBatch, recordSizeResult, sizeRefusal, withOwnAi} from './ready-batch.js';
 
 // The install's key for the site. An install on its own engine (a CLI session, its own key) has no JPF1 key, so its token is asked for from the install id (as Free AI does) through lib/install-token.js, kept in settings:
@@ -85,7 +86,7 @@ export async function video(storage, job, {fetcher = globalThis.fetch, ...option
   const key = await keyFor(storage, {fetcher, ...options});
   if (!key) return {ok: false, error: 'Ready to send is not on for this install.'};
   try {
-    const response = await fetcher(`${FREE_BASE.replace(/\/api\/ai$/, '')}/api/ready/video?job=${encodeURIComponent(job)}`, {headers: {'x-api-key': key, 'x-ready-owner': ownerSecret(storage)}});
+    const response = await fetcher(`${FREE_BASE.replace(/\/api\/ai$/, '')}/api/ready/video?job=${encodeURIComponent(job)}`, {headers: {...siteHeaders(storage, key), 'x-ready-owner': ownerSecret(storage)}});
     if (!response.ok) return {ok: false, error: response.status === 404 ? 'No video was kept for this form.' : `Our server did not answer (${response.status}).`};
     return {ok: true, bytes: new Uint8Array(await response.arrayBuffer())};
   } catch { return {ok: false, error: 'Could not reach Jobadabra just now. Check your connection.'}; }
@@ -142,7 +143,7 @@ export const heldDone = async (storage, job, done, options = {}) => (heldFormsOn
 export async function heldSocket(storage, job, {message, closed}, {WebSocketClass = globalThis.WebSocket, timeout = 15000, ...options} = {}) {
   const key = heldFormsOn() ? await keyFor(storage, options) : '';
   if (!key) throw new Error('no key for the held form');
-  const socket = new WebSocketClass(`${FREE_BASE.replace(/\/api\/ai$/, '').replace(/^http/, 'ws')}/api/ready/live?job=${encodeURIComponent(job)}`, {headers: {'x-api-key': key}});
+  const socket = new WebSocketClass(`${FREE_BASE.replace(/\/api\/ai$/, '').replace(/^http/, 'ws')}/api/ready/live?job=${encodeURIComponent(job)}`, {headers: siteHeaders(storage, key)});
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => { reject(new Error('the live view did not open')); socket.close(); }, timeout);
     socket.addEventListener('open', () => { clearTimeout(timer); resolve(); });

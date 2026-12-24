@@ -39,6 +39,7 @@ import {startDailyCounts} from './learning-day.js';
 import {startLearnLater} from './learn-later.js';
 import {mailAfterSendParts, startMailAfterSend} from './mail-after-send.js';
 import {mailPushParts, startMailPush} from './mail-push.js';
+import {startDeviceProof} from './device-proof.js';
 import {watchUnreached} from './unreached-forms.js';
 import {takeUpdateRecovery} from './update-apply-recovery.js';
 import {tellContinuing} from './background-continue-notice.js';
@@ -192,6 +193,7 @@ export function registerBackgroundHandlers(ctx) {
       .then(({code}) => appLog('pool', 'catch-up share at start', {code}), error => appLog('pool', 'catch-up share failed', {error: error.message})), 60000);
     restartTelegram();
     startHeartbeat();
+    startDeviceProof(storage);   // this computer's own secret, registered at our site once
     watchSleep(powerMonitor, appLog);   // the run watchdogs leave out the time this Mac sleeps (lib/awake.js)
     // On the chosen schedule while the app is open (the digest goes to Telegram when there's something new).
     // No notice before a search starts (owner, 13 Dec 2026); every finished run: announceRuns (every 5 s).

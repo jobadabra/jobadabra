@@ -108,7 +108,7 @@ export const SKIP = {
   // Technical reports itself: a snapshot is only ever sent while it is on.
   reports: ['firstSearchTracked', 'telemetry', 'telemetryHealthAt', 'telemetryId', 'telemetryLooks', 'telemetryRuns'],
   // A mark of when something ran, was asked, told or offered: no choice of the person's.
-  marks: ['aiEngineOffered', 'alwaysOnAsk', 'alwaysOnAsked', 'answerClarityRubric', 'asks', 'autoCheck', 'autoPrepTried', 'boardNewsAt', 'cvAddedAt', 'detailsKindsAt', 'detailsNotesAt', 'detailsTidy',
+  marks: ['aiEngineOffered', 'alwaysOnAsk', 'alwaysOnAsked', 'answerClarityRubric', 'asks', 'autoCheck', 'autoPrepTried', 'boardNewsAt', 'cvAddedAt', 'detailsKindsAt', 'detailsNotesAt', 'detailsTidy', 'deviceProof',
     'eligibilityFold', 'eligibilityOlder', 'emailConsentAsked', 'employersSyncedTo', 'factAsksDay', 'factsMovedFor', 'factsWaiting', 'fewJobsNudgedFor', 'fewJobsTelegramAt', 'gapsMovedAt',
     'gapsTidy', 'gmailOffer', 'insightRetry', 'installSourceAsked', 'installedTwiceAsked', 'intelCoverageAt', 'intelSnapshotDay', 'jobsAskFor', 'lastBackupAt', 'lastBackupFile', 'lastInsightAt',
     'lastMailAt', 'lastMailOkAt', 'mailAfterSend', 'sentJobs', 'owedSends', 'lastRunVersion', 'lastScoutAt', 'lastSearchAt', 'lastSearchOk', 'lastSearchStartedAt', 'searchRetries', 'lastStartedVersion', 'leaveAsked', 'mailAutomationOnAt',
@@ -117,7 +117,7 @@ export const SKIP = {
     'searchChangedAt', 'setupFurthest', 'shareEmployersChosen', 'siteTokenWait', 'storeTextsWin', 'surveyTidy', 'surveyTries', 'tailorOffer', 'unsureMessageAt', 'updateTold', 'updateTried',
     'waitingMessageAt', 'windowBackAt', 'windowSeenAt', 'wizardStep', 'workRightsMovedAt', 'workspaceReady'],
   // The person's own data or a credential's place: never sent, not even as a flag.
-  personal: ['answeredQuestions', 'contact', 'contactAsks', 'cvName', 'dailyMessage', 'declarationUses', 'dismissedQuestions', 'factWording', 'hiddenQuestions', 'installSource', 'keptTypos', 'linkedinImport',
+  personal: ['answeredQuestions', 'contact', 'contactAsks', 'cvName', 'dailyMessage', 'declarationUses', 'dismissedQuestions', 'factHistory', 'factWording', 'hiddenQuestions', 'installSource', 'keptTypos', 'linkedinImport',
     'listMeanings', 'mailNote', 'notionIds', 'notionKeptFolder', 'openQuestions', 'originFilled', 'profileId', 'questionWords', 'questionnaire', 'reachedViaFilled', 'salarySeed', 'telegramBot'],
   // Working state the app keeps for itself (queues, caches, a run's progress, an engine's last check): told by its own events, not a switch.
   workingState: ['sendWords', 'aiKeyRejected', 'aiPrevious', 'answerClarity', 'antigravity', 'claudeCode', 'cloudAuto', 'cloudOne', 'cloudOneLooked', 'cloudOnly', 'cloudRunRefused', 'cloudRuns', 'codex', 'cvChange', 'cvImport', 'cvInNotion', 'cvTemplateTold',

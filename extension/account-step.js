@@ -100,6 +100,19 @@ export const formOutline = sketch => (sketch?.controls || []).map(item => `${ite
 const press = (tab, frameId, func, args = []) => { if (!mayAct()) return 'stopped'; notePress(tab.id, tab.url); return run(tab, frameId, func, args); };   // a click of ours: a tab it opens joins the application (tabs.js followOpener)
 const run = (tab, frameId, func, args = []) => chrome.scripting.executeScript({target: {tabId: tab.id, frameIds: [frameId ?? 0]}, func, args}).then(rows => rows?.[0]?.result).catch(() => undefined);
 const memoKey = tab => `accountForm:${tab.id}`;
+// The page a press was made on, and what became of it. A look can start before our press or end before the site answers: it then reads the page as we pressed it, with our password still in,
+// and took that for "account created" (main's e2e, 24 Dec 2026: judged 34 ms after the press; the site's refusal was never read and the person never told). So the memo keeps the pressed
+// document and what it showed: while both are the same the site has not answered, the press's own wait goes on, and that page never means an account. Guard: app-core/test/pressed-page.test.js.
+export const ANSWER_WAIT_MS = 20000;
+const docOf = (tab, frameId) => chrome.scripting.executeScript({target: {tabId: tab.id, frameIds: [frameId ?? 0]}, func: () => true}).then(rows => rows?.[0]?.documentId || '').catch(() => '');
+/** Is this tab still on the very document we pressed on? (false when the memo names none) */
+const onPressedDoc = async (tab, memo) => !!memo?.doc && !memo.codeWait && await docOf(tab, memo.frame) === memo.doc;
+/** Is the pressed page exactly as it was at the press: the site has not answered yet? */
+async function unanswered(tab, memo) {
+  if (!memo?.shown || !(await onPressedDoc(tab, memo))) return false;
+  const sketch = await sketchOf(tab.id, memo.frame);
+  return !!sketch && signature(sketch) === memo.shown;
+}
 // A sign-up or sign-in this extension filled (or the person pressed) whose outcome the account AI has not yet given: for two minutes the page after it is the account's, so the submit watch
 // does not ask the app whether it is an application's confirmation (9 Oct 2026, Migros: three paid "did it confirm" calls on the page behind a sign-up).
 export const OUTCOME_WAIT_MS = 120000;
@@ -174,18 +187,30 @@ async function judge(tab, frameId, phase, config, fromPath = '', formBefore = ''
 
 // After a press by us or by the person (a sign-up form was open in this tab): what became of it. Said to the app, or on the page.
 const outcomeBusy = new Set();
-export async function accountOutcome(tab, frameId = 0) {
+const signedIn = new Map();   // tab id → the host whose sign-in the account AI called done
+// own: the press's own look, after its wait. Any other look at the pressed document during that wait leaves it the verdict.
+export async function accountOutcome(tab, frameId = 0, own = false) {
   const memo = (await sessionGet(memoKey(tab)))[memoKey(tab)];
   if (!memo || Date.now() - memo.at > 30 * 60 * 1000 || outcomeBusy.has(tab.id)) return;
   let path = ''; try { path = new URL(tab.url).pathname.slice(0, 120); } catch { /* no address */ }
   if (!memo.pressed && path === memo.path) return;   // nothing was pressed and the page is the same form: nothing has become of anything yet
+  if (own !== true && Date.now() - memo.at < ANSWER_WAIT_MS + 5000 && await onPressedDoc(tab, memo)) return;
+  if (outcomeBusy.has(tab.id)) return;   // another look began while this one asked which document it is on
   outcomeBusy.add(tab.id);
-  try { await outcomeOnce(tab, frameId, memo); } finally { outcomeBusy.delete(tab.id); }
+  try {
+    // The page moved on while the AI read it: that word is about a page that is gone, so the page there now is judged (twice at most).
+    for (let look = 0; look < 3; look++) if (await outcomeOnce(look ? await chrome.tabs.get(tab.id).catch(() => tab) : tab, frameId, memo) !== 'moved') break;
+  } finally { outcomeBusy.delete(tab.id); }
 }
 async function outcomeOnce(tab, frameId, memo) {
-  const config = await settings(), host = memo.host;
+  const config = await settings(), host = memo.host, before = await docOf(tab, frameId);
   const result = await judge(tab, frameId, 'result', config, memo.path || '', memo.form || '');
-  const action = resultAction(result?.answer);
+  const kept = (await sessionGet(memoKey(tab)))[memoKey(tab)];
+  if (kept?.at !== memo.at) return 'over';   // another press, or another look, has the word now
+  if (before && await docOf(tab, frameId) !== before) { decide('fill', 'account result: the page moved on while it was read: reading it again', {host}); return 'moved'; }
+  const early = ['confirmed', 'pending', 'exists'].includes(resultAction(result?.answer)) && await unanswered(tab, memo);
+  if (early) decide('fill', 'account result: not known yet, the site has not answered the press', {host, said: result.answer});
+  const action = early ? 'none' : resultAction(result?.answer);
   decide('fill', `account result: ${result?.answer || 'no AI'}`, {host, action});
   if (action === 'flag' && memo.signin) {   // a sign-in the site refused (any language: the account AI's word): no account for this email here. Said to the app, which answers sign-up the next look (once per tab: a rejected sign-in is never retried)
     await chrome.storage.session.remove(memoKey(tab)).catch(() => {});
@@ -202,6 +227,7 @@ async function outcomeOnce(tab, frameId, memo) {
     return;
   }
   await chrome.storage.session.remove(memoKey(tab)).catch(() => {});
+  if (action === 'confirmed' && memo.signin) signedIn.set(tab.id, host);
   const id = await identityOf(tab);
   if (saysOutcome(memo, action)) {   // a look again for a late code mail (codeMissed) that is still pending was said once already
     apiFor(tab.id, config, '/extension/event', {method: 'POST', body: JSON.stringify({type: 'account-pressed', host, url: id.url, job: id.job, state: action, session: id.session, boot: id.boot})}).catch(() => {});
@@ -236,6 +262,34 @@ export async function accountStep(tab, frameId) {
   if (looking.has(tab.id)) return {filled: 0};   // a look at this tab is still running
   looking.add(tab.id);
   try { return await accountStepOnce(tab, frameId); } finally { looking.delete(tab.id); }
+}
+
+// The page a button is about to be pressed on: the document, what it shows, and the form's outline.
+async function asPressed(tab, frameId) {
+  const sketch = await sketchOf(tab.id, frameId);
+  return {form: formOutline(sketch), doc: await docOf(tab, frameId), frame: frameId ?? 0, shown: sketch ? signature(sketch) : ''};
+}
+// A sign-up with no account of ours, or a sign-in with one: a form we expect to work.
+const WORKS_WITH = {sign_up: 'sign-up', sign_in: 'sign-in'};   // the page's step -> the app's mode it goes with
+const worksHere = (step, mode) => !!mode && WORKS_WITH[step] === mode;
+// A slow site: while the page is as we pressed it there is nothing to judge, so the wait goes on.
+async function siteAnswer(tab, pressedPage) {
+  const until = Date.now() + ANSWER_WAIT_MS - 4000;
+  while (Date.now() < until && await unanswered(tab, pressedPage)) await pageStill(tab.id, {maxMs: 4000, afterChange: true});
+}
+// A sign-in page looked at again after "Sign in" was pressed in this tab. -> 'open' (its outcome is not known yet: its memo is not written over), 'over' (it has its word now), '' (none was waiting)
+async function openSignIn(tab, frameId, host, step, move) {
+  if (step !== 'sign_in') return '';
+  if (move === 'fill-press' && signedIn.get(tab.id) === host && await alreadyTried(tab, 'submit-sign_in')) {   // said to be signed in, and the site asks again: never pressed twice, so it is the person's
+    signedIn.delete(tab.id);
+    decide('fill', 'account result was wrong: signed in, but the sign-in page is still here', {host});
+    await giveUp(tab, host, 'the sign-in page came back', NO_PASSWORD_NEED.sign_in);
+  }
+  const memoNow = async () => (await sessionGet(memoKey(tab)))[memoKey(tab)], open = await memoNow();
+  if (!open?.pressed || !open.signin || Date.now() - open.at >= 30 * 60 * 1000) return '';
+  const sketch = await sketchOf(tab.id, frameId);   // a refusal that came late, in the same page, is read before anything is typed again
+  if (sketch && signature(sketch) !== judged.get(`${tab.id} result`)?.sig) await accountOutcome(tab, frameId);
+  return await memoNow() ? 'open' : 'over';
 }
 
 async function accountStepOnce(tab, frameId) {
@@ -280,9 +334,11 @@ async function accountStepOnce(tab, frameId) {
     }
     return {filled: 0};
   }
+  const waiting = await openSignIn(tab, frameId, host, step, move);
+  if (waiting === 'over') return {filled: 0};   // it has its word: the next look goes by it
   await typeSigninEmail(tab, frameId, host, step, answer, emailFirst);   // the normal fill does not run again on a same-address page
   const filled = await run(tab, frameId, fillAccountBoxes, [answer.password]) || 0;
-  if ((step === 'sign_up' && answer.mode === 'sign-up') || (step === 'sign_in' && answer.mode === 'sign-in')) await chrome.storage.session.set({[memoKey(tab)]: {host, at: Date.now(), path: new URL(tab.url).pathname.slice(0, 120), signin: step === 'sign_in'}}).catch(() => {});   // a sign-up (or a sign-in we expect to work) form is open in this tab: what becomes of it is the account AI's word
+  if (waiting !== 'open' && worksHere(step, answer.mode)) await chrome.storage.session.set({[memoKey(tab)]: {host, at: Date.now(), path: new URL(tab.url).pathname.slice(0, 120), signin: step === 'sign_in'}}).catch(() => {});   // a sign-up (or a sign-in we expect to work) form is open in this tab: what becomes of it is the account AI's word
   if (filled) decide('fill', 'password filled from the Keychain', {host, boxes: filled});
   const submitKey = `submit-${step}`;   // one press per tab and STEP: a sign-up pressed here must not block the sign-in that follows in the same tab
   if (move === 'fill-press' && !(await alreadyTried(tab, submitKey))) {
@@ -304,8 +360,8 @@ async function accountStepOnce(tab, frameId) {
     } else {
       await flag(tab, frameId, null);   // nothing is owed any more: the panel stops saying so
       sayStep(tab.id, 'Creating your account…');
-      const form = formOutline(await sketchOf(tab.id, frameId));   // the form as it is pressed
       await pageStill(tab.id, {maxMs: 800});   // the form settles after its fill (page-still.js), at most the old 0.8 s
+      const pressedPage = await asPressed(tab, frameId);
       const result = await press(tab, frameId, pressAccountButton, [kind?.accountButton || '']);
       sayOnce(tab, 'button', `account button: ${result || 'not run'}`, {host});
       if (result === 'bot-check') { const need = botCheckNeed(kind?.accountButton); await flag(tab, frameId, need); await giveUp(tab, host, 'a bot check', need); }   // the floor's word: the person solves it and presses the button
@@ -313,10 +369,11 @@ async function accountStepOnce(tab, frameId) {
       if (result === 'pressed') {
         markPage(tab.id, 'signing', false, {accountStep: step});   // "Logging in…" on the panel and the desktop (page-mark.js)
         await markTried(tab, submitKey);   // pressed once; what became of it is the account AI's word, a moment later (here, or on the next page)
-        await chrome.storage.session.set({[memoKey(tab)]: {host, at: Date.now(), path: new URL(tab.url).pathname.slice(0, 120), pressed: true, form, signin: step === 'sign_in'}}).catch(() => {});
+        await chrome.storage.session.set({[memoKey(tab)]: {host, at: Date.now(), path: new URL(tab.url).pathname.slice(0, 120), pressed: true, ...pressedPage, signin: step === 'sign_in'}}).catch(() => {});
         sayStep(tab.id, 'Waiting for the site to accept it…');
         await pageStill(tab.id, {maxMs: 4000, afterChange: true});   // the site's answer: once the page changed and went still, at most the old 4 s
-        await accountOutcome(await chrome.tabs.get(tab.id).catch(() => tab));
+        await siteAnswer(tab, pressedPage);
+        await accountOutcome(await chrome.tabs.get(tab.id).catch(() => tab), 0, true);
       }
       sayStep(tab.id, '');   // the step is over, pressed or not: no "Creating your account…" left spinning on a page where nothing happens (owner's screenshot, 9 Oct 2026)
     }

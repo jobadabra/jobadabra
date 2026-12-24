@@ -27,6 +27,9 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   };
   // Why (A229, seen live 23 Dec 2026): a day rate of "❓", our own open-question mark, counted as filled. A box holding one is not an answered box.
   const ourMark = fields.some(el => el.matches?.('input, textarea') && /\((?:new|guess|two answers:[^()]*)\)|❓/i.test(el.value || ''));
+  // A330 (24 Dec 2026): a text our fill left with no letter or digit in it ("—") answers nothing either; the person's own "-" carries no mark of our fill.
+  const saysNothing = fields.some(el => el.matches?.('input, textarea') && !['checkbox', 'radio'].includes(el.type) && el.dataset?.jobadabraGave !== undefined && el.dataset.jobadabraGave === String(el.value).slice(0, 160)
+    && !!clean(el.value) && !/[\p{L}\p{N}]/u.test(el.value));
   const owedHere = el => el.required || el.getAttribute?.('aria-required') === 'true' || el.dataset?.jobadabraOwed && globalThis.__jobadabraRequired?.owed(el) !== false;
   const answered = el => {
       if (el.type === 'checkbox' || el.type === 'radio') return el.checked || el.type === 'radio' && !!el.name && fields.some(other => other.type === 'radio' && other.name === el.name && other.form === el.form && other.getRootNode?.() === el.getRootNode?.() && other.checked);
@@ -48,7 +51,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
   const shape = el => el.getAttribute?.('role') === 'combobox' ? (el.getAttribute('aria-expanded') === 'true' ? 'combobox_open' : 'combobox') : /^[a-z-]{2,20}$/.test(el.type || '') ? el.type : 'other';
   // Why (A299, seen live 24 Dec 2026): a form the judge read as ready was handed back with requiredComplete:false alone, so which clause held it could not be told. Each clause has a name; none, and the form is complete.
   const incomplete = Object.entries({
-    our_mark: ourMark,
+    our_mark: ourMark || saysNothing,
     no_reader: !asked,
     starred_empty: !!asked && asked.open().length > 0,
     menu_unproven: !!asked && asked.unproven().length > 0,
@@ -92,7 +95,7 @@ export async function submissionPage(action, {control = '', seal = '', mode = ''
     el.type === 'file' && (el.dataset?.jobadabraInputFile || el.files?.length) && readBack?.fileState(el) !== 'committed'));
   // THE place a reason not to send is added: one line each, named. Any true one stops the press, and the names go to the log of the hand-back, never a page word.
   const stops = {
-    our_mark: ourMark,
+    our_mark: ourMark || saysNothing,
     letter_pending: letterPending,
     file_not_in: lostUpload,
     password_field: fields.some(el => el.type === 'password'),

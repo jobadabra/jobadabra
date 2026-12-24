@@ -14,7 +14,7 @@ import {sections} from '../renderer/answers-model.js';
 import {isFileQuestion, isSecretQuestion, looksLikeFieldId} from '../renderer/question-filter.js';
 import {noteFields} from './question-formats.js';
 import {formatOfField, splitMark, withMark} from '../renderer/question-kind.js';
-import {HOME_NAMES, factHomeOf, homeOf, writeHome} from './answer-home.js';
+import {HOME_NAMES, factHomeOf, saveHome, writeHome} from './answer-home.js';
 import * as verdicts from './question-verdicts.js';
 import * as waiting from './waiting-answers.js';
 
@@ -156,6 +156,11 @@ export async function forget(storage, question, fetcher) {
 // answer '' = skip: the line is removed (not a question to keep an answer for); in a table the row stays and its
 // answer becomes "— (leave blank)", so the table keeps the question and forms leave that field empty.
 export const SKIPPED = '— (leave blank)';
+// chosen: a place the caller decided (lib/question-answer.js), no AI call; else the inbox decides (lib/answer-home.js). -> the section it reads back from, or ''.
+async function homeSaved(storage, question, value, {chosen, ai, mark, fetcher}) {
+  if (!chosen) return saveHome(storage, question, value, {ai, mark, fetcher});
+  return await writeHome(storage, chosen, question, value, fetcher, undefined, factHomeOf(question, mark) ? mark.kind : '') ? chosen : '';   // a fact's own control keeps its kind mark on the line
+}
 // mark: the kind the answer was given with ({kind, options, list}); a question with no mark yet keeps it, so every later screen draws the same control.
 // ai: the inbox (lib/answer-home.js): a fact of Your details goes to its section and the open question leaves this page once that line reads back.
 export async function answer(storage, questionKey, value, fetcher, mark = null, {ai = {}, home: chosen = ''} = {}) {
@@ -165,8 +170,8 @@ export async function answer(storage, questionKey, value, fetcher, mark = null, 
   if (!open && (!block || !block.text.includes('❓'))) return {ok: false, error: 'Already answered'};
   const question = open ? unmarked(splitMark(open.cells[0]).text.replace(/❓/g, '')) : parseLine(block).question;
   if (value && unanswerable(question)) return {ok: false, error: 'This field cannot be saved as a reusable answer.'};
-  const home = value ? (chosen || await homeOf(question, value, ai, mark)) : '';   // chosen: a place the caller decided (lib/question-answer.js), no AI call
-  if (home && await writeHome(storage, home, question, value, fetcher, undefined, factHomeOf(question, mark) ? mark.kind : '')) {   // a fact's own control keeps its kind mark on the line (Notice period [duration])
+  const home = value ? await homeSaved(storage, question, value, {chosen, ai, mark, fetcher}) : '';
+  if (home) {
     await page.remove(open ? {id: open.row.id, text: open.cells[0]} : block);
     return {ok: true, home, homeName: HOME_NAMES[home]};
   }
@@ -307,8 +312,8 @@ async function rememberOne(storage, question, value, fetcher, {ai = {}, place = 
   const said = {question: text, answer: answerText, fresh: true};   // the record the drawer's quiet line names (renderer/pages/saved-line.js)
   if (open) return answer(storage, open.key, answerText, fetcher, null, {ai}).then(done => (done.ok ? {...done, record: {...said, ...(done.home ? {home: done.homeName} : {})}} : done));
   const line = (await page.blocks()).find(block => /list_item|paragraph/.test(block.type) && key(label(block.text)) === wanted);
-  const home = await homeOf(text, answerText, ai);
-  if (home && await writeHome(storage, home, text, answerText, fetcher)) {
+  const home = await saveHome(storage, text, answerText, {ai, fetcher});
+  if (home) {
     if (line) await page.remove(line);
     return {ok: true, home, homeName: HOME_NAMES[home], record: {...said, home: HOME_NAMES[home]}};
   }

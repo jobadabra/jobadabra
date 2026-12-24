@@ -15,6 +15,8 @@
 //  7. 'email' (the posting asks for the application by email, the need is its address) 'told' (the page tells the person what to do: a call, a visit, a closed notice; the need is the page's own sentence) and 'other' (the ladder ended with no usable answer: the need is the fixed label "how to apply is unclear", never page text) and 'site_broken' (an error page or one that could not be read, loaded again first; the need is the extension's fixed sentence with the status) are reported like 'no-form': never over the account step (invariants 2 and 3 hold for them too), a later 'no-form' does not replace them, a later 'incomplete' does (10 Oct 2026).
 
 export const STUCK = ['account', 'incomplete', 'no-form', 'email', 'told', 'other', 'site_broken', 'ai_stopped'];   // ai_stopped: the AI cannot answer at all (lib/ai/stop-of.js)
+// The app's own reasons, never sent by the extension (its list stays STUCK's): browser = Continue refused, the hidden browser did not answer (A331, lib/fill-again.js).
+export const APP_STUCK = ['browser'];
 export const STOPPED = 'Stopped by you. Press Reopen form to fill it again.';   // invariant 8: the person's Stop (lib/stop-all.js) sets stuck to 'stopped': not a reason a page can report (STUCK), so no report changes it; only clear-stuck does (a fill's report, a reopen)
 export const INFORM = ['email', 'told', 'other', 'site_broken'];   // the page itself says what to do, or the site is broken: nothing for Claude to finish
 export const STAGES = ['account', 'form', 'window'];   // window: an earlier version moved the form into a visible browser of its own; read only
@@ -77,7 +79,7 @@ export function journey(session, event) {
   }
   if (Object.hasOwn(PERSON, event.type)) return PERSON[event.type](session, event) || none;
   if (event.type === 'stuck') {
-    if (session.kind !== 'form' || !STUCK.includes(event.why) || session.stuck === 'stopped') return none;   // invariant 8
+    if (session.kind !== 'form' || !(STUCK.includes(event.why) || APP_STUCK.includes(event.why)) || session.stuck === 'stopped') return none;   // invariant 8
     const why = event.why, need = why === 'other' ? 'how to apply is unclear' : label(event.needs), note = noteFor(why, need), set = {};
     const step = ACCOUNT_STEPS.includes(event.accountStep) ? event.accountStep : '';   // the AI's page type: only these two change the wording
     if (why === 'account' && step && session.accountStep !== step) set.accountStep = step;

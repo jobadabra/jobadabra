@@ -45,6 +45,9 @@ test('A229: a form holding one of our marks is not complete and not safe, so it 
     finally { for (const name of names) before[name] ? Object.defineProperty(globalThis, name, before[name]) : delete globalThis[name]; }
   };
   const bad = await run('❓'), good = await run('900');
+  window.document.getElementById('q1').dataset.jobadabraGave = '—';
+  const dash = await run('—'), theirs = await run('-');   // A330: what our fill left; the person's own dash
+  assert.deepEqual([dash.requiredComplete, dash.held.includes('our_mark'), theirs.held.includes('our_mark')], [false, true, false]);
   assert.deepEqual([bad.requiredComplete, bad.held.includes('our_mark')], [false, true]);
   assert.equal(good.held.includes('our_mark'), false);
 });
@@ -69,4 +72,10 @@ test('A230: a date gone old is taken off the page and the earlier fill never put
   assert.deepEqual([at('q1').value, at('q2').value], [AVAILABLE, AVAILABLE]);   // typed or changed by the person: never cleared
   const { held } = window.__jobadabraFillKit.holdValues([{ field: 'q1', value: AVAILABLE, source: 'the earlier fill' }, { field: 'q2', value: AVAILABLE, source: 'you', mine: true }, { field: 'q3', value: AVAILABLE, source: 'AI' }]);
   assert.deepEqual(JSON.parse(JSON.stringify(held.map(each => [each.field, each.reason]))), [['q1', 'old_date']]);
+});
+
+test('A330: a text of ours with no letter or digit says nothing: never typed, and one our fill left holds the form back; the person\'s own dash is theirs', { skip }, async () => {
+  const window = open(field('q1', 'Expected day rate', '') + field('q2', 'Salary', ''));
+  await fill(window, [{ field: 'q1', question: 'Expected day rate', value: '—', source: 'kit' }], [{ field: 'q2', label: 'Salary', value: '-', mine: true }]);
+  assert.deepEqual(values(window), { q1: '', q2: '-' });
 });

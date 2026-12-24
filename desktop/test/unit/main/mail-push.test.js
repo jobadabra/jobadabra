@@ -21,6 +21,7 @@ function rig({settings = {}, awaiting = true, keys = KEYS} = {}) {
     ask: async (method, route, body) => {
       state.asked.push([method, route, body]);
       if (state.hold?.on === `${method} ${route}`) await state.hold.until;
+      if (method === 'GET' && state.down) return {status: 0, why: state.down};
       if (method === 'GET') return {status: 200, ok: true, ...state.site};
       if (method === 'POST' && route === '/api/gmail/push') { state.site.known = true; return {status: 200, ok: true}; }
       if (method === 'DELETE') { if (state.goodbye === 200) state.site.known = false; return {status: state.goodbye}; }
@@ -34,6 +35,17 @@ function rig({settings = {}, awaiting = true, keys = KEYS} = {}) {
   return {kept, state, push, pass, changed, reads: () => count('POST', '/api/gmail/push/changes'), registered: () => count('POST', '/api/gmail/push')};
 }
 const listening = async options => { const r = rig(options); await r.pass(MIN); r.changed('1000'); await r.pass(MIN); return r; };
+
+// 24 Dec 2026: one failed look after a start stood alone in the log, and a working push read as broken.
+test('a look that fails says why, is asked again within a minute, and the log says that it answers again', async () => {
+  const r = await listening();
+  r.state.down = 'ENOTFOUND';
+  await r.pass(MIN);
+  r.state.down = '';
+  await r.pass(MIN);
+  const said = r.state.lines.filter(line => /answer/.test(line[1])).map(line => line.slice(1));
+  assert.deepEqual(said, [['push: the site did not answer', {status: 0, why: 'ENOTFOUND'}], ['push: the site answers again', {working: true}]]);
+});
 
 test('a new mail: one read of the list and one check, within a minute; the first number only marks where to start', async () => {
   const r = await listening();

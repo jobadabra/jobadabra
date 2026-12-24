@@ -97,11 +97,12 @@ function rehome(answers, page) {
 }
 
 /**
- * The kept answers after one read of the page. `old`: the kept form or null; `read`: the read's answers, blanks included (ready-handoff.js answersFromSnapshot); `others`: the
+ * The kept answers after one read of the page. `old`: the kept form or null; `found`: the read's answers, blanks included (ready-handoff.js answersFromSnapshot); `others`: the
  * places it leaves out (otherPlaces). -> {answers, cleared: [{field, label}], proven: [the keys of what is theirs and in the page], blanks: [the fields read empty, so a value in one later is new], emptied: [{field, label}]}. A field first seen with a value is theirs only
  * when the page shows no fill of ours on it: our own late fill is stamped (extension/page/fill-report.js markFilled; fr, 20 Dec 2026).
  */
-export function keptTheirs(old, read, {byPerson = false, others = []} = {}) {
+export function keptTheirs(old, found, {byPerson = false, others = []} = {}) {
+  const read = found.map(each => (saysNothing(each) ? {...each, answer: {...each.answer, value: ''}} : each));   // a page an older build typed our mark into: read as empty
   const byKey = list => new Map((list || []).map(each => [keyOf(each), each]));
   const kept = {answers: byKey(old?.answers), cleared: byKey(old?.cleared), blanks: new Set(old?.blanks || [])};
   const emptied = byKey(old?.emptied);   // emptied by hand, whoever the form was with at this read: such a field's answer is only offered after a restart (app-core/src/kept-open.js)
@@ -112,7 +113,7 @@ export function keptTheirs(old, read, {byPerson = false, others = []} = {}) {
   const labels = new Map(), here = {fields: new Set([...read, ...others].map(one => one.field)), labels};
   for (const one of [...read, ...others]) labels.set(one.label, (labels.get(one.label) || 0) + 1);
   for (const each of read) if (!unsaid(each) && !sitesOwn(kept, each)) take(kept, each, byPerson, here);
-  const page = [...read.map(({field, label, answer}) => ({field, label, value: answer.value})), ...others];
+  const page = [...found.map(({field, label, answer}) => ({field, label, value: answer.value})), ...others];   // as the page really holds them: a "-" in a field they cleared is not cleared
   rehome(kept.answers, page);
   const answers = [...kept.answers.values()], cleared = [...kept.cleared.values()];
   return {answers, cleared, proven: provenBy(new Set(old?.proven || []), owed({answers, cleared}), page), blanks: [...kept.blanks].slice(-MAX_BLANKS), emptied: [...emptied.values()].slice(-MAX_BLANKS)};
@@ -123,6 +124,10 @@ const judged = ({answer, doubted}) => answer.mine === true || (!!answer.declares
 // A declaration left for the person ('held', app-core/src/declared-facts.js) is offered, never filled, like a field they cleared.
 const offered = ({answer}) => answer.mine !== true && answer.declares === 'held';
 const ourMark = each => APP_WORDS.test(String(each.answer.value));
+// A value that says nothing: only our mark, or a text of ours with no letter or digit ("—"). The person's own "-" is theirs; one of our marks never is.
+const saysNothing = ({answer}) => { const value = String(answer.value ?? ''), bare = !/[\p{L}\p{N}]/u.test(value); return value !== '' && bare && (answer.mine !== true || APP_WORDS.test(value)); };
+/** A kept form without the answers that say nothing, whoever stored them: the question is open again. Why (A330, 24 Dec 2026): an older build kept "❓" as a sure answer, and an empty box on the page takes no kept answer away. */
+export const withoutMarks = kept => (kept?.answers?.some(saysNothing) ? {...kept, answers: kept.answers.filter(each => !saysNothing(each))} : kept);
 /** The fields of a kept form whose value is one of our own marks (A229): never put back on a page. */
 export const markedKept = kept => (kept?.answers || []).filter(ourMark).map(each => String(each.label || each.field).slice(0, 80));
 /** A kept form's values for the page (extension/page/fill-theirs.js): [{field, label, value, mine, once?}] (once: read only once, by a build before app-core/src/knockout-check.js) and, for a field only to be offered (cleared, or a held declaration), {field, label, cleared: true}. */

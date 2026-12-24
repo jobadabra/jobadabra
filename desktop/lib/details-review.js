@@ -9,7 +9,7 @@ import {openStore} from './store/index.js';
 import * as sections from './profile-sections.js';
 import {itemsOf, openConflicts, resolve, unsureKey} from './profile-move.js';
 import * as formats from './question-formats.js';
-import {HOME_NAMES, homeOf, writeHome} from './answer-home.js';
+import {HOME_NAMES, saveHome, writeHome} from './answer-home.js';
 import {formatFor, splitMark, withMark} from '../renderer/question-kind.js';
 import {valueOf as stateOf} from '../renderer/answers-model.js';
 import {KEEP_AS_IS, keyOf} from '../renderer/question-filter.js';
@@ -239,8 +239,7 @@ export async function answer(storage, key, value, {fetcher, ai = {}, save = sect
   if (kind === 'open') {
     const line = await lineOn(storage, ref.page, each => each.open && same(each.label) === same(ref.label), {fetcher});
     if (!line) return {ok: false, error: t('detailNotice.alreadyAnswered')};
-    const home = text ? await homeOf(ref.label, text, ai) : '';
-    if (home && !await writeHome(storage, home, ref.label, text, fetcher, save)) return {ok: false, error: t('detailNotice.saveFailed')};
+    const home = text ? await saveHome(storage, ref.label, text, {ai, fetcher, save}) : '';   // '' also when it did not read back there: the answer then stays on its own line below
     if (!text || home) { await line.page.remove({id: line.block.id, text: line.item.check}); return {ok: true, ...(home ? {homeName: HOME_NAMES[home]} : {})}; }
     // Its home is this Profile line (owner, 18 Oct 2026: "answer onto that line").
     if (line.table) await line.page.setCell(line.block, 1, text.slice(0, 1900));

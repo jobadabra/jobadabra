@@ -82,6 +82,12 @@
       "cases": ["desktop/test/unit/main/contact-review.test.js"],
       "prompts": {"desktop/lib/contact-review.js": ["INSTRUCTIONS"]}
     },
+    "fact-join": {
+      "live": false,
+      "about": "Which saved fact a new answer states, so one fact asked in five wordings stays one line (lib/fact-join.js; A307, owner, 24 Dec 2026). Offline stub-client cases: the same answer adds no line, another answer stays beside it untouched, a made-up line or no word changes nothing, a salary for one country stays its own fact",
+      "cases": ["desktop/test/unit/main/fact-join.test.js", "desktop/test/unit/main/answers-stay-apart.test.js"],
+      "prompts": {"desktop/lib/fact-join.js": ["JOIN_RULE"]}
+    },
     "profile-lines": {
       "live": false,
       "about": "The judge of saved Profile lines (lib/profile-move.js): a letter's lines are prose, never unclear and never moved (a Windows tester, 3 Nov 2026: judged 82, unclear 81); offline schema and stub-client checks, both prompts",
