@@ -10,7 +10,8 @@ import {billingLabel} from '../ai-engine-view.js';
 import {costText, dollars} from '../ai-cost.js';
 import {resumeOffered} from '../claude-help.js';
 import {AI_BUSY, groupWarnings, humanError, limitedJobs, plainError, sentences} from '../run-warnings.js';
-import {aiLimitHead, failedOutcome, failureHead, freeLine, stoppedHead, deliveryHead, notConnectedHead, waitedHead, unsavedRun, queueScoreResult} from '../run-status.js';
+import {aiLimitHead, failedOutcome, failureHead, freeLine, stoppedHead, deliveryHead, notConnectedHead, waitedHead, unsavedRun, partialSearch, queueScoreResult} from '../run-status.js';
+import {partialWords} from '../find-card-model.js';
 import {el} from '../components.js';
 import {parseRunMessage} from '../run-cards.js';
 import {parseVisits} from '../visits-card.js';
@@ -280,6 +281,7 @@ function doneOf(run) {
   // An employers search or today's list says its number from its message (run-result-card.js WORDS), as its result card's top does: never "done".
   const card = !run.summary && WORDS[kindOf(run)] && run.message ? parseRunMessage(run.message) : null;
   if (kindOf(run) !== 'search') return run.summary || (card ? WORDS[kindOf(run)](card) : 'done');
+  if (partialSearch(run)) return partialWords(run, run.new);   // its row never got an end (lib/run-history.js merge): the words of its card and its pop-up (A281)
   return run.new != null ? plural(run.new, 'new job') : t('pagesCommon.done');
 }
 // An Actions page command waits for its run (by kind) to end, then its answer shows the result.
