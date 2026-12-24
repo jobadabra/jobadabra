@@ -7,7 +7,8 @@ import sys
 from datetime import date
 
 from . import store
-from .desktop_jobs import stage_status
+from .ai.kit import KIT_HEADING
+from .desktop_jobs import has_kit, stage_status
 from .stores import base, rules
 
 
@@ -133,6 +134,26 @@ def undo_dismiss(db, url, stage, stores):
     if row:
         store.set_application_status(db, row['id'], status)
     return {'ok': True, 'notion': outcome, 'stage': stage, 'status': status}
+
+
+def unsave(db, url, stores):
+    """A save taken back (the bookmark on the person's iPhone): only from Saved with nothing prepared yet, so a kit, its answers or an application
+    is never undone by it. `kept`: the job stays as it is, and the phone says so. It starts nothing and deletes nothing."""
+    try:
+        item = stores.applications.get(url)
+        if not item:
+            return {'ok': False, 'kept': False, 'error': 'job not found'}
+        if item['stage'] and (item['stage'] != 'Saved' or has_kit(item['stage'], item.get('next_step') or '') or stores.applications.section(item['id'], KIT_HEADING)):
+            return {'ok': False, 'kept': True, 'error': 'Something is prepared for this job already, so it stays saved.'}
+        if item['stage']:
+            stores.applications.update(item['id'], {'stage': ''})
+    except Exception as error:  # noqa: BLE001 — nothing changed; the press is tried again
+        return _failed(stores, error)
+    row = db.execute('SELECT id FROM jobs WHERE canonical_key IN (?, ?) OR url=?', store.job_keys(url)).fetchone()
+    if row:
+        store.set_application_status(db, row['id'], 'unreviewed')
+        db.commit()
+    return {'ok': True, 'stage': '', 'status': 'unreviewed'}
 
 
 def _matches_rows(db, url):

@@ -147,8 +147,8 @@ test('the session actions read the list again after Cancel, Skip and Close', () 
 // Main's side: a job-list read asked after a stage write must not join one that began before it (lib/shared-read.js).
 test('every engine stage write closes the join of running reads, whoever asked for it', () => {
   const chunks = read('lib/pipeline-commands.js').split(/\n(?=export )/).filter(chunk => chunk.startsWith('export '));
-  const writers = chunks.filter(chunk => /'src\.desktop', '(status|undo-dismiss|unapply|not-submitted|delete)'|'src\.notion\.ledger', 'event'/.test(chunk));
-  assert.deepEqual(writers.map(chunk => chunk.match(/^export (?:async function|const) (\w+)/)[1]).sort(), ['deleteJob', 'markOutcome', 'notSubmitted', 'setStatus', 'unapply', 'undoDismiss'].sort());
+  const writers = chunks.filter(chunk => /'src\.desktop', '(status|undo-dismiss|unsave|unapply|not-submitted|delete)'|'src\.notion\.ledger', 'event'/.test(chunk));
+  assert.deepEqual(writers.map(chunk => chunk.match(/^export (?:async function|const) (\w+)/)[1]).sort(), ['deleteJob', 'markOutcome', 'notSubmitted', 'setStatus', 'unapply', 'undoDismiss', 'unsave'].sort());
   for (const chunk of writers) assert.match(chunk, /^export const \w+ = afterWrite\(async /, chunk.split('\n')[0]);
   assert.match(read('lib/apply.js'), /'--mark-applying'[^\n]*\)\.then\(readsChanged\)/, 'Apply moves the job to Applying: the same');
 });

@@ -238,6 +238,13 @@ export const undoDismiss = afterWrite(async (storage, url) => {
   if (result.ok) { dismissedFrom.delete(url); viewCache.statusChanged(storage, url, result.status, result.stage); }
   return result;
 });
+/** A save taken back on the person's iPhone (lib/phone-presses.js). -> {ok} or {ok: false, kept: true}: something is prepared or started, so the job stays saved. */
+export const unsave = afterWrite(async (storage, url) => {
+  const {stdout} = await run(storage, ['src.desktop', 'unsave', url]);
+  const result = JSON.parse(stdout.trim().split('\n').pop() || '{"ok":false}');
+  if (result.ok) viewCache.statusChanged(storage, url, result.status, result.stage);
+  return result;
+});
 // A posting its own page called closed while its application was open (lib/unreached-forms.js): the stage Closed, the store's word for a gone posting
 // (apply-readiness.js), only over Saved, Kit ready or Applying: a real application stage (Applied, an interview…) is never replaced. call: the store's engine call
 // (lib/store/engine.js call), passed in: imported here it closes an import cycle. -> {ok, stage}.
