@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Application: Support Engineer</title>
+<style>body{font:15px system-ui;margin:24px;max-width:640px} .field{margin:14px 0;position:relative} label{display:block;font-weight:600} .control{border:1px solid #888;min-height:32px;display:flex;align-items:center;padding:0 8px} .control input{border:0;outline:0;flex:1} .menu{border:1px solid #888;background:#fff;position:absolute;z-index:2;width:100%} [role=option]{padding:6px}</style></head><body>
+<h1>Your application</h1>
+<!-- Voluntary questions as menus whose list shows only while open, each with a decline choice. Hand-made. -->
+<form id="application" onsubmit="return false">
+<div class="field"><label for="first_name">First name *</label><input id="first_name" type="text" required></div>
+<div class="field"><label for="email">Email *</label><input id="email" type="email" required></div>
+<div class="field" id="gender-field"><label id="gender-label" for="gender">Gender Identity (Select one)</label><div class="control"><div class="value"></div><input id="gender" type="text" role="combobox" aria-haspopup="true" aria-expanded="false" aria-autocomplete="list" aria-labelledby="gender-label" autocomplete="off"></div></div>
+<div class="field" id="veteran-field"><label id="veteran-label" for="veteran">Veteran status</label><div class="control"><div class="value"></div><input id="veteran" type="text" role="combobox" aria-haspopup="true" aria-expanded="false" aria-autocomplete="list" aria-labelledby="veteran-label" autocomplete="off"></div></div>
+<button type="submit">Submit application</button>
+</form>
+<script>
+const lists = {"gender": ["Woman", "Man", "Non-binary", "I don't wish to answer"], "veteran": ["I am a veteran", "I am not a veteran", "I don't wish to answer"]};
+const shut = input => { input.closest('.field').querySelector('.menu')?.remove(); input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-controls'); };
+const open = input => {
+  shut(input);
+  const typed = input.value.trim().toLowerCase(), menu = document.createElement('div');
+  menu.className = 'menu'; menu.id = `${input.id}-list`; menu.setAttribute('role', 'listbox');
+  lists[input.id].filter(text => text.toLowerCase().includes(typed)).forEach((text, at) => {
+    const row = document.createElement('div'); row.setAttribute('role', 'option'); row.id = `${input.id}-option-${at}`; row.textContent = text;
+    row.addEventListener('mousedown', event => event.preventDefault());
+    row.addEventListener('click', event => { event.stopPropagation(); input.value = ''; input.dataset.value = text; input.closest('.control').querySelector('.value').innerHTML = `<div class="select__single-value">${text}</div>`; shut(input); picked(input.id, text); });
+    menu.append(row);
+  });
+  input.closest('.field').append(menu); input.setAttribute('aria-expanded', 'true'); input.setAttribute('aria-controls', menu.id);
+};
+const picked = () => {};
+for (const input of document.querySelectorAll('[role=combobox]')) {
+  input.closest('.control').addEventListener('mousedown', () => { if (input.getAttribute('aria-expanded') !== 'true') open(input); });
+  input.addEventListener('input', () => open(input));
+  input.addEventListener('blur', () => shut(input));
+}
+</script></body></html>

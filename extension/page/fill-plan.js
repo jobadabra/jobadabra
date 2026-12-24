@@ -153,8 +153,9 @@
     }
   };
 
-  // Arm unanswered voluntary demographic menus with their decline choices.
-  const armDemographics = (form, answers, answered, armed) => {
+  // Arm unanswered voluntary demographic menus with their decline choices, but none in `undecided` (an answer is on its way, or is offered to the person). -> how many of those there are.
+  const armDemographics = (form, answers, answered, armed, undecided = new Set()) => {
+    let waiting = 0;
     // Voluntary demographic questions with no answer: pick the menu's decline option, whatever it's called.
     const DEMOGRAPHIC = /gender|race|ethnic|veteran|disabilit|sexual orientation|transgender|pronoun/i;
     const DECLINE = "I don't wish to answer || I do not wish to answer || Decline to self-identify || Decline to self identify || " +
@@ -164,8 +165,10 @@
       // A decline is for the sensitive categories: a REQUIRED menu the AI called demographic without one of them (a salutation: Mr./Ms./Diverse) has no decline choice, so it is
       // the person's own choice, never armed with the decline words (SuccessFactors Title, 15 Oct 2026: the hint read "Click to choose: No Selection", the menu's placeholder).
       if (row.required && !DEMOGRAPHIC.test(row.label || '')) continue;
+      if (undecided.has(row.field)) { waiting += 1; continue; }
       if (armCombo(row.field, DECLINE)) { armed.push(row.label); answers.push({field: row.field, value: 'Decline to self-identify', source: 'standard answer (demographics)'}); answered.add(row.field); }
     }
+    return waiting;
   };
 
   // Arm the unanswered country menu from the saved phone prefix.

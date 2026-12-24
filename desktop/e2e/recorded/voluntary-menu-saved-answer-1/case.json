@@ -1,0 +1,66 @@
+{
+ "shape": "voluntary menus with a decline choice: one the person saved an answer for, one they did not; the AI's answers come after the first fill",
+ "origin": "hand-cut",
+ "why": "A277 (23 Dec 2026, owner's 0.9.106 fill): the first pass declined every voluntary menu before the AI had answered, so the saved line's answer met a filled field and was dropped",
+ "control": {
+  "build": "0.9",
+  "failed": "present: #gender holds the decline choice, not the saved answer"
+ },
+ "sample": "a hosted application form's voluntary menus, hand-made (names and values made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/voluntary-menus/apply",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "_delayMs": 3000,
+   "answers": [
+    {
+     "field": "gender",
+     "question": "Gender Identity (Select one)",
+     "value": "Non-binary",
+     "confidence": "high",
+     "note": "",
+     "category": "demographic",
+     "use": "fill"
+    },
+    {
+     "field": "veteran",
+     "question": "Veteran status",
+     "value": "",
+     "confidence": "low",
+     "note": "",
+     "category": "demographic",
+     "use": "kind"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "present": [
+   "#gender[data-value=\"Non-binary\"]",
+   "#veteran[data-value=\"I don't wish to answer\"]"
+  ],
+  "traced": [
+   "Gender Identity (Select one):filled",
+   "Veteran status:filled"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 45
+ },
+ "start": "panel"
+}

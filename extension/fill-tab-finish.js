@@ -21,6 +21,7 @@ import {mayAcceptConsents} from './fill-settings.js';
 // Why a field was left that is the extension's fault, not missing data (desktop/lib/reports.js reports these).
 const WRITTEN = 'written';   // page/fill.js's reason for an open question the AI read as the person's own words (category written)
 const KIND_REASON = /^(legal|demographic|the AI gave no answer)/;   // words-ok: our own trace reasons (page/fill.js): a kind the AI returned with no value, kept from the later pass like written
+const DECLINED = 'standard answer (demographics)';   // page/fill-plan.js armDemographics: a voluntary menu nothing saved answers, declined once the AI has had its say
 const PROPOSED = 'proposed for you to confirm';   // page/fill.js's reason for a question the AI proposed an answer for (app-core/test/fill-trace-proposed.test.js keeps them equal)
 const MECHANICAL = [...MENU_REASONS.map(item => item.text), OLD_MENU_REASON,
   'answer given, but the field did not take it', 'question text not found on the page',
@@ -114,10 +115,36 @@ async function finishEligibility({tab, config, cacheKey, summary, force, later},
   if (!ai.eligible && !force && config.checkEligibility !== false) return {...summary, ineligible: true, partly: true, note: ai.eligibility_note || '', usd: ai.usd, ...verdictFields({ai})};
 }
 
-// The AI could not judge what an older kit holds for the open fields: those answers are offered on the page, never typed. A failure here leaves the first pass as it is.
+// The AI could not judge what an older kit holds for the open fields: those answers are offered on the page, never typed.
+// Why (A277, 24 Dec 2026): after a failed ask a voluntary menu is not declined either, with offers or without. The person may have saved an answer to it and only the AI could have said so; a decline clicked now
+// would stand in its way on the next fill too. It stays empty, as any question of an ask that failed.
 async function offerUnjudged(run, open) {
   const offers = (run.offers || []).filter(offer => open.some(field => field.field === offer.field));
-  if (offers.length) await fillExtraAnswers(run, null, offers).catch(() => {});
+  if (offers.length) await fillExtraAnswers(run, null, offers, open).catch(() => {});
+}
+
+// The questions a pick of this fill opened (a menu's "Other" and the box under it): on the form now, not when it was first read, and never asked. A control the page re-created under a new id is no new question.
+const openedSince = (first, asked, form) => {
+  const now = new Set(form.map(row => row.field)), known = new Set([...first, ...asked].map(row => row.field));
+  const redrawn = new Set(first.filter(row => !now.has(row.field)).map(row => row.label));
+  return row => !known.has(row.field) && !redrawn.has(row.label);
+};
+
+// Asks the AI once about what the picks opened, and fills it. Why (A277, 23 Dec 2026): "Other" was picked and its "please specify" box stayed empty, asked of nobody. A box that one opens is the person's.
+async function answerOpened(run, first, asked) {
+  const {tab, config, debug, readForm, openQuestions, askAnswers, useRemembered, kitAnswers, me, step} = run;
+  const form = await readForm(tab).catch(() => null);
+  if (!form) return;
+  const {open: opened} = await openQuestions(tab, form, kitAnswers, me, config, openedSince(debug.form || [], asked, form));
+  if (!opened.length) return;
+  decide('fill', 'a pick opened more questions: asking once', {fields: opened.length}).catch(() => {});
+  debug.sentToClaude = [...(debug.sentToClaude || []), ...opened.map(field => field.field)];
+  const ai = await askAnswers(tab, config, opened).then(answersOrDropped).catch(error => { debug.errors.push(`Claude (what a pick opened): ${error.message}`); return null; });   // the rest of the fill stands
+  if (!ai) return;
+  step('AI answered what a pick opened');
+  if (first && ai.usd) first.usd = (first.usd || 0) + ai.usd;
+  const extra = useRemembered(applicableAnswers(ai, new Map(opened.map(field => [field.field, form.find(row => row.field === field.field)])), run.contactFields));
+  if (extra.length) return await fillExtraAnswers(run, ai, extra);
 }
 
 // Awaits the later answer and applies it; errors leave the first pass in place.
@@ -151,7 +178,8 @@ export async function fillLaterAnswers(run) {
     const stopped = withKit ? null : await finishEligibility(run, ai, form);
     if (stopped) return stopped;
     const extra = useRemembered(applicableAnswers(ai, questions, run.contactFields));
-    if (extra.length) return await fillExtraAnswers(run, ai, extra);
+    if (!extra.length && !run.summary?.declinesWait) return;   // a voluntary menu nothing answered still takes its decline choice, in the pass below
+    return await fillExtraAnswers(run, ai, extra) || await answerOpened(run, ai, later);
   } catch (error) {
     if (error.dropped) debug.errors.push(error.message);   // the tab closed or left the page, so no AI warning
     else { aiError = plainWhy(error); run.aiErrorDisplay=plainWhyDisplay(error); debug.errors.push(`Claude (after the fill): ${error.message}`); await offerUnjudged(run, before); }
@@ -159,11 +187,12 @@ export async function fillLaterAnswers(run) {
 }
 
 // -> a held result, or updates the summary with only the later AI answers and menus.
-async function fillExtraAnswers(run, ai, extra) {
+// `unanswered`: fields the AI was asked about and did not answer (it failed): the page declines none of them.
+async function fillExtraAnswers(run, ai, extra, unanswered = []) {
   const {tab, config, withKit, coverLetter, me, inPage, debug, summary, notClicked, step} = run;
   // Only Claude's answers this time: no contact details or CV again (they're in already).
-  const more = await inPage(tab.id, (list, letter, consents) => window.__jobadabraExtensionFill(list, {}, null, letter, consents),
-    [extra, withKit ? '' : coverLetter || ai?.cover_letter || '', mayAcceptConsents(config, me)]);
+  const more = await inPage(tab.id, (list, letter, consents, asked) => window.__jobadabraExtensionFill(list, {}, null, letter, consents, asked),
+    [extra, withKit ? '' : coverLetter || ai?.cover_letter || '', mayAcceptConsents(config, me), unanswered.map(field => field.field)]);
   if (more?.held) return {held: true, layer: await layerOnTop(tab.id), note: HELD, usd: 0};   // the same, in the later pass
   const reach = more?.reach; if (reach) decide('fill', 'answers reached rows', reach).catch(() => {});   // counts only: asked, matched an id, matched by question, none (a page that re-created its controls)
   let clickError = '';
@@ -176,7 +205,7 @@ async function fillExtraAnswers(run, ai, extra) {
   summary.unfilledRequired = more?.unfilledRequired ?? summary.unfilledRequired;
   // Claude's rows from this pass win: its answers, and the questions it proposed an answer for (no source: shown, never typed; Coop, 9 Oct 2026:
   // dropped here, the first pass's "no answer" stayed, and the site counted a proposal as declined).
-  summary.trace = [...(summary.trace || []), ...(more?.trace || []).filter(row => row.source === 'Claude (on the page)' || row.reason === PROPOSED || String(row.reason || '').startsWith(WRITTEN) || KIND_REASON.test(String(row.reason || '')))];
+  summary.trace = [...(summary.trace || []), ...(more?.trace || []).filter(row => row.source === 'Claude (on the page)' || row.source === DECLINED || row.reason === PROPOSED || String(row.reason || '').startsWith(WRITTEN) || KIND_REASON.test(String(row.reason || '')))];
   applyCombos(summary.trace, combos);   // the later pass's menus too: the observed reason, not the page's old label
   notClicked(config.clickDropdowns === false ? '"Fill drop-down menus too" is off' : clickError ? `the click failed (${clickError})` : 'the pick never reached it');
   step('filled the AI\'s answers');

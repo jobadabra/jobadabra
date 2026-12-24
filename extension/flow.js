@@ -257,15 +257,16 @@ export const answerFieldType = ({type, custom}) => custom ? 'combobox' : type;
 // chose to skip), not your contact details and CV (the app's, filled by the fill itself), not a file. A form the kit was drafted from needs no call.
 // The filled questions read with a list of open ones, kept beside that very list, so every caller's askAnswers sends them along without being handed them.
 const givenWith = new WeakMap();
-async function openQuestions(tab, form, kitAnswers, me, config) {
+// `wanted`: only these rows are asked (what a pick opened); what the form holds still goes with them, so "please specify" is read beside the choice that opened it.
+async function openQuestions(tab, form, kitAnswers, me, config, wanted = () => true) {
   const consentsOn = mayAcceptConsents(config, me);
   const fromKit = new Set(kitAnswers.filter(a => !consentsOn || a.category !== 'legal').map(a => a.field).filter(Boolean));
   const contact = new Set((await inPage(tab.id, (rows, profile) => window.__jobadabraProfileEntries(rows, profile).map(e => e.field),
     [form || [], me?.contact || config.profile || {}]).catch(() => [])) || []);
   const eligible = (form || []).filter(f => !f.filled && f.type !== 'file' && (f.legal ? consentsOn || twoWay(f) : !fromKit.has(f.field)) && !PERSONAL.test(f.field)).map(row => ({field: row.field, label: row.label, type: answerFieldType(row), required: row.required, options: row.options, ...(row.multiple ? {multiple: true} : {})}));
   const ask = [...new Map(eligible.map(field => [field.field, field])).values()];
-  // Why (#2200; 30 Oct 2026, owner): contact boxes go to the AI only beside other questions that need it, and only such a list gets the form's filled context (A157, 22 Dec 2026); triage's saved-facts check reads the same profile-covered ids without changing that call rule.
-  const open = ask.some(f => !contact.has(f.field)) ? ask : [];
+  // Why (#2200; 30 Oct 2026, owner): contact boxes go to the AI only beside other questions that need it, and only such a list gets the form's filled context (A157, 22 Dec 2026); triage's saved-facts check reads the same profile-covered ids without changing that call rule; what a pick opened is asked alone under the same rule (`wanted`).
+  const open = ask.some(f => !contact.has(f.field)) ? ask.filter(wanted) : [];
   const given = open.length ? contextRows(form, contact) : [], waiting = open.length ? openRows(form, open, contact) : [];   // what the form already answers, short and plain, and what it has not, goes with these questions (filled-context.js)
   if (given.length || waiting.length) givenWith.set(open, {filled: withShown(given, given.length ? await inPage(tab.id, ids => Object.fromEntries(ids.map(id => [id, window.__jobadabraReadBack.shownFor(id)])), [given.map(f => f.field)]).catch(() => ({})) : {}), waiting});
   if (!consentsOn) readingsAsked.set(open, new Set((form || []).filter(f => f.legal && twoWay(f)).map(f => f.field)));

@@ -1,0 +1,81 @@
+{
+ "shape": "a menu whose picked choice opens a text box that asks for more, on the AI's own pass",
+ "origin": "hand-cut",
+ "why": "A277 (23 Dec 2026, owner's 0.9.106 fill): \"Other\" was picked and the \"please specify\" box it opened stayed empty, asked of nobody",
+ "control": {
+  "build": "0.9",
+  "failed": "kept: #heard_other is empty after the page settled"
+ },
+ "sample": "a hosted application form's source question, hand-made (names and values made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/menu-opens-box/apply",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": [
+   {
+    "whenFilled": [
+     "filled_fields"
+    ],
+    "answer": {
+     "ok": true,
+     "eligible": true,
+     "answers": [
+      {
+       "field": "heard_other",
+       "question": "Please specify *",
+       "value": "Example Board",
+       "confidence": "high",
+       "note": "",
+       "category": "normal",
+       "use": "fill"
+      }
+     ]
+    }
+   },
+   {
+    "answer": {
+     "ok": true,
+     "eligible": true,
+     "answers": [
+      {
+       "field": "heard",
+       "question": "How did you learn about this job?",
+       "value": "Other",
+       "confidence": "high",
+       "note": "",
+       "category": "normal",
+       "use": "fill"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "expect": {
+  "present": [
+   "#heard[data-value=\"Other\"]"
+  ],
+  "valueIs": [
+   "#heard_other|Example Board"
+  ],
+  "kept": [
+   "#heard_other"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 45
+ },
+ "start": "panel"
+}

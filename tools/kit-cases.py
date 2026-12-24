@@ -53,6 +53,8 @@ def failures(case, drafted):
         for word in rule.get('not') or []:
             if word.lower() in text.lower():
                 out.append(f'{key}: says {word!r}')
+        if 'declares' in rule and item.get('declares') != rule['declares']:
+            out.append(f'{key}: declares {item.get("declares")!r}, not {rule["declares"]!r}')
         if 'needs_review' in rule and bool(item.get('needs_review')) != rule['needs_review'] and text:
             out.append(f'{key}: needs_review {item.get("needs_review")}: {text[:120]!r}')
     return out
