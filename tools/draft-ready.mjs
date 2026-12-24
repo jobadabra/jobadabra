@@ -7,6 +7,7 @@
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
+const CONTEXT = 'All checks passed';   // tools/pr-verdict.py CONTEXT
 const REVIEWERS = ['jobadabra-review', 'github-actions'];
 const CLAUDE_OK = /^Claude: approved( · [0-9]+ small notes? later)?$/;
 
@@ -32,13 +33,14 @@ export function holdOf(pr) {
 const gh = (...args) => execFileSync('python3', [fileURLToPath(new URL('./gh_retry.py', import.meta.url)), ...args], {encoding: 'utf8'});
 const json = path => JSON.parse(gh('api', path));
 
-/** Reads one open draft into holdOf's shape. */
-function readDraft(repo, pull) {
-  const full = json(`repos/${repo}/pulls/${pull.number}`);
-  const runs = json(`repos/${repo}/commits/${pull.head.sha}/check-runs?check_name=${encodeURIComponent('All checks passed')}`).check_runs || [];
-  const reviews = json(`repos/${repo}/pulls/${pull.number}/reviews?per_page=100`).map(r => ({login: r.user?.login, body: r.body, submittedAt: r.submitted_at}));
+/** Reads one open draft into holdOf's shape. `api`: path -> parsed JSON (the REST answer). "All checks passed" is a commit status that tools/pr-verdict.py writes
+ *  (context CONTEXT, since 26 Oct 2026), not a check run; the combined status lists the newest one per context. */
+export function readDraft(repo, pull, api = json) {
+  const full = api(`repos/${repo}/pulls/${pull.number}`);
+  const verdict = (api(`repos/${repo}/commits/${pull.head.sha}/status`).statuses || []).find(s => s.context === CONTEXT);
+  const reviews = api(`repos/${repo}/pulls/${pull.number}/reviews?per_page=100`).map(r => ({login: r.user?.login, body: r.body, submittedAt: r.submitted_at}));
   return {draft: pull.draft, title: pull.title, labels: (pull.labels || []).map(l => l.name), headRef: pull.head.ref, head: pull.head.sha, user: pull.user?.type,
-    mergeable: full.mergeable_state, verdict: runs[0]?.status === 'completed' ? runs[0].conclusion : 'pending', reviews};
+    mergeable: full.mergeable_state, verdict: verdict?.state || 'pending', reviews};
 }
 
 function sweep(repo = process.env.GITHUB_REPOSITORY) {

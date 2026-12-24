@@ -2,7 +2,7 @@
 // Why (24 Dec 2026, owner via coordinator 27: "whatever isn't a draft is ready for you to merge"): a wrong flip shows the owner a PR as mergeable.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {holdOf} from '../../../../tools/draft-ready.mjs';
+import {holdOf, readDraft} from '../../../../tools/draft-ready.mjs';
 
 const head = 'a'.repeat(40);
 const approval = {login: 'jobadabra-review[bot]', body: `**Claude review: ✅ Approve**\n<!-- claude-review sha=${head} -->`, submittedAt: '2026-12-24T10:00:00Z'};
@@ -24,4 +24,17 @@ test('anything short of READY stays a draft', () => {
     'a session works on it': {labels: ['Claude: approved', 'Working on PR comments']}, 'already ready': {draft: false},
   };
   for (const [why, change] of Object.entries(holds)) assert.notEqual(holdOf({...ready, ...change}), '', why);
+});
+
+test('the reader takes "All checks passed" from the commit status pr-verdict.py writes, as the REST API answers it', () => {
+  const pull = {number: 7, draft: true, title: '[ae] Something', labels: [{name: 'Claude: approved'}], head: {sha: head, ref: 'topic'}, user: {type: 'User'}};
+  const answers = status => ({
+    'repos/o/r/pulls/7': {mergeable_state: 'draft'},
+    [`repos/o/r/commits/${head}/status`]: {state: 'failure', statuses: [{context: 'pure checks', state: 'failure'}, {context: 'All checks passed', state: status}]},
+    'repos/o/r/pulls/7/reviews?per_page=100': [{user: {login: 'jobadabra-review[bot]'}, body: approval.body, submitted_at: approval.submittedAt}],
+  });
+  const read = status => readDraft('o/r', pull, path => answers(status)[path]);
+  assert.equal(holdOf(read('success')), '', 'green verdict status: marked ready');
+  assert.notEqual(holdOf(read('pending')), '');
+  assert.notEqual(holdOf(readDraft('o/r', pull, path => ({...answers('success'), [`repos/o/r/commits/${head}/status`]: {statuses: []}})[path])), '', 'no verdict status yet: stays a draft');
 });
