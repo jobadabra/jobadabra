@@ -117,7 +117,10 @@ function stepOf(item, facts, now) {
     return fileOpen(held) ? ['CheckFiles', {}] : ['FinishForm', values];
   }
   if (ON_FORM.has(step) && fileOpen(held)) return ['CheckFiles', {}];
-  return step === 'Continue' || (step === 'StartAgain' && item?.background) ? goOn(held) : [step, values];   // a hidden-browser application is never started a second time
+  if (step !== 'Continue' && !(step === 'StartAgain' && item?.background)) return [step, values];
+  // A331 (seen live in 0.9.112): a Continue the hidden browser did not answer says so on its row while it lasts (lib/fill-again.js marks it, a press that goes through clears it).
+  const [again, more] = goOn(held);   // a hidden-browser application is never started a second time
+  return [again, item?.stuck === 'browser' ? {...more, silent: true} : more];
 }
 
 const ANSWERS = new Set(['Answer', 'AnswerNamed', 'AnswerIt', 'StillAsks']);   // three ways to know what is asked, one thing to do

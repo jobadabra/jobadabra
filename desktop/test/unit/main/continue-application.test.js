@@ -19,7 +19,7 @@ const EDITED = [field('a', 'the person changed this'), {...field('b', ''), empti
 const page = fields => ({url: sessionTabUrl(url, 'old'), storage: {cookies: []}, snapshot: {fields, files: []}});
 
 // The real store, controller, keeper and kept file; only the engine call and the browser are stand-ins. `pages`: the sessions whose tab is open, or null for a browser that does not answer.
-function world(stored, {keep = true, pages = [], reserved = false, readiness = '', stage = 'Kit ready', readable = true, startedAt = '2026-12-20T08:00:00Z'} = {}) {
+function world(stored, {keep = true, pages = [], reserved = false, readiness = '', stage = 'Kit ready', readable = true, startedAt = '2026-12-20T08:00:00Z', woken = () => {}} = {}) {
   const app = {id: 'app', url, stage, apply_readiness: readiness}, sections = new Map([['Background Apply', JSON.stringify({version: 1, session: 'old', owner: 'o1', chosenAt: 'c-item', manualOverride: true, state: 'needs_user_handoff', reason: 'app_closed', ...stored})]]);
   const call = async (_storage, entity, method, args) => {
     if (entity === 'applications' && method === 'get') return app;
@@ -29,7 +29,8 @@ function world(stored, {keep = true, pages = [], reserved = false, readiness = '
     if (entity === 'events' && method === 'list') return reserved ? [{app_id: 'app', kind: args.kind}] : [];
     throw new Error(`unexpected ${entity}.${method}`);
   };
-  const state = () => JSON.parse(sections.get('Background Apply')), first = state(), open = pages && new Set(pages), closed = [];
+  const state = () => JSON.parse(sections.get('Background Apply')), first = state(), closed = [], wakes = [];
+  let open = pages && new Set(pages);
   const records = new Map([['old', {id: 'old', url, title: 'Analyst', company: 'Example Co', kind: 'form', outcome: '', startedAt, background: {mode: first.mode, state: first.state, reason: first.reason, manualOverride: first.manualOverride}}]]);
   const terminals = {list: () => [...records.values()], byUrl: u => [...records.values()].filter(r => r.url === u && !r.outcome).pop() || null, record: id => records.get(id) || null, report: () => {}, remove: id => records.delete(id),
     startForm: given => (records.set(given.id, {...given, kind: 'form', outcome: ''}), records.get(given.id))};
@@ -38,11 +39,12 @@ function world(stored, {keep = true, pages = [], reserved = false, readiness = '
   const keeper = createFormKeeper({kept, page: async id => (open?.has(id) ? 'ws://x' : null), read: async () => readable && page([...EDITED.slice(0, 4), field('e', 'typed a moment ago')]), send: async () => {}});
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt'});
   const controller = createBackgroundApplyController({}, {store, keeper, terminals, uuid: () => 'new1-xyz', started: NOW - 1000, now: () => NOW, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {}, config: () => ({mode: 'fill', chosenAt: 'c1'}),
-    browser: {ready: () => true, start: async () => ({owner: 'o2'}), wake: () => {}, closeSession: async id => { closed.push(id); return open.delete(id); }, sessionsWithPage: async () => { const now = looking; looking = null; await now?.(); if (!open) throw new Error('no answer'); return new Set(open); }},
+    browser: {ready: () => true, start: async () => ({owner: 'o2'}), wake: async () => { wakes.push('wake'); const now = woken(); if (now !== undefined) open = now; return true; }, closeSession: async id => { closed.push(id); return open.delete(id); }, sessionsWithPage: async () => { const now = looking; looking = null; await now?.(); if (!open) throw new Error('no answer'); return new Set(open); }},
     reader: {busy: () => false, take: () => null, takeEnded: () => []}});
   let looking = null;   // what happens once while the press looks for the page
-  const press = () => fillAgain(records.get('old'), {controller, read: next => store.read(next)});
-  return {state, records, kept, store, controller, press, closed, sections, whileLooking: fn => { looking = fn; }};
+  const stuck = [];
+  const press = () => fillAgain(records.get('old'), {controller, read: next => store.read(next), noteStuck: (id, why) => stuck.push([id, why]), clearStuck: id => stuck.push([id, 'cleared'])});
+  return {state, records, kept, store, controller, press, closed, sections, wakes, stuck, whileLooking: fn => { looking = fn; }};
 }
 const values = w => Object.fromEntries((w.kept.answersFor(sessionTabUrl(url, 'old'), FIRST)?.answers || []).map(each => [each.field, each.value]));
 
@@ -206,4 +208,26 @@ test('a stored run that cannot be read at the press changes nothing: try again, 
   Object.assign(w.store, {read, carryOn});
   assert.deepEqual([result.ok, result.busy, w.records.size, w.state().session], [false, true, 1, 'old']);
   assert.deepEqual(values(w), {a: 'the person changed this', c: 'answer c', d: 'answer d', e: 'answer e'});
+});
+
+// A331 (seen live in 0.9.112, session 7cce9b2b, via coordinator 27): Continue on a form the app's update closed answered {ok: false, busy: true} on every press, with no code and no words: the hidden
+// browser did not answer whether the form's page was open, the toast said only "Could not continue" and the row never changed. A silent browser is woken once through the controller's own health check
+// (it never starts a second browser; two misses restart it and every held form comes back), and the press asks again; one still silent says why, and its row keeps it until a press goes through.
+test('A331: a browser that does not answer is woken once and asked again: the form goes on with its kept answers', async () => {
+  const w = world({mode: 'fill'}, {pages: null, woken: () => new Set()});   // woken: it answers now, and the form's page is gone
+  w.records.get('old').stuck = 'browser';   // an earlier silent press marked the row
+  const result = await w.press();
+  assert.deepEqual([result.ok, result.how, result.sessions], [true, 'kept', ['old']], result.error);
+  assert.deepEqual(w.wakes, ['wake', 'wake'], 'the health check\'s one wake, then the wake the controller gives every reopened form');
+  assert.deepEqual(w.stuck, [['old', 'cleared']], 'a mark from an earlier silent press goes');
+});
+
+test('A331: one still silent after the wake says why, in its code and its words, and its row keeps it', async () => {
+  const w = world({mode: 'fill'}, {pages: null});
+  const result = await w.press();
+  assert.deepEqual([result.ok, result.code, result.busy], [false, 'browser-silent', true]);
+  assert.match(result.error, /browser did not answer/);
+  assert.match(result.why, /no answer/, 'the browser\'s own error, for the log');
+  assert.deepEqual(w.stuck, [['old', 'browser']], 'the row says it after the toast is gone');
+  assert.equal(w.state().state, 'needs_user_handoff', 'nothing changed: the kept form stays');
 });

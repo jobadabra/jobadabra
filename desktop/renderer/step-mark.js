@@ -27,7 +27,8 @@ const UNFILLED = ['unfilled', 'nothingFilled'];
 // A code asked after the Send is in the person's mail and typed in the drawer: the label says where it is, the button what to do (owner, 24 Dec 2026: "Yes, 'Code in your email'", where it said "Robot check").
 const IN_MAIL = ['email', 'codeInMail'];
 /** What the site stands behind wins over the step itself: Continue and Apply on such a job still say so. */
-const markFor = ([step, values]) => (values.kitUnread ? UNFILLED : values.siteCheck || values.check ? MARKS.SolveCheck : values.here ? IN_MAIL : values.account ? MARKS.SignIn : MARKS[step]);
+const SILENT = ['unfilled', 'browserSilent'];   // A331: Continue refused because the hidden browser did not answer
+const markFor = ([step, values]) => (values.kitUnread ? UNFILLED : values.silent ? SILENT : values.siteCheck || values.check ? MARKS.SolveCheck : values.here ? IN_MAIL : values.account ? MARKS.SignIn : MARKS[step]);
 
 /** `step`: [name, values] of next-step.js. -> {icon, text, tone, tip}, `tip` the whole sentence; null when the step's button says everything. */
 export function markOf(step) {

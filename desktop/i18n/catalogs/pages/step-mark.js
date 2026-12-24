@@ -29,6 +29,7 @@ const rows = {
   optional: [{one: '{count} optional question', other: '{count} optional questions'}, {one: '{count} optionale Frage', other: '{count} optionale Fragen'}, {one: '{count} question facultative', many: '{count} questions facultatives', other: '{count} questions facultatives'},
     {one: '{count} domanda facoltativa', many: '{count} domande facoltative', other: '{count} domande facoltative'}, {one: '{count} pregunta opcional', many: '{count} preguntas opcionales', other: '{count} preguntas opcionales'},
     {one: '{count} întrebare opțională', few: '{count} întrebări opționale', other: '{count} de întrebări opționale'}, {one: '{count} необязательный вопрос', few: '{count} необязательных вопроса', many: '{count} необязательных вопросов', other: '{count} необязательного вопроса'}],
+  browserSilent: ['Browser not answering', 'Browser antwortet nicht', 'Navigateur sans réponse', 'Browser senza risposta', 'Navegador sin respuesta', 'Browserul nu răspunde', 'Браузер не отвечает'],   // A331
   sending: ['Sending…', 'Wird gesendet…', 'Envoi…', 'Invio…', 'Enviando…', 'Se trimite…', 'Отправка…'],
   reopening: ['Reopening…', 'Wird geöffnet…', 'Réouverture…', 'Riapertura…', 'Reabriendo…', 'Se redeschide…', 'Открывается…'],
 };

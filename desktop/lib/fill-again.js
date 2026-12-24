@@ -16,6 +16,12 @@ import {sentAtCheck} from './unsure-restore.js';
 
 export {refillMode};
 
+// A331 (seen live in 0.9.112, via coordinator 27): a refusal with no words looked like nothing; each one now says what held it and the one next step. Its kept answers stay.
+const SILENT = {
+  'browser-silent': "Jobadabra's browser did not answer, so this application could not go on yet. Your answers are kept: press Continue again in a minute.",
+  'store-silent': 'Your applications list did not answer, so nothing changed. Your answers are kept: press Continue again in a minute.',
+  'not-carried': 'This application could not go on yet. Your answers are kept: press Continue again in a minute.',
+};
 const UNSURE = 'Submit was already pressed for this application. Check whether it went through, and do not send it again until you know.';
 const pressed = new Map();   // session -> its press at work
 /**
@@ -32,7 +38,7 @@ const CANNOT = {ok: false, code: 'run-unreadable', error: UNREADABLE_WORDS};
 const nothing = error => { if (isUnreadable(error)) throw error; return null; };   // a run that cannot be read is not "none"
 /** Why a run is not filled again: its Submit may have been pressed, or its mode cannot be read. null when it may be. */
 const refusal = kept => (kept?.mode && !pressedUnsure(kept) ? null : {ok: false, ...(kept?.mode ? {code: 'sent-unsure', error: UNSURE} : {code: 'not-read', error: 'This application\'s mode could not be read. Apply to it again from Jobs.'})});
-async function start(item, {controller, read, linkedinPaused = () => false, log = () => {}}) {
+async function start(item, {controller, read, linkedinPaused = () => false, log = () => {}, noteStuck = () => {}, clearStuck = () => {}}) {
   if (!item?.background) return {ok: false, code: 'no-session', error: 'This session is no longer in the list.'};
   if (linkedinAddress(item.url) && linkedinPaused()) return {ok: false, code: 'linkedin-paused', error: LINKEDIN_NOTICES.linkedin_paused};
   // The run as the app last wrote it: enough to go on under the same id, whose one store read is carryOn's own, copy or no copy. Anything else asks the store first (fa, 21 Dec 2026): memory may be older after "It was not
@@ -46,8 +52,13 @@ async function start(item, {controller, read, linkedinPaused = () => false, log 
     const now = quick ? await read(item.url).catch(nothing) : kept;
     return refusal(now) || fillFresh(item, {kept: now, refill: refillMode(now), controller, read});
   };
-  const result = await continueApplication(item, {kept, refill, controller, fresh});
-  log('apply', 'background application filled again by the person', {session: item.id, how: result?.how || '', was: kept.mode, mode: result?.mode || refill.mode, capped: result?.capped || '', ok: !!result?.ok, next: result?.sessions?.[0] || ''});
+  let result = await continueApplication(item, {kept, refill, controller, fresh});
+  // A331: a browser that did not answer is woken once by the controller's own health check (one browser; two misses restart it and bring every held form back), then asked again.
+  if (result?.code === 'browser-silent' && controller.heldParts?.health) { await controller.heldParts.health().catch(() => null); result = await continueApplication(item, {kept, refill, controller, fresh}); }
+  log('apply', 'background application filled again by the person', {session: item.id, how: result?.how || '', was: kept.mode, mode: result?.mode || refill.mode, capped: result?.capped || '', ok: !!result?.ok, next: result?.sessions?.[0] || '', ...(result?.ok ? {} : {code: result?.code || (result?.busy ? 'busy' : 'other'), why: String(result?.why || '').slice(0, 80)})});
+  if (result?.ok) { if (item.stuck === 'browser') clearStuck(item.id); return result; }
+  if (result?.code === 'browser-silent') noteStuck(item.id, 'browser');   // the row keeps it after the toast (journey stuck 'browser')
+  return SILENT[result?.code] ? {...result, error: result.error || SILENT[result.code]} : result;
   return result;
 }
 

@@ -60,3 +60,14 @@ test('the drawer never says so on an unknown count', async t => {
   assert.doesNotMatch(doc.body.textContent, /Review the filled application/);
 });
 
+
+// A331 (seen live in 0.9.112, session 7cce9b2b, via coordinator 27): Continue on a form the app's update closed was refused because the hidden browser did not answer; the toast said "Could not continue" for
+// about 15 s and the row looked the same as before. The refusal marks the session (lib/fill-again.js, journey stuck 'browser'), so the row says it while it lasts; Continue stays its one step.
+test('A331: a Continue refused because the browser did not answer keeps saying so on its row, until a press goes through', async () => {
+  const {markOf} = await import('../../../renderer/step-mark.js');
+  const closed = {id: 'gone', kind: 'form', url: 'https://jobs.example.test/gone', background: {mode: 'fill', state: 'needs_user_handoff', reason: 'app_closed', kept: true}};
+  const step = nextStep({...closed, stuck: 'browser'}, {});
+  assert.deepEqual(step, ['Continue', {silent: true}]);
+  assert.deepEqual([markOf(step).text, markOf(step).tone], ['Browser not answering', 'warn']);
+  assert.deepEqual(nextStep(closed, {}), ['Continue', {}], 'without the mark: the usual Continue');
+});
