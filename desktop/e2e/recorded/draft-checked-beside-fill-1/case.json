@@ -3,7 +3,7 @@
  "origin": "hand-cut",
  "why": "24 Dec 2026: every drafted answer is read against what the person saved before it is typed, beside the fill, so only the drafted boxes wait",
  "control": {
-  "build": "e7db9075",
+  "build": "0.9.961",
   "failed": "the box stays empty: the extension never asks for the second reply"
  },
  "sample": "an application form with one open question (names and values removed)",
