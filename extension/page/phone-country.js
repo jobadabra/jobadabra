@@ -94,8 +94,23 @@
     if (took === true) typeAfter(plan);
   };
 
+  /**
+   * The site may choose the right country by itself once the number is typed: such a menu is confirmed as our answer and no longer waits for a press, which could land on a neighbour (A260).
+   * Why (24 Dec 2026, a probe of a public form): the first fill left the menu showing the right code without our mark, and the check before a send read it as empty.
+   */
+  const confirmPhoneCountry = () => {
+    const plan = window.__jobadabraPhonePlan, el = plan?.el;
+    if (!el || plan.own || el.hasAttribute(OWN_MARK) || window.__jobadabraPicking || shownCode(el) !== plan.dial.slice(1) || window.__jobadabraReadBack.ownPick(el)) return;
+    const armed = el.closest('[data-jobadabra-armed]');
+    noteOurs(el);
+    if (!armed?.__jobadabraDisarm) return;
+    armed.__jobadabraDisarm();
+    window.__jobadabraPhone = null;   // the site read the whole number: it is not typed again
+  };
+
   /** Read back once every pick is made: a menu beside the phone that shows another code is armed with the number's country, once a fill. -> whether one was. */
   const recheckPhoneCountry = () => {
+    confirmPhoneCountry();
     const plan = window.__jobadabraPhonePlan;
     if (!plan || plan.own || plan.rechecked) return false;
     const wrong = plan.near.find(({el}) => el.isConnected && !el.hasAttribute(OWN_MARK) && shownCode(el) && shownCode(el) !== plan.dial.slice(1));
@@ -111,6 +126,7 @@
   window.__jobadabraPhoneCheck = () => {
     const plan = window.__jobadabraPhonePlan, el = plan?.el || plan?.near.find(each => each.el.hasAttribute(DIAL_MARK))?.el;
     if (!el) return null;
+    confirmPhoneCountry();
     const shown = shownCode(el), box = elOf(plan.phone.field);
     return {country: el.hasAttribute(OWN_MARK) || plan.own ? 'theirs' : !shown ? 'no code shown' : shown === plan.dial.slice(1) ? 'match' : 'other', number: !digits(box?.value) ? 'empty' : sameNumber(box.value, plan.number) ? 'match' : 'other', corrected: !!plan.rechecked};
   };
@@ -125,5 +141,5 @@
   for (const type of ['mousedown', 'keydown']) document.addEventListener?.(type, picked, true);
   document.addEventListener?.('change', event => { const el = event.composedPath()[0]; if (byHand(event) && el?.tagName === 'SELECT' && el.hasAttribute(DIAL_MARK)) own(el); }, true);
 
-  Object.assign(window.__jobadabraFillKit, {phoneCountryFirst, armPhoneCountry, recheckPhoneCountry});
+  Object.assign(window.__jobadabraFillKit, {phoneCountryFirst, armPhoneCountry, confirmPhoneCountry, recheckPhoneCountry});
 })();

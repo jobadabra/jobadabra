@@ -64,6 +64,13 @@ const tookAsked = (picked, last) => { const plain = text => String(text).trim().
 const pickedAs = (picked, last) => (picked && last ? {kind: last.kind || '', chose: last.got || ''} : {});
 /** The app's answer for a menu's choices: the option, and for a search box also what to type in it next (page/fill-menus.js searchFor). */
 const chosenOf = (reply, searchable) => (searchable ? {choice: reply?.choice || '', ...(reply?.catchAll === true ? {catchAll: true} : {}), searches: Array.isArray(reply?.searches) ? reply.searches.slice(0, 3) : []} : reply?.choice || '');
+// A list our own press opened and that still covers the form once every pick is made: closed by a press beside the form, as after a pick that failed (combo-click.js), and said in the log.
+async function closeLeftOpen(page, click, tab) {
+  const label = await page(() => window.__jobadabraLeftOpen?.());
+  if (!label) return;
+  await click(5, 5);
+  decide('fill', 'a menu stood open after our pick: closed', {tab, field: String(label).slice(0, 60), still: !!await page(() => window.__jobadabraLeftOpen?.())}).catch(() => {});
+}
 /** How the phone and its country stand after the picks, in code words (page/phone-country.js): a number under another country's code is seen on any install (A301, 24 Dec 2026). */
 async function notePhone(page, tab) {
   const stands = await page(() => window.__jobadabraPhoneCheck?.());
@@ -130,6 +137,7 @@ async function clickCombosNow(tabId) {
       });
       results.push({label: 'Phone (typed for real)', picked: typed, ms: 0});
     }
+    await closeLeftOpen(page, click, tabId);
     await notePhone(page, tabId);
   } finally {
     await detachDebugger(tabId);
