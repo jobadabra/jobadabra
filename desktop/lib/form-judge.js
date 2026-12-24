@@ -52,6 +52,19 @@ export const CONFIDENCE_RULE = ` Also say confidence, from 0 to 1: how sure you 
 // A file the page may have refused. Why (20 Dec 2026, coordinator 27): "cv.pdf is larger than 2 MB" beside the field read as the CV attached, and Full automation could send the application without it. Asked only
 // when the page wrote something beside an upload field after our file went in (extension/page/read-back.js besideFile); anything but a clear "accepted" means the file is not in.
 export const FILE_RULE = ` An upload control may say "the page wrote beside it after our file went in": those are the page's own words since the file was attached. Also say file_state, for all such controls together: accepted only when the words show the file was taken (a confirmation, its name, size or type, a note that it was read) or have nothing to do with a problem; too_large, wrong_type or refused (any other reason) when they say the file was not taken, also when the control says filled; unsure when they can be read two ways. A general limit or list of allowed types (a size, formats) that does not say this file broke it is a hint, not a problem: it is accepted and never lowers confidence. When file_state is not accepted, answer is needs_person, needs is that control's label and needs_kind is upload.`;
+// Why (24 Dec 2026, seen live): the sketch named only the frame of an invisible check's corner badge, and a finished form was called a check nobody could solve. extension/panel-form.js proves the badge.
+export const BADGE_RULE = `Corner badge: the site uses an invisible robot check, and its small badge in a corner of the window is all the page shows of it (its frame is among the frames below). There is nothing to tick or solve now, so the badge and its frame are not a bot_check; any other check on the page still is.`;
+// The second look before a form is handed over for a check (extension/check-second-look.js): asked only when every required field is filled and the page's own reader finds no check to solve.
+export const CHECK_AGAIN_RULE = `You were asked about this page a moment ago and said it has a robot check that is not passed yet. Every required field is filled, and our reader of the page's structure finds no check to solve; that reader can miss one. Look again and say robot_check: check when a listed control, button, text or the layer on top asks the person to prove they are not a robot, or a check stands in front of the form; none only when nothing on the page asks for that (a notice that the site is protected by a check, or a corner badge stated above with its own frame, asks for nothing); unsure when you cannot tell, also when a frame's host belongs to a robot check and no corner badge is stated. Set bot_check to true for check and unsure, false for none, and judge everything else about the page as usual.`;
+const CHECK_SAYS = ['none', 'check', 'unsure'];
+/** The schema of that second look: the usual one with robot_check. */
+const askedAgain = base => ({...base, required: [...base.required, 'robot_check'], properties: {...base.properties, robot_check: {type: 'string', enum: CHECK_SAYS, description: 'Whether the page asks the person to pass a robot check now'}}});
+export const CHECK_SCHEMA = askedAgain(schema);
+const HOLDS = new Set(['check', 'unsure']), CHECK_FIELD = {none: {check: 'none'}};   // what a second look holds the form for, and the field a clearing one adds
+/** The answer of a second look that did not clear the check: the person's, with nothing to press. */
+const heldForCheck = check => ({answer: 'needs_person', botCheck: true, check, blockedKind: '', needs: '', needsKind: '', confidence: 0, step: 'unsure', nextControl: '', submitControl: ''});
+/** What the second look says of the check: none only when both its answers agree. */
+const checkSaid = found => (found.bot_check === false && found.robot_check === 'none' ? 'none' : found.robot_check === 'unsure' ? 'unsure' : 'check');
 const FILE_STATES = ['accepted', 'too_large', 'wrong_type', 'refused', 'unsure'];
 export const FILE_SCHEMA = {...schema, required: [...schema.required, 'file_state'], properties: {...schema.properties, file_state: {type: 'string', enum: FILE_STATES, description: 'Whether the page took the file, from the words it wrote beside the upload control after our file went in'}}};
 /** The judge's answer held to its own reading of the file: not clearly accepted is the person's, whatever else it said. `asked`: the upload controls with words beside them. */
@@ -73,20 +86,21 @@ function verdictOf(found) {
     ? 'unsure' : 'ready';
 }
 /** One ask of the model about this sketch; `more`: text added after it. -> {found} (its answer as it wrote it) or {error}. */
-async function ask(client, sketch, asked, more = '') {
-  const response = await client.messages.create({model: MODEL, max_tokens: 1000, system: asked.length ? INSTRUCTIONS + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE + CONFIDENCE_RULE + FILE_RULE : INSTRUCTIONS + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE + CONFIDENCE_RULE, output_config: {format: {type: 'json_schema', schema: asked.length ? FILE_SCHEMA : schema}, effort: 'low'},
+async function ask(client, sketch, asked, {more = '', again = false} = {}) {
+  const base = asked.length ? FILE_SCHEMA : schema;
+  const response = await client.messages.create({model: MODEL, max_tokens: 1000, system: asked.length ? INSTRUCTIONS + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE + CONFIDENCE_RULE + FILE_RULE : INSTRUCTIONS + STEP_RULE + SUBMIT_RULE + BLOCKED_RULE + BOT_RULE + CONFIDENCE_RULE, output_config: {format: {type: 'json_schema', schema: again ? askedAgain(base) : base}, effort: 'low'},
       messages: [{role: 'user', content: [`Address path: ${sketch.path || '(none)'}`, `Title: ${sketch.title || '(none)'}`, `Headings: ${sketch.headings.join(' | ') || '(none)'}`,
         `Controls (type · label · required · state):\n${sketch.controls.map(item => `- ${item.type} · ${item.label || '(no label)'}${item.required ? ' · required' : ''}${item.state ? ` · ${item.state}` : ''}${item.beside ? ` · the page wrote beside it after our file went in: "${item.beside}"` : ''}`).join('\n') || '(none)'}`,
-        `Buttons and links: ${sketch.buttons.join(' | ') || '(none)'}`, ...(sketch.onTop ? [`ON TOP of the form: ${sketch.onTop.shape} (${sketch.onTop.role}): ${sketch.onTop.text || '(no text)'} · buttons: [${sketch.onTop.buttons.join(' | ')}]`] : []), `Visible texts:\n${sketch.texts.map(text => `- ${text}`).join('\n') || '(none)'}`, `Frames: ${sketch.frames.join(' | ') || '(none)'}`].join('\n') + more}]});
+        `Buttons and links: ${sketch.buttons.join(' | ') || '(none)'}`, ...(sketch.onTop ? [`ON TOP of the form: ${sketch.onTop.shape} (${sketch.onTop.role}): ${sketch.onTop.text || '(no text)'} · buttons: [${sketch.onTop.buttons.join(' | ')}]`] : []), `Visible texts:\n${sketch.texts.map(text => `- ${text}`).join('\n') || '(none)'}`, ...(sketch.cornerBadge ? [BADGE_RULE] : []), `Frames: ${sketch.frames.join(' | ') || '(none)'}`].join('\n') + (again ? `\n\n${CHECK_AGAIN_RULE}` : '') + more}]});
   if (response.stop_reason === 'max_tokens') return {error: 'cut off'};
   const found = JSON.parse(response.content?.find(block => block.type === 'text')?.text || '');
   return ['ready', 'needs_person', 'blocked', 'unsure'].includes(found?.answer) ? {found} : {error: 'not an answer'};
 }
 /** One ask, and a second when a needs_person names nothing listed (`reasked`). `unlisted`: a label it named that the page lacks, kept for the log. */
-async function askUntilNamed(client, sketch, asked) {
-  const first = await ask(client, sketch, asked);
+async function askUntilNamed(client, sketch, asked, again) {
+  const first = await ask(client, sketch, asked, {again});
   if (first.error || fileInDoubt(first.found, asked) || !pointsAtNothing(first.found, sketch)) return {...first, ...dropped(first.found, sketch)};
-  const second = await ask(client, sketch, asked, `\n\n${NAME_IT_RULE}\nControls still open:\n${openList(sketch)}`).catch(() => ({error: 'AI failed'}));
+  const second = await ask(client, sketch, asked, {again, more: `\n\n${NAME_IT_RULE}\nControls still open:\n${openList(sketch)}`}).catch(() => ({error: 'AI failed'}));
   if (second.error) return {...first, ...dropped(first.found, sketch)};   // the first answer is still an answer
   // Twice nothing named: not ready, and `unnamed`: the person's own Send may go once every required field is filled (lib/submit-proof.js); an automatic one never.
   const unnamed = pointsAtNothing(second.found, sketch);
@@ -94,17 +108,19 @@ async function askUntilNamed(client, sketch, asked) {
 }
 /** -> {unlisted} for a named control the page does not list, else nothing. */
 const dropped = (found, sketch) => (found?.needs && !listed(found.needs, sketch) ? {unlisted: String(found.needs).replace(/\S+@\S+|\d{4,}/g, '…').replace(/\s+/g, ' ').trim().slice(0, 60)} : {});
-/** The judge's answer on an application form, held to its fixed words. A needs_person that names nothing listed is asked once more, with the open controls. */
-export async function judgeForm(client, raw) {
+/** The judge's answer on an application form, held to its fixed words. `again`: the second look at a check it named, answered with `check` (none | check | unsure) too. A needs_person that names nothing listed is asked once more, with the open controls. */
+export async function judgeForm(client, raw, {again = false} = {}) {
   if (!client) return {error: 'no AI'};
   const sketch = accountSketch(raw), asked = sketch.controls.filter(item => item.beside);
   try {
-    const {found, error, reasked, unlisted, unnamed} = await askUntilNamed(client, sketch, asked);
+    const {found, error, reasked, unlisted, unnamed} = await askUntilNamed(client, sketch, asked, again);
     if (error) return {error};
+    const check = again ? checkSaid(found) : '';
+    if (HOLDS.has(check)) return heldForCheck(check);
     const blocked = found.answer === 'blocked', robot = found.bot_check === true, said = verdictOf(found);   // a ready that names a robot check is the person's
     return heldByFile({answer: said, ...(typeof found.bot_check === 'boolean' ? {botCheck: robot} : {}), ...(typeof found.login_wall === 'boolean' ? {loginWall: found.login_wall} : {}), ...(typeof found.account_to_create === 'boolean' ? {accountCreation: found.account_to_create} : {}), blockedKind: blocked ? (['dialog', 'error', 'overlay', 'gone'].includes(found.blocked_kind) ? found.blocked_kind : 'overlay') : '', needs: blocked ? '' : listed(found.needs, sketch), needsKind: ['consent', 'choice', 'upload', 'field', 'other'].includes(found.needs_kind) ? found.needs_kind : '',
       confidence: Math.max(0, Math.min(1, Number(found.confidence) || 0)),
       step: ['middle', 'final'].includes(found.step) ? found.step : 'unsure', nextControl: found.step === 'middle' ? listedButton(found.next_control, sketch) : '',
-      submitControl: (said === 'ready' || unnamed) && found.step === 'final' ? listedButton(found.submit_control, sketch) : '', ...(reasked ? {reasked} : {}), ...(unnamed ? {unnamed} : {}), ...(unlisted ? {unlisted} : {})}, found, asked);
+      submitControl: (said === 'ready' || unnamed) && found.step === 'final' ? listedButton(found.submit_control, sketch) : '', ...(reasked ? {reasked} : {}), ...(unnamed ? {unnamed} : {}), ...(unlisted ? {unlisted} : {}), ...CHECK_FIELD[check]}, found, asked);
   } catch (error) { return {error: String(error?.message || 'AI failed').replace(/\s+/g, ' ').slice(0, 120)}; }
 }

@@ -7,6 +7,7 @@ import {test} from 'node:test';
 import {forgetCode, noteCodeAsked} from '../../../lib/code-step.js';
 import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
 import {createKeptForms} from '../../../lib/kept-forms.js';
+import {withoutSecrets} from '../../../lib/kept-secrets.js';
 
 const JOB = 'https://jobs.example.test/role-1', PAGE = 'https://jobs.example.test/apply/1';
 const box = (id, label, value, more = {}) => ({id, name: id, type: 'text', label, value, ...more});
@@ -35,6 +36,13 @@ test('a code in one box or in split boxes, and a check\'s answer, are never writ
     assert.doesNotMatch(at.raw(id), /SECRETCODE|"value":"[QZXKPM]"/, id);
     assert.equal(kept.notTheirs(id), '', `${id}: what is not kept never holds a send`);
   }
+});
+
+// Claude review on #5364: blank boxes numbered alike hold no code, and what the person emptied there stays theirs.
+test('a row of numbered questions the person emptied is kept as it was', () => {
+  const skills = [1, 2, 3, 4].map(n => ({field: `skill${n}`, label: `Skill ${n}`}));
+  const form = {answers: [{field: 'first', label: 'First name', answer: {value: 'Ada'}}], cleared: skills, blanks: skills.map(each => `${each.field}\n${each.label}`)};
+  assert.equal(withoutSecrets(form), form);
 });
 
 test('a code an older version kept is never given back, and the next start removes it from the file', t => {

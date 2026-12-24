@@ -258,7 +258,9 @@
           "BLOCKED_RULE",
           "BOT_RULE",
           "CONFIDENCE_RULE",
-          "FILE_RULE"
+          "FILE_RULE",
+          "BADGE_RULE",
+          "CHECK_AGAIN_RULE"
         ]
       }
     }

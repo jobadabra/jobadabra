@@ -8,11 +8,11 @@ const CHECK_ANSWER = /captcha-response(-\d+)?$|^cf-turnstile-response/i;   // wo
 const LETTERS = [4, 12];   // how many one-letter boxes make one code, as code-boxes.mjs
 const rowOf = field => /^(.*\D)\d{1,2}$/.exec(String(field))?.[1] ?? null;
 
-// The fields of split boxes: numbered alike, none holding more than one letter, with at most one wording among them, its number apart (the form's own short questions each have theirs).
+// The fields of split boxes: numbered alike, none holding more than one letter and one at least holding it (blank ones hold no code), with at most one wording among them, its number apart (the form's own short questions each have theirs).
 function splitBoxes(places) {
   const rows = new Map();
   for (const each of places) { const row = rowOf(each.field); if (row !== null) rows.set(row, [...(rows.get(row) || []), each]); }
-  const code = row => { const fields = new Set(row.map(each => each.field)).size; return fields >= LETTERS[0] && fields <= LETTERS[1] && row.every(each => String(each.value).length <= 1) && new Set(row.map(each => String(each.label || '').replace(/\d+/g, '').trim()).filter(Boolean)).size <= 1; };
+  const code = row => { const fields = new Set(row.map(each => each.field)).size; return fields >= LETTERS[0] && fields <= LETTERS[1] && row.every(each => String(each.value).length <= 1) && row.some(each => String(each.value).length === 1) && new Set(row.map(each => String(each.label || '').replace(/\d+/g, '').trim()).filter(Boolean)).size <= 1; };
   return new Set([...rows.values()].filter(code).flat().map(each => each.field));
 }
 
