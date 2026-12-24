@@ -253,6 +253,12 @@ def early_python(rules, env, node, base, say, seconds, told):
     return failed + left, undecided, time.monotonic() - began
 
 
+def stage(items, node, env):
+    """Copy the shared files each area of `items` needs before its tests run (scripts/stage*.mjs)."""
+    for area in {'desktop' if area == 'integration' else area for area, _ in items} & set(STAGE):
+        subprocess.run([node, *STAGE[area]], cwd=ROOT / FOLDERS[area], env=env, check=True, capture_output=True)
+
+
 def before_line(rules, others, first, env, node, base, say, seconds, told, own_only=False):
     """What runs before the line, never waiting for another run: the python rule batch (not with own_only), then the change's own quick tests under near_own.OWN_CAP.
     -> (failed, not decided, seconds it took, the others still to run in the line, labels that ran). Own tests the cap cut stay in the line's list."""
@@ -262,8 +268,7 @@ def before_line(rules, others, first, env, node, base, say, seconds, told, own_o
     if not own:
         return failed, undecided, took, others, ran
     began = time.monotonic()
-    for area in {'desktop' if area == 'integration' else area for area, _ in own} & set(STAGE):
-        subprocess.run([node, *STAGE[area]], cwd=ROOT / FOLDERS[area], env=env, check=True, capture_output=True)
+    stage(own, node, env)
     say(f'{len(own)} tests of the change first, before any wait (at most {near_own.OWN_CAP}s)')
     scratch = tempfile.mkdtemp(prefix='nt-own-')
     try:
@@ -407,8 +412,7 @@ def main(argv=None):
         waited = time.monotonic() - waited   # another run's time is not this one's budget
         if held is None:   # the owner's 5 minutes (near_queue.MAX_WAIT): the push goes, CI tests it
             return near_own.gave_up(near_queue.MAX_WAIT, len([i for i in rules if i[0] != 'python']) + len(others), mentioned(args.base, ran_early))
-        for area in {'desktop' if area == 'integration' else area for area, _ in ordered} & set(STAGE):
-            subprocess.run([node, *STAGE[area]], cwd=ROOT / FOLDERS[area], env=env, check=True, capture_output=True)
+        stage(ordered, node, env)
     except (OSError, ValueError, ImportError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f'near-tests: not run ({error}); CI runs every test', flush=True)
         return 0
