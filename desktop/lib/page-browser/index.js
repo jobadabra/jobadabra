@@ -23,13 +23,14 @@ export const command = ({execPath, packaged, desktop, folder}) => [execPath, [..
 
 /**
  * One page browser. `folder`: its own folder, never the app's (profile and extension copy live there). `extensionFrom`: the extension to copy.
- * open({url, port, token}) starts it and opens the job's page -> what state() gives. state() -> {url, userAgent, pid, page, worker, refused}. close() ends it -> true once it is gone.
+ * open({url, port, token, live}) starts it and opens the job's page -> what state() gives. state() -> {url, userAgent, pid, page, worker, refused}. close() ends it -> true once it is gone.
+ * live (off unless asked): cdp is then the page's live view, shaped as the session ready-fill/live.mjs takes: send(method, params) for the calls of live-calls.js, on/off(event, fn) for its events.
  * Invariant: one page per process; a second open() is refused, so no job ever shares a process with another.
  */
 export function createPageBrowser({folder, execPath = process.execPath, packaged = false, desktop = path.join(ROOT, 'desktop'), extensionFrom = path.join(ROOT, 'extension'), log = () => {},
   spawn = guarded(spawnProcess, 'start the page browser')}) {
   let child = null, next = 0, came = '';   // came: how far the opening came, said when it hangs
-  const waiting = new Map();
+  const waiting = new Map(), heard = new Map();   // heard: the live view's event -> its listeners
   const settle = (id, error, value) => { const one = waiting.get(id); if (!one) return; waiting.delete(id); clearTimeout(one.timer); if (error) one.no(new Error(error)); else one.yes(value); };
   const wait = (id, ms, what) => new Promise((yes, no) => { waiting.set(id, {yes, no, timer: setTimeout(() => settle(id, `The page browser did not answer: ${what}. It came to: ${came || 'nothing yet'}.`), ms)}); });
   const ask = (what, value, ms = ANSWER_MS) => {
@@ -40,7 +41,7 @@ export function createPageBrowser({folder, execPath = process.execPath, packaged
   };
   const ended = why => { child = null; for (const id of [...waiting.keys()]) settle(id, why); };
 
-  async function open({url, port, token}) {
+  async function open({url, port, token, live = false}) {
     if (child) throw new Error('This page browser already holds a page.');
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
     const extension = await copyWithAbilities({port, from: extensionFrom, into: path.join(folder, 'extension')});
@@ -49,12 +50,12 @@ export function createPageBrowser({folder, execPath = process.execPath, packaged
     let said = '';
     mine.stderr?.on('data', data => { said = (said + data).slice(-2000); });
     const started = wait('started', START_MS, 'start');
-    mine.on('message', message => { if (message?.note) { if (message.facts?.step) came = `${message.facts.step} (${message.facts.ms} ms)`; log(message.note, message.facts || {}); } else settle(message?.id, message?.error, message?.value); });
+    mine.on('message', message => { if (message?.event) { for (const fn of heard.get(message.event) || []) fn(message.params); return; } if (message?.note) { if (message.facts?.step) came = `${message.facts.step} (${message.facts.ms} ms)`; log(message.note, message.facts || {}); } else settle(message?.id, message?.error, message?.value); });
     mine.on('error', () => ended('The page browser could not start.'));
     mine.on('exit', code => { if (child === mine) { log('the page browser ended', {code, said: code ? said.trim().slice(-300) : ''}); ended('The page browser ended.'); } });
     try {
       await started;
-      return await ask('open', {url, extension, settings: {workerUrl: `http://127.0.0.1:${port}`, token}}, START_MS);
+      return await ask('open', {url, extension, settings: {workerUrl: `http://127.0.0.1:${port}`, token}, live: live === true}, START_MS);
     } catch (error) { await close(); throw error; }
   }
   async function close() {
@@ -67,5 +68,10 @@ export function createPageBrowser({folder, execPath = process.execPath, packaged
     clearTimeout(timer);
     return true;
   }
-  return {open, close, state: () => ask('state')};
+  const cdp = {
+    send: (method, params = {}) => ask('cdp', {method, params}),
+    on: (event, fn) => { heard.set(event, new Set([...(heard.get(event) || []), fn])); },
+    off: (event, fn) => { heard.get(event)?.delete(fn); },
+  };
+  return {open, close, state: () => ask('state'), cdp};
 }
