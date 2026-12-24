@@ -50,3 +50,12 @@ test('until CODEX_OUT_UNTIL only open Codex findings hold a draft (owner, 22 Dec
   assert.notEqual(holdOf({...ready, verdict: 'failure', labels: ['Claude: approved', 'Codex: failed']}, DURING), '', 'red still holds');
   assert.notEqual(holdOf({...ready, labels: ['Claude: approved', 'Codex: failed']}, '2026-12-26T22:00:00Z'), '', 'from the end date on, the full rule');
 });
+
+test('the label workflow checks out every script it runs (the sweep failed on "Cannot find module" from its first run, 24 Dec 2026)', async () => {
+  const {readFileSync} = await import('node:fs');
+  const flow = readFileSync(new URL('../../../../.github/workflows/pr-labels-shared.yml', import.meta.url), 'utf8');
+  const sparse = new Set([...flow.matchAll(/^ {12}(tools\/[\w.-]+)/gm)].map(found => found[1]));
+  const runs = [...new Set([...flow.matchAll(/(?:node|python3) (tools\/[\w.-]+)/g)].map(found => found[1]))];
+  assert.ok(runs.length > 3, 'the steps were read');
+  for (const script of runs) assert.ok(sparse.has(script), `${script} runs but is not in the sparse checkout`);
+});

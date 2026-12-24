@@ -15,6 +15,9 @@
 set -u
 n="${1:?usage: ship-watch.sh <n> <log> <pidfile> [<owner/repo>]}"; log="${2:?}"; pidfile="${3:?}"
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/pr-comments-lib.sh"; . "$here/pr-rest-lib.sh"
+# The newest main's READY rule for PR $1 ("ready" or the reason it is held): origin/main's draft-ready.mjs and gh_retry.py copied to a temp folder (the script imports its neighbour).
+main_hold() { local d; d="$(mktemp -d)" || return 1; git -C "$here" show origin/main:tools/draft-ready.mjs > "$d/draft-ready.mjs" && git -C "$here" show origin/main:tools/gh_retry.py > "$d/gh_retry.py" \
+  && grep -q "'hold'" "$d/draft-ready.mjs" && GITHUB_REPOSITORY="$repo" node "$d/draft-ready.mjs" hold "$1"; local rc=$?; rm -rf "$d"; return $rc; }   # the grep: a main without `hold` would sweep instead
 # Why (27 Oct 2026, web #177's watcher looked for 17 h after the merge): the repo is fixed when the watch starts; every look names it, so a worktree deleted after the merge changes nothing.
 repo="${4:-$(pr_repo .)}"; start_dir="$PWD"
 # Why (27 Oct 2026, owner's GraphQL limit ran out across ~8 sessions and every watcher went blind): a refused look waits twice as long each time, up to SHIP_WATCH_BACKOFF_MAX.
@@ -188,8 +191,15 @@ while :; do
     elif [ -n "$green" ] && [ "$codex_failed" != "$head" ]; then
       codex_failed="$head"; say "CODEX FAILED #$n ${head:0:7} (Codex did not finish its review of this head, perhaps its limit is used up; the PR is held: tell the owner, the owner decides)"
     fi
-    if [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] && jq -e --arg said "$codex_said" --argjson out "$codex_out" "$codex" <<<"$view" >/dev/null 2>&1 \
-      && jq -e --argjson on "$claude_on" "(.mergeState == \"clean\" or .mergeState == \"has_hooks\" or (.isDraft == true and .mergeState == \"draft\")) and $approved" <<<"$view" >/dev/null 2>&1; then
+    ok=""; if [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] && jq -e --arg said "$codex_said" --argjson out "$codex_out" "$codex" <<<"$view" >/dev/null 2>&1 \
+      && jq -e --argjson on "$claude_on" "(.mergeState == \"clean\" or .mergeState == \"has_hooks\" or (.isDraft == true and .mergeState == \"draft\")) and $approved" <<<"$view" >/dev/null 2>&1; then ok=1; fi
+    # Why (24 Dec 2026, coordinator 27, after #5409 and phone #10 stayed drafts: "the watcher asks the newest main for the verdict, not its own old copy, so a rule change reaches running watchers"):
+    #   a watcher lives up to 48 h on the copy it started with. When its own rule holds a green, conflict-free PR, it asks origin/main's tools/draft-ready.mjs (`hold`), at most every
+    #   SHIP_WATCH_MAIN_EVERY seconds (default 300; about 4 reads); "ready" there is READY here. So a rule main relaxed reaches every running watcher; a stricter one only new watchers.
+    if [ -z "$ok" ] && [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] && [ "$mstate" != unknown ] && { [ -z "${main_at:-}" ] || [ $((SECONDS - main_at)) -ge "${SHIP_WATCH_MAIN_EVERY:-300}" ]; }; then
+      main_at=$SECONDS; [ "$(${SHIP_WATCH_MAIN_HOLD:-main_hold} "$n" 2>/dev/null | tail -n 1)" = ready ] && ok=1   # SHIP_WATCH_MAIN_HOLD: a test's stand-in, given the PR number last
+    fi
+    if [ -n "$ok" ]; then
       if [ "$draft" != true ] || [ "${SHIP_WATCH_DRAFT_OK:-}" = 1 ]; then   # already ready (or the AI fixer's draft, which the owner marks ready himself)
         [ "$ready" = "$head" ] || say "READY #$n ${head:0:7}"; ready="$head"
       elif grep -q 'DONT MERGE' <<<"$(jq -r '.title // empty' <<<"$view")"; then   # a hold a person or ship set: never flipped here

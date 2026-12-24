@@ -1,7 +1,7 @@
 // Marks an open draft ready when it is READY and nobody's watcher did it: the fallback for a session whose tools/ship-watch.sh died.
 // Why (24 Dec 2026, owner, asked via coordinator 27: "New pull requests open as a draft and turn into normal ones only when everything is green and Claude has approved. So whatever isn't a draft is
 //   ready for you to merge" → "Yes, all three (Recommended)"; 27: "A session whose watcher has died: its PR would stay a draft although it is ready, and the owner would never see it"): the label
-//   sweep (pr-labels-shared.yml, on a push to main and the ten-minute tick) runs this. It mirrors ship-watch.sh's READY, stricter where a read is missing: "All checks passed" green on the head,
+//   sweep (pr-labels-shared.yml, its own job: a push to main, the ten-minute tick, and the end of a repo's verdict or Claude review workflow) runs this; `hold <n>` answers tools/ship-watch.sh. It mirrors ship-watch.sh's READY, stricter where a read is missing: "All checks passed" green on the head,
 //   no conflict, Claude's newest review approves THIS head with no notes to fix, Codex no findings or resolved (or no Codex label), never the AI fixer's draft or a DONT MERGE title.
 // Guard: desktop/test/guards/release/draft-ready.test.js.
 import {execFileSync} from 'node:child_process';
@@ -51,14 +51,29 @@ export function readDraft(repo, pull, api = json) {
     mergeable: full.mergeable_state, verdict: verdict?.state || 'pending', reviews};
 }
 
+/** Marks every READY draft ready. A flip that fails is listed and the others still go; the exit code is then 1, so the sweep's own job turns red (never the labels). */
 function sweep(repo = process.env.GITHUB_REPOSITORY) {
   const drafts = json(`repos/${repo}/pulls?state=open&per_page=100`).filter(pull => pull.draft);
+  let failed = 0;
   for (const pull of drafts) {
-    const hold = holdOf(readDraft(repo, pull));
-    if (hold) { console.log(`#${pull.number}: stays a draft (${hold})`); continue; }
-    execFileSync('gh', ['pr', 'ready', String(pull.number), '-R', repo], {stdio: 'inherit'});
-    console.log(`#${pull.number}: READY on ${pull.head.sha.slice(0, 7)}, marked ready (its watcher did not)`);
+    try {
+      const hold = holdOf(readDraft(repo, pull));
+      if (hold) { console.log(`#${pull.number}: stays a draft (${hold})`); continue; }
+      execFileSync('gh', ['pr', 'ready', String(pull.number), '-R', repo], {stdio: 'inherit'});
+      console.log(`#${pull.number}: READY on ${pull.head.sha.slice(0, 7)}, marked ready (its watcher did not)`);
+    } catch (error) { failed += 1; console.log(`::error::#${pull.number}: the sweep failed: ${String(error.message || error).split('\n')[0]}`); }
   }
+  if (failed) process.exitCode = 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) sweep();
+/** `hold <n>`: the READY rule for one PR, draft or not: "ready", or why it is held. tools/ship-watch.sh asks origin/main's copy, so a rule change reaches running watchers. */
+function holdOne(repo, number) {
+  const pull = json(`repos/${repo}/pulls/${number}`);
+  const hold = holdOf({...readDraft(repo, pull), draft: true});
+  console.log(hold || 'ready');
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === 'hold') holdOne(process.env.GITHUB_REPOSITORY, process.argv[3]);
+  else sweep();
+}
