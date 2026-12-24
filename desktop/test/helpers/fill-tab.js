@@ -79,6 +79,7 @@ export async function run(options = {}, scenario = {}) {
     requests.push({path, body, method: init?.method, headers: init?.headers});
     if (path !== '/extension/log') record(path);
     if (path === '/extension/answer' && scenario.aiError) throw new Error('offline answer');
+    if (path === '/extension/answer' && scenario.app) return scenario.app(body);   // the app's own entry instead of a canned reply
     if (path === '/extension/answer' && body.drafts) { if (!scenario.drafts) throw new Error('no second reply'); return new Response(JSON.stringify(scenario.drafts), {status: 200}); }   // the drafted answers, once checked
     const replies = {'/extension/fill-settings': {...FILLING, ...scenario.filling}, '/extension/me': scenario.me ?? ME, '/extension/answer': scenario.ai ?? AI,
       '/extension/aliases': {aliases: ['meaning']}, '/extension/recipes': {recipes: {shape: 'recipe'}},

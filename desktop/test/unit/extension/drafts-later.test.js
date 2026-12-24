@@ -2,6 +2,7 @@
 // Guard: privacy — a draft nobody checked says more of the person than they saved, and the fill must not end (so nothing is sent) before the check has.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {handleExtension} from '../../../shared/app-core/extension.js';
 import {AI, QUESTION, run} from '../../helpers/fill-tab.js';
 
 const DRAFTED = {field: 'k', label: 'Describe your experience', type: 'textarea', required: true}, form = [QUESTION, DRAFTED];
@@ -59,4 +60,22 @@ test('with other questions open, the kit\'s texts go with that one ask', async (
 test('a kit text nothing could check is offered: the AI off, its call failed, an app that knows no such check', async () => {
   const last = async (scenario, options) => typedAt((await kitRun(scenario, options)).fills, 'k').at(-1);
   assert.deepEqual([await last({}, {useAI: false}), await last({aiError: true}), await last({ai: {answers: [], eligible: true, usd: 0}})], ['propose', 'propose', 'propose']);
+});
+
+test('the whole way, the extension\'s fill against the app\'s own entry: the new draft and the kit\'s text are typed after one check', async () => {
+  const SAVED = 'Ran the clusters at Example Labs for one year', calls = [], more = {field: 'z', label: 'Describe your team', type: 'textarea', required: true};
+  const reply = value => ({stop_reason: 'end_turn', usage: {billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify(value)}]});
+  const aiClient = {messages: {create: async args => {
+    const drafts = args.output_config.format.schema.properties.drafts;
+    calls.push(drafts ? 'check' : 'answers');
+    return reply(drafts ? {drafts: JSON.parse(args.messages[0].content).drafts.map(({id}) => ({id, claims: [{claim: 'one year', line: SAVED, says: 'supported'}], missing: [], honest: '', honest_lines: []}))}
+      : {eligible: true, eligibility_note: '', answers: [{field: 'z', value: 'We were two teams.', confidence: 'high', note: '', category: 'written', use: 'fill'}]});
+  }}};
+  const env = {PROFILE_TEXT: 'Lives in Lisbon', ANSWERS_TEXT: `- ${SAVED}`, EXTENSION_TOKEN: 't', aiClient, store: {findJob: async () => null, kit: async () => null}};
+  const app = body => handleExtension(new Request('http://127.0.0.1/extension/answer', {method: 'POST', headers: {authorization: 'Bearer t', 'content-type': 'application/json'}, body: JSON.stringify(body)}), env);
+  const both = await kitRun({form: [...form, more], app});
+  assert.deepEqual([calls, typedAt(both.fills, 'z').at(-1), typedAt(both.fills, 'k').at(-1)], [['answers', 'check'], 'fill', 'fill']);
+  calls.length = 0;
+  const alone = await kitRun({app});
+  assert.deepEqual([calls, typedAt(alone.fills, 'k').at(-1)], [['check'], 'fill'], 'a form the kit covers whole');
 });

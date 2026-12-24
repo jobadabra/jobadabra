@@ -2,7 +2,7 @@
 // Guard: privacy — an unchecked draft typed into a form says more of the person than they saved (owner, 24 Dec 2026: "Yes, for every form").
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerForm, answerContext } from '../src/extension.js';
+import { answerForm, answerContext, handleExtension } from '../src/extension.js';
 import { answerRoute } from '../src/answer-route.js';
 import { claimsOf } from '../src/drafts-beside.js';
 
@@ -20,7 +20,7 @@ const world = (check) => {
   } } };
   const env = { PROFILE_TEXT: 'Lives in Lisbon', ANSWERS_TEXT: `## Experience\n- ${LINE}`, onDrafts: (each) => { log.push(each); }, onAsked: (url, each) => { asked.push(...each.asked.map((a) => a.field)); } };
   const ask = async (body) => answerRoute(env, { url: URL, ...body }, { answerForm, answerContext, price: { input: 2, output: 10 }, model: 'claude-sonnet-5-5', json: (value, status = 200) => ({ value, status }), clientFor: () => client });
-  return { ask, calls, log, asked };
+  return { ask, calls, log, asked, env, client };
 };
 const of = (reply, field) => reply.value.answers.find((a) => a.field === field);
 
@@ -70,4 +70,14 @@ test('a form the kit covers whole costs the check alone; the person\'s own text 
   assert.deepEqual([of(await ask({ drafts: first.value.drafts_later.id }), 'proud').use, calls, log[0].usd > 0], ['kind', ['check'], true]);
   const own = await claimsOf([], { beside: true, kitDrafts: [KIT], fields: [], lines: [LINE], own: [KIT.value], client: { messages: { create: () => assert.fail('never read') } } });
   assert.deepEqual((await own.later).answers.map((a) => [a.value, a.use]), [[KIT.value, 'fill']]);
+});
+
+test('the app\'s own entry lets the second reply and a kit-only check through, and still refuses an ask with no fields', async () => {
+  const { env, client } = world(async (args) => verdicts(args));
+  const post = async (body) => { const reply = await handleExtension(new Request('http://127.0.0.1/extension/answer', { method: 'POST', headers: { authorization: 'Bearer t', 'content-type': 'application/json' }, body: JSON.stringify({ url: URL, ...body }) }), { ...env, EXTENSION_TOKEN: 't', aiClient: client }); return { status: reply.status, value: await reply.json() }; };
+  const first = await post({ fields, page_text: '', drafts_later: true });
+  assert.deepEqual([(await post({ drafts: first.value.drafts_later.id })).value.answers.map((a) => [a.field, a.use])], [[['k', 'fill']]]);
+  const kit = await post({ fields: [], drafts_later: true, kit_drafts: [KIT] });
+  assert.equal((await post({ drafts: kit.value.drafts_later.id })).value.answers[0].use, 'kind');
+  assert.deepEqual([(await post({ fields: [] })).status, (await post({ fields: [], kit_drafts: [KIT] })).status, (await post({ drafts: 'gone' })).status], [400, 400, 410]);
 });

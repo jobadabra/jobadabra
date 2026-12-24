@@ -12,6 +12,9 @@ import { hasDrafts, isDraftIn, settleClaims } from './written-claims.js';
 const LIMIT_MS = 90 * 1000, KEEP_MS = 10 * 60 * 1000, waiting = new Map();
 const offered = (answer) => { const { draft, guess, ...rest } = answer; return { ...rest, use: 'propose' }; };
 
+/** Whether an answer request asks for anything: a form's questions, the second reply (`drafts`), or the check of a kit's texts alone. */
+export const asksSomething = (body) => (Array.isArray(body.fields) && body.fields.length > 0) || !!body.drafts || (body.drafts_later === true && kitDraftsOf(body.kit_drafts).length > 0);
+
 /** The kit's own long texts as the extension sends them ([{field, label, type, value}]), cut to size. */
 export const kitDraftsOf = (list) => (Array.isArray(list) ? list : []).slice(0, 40).map((each) => ({ field: String(each?.field || '').slice(0, 200), label: String(each?.label || '').slice(0, 8000), type: String(each?.type || '').slice(0, 30), value: String(each?.value || '').slice(0, 8000) }))
   .filter((each) => each.field && each.value);

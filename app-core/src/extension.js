@@ -28,7 +28,7 @@ import { filledBlock } from './filled-fields.js';   // what the form already ans
 import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
 import { pointersBlock } from './saved-pointers.js';
 import { settled as settledAnswer, settleKnockouts } from './knockout-check.js';
-import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js'; import { claimsOf } from './drafts-beside.js';
+import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js'; import { asksSomething, claimsOf } from './drafts-beside.js';
 import { ANSWER_EXAMPLES } from './answer-examples.js';
 import { STAKE_RULE, STAKE_SCHEMA } from './open-choice.js';
 import { DECLARATION_RULE, LEGAL_CHOICE_RULE, CONSENT_RULE, consentKind, legalChoice } from './answer-declarations.js';
@@ -450,7 +450,7 @@ export async function handleExtension(request, env) {
     }
     if (request.method === 'POST' && url.pathname === '/extension/answer') {
       const body = await request.json().catch(() => ({}));
-      if (!body.url || !Array.isArray(body.fields) || !body.fields.length) return json({ error: 'url and fields are required' }, 400);
+      if (!body.url || !asksSomething(body)) return json({ error: 'url and fields are required' }, 400);
       return answerRoute(env, body, { answerForm, answerContext, json, price: PRICE, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL, clientFor: () => env.aiClient || (anthropicKey(env) ? anthropicClient(anthropicKey(env)) : null) });
     }
     if (request.method === 'POST' && url.pathname === '/extension/run') {
