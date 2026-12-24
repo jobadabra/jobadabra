@@ -9,6 +9,7 @@ import {telegramRequired} from '../notify-words.js';
 import {LINE} from '../linkedin-words.js';
 import {rowOf, view as easyApplyView} from '../easy-apply-words.js';
 import {inNotion} from '../store-words.js';
+import {view as phoneView} from '../phone-view.js';
 
 const always = () => true;
 // "On your own accounts" is the way picked on the Always on card now (pages/always-on-choice.js); nothing picked yet: a repository set up before says it.
@@ -40,6 +41,7 @@ const ALL_SERVICES = [
     needed: () => rowOf(easyApplyView).shown},
   {id: 'telegram', name: 'Telegram', icon: 'send', what: t('pagesDetails.digests'), needed: always, required: () => telegramRequired(shared.state.notifyBy, shared.state.settings.notifyBy) || !!shared.state.settings.telegramChatId,   // always listed (owner, 13 Dec 2026); optional with e-mail unless chosen
     why: t('pagesLinkedinServices.notificationWhy')},
+  {id: 'phone', name: t('pagesPhone.name'), icon: 'smartphone', what: t('pagesPhone.what'), required: false, needed: () => phoneView.offered},   // pages/phone-connect.js; listed only while our site has it on
   {id: 'serpapi', name: 'Google Jobs (SerpApi)', icon: 'search', what: t('pagesDetails.moreResults'), needed: always, connect: t('pagesDetails.addKey')},
   {id: 'brave', name: t('pagesLinkedinServices.webSearch'), icon: 'search', what: t('pagesLinkedinServices.findOwnSites'), needed: always, connect: t('pagesDetails.addKey')},
   {id: 'cloud', name: t('pagesLinkedinServices.githubAlways'), icon: 'cloud', what: t('pagesLinkedinServices.runsMacOff'), needed: ownAccounts, connect: t('pagesCommon.setup')},

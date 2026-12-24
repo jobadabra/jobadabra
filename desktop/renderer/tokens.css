@@ -18,6 +18,8 @@
   --field-line: #7f8fa3;   /* a field's edge: 3.3:1 on the card (WCAG AA for a control's edge; was 1.8, owner 17 Oct 2026 "fields hard to see"). test/unit/renderer/contrast.test.js */
   --label: var(--muted);   /* a field's caption: quieter than the value typed in the field (owner, 17 Oct 2026) */
   --on-accent: #ffffff;     /* text on orange, navy, green… */
+  --code-paper: #ffffff;    /* a QR code, the same in both themes: a camera reads dark on white (pages/phone-connect.js) */
+  --code-ink: #14110c;
   --on-bright: #ffffff;     /* a mark (✓, a count) on a bright status fill (--good-bright …) */
 
   /* Navy: sidebar, setup steps, logs */

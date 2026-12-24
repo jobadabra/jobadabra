@@ -14,7 +14,7 @@ from unittest import mock
 from src import desktop
 
 
-COMMANDS = ('jobs delete status undo-dismiss unapply not-submitted posting calendar clear-jobs strategy rescore-outdated '
+COMMANDS = ('jobs delete status undo-dismiss unapply not-submitted posting postings calendar clear-jobs strategy rescore-outdated '
             'refresh-locations score-tailored places-now tune explain-coverage visit-outcome visit-hide stuck-jobs stuck-dismiss '
             'set-description visit-list linkedin-searches visit-unblock visit-filters visit-context visit-session visit-jobpages '
             'visit-jobpage visit-read refused-queue headless-boards headless-begin refused-judge refused-outcome visit-understand visit-recipe role-ideas next-step board-check coverage').split()
@@ -132,6 +132,13 @@ import src.desktop
         fallback.side_effect = OSError('offline')
         self.call('posting', found.return_value, 'abc', err='Store posting not read: OSError: offline\n')
         self.from_env.assert_not_called()
+
+    # Pin that several codes are read in one call, and the store is never asked.
+    def test_postings_read_many_at_once(self):
+        found = self.patch('src.desktop.postings', return_value={'ok': True, 'texts': {'abc': 'text'}})
+        self.call('postings', {'ok': True, 'texts': {'abc': 'text'}}, 'abc', 'def')
+        found.assert_called_once_with(self.db, ['abc', 'def'])
+        self.open_stores.assert_not_called()
 
     # Pin coverage inputs and explanation with or without a verdict.
     def test_coverage_and_explanation(self):
