@@ -90,7 +90,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     const job = jobOf(body.url) ? null : ledJob(body.url);
     if (job && found.kind === 'form') landed.set(bare(job.url), [...(landed.get(bare(job.url)) || []), bare(body.url)].slice(-10));
     judged = true;
-    trail('page judged', {kind: found.kind, at: shapeOf(body.url), job: jobOf(body.url)?.id || ''});
+    trail('page judged', {kind: found.kind, check: found.botCheck === true, at: shapeOf(body.url), job: jobOf(body.url)?.id || ''});
     return found;
   }
   // The night's answers for a job, each with its question's id and label (the morning matches a field by them): only answers it typed or proposed, never an empty one.
@@ -122,7 +122,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
         trail('fill record', {job: jobOf(parsed.url)?.id || '', filled: pass.fields, left: pass.unfilled, as: shapeOf(parsed.url), at: shapeOf(parsed.pageUrl)});
       }
       if (route === '/extension/event' && parsed?.type === 'fill-started' && parsed.url) started.set(key(parsed.url), (started.get(key(parsed.url)) || 0) + 1);
-      if (route === '/extension/event' && parsed?.type === 'stuck' && parsed.url) stuck.set(key(parsed.url), {why: String(parsed.why || ''), needs: String(parsed.needs || '')});   // the fill's own dead end: its reason and the fixed sentence, no page text
+      if (route === '/extension/event' && parsed?.type === 'stuck' && parsed.url) stuck.set(key(parsed.url), {why: String(parsed.why || ''), needs: String(parsed.needs || '')}), trail('dead end', {why: String(parsed.why || '').slice(0, 20), job: jobOf(parsed.url)?.id || ''});   // the fill's own dead end: its reason and the fixed sentence, no page text
       if (route === '/extension/review' && parsed?.url) roles.set(key(parsed.url), String(parsed.role || ''));
       report(route);
       const found = answers[route] ? await answers[route](server.address().port, url, parsed) : {};

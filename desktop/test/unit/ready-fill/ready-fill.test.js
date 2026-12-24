@@ -149,6 +149,9 @@ test('the outcome words: prepared needs a fill with nothing required left; an ac
   assert.deepEqual(classify({outcome: null, panel: false, role: ''}), {state: 'no-form', wall: ''});
   assert.deepEqual(classify({outcome: null, panel: false, role: 'account'}), {state: 'wall', wall: 'account'});
   assert.deepEqual(classify({outcome: null, panel: true, role: 'form'}), {state: 'failed', wall: 'no-record'});
+  assert.deepEqual(classify({outcome: null, panel: true, role: '', stuck: {why: 'no-form', needs: ''}}), {state: 'no-form', wall: ''});
+  assert.deepEqual(classify({outcome: null, panel: true, role: '', stuck: {why: 'ai_stopped', needs: ''}}), {state: 'failed', wall: 'no-record'});   // our own stop stays ours
+  assert.deepEqual(classify({outcome: {filled: 5, left: 0, role: 'form'}, panel: true, stuck: {why: 'no-form', needs: ''}}), {state: 'prepared', wall: ''});   // a later look found the form
 });
 
 test('a closed posting is "closed" in the night, not "no form": the extension\'s fixed sentence, only when nothing was filled', async () => {

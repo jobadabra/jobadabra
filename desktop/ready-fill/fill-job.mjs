@@ -17,6 +17,8 @@ export function classify({outcome, panel, role, stuck = null, endedOn = ''}) {
   if (!outcome?.filled && stuck?.why === 'site_broken' && CLOSED_NEED.test(stuck.needs || '')) return {state: 'closed', wall: ''};   // the AI said the posting is closed: not "no form"
   // Why (23 Dec 2026): the extension types the email on a sign-in page too, so a count alone made that page a "prepared" form.
   if (endedOn === 'account' || outcome && (outcome.role || role) === 'account') return {state: 'wall', wall: 'account'};   // a sign-in or sign-up page: phase 1 makes no account
+  // Why (24 Dec 2026, a made-up list of jobs): the extension had said that it found no form, and the run still ended two minutes later as our own failure.
+  if (!outcome && stuck?.why === 'no-form') return {state: 'no-form', wall: ''};
   if (!outcome) return panel ? {state: 'failed', wall: 'no-record'} : {state: role === 'account' ? 'wall' : 'no-form', wall: role === 'account' ? 'account' : ''};
   if (!outcome.filled) return {state: 'no-form', wall: ''};
   return {state: outcome.left === 0 ? 'prepared' : 'partial', wall: ''};
@@ -64,12 +66,12 @@ async function waitForRecord(run, spent) {
   const {standIn, url, panel, fillSeconds} = run;
   for (let idle = 0; panel && !standIn.outcome(url)?.filled; spent.waited++) {
     if (idle >= 2) return {idle: true};
-    const record = !!standIn.outcome(url);
+    const record = !!standIn.outcome(url) || standIn.stuck?.(url)?.why === 'no-form';   // "no form here" ends the wait like an empty record: only once the extension is idle
     if (spent.empty >= fillSeconds || spent.waited >= fillSeconds * FILL_HANG) return {late: record && !idle};   // still at work after an empty record: the run's cap, whether or not an ask is under way
     if (!record && spent.quiet >= fillSeconds) break;
     await wait(1000);
     spent.quiet = standIn.asking?.() ? 0 : spent.quiet + 1;
-    if (standIn.outcome(url)) { spent.empty++; idle = await atWork(run) ? 0 : idle + 1; }
+    if (record) { spent.empty++; idle = await atWork(run) ? 0 : idle + 1; }
     if (spent.waited % 5 === 4 && await sayStep(run)) return {stopped: true};   // every 5 s: the line moves, and a Stop is heard
   }
   return {};

@@ -39,8 +39,10 @@ const browserFor = pages => ({launchPersistentContext: async (...args) => {
 }});
 const answer = over => ({kind: 'posting', confidence: 0.95, apply_button: '', apply_button_kind: '', apply_route: '', apply_by: 'form', apply_email: '', form_frame: -1, account_step: '',
   register_control: '', signin_control: '', account_button: '', bot_check: false, still_drawing: false, ...over});
-const reading = text => (text.includes('Send application') ? answer({kind: 'form'}) : answer({apply_button: 'Apply now', apply_button_kind: 'apply'}));
+const reading = text => (text.includes('Nothing to do here') ? answer({kind: 'other', apply_by: ''}) : text.includes('Send application') ? answer({kind: 'form'}) : answer({apply_button: 'Apply now', apply_button_kind: 'apply'}));
 
+const DEAD = `${EMPLOYER}/welcome`;
+SHAPES['an Apply that ends on a page with no way on says no form'] = {[POSTING]: link(DEAD), [DEAD]: '<!doctype html><title>Welcome</title><h1>Welcome</h1><p>Nothing to do here.</p>'};
 let forms;
 before(async () => { forms = await startForms(); });
 after(async () => { await forms?.close(); });
@@ -57,7 +59,7 @@ for (const [shape, pages] of Object.entries(SHAPES)) test(`the form is filled fo
   const night = await runNight({chromium: browserFor(pages), site: 'https://site.example', token: 't', fetchImpl, settleMs: 0, record: async () => null,
     extraArgs: [`--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors'], launchOptions: {ignoreHTTPSErrors: true}});
   try {
-    assert.deepEqual(results.map(({state, wall, filled}) => [state, wall, filled]), [['prepared', '', 3]]);
+    assert.deepEqual(results.map(({state, wall, filled}) => [state, wall, filled]), [pages[DEAD] ? ['no-form', '', 0] : ['prepared', '', 3]]);
     assert.equal(night.guard.blocked.length, 0);
   } finally { await night.close(); }
 }));
