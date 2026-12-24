@@ -1,0 +1,131 @@
+{
+ "schemaVersion": 1,
+ "id": "ready-en-choice-answered-other-options-unticked",
+ "question": "form_ready",
+ "source": "invented",
+ "lang": "en",
+ "why": "a finished form whose choice questions are answered by one option each (the shape of a real form, 24 Dec 2026, A314): the options not chosen are no open controls, so it is ready. On a real page the judge named the option not chosen as still missing and a complete form got no Send",
+ "url": "https://jobs.example.com/acme/1234/application",
+ "expect": {
+  "outcome": "ready"
+ },
+ "sketch": {
+  "url": "https://jobs.example.com/acme/1234/application",
+  "title": "Platform Engineer @ Acme",
+  "headings": [
+   "Platform Engineer"
+  ],
+  "controls": [
+   {
+    "type": "text",
+    "label": "Name",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "email",
+    "label": "Email",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "file",
+    "label": "Resume",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "text",
+    "label": "Phone",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "text",
+    "label": "LinkedIn profile",
+    "required": false,
+    "state": "filled"
+   },
+   {
+    "type": "radio",
+    "label": "No, I already have the right to work there",
+    "required": false,
+    "state": "unchecked",
+    "of": "Will you need visa sponsorship to work in the country where this role is based?",
+    "answered": true
+   },
+   {
+    "type": "radio",
+    "label": "Yes, I would need sponsorship",
+    "required": false,
+    "state": "checked",
+    "of": "Will you need visa sponsorship to work in the country where this role is based?",
+    "answered": true
+   },
+   {
+    "type": "radio",
+    "label": "Immediately",
+    "required": false,
+    "state": "unchecked",
+    "of": "When are you available to start?",
+    "answered": true
+   },
+   {
+    "type": "radio",
+    "label": "Within one month",
+    "required": false,
+    "state": "checked",
+    "of": "When are you available to start?",
+    "answered": true
+   },
+   {
+    "type": "radio",
+    "label": "Within three months",
+    "required": false,
+    "state": "unchecked",
+    "of": "When are you available to start?",
+    "answered": true
+   },
+   {
+    "type": "radio",
+    "label": "In more than three months",
+    "required": false,
+    "state": "unchecked",
+    "of": "When are you available to start?",
+    "answered": true
+   },
+   {
+    "type": "textarea",
+    "label": "Why do you want to work here?",
+    "required": true,
+    "state": "filled"
+   }
+  ],
+  "buttons": [
+   "Upload file",
+   "Submit Application"
+  ],
+  "texts": [
+   "Application",
+   "Overview",
+   "* Required",
+   "Will you need visa sponsorship to work in the country where this role is based? *",
+   "When are you available to start? *"
+  ],
+  "frames": []
+ },
+ "answer": {
+  "answer": "ready",
+  "blocked_kind": "",
+  "needs": "",
+  "needs_kind": "",
+  "step": "final",
+  "next_control": "",
+  "submit_control": "Submit Application",
+  "bot_check": false,
+  "login_wall": false,
+  "account_to_create": false,
+  "confidence": 0.93
+ },
+ "answer_path": "app"
+}
