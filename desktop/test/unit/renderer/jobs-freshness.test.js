@@ -44,3 +44,14 @@ test('A342: in pages/jobs.js every list read reaches the screen through landList
   assert.ok(paints.some(line => /^\s*showJobsData\(fresh\);$/.test(line)), 'inside landList');
   for (const path of ['paint: fresh => { landList(fresh)', 'land: fresh => { landList(fresh)', 'if (landList(fresh)) renderJobs()', 'if (fresh) landedAs = landList(fresh)', 'landList(await writes.read({limit: jobsLimit}))']) assert.ok(source.includes(path), path);
 });
+
+// Claude review on #5421: reload.fresh() from every landing dropped a change the live reload owed during its own read; it belongs to the start and the re-read only.
+test('A342: reload.fresh() runs only in afterFresh (the start and the re-read), never inside landList', async () => {
+  const {readFileSync} = await import('node:fs');
+  const source = readFileSync(new URL('../../../renderer/pages/jobs.js', import.meta.url), 'utf8');
+  const code = source.replace(/\/\/.*$/gm, '');   // comments name it too
+  const body = name => code.slice(code.indexOf(`function ${name}(`), code.indexOf('\n}\n', code.indexOf(`function ${name}(`)));
+  assert.ok(!/reload\.fresh\(\)/.test(body('landList')), 'not in landList');
+  assert.ok(/reload\.fresh\(\)/.test(body('afterFresh')), 'in afterFresh');
+  assert.equal(code.match(/reload\.fresh\(\)/g).length, 1);
+});

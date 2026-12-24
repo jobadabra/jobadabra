@@ -113,12 +113,12 @@ function landList(fresh) {
   if (fresh.stale) { reread.stale(); return 'stale'; }
   everFresh = true;
   shared.jobsFresh = true;
-  reread.done();
-  reload.fresh();   // from Notion now, not the cache: safe to ask about what's still Applying
+  reread.done();   // reload.fresh() stays with the start and the re-read (afterFresh): from the live reload's own read it would drop a change owed meanwhile (Claude review on #5421)
   return 'fresh';
 }
 /** What follows a fresh list at the start, or the first fresh list after stale reads: the once-a-launch "sessions left open" question, and the counts the app sends. */
 function afterFresh() {
+  reload.fresh();   // from Notion now, not the cache: safe to ask about what's still Applying
   askAboutLeftOpen();
   // How the fit score relates to what became of each job, as counts per band and state (once a day; the app drops it if reports are off).
   if (shared.allJobs.length) window.pilot.intelSnapshot(snapshot(shared.allJobs), hostStats(shared.allJobs)).catch(() => {});
