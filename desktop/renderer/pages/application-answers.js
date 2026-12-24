@@ -206,7 +206,7 @@ function draw(view, into) {
     if (!filters.query) into.append(...list.map(section => section.items.filter(item => item.kind === 'note')).filter(notes => notes.length).map(noteFold));
     if (other.length) into.append(otherFold(view, other));
   }
-  if (!(filters.view !== 'confirmed' && fresh.length) && !(filters.view !== 'new' && known.length)) into.append(nothing());
+  if (!(filters.view !== 'confirmed' && fresh.length) && !(filters.view !== 'new' && (known.length || (filters.query && other.length)))) into.append(nothing());
   if (filters.view !== 'new') into.append(detailsLine());
   mountDesktopAiChanges(into, filters.view === 'all', () => { tab?.load(); });   // the desktop AI's change list, folded at the bottom (pages/desktop-ai-changes.js)
 }
