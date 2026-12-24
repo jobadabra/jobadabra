@@ -4,7 +4,7 @@
   if (window.__jobadabraFillPlanLoaded) return;
   window.__jobadabraFillPlanLoaded = true;
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
-  const {norm, asksQuestion, PROFILE_LABELS, DIAL, dialOf, phoneParts, armCombo, radioOps, setCheckbox, pickCheckboxOption} = window.__jobadabraFillKit;
+  const {norm, asksQuestion, PROFILE_LABELS, armCombo, radioOps, setCheckbox, pickCheckboxOption} = window.__jobadabraFillKit;
 
   // Strip reminder lines before choosing answers that may be typed.
   const prepareAnswers = (all) => {
@@ -172,23 +172,6 @@
     return waiting;
   };
 
-  // Arm the unanswered country menu from the saved phone prefix.
-  // `held`: the fields the person's answers hold (page/fill-theirs.js). A number of theirs, or one they cleared, is never typed over later (flow.js types __jobadabraPhone for real, after the fill).
-  const armPhoneCountry = (form, profile, answers, answered, armed, held = new Set()) => {
-    const dial = dialOf(profile?.phone);
-    const phoneRow = form.find(row => row.type === 'tel' || (/phone|mobile/i.test(row.label || '') && !asksQuestion(row.label) && phoneParts(form).get(row.field) === 'number'));
-    window.__jobadabraPhone = null;
-    if (dial && phoneRow && !held.has(phoneRow.field)) {
-      const country = form.find(row => row.type === 'combobox' && /^\s*country\b/i.test(row.label || '') && !answered.has(row.field));
-      const armedCountry = country && armCombo(country.field, DIAL[dial]);
-      if (armedCountry) {
-        armed.push(country.label); answers.push({field: country.field, value: DIAL[dial], source: 'your details (phone prefix)'});
-        answered.add(country.field);
-        if (armedCountry === true) window.__jobadabraPhone = {field: phoneRow.field, national: String(profile.phone).replace(/\s/g, '').slice(dial.length)};
-      }
-    }
-  };
-
   // Arm unanswered profile menus without putting a phone number in a phone-part menu.
   const armProfileMenus = (form, profile, answers, answered, armed) => {
     for (const row of form) {
@@ -199,5 +182,5 @@
     }
   };
 
-  Object.assign(window.__jobadabraFillKit, {prepareAnswers, describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armUnpicked, armDemographics, armPhoneCountry, armProfileMenus});
+  Object.assign(window.__jobadabraFillKit, {prepareAnswers, describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armUnpicked, armDemographics, armProfileMenus});
 })();

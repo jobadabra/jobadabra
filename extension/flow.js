@@ -64,6 +64,11 @@ const tookAsked = (picked, last) => { const plain = text => String(text).trim().
 const pickedAs = (picked, last) => (picked && last ? {kind: last.kind || '', chose: last.got || ''} : {});
 /** The app's answer for a menu's choices: the option, and for a search box also what to type in it next (page/fill-menus.js searchFor). */
 const chosenOf = (reply, searchable) => (searchable ? {choice: reply?.choice || '', ...(reply?.catchAll === true ? {catchAll: true} : {}), searches: Array.isArray(reply?.searches) ? reply.searches.slice(0, 3) : []} : reply?.choice || '');
+/** How the phone and its country stand after the picks, in code words (page/phone-country.js): a number under another country's code is seen on any install (A301, 24 Dec 2026). */
+async function notePhone(page, tab) {
+  const stands = await page(() => window.__jobadabraPhoneCheck?.());
+  if (stands) decide('fill', 'the phone and its country read back', {tab, ...stands}).catch(() => {});
+}
 async function clickCombosNow(tabId) {
   let gaveUp = false, lastStep = null, steps = 0;   // a step timed out: the work still running behind it stops at its next step (the debugger is detached below)
   const bound = (label, fn) => (...args) => { if (gaveUp) return Promise.reject(new Error('given up')); steps += 1; const at = Date.now(); lastStep = {label, at, done: 0}; const mine = lastStep; return within(STEP_MS[label], label, () => fn(...args)).finally(() => { mine.done = Date.now(); if (Date.now() - at > 1500) decide('fill', 'a dropdown step was slow', {step: label, ms: Date.now() - at}).catch(() => {}); }); };
@@ -125,6 +130,7 @@ async function clickCombosNow(tabId) {
       });
       results.push({label: 'Phone (typed for real)', picked: typed, ms: 0});
     }
+    await notePhone(page, tabId);
   } finally {
     await detachDebugger(tabId);
   }

@@ -260,7 +260,7 @@
     }
     const armed = Array.from(D.all('[data-jobadabra-armed]'));
     const control = Array.isArray(skip) ? armed.find(one => !skip.includes(one.dataset.jobadabraArmedId)) : armed[skip];
-    if (!control) return null;
+    if (!control) return window.__jobadabraFillKit.recheckPhoneCountry?.() ? window.__jobadabraNextCombo(skip) : null;   // every pick made: the phone's country is read back (page/phone-country.js)
     control.scrollIntoView({block: 'center', behavior: 'instant'});
     await sleep(120);
     const spot = window.__jobadabraAim?.at(control, {left: 40});   // a list still open over the menu: the press is not made (page/aim.js hits)

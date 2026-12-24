@@ -1,0 +1,65 @@
+{
+ "shape": "a phone group of a country picker labelled Country and a number box: the answer given for \"Country\" is where the applicant lives, their number is of another country",
+ "origin": "hand-cut",
+ "why": "A301, 24 Dec 2026, seen live on 0.9.109 (not sent): the picker took the place of residence, so the number stood under the wrong calling code",
+ "control": {
+  "guard": "app-core/test/phone-country.test.js fails on 6dbe8cd6 (\"Click to choose: Switzerland\" in the phone's menu). This page's own replay on that build timed out on a busy Mac, so it is no control yet"
+ },
+ "sample": "the phone group of a hosted application form (names and values removed)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/phone-country/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "cc",
+     "question": "Country",
+     "value": "Switzerland",
+     "confidence": "high",
+     "note": "",
+     "category": "other",
+     "use": "fill"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "present": [
+   "#cc-box[data-code=\"40\"]"
+  ],
+  "valueHas": [
+   "#phone|721555012"
+  ],
+  "traced": [
+   "Country:filled",
+   "Phone:filled"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 40
+ },
+ "start": "panel",
+ "contact": {
+  "phoneParts": [
+   "+40",
+   "721",
+   "555",
+   "012"
+  ]
+ }
+}
