@@ -48,7 +48,8 @@ test('A226: scroll, wait, click goes to the page and typing lands in the field',
   for (const key of 'hi') { await input({t: 'key', type: 'keyDown', key, text: key}); await input({t: 'key', type: 'keyUp', key, up: true}); }
   await until(async () => await read('document.getElementById("q").value') === 'hi', 'the typed text');
   // Owner, 24 Dec 2026, his iPhone: a dropdown further down the page flashed open and shut, because its list was looked for as if the page had not been scrolled.
-  const down = {t: 'mouse', x: 100, y: 420, button: 'left', clickCount: 1, sx: shown.sx, sy: shown.sy};
+  const still = await until(() => shown?.sy === 900 && shown, 'a picture that knows its place after the typing');
+  const down = {t: 'mouse', x: 100, y: 420, button: 'left', clickCount: 1, sx: still.sx, sy: still.sy};
   await input({...down, type: 'mousePressed', buttons: 1});
   await input({...down, type: 'mouseReleased', buttons: 0});
   assert.deepEqual([list?.label, list?.options.map(option => option.value)], ['Permit', ['', 'y']]);
