@@ -297,9 +297,19 @@
     await sleep(120);
     return {field: phone.field, x: -1, y: -1, ...window.__jobadabraAim?.at(el, {left: 30}), text: phone.national};
   };
-  // The label of the menu our press opened when its list still stands over the form, '' when none: flow.js closes it. Never a list the person opened.
-  // Why (24 Dec 2026, seen live): after our pick the phone's Country list stayed open over the questions below it; what kept it open is not known.
-  window.__jobadabraLeftOpen = () => (openedLast?.isConnected && !window.__jobadabraPicking && openedLast.getAttribute('aria-expanded') === 'true' && openedLast.getClientRects().length ? labelOf(openedLast) || 'a menu' : '');
+  // The label of a menu we opened, to pick or to read its choices (page/menu-lists.js), whose list still stands over the form; '' when none: the extension closes it. Never a list the person opened.
+  // Why (24 Dec 2026, seen live): a list read before the fill stood open from then on in 12 of 63 fills and covered the next question, which stayed empty. The page's own events did not close it; what kept it open is not known.
+  window.__jobadabraLeftOpen = async () => {
+    if (window.__jobadabraPicking) return null;
+    const open = el => !!el?.isConnected && el.getAttribute('aria-expanded') === 'true' && !!el.getClientRects().length;
+    const el = [openedLast, ...D.all('[data-jobadabra-menu-read]')].find(open);
+    if (!el) return null;
+    // Measured on a public form: with the cursor out of its box unnoticed, such a list ignores Escape and a real press beside it; the cursor in and out again closes it, as does a real press on its own box (`x`, `y`).
+    el.focus({preventScroll: true}); el.blur();
+    await sleep(60);
+    const control = comboControl(el), {width} = control.getBoundingClientRect();
+    return {label: labelOf(el) || 'a menu', closed: !open(el), ...(open(el) ? {x: -1, y: -1, ...window.__jobadabraAim?.at(control, {left: Math.max(4, width - 14)})} : {})};
+  };
   window.__jobadabraArmedCount = () => { window.__jobadabraFillKit.confirmPhoneCountry?.(); return D.all('[data-jobadabra-armed]').length; };
   Object.assign(window.__jobadabraFillKit, {DIAL, dialOf, armCombo});
 })();
