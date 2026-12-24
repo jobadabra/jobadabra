@@ -115,7 +115,7 @@ test('a question answered on one job and open on another is counted, by where th
   assert.equal(countOpenAgain(s, trace, {url: JOB, log}), 0, 'the same job filled again');
   assert.equal(countOpenAgain(s, trace, {url: `${JOB}2`, log}), 1);
   assert.deepEqual(lines, [{open: 2, again: 1, by: {checked: 1}}]);
-  assert.doesNotMatch(JSON.stringify(s.settings().answeredQuestions), /Linux|Ten|example/);
+  assert.doesNotMatch(JSON.stringify(s.settings().answeredBefore), /Linux|Ten|example/);
   const other = fresh(); answered(other).forget('s1');
-  assert.notDeepEqual(Object.keys(other.settings().answeredQuestions), Object.keys(s.settings().answeredQuestions), 'keyed per install: the same question looks different on another');
+  assert.notDeepEqual(Object.keys(other.settings().answeredBefore), Object.keys(s.settings().answeredBefore), 'keyed per install: the same question looks different on another');
 });

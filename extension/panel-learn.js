@@ -116,7 +116,8 @@
     const items = learned(), now = JSON.stringify(items);
     if (!items.length || now === sentLast) return;
     sentLast = now;
-    send({type: 'learned', url: location.href, items, account: accountNow()}).catch(() => {});
+    const again = () => { if (sentLast === now) sentLast = ''; };   // not taken: the next moment sends them once more
+    send({type: 'learned', url: location.href, items, account: accountNow()}).then(reply => { if (!reply?.ok && !reply?.account) again(); }, again);
   };
   window.addEventListener?.('pagehide', () => { if (alive()) noteLearned(); });
   // What the fill missed, seen at Submit: the questions you answered yourself that the fill left (by_you) or never read

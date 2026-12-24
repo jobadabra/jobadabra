@@ -14,13 +14,15 @@ function setup(defaultsReply) {
   const pageListeners = [], window = {addEventListener: (kind, fn) => pageListeners.push([kind, fn])};
   new Function('window', 'document', 'location', 'Element', SOURCE)(window, document, {href: 'https://acme.test/apply'}, class {});
   const box = element('div'), list = element('div');
-  const send = async message => { sent.push(message); return message.type === 'rememberDefaults' ? defaultsReply : {ok: true}; };
+  let reply = () => ({ok: true});
+  const send = async message => { sent.push(message); return message.type === 'rememberDefaults' ? defaultsReply : reply(); };
   const field = (label, value) => ({isConnected: true, disabled: false, type: 'text', tagName: 'INPUT', value, labels: [], matches: () => true, _label: label});
   const learn = window.__jobadabraPanelLearn.start({send, alive: () => true, mine: {box, list},
     form: {fields: () => [], question: el => el._label, visible: () => true, clean: text => String(text).trim()}});
   const type = el => (listeners.input || []).forEach(fn => fn({isTrusted: true, target: el}));
   const changed = el => (listeners.change || []).forEach(fn => fn({isTrusted: true, target: el})), leave = () => pageListeners.filter(([kind]) => kind === 'pagehide').forEach(([, fn]) => fn());
-  return {learn, box, list, sent, field, type, changed, leave, listeners, root: document.documentElement};
+  const answerWith = next => { reply = next; };
+  return {answerWith, learn, box, list, sent, field, type, changed, leave, listeners, root: document.documentElement};
 }
 
 test('typed answers are listed with Remember on; the app\'s one-employer verdict starts it off; the person\'s switch wins; Submit sends it', async () => {
@@ -77,4 +79,14 @@ test('a page that goes away unsent sends what the person answered, once; a clear
   page.root.driving = true; type(years); page.root.driving = false; page.changed(years);
   leave();
   assert.deepEqual(learned()[2], ['Editor: Vim'], 'typed over by our own fill: ours');
+});
+
+test('answers the app did not take are sent again at the next moment; taken ones are not (review of #5426)', async () => {
+  const page = setup({}), {sent, field, type, leave} = page, tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  const count = () => sent.filter(message => message.type === 'learned').length;
+  page.answerWith(() => { throw new Error('the worker is asleep'); });
+  type(field('Town', 'Lisbon')); leave(); await tick();
+  page.answerWith(() => ({ok: false})); leave(); await tick();
+  page.answerWith(() => ({ok: true})); leave(); await tick(); leave(); await tick();
+  assert.equal(count(), 3, 'failed, refused, taken');
 });
