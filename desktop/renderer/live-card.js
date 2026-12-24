@@ -14,6 +14,7 @@ import {isFileQuestion, isSecretQuestion, keyOf} from './question-filter.js';
 import {linkOffLine, sessionLabel} from './session-state.js';
 import {wasReady} from './ready-groups.js';
 import {answersInPage} from './answers-in-page.js';
+import {ownBrowserCard} from './own-browser-card.js';
 const FILLING = new Set(['preflight', 'filling']);
 const HANDOFF = new Set(['needs_user_handoff', 'manual_submit_required']);
 // The card's pill is the session's one label (session-state.js sessionLabel) with the card's own page facts; a hand-off with no word of its own says Needs you.
@@ -222,6 +223,9 @@ function countdownCard(background, now, cancelling) {
     note: t(background.typing ? 'helperFlow.typingNote' : 'helperFlow.submitTimerNote'), input: false, filling: '', submit: null, marks: false};
 }
 
+// The check card's line: when the form was filled before the page asked, or only that it asked.
+const askedMeta = filled => (filled ? t('helperFlow.filledThenAsked', {time: filled}) : t('helperFlow.pageAsked'));
+// 3/4: a job at a check in Jobadabra's own browser (own-browser-card.js) comes first in openCard's chain.
 function openCard(background, facts, {note = '', at = clock, now = Date.now, linkOff = null, cancelling = false, inWindow = false, stuck = '', pageOpen = false, count = null} = {}) {
   const left = facts ? facts.left.length : count?.total > 0 && !count.left ? 0 : null, filled = at(background.readyAt);
   // A form filled again after a Submit with no result keeps asking; it has no page yet, so no picture (lib/unsure-restore.js).
@@ -229,7 +233,7 @@ function openCard(background, facts, {note = '', at = clock, now = Date.now, lin
   // Why (2026-10-28, owner screenshot: Air France, queued behind GLOCK, drew "Filling" and a broken picture): a queued job has no page yet, so no picture is asked for (waitingCard: live false).
   // Why (30 Oct 2026, owner's demo: cards stuck with no reason; A95, 22 Dec 2026: only a reopening one may offer Watch live, via `pageOpen`): with the app's connection closed (`formsOpen.linkOff`) the hidden browser's extension is never told to start, so a queued job is worded as waiting on the connection, not on the job before it; its pill is the session's one label (session-state.js sessionLabel, 8 Nov 2026), Cancel all included.
   if (background.state === 'queued') return waitingCard(background, linkOff, cancelling, pageOpen);
-  const there = handedCard(background, cancelling) || linkedinCard(background, cancelling, now) || postingGoneCard(background, cancelling, note) || unreadCard(background, cancelling) || kitUnreadCard(background, cancelling) || noFormCard(background, {cancelling, note, stuck});
+  const there = ownBrowserCard(background, {pill: pillOf(background, cancelling), meta: askedMeta(filled)}) || handedCard(background, cancelling) || linkedinCard(background, cancelling, now) || postingGoneCard(background, cancelling, note) || unreadCard(background, cancelling) || kitUnreadCard(background, cancelling) || noFormCard(background, {cancelling, note, stuck});
   if (there) return there;
   // A form an earlier version moved into a visible browser of its own (gone 21 Dec 2026, lib/live-window.js): no page here any more, the person sends it there.
   if (inWindow) return {kind: 'window', live: false, title: t('helperFlow.inWindowTitle'), meta: '', pill: null, tone: 'info', frame: '', note: t('helperFlow.inWindowNote'), input: false, filling: '', submit: null, marks: false};

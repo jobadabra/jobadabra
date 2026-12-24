@@ -88,7 +88,7 @@ const checkStands = (held, facts) => facts.form?.check === true && !facts.gone &
 /** The step of a page that stands behind a check or a sign-in, or null. */
 function wallStep(held, reason, now, facts) {
   if (codeWaits(held)) return ['EnterCode', {here: true}];   // typed in the drawer (pages/code-step.js), not on the site
-  if (isCheck(reason)) return ['SolveCheck', {}];
+  if (isCheck(reason) || held.ownBrowser === 'shown') return ['SolveCheck', {}];   // 3/4: moved to Jobadabra's own browser, the check is still the person's step there
   if (reason === 'linkedin_signed_out') return linkedinStep(held, now);   // words-ok: our own hand-off reason id, not page knowledge
   if (reason === 'sign_in_required') return ['SignIn', {}];   // words-ok: our own hand-off reason id, not page knowledge
   return checkStands(held, facts) ? ['SolveCheck', {}] : null;

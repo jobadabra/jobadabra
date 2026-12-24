@@ -24,6 +24,7 @@ export const CHECKS = {
   'kept-missing': ['unread', 'not-saved'],
   'check-after-none': ['held'],   // a form handed over for a site's check soon after the second look said the page has none (lib/check-resume.js heldAfterNone)
   'answer-not-asked': ['refused-press'],
+  'own-browser-move': ['not-opened', 'refused-move', 'less', 'refused'],   // lib/own-browser-wiring.js: a job at a check that did not move to Jobadabra's own browser, or was refused there too (3/4)
   'sent-unknown-long': ['gmail-off', 'gmail-old', 'gmail-never', 'earlier-end', 'not-settled'],   // lib/unknown-settle.js (main process): "Was it sent?" has stood for a day and the app cannot settle it, and why (A159)
 };
 const START_MS = 60_000, HOLD_MS = 5000, LONG_MS = 60_000, GAP_MS = 30_000, IDLE_HOLD_MS = 180_000;   // IDLE_HOLD_MS: a row in Filling that nothing works on (the computer asleep does not count: a gap restarts the wait)
