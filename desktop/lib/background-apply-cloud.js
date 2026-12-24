@@ -5,6 +5,8 @@
 // Guard: test/unit/main/background-apply-cloud.test.js.
 import {namedNotice, noticeName} from './fill-notice.js';
 import {endOf} from './held-copy.js';
+import {answersFromSnapshot, openOf} from './ready-handoff.js';
+import {tellServed} from './served-told.js';
 import {activityText, activityHandoff} from '../i18n/activity-notices.js';
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
@@ -82,6 +84,9 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
       const state = queued?.session === job.session ? await store.handoff(job.url, job.session, '', config.reason).catch(() => null) : null;
       if (!state || state.ok === false) return null;
       const saved = !!handoff && !!keeper?.keepServed(job.session, job.url, handoff);
+      // What it left open, by name (A333): only with its answers kept here, so an answer given in the drawer has a form to go into.
+      const open = saved ? openOf(handoff.night, handoff.snapshot?.fields) : null;
+      if (open?.length) { keeper.noteOpen?.(job.session, job.url, open); tellServed(job.session, open, {left: server.left || 0, filled: answersFromSnapshot(handoff.snapshot?.fields).length}); }
       const {empty, ...facts} = server, nothing = !saved && (empty || (!!handoff && !hasAnswers(handoff)));   // "answers are put back" is said only of answers there are
       return enlist(job, state, saved ? {...facts, saved, savedAt: keeper.savedAt?.(job.session) || 0} : {...facts, ...(nothing && config.reason === 'server_needs_you' ? {empty: true} : {})});   // words-ok: our own hand-off reason id
     }),

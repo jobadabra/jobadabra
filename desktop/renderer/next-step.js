@@ -98,12 +98,18 @@ const full = (form, facts) => !facts.left && Number(form?.count?.total) > 0 && !
 const filledIfFull = (step, item, facts) => (step[0] === 'FinishForm' && full(facts.form || item.background, facts) ? ['ReviewSubmit', emptyOptional(facts.form)] : step);
 /** No page is open for it, whatever it asked before: a copy kept here goes on from it (A118), and one that never left the queue starts. */
 const noPageYet = (held, reason) => keptHere(held) || emptyThere(held) || reason === 'not_started';   // words-ok: our own hand-off reason id, not page knowledge
+// Why (A333, 24 Dec 2026, seen live): a form our servers filled came back with "1 left" and Continue, its question unnamed. The questions the server names (lib/review.js noteServed) are
+// asked here first, like any closed form's; Continue then puts the answers into the kept form.
+function noPageStep(held, facts) {
+  const [next] = keptHere(held) && facts.form?.served === true ? openHere(facts.form, facts.drafts) : [];
+  return next ? ['AnswerNamed', {question: next.label, count: leftClosed(facts.form, facts.drafts).length - 1}] : goOn(held);
+}
 function stepOf(item, facts, now) {
   const held = item?.background || {}, reason = String(held.reason || '');
   if (held.reopeningNeeds) return ['Reopening', {}];   // A265: nothing is asked until its page is back
   if (pressedUnsure(runOf(item))) return turnAction(item, facts);   // a pressed Send: "was it sent?", or what the open form still asks (pipeline-stage.js)
   if (Object.hasOwn(ONLY_STEP, reason)) return ONLY_STEP[reason];
-  if (noPageYet(held, reason)) return goOn(held);
+  if (noPageYet(held, reason)) return noPageStep(held, facts);
   if (ENDED.has(reason)) return goOn(held, reason === 'stopped' && (held.stopSource || item.stopSource) === 'user');   // "You stopped it" only when the person pressed Stop (application-journey.js stopSource)
   const wall = wallStep(held, reason, now, facts);
   if (wall) return wall;
