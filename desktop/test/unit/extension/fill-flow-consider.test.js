@@ -335,6 +335,15 @@ test('Apply led to a job list: the posting\'s frame is opened, and no Apply of a
   assert.deepEqual([named(r.calls, 'press').length, named(r.calls, 'move'), named(r.calls, 'deadEnd').length], [0, [['move', 7, FRAME]], 0]);
 });
 
+// Why (24 Dec 2026, coordinator's question, a made-up list in a real browser): with no frame to go back to, the first Apply on the list was pressed and another job's form was filled for this one.
+for (const by of ['ai', 'remembered']) test(`Apply led to a page the AI calls no job page (${by}): no Apply is pressed there, and the stronger look is asked before the person is told`, async t => {
+  const r = await rig(t, {...posting, clockTick: 1000, answers: [{role: 'no-form', kind: 'other', by}]});   // the clock runs: a press would wait for its form
+  await r.run();
+  assert.deepEqual(['press', 'fill', 'stall', 'deadEnd'].map(name => named(r.calls, name).length), [0, 0, 1, 1]);
+  assert.ok(order(r.calls).indexOf('stall') < order(r.calls).indexOf('deadEnd'));
+  assert.ok(lines(r.calls).includes('the AI says this is no job page: no Apply is pressed here'));
+});
+
 test('Apply led to another step that brought no form: its own way on is tried first, then the posting\'s frame, before "no form"', async t => {
   const r = await rig(t, {...posting, answers: [{role: 'no-form', kind: 'posting'}], attempt: {pressed: '', buttons: []}, left: FRAME});
   await r.run();
