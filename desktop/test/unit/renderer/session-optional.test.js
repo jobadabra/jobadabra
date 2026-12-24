@@ -2,7 +2,7 @@
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {optionalLabels} from '../../../renderer/optional-questions.js';
+import {openOnce, opensOptional, optionalLabels} from '../../../renderer/optional-questions.js';
 import * as review from '../../../lib/review.js';
 
 const read = path => readScreenSource(new URL(`../../../../${path}`, import.meta.url), 'utf8');
@@ -36,4 +36,26 @@ test('the session page shows the card after the needs card, and the count never 
   assert.match(page, /updateNeedsCount\(\);\n  showOptional\(item, \{gone, listed: empty\}\);/);
   assert.match(needs, /querySelectorAll\('#ss-needs \.ss-need:not\(\.is-done\)'\)/, 'actions remaining counts only #ss-needs');
   assert.ok(html.indexOf('id="ss-optional-card"') > html.indexOf('id="ss-needs-card"'));
+});
+
+test('A302: on a full form the card opens by itself, so the empty questions are seen by name before Send', () => {
+  assert.equal(opensOptional({count: {total: 5, left: 0}}, ['Day rate']), true);
+  for (const state of [{count: {total: 5, left: 1}}, {count: {total: 0, left: 0}}, {}]) assert.equal(opensOptional(state, ['Day rate']), false);
+  assert.equal(opensOptional({count: {total: 5, left: 0}}, []), false);
+});
+
+// The drawer part of A302 has no picture (the demo app has no open form): this is its proof (pages/session-optional.js showOptional calls openOnce on the card).
+test('A302: the drawer opens the optional questions once per job; a fold by the person stays; never while something required is left', () => {
+  const card = {classList: {open: false, toggle(name, on) { if (name === 'is-open') this.open = on; }, remove(name) { if (name === 'is-open') this.open = false; }}};
+  const opened = new Set(), full = {count: {total: 5, left: 0}}, labels = ['Expected day rate', 'Availability'];
+  assert.equal(openOnce(card, 'job', {count: {total: 5, left: 1}}, labels, opened), false);
+  assert.equal(card.classList.open, false, 'something required is left: folded');
+  assert.equal(openOnce(card, 'job', full, labels, opened), true);
+  assert.equal(card.classList.open, true, 'nothing required left: opened for the person');
+  card.classList.remove('is-open');   // the person folds it
+  assert.equal(openOnce(card, 'job', full, labels, opened), false);
+  assert.equal(card.classList.open, false, 'opened once: the fold stays');
+  assert.equal(openOnce(card, 'other', full, [], new Set()), false, 'no empty optional question: nothing to open');
+  const source = read('desktop/renderer/pages/session-optional.js');
+  assert.match(source, /openOnce\(card, item\.id, state, labels, opened\)/, 'the drawer uses it');
 });

@@ -25,6 +25,10 @@ const rows = {
   closed: ['Job closed', 'Stelle geschlossen', 'Offre fermée', 'Offerta chiusa', 'Oferta cerrada', 'Job închis', 'Вакансия закрыта'],
   filled: ['All filled', 'Alles ausgefüllt', 'Tout est rempli', 'Tutto compilato', 'Todo rellenado', 'Totul completat', 'Всё заполнено'],
   nothingFilled: ['Nothing filled', 'Nichts ausgefüllt', 'Rien de rempli', 'Niente compilato', 'Nada rellenado', 'Nimic completat', 'Ничего не заполнено'],
+  // A302 (owner, 24 Dec 2026, via coordinator 27: "Yes, with the number (Recommended)"): a full form whose optional questions are still empty; green, never counted as left.
+  optional: [{one: '{count} optional question', other: '{count} optional questions'}, {one: '{count} optionale Frage', other: '{count} optionale Fragen'}, {one: '{count} question facultative', many: '{count} questions facultatives', other: '{count} questions facultatives'},
+    {one: '{count} domanda facoltativa', many: '{count} domande facoltative', other: '{count} domande facoltative'}, {one: '{count} pregunta opcional', many: '{count} preguntas opcionales', other: '{count} preguntas opcionales'},
+    {one: '{count} întrebare opțională', few: '{count} întrebări opționale', other: '{count} de întrebări opționale'}, {one: '{count} необязательный вопрос', few: '{count} необязательных вопроса', many: '{count} необязательных вопросов', other: '{count} необязательного вопроса'}],
   sending: ['Sending…', 'Wird gesendet…', 'Envoi…', 'Invio…', 'Enviando…', 'Se trimite…', 'Отправка…'],
   reopening: ['Reopening…', 'Wird geöffnet…', 'Réouverture…', 'Riapertura…', 'Reabriendo…', 'Se redeschide…', 'Открывается…'],
 };

@@ -80,6 +80,8 @@ const stillAsks = questions => (questions.length ? ['StillAsks', {question: ques
  * submit, left: required fields the form still has empty (session-summary.js formCounts, the drawer's own count), form: the drawer's form report, whose named questions lead}.
  * @returns {[string, object]}
  */
+// Why (A302, seen live 24 Dec 2026): two optional questions stood empty on a full form and the row said "All filled". They never block; their number goes with the step (step-mark.js).
+export const emptyOptional = form => (form?.optional?.length ? {optional: form.optional.length} : {});
 export function turnAction(item, {gone = false, ready = false, left = 0, paused = false, form = null} = {}) {
   const held = runOf(item) || {};
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65): after a Send the form is still there: the row says what it still asks (the page's own questions), never a second automatic send. Anything else is the person's question "was it sent?".
@@ -97,7 +99,7 @@ export function turnAction(item, {gone = false, ready = false, left = 0, paused 
   const account = accountTurn(item);
   if (account) return [account, {}];
   if (item.stuck === 'told') return ['ReadPage', {}];
-  if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', {}];
+  if (ready || held.state === 'ready_for_review' || sessionReview(item, ready)) return ['ReviewSubmit', emptyOptional(form)];
   if (named === 1 && asked[0].kind === 'tick') return ['Tick', {question: questions[0], count: 1}];
   // Only what the drawer can answer is named; a form whose questions only the page takes is finished there, as its drawer says (owner, 21 Dec 2026: "Yes, ship it (Recommended)").
   if (named) return namedOr(asked.filter(one => one.kind !== 'page').map(one => one.label), 'FinishForm', named);   // the questions the drawer asks, by name (A01), before the form's own count of empty fields

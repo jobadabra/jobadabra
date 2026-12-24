@@ -35,7 +35,9 @@ export function markOf(step) {
   if (!known) return null;
   const [means, words, tone = 'warn'] = known;
   if (step[0] === 'Reopening' && step[1].fresh) return {icon: MEANS[means], text: t('pagesCommon.starting'), tone, tip: ''};   // nothing was kept: no saved form is reopened
-  return {icon: MEANS[means], text: t(`pagesStepMark.${words}`, {count: countOf(step)}), tone, tip: lineOf(step)};
+  // A302 (owner, 24 Dec 2026, via coordinator 27: "Yes, with the number (Recommended)"): a full form with optional questions still empty is not "All filled": it says how many, in the same green.
+  const text = step[0] === 'ReviewSubmit' && step[1].optional ? t('pagesStepMark.optional', {count: step[1].optional}) : t(`pagesStepMark.${words}`, {count: countOf(step)});
+  return {icon: MEANS[means], text, tone, tip: lineOf(step)};
 }
 /** The tooltip of a step's button: what the press does, for a step with no mark; '' for one whose mark says it. */
 export const buttonTip = step => (markFor(step) ? '' : lineOf(step));
