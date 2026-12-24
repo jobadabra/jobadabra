@@ -7,12 +7,14 @@ import {keptMissing} from './state-checks.js';
 import {answersPlaced, reopenAnswers, waitingAnswers} from './after-check-answers.js';
 import {sessionTabUrl} from './session-tab.js';
 import {codePage} from './code-step.js';
+import {FACT_UNSURE} from './answer-check.js';
 
 const READ_MS = 3000;   // one read of a held tab (its address, then the page): a busy browser is skipped, the next step reads again
 // The hand-overs after which nothing of the form is wanted again: the person ended it, or the page or posting is gone. Any other (the app closed, a check, "Open in my browser") keeps it for "Fill it again", a Stop too (owner, 20 Dec 2026: "Yes, keep them (Recommended)"; Cancel still deletes it).
 const ENDS = new Set(['cancelled', 'posting_gone', 'no_form', 'not_sent']);   // words-ok: our own hand-off reason ids, not page knowledge
 // Why (18 Dec 2026, QA N17): capture the held form during manual entry without reading and writing the whole form for each keystroke.
 const EDIT_MS = 250;
+const RECHECK_MS = 60_000, RECHECKS = 10;   // an answer the AI could not check yet is looked at again
 const HANDED = new Set(['needs_user_handoff', 'manual_submit_required']);
 // The hand-overs whose page is not the form: a check or a sign-in in front of it, and what came after a press with no confirmation (never filled again). An earlier copy stays as it was.
 const NOT_THE_FORM = new Set(['captcha_preflight', 'sign_in_required', 'linkedin_signed_out', 'submission_outcome_unknown']);   // words-ok: our own hand-off reason ids
@@ -28,8 +30,8 @@ export const fileLeftOf = names => (names.length ? names[0] || true : '');
 const capped = (promise, ms) => Promise.race([promise, new Promise(resolve => { setTimeout(resolve, ms, null); })]);
 
 /** `kept`: the kept forms; `page(session)`: the held tab's CDP address or null; `send(method, params)`: one command on the hidden browser. -> {snap, snapAll, outlives, keepEdit, settle, reseed, launch, has, sweep}. */
-export function createFormKeeper({kept, page, send, read = readHandoff, readEdit = readFormEdit, log = () => {}, missing = () => {}, changed = null, factChanged = () => {}, readMs = READ_MS, editMs = EDIT_MS}) {
-  const edits = new Map();
+export function createFormKeeper({kept, page, send, read = readHandoff, readEdit = readFormEdit, log = () => {}, missing = () => {}, changed = null, factChanged = () => {}, readMs = READ_MS, editMs = EDIT_MS, recheckMs = RECHECK_MS}) {
+  const edits = new Map(), rechecks = new Map(), unsure = new Map();   // rechecks: session -> its one timer; unsure: session -> the question whose answer could not be checked yet
   /**
    * Reads `item`'s held tab into its kept form; `byPerson`: the form was theirs to edit, so what differs is their doing. `handed`: read at or after a hand-over, where a
    * page with no answer in it (the form was never reached) makes no first copy. -> the kept form, or null (no tab, no answer in time, nothing to keep, a failure: logged).
@@ -52,11 +54,16 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     if (saved) oldFact(item.id).catch(() => {});   // not waited for: a fact changed during the fill is found here
     return saved;
   }
-  /** 'fact_changed' while the form holds an answer whose saved fact changed (lib/changed-facts.js), else ''; told to `factChanged`, which has it filled again (lib/refill-changed.js). */
-  async function oldFact(id) {
+  /**
+   * What the form's answers say of the saved facts behind them (lib/changed-facts.js): 'fact_changed' = one changed, told to `factChanged`, which has the form filled again (lib/refill-changed.js); 'fact_unsure' = a line reads
+   * differently and the AI could not say yet whether it means something else: looked at again by itself, for RECHECKS minutes at most; '' = they stand.
+   */
+  async function oldFact(id, tries = RECHECKS) {
     if (!await changed?.held(id)) return '';
-    if (await changed.held(id, {sure: true})) factChanged();
-    return 'fact_changed';   // words-ok: our own reason id
+    if (await changed.held(id, {sure: true})) { factChanged(); return 'fact_changed'; }   // words-ok: our own reason id
+    if (tries > 0 && !rechecks.has(id)) rechecks.set(id, setTimeout(() => { rechecks.delete(id); oldFact(id, tries - 1).catch(() => {}); }, recheckMs).unref());
+    unsure.set(id, (await changed.questions(id))[0] || '');
+    return FACT_UNSURE;
   }
   /** A form that reached its answers has no kept form after this read (lib/state-checks.js keptMissing): told to `missing`, never allowed to break the read. */
   function lost(item, {read: wasRead, kept: has}) {
@@ -136,7 +143,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   };
   return {keepServed, savedAt: id => kept.savedAt?.(id) || 0, forget: id => kept.forget(id), waitingAnswers: id => waitingAnswers(kept, id), answersPlaced: (id, placed) => answersPlaced(kept, id, placed), snap, snapAll, outlives, keepEdit, settle, reseed, launch, has: (id, url) => !!matching(id, url) || !!kept.unread?.(id),   // one that cannot be read goes on in its own session too: a new one would fill as if nothing had been changed
     /** Why the one Submit gate sends nothing (lib/kept-forms.js notTheirs), '' when the page holds what the person left. */
-    notTheirs: id => kept.notTheirs?.(id) || '', oldFact, heldSend, editable, sweep: () => kept.sweep(),
+    notTheirs: id => kept.notTheirs?.(id) || '', oldFact, unchecked: id => unsure.get(id) || '', heldSend, editable, sweep: () => kept.sweep(),
     /** The names of the files the person chose that the form is not known to hold (lib/kept-files.js): nothing is sent by itself while there is one. */
     filesLeft: id => kept.files?.left(id) || [],
     /** Whether the person chose a file by hand for the job at `url` (or for session `id`, also when its list cannot be read): only this computer has it. */

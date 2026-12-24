@@ -48,6 +48,14 @@
    */
   const overDetail = (each, today) => (each.mine || today === undefined ? '' : each.by === 'details' ? 'detail' : !each.by && !sameDetail(each.value, today) ? 'ask' : '');
 
+  const workTableSays = (each, answers) => !!each.held && answers.some(answer => answer.computed === 'work_table' && answer.use === 'fill');
+  const ownAnswer = (answers, field) => answers.some(answer => answer.field === field && answer.source === OWN);
+  const onlyOffered = (answers, field) => answers.map(answer => (answer.field === field && answer.use !== 'kind' ? {...answer, use: 'propose'} : answer));
+  const todayOffered = (row, each, details) => ({field: row.field, value: details.get(row.field), question: each.label, source: 'your details', confidence: 'low', use: 'propose', category: 'contact'});
+  // An earlier fill's value takes the place of the kit's and the details' only: any other question goes through the answer call, which gives the same value back once checked (app-core/src/kept-recheck.js).
+  // `once`: read by a build that did not read a knockout twice, so a kit answer that is only offered stays offered: the old value is not typed in its place.
+  const leftToOthers = (each, given, inDetails) => !each.mine && (given.some(answer => answer.source !== 'kit' || (each.once && answer.use === 'propose')) || !(given.length || inDetails));
+
   /** Whether a checkbox belongs to an answer the person gave in the app's drawer (page/tick-ask.js): marked on this page, or kept from the form before it was reopened (`kept`: desktop/lib/kept-boxes.js). */
   const givenBox = (box, kept) => !!box && ('jobadabraGiven' in box.dataset || (kept || []).some(each => each.given && each.key === (box.id || box.name)));
 
@@ -57,21 +65,18 @@
     const held = new Set(), mine = [], offeredNow = holdValues(all);
     let rest = offeredNow.passed;
     // A question of checkboxes in which they unticked an option: offered, never filled (A80b, 21 Dec 2026: a restart now fills our own ticked answers again).
-    for (const {field} of form.filter(row => row.unticked && !rest.some(answer => answer.field === row.field && answer.source === OWN))) { held.add(field); rest = rest.map(answer => (answer.field === field && answer.use !== 'kind' ? {...answer, use: 'propose'} : answer)); }
-    for (const {field} of form.filter(row => row.given && !rest.some(answer => answer.field === row.field && answer.source === OWN))) { held.add(field); rest = rest.filter(answer => answer.field !== field); }
+    for (const {field} of form.filter(row => row.unticked && !ownAnswer(rest, row.field))) { held.add(field); rest = onlyOffered(rest, field); }
+    for (const {field} of form.filter(row => row.given && !ownAnswer(rest, row.field))) { held.add(field); rest = rest.filter(answer => answer.field !== field); }
     const earlier = holdValues((window.__jobadabraTheirs || []).map(kept => ({...kept, source: 'the earlier fill'})));
     for (const each of earlier.passed) {
       const row = rowFor(form, each), given = row && rest.filter(answer => answer.field === row.field);
-      if (!row || held.has(row.field) || given.some(answer => answer.source === OWN)) continue;
+      if (!row || held.has(row.field) || ownAnswer(rest, row.field)) continue;
       // A declaration left for the person ('held') holds back the kit and the AI, never the work-rights table's own answer: the person's fact (app-core/src/work-answer.js; met live, 22 Dec 2026).
-      if (each.held && given.some(answer => answer.computed === 'work_table' && answer.use === 'fill')) continue;
-      if (each.cleared) { held.add(row.field); rest = rest.map(answer => (answer.field === row.field && answer.use !== 'kind' ? {...answer, use: 'propose'} : answer)); continue; }
+      if (workTableSays(each, given)) continue;
+      if (each.cleared) { held.add(row.field); rest = onlyOffered(rest, row.field); continue; }
       const over = overDetail(each, details.get(row.field));
-      if (over === 'detail') continue;
-      if (over === 'ask') { held.add(row.field); rest = [...rest.filter(answer => answer.field !== row.field), {field: row.field, value: details.get(row.field), question: each.label, source: 'your details', confidence: 'low', use: 'propose', category: 'contact'}]; continue; }
-      // An earlier fill's value takes the place of the kit's and the details' only: any other question goes through the answer call, which gives the same value back once checked (app-core/src/kept-recheck.js).
-      // `once`: read by a build that did not read a knockout twice, so a kit answer that is only offered stays offered: the old value is not typed in its place.
-      if (!each.mine && (given.some(answer => answer.source !== 'kit' || (each.once && answer.use === 'propose')) || !(given.length || details.has(row.field)))) continue;
+      if (over === 'ask') { held.add(row.field); rest = [...rest.filter(answer => answer.field !== row.field), todayOffered(row, each, details)]; }
+      if (over || leftToOthers(each, given, details.has(row.field))) continue;
       held.add(row.field);
       rest = rest.filter(answer => answer.field !== row.field);
       mine.push({field: row.field, value: each.value, question: each.label, source: each.mine ? 'you' : 'the earlier fill', confidence: 'high', use: 'fill', category: 'normal', ...(each.draft && !each.mine ? {draft: each.draft} : {})});

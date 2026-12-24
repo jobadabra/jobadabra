@@ -41,7 +41,6 @@ import {noteForm} from './learning-counts.js';
 import {nightAnswers} from './ready-handoff.js';
 import {jobOfTab} from './session-job.js';
 import {answersOffered, storeRoute} from './continue-report.js';
-import {contactOf} from './server-contact.js';
 import {changedFactsFor, setChangedFactsSources, withCurrentKits} from './changed-facts.js';
 import {keptFormsFor} from './kept-forms.js';
 import {applicationSent} from './mail-after-send.js';
@@ -172,7 +171,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     jobPlace: async url => String((await matchOf(url).catch(() => null))?.location || ''),   // a job only found by the search has no application: its place still reaches the answer call (A153)
     jobSource: async url => String((await matchOf(url).catch(() => null))?.found_via || ''),   // how the search found the job (A146, src/store.py public_source); '' for one found before it was kept
     notionCall: (route, method = 'GET', body) => notion.call(notionToken, method, route, body),
-    savedPages: async () => { const [profile, standard, {contact}] = await Promise.all([kept('profile', ids.NOTION_PROFILE_PAGE_ID), kept('answers', ids.NOTION_ANSWERS_PAGE_ID), contactOf(storage)]); return {profile, standard, cvFacts: cvFactsOf(storage), contact}; },   // as saved, with the lines a fill is not shown (two answers, a permit of no country): lib/changed-facts.js
+    savedPages: async () => { const [profile, standard] = await Promise.all([kept('profile', ids.NOTION_PROFILE_PAGE_ID), kept('answers', ids.NOTION_ANSWERS_PAGE_ID)]); return {profile, standard, cvFacts: cvFactsOf(storage)}; },   // as saved, with the lines a fill is not shown (two answers, a permit of no country): lib/changed-facts.js
     get PROFILE_TEXT() { return Promise.resolve(kept('profile', ids.NOTION_PROFILE_PAGE_ID)).then(text => withoutPlaceless(storage, markUnconfirmed(storage, text))); },
     get WORK_TABLE() { return workTable(storage); },   // Nationality and the zones, as codes (lib/work-table.js)
     onUnknownCountries: codes => askCountries(storage, codes).then(added => { if (added) { appLog('fill', `added ${added} country row(s) to Work eligibility, to be answered once`); tellWindow('moved', ['open questions']); } }),
