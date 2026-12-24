@@ -25,7 +25,7 @@ import {cloudYes} from './cloud-consent.js';
  * Registers the hosted Always on IPC. Takes main's shared services (`powerMonitor` only for the wake check of the dialog moments); returns nothing. At start it notes a missed check and
  * starts the inbox pull; a handler that fails answers {ok: false, error}. Data: settings.hostedSearch and the site's /api/hosted routes (lib/hosted-search.js).
  */
-export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerMonitor, storage, toWindow}) {
+export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () => {}, getWindow, ipcMain, powerMonitor, storage, toWindow}) {
   const engine = (args, env) => pipeline.run(storage, args, undefined, env);
   // The dialog moments (lib/always-on-moments.js): noted when the app starts and when the Mac wakes, before the catch-up search (30 s / 60 s later) makes the missed time look fine.
   const moments = createMoments(storage, {available: () => hosted.canRun(storage) || hosted.canGetKey(storage), busy: () => !!pipeline.running() || pipeline.queued().length > 0});
@@ -70,7 +70,7 @@ export function registerHostedHandlers({DEMO, dialog, getWindow, ipcMain, powerM
     return done.error ? {...done, error: displayText(done, done.error)} : {ok: true, unchecked: done.unchecked || 0};
   });
   ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : erased(() => hosted.turnOff(storage))));
-  ipcMain.handle('hostedDelete', async () => (DEMO ? {ok: true} : erased(() => hosted.deleteData(storage))));   // at any time, also while off (owner, 27 Oct 2026)
+  ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; await forgetPhones().catch(() => {}); return erased(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
   ipcMain.handle('hostedPush', async () => (DEMO || !hosted.state(storage).on ? {ok: true} : hosted.pushConfig(storage)));
   // The Test row on our servers' card (renderer/pages/always-on-test.js): one real run, then its steps. The demo ticks through the same steps without touching the site.
   ipcMain.handle('hostedTestStart', async () => (DEMO ? {ok: true, run: 'demo', since: Date.now()} : hosted.testStart(storage).then(done => ({...done, since: Date.now()}))));

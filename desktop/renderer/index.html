@@ -2070,6 +2070,16 @@
   </form>
 </dialog>
 
+<!-- Connect an iPhone (pages/phone-connect.js draws each step into #phone-step) -->
+<dialog id="phone-dialog" class="save-dialog panel-dialog" aria-labelledby="phone-title">
+  <form method="dialog">
+    <div class="dialog-head"><span class="dialog-icon"><i data-icon="smartphone"></i></span><h2 id="phone-title"></h2>
+      <button class="icon-button" value="cancel" formnovalidate title="Close" aria-label="Close" data-i18n-title="screenCommon.close" data-i18n-aria-label="screenCommon.close"><i data-icon="close"></i></button></div>
+    <div id="phone-step" aria-live="polite"></div>
+    <div class="dialog-foot" id="phone-foot"></div>
+  </form>
+</dialog>
+
 <!-- Gmail offered at the right moment (pages/gmail-offer.js, renderer/gmail-offer-words.js): after the first Submit, and when a page asks for a code mailed to the person -->
 <dialog id="gmail-offer-dialog" class="save-dialog panel-dialog">
   <form method="dialog">

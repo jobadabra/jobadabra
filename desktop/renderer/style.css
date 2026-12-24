@@ -900,6 +900,11 @@ button.danger-solid:disabled { opacity: 1; background: var(--danger-surface); co
 .busy-dialog.panel-dialog { width: min(420px, 92vw); padding-bottom: var(--sp-6); }
 /* The Full automation confirm (pages/apply-settings.js askFullAutomation): the shared dialog with its buttons inset from the bottom edge. */
 #auto-confirm-dialog.panel-dialog { padding-bottom: var(--sp-6); }
+/* Connecting an iPhone (pages/phone-connect.js): the code beside its words, and the number to compare. The code is dark on white in both themes: a camera needs it. */
+#phone-step .service-grid { margin: var(--sp-4) 0; }
+.phone-scan { display: flex; gap: var(--sp-6); align-items: center; }
+.phone-code { flex: none; width: 220px; height: 220px; border-radius: var(--r-md); background: var(--code-paper); fill: var(--code-ink); }
+.phone-number { margin: var(--sp-4) 0; padding: var(--sp-6) 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); text-align: center; font-size: var(--fs-display); font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
 .busy-line { display: flex; align-items: center; gap: var(--sp-3); margin: 0; color: var(--ink); font-size: var(--fs-md); }
 .busy-line .spinner { flex: none; }
 
