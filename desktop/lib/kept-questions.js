@@ -4,7 +4,7 @@
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {matchAnswers} from './ready-handoff.js';
+import {matchAnswers, words} from './ready-handoff.js';
 import {writePrivate} from './private-file.js';
 
 const MAX_QUESTIONS = 200, SESSION = /^[\w-]{1,64}$/;
@@ -47,6 +47,36 @@ export function onlyOffered(trace, said, {emptied = [], unticked = false} = {}) 
   const shown = (trace || []).filter(row => row?.reason === OFFERED && !(unticked && row.multiple)), theirs = new Set(emptied.map(each => each.label));
   const ours = new Set(said.filter(({label, answer}) => answer?.use === 'fill' && String(answer.value ?? '') !== '' && !['legal', 'consent'].includes(answer.category) && !theirs.has(label)).map(each => each.label));
   return shown.filter(row => ours.has(row.label)).length;
+}
+
+// The extension writes a choice as "radio:<name>" (extension/page/radios.js), the page's own snapshot (ready-fill/live.mjs) as "<name>".
+const bareId = each => String(each.field).replace(/^radio:/, '');
+const asking = each => words(String(each.label || '').slice(0, 300));   // kept labels are cut at 300 (matchAnswers)
+/**
+ * Pure: which records and kept answers are about the same question of today's `fields`: -> {same(a, b), recordOf(each, said), current(said)}.
+ * The same field with the same words, else the same words when today's form asks them once. recordOf: the newest record of a question, its own field first. current: `said` with one record a question, under today's id.
+ * Why (24 Dec 2026, the owner's app.log): they were paired by the exact id. Ashby gives a field a new id at each load, so nothing said before was found and the AI was asked again at every restart.
+ * Invariant: words that stand twice on the form (repeated sections) are paired by their id only.
+ */
+export function pairing(fields) {
+  const times = new Map();
+  for (const field of fields || []) times.set(asking(field), (times.get(asking(field)) || 0) + 1);
+  const alike = (a, b) => asking(a) === asking(b), own = (a, b) => bareId(a) === bareId(b) && alike(a, b), once = each => !!asking(each) && times.get(asking(each)) === 1;
+  const recordOf = (each, said) => said.findLast(one => own(one, each)) || (once(each) ? said.findLast(one => alike(one, each)) : undefined);
+  const current = said => {
+    const today = (fields || []).map(field => [field, recordOf(field, said)]).filter(([, one]) => one), taken = new Set(today.map(([, one]) => one));
+    return [...said.filter(one => !taken.has(one) && !once(one)), ...today.map(([field, one]) => ({...one, field: field.field}))];
+  };
+  return {same: (a, b) => own(a, b) || (alike(a, b) && once(a)), recordOf, current};
+}
+
+/** Pure: what is remembered of each of today's `fields` that was asked before: {field: 'same' | 'changed'} ('changed': the page now holds another value than the one said), for the log's reason of a second ask. A guess that was only offered was never checked: left out. */
+export function rememberedOf(fields, said, answers) {
+  const {recordOf} = pairing(fields), value = each => String(each?.value ?? '').trim();
+  return Object.fromEntries((fields || []).map(field => [field, recordOf(field, said)]).filter(([, one]) => one && one.answer?.use !== 'propose').map(([{field}, one]) => {
+    const now = answers.find(each => each.field === field);
+    return [field, now && value(now) !== value(one.answer) ? 'changed' : 'same'];
+  }));
 }
 
 /** Pure: a restored form's `found` ({answers, rest}) with what was said about its questions: `open` for the ones left, and no second check for a value the first fill typed itself after its own check. `emptied`: the fields the person emptied, marked on their question. */

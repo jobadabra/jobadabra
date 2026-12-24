@@ -35,9 +35,20 @@ export function recheckKept(kept, all, canAsk, old = new Set()) {
   // The restored value goes with its question (kept_value, answer-facts.js FACT_RULE): the check judges it, a value typed by hand and saved nowhere is not lost (Codex review on #4933).
   const fields = again.map((a) => { const f = all.find((each) => each.field === a.field); return f && (stale(a) ? f : { ...f, kept_value: String(a.value) }); }).filter(Boolean);
   const asked = new Set(fields.map((f) => f.field));
-  return { answers: rows.filter((a) => !asked.has(a.field)).map(suggested).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, key: rows.find((a) => a.field === f.field)?.recheck, ...(LINK.test(String(rows.find((a) => a.field === f.field)?.value ?? '').trim()) ? { link: true } : {}), ...(stale(rows.find((a) => a.field === f.field)) ? { replace: true } : {}) })),
+  return { answers: rows.filter((a) => !asked.has(a.field)).map(suggested).map(plain), rest: [...kept.rest, ...fields], rechecked: fields.map((f) => ({ field: f.field, label: f.label, ...(rows.find((a) => a.field === f.field)?.gone ? { gone: true } : {}), key: rows.find((a) => a.field === f.field)?.recheck, ...(LINK.test(String(rows.find((a) => a.field === f.field)?.value ?? '').trim()) ? { link: true } : {}), ...(stale(rows.find((a) => a.field === f.field)) ? { replace: true } : {}) })),
     // A stale permit answer is downgraded before its mark goes: a failed check must not bring it back as one to type (Codex review on #5098).
     held: rows.filter((a) => asked.has(a.field)).map((a) => plain(stale(a) ? suggested(a) : a)) };
+}
+
+/**
+ * Why each question of a restored form went to the AI again, as counts for the log, never a word of it: `changed` (another value on the page, a saved detail that bears on it, an old kit value), `never` (not asked before),
+ * `permit_open` (a permit question the person's table could not answer yet) and `not_remembered` (asked before, nothing changed: a fault of ours). `known`: env.nightAnswers' answer with `seen`; `asked`: the fields sent; `rechecked`: recheckKept's.
+ */
+export function whyAskedAgain(known, asked, rechecked = [], isPermit = () => false) {
+  const open = new Set((known?.open || []).map((each) => each.field)), gone = new Set(rechecked.filter((each) => each.gone).map((each) => each.field)), seen = known?.seen || {}, why = {};
+  const reason = (f) => (open.has(f.field) ? (isPermit(f.label) ? 'permit_open' : 'changed') : gone.has(f.field) || seen[f.field] === 'changed' ? 'changed' : seen[f.field] ? 'not_remembered' : 'never');
+  for (const f of asked) why[reason(f)] = (why[reason(f)] || 0) + 1;
+  return why;
 }
 
 /**
