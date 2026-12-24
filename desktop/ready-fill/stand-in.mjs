@@ -12,6 +12,18 @@ const file = (name, base64) => (base64 ? {data: base64, name, type: 'application
 // batch: {contact, jobs: [{id, url, title, company, kit, cv, letterPdf}]}. The read task (read-night.mjs) adds `background(body)`, its answer to the extension's background poll, and `pageKind(body)`, the AI's page kind;
 // a fill night passes `pageKind` too (night.mjs) and no `background`, so its poll is refused. The auto night (auto-night.mjs) adds `routes`: {route: body => answer} for the form judge and the confirmation.
 // -> {port, close, outcome(url), asked}
+// The required questions a fill left empty, in page order, from its own record: {label, kind: 'text' | 'choice' | 'tick' | 'file', options: the offered answers}. The page's words only: never what was typed, picked or tried.
+// They go to the person's own app in the sealed hand-off (night.mjs, `night.open`); our site's 30-day store gets the labels alone (jobadabra-web api/ready-left.js; owner, 24 Dec 2026).
+const MOST_OPEN = 12, words = (text, most) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
+const kindOf = (type, options) => (type === 'file' ? 'file' : options.length || /^(radio|combobox|select|toggle|choice)/.test(type) ? 'choice' : type === 'checkbox' ? 'tick' : 'text');
+export function openOf({trace, debug} = {}) {
+  const read = new Map((Array.isArray(debug?.form) ? debug.form : []).map(field => [field?.label, field]));
+  return (Array.isArray(trace) ? trace : []).filter(row => row?.required && row.outcome !== 'filled' && words(row.label, 1)).slice(0, MOST_OPEN).map(row => {
+    const field = read.get(row.label), offered = (Array.isArray(field?.options) ? field.options : []).map(each => words(typeof each === 'object' ? each?.label ?? each?.text : each, 60)).filter(Boolean).slice(0, 60);
+    const kind = kindOf(String(row.type || field?.type || ''), offered);
+    return {label: words(row.label, 300), kind, options: kind === 'choice' ? offered : []};
+  });
+}
 const HEARD = ['/extension/event', '/extension/review'];   // read for what they report; nothing to answer
 
 /**
@@ -77,8 +89,8 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       asked.push(route); if (process.env.JP_NIGHT_DEBUG && route === '/extension/event') console.log('event', body.slice(0, 300));
       let parsed = null;
       try { parsed = body ? JSON.parse(body) : null; } catch { /* not JSON */ }
-      if (route === '/extension/run' && parsed?.url) {   // the fill's own record: counts only. An update (`update` set) restates the last pass; a new record is a new pass.
-        const list = passes.get(key(parsed.url)) || [], pass = {fields: Number(parsed.fields) || 0, unfilled: Number(parsed.unfilled) || 0, usd: Number(parsed.usd) || 0};
+      if (route === '/extension/run' && parsed?.url) {   // the fill's own record: counts, and the texts of the questions left empty. An update (`update` set) restates the last pass; a new record is a new pass.
+        const list = passes.get(key(parsed.url)) || [], pass = {fields: Number(parsed.fields) || 0, unfilled: Number(parsed.unfilled) || 0, usd: Number(parsed.usd) || 0, open: openOf(parsed)};
         if (parsed.update && list.length) list[list.length - 1] = {...pass, usd: list[list.length - 1].usd}; else list.push(pass);
         passes.set(key(parsed.url), list);
       }
@@ -95,7 +107,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
   return {
     port: server.address().port, asked,
     // What the fill reported for a job: filled count, required left, the page's role. null until the extension posted its record.
-    outcome: url => { const list = passes.get(key(url)); return list?.length ? {filled: list.reduce((sum, pass) => sum + pass.fields, 0), left: list.at(-1).unfilled, role: roles.get(key(url)) || '', usd: list.reduce((sum, pass) => sum + pass.usd, 0)} : null; },
+    outcome: url => { const list = passes.get(key(url)); return list?.length ? {filled: list.reduce((sum, pass) => sum + pass.fields, 0), left: list.at(-1).unfilled, open: list.at(-1).open, role: roles.get(key(url)) || '', usd: list.reduce((sum, pass) => sum + pass.usd, 0)} : null; },
     started: url => started.get(key(url)) || 0,
     role: url => roles.get(key(url)) || '',
     endedOn: () => ended,   // what the AI called the last page it judged since the reset (forms fill one at a time)

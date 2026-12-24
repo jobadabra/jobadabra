@@ -1,7 +1,7 @@
 // The Full automation task of the cloud runner (`auto`; spec docs/superpowers/specs/2026-11-08-cloud-browser-runner-design.md, "auto"; owner, 10 Nov 2026: "Build it now (Recommended)", "~500/day + alert (Recommended)"):
 // one browser, each queued job's form opened, filled and judged by the extension the way the Mac's hidden browser does it (auto-commands.mjs answers as the Mac's controller), and pressed at most once, only through
 // submit-gate.js after the site reserved its attempt. The net (no-submit.mjs) refuses every send but that job's own pages during its permit; a 401/403/429 ends the job. Jobs run one at a time, each to its outcome.
-// The site hears per job {task: auto, state: submitted | not_submitted | unknown | failed, why, attempt, proof, ms, costMicro}; the log has words and counts only, never a field value or an address.
+// The site hears per job {task: auto, state: submitted | not_submitted | unknown | failed, why, attempt, proof, ms, costMicro}; `empty`: the texts of the required questions left empty (stand-in.mjs), for a job that was not sent. The log has words and counts only, never a field value or an address.
 // Loaded by night.mjs only for this task. Guard: desktop/test/unit/ready-fill/auto-night.test.js; the real press on a local fixture: desktop/integration/extension/auto-night-press.test.mjs.
 import {AUTO_OWNER, PRESS_WINDOW_MS, createAutoLine} from './auto-commands.mjs';
 import {endNight, openNightBrowser} from './night-browser.mjs';
@@ -134,7 +134,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
   async function report(job, started) {
     const outcome = auto.outcome(), ms = now() - started;
     results.set(job.id, outcome);
-    const said = await tell.result({job: job.id, task: 'auto', state: outcome.state, why: outcome.why, attempt: auto.attempt(), proof: auto.proof(), ms, costMicro: tell.costMicro(ms)}).catch(() => ({}));
+    const said = await tell.result({job: job.id, task: 'auto', state: outcome.state, why: outcome.why, empty: outcome.state === 'submitted' ? [] : (standIn.outcome(job.url)?.open || []).map(each => each.label), attempt: auto.attempt(), proof: auto.proof(), ms, costMicro: tell.costMicro(ms)}).catch(() => ({}));
     told.add(job.id);
     return said;
   }
