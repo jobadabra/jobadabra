@@ -84,7 +84,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     const {batch} = await build(chosen), complete = new Map(batch.jobs.map(job => [job.id, job]));
     const key = `${kind}:${slot}`, tries = book().tries[key] || 0, at = now();
     const entry = {run: runName(slot, tries), kind, task, slot, at, state: 'handing', ...(waits ? {waits} : {}), jobs: chosen.filter(job => complete.has(job.code)).map(job => ({code: job.code, url: job.url, title: job.title || '', company: job.company || '', session: uuid()}))};
-    if (!entry.jobs.length) return 0;
+    if (!entry.jobs.length) { log('scheduled run not sent', {kind, why, error: 'a job lacks its kit, CV or answers'}); return 0; }
     const items = await Promise.all(entry.jobs.map(async job => ({...complete.get(job.code), ...(task === 'auto' ? await stamp(job, complete.get(job.code), named) : {})})));
     const ai = ownKey(), draft = {...batch, task, run: entry.run, night: entry.run.slice(0, 10), fillAt: new Date(named ? at : Math.max(slot, at) + START_AFTER_MS).toISOString(), jobs: items, ...(named ? {named: true} : {})};
     const fitted = fitBatch(withOwnAi(draft, ai)), fitting = new Set(fitted.batch.jobs.map(job => job.id));

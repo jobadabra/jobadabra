@@ -297,6 +297,7 @@ export const messages = {
   "filling": "Se completează",
   "submittingSoon": "Se trimite în curând",
   "inCloud": "Se trimite din cloud-ul nostru",
+  "fillingServer": "Se completează pe serverele noastre",
   "submitting": "Se trimite…",
   "connectionOff": "Conexiune oprită",
   "fillingFields": "Se completează · {done} din {total} câmpuri în total",

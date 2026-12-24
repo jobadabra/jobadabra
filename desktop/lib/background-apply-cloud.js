@@ -58,11 +58,19 @@ export function createCloudSide({store, terminals, serial, cache, closeSession, 
      * -> the saved state, or null: an application is open, the person chose a file for it, the store kept another run of it, or the write failed.
      */
     adopt: (job, config) => serial(async () => {
-      if (terminals.byUrl(job.url) || ownFile(job.url, job.session)) return null;
+      const no = async why => { log('apply', 'not marked for our servers', {session: job.session, why}); return null; };
+      if (terminals.byUrl(job.url)) return no('open_here');
+      if (ownFile(job.url, job.session)) return no('own_file');
       const mode = config.mode === 'fill' ? 'fill' : 'auto';   // a run that only fills is never recorded as one that may send
-      const queued = await store.queue(job.url, job.session, mode, {...config, mode}).catch(() => null);
-      const state = queued?.session === job.session ? await store.sendToCloud(job.url, job.session, {fillOnly: mode === 'fill'}).catch(() => null) : null;
-      return state ? enlist(job, state) : null;
+      let failed = '';
+      const caught = error => { failed = String(error?.code || error?.message || error).slice(0, 80); return null; };
+      // A mark left by a run nobody has any more is taken back here, as an ordinary Apply does (24 Dec 2026: a job stayed "queued" with no owner, and every later press was refused).
+      const queued = await store.queue(job.url, job.session, mode, {...config, mode}, session => !!itemFor(session)).catch(caught);
+      if (queued?.session !== job.session) return no(failed || 'held_by_another_run');
+      const state = await store.sendToCloud(job.url, job.session, {fillOnly: mode === 'fill'}).catch(caught);
+      if (state) return enlist(job, state);
+      await store.handoff(job.url, job.session, '', 'cancelled').catch(caught);   // not the server's after all: no mark stays behind
+      return no(failed || (queued.notSentAt ? 'not_sent_before' : queued.maxAutomation ? 'limited' : 'not_ready'));
     }),
     /**
      * A form our server filled for Ready to send: an application handed to the person, with `config.reason`; `server`: what it told; `handoff`: the filled page, kept on this computer before the item is

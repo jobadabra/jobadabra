@@ -297,6 +297,7 @@ export const messages = {
   "filling": "Rellenando",
   "submittingSoon": "Enviando pronto",
   "inCloud": "Enviando desde nuestra nube",
+  "fillingServer": "Rellenando en nuestros servidores",
   "submitting": "Enviando…",
   "connectionOff": "Conexión desactivada",
   "fillingFields": "Rellenando · {done} de {total} campos en total",

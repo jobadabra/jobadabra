@@ -14,10 +14,10 @@ export function pressOf(given) {
   return {state: known ? state : 'sent', reason: known ? (typeof reason === 'string' ? reason.slice(0, 40) : '') : 'unknown', at: time(at), confirmed: known && state === 'sent' && confirmed === true};
 }
 
-/** The site's answer about one form -> {form: {held, until, ended, copyUntil, check}, press}. A form not held always carries why; an unknown why is `not_held`. `untold`: it is over and nothing was said of a press, so it proves none. */
+/** The site's answer about one form -> {form: {held, until, ended, copyUntil, check, paused?}, press}. `paused`: sending is stopped for everyone for now (the site's stop switch); the form is safe. A form not held always carries why; an unknown why is `not_held`. `untold`: it is over and nothing was said of a press, so it proves none. */
 export function heldAnswer(given) {
   const {form: said, press: told} = object(given), form = object(said), held = form.held === true && !form.ended;
-  return {form: {held, until: time(form.until), ended: held ? '' : ENDED.has(form.ended) ? form.ended : 'not_held', copyUntil: time(form.copyUntil), check: form.check === true}, press: {...pressOf(told), ...(!held && !told ? {untold: true} : {})}};
+  return {form: {held, until: time(form.until), ended: held ? '' : ENDED.has(form.ended) ? form.ended : 'not_held', copyUntil: time(form.copyUntil), check: form.check === true, ...(held && form.paused === true ? {paused: true} : {})}, press: {...pressOf(told), ...(!held && !told ? {untold: true} : {})}};
 }
 
 const AGAIN = new Set(['', 'not_a_button', 'not_pressed', 'reserve_failed', 'not_taken']);

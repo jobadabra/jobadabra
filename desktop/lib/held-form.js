@@ -32,7 +32,11 @@ export function createHeldForms({ask, connect, tell, pressing = async () => true
   }
   function message(view, line, given) {
     if (!live(view) || view.line !== line) return;
-    if (given?.kind === 'press') { view.sending = false; say(view, {press: pressOf(given)}); return; }
+    if (given?.kind === 'press') {
+      view.sending = false; say(view, {press: pressOf(given)});
+      if (given.reason === 'reserve_failed') ask(view.job).then(got => { if (got?.ok && live(view) && view.line === line) say(view, {form: {...view.form, paused: heldAnswer(got).form.paused}}); }, () => {});   // no answer, or sending is paused for everyone: the site knows which
+      return;
+    }
     if (given?.kind === 'check') { say(view, {form: {...view.form, check: given.check === true}}); return; }
     tell(view.job, given);
   }

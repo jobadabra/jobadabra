@@ -30,6 +30,7 @@ const WORDS = {
 export function backgroundStatus(item, {ready = false, fields = null, linkOff = false} = {}) {
   const state = item?.background?.state, words = WORDS[state];
   if (!words) return null;
+  if (state === 'cloud' && item.background.mode === 'fill') return [t('helperState.fillingServer'), 'info'];   // a run that only fills sends nothing (24 Dec 2026: it read "Sending from our cloud")
   if (state === 'queued' && linkOff) return [t('helperState.connectionOff'), 'warn'];   // the hidden browser's extension is told to start through the app's own socket: while it is closed the job cannot start, whatever turn it is
   // Why (owner's live test on 0.9.72, via coordinator 27, 19 Dec 2026): a job filled again read "Queued" with nothing else filling. It waits only for the hidden browser to claim it, so it is
   // starting; "Queued" is for a job behind the slots that are all taken (lib/background-apply-controller.js waitsForSlot).

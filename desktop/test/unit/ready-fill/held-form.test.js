@@ -75,6 +75,12 @@ test('after a press that did not count, the person may press Send again', async 
   assert.equal(b.sent.length, 2);
 });
 
+test('a Send that was not taken: the site is asked why, so a pause for everyone is told, and gone once it is over', async () => {
+  const b = bench(), refused = async paused => { b.answers.push({...HELD, form: {...HELD.form, ...(paused ? {paused} : {})}}); b.sockets[0].on.message({kind: 'press', state: 'idle', reason: 'reserve_failed'}); await settle(); return [b.last().form.paused, b.last().next]; };
+  await b.forms.open('a');
+  assert.deepEqual([await refused(true), await refused(false)], [[true, 'send'], [undefined, 'send']]);
+});
+
 test('closing the view ends its connection, also one still on its way', async () => {
   const b = bench();
   const opening = b.forms.open('a');
