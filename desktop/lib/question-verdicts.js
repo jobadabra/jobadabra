@@ -110,10 +110,11 @@ export function noteLearned(storage, pairs, {url = '', company = ''} = {}) {
   storage.saveSettings({questionVerdicts: next});
 }
 
-/** Notes that `question` is one more way forms ask for the fact `fact` of Your details (its line's label; lib/answer-home.js). Words only, never an answer: the answer lives on the fact's own line. */
-export function noteJoined(storage, question, fact) {
+/** Notes that `question` is one more way forms ask for the fact `fact` of Your details (its line's label; lib/answer-home.js). The answer lives on the fact's own line.
+ * agrees: [the fact's value, this wording's own value] when it has a line of its own and the AI called the two the same, so the person is not asked to choose between them (renderer/fact-group.js). */
+export function noteJoined(storage, question, fact, agrees = null) {
   const next = {...cached(storage)}, key = keyOf(question);
-  next[key] = {question, asked: 0, ...next[key], joined: fact};
+  next[key] = {question, asked: 0, ...next[key], joined: fact, agrees};
   const keys = Object.keys(next);
   for (const each of keys.slice(0, Math.max(0, keys.length - MAX))) delete next[each];
   storage.saveSettings({questionVerdicts: next});

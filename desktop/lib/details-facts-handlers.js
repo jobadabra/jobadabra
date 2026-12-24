@@ -4,6 +4,9 @@
 import {displayText} from '../i18n/display-values.js';
 import * as sections from './profile-sections.js';
 import {withUses} from './declarations.js';
+import {choose} from './fact-choice.js';
+import {withWays} from './fact-ways.js';
+import {cached} from './question-verdicts.js';
 import {move, moveDue, openConflicts, resolve} from './profile-move.js';
 import {judgeNew} from './details-review.js';
 import {claudeAi} from './question-ai.js';
@@ -36,6 +39,8 @@ const DEMO_FACTS = {eligibility: [{label: 'Nationality', value: 'United Kingdom'
 // What the AI read in the older lines (lib/eligibility-older.js): fictional, for the screenshots.
 const DEMO_OLDER = [];
 const DEMO_WHICH = [{home: 'availability', topic: 'notice period', choices: [{label: 'Notice period', value: '2 months', page: 'profile'}, {label: 'Notice period / earliest start', value: '3 months', page: 'answers'}]}];
+// The sections as the screen shows them: a declaration's uses, and each fact with the other ways forms ask for it.
+const shown = (storage, found) => { const used = withUses(storage, found); return {...used, availability: withWays(used.availability || [], cached(storage))}; };
 const empty = () => Object.fromEntries(Object.keys(sections.SECTIONS).map(key => [key, []]));
 
 // ai/copy: a test passes its own.
@@ -94,7 +99,7 @@ export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected,
       const found = await sections.read(storage);
       writeRights(storage, found.eligibility);   // the engine's copy follows the Profile, also after an edit made in Notion itself
       if (changed || Date.now() - started > 2000) log('profile', 'Your details settled', {ms: Date.now() - started, changed});   // (only when something moved or it was slow) timing and a count, never a value
-      return {ok: !error, error, changed, sections: withUses(storage, found), formats: await kinds.formatsOf(storage, found, ai()), tidied: tidied(), conflicts: await openConflicts(storage).catch(() => storage.settings().profileConflicts || []), setAside: list(storage).filter(each => each.source === 'profile')};
+      return {ok: !error, error, changed, sections: shown(storage, found), formats: await kinds.formatsOf(storage, found, ai()), tidied: tidied(), conflicts: await openConflicts(storage).catch(() => storage.settings().profileConflicts || []), setAside: list(storage).filter(each => each.source === 'profile')};
     } catch (failed) { return {ok: false, error: failed.message, sections: empty(), conflicts: [], setAside: []}; }
   };
   ipcMain.handle('detailsFacts', () => opening ||= open().finally(() => { opening = null; }));
@@ -104,7 +109,7 @@ export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected,
   ipcMain.handle('zoneSuggestions', async (_event, names) => (DEMO ? {} : suggestZones(storage, names, {ai: ai()}).catch(() => ({}))));
   ipcMain.handle('detailsFactsNow', async () => {
     if (DEMO || !connected()) return {...await open(), settling: false};
-    try { return {ok: true, sections: withUses(storage, await sections.read(storage)), formats: {}, tidied: tidied(), conflicts: [], setAside: [], settling: true}; } catch (failed) { return {ok: false, error: failed.message, sections: empty(), conflicts: [], setAside: []}; }
+    try { return {ok: true, sections: shown(storage, await sections.read(storage)), formats: {}, tidied: tidied(), conflicts: [], setAside: [], settling: true}; } catch (failed) { return {ok: false, error: failed.message, sections: empty(), conflicts: [], setAside: []}; }
   });
   ipcMain.handle('undoDetailsTidy', async () => {
     if (DEMO) return {ok: true};
@@ -130,6 +135,11 @@ export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected,
     if (DEMO) return {ok: true};
     const gate = needsNotion('profile');
     return gate || undoSetAside(storage, String(id || '')).catch(error => ({ok: false, error: error.message}));
+  });
+  ipcMain.handle('chooseFactAnswer', async (_, fact, value) => {
+    if (DEMO) return {ok: true};
+    const gate = needsNotion('profile');
+    return gate || choose(storage, String(fact || ''), String(value || '')).catch(error => ({ok: false, error: error.message}));
   });
   ipcMain.handle('resolveDetailsConflict', async (_, topic, pick) => {
     if (DEMO) return {ok: true};

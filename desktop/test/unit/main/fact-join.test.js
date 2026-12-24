@@ -31,12 +31,12 @@ function ai({fact = '', says = '', home = 'availability', clarity = 'clear', id 
   }}}};
 }
 const lines = async storage => (await sections.read(storage)).availability;
-const NOTICE = {label: 'Notice period', value: '0 months'};
+const NOTICE = {label: 'Notice period', value: '4 months'};
 
 test('the same fact with the same answer in other words: no second line, and the wording is linked to the fact', async t => {
   const storage = fresh(t), judge = ai({fact: 'Notice period', says: 'same'});
   await sections.save(storage, 'availability', [NOTICE]);
-  const done = await questions.remember(storage, LONG, '0 Months', undefined, {ai: judge});
+  const done = await questions.remember(storage, LONG, '4 Months', undefined, {ai: judge});
   assert.deepEqual([done.ok, done.home], [true, 'availability']);
   assert.deepEqual(await lines(storage), [NOTICE]);
   assert.deepEqual(joinedTo(cached(storage), 'Notice period'), [LONG]);
@@ -61,7 +61,7 @@ test('a fact nobody answered yet takes the answer on its own line, whatever the 
 
 test('no word from the AI on the fact, a line it made up, or a fact of its own: saved beside the others as today', async t => {
   for (const judge of [ai(), ai({id: 's99', says: 'same'}), ai({fact: 'Salary expectation', says: ''})]) {
-    const storage = fresh(t), pay = {label: 'Salary expectation', value: 'CHF 120,000'};
+    const storage = fresh(t), pay = {label: 'Salary expectation', value: 'CHF 118,000'};
     await sections.save(storage, 'availability', [pay]);
     await questions.remember(storage, PAY, 'EUR 90,000', undefined, {ai: judge});
     assert.deepEqual(await lines(storage), [pay, {label: PAY, value: 'EUR 90,000'}]);
@@ -71,8 +71,8 @@ test('no word from the AI on the fact, a line it made up, or a fact of its own: 
 test('a wording that already has a line of its own keeps it: the newer answer replaces that line only', async t => {
   const storage = fresh(t);
   await sections.save(storage, 'availability', [NOTICE, {label: LONG, value: '1 month'}]);
-  await questions.remember(storage, LONG, '0 months', undefined, {ai: ai({fact: 'Notice period', says: 'same'})});
-  assert.deepEqual(await lines(storage), [NOTICE, {label: LONG, value: '0 months'}]);
+  await questions.remember(storage, LONG, '4 months', undefined, {ai: ai({fact: 'Notice period', says: 'same'})});
+  assert.deepEqual(await lines(storage), [NOTICE, {label: LONG, value: '4 months'}]);
 });
 
 test('a fact answered while the AI was thinking, or one that could not be read before it, is never replaced', async t => {
@@ -91,7 +91,7 @@ test('Answer once joins too, and the open question leaves the page; prose, anoth
   await sections.save(storage, 'availability', [NOTICE]);
   await page.write(`## Common questions\n- ${LONG}: ❓\n- Which languages do you speak?: ❓\n- Anything else?: ❓\n`);
   const open = async question => (await questions.list(storage)).find(each => each.question === question).key;
-  assert.equal((await questions.answer(storage, await open(LONG), '0 months.', undefined, null, {ai: ai({fact: 'Notice period', says: 'same'})})).home, 'availability');
+  assert.equal((await questions.answer(storage, await open(LONG), '4 months.', undefined, null, {ai: ai({fact: 'Notice period', says: 'same'})})).home, 'availability');
   assert.equal((await questions.answer(storage, await open('Which languages do you speak?'), 'German B2', undefined, null, {ai: ai({fact: 'Notice period', says: 'same', home: 'languages'})})).home, 'languages');
   assert.deepEqual(await questions.answer(storage, await open('Anything else?'), 'Dear team', undefined, null, {ai: ai({fact: 'Notice period', says: 'same', clarity: 'prose'})}), {ok: true});
   assert.deepEqual([await lines(storage), (await sections.read(storage)).languages], [[NOTICE], [{label: 'Which languages do you speak?', value: 'German B2'}]]);
@@ -101,8 +101,8 @@ test('Answer once joins too, and the open question leaves the page; prose, anoth
 
 test('the review of Your details joins the same way', async t => {
   const storage = fresh(t);
-  await openStore(storage).page('profile').write(`## Other\n- ${LONG}: ❓\n\n## ${sections.SECTIONS.availability}\n- Notice period: 0 months\n`);
-  const done = await answerReview(storage, `details:open:${JSON.stringify({page: 'profile', label: LONG})}`, '0 months', {ai: ai({fact: 'Notice period', says: 'same'})});
+  await openStore(storage).page('profile').write(`## Other\n- ${LONG}: ❓\n\n## ${sections.SECTIONS.availability}\n- Notice period: 4 months\n`);
+  const done = await answerReview(storage, `details:open:${JSON.stringify({page: 'profile', label: LONG})}`, '4 months', {ai: ai({fact: 'Notice period', says: 'same'})});
   assert.equal(done.ok, true);
   assert.deepEqual(await lines(storage), [NOTICE]);
   assert.doesNotMatch(await openStore(storage).page('profile').text(), /How long/, 'the open question left the page');

@@ -123,7 +123,7 @@ test('the collapsed compensation card shows every saved market without opening t
   refreshDetailsRead();
 
   const visibleValues = readBox.querySelector('.fact-sum-grid').querySelectorAll('.fact-sum-value');
-  assert.deepEqual(visibleValues.map(cell => cell.textContent), rows.map(([, value]) => value));
+  assert.deepEqual(visibleValues.map(cell => cell.textContent), rows.map(([, value]) => value.replace(/^(\d+)(\d{3}) /, '$1,$2 ')));
   assert.equal(card.classList.contains('is-editing'), false);
 });
 

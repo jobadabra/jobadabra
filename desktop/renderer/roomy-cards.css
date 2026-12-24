@@ -133,6 +133,15 @@ summary.survey-saved::-webkit-details-marker { display: none; }
 .fact-sum-label { font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
 .fact-sum-value { font-size: var(--fs-value); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .fact-sum > .link { justify-self: start; }
+/* One fact, its other wordings and the choice between two answers (availability-view.js). */
+.fact-ways-grid > .fact-sum-cell { align-content: start; justify-items: start; }
+.fact-ways > p { margin: var(--sp-1) 0 0 var(--sp-4); }
+.fact-places { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-2) var(--sp-5); align-items: baseline; margin: var(--sp-1) 0; }
+.fact-places dd { margin: 0; }
+.fact-choice { display: grid; gap: var(--sp-3); padding: var(--sp-1) 0 var(--sp-1) var(--sp-4); border-left: 4px solid var(--warn); }
+.fact-choice > p { margin: 0; }
+.fact-choice-row { display: grid; grid-template-columns: minmax(0, 380px) auto; justify-content: start; align-items: center; gap: var(--sp-4); }
+.fact-choice-words { display: grid; gap: var(--sp-1); min-width: 0; }
 .panel.roomy .read-values { margin-left: calc(var(--tile-lg) + var(--sp-3)); }
 @container (max-width: 520px) { .fact-sum, .panel.roomy .read-values { margin-left: 0; } .fact-sum-grid { grid-template-columns: minmax(0, 1fr); } }
 

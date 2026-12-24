@@ -24,7 +24,7 @@ const lines = async storage => (await sections.read(storage)).availability;
 
 test('two different answers both stay readable by every fill, even when the AI calls them the same', async t => {
   for (const [name, first, second] of [
-    ['per month and per year', ['Salary expectation, US', '60000 USD/year'], ['Expected salary (in USD, monthly)', '5,000']],
+    ['per month and per year', ['Salary expectation, US', '56000 USD/year'], ['Expected salary (in USD, monthly)', '5,000']],
     ['the same number per month and per year', ['Pay in USD per year', '5,000'], ['Expected salary (in USD, monthly)', '5,000']],
     ['on site and remote', ['Day rate on site', 'EUR 410'], ['Day rate remote', 'EUR 370']],
     ['the condition in the answer', ['Day rate', '410 EUR/day on site'], ['Your day rate?', '410 EUR/day remote']],
@@ -52,12 +52,12 @@ test('an amount never takes the empty "Salary expectation" line: the question th
 
 test('equal means equal: the same words, amount or duration; anything else is another answer', () => {
   const equal = (a, b) => sameAnswer({label: 'x', value: a}, {label: 'y', value: b});
-  for (const [a, b] of [['Yes', 'yes.'], ['120000 CHF/year', "CHF 120'000 per year"], ['120000 CHF/year', 'CHF 120,000'], ['1 month', '1 months'], ['zwei Monate', 'Zwei  Monate']]) assert.equal(equal(a, b), true, `${a} | ${b}`);
-  for (const [a, b] of [['120000 CHF/year', '10,000 CHF/month'], ['410', '370'], ['1.5', '15'], ['410 remote', '410'], ['none', '0 months'], ['30 days', '1 month'], ['', '']]) assert.equal(equal(a, b), false, `${a} | ${b}`);
+  for (const [a, b] of [['Yes', 'yes.'], ['118000 CHF/year', "CHF 118'000 per year"], ['118000 CHF/year', 'CHF 118,000'], ['1 month', '1 months'], ['zwei Monate', 'Zwei  Monate']]) assert.equal(equal(a, b), true, `${a} | ${b}`);
+  for (const [a, b] of [['118000 CHF/year', '10,000 CHF/month'], ['410', '370'], ['1.5', '15'], ['410 remote', '410'], ['none', '4 months'], ['30 days', '1 month'], ['', '']]) assert.equal(equal(a, b), false, `${a} | ${b}`);
 });
 
 test('an answer an earlier build folded into a different one gets its line back, once; an equal one stays folded', async t => {
-  const storage = fresh(t), at = '2026-12-24T11:00:00.000Z', year = {label: 'Salary expectation, US', value: '60000 USD/year', kind: 'salary'}, notice = {label: 'Notice period', value: '3 months', kind: 'duration'};
+  const storage = fresh(t), at = '2026-12-24T11:00:00.000Z', year = {label: 'Salary expectation, US', value: '56000 USD/year', kind: 'salary'}, notice = {label: 'Notice period', value: '3 months', kind: 'duration'};
   await sections.save(storage, 'availability', [year, notice]);
   const month = {label: 'Expected salary (in USD, monthly)', value: '5,000'};
   storage.saveSettings({factHistory: [{question: month.label, value: month.value, fact: year.label, at}, {question: 'Your notice?', value: '1 month', fact: notice.label, at}, {question: notice.label, value: '1 month', fact: notice.label, at: '2026-12-24T12:00:00.000Z'}]});
