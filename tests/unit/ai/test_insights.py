@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from src.ai import insights_text
 from src.ai import insights, insights_data
 from src.stores import open_stores
 from src.stores import memory, notion_blocks
@@ -309,7 +310,7 @@ class WeeklyTests(unittest.TestCase):
         self.assertIsNone(cleared, 'cleared after the send, so no other message carries it')
         self.assertEqual((part['id'], part['title'], part['listTitle'], part['keys'], part['more']['url']),
                          ('week', 'Your week', 'What to change', ['week:2026-09-28'], 'https://www.jobadabra.top/open?view=activity'))
-        self.assertEqual(part['figures'][0], {'n': '1', 'label': 'sent this week'})
+        self.assertEqual(part['figures'][0], {'n': '1', 'label': 'sent 22 Sep – 28 Sep'})
         self.assertEqual(part['lines'], [insights.action_of(each) for each in WEEKLY['change']][:3])
 
     def test_a_change_line_keeps_its_action_and_a_figure_is_red_only_where_the_funnel_says_so(self):
@@ -317,11 +318,15 @@ class WeeklyTests(unittest.TestCase):
                          'Clear the backlog of 38 prepared applications in Applying')
         self.assertEqual(insights.action_of('Envoyez les candidatures prêtes : une seule est partie'), 'Envoyez les candidatures prêtes')
         self.assertTrue(insights.action_of('word ' * 40).endswith('…'))
-        reply = lambda decided, rate: {'applications': {'funnel': {'steps': [{}, {}, {'decided': decided, 'decided_conversion': rate, 'benchmark': 0.25}]}}, 'market': {}}
+        reply = lambda decided, rate: {'applications': {'period': {'from': '2026-12-08', 'to': '2026-12-14'}, 'funnel': {'steps': [{}, {}, {'decided': decided, 'decided_conversion': rate, 'benchmark': 0.25}]}}, 'market': {}}
         figure = lambda data: insights.week_part({'change': []}, data, '2026-12-14')['figures'][-1]
         self.assertEqual(figure(reply(12, 1 / 12)), {'n': '8%', 'label': 'replied (usual 25%)', 'low': True})
         self.assertNotIn('low', figure(reply(3, 0.0)), 'too few decided applications to say it is low')
         self.assertNotIn('low', figure(reply(12, 0.5)))
+
+    def test_the_numbers_are_written_in_words(self):
+        self.assertEqual(insights_text.counted({'Rejected': 3, 'Replied': 2}), '3 rejected, 2 replied')
+        self.assertEqual(insights_text.counted({}), 'none')
 
     def test_the_week_words_exist_in_every_language(self):
         root = Path(__file__).resolve().parents[3] / 'src' / 'notification_catalogs'
@@ -343,7 +348,9 @@ class WeeklyTests(unittest.TestCase):
             with patched():
                 insights.run(None, stores, 'claude-sonnet-5-5', now=monday, client=FakeClient(dict(WEEKLY, next_action=picked)))
             [row] = stores.insights.list()
-            self.assertEqual(json.loads(row['fields']['data']) if 'data' in row['fields'] else None, kept, picked)
+            stored = json.loads(row['fields']['data'])
+            self.assertEqual(stored.pop('period'), {'from': '2026-09-22', 'to': '2026-09-28'})   # the days the report counted, named beside its title
+            self.assertEqual(stored or None, kept, picked)
         self.assertIn('next_action', insights.WEEKLY_SCHEMA['required'])
 
 
@@ -400,8 +407,8 @@ class SearchAnalysisMessageTests(unittest.TestCase):
     REPORT = dict(WEEKLY, finding='Replies came only from jobs posted under 3 days ago (4 of 4)', issues=[])
 
     def test_the_message_opens_with_the_finding_when_there_is_one(self):
-        lines = insights.weekly_message(self.REPORT).split('\n')
-        self.assertEqual(lines[:2], ['📊 <b>Search analysis</b>', 'Last 7 days'])
+        lines = insights.weekly_message(self.REPORT, period={'from': '2026-12-15', 'to': '2026-12-21'}).split('\n')
+        self.assertEqual(lines[:2], ['📊 <b>Search analysis</b>', '15 Dec – 21 Dec'])
         self.assertEqual(lines[3], '<b>Quiet week: 2 applications, no replies yet</b>')
         self.assertEqual(lines[4], '<b>Finding:</b> Replies came only from jobs posted under 3 days ago (4 of 4)')
 
@@ -411,7 +418,7 @@ class SearchAnalysisMessageTests(unittest.TestCase):
         self.assertNotIn('Search review', text)
 
     def test_the_notion_page_starts_with_the_finding_as_a_callout(self):
-        stats = {'applications': {'applications': 2, 'applied_last_7_days': 2, 'outcomes': {}, 'interview_rate_of_decided': 0},
+        stats = {'applications': {'applications': 2, 'period': {'from': '2026-12-15', 'to': '2026-12-21'}, 'applied_last_7_days': 2, 'outcomes': {}, 'interview_rate_of_decided': 0},
                  'market': {'open_jobs': 1, 'eligible': 1, 'language_blocked': 0, 'new_last_7_days': 1, 'technologies_in_good_fit_jobs': []},
                  'week': {'event_counts': {}, 'insights_last_7_days': []}}
         first = insights.weekly_blocks(self.REPORT, stats)[0]

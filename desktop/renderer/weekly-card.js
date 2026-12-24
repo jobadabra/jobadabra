@@ -16,8 +16,10 @@
 // Only what the message holds is read out of it; the link line at the end belongs to Telegram, and the report's
 // confidence and its "priorities from recurring evidence" live on the Notion page, not here, so the card omits them
 // rather than inventing them.
-const HEAD = /^📊\s*(?:Weekly report|Search analysis)(?:\s*·\s*last 7 days)?\s*:?$/;
-const SUBTITLE = /^Last 7 days$/i;   // the plain layout (src/tgcard.py) puts it on its own line under the title
+// The days under the title: "15 Dec – 21 Dec" (src/ai/insights_text.py days_words); older messages said "Last 7 days", which names no days.
+const RANGE = String.raw`\d{1,2}\s+\p{L}+\.?\s*–\s*\d{1,2}\s+\p{L}+\.?`;
+const HEAD = new RegExp(String.raw`^📊\s*(?:Weekly report|Search analysis)(?:\s*·\s*(?:last 7 days|(${RANGE})))?\s*:?$`, 'u');
+const SUBTITLE = new RegExp(String.raw`^(?:Last 7 days|(${RANGE}))$`, 'iu');   // the plain layout (src/tgcard.py) puts it on its own line under the title
 const FINDING = /^(?:💡\s*|Finding:\s*)(.+)$/;
 const WORKED = /^(?:✅\s*)?Worked\s*$/;
 const CHANGE = /^(?:🔧\s*)?Change next week\s*$/;
@@ -33,8 +35,11 @@ export function parseWeekly(text) {
   if (!HEAD.test(lines[0] || '')) return null;  // not a weekly report: another card's message, or plain text
   const weekly = {headline: '', finding: '', summary: '', worked: [], change: [], focus: ''};
   let section = '';
+  const headed = HEAD.exec(lines[0])[1];
+  if (headed) weekly.days = headed;
   for (const line of lines.slice(1)) {
-    if (SUBTITLE.test(line) && !weekly.headline) continue;
+    const subtitle = !weekly.headline && SUBTITLE.exec(line);
+    if (subtitle) { if (subtitle[1]) weekly.days = subtitle[1]; continue; }
     if (FOCUS_HEAD.test(line)) { section = 'focus'; continue; }
     if (section === 'focus' && !weekly.focus && !LINK.test(line)) { weekly.focus = line; continue; }
     if (WORKED.test(line)) { section = 'worked'; continue; }

@@ -127,7 +127,6 @@ export const messages = {
   "state.m005": "¿A qué empleo corresponde este correo?",
   "state.m009": "Abrir correo",
   "state.m010": "Abrir chat",
-  "suggestions.m007": "Tu semana",
   "suggestions.m009": "Analizar ahora",
   "suggestions.m010": "desde tu último análisis ({value})",
   "suggestions.m011": "desde que empezaste",

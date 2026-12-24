@@ -26,7 +26,7 @@ import os
 import re
 from statistics import mean
 
-from .. import digest, notify, notification_language, store, notification_cards as cards
+from .. import digest, notify, notification_language, sent, store, notification_cards as cards
 from ..notion.ledger import REPLY
 from . import cost, engine, enrich, score
 from . import insights_data as data_of
@@ -173,7 +173,7 @@ def market_stats(db, profile, now):
         'language_blocked': sum(digest.language_blocked(j) for j in with_facts),
         'scored': len(scored), 'good_fit (score>=%d)' % GOOD_FIT: len(good),
         'near_miss (score %d-%d)' % (NEAR_MISS, GOOD_FIT - 1): len(near),
-        'new_last_7_days': sum((j.get('first_seen_at') or '') >= (now - timedelta(days=7)).isoformat() for j in jobs),
+        'new_last_7_days': sum((j.get('first_seen_at') or '')[:10] >= sent.week(now.astimezone(data_of.TZ).date())[0] for j in jobs),
         'by_region': {place: dict(c) for place, c in sorted(regions.items(), key=lambda kv: -kv[1]['open'])},
         'technologies_in_eligible_jobs': tech_table(eligible),
         'technologies_in_good_fit_jobs': tech_table(good, 15),
@@ -241,12 +241,12 @@ def weekly(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, client=
                                'body': to_markdown(weekly_blocks(report, data)), 'fields': {
         'basis': 'Both', 'confidence': report['confidence'], 'sample_size': data['applications']['applications'],
         'evidence': report['summary'], 'action': report['focus'], 'cost': round(usd, 4), 'model': model,
-        **door_field(report.get('next_action'))}})
+        **door_field(report.get('next_action'), data['applications']['period'])}})
     learning.publish(stores, report['issues'], now, model)
     if send:
         notify.with_part(week_part(report, data, now.date().isoformat(), notification_language.language(os.environ)))   # the daily e-mail's short form
         tried = try_line.chosen()
-        send(cards.with_buttons(weekly_message(report, stores.link(row['id']) or '', tried), keyboard(row['id']),
+        send(cards.with_buttons(weekly_message(report, stores.link(row['id']) or '', tried, period=data['applications']['period']), keyboard(row['id']),
                                 [['insight.useful', 'insight.notUseful', 'insight.act']]), keyboard(row['id']))
         notify.with_part(None)   # a send that queued nothing leaves no part for another message
         if tried:

@@ -44,13 +44,13 @@ learning.publish(stores, [issue], datetime(2026, 10, 8), 'claude-sonnet-5-5')
 report = {'headline': 'Quiet week: 2 applications, 1 interview', 'finding': 'Replies came only from jobs posted under 3 days ago',
           'summary': 'You sent 2 applications and had a first interview.', 'issues': [issue], 'worked': ['The recruiter channel: 2 of 2 replied'],
           'change': ['Send the 5 drafted kits', 'Apply within 3 days of posting'], 'focus': 'Five applications to fresh postings', 'confidence': 'Medium'}
-stats = {'applications': {'applications': 12, 'applied_last_7_days': 2, 'outcomes': {'Rejected': 3}, 'interview_rate_of_decided': '25%'},
+stats = {'applications': {'applications': 12, 'period': {'from': '2026-10-03', 'to': '2026-10-09'}, 'applied_last_7_days': 2, 'outcomes': {'Rejected': 3}, 'interview_rate_of_decided': '25%'},
          'week': {'event_counts': {'Replied': 2}, 'insights_last_7_days': [{'date': '2026-10-06', 'category': 'Timing',
                   'headline': 'Replies come within 2 days of applying', 'feedback': 'Useful'}]},
          'market': {'open_jobs': 214, 'eligible': 120, 'language_blocked': 9, 'new_last_7_days': 31,
                     'technologies_in_good_fit_jobs': [{'tech': 'Kubernetes', 'jobs': 40, 'in_profile': True}, {'tech': 'Go', 'jobs': 10, 'in_profile': False}]}}
 stores.insights.add({'day': '2026-10-09', 'category': insights.WEEKLY, 'title': report['headline'],
                      'body': to_markdown(insights_text.weekly_blocks(report, stats)),
-                     'fields': {'basis': 'Both', 'confidence': report['confidence'], 'sample_size': 12, 'evidence': report['summary'],
+                     'fields': {'data': '{"period": {"from": "2026-10-03", "to": "2026-10-09"}}', 'basis': 'Both', 'confidence': report['confidence'], 'sample_size': 12, 'evidence': report['summary'],
                                 'action': report['focus'], 'cost': 0.03, 'model': 'claude-sonnet-5-5'}})
 print(json.dumps(list(reversed(stores.insights.rows)), ensure_ascii=False, indent=1))

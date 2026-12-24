@@ -127,7 +127,6 @@ export const messages = {
   "state.m005": "Zu welcher Stelle gehört diese E-Mail?",
   "state.m009": "E-Mail öffnen",
   "state.m010": "Chat öffnen",
-  "suggestions.m007": "Deine Woche",
   "suggestions.m009": "Jetzt analysieren",
   "suggestions.m010": "seit deiner letzten Analyse ({value})",
   "suggestions.m011": "seit deinem Start",

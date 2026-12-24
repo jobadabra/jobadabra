@@ -10,6 +10,7 @@ One entry, the producer interface every screen draws (Focus Suggestions, the Job
 - actions[].do: what the app does in one press (renderer/suggestions.js maps each to its handler).
 Guarded by tests/unit/ai/test_suggestions.py; the screens by desktop/test/unit/renderer/suggestions.test.js.
 """
+from . import sent
 from .ui_copy import text, join
 from .focus_items import date_words
 from datetime import date, datetime, timedelta
@@ -110,10 +111,9 @@ def _valid_door(picked):
     return {'door': name, 'label': label} if name in DOORS and label and len(label) <= DOOR_LABEL_MAX else None
 
 
-def door_field(picked):
-    """The weekly report's next_action as its row's fields: {'data': JSON} when the AI picked a door it may, else {} (Read the week)."""
-    found = _valid_door(picked)
-    return {'data': json.dumps(found, ensure_ascii=False)} if found else {}
+def door_field(picked, period):
+    """The weekly report's row fields: {'data': JSON} holding the days it counted and, when the AI picked a door it may, its next_action."""
+    return {'data': json.dumps({**(_valid_door(picked) or {}), 'period': period}, ensure_ascii=False)}
 
 
 def door(record, doors):
@@ -132,7 +132,13 @@ def week_entry(insights, now, doors):
         return None
     row = max(weeks, key=lambda r: (r['day'], r.get('created_at') or ''))
     actions = [found for found in (door(row, doors),) if found] + [{'label': text('focusCards.suggestions.m006', 'Read the week'), 'do': 'read_week', 'link': row.get('link') or ''}]
-    return _entry('week', home='focus', topic='search', source=text('focusCards.suggestions.m007', 'Your week'), title=row['title'], detail=_extra(row, 'action'),
+    try:
+        stored = json.loads(_extra(row, 'data') or '{}')
+    except ValueError:
+        stored = {}
+    first, last = (date_words(day, '%d %b', f'{day.day} {day:%b}') for day in map(date.fromisoformat, sent.covered(row['day'], stored)))
+    source = join(' – ', [first, last])   # the chip already says Your week
+    return _entry('week', home='focus', topic='search', source=source, title=row['title'], detail=_extra(row, 'action'),
                   evidence=[_extra(row, 'evidence')], row_id=row['id'], key=f"row:{row['id']}", actions=actions)
 
 

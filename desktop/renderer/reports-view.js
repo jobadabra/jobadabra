@@ -10,10 +10,20 @@ const newest = (a, b) => String(b.day || '').localeCompare(String(a.day || '')) 
 const lines = value => String(value || '').split('\n').map(line => plain(line.replace(/^\s*[-*•]\s+/, ''))).filter(Boolean);
 
 // Newest first; a day with several (re-runs) keeps its newest.
+// The days a report counted: what it stored (src/sent.py covered), else (saved before 24 Dec 2026) the 8 days its code counted up to the day it was made.
+// Why (24 Dec 2026, owner): Monday's "0 applications sent in the last 7 days" read as a live count on Thursday, so a report always names its days.
+export function coveredDays(row) {
+  let period = null;
+  try { period = JSON.parse(row.fields?.data || '{}').period; } catch { period = null; }   // an unreadable field reads as an older report
+  const made = String(row.day || '').slice(0, 10), before = () => new Date(Date.parse(`${made}T00:00:00Z`) - 7 * 86400000).toISOString().slice(0, 10);
+  if (period?.from && period?.to) return `${dayLabel(period.from)} – ${dayLabel(period.to)}`;
+  return Date.parse(made) ? `${dayLabel(before())} – ${dayLabel(made)}` : '';
+}
+
 export function weeklyReports(insights = []) {
   const seen = new Set();
   return insights.filter(row => row.category === WEEKLY).sort(newest).filter(row => !seen.has(row.day) && seen.add(row.day))
-    .map(row => ({id: row.id, day: row.day, title: plain(row.title), confidence: row.fields?.confidence || '', groups: groupsOf(row.body)}));
+    .map(row => ({id: row.id, day: row.day, title: plain(row.title), confidence: row.fields?.confidence || '', days: coveredDays(row), groups: groupsOf(row.body)}));
 }
 
 // A weekly report (weeklyReports) as the card Recent activity draws (pages/activity-cards.js weeklyCard: headline, finding,
@@ -26,8 +36,11 @@ export function linked(line) {
   const text = textOf(line), found = TRAILING_URL.exec(text);
   return found ? {text: found[1].trim(), url: found[2]} : {text};
 }
+// A report saved before 24 Dec 2026 holds its counts as code ("{'Rejected': 3}"); shown in words, the stored text untouched.
+const inWords = text => text.replace(/\{(?:'[^'{}]+': \d+(?:, )?)*\}/g, counts =>
+  [...counts.matchAll(/'([^']+)': (\d+)/g)].map(([, name, count]) => `${count} ${name.toLowerCase()}`).join(', ') || 'none');
 export function weeklyCardOf(week) {
-  const weekly = {headline: week.title, finding: '', summary: '', worked: [], change: [], focus: ''};
+  const weekly = {headline: week.title, ...(week.days && {days: week.days}), finding: '', summary: '', worked: [], change: [], focus: ''};
   const extra = [];
   for (const part of week.groups || []) {
     const lines = (part.lines || []).map(textOf).filter(Boolean);
@@ -37,7 +50,7 @@ export function weeklyCardOf(week) {
       weekly.summary = (part.lines || []).filter(line => line !== callout).map(textOf).filter(Boolean).join(' ');
     } else if (CARD_PARTS[part.title] === 'focus') weekly.focus = lines.join(' ');
     else if (CARD_PARTS[part.title]) weekly[CARD_PARTS[part.title]] = lines;
-    else extra.push({title: part.title, lines: (part.lines || []).map(linked).filter(line => line.text || line.url)});
+    else extra.push({title: part.title, lines: (part.lines || []).map(linked).map(line => (part.title === 'Numbers' ? {...line, text: inWords(line.text)} : line)).filter(line => line.text || line.url)});
   }
   return {weekly, extra};
 }

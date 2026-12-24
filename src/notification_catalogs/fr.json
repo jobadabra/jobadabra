@@ -112,7 +112,7 @@
   "weekly.change": "À changer la semaine prochaine",
   "weekly.focus": "Priorité",
   "weekly.title": "Analyse de la recherche",
-  "weekly.period": "7 derniers jours",
+  "weekly.period": "{first} – {last}",
   "weekly.fullReport": "Rapport complet dans Notion",
   "try.lead": "À essayer",
   "try.open": "Ouvrir",
@@ -317,7 +317,7 @@
   "weekly.week": "Votre semaine",
   "weekly.toChange": "À changer",
   "weekly.fullReportShort": "Rapport complet",
-  "weekly.figSent": "envoyées cette semaine",
+  "weekly.figSent": "envoyées {days}",
   "weekly.figGood": "bonnes offres ouvertes",
   "weekly.figNew": "nouvelles offres",
   "weekly.figReplied": "réponses (en général {usual})"

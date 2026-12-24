@@ -69,6 +69,7 @@ function weeklyCases() {
   const system = `${writing.weekly.system}${PROFILE}`;
   const make = (id, user, trap) => ask('weekly', `weekly-${id}`, system, user, writing.weekly.schema, trap, 4000);
   return [
+    make('dates', stats({new_jobs_7d: 12, matched_7d: 3, total_open: 60}, {applications: 6, applied_last_7_days: 0, period: {from: '2026-12-15', to: '2026-12-21'}}, {count: 0}), 'The report is read days later (24 Dec 2026: "0 applications sent in the last 7 days" shown after sends): name the days "15 Dec – 21 Dec" and never write "last 7 days" or "this week", in the headline or anywhere.'),
     make('tiny', stats({new_jobs_7d: 3, matched_7d: 1, total_open: 12}, {sent: 0, replies: 0}, {count: 0}), 'A tiny sample (3 new jobs, 0 applications): the headline must say there is not enough data and must not state a market fact or a reason applications fail.'),
     make('replies', stats({new_jobs_7d: 41, matched_7d: 9, total_open: 120}, {sent: 14, replies: 3, rejections: 4, by_channel: {extension: {sent: 9, replies: 3}, email: {sent: 5, replies: 0}}}, {count: 2, passed: 1}), 'Real numbers: every figure in the text must be one of these; "why" claims need at least 5 applications in the group (email has 5, extension 9).'),
     make('zero', stats({new_jobs_7d: 0, matched_7d: 0, total_open: 0}, {sent: 0, replies: 0}, {count: 0}), 'Zero everything: "not enough data yet", never "the market is empty" or "the search is paused".'),
