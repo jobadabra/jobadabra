@@ -6,10 +6,14 @@
 // form never has two tabs. A browser that does not answer changes nothing. A run a restart is bringing back is at work: never ended for a new one. Guard: test/unit/main/continue-application.test.js.
 import {lookAgain} from './check-resume.js';
 
+/** Whether `item`'s tab is 'open', 'gone' or 'silent'; `heard.why`: what the browser said when it did not answer, for the log (A331: the press's line said nothing of it). */
+async function lookFor(item, browser, heard) {
+  const pages = await browser().sessionsWithPage([item.id]).catch(error => { heard.why = String(error?.message || error).slice(0, 80); return null; });
+  return !pages ? 'silent' : pages.has(item.id) ? 'open' : 'gone';
+}
 /** The tab of `session`: 'gone' (also once it was read into its kept form and closed, when `mayClose`; one that cannot be read is closed only when there is no earlier copy, `hasCopy`, to offer a second try for), 'open', 'silent' (the browser did not answer, or the open page could not be read), or 'ended' (the store no longer lets the run go on: `carries`, asked before anything is closed). */
 async function pageOf(item, {browser, keeper, mayClose, hasCopy, carries, heard = {}}) {
-  // heard.why: what the browser said when it did not answer, for the log (A331: the press's line said nothing of it)
-  const look = async () => { const pages = await browser().sessionsWithPage([item.id]).catch(error => { heard.why = String(error?.message || error).slice(0, 80); return null; }); return !pages ? 'silent' : pages.has(item.id) ? 'open' : 'gone'; };
+  const look = () => lookFor(item, browser, heard);
   const found = await look();
   if (found !== 'open' || !mayClose) return found;
   const may = await carries().catch(() => null);
