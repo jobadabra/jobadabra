@@ -32,8 +32,14 @@ test('A205: the drawer’s box holds the answer we drafted, ready to use or chan
   assert.deepEqual([drawer(box('draft')).label, drawer(box('draft')).suggested], [QUESTION, DRAFT]);
 });
 
-test('A205: an outline is the person’s to complete and may hold their words: its text never leaves the page', () => {
+test('A205: an outline with a line still to complete may hold the person’s words: its text never leaves the page', () => {
   assert.equal(drawer(box('outline', '• Add: a number\nmy own words')).suggested, '');
+});
+
+test('A297: an outline with no such line is only our text, as a draft is: the drawer shows what stands in the form, still a question to answer', () => {
+  const field = box('outline'), item = drawer(field), state = report(field);
+  assert.deepEqual([item.label, item.suggested], [QUESTION, DRAFT]);
+  assert.deepEqual([state.pending, readyDrafts({state: 'ready_for_review'}, state)], [[QUESTION], []], 'never counted as only to read');
 });
 
 test('A205: a draft shown in the drawer is still unread: left on the page’s count and in the drafts to read, and showing it writes nothing', () => {
