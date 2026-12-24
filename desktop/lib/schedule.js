@@ -102,6 +102,19 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
     if (!stopped) await search();
     return true;
   };
+  // -> whether the network answers; without it the search and the Gmail check wait, asked again every minute.
+  const connectedNow = async () => {
+    const connected = await online();
+    if (stopped) return false;
+    if (!connected) {
+      if (!retry) appLog('schedule', 'no network: the search and the Gmail check wait for it');
+      later();
+      return false;
+    }
+    clearTimeout(retry);
+    retry = null;
+    return true;
+  };
   const later = () => { clearTimeout(retry); retry = setTimeout(check, retryMs); };
   const check = async () => {
     if (busy || stopped) return;
@@ -111,15 +124,7 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
       const retryMail = mailRetryReady(settings, now);
       // Why (20 Dec 2026, #4995): saved search and mail slots are wall dates. The injected insight and wake clock can be on another date.
       if (!retryMail && !due(settings) && (mailRetry || !mailDue(settings)) && !insightDue(settings, now)) return;
-      const connected = await online();
-      if (stopped) return;
-      if (!connected) {
-        if (!retry) appLog('schedule', 'no network: the search and the Gmail check wait for it');
-        later();
-        return;
-      }
-      clearTimeout(retry);
-      retry = null;
+      if (!await connectedNow()) return;
       // Check again after the network probe. Consume this attempt before starting it, even if it also sleeps.
       const retrying = retryMail && mailRetryReady(storage.settings(), clock());
       if (retrying) { mailRetry = null; await mail(); }
