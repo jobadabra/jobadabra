@@ -73,6 +73,7 @@ import {answeredHere} from './placeless-permits.js';
 import {keepAnswer} from './answer-keeping.js';
 import * as declarations from './declarations.js';
 import {keptFormsFor} from './kept-forms.js';
+import {registerLearnedSources} from './learned-sources-handlers.js';
 
 /** One hidden-browser form read for the Jobs page: its flags, {unreadable: true, why} when it could not be made, null after a Cancel. A failure is logged with the job, never swallowed. */
 // Why (#2650, 1 Nov 2026): a browser-start error became a silent null, so a read that never reached its chip left no cause in any log; since 13 Dec 2026 the job's row gets the cause too ('notStarted', or 'offline' since 20 Dec 2026), never a null.
@@ -460,8 +461,7 @@ export function registerApplyHandlers(ctx) {
     hidden: storage.settings().hiddenQuestions || [], notLearned: storage.settings().demoNotLearned || []}) : questionLists.openShown(storage))
     .then(({details, learned, letter = null, hidden, dismissed = {}, consent = 0, fromDetails = 0, notLearned = [], salaryFacts = []}) => ({ok: true, details, learned, letter, hidden, dismissed, consent, fromDetails, notLearned, salaryFacts}),
       error => ({ok: false, error: error.message, details: [], learned: [], letter: null, hidden: [], notLearned: []})));
-  // Why (PR B2b): each form label's learning (lib/learnings.js wrote it in the verdict cache), for What we learned's evidence chips (renderer/learning-evidence.js).
-  ipcMain.handle('learnedLabels', () => Object.fromEntries(Object.entries(storage.settings().questionVerdicts || {}).filter(([, entry]) => entry?.learned).map(([key, entry]) => [key, entry.learned])));
+  registerLearnedSources({ipcMain, storage, DEMO});   // What we learned: each record's evidence, own words and uses
   ipcMain.handle('jobQuestions', (_, url) => questionLists.jobQuestions(storage, url));
   ipcMain.handle('jobQuestionOnly', (_, question) => (DEMO ? {ok: true} : needsNotion('profile') || questionLists.onlyThisJob(storage, String(question || '')).catch(error => ({ok: false, error: error.message}))));
   // mark: the kind the window drew it with ({kind, options, list}), written with the first answer of a question that had none (lib/questions.js answer).

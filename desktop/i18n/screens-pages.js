@@ -22,6 +22,7 @@ import {messages as tailorFirst} from './catalogs/pages/tailor-first.js';
 import {messages as discoveryTours} from './catalogs/pages/discovery-tours.js';
 import {messages as alwaysOnConfirm} from './catalogs/pages/always-on-confirm.js';
 import {messages as cloudConsent} from './catalogs/pages/cloud-consent.js';
+import {messages as learned} from './catalogs/pages/learned.js';
 import {messages as heldForm} from './catalogs/pages/held-form.js';
 import {messages as heldCopy} from './catalogs/pages/held-copy.js';
 import {messages as setup} from './catalogs/pages/setup.js';
@@ -175,3 +176,4 @@ for (const [locale, messages] of Object.entries(shortSettings)) registerMessages
 for (const [locale, messages] of Object.entries(auditpunct)) registerMessages(locale, 'pagesAuditPunct', messages);
 for (const [locale, messages] of Object.entries(grow)) registerMessages(locale, 'pagesGrow', messages);
 for (const [locale, messages] of Object.entries(finalCopy)) registerMessages(locale, 'pagesFinalCopy', messages);
+for (const [locale, messages] of Object.entries(learned)) registerMessages(locale, 'pagesLearned', messages);

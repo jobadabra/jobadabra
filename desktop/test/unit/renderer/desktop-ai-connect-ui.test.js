@@ -47,12 +47,12 @@ const offer = state => {
 const ids = banner => Array.from(banner.querySelectorAll('button'), button => button.id);
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-test('not connected: Connect Claude is the primary button, the copy press is secondary; pressing Connect asks the app and says what to do next', async () => {
+test('not connected: Connect Claude leads as an orange outline, the copy press is plain; pressing Connect asks the app and says what to do next', async () => {
   offer('off');
   const banner = desktopAiBanner();
   assert.deepEqual(ids(banner), ['desktop-ai-connect', 'desktop-ai-copy', 'desktop-ai-later']);
-  assert.match(banner.querySelector('#desktop-ai-connect').className, /primary/);
-  assert.match(banner.querySelector('#desktop-ai-copy').className, /secondary/);
+  assert.match(banner.querySelector('#desktop-ai-connect').className, /secondary is-signal/);
+  assert.match(banner.querySelector('#desktop-ai-copy').className, /secondary(?! is-signal)/);
   calls.length = 0;
   banner.querySelector('#desktop-ai-connect').click();
   await settle();
@@ -68,13 +68,13 @@ test('waiting: only Disconnect and Not now, with the wait written in the lead', 
   assert.match(banner.querySelector('[role="status"]').textContent, /press Install/);
 });
 
-test('connected: the title says when it was last used, the copy press stays primary, Disconnect is there; Disconnect asks the app', async () => {
+test('connected: the title says when it was last used, the copy press leads, Disconnect is there; Disconnect asks the app', async () => {
   offer('connected');
   view.lastUsedAt = '2026-11-02T09:05:00.000Z';   // a fixed day: the line then reads "2 Nov, hh:mm" whatever today is
   const banner = desktopAiBanner();
   assert.match(banner.querySelector('b').textContent, /^Claude is connected · Last used \d{1,2} \w{3}, \d\d:\d\d$/);
   assert.deepEqual(ids(banner), ['desktop-ai-copy', 'desktop-ai-disconnect', 'desktop-ai-later']);
-  assert.match(banner.querySelector('#desktop-ai-copy').className, /primary/);
+  assert.match(banner.querySelector('#desktop-ai-copy').className, /is-signal/);
   calls.length = 0;
   banner.querySelector('#desktop-ai-disconnect').click();
   await settle();
@@ -109,7 +109,7 @@ test('the Changes strip: nothing while there are no changes; a row says before t
   ];
   const pressed = [];
   const strip = changesStrip(rows, 'claude', change => pressed.push(change.id));
-  assert.equal(strip.children[0].textContent, 'Changes by Claude');
+  assert.equal(strip.children[0].textContent, `Changes by Claude${rows.length}`, 'the folded title says how many');
   const text = id => Array.from(strip.querySelectorAll('.qa-change')).find(row => row.dataset.id === id).textContent;
   assert.match(text('a1'), /Notice period.*open → 3 months \(new\)/);
   assert.match(text('b2'), /change it there/);

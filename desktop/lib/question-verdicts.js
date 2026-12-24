@@ -110,6 +110,14 @@ export function noteLearned(storage, pairs, {url = '', company = ''} = {}) {
   storage.saveSettings({questionVerdicts: next});
 }
 
+// The record a form's label was guessed for (`guessed`), never `learned`: that one says the label is answered (lib/questions.js), and a guess answers nothing until the person confirms it.
+export function noteGuessed(storage, pairs) {
+  if (!pairs?.length) return;
+  const next = {...cached(storage)};
+  for (const {label, topic} of pairs) next[keyOf(label)] = {question: label, asked: 0, ...next[keyOf(label)], guessed: topic};
+  storage.saveSettings({questionVerdicts: next});
+}
+
 /**
  * Why (PR C, owner 28 Oct 2026: Remember on by default): an answer the person typed with Remember switched off stays with its job. Kept per label as
  * `jobOnly` [{url, at}]; What we learned never reads it. Labels only, never the answer.

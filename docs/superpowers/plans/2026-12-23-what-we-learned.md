@@ -12,7 +12,8 @@ Never an invented fact. Private answers stay out. An answer typed for one job st
 - [x] 4/6 (#5306) One check before every write: no duplicate, overlapping or confusing record; an answer nobody could judge waits with its words kept (proof: desktop/test/unit/main/learn-later.test.js)
 - [x] (#5320) The write step: typed words become general knowledge, what is not clear becomes one question, clear evidence is not saved again (proof: desktop/test/unit/main/knowledge-write.test.js)
 - [x] What the person sees of it: "Saved for next time" under a drawer answer, one toast a batch (proof: desktop/test/unit/renderer/saved-line.test.js, desktop/test/unit/main/learned-told.test.js)
-- [ ] 5/6 Two tabs, one row design: Your details (any job) and What we learned (learned through applying); a render to the owner before the commit
+- [x] 5/6 Two tabs: What we learned shows what to check first, then each answer with the form it came from and the exact words behind it; what is no learning is folded, never hidden. Your details stays as it is; owner, 24 Dec 2026: "Yes, ship it" (proof: desktop/test/unit/renderer/learned-rows.test.js, desktop/test/unit/renderer/answers-layout.test.js)
+- [ ] After it: the clean-up list of the answers saved in the wrong place, line by line, seen by the owner before anything changes
 - [ ] 6/6 The questions list, with that screen: optional fields, "it depends", skip for good; an answer reaches the open forms waiting on it
 - [ ] After the count of past applications, with its price: the 51 reusable old questions with no linked answer. The AI step needs the owner's yes
 

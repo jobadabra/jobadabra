@@ -31,24 +31,23 @@ async function open(sent = [], notLearned = [], {learned = LEARNED, answers = AN
   await new Promise(resolve => setTimeout(resolve, 20));   // the drawer's own read (jobs-questions.js), then the redraw it triggers
   return node;
 }
+const press = (row, name) => row.querySelectorAll('button').find(button => button.textContent === name).click();
 const view = (node, key) => node.querySelectorAll('.segmented button').find(button => button.dataset.view === key);
 const rowTitles = node => node.querySelectorAll('.qa-learned .qa-row').map(row => row.querySelector('b').textContent);
 
-test('All: the banner, ONE list (New rows, then Confirmed with a header per section), notes as small text, no page intro; no Saved box, no site rules', async () => {
+test('All: what to check first, then the saved answers, notes as small text, no page intro, no site rules', async () => {
   const node = await open();
-  assert.deepEqual(node.querySelectorAll('.segmented button').map(button => button.textContent), ['All 3', 'New 1', 'Confirmed 2']);
-  assert.match(node.querySelector('.qa-banner').textContent, /1 to check/);
-  assert.equal(node.querySelectorAll('.qa-section').length, 1, 'one list');
-  assert.deepEqual(node.querySelectorAll('.qa-learned .qa-group').map(head => head.textContent), ['Eligibility', 'Availability and pay']);
+  assert.deepEqual(node.querySelectorAll('.segmented button').map(button => button.textContent), ['All 3', 'To check 1', 'Confirmed 2']);
+  assert.deepEqual(node.querySelectorAll('.qa-head').map(head => head.textContent), ['To check', 'What you told us through applying']);
   assert.deepEqual(rowTitles(node), ['Will you need sponsorship?', 'Authorised to work in Switzerland?', 'Notice period']);
-  assert.deepEqual(node.querySelectorAll('.qa-learned .qa-row .ui-pill').map(chip => chip.textContent).filter(text => /New|Confirmed/.test(text)), ['New', 'Confirmed', 'Confirmed']);
+  assert.deepEqual(node.querySelectorAll('.qa-learned .qa-row .ui-pill').map(chip => chip.textContent).filter(text => /question|Confirmed/.test(text)), ['One question', 'Confirmed', 'Confirmed']);
   assert.doesNotMatch(node.textContent, /application kit reads this page/, 'the page\'s own intro is for its reader in Notion, not for this list');
-  assert.match(node.querySelector('.qa-learned .qa-note').textContent, /Use the expectation from Your details/);
-  assert.doesNotMatch(node.textContent, /Saved answers|Website-specific|Add rule/);
+  assert.match(node.querySelector('.qa-note').textContent, /Use the expectation from Your details/);
+  assert.doesNotMatch(node.textContent, /Website-specific|Add rule/);
   assert.ok(!node.textContent.includes('❓'));
 });
 
-test('Confirmed shows only set answers; New shows the drawer\'s rows; data refresh retains New', async () => {
+test('Confirmed shows only set answers; To check shows the drawer\'s rows; data refresh retains New', async () => {
   let node = await open();
   view(node, 'confirmed').listeners.click[0]();
   assert.deepEqual(rowTitles(node), ['Authorised to work in Switzerland?', 'Notice period']);
@@ -63,7 +62,7 @@ test('a row opens in place: "Editing", Your answer, Answer as under Advanced opt
   const sent = [];
   const node = await open(sent);
   const row = node.querySelectorAll('.qa-learned .qa-row').find(each => /Notice period/.test(each.textContent));
-  row.querySelector('.qa-chevron').listeners.click[0]();
+  press(row, 'Change');
   const opened = node.querySelectorAll('.qa-learned .qa-row').find(each => /Notice period/.test(each.textContent));
   assert.match(opened.textContent, /Editing/);
   const edit = node.querySelector('.qa-edit');
@@ -78,24 +77,27 @@ test('a row opens in place: "Editing", Your answer, Answer as under Advanced opt
   assert.deepEqual(sent.map(([name, changes]) => [name, changes[0].id]), [['answers', 'a1']]);
 });
 
-// Spec AC2 (28 Oct 2026; mac-27 on the first preview: eligibility and notice showed as Confirmed): a saved line the AI judged a Your details fact (or one
-// job's, or consent) is no learning: the read names it in notLearned (lib/question-lists.js) and the tab leaves it out, its line kept on the page.
-test('a saved line the AI judged a Your details fact is not listed, nor counted', async () => {
+// Spec AC2 (28 Oct 2026): a saved line the AI judged a Your details fact, one job's or a consent is no learning. Why-changed: it was left out of the tab and showed nowhere — the owner was told on
+// 24 Dec 2026 that nothing they saved is lost while the clean-up list waits, so it is in the folded list, counted apart, and can be changed there.
+test('a saved line that is no learning is folded under Other saved answers, never left out', async () => {
   const node = await open([], ['Authorised to work in Switzerland?', 'Notice period']);
   await (await import('../../../renderer/pages/jobs-questions.js')).loadQuestions({force: true});   // the tab asked once already (an earlier test): a fresh read, as a save does
   await new Promise(resolve => setTimeout(resolve, 20));
-  assert.deepEqual(rowTitles(node), ['Will you need sponsorship?']);
-  assert.deepEqual(node.querySelectorAll('.segmented button').map(button => button.textContent), ['All 1', 'New 1', 'Confirmed']);
-  assert.ok(!node.querySelectorAll('.qa-learned .qa-group').some(head => head.textContent === 'Eligibility'), 'a section with nothing listed has no header');
+  assert.deepEqual(node.querySelectorAll('.segmented button').map(button => button.textContent), ['All 1', 'To check 1', 'Confirmed']);
+  const fold = node.querySelector('.qa-other');
+  assert.ok(!fold.open, 'folded');
+  assert.deepEqual(fold.querySelectorAll('.qa-row').map(row => row.querySelector('b').textContent), ['Authorised to work in Switzerland?', 'Notice period']);
+  press(fold.querySelectorAll('.qa-row')[1], 'Change');
+  assert.ok(node.querySelector('.qa-other .qa-edit input'), 'it is changed right there');
 });
 
 // Why (owner's screen, 23 Dec 2026): "Missing answer" stood beside a Review button with nothing to review, and "CV file" was listed as something learned.
 const reread = async () => { await (await import('../../../renderer/pages/jobs-questions.js')).loadQuestions({force: true}); await new Promise(resolve => setTimeout(resolve, 20)); };
-test('a question with nothing saved says Add answer, one with an answer to check says Review', async () => {
+test('a question with nothing saved is answered or set aside, one with an answer to check is reviewed', async () => {
   const of = (kind, question, more = {}) => ({key: question, question, format: {kind: 'text', control: 'text', options: []}, details: {kind}, ...more});
   const node = await open([], [], {learned: [of('open', 'Main language?'), of('missing', 'Notice?'), of('contact', 'Phone?'), of('conflict', 'Office days?', {details: {kind: 'conflict', line: 'Two answers: 2 · 3'}}), of('taught', 'Team size?', {proposal: '5'})]});
   await reread();
-  assert.deepEqual(node.querySelectorAll('.qa-learned .qa-add').map(button => button.textContent), ['Add answer', 'Add answer', 'Add answer', 'Review', 'Review']);
+  assert.deepEqual(node.querySelectorAll('.is-checks .qa-row').map(row => row.querySelectorAll('button')[0].textContent), ['Answer', 'Answer', 'Answer', 'Review', 'Yes, that’s right']);
 });
 
 test('the CV file is no answer: not listed and not counted', async () => {

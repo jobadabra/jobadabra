@@ -53,7 +53,7 @@ const SCREENS = {
     node.querySelectorAll('.segmented button').find(button => button.dataset.view === 'confirmed').listeners.click[0]();
     for (let i = 0; i < EXAMPLES.length; i++) {   // each opened row redraws the list: open the next closed one
       const closed = node.querySelectorAll('.qa-learned .qa-row').find(row => !row.classList.contains('is-open'));
-      closed?.querySelector('.qa-chevron').listeners.click[0]();
+      closed?.querySelector('button').click();
     }
     return node.querySelector('.qa-learned');
   },

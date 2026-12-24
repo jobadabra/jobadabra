@@ -4,7 +4,8 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {historyReason} from '../../i18n/history-labels.js';
-import {el} from '../components.js';
+import {el, pill} from '../components.js';
+import {icon} from '../icons.js';
 import {connectWords, whenText} from '../desktop-ai-words.js';
 import {plainError} from '../run-warnings.js';
 import {questionsNow} from './jobs-questions.js';
@@ -35,8 +36,9 @@ export function changeRow(change, link, onUndo, now = new Date()) {
 /** The strip's node for `changes` (newest first), or null when there are none. */
 export function changesStrip(changes, family, onUndo, now = new Date()) {
   if (!Array.isArray(changes) || !changes.length) return null;
-  const link = connectWords(family), box = el('section', 'answer-item qa-section qa-changes');
-  box.append(el('h3', '', link.changes.title), ...changes.map(change => changeRow(change, link, onUndo, now)));
+  const link = connectWords(family), box = el('details', 'answer-item qa-section qa-changes qa-fold'), head = el('summary', '');
+  head.append(el('b', '', link.changes.title), pill(String(changes.length)), icon('chevron'));
+  box.append(head, ...changes.map(change => changeRow(change, link, onUndo, now)));
   return box;
 }
 
@@ -59,7 +61,7 @@ export async function appendDesktopAiChanges(into, {family = 'claude', onUndone 
 }
 
 /**
- * The answers page's one call: a slot under the banner that fills with the strip while `show` (the All view). `redraw()` reloads the page after an Undo. Kept here so the page's draw function does
+ * The answers page's one call: a slot at the bottom of the list, folded (owner, 24 Dec 2026), that fills with the strip while `show` (the All view). `redraw()` reloads the page after an Undo. Kept here so the page's draw function does
  * not grow a branch (clean-code on 4/6).
  */
 export function mountDesktopAiChanges(into, show, redraw) {

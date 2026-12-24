@@ -28,3 +28,9 @@ export function keep(storage, items, {url = '', now = Date.now()} = {}) {
     log('learnings', 'the words behind a record could not be kept', {error: String(error?.message || error).slice(0, 200)});
   }
 }
+
+/** Drops the words behind the record `topic`: a deleted record leaves nothing behind on this computer. */
+export function forget(storage, topic) {
+  const all = list(storage), left = all.filter(each => keyOf(each.topic) !== keyOf(topic));
+  if (left.length < all.length) writePrivate(fileOf(storage), JSON.stringify({words: left}));
+}

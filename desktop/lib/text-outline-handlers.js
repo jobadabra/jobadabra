@@ -4,6 +4,9 @@
 // meanwhile, reload"). Never a whole-page write, so a Notion page's other blocks (📎 CV file, embeds) are never touched. Spec:
 // docs/superpowers/specs/2026-10-16-profile-tabs-mockups.md. Guarded by test/unit/main/text-outline.test.js.
 import {editNotice} from '../i18n/edit-notices.js';
+import {labelledLine} from '../renderer/answers-model.js';
+import {splitMark} from '../renderer/question-kind.js';
+import * as learnedWords from './learned-words.js';
 import * as store from './store/index.js';
 import * as sqliteStore from './store/sqlite.js';
 
@@ -62,6 +65,9 @@ export async function applyEdits(page, items, changes) {
   return {saved, missing};
 }
 
+// A record the person deletes takes their own words behind it along (lib/learned-words.js).
+const forgetWords = (storage, changes) => { for (const {was} of changes.filter(change => change.op === 'remove')) { const topic = labelledLine(splitMark(was || '').text)?.question; if (topic) learnedWords.forget(storage, topic); } };
+
 const known = name => store.TEXTS.includes(String(name));
 
 export function registerTextOutlineHandlers({ipcMain, storage, DEMO, log, open = store.openStore}) {
@@ -82,6 +88,7 @@ export function registerTextOutlineHandlers({ipcMain, storage, DEMO, log, open =
       const it = opened(), page = it.page(name);
       const {saved, missing} = await applyEdits(page, await page.outline(), changes);
       log('store', 'text edited', {name: String(name), saved, missing: missing.length});   // how many, never what
+      if (!missing.length && !DEMO && name === 'answers') forgetWords(storage, changes);
       if (missing.length) return {...await shape(it, name), ok: false, error: editNotice('outlineChanged', {count: saved})};
       return {...await shape(it, name), saved};
     } catch (error) {

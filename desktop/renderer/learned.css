@@ -1,0 +1,22 @@
+/* Profile → What we learned (pages/application-answers.js, pages/learned-rows.js; owner, 24 Dec 2026): a row says its topic, the answer and the form it came from; its state and buttons at the right */
+.qa-row.is-said { grid-template-columns: minmax(0, 1fr) auto; padding-block: var(--sp-3); }
+.qa-section.is-checks .qa-row { box-shadow: inset 4px 0 0 var(--info); }
+.qa-said { overflow-wrap: anywhere; }
+.qa-words > .muted.small { margin-top: var(--sp-1); }
+.qa-side { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2); }
+.qa-head { margin: var(--sp-4) 0 0; }
+.qa-head-row { display: flex; align-items: end; justify-content: space-between; gap: var(--sp-3); }
+.qa-panel { display: grid; gap: var(--sp-3); padding: 0 var(--sp-4) var(--sp-4); }
+.qa-row.is-said.is-open { background: none; box-shadow: none; }   /* white, as on the owner's picture: the panel under it says it is open */
+.qa-panel + .qa-row { border-top: 1px solid var(--line); }
+.qa-panel .qa-edit { padding: 0; }
+.qa-panel-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.qa-source { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); margin: 0; padding: var(--sp-3); background: var(--surface-2); border-radius: var(--r-md); }
+.qa-source dd { margin: 0; overflow-wrap: anywhere; }
+.qa-fold > summary { align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
+.qa-fold > summary > .icon { width: 16px; height: 16px; margin-left: auto; transition: transform .15s var(--ease); }
+.qa-fold[open] > summary > .icon { transform: rotate(90deg); }
+.panel.roomy .qa-section.qa-changes { display: block; padding: 0; }
+.qa-section.qa-changes > .qa-change { margin: 0; padding: var(--sp-3) var(--sp-4); }
+.qa-other > .qa-note { margin: 0; padding: 0 var(--sp-4) var(--sp-3); }
+.qa-in-details { margin: var(--sp-4) 0 0; }

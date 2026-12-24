@@ -27,7 +27,8 @@ const sources = ['', 'pages/', 'job-drawer/'].flatMap(d => listing(d || './'));
 const CHEVRON_FILES = {
   'components.js': 'collapsiblePanel + toggleOnBar',
   'page-parts.js': 'reviewList: the whole detail row and the Reviewed line toggle (a <details> summary)',
-  'pages/application-answers.js': 'toggleOnBar',
+  'pages/application-answers.js': 'native <details>: the whole Other saved answers row toggles',
+  'pages/desktop-ai-changes.js': 'native <details>: the whole Changes row toggles',
   'pages/activity-mail.js': 'the fold is one full-width button',
   'interview-insight.js': 'the bar folds, the arrow bubbles',
   'pages/jobs-fit.js': 'Collapse button, not a fold bar',
@@ -54,7 +55,7 @@ test('every file that draws a chevron is accounted for', () => {
 test('rows with their own chevron button toggle on the whole bar, with the pointer cursor', () => {
   assert.match(read('components.js'), /export function toggleOnBar/);
   assert.match(read('components.css'), /\.is-bar-toggle \{ cursor: pointer; \}/);
-  assert.match(read('pages/application-answers.js'), /toggleOnBar\(head, toggle\)/);
+  assert.match(read('pages/learned-rows.js'), /toggleOnBar\(\w+, toggle\)/);
 });
 test('long detail cards start closed, forms stay open; Work history starts open (owner, 18 Oct 2026, mockup 09)', () => {
   assert.match(read('pages/profile.js'), /foldProfilePanels\(\{closed: new Set\(\['setting-experience-sources', 'setting-details-profile'\]\)\}\)/);

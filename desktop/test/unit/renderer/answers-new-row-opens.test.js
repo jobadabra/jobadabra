@@ -1,6 +1,6 @@
 // #3152 (the AI user agent, a replay on main: "a New learned question leaves the list empty", `TypeError: field is not a function` at application-answers.js:103):
-// a New row has no inline answer control (its button opens the review drawer), so its chevron and its bar must not open it in place. Scenario: What we learned shows
-// one New question; the person presses its chevron (or the bar). The list stays drawn and the row stays one line.
+// a New row has no inline answer control (its button opens the review drawer), so its button and its bar must not open it in place. Scenario: What we learned shows
+// one New question; the person presses its button (or the bar). The list stays drawn and the row stays one line.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
@@ -26,21 +26,21 @@ await new Promise(resolve => setTimeout(resolve, 20));   // the queue's own read
 answers.searchAnswers('', 'new');
 const newRows = () => node.querySelectorAll('.qa-learned .qa-row');
 
-test('a New row is drawn (positive control), and pressing its chevron neither throws nor empties the list', () => {
+test('a New row is drawn (positive control), and pressing its button neither throws nor empties the list', () => {
   const before = newRows();
   assert.ok(before.length >= 1, 'the New row is on the page');
-  const chevron = before[0].querySelector('.qa-chevron');
-  assert.ok(chevron, 'the row has its chevron');
-  assert.doesNotThrow(() => chevron.listeners.click[0]({currentTarget: chevron}));   // before the fix: TypeError: field is not a function
+  const button = before[0].querySelector('button');
+  assert.ok(button, 'the row has its button');
+  assert.doesNotThrow(() => button.click());   // before the fix: TypeError: field is not a function
   assert.equal(newRows().length, before.length, 'the list is still drawn');
   assert.equal(node.querySelectorAll('.qa-edit').length, 0, 'no inline editor opened for a row that has none');
 });
 
-test('the chevron does what the row\'s button does: it opens the review drawer at that question', async () => {
+test('its button opens the review drawer at that question', async () => {
   const layer = globalThis.document.getElementById('review-drawer-layer');
   layer.hidden = true;
-  const chevron = newRows()[0].querySelector('.qa-chevron');
-  chevron.listeners.click[0]({currentTarget: chevron});
+  const button = newRows()[0].querySelector('button');
+  button.click();
   await new Promise(resolve => setTimeout(resolve, 30));   // the drawer module loads on the first press
   assert.equal(layer.hidden, false, 'the drawer opened');
 });
@@ -60,10 +60,10 @@ test('pressing the row\'s bar does the same', async () => {
 test('a confirmed row still opens in place next to a New row (the sibling case: only a row with no answer control changes)', () => {
   answers.searchAnswers('', 'all');
   const rows = () => node.querySelectorAll('.qa-learned .qa-row');
-  const confirmed = rows().find(each => !each.querySelector('.qa-chevron') ? false : !/New/.test(each.textContent || ''));
+  const confirmed = rows().find(each => /Confirmed/.test(each.textContent || ''));
   assert.ok(rows().length >= 2 && confirmed, 'a New row and a confirmed row are both on the page (positive control)');
   assert.equal(node.querySelectorAll('.qa-edit').length, 0, 'nothing is open yet');
-  const chevron = confirmed.querySelector('.qa-chevron');
-  chevron.listeners.click[0]({currentTarget: chevron});
+  const button = confirmed.querySelector('button');
+  button.click();
   assert.equal(node.querySelectorAll('.qa-edit').length, 1, 'the confirmed row opened its editor in place');
 });

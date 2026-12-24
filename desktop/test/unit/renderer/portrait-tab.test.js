@@ -40,14 +40,14 @@ test('two views of one text: Structured and Plain text; the plain letter draws n
   assert.match(source, /if \(!status\.sections\.length\)/);
 });
 
-test('What we learned names the portrait in its lead and the link opens that Profile tab (PR B2b note, owner 28 Oct 2026)', () => {
+// Why-changed: the lead linked to the portrait (28 Oct 2026) — the owner approved the tab's new one-sentence lead on 24 Dec 2026; the portrait is the tab two places to its right.
+test('What we learned has a one-sentence lead; the portrait has its own Profile tab', () => {
   const html = read('index.html');
-  const lead = html.match(/<h3>What we learned about you<\/h3><p class="muted small">([^<]*(?:<button[^>]*>[^<]*<\/button>[^<]*)*)<\/p>/)[1];
-  assert.match(lead, /<button type="button" class="link" data-open-profile-tab="portrait">Your portrait<\/button>/);
-  assert.ok(html.includes('data-profile-tab="portrait"'), 'the tab the link opens exists');
+  assert.match(html, /<h3>What we learned about you<\/h3><p class="muted small">[^<]+<\/p>/);
+  assert.ok(html.includes('data-profile-tab="portrait"'));
 });
 
-test('clicking the lead\'s "Your portrait" link opens the portrait tab', () => {
+test('a link to a Profile tab opens that tab', () => {
   const link = document.createElement('button');
   link.dataset.openProfileTab = 'portrait';   // the tiny DOM reads data-* from dataset
   const root = document.createElement('div');

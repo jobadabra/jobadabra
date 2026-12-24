@@ -162,7 +162,7 @@ function change(verdict, answer, learning, contest) {
  */
 export function plan(answers, learnings, verdicts, {after = null, contest = true, asks = true} = {}) {
   const byQuestion = new Map(learnings.map(each => [each.question, each])), changes = [], evidence = [], proposals = [], unplaced = [], fresh = new Map(), touched = new Set();
-  const counts = {same: 0, extended: 0, conflicts: 0, added: 0, asked: 0, one_job: 0}, questions = [], records = [];
+  const counts = {same: 0, extended: 0, conflicts: 0, added: 0, asked: 0, one_job: 0}, questions = [], records = [], guessed = [];
   const addNew = (answer, verdict) => {
     const first = fresh.get(verdict.question);
     if (!first || STRENGTH[answer.state] > STRENGTH[first.state]) fresh.set(verdict.question, {value: verdict.answer || answer.value, state: answer.state});
@@ -190,6 +190,7 @@ export function plan(answers, learnings, verdicts, {after = null, contest = true
     if (byQuestion.has(verdict.question) || fresh.has(verdict.question) || (own && asked >= GUESSES_A_FORM)) return;   // one question a topic, and none again for one answered, waiting or dismissed (its line stays)
     const suggested = verdict.answer || (own ? answer.value : '');
     fresh.set(verdict.question, suggested ? {value: suggested, state: 'guess'} : {value: '❓', state: ''});
+    if (own && suggested) guessed.push({label: answer.label, topic: verdict.question});   // apart from `evidence`, which says a label is answered: What we learned names the form a guess came from
     counts.asked++;
   };
   for (const answer of answers) {
@@ -204,7 +205,7 @@ export function plan(answers, learnings, verdicts, {after = null, contest = true
   const lines = [...fresh].map(([question, each]) => `${question}: ${withState(each.value, each.state)}`);
   if (lines.length) changes.push(after ? {op: 'insert', after, lines} : {op: 'section', heading: HEADING, lines});
   counts.added += lines.length - counts.asked;
-  return {changes, evidence, questions, records, proposals, counts, unplaced};
+  return {changes, evidence, guessed, questions, records, proposals, counts, unplaced};
 }
 
 // One check at a time per install: two at once read the same page, and each wrote its own record of one topic.
@@ -248,7 +249,7 @@ function inTurn(storage, work) {
 // Adds one call's result to the whole. A write the page refused taught nothing yet, so it is not counted.
 function addTo(all, done) {
   if (!done.missing) for (const name of Object.keys(all.counts)) all.counts[name] += done.counts[name];
-  for (const name of ['evidence', 'questions', 'records', 'judged', 'unplaced', 'owned']) all[name].push(...done[name]);
+  for (const name of ['evidence', 'guessed', 'questions', 'records', 'judged', 'unplaced', 'owned']) all[name].push(...done[name]);
   all.usage = done.usage;
 }
 
@@ -271,7 +272,7 @@ async function learnNow(storage, {answers, client, owned = [], job = {}, fetcher
   }
   const typed = wait ? wanted.filter(each => !each.state) : [];
   waiting.keep(storage, typed, {url});   // before the call: a busy AI, a store that is away or a closed app loses no word of theirs
-  const all = {counts: {same: 0, extended: 0, conflicts: 0, added: 0, asked: 0, one_job: 0}, evidence: [], questions: [], records: [], judged: [], unplaced: [], owned: [], waiting: 0, usage: null}, lists = [...new Set([...owned, ...STRATEGY_OWNED])];
+  const all = {counts: {same: 0, extended: 0, conflicts: 0, added: 0, asked: 0, one_job: 0}, evidence: [], guessed: [], questions: [], records: [], judged: [], unplaced: [], owned: [], waiting: 0, usage: null}, lists = [...new Set([...owned, ...STRATEGY_OWNED])];
   let settled = 0;
   for (let at = 0; at < wanted.length; at += MAX_ITEMS) {
     const some = wanted.slice(at, at + MAX_ITEMS);
@@ -307,12 +308,12 @@ function headingOf(outline) {
 async function placeSome(storage, wanted, {client, owned, job, fetcher, propose, contest, asks}) {
   const page = openStore(storage, {fetcher}).page('answers'), outline = await page.outline(), learnings = learningsOf(outline);
   const verdicts = await judge(client, {answers: wanted, learnings, owned, job});
-  const {changes, evidence, questions, records, proposals, counts, unplaced} = plan(wanted, learnings, verdicts, {after: headingOf(outline), contest, asks});
+  const {changes, evidence, guessed, questions, records, proposals, counts, unplaced} = plan(wanted, learnings, verdicts, {after: headingOf(outline), contest, asks});
   const {missing} = changes.length ? await applyEdits(page, outline, changes).catch(error => { throw Object.assign(error, {judged: true}); }) : {missing: []};
   if (proposals.length) propose(proposals);
   // Decisions, not content: counts and verdict names, never a question or an answer (lib/log.js).
   log('learnings', `judged ${verdicts.size} of ${wanted.length} answer(s): ${counts.added} learned, ${counts.extended} widened, ${counts.conflicts} with two answers, ${counts.same} confirmed again, ${counts.asked} to ask the person, ${counts.one_job} of this job only, ${unplaced.length} left a surer record alone`,
     {verdicts: [...verdicts.values()].map(each => each.verdict), missing: missing.length});
   const elsewhere = wanted.filter(each => !each.state && verdicts.get(each.label)?.verdict === 'owned' && verdicts.get(each.label).topic).map(({label, value}) => ({label, value, fact: verdicts.get(label).topic}));
-  return {counts, evidence, questions, records, judged: [...verdicts.keys()], unplaced, owned: elsewhere, missing: missing.length, usage: verdicts.usage || null};
+  return {counts, evidence, guessed, questions, records, judged: [...verdicts.keys()], unplaced, owned: elsewhere, missing: missing.length, usage: verdicts.usage || null};
 }
