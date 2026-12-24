@@ -33,6 +33,14 @@ export const allProven = kept => { const proven = new Set(kept?.proven || []); r
 /** The fields whose answer is not proven, by the page's own ids: for the log of a held send, never a word or a value of theirs. */
 export const unprovenFields = kept => { const proven = new Set(kept?.proven || []); return owed(kept || {}).filter(each => !proven.has(keyOf(each))).map(each => String(each.field).slice(0, 60)).slice(0, 5); };
 
+// A new entry of ours: with the verdict of an older one of the same question (`older`) that was checked holding the same value, else as read.
+function freshEntry(older, row, answer) {
+  const checked = older.find(one => one.checked && one.answer.value === answer.value);
+  if (!checked) return {...row, answer};
+  const {draft: _draft, ...verdict} = checked.answer;   // the page's own mark is the last word on it
+  return {...checked, ...row, answer: {...verdict, field: row.field, ...(answer.draft ? {draft: answer.draft} : {})}};
+}
+
 // One read answer put into the kept ones.
 function take(kept, each, byPerson, here) {
   const key = keyOf(each), {value} = each.answer, before = kept.answers.get(key), old = before?.answer.value;
@@ -54,10 +62,9 @@ function take(kept, each, byPerson, here) {
   // while the form is theirs: a control of the site's own that we filled may carry no mark either.
   const {mine, ...answer} = each.answer, {ours, ...row} = each, theirs = byPerson && !(ours && value.length <= STAMPED) && (changed || (!before && mine === true));
   // Why (A152, 22 Dec 2026, live): a page that renames its ids at each load left one entry per load for the same question. One entry a question, the newest, which takes over the older one's verdict when the value is the same (24 Dec 2026, the owner's app.log: without it the AI was asked again at every load); the person's own earlier answer is never replaced by ours.
-  const older = dropOlder(kept.answers, each, key, here), checked = !theirs && older.find(one => one.checked && one.answer.value === value);
+  const older = dropOlder(kept.answers, each, key, here);
   kept.answers.delete(key);
-  if (checked) { const {draft: _draft, ...verdict} = checked.answer; kept.answers.set(key, {...checked, ...row, answer: {...verdict, field: each.field, ...(answer.draft ? {draft: answer.draft} : {})}}); return undefined; }
-  kept.answers.set(key, {...row, answer: theirs ? {...answer, mine: true} : answer});
+  kept.answers.set(key, theirs ? {...row, answer: {...answer, mine: true}} : freshEntry(older, row, answer));
   return undefined;
 }
 
