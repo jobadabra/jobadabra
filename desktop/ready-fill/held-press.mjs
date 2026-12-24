@@ -139,6 +139,17 @@ export function createHeldPress({reserve, report = () => {}, egress = null, tell
         if ([main, form.again].includes(frame)) form.again = null;
       });
     },
+    /**
+     * A page just held shows a check's frame: is it one the person must pass, or only a corner badge? The judge says, and the site hears it before the run ends, so the message that a form waits can name the check.
+     * Why (24 Dec 2026): a check was reported only after the person's Send, and that message had gone long before.
+     */
+    async lookForCheck(page) {
+      const form = forms.get(page), turn = form?.turn;
+      if (!form) return;
+      const found = await within(Promise.resolve().then(() => find(page)).catch(() => null), findMs);
+      if (found && form.turn === turn && !form.own) checked(form, found.check === true);
+      await form.reporting;
+    },
     /** beforePress(message): asked before the page gets a press; onOpen(say) -> the end: the viewer hears where the form stands, now and at each step. */
     view(page) {
       const form = forms.get(page);
