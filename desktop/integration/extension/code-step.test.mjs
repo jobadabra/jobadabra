@@ -11,7 +11,7 @@ import {PAGE_FILES} from '../../../extension/page-files.js';
 import {clearCode, pressCode, readCode, useCode} from '../../ready-fill/code-step.mjs';
 import {codeAsked, createCodeStep, noteCodeAsked} from '../../lib/code-step.js';
 import {readAnswers} from '../../ready-fill/form-answers.mjs';
-import {pageFacts} from '../../ready-fill/live.mjs';
+import {handoffOf, pageFacts} from '../../ready-fill/live.mjs';
 
 const TEST_MS = 45000, CODE = 'K7QX92MB';   // a hang guard: the browser starts in ~1 s, the pages are local
 const boxes = n => Array.from({length: n}, (_, i) => `<input class="c" maxlength="1" aria-label="${i ? i + 1 : 'Security code'}" required style="width:32px">`).join('');
@@ -49,6 +49,9 @@ test('the code step on a page: asked, typed, refused, sent, and never read back'
   at('never read back');
   assert.equal(JSON.stringify([read, await pageFacts(cdp)]).includes(CODE), false);
   assert.deepEqual((await readAnswers(cdp)).map(row => row.label), ['Name'], 'the review has no row for a code');
+  await page.evaluate(() => document.forms[0].insertAdjacentHTML('beforeend', '<textarea id="g-recaptcha-response" name="g-recaptcha-response">CHECKANSWER</textarea>'));
+  assert.deepEqual((await handoffOf(cdp)).snapshot.fields.map(field => field.value), ['Ada Example'], 'what is kept of the form has neither the code nor a robot check\'s answer');
+  await page.evaluate(() => document.getElementById('g-recaptcha-response').remove());
   for (const file of PAGE_FILES) await page.addScriptTag({path: new URL(`../../../extension/${file}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')});
   // The guard that holds a Send during a fill is among them, as on a code page that loaded new: the person's own Send below still goes through.
   assert.deepEqual(await page.evaluate(() => window.__jobadabraFieldValues().map(row => row.value)), ['Ada Example'], 'the fill record and what stood at Send have none of its letters');

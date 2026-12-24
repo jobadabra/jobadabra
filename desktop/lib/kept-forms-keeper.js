@@ -6,6 +6,7 @@ import {answersFromSnapshot} from './ready-handoff.js';
 import {keptMissing} from './state-checks.js';
 import {answersPlaced, reopenAnswers, waitingAnswers} from './after-check-answers.js';
 import {sessionTabUrl} from './session-tab.js';
+import {codePage} from './code-step.js';
 
 const READ_MS = 3000;   // one read of a held tab (its address, then the page): a busy browser is skipped, the next step reads again
 // The hand-overs after which nothing of the form is wanted again: the person ended it, or the page or posting is gone. Any other (the app closed, a check, "Open in my browser") keeps it for "Fill it again", a Stop too (owner, 20 Dec 2026: "Yes, keep them (Recommended)"; Cancel still deletes it).
@@ -34,6 +35,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
    * page with no answer in it (the form was never reached) makes no first copy. -> the kept form, or null (no tab, no answer in time, nothing to keep, a failure: logged).
    */
   async function snap(item, {byPerson = false, handed = false} = {}) {
+    if (codePage(item.id)) return kept.read(item.id);   // the page asks for a code the site sent: nothing of it is read, in any language, and the copy from before the Send stays
     const unknown = () => { kept.unprove?.(item.id); return null; };   // a page we could not read proves nothing, also not what an earlier read had proven (kept-theirs.js)
     let handoff = null, saved = null;
     try {
@@ -62,7 +64,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
   }
   async function saveEdit(id, itemFor) {
     const at = kept.savedAt(id);
-    if (at === null || !editable(itemFor(id))) return null;
+    if (at === null || codePage(id) || !editable(itemFor(id))) return null;
     const address = await capped(page(id), readMs);
     if (!address) return null;
     const handoff = await capped(readEdit(address), readMs);

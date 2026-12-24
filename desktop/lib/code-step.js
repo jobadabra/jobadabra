@@ -27,6 +27,9 @@ export function judged(session, verdict, at) {
 /** Whether the site of `session` asks for a code it e-mailed: the one answer of the row, the drawer, the bell and the away message. Gone with the app, as the page is. */
 export const codeAsked = session => asked.get(String(session || ''))?.asks === true;
 
+/** Whether the judge read the page of `session` as asking for a code, its boxes found or not: such a page is never read into the kept form (kept-forms-keeper.js). */
+export const codePage = session => { const told = asked.get(String(session || '')); return told?.said === true || told?.asks === true; };
+
 /** The run of `session` fills again: nothing an earlier page asked stands. */
 export const forgetCode = session => { asked.delete(String(session || '')); };
 
