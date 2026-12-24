@@ -143,8 +143,8 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
     const view = {quiet, input: message => input(message), close: over,
       leave: async () => leaveField([cdp, ...(await frames.list().catch(() => [])).map(frame => frame.cdp)])};
     views.set(id, view);
-    // Why (2026-10-28, review of the live-view fix): the window that shows the view (the app's or the page's own) marks it open once main says ok; when the page goes away on its own (a restart of the hidden form) it must hear it and ask again.
-    // One that was showing is asked for again first, and the window keeps its last picture meanwhile: it hears of it only when that did not work (A288).
+    // Why (2026-10-28, review of the live-view fix; 24 Dec 2026, A288): the window that shows the view marks it open once main says ok, so it must hear when the page went away. A view that was showing is asked for again first (a sleep closes the
+    // connection, not the page), and the window keeps its last picture meanwhile: it hears of it only when that did not work.
     let shown = false;
     cdp.on?.('Session.closed', async ({code = 0} = {}) => {
       if (views.get(id) !== view) return;

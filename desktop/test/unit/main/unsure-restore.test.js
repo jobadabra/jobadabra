@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {nextStep} from '../../../renderer/next-step.js';
+import {pipelineStage} from '../../../renderer/pipeline-stage.js';
 import {afterPressOf, pressedUnsure} from '../../../renderer/ready-groups.js';
 
 const NOW = Date.parse('2026-12-19T12:00:00Z');
@@ -126,4 +128,61 @@ test('a form that was still open after the press, or a page that moved on, is no
     assert.deepEqual([state.state, unsure(state), afterPressOf(state)], ['needs_user_handoff', true, left]);
     assert.equal(await restart(r), null);
   }
+});
+
+// A288, 24 Dec 2026: sent by the person, stopped by the site for the code it e-mailed. The app updated, its hidden browser ended with the page, and "Continue" was refused: "The same form is open for you".
+async function stoppedAfterSend(reason = 'captcha_runtime') {
+  const r = await readyForm();
+  await r.store.personPress(URL, SESSION, async () => ({ok: true}));
+  const held = await r.store.handoff(URL, SESSION, OWNER, reason);
+  assert.equal(held.reason, reason);
+  return r;
+}
+test('a sent run its site stopped asks "Was it sent?" once a restart took its page, and is never filled or sent by itself', async () => {
+  for (const reason of ['captcha_runtime', 'bot_check_unknown']) for (const kept of [true, false]) {
+    const r = await stoppedAfterSend(reason), {attempt, submittedAt} = await r.store.read(URL);
+    const back = await r.store.interrupted(URL, SESSION, {quit: true, kept, updated: true, resumeOnUpdate: true});
+    assert.deepEqual([unsure(back), back.state, back.attempt, back.submittedAt], [true, 'needs_user_handoff', attempt, submittedAt], reason);
+    assert.equal(await restart(r), null, 'and the next restart changes nothing');
+    assert.equal((await r.store.claim(URL, SESSION, OWNER)).ok, false, 'no browser fills it');
+    assert.equal(r.events.filter(e => e.kind === 'Background submit reserved').length, 1, 'one press, the person\'s');
+  }
+});
+
+test('"It wasn\'t sent" lets it be filled again for the person\'s own Send, with an attempt of its own; never in Full automation', async () => {
+  const r = await stoppedAfterSend(), first = (await r.store.read(URL)).attempt;
+  await restart(r);
+  assert.equal((await r.store.notSent(URL)).reason, 'not_sent');
+  await assert.rejects(r.store.queue(URL, 's-auto', 'auto', {mode: 'auto', chosenAt: '2026-12-19T12:00:00Z', autoConfirmedAt: '2026-12-19T12:00:00Z'}), /already pressed for this job once/);
+  assert.equal((await r.store.queue(URL, 's-new', 'fill', {mode: 'fill', chosenAt: '2026-12-19T12:00:00Z'})).session, 's-new');
+  await r.store.claim(URL, 's-new', OWNER);
+  assert.equal((await r.store.ready(URL, 's-new', OWNER, judged)).state, 'ready_for_review', 'it waits for the person');
+  assert.deepEqual(await r.store.personPress(URL, 's-new', async () => ({ok: true})), {ok: true});
+  const {attempt} = await r.store.read(URL);
+  assert.ok(attempt && attempt !== first);
+});
+
+test('what the person meets: the site\'s check while the page is open, the question once it is gone, Sent after "Yes"', async () => {
+  const r = await stoppedAfterSend(), row = background => ({id: SESSION, url: URL, status: 'done', live: false, background});
+  assert.equal(nextStep(row(await r.store.read(URL)))[0], 'SolveCheck', 'no question while it can still be finished on its page');
+  const asked = row(await restart(r));
+  assert.deepEqual([nextStep(asked, {closed: true})[0], pipelineStage(asked)], ['ConfirmSent', 'needs']);
+  assert.equal(pipelineStage({...asked, outcome: 'submitted'}), 'sent');
+});
+
+test('a run our servers hold is left as it is: its page is there, not in this app', async () => {
+  const r = await stoppedAfterSend();
+  r.force({...await r.store.read(URL), cloudAt: NOW});
+  assert.equal(await restart(r), null);
+  assert.equal((await r.store.read(URL)).reason, 'captcha_runtime');
+});
+
+test('a check on a form nobody sent is not asked about: it is filled again as before', async () => {
+  const r = rig();
+  await r.store.queue(URL, SESSION, 'fill', {mode: 'fill', chosenAt: '2026-12-19T11:00:00Z'});
+  await r.store.claim(URL, SESSION, OWNER);
+  await r.store.handoff(URL, SESSION, OWNER, 'captcha_runtime');
+  assert.equal(await restart(r), null);
+  assert.equal(await r.store.interrupted(URL, SESSION, {pageGone: true}), null);
+  assert.equal((await r.store.read(URL)).reason, 'captcha_runtime');
 });

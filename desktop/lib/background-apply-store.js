@@ -19,7 +19,7 @@ import {BACKGROUND, lowerMode, maxOfReason, storedMax, withMax} from '../rendere
 import {leftForPerson} from '../renderer/left-for-person.js';
 import {wasReady} from '../renderer/ready-groups.js';
 import {refillMode} from './refill-mode.js';
-import {handoffReason, settleUnsure, unsureRestart} from './unsure-restore.js';
+import {handoffReason, sentAtCheck, settleUnsure, unsureRestart} from './unsure-restore.js';
 import {backgroundOnly, CONTINUES, continuesAfterRestart, noPress, olderRun, reopenedNow, keepsNeeds, reopeningEnded} from './background-continue.js';
 import {handedWord, keptAfter, replacesWord, UNKNOWN} from './after-send.js';
 import {namedRefusal, refusedState} from './named-refusal.js';
@@ -328,13 +328,15 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * `quit`: an earlier run held the job. `updated` describes the version change. `resumeOnUpdate` means the updater's accepted quit interrupted this session.
    * Why (30 Oct 2026, #2598): Full automation pressed 80 s after a restart on the wait the quit cut off, through the reused hidden browser; so a continued run starts over, its old wait and judgment gone.
    * Why (19 Dec 2026, owner: "Yes, always continue (Recommended)"): a quit is no longer a Stop; only a run an older version queued still ends at one (lib/background-continue.js).
+   * `pageGone`: the app still runs, but the page a sent run was stopped on is no longer there (lib/fill-again.js): asked "Was it sent?" (lib/unsure-restore.js sentAtCheck).
    * `kept`: a saved form can reopen in Background for review when it cannot use the updater-specific recovery path.
    * Returns the saved state, or null when this session's job is not mid-press or not old enough (another session's record is never touched).
    */
-  async function interrupted(url, session, {afterMs = 0, quit = false, updated = false, kept = false, wasStopped = false, resumeOnUpdate = false} = {}) {
+  async function interrupted(url, session, {afterMs = 0, quit = false, updated = false, kept = false, wasStopped = false, resumeOnUpdate = false, pageGone = false} = {}) {
     return serial(url, async app => {
       const state = await load(app);
       if (!state || state.session !== session) return null;
+      if (pageGone && sentAtCheck(state)) return manual(app, state, UNKNOWN);
       if (quit) {
         const recovered = await recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate});
         if (recovered) return recovered;
