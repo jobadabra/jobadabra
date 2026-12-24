@@ -106,7 +106,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   };
   const pressing = (url, work) => serial(url, work, true);   // a press permit: one at a time across jobs (the LinkedIn turn and its count)
   // The job's automation limit (renderer/max-automation.js), from its stored check, its own state and this run's memory. Every save carries it, so ending, requeueing or refilling a hand-off never drops it.
-  // Why (19 Dec 2026, coordinator 27 on #4966): when both writes fail ("database is locked") the job in hand must still not send itself, and a limit that cannot be read is never "no limit". This memory holds the cause too (24 Dec 2026): only a captcha's limit may be lifted (lift-limit.js).
+  // Why (19 Dec 2026, coordinator 27 on #4966): when both writes fail ("database is locked") the job in hand must still not send itself, and a limit that cannot be read is never "no limit"; this memory holds the cause too (24 Dec 2026): only a captcha's limit may be lifted (lift-limit.js).
   const lowered = new Map();   // Application id -> what set its limit
   const limited = (app, state) => lowered.has(app.id) || state?.maxAutomation === BACKGROUND || storedMax(app.apply_readiness) === BACKGROUND;
   const load = async (app, known = false) => {

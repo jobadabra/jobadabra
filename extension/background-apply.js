@@ -263,7 +263,7 @@ async function reportRead(context, found) {
 export async function backgroundLook(tab, look) {
   const context = await backgroundContext(tab.id);
   if (context?.mode !== 'read') return false;
-  const said = stepSaid(context, 'looking');   // Why (8 Nov 2026, owner: "almost no live updates"): each page a read looks at, and its Apply press (`told`), reach the dialog and app.log; the app's answer says whether this look is for a check too
+  const said = stepSaid(context, 'looking');   // Why (8 Nov 2026, owner: "almost no live updates"): each page a read looks at, and its Apply press (`told`), reach the dialog and the app's log; the answer says whether this look is for a check too
   const limited = async () => (await said)?.look === true;   // the app wants a new look for a check on this one (limit-look.js)
   const found = await Promise.resolve().then(() => look(step => readStep(context, step), limited)).catch(() => ({unreadable: true, why: 'unreadable'}));
   if (found) await reportRead(context, found);   // null: the tab moved on, the page it moved to reports (extension/triage-look.js)
