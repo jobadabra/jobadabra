@@ -337,7 +337,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    */
   const sweepInterrupted = async (startedBefore = started) => {
     await serial(async () => { keeper.sweep(); });   // kept forms past their days
-    return handOverAll(entry => heldBefore(entry, startedBefore) && !reopened.has(entry.id), {quit: true});   // outside the serial turn: a form that may open fills now, beside the look at the others (start-checks.js)
+    void store.reserveSent?.(terminals.list()); return handOverAll(entry => heldBefore(entry, startedBefore) && !reopened.has(entry.id), {quit: true});   // outside the serial turn: a form that may open fills now, beside the look at the others (start-checks.js)
   };
   /**
    * While the app runs: a press with no receipt `afterMs` after it was sent is handed to the person too, because a reply that never arrives (the extension closed, the tab gone) has no other reader.

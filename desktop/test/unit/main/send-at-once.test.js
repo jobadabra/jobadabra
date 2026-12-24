@@ -122,3 +122,18 @@ test('the press looks up the job\'s record from memory, and still reads its stat
   assert.equal(r.calls.filter(c => c === 'applications.get').length, 0, 'the record id never changes');
   assert.ok(r.calls.includes('applications.section'), 'the gate reads the state from the store');
 });
+
+test('at start, a sent Send of the last week missing its reservation gets it; nothing else moves (coordinator 27, 24 Dec 2026)', async () => {
+  const r = await readyForm({fails: 99});
+  await r.store.personPress(URL, SESSION, async () => ({ok: true}));
+  await r.store.humanReceipt(URL, SESSION, OWNER, NOW);
+  for (let i = 0; i < 6; i++) await settle();
+  assert.equal(reserved(r).length, 0, 'the app quit before any try worked');
+  r.heal();
+  const state = await r.store.read(URL), row = {id: SESSION, url: URL, background: state};
+  await r.store.reserveSent([{...row, background: {...state, humanPressAt: NOW - 8 * 86400000}}, {id: 'other', url: URL, background: {state: 'submitting', humanPressAt: NOW}}]);
+  assert.equal(reserved(r).length, 0, 'older than a week, or not sent: left alone');
+  await r.store.reserveSent([row]); await r.store.reserveSent([row]);
+  assert.equal(reserved(r).length, 1, 'added once');
+  assert.equal((await r.store.read(URL)).state, 'receipt_confirmed', 'its state stays');
+});

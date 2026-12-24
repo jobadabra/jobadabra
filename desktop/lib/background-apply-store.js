@@ -331,6 +331,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * `kept`: a saved form can reopen in Background for review when it cannot use the updater-specific recovery path.
    * Returns the saved state, or null when this session's job is not mid-press or not old enough (another session's record is never touched).
    */
+  /** At start (`items`: the window's list), the person's Sends of the last week that the site confirmed: each gets its reservation if none was written (the app quit first). Adds only that event, never throws. */
+  const reserveSent = items => Promise.all(items.filter(item => item.background?.state === 'receipt_confirmed' && item.background.humanPressAt > realNow() - 7 * 86400000).map(item => serial(item.url, async app => { const state = await load(app); if (state?.session === item.id && state.state === 'receipt_confirmed') await reserveMissing(app, state); }).catch(() => null)));
   async function interrupted(url, session, {afterMs = 0, quit = false, updated = false, kept = false, wasStopped = false, resumeOnUpdate = false, pageGone = false} = {}) {
     return serial(url, async app => {
       const state = await load(app);
@@ -487,5 +489,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, afterCheck, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication, front: lane.front, isFront: lane.isFront};
+  return {queue, ended, claim, handoff, ready, checkpoint, reserve, reserveSent, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, afterCheck, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication, front: lane.front, isFront: lane.isFront};
 }
