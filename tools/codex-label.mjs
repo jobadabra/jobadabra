@@ -52,13 +52,15 @@ const BOT = 'chatgpt-codex-connector[bot]';
 /** The ask, naming its head so a rerun of the same push sees it was made. */
 export const ASK = sha => `@codex review\n\n<!-- codex-ask: ${sha} -->`;
 /**
- * Whether to ask for `pull`'s head (pushed at `pushedAt`): an open, ready PR not opened by a bot, that Codex reviewed at an OLDER commit (a never-reviewed PR is reviewed when it opens),
+ * Whether to ask for `pull`'s head (pushed at `pushedAt`): an open PR not opened by a bot, that Codex reviewed at an OLDER commit (a never-reviewed ready PR is reviewed when it opens; a never-reviewed draft is asked),
  * with no ask for this head yet: neither ours (its marker) nor anyone's "@codex review" since the push. -> boolean. Pure.
  */
 export function askFor(pull, comments, pushedAt) {
-  if (pull?.state !== 'open' || pull.draft || pull.user?.type === 'Bot') return false;
+  if (pull?.state !== 'open' || pull.user?.type === 'Bot' || (pull.draft && (pull.head?.ref || '').startsWith('fixer/'))) return false;
   const head = pull.head?.sha;
-  if (!head || stateOf(comments, head) !== 'not re-reviewed') return false;
+  // A draft is asked for its first review too: the connector reviews by itself only a PR that opens ready, and every PR opens as a draft now (owner, 24 Dec 2026). The AI fixer's drafts stay unasked.
+  const state = head ? stateOf(comments, head) : '';
+  if (state !== 'not re-reviewed' && !(pull.draft && state === 'not reviewed')) return false;
   const since = Date.parse(pushedAt) || 0;
   return !comments.some(c => c.user?.login !== BOT && (c.body || '').includes(`<!-- codex-ask: ${head} -->`)) &&
     !comments.some(c => c.user?.login !== BOT && /@codex\s+review\b/i.test(c.body || '') && Date.parse(c.created_at) >= since);
