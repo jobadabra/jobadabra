@@ -67,7 +67,7 @@ export function nextStep(item, facts = {}, now = Date.now()) {
 const namedWhole = ([name, values], item, facts) => [name, values.question ? {...values, question: shownQuestion((facts.form || item.background)?.full, values.question)} : values];
 /**
  * The step of a form whose page is gone, as its drawer says it (live-card.js closedCard): Answer while a question the drawer has a box for is open, then Continue (A140, owner, 22 Dec 2026: "Answer, then Continue").
- * What only the page can take is asked once it is open again; a site's check is named as the reason, and only the person's press opens it (A136, owner, the same day: "Say why, wait for you").
+ * What only the page can take is asked once it is open again; a site's check is named as the reason, and only the person's press opens it (A136, owner, the same day: "Say why, wait for you"; since 24 Dec 2026 the app first fills it again once by itself, lib/background-continue.js, so this is what a second check leaves).
  */
 function closedStep(held, step, {form = null, drafts = {}}) {
   if (step[0] === 'SolveCheck' || codeWaits(held)) return ['Continue', {siteCheck: true}];

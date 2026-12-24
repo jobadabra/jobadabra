@@ -130,7 +130,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     } finally { if (lowers && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app); }
   };
   const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load});
-  const {recoverBeforePress, requeue, goOn} = createRestartRecovery({save: (...given) => save(...given), manual: (...given) => manual(...given), hasReservation: app => hasReservation(app), limited: (...given) => limited(...given), stopped, realNow});   // lib/background-apply-restart.js
+  const {recoverBeforePress, requeue, goOn} = createRestartRecovery({save: (...given) => save(...given), manual: (...given) => manual(...given), hasReservation: app => hasReservation(app), limited: (...given) => limited(...given), stopped, realNow, log});   // lib/background-apply-restart.js
   const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, reserveBehind, sendOwner, now, realNow, uuid});
   /** The stored run. `known`: what this app last wrote of it will do (nothing is decided on it). */
   async function read(url, {known = false} = {}) { return load(await appOf(url, known), known); }
@@ -358,7 +358,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       const {state, run} = found;
       return save(app, {...state, continues: CONTINUES, mode: run, ...(run === 'fill' ? {autoConfirmedAt: '', linkedinConfirmedAt: ''} : {}), state: 'queued', owner: '', launchedAt: 0, signature: '', submitControl: '', readyAt: 0,
         ...(state.readyToSendAt && !wasReady(state) ? {readyToSendAt: 0} : {}),   // one with a question open is Ready again only once its own check says so (owner, 21 Dec 2026)
-        restoredAt: realNow(), resumedAt: 0, reopenedBy: 'person', reopeningNeeds: false, manualOverride: false, reason: '', handoffAt: 0});
+        restoredAt: realNow(), resumedAt: 0, reopenedBy: 'person', reopeningNeeds: false, checkRefillAt: 0, manualOverride: false, reason: '', handoffAt: 0});
     });
   }
   /**
