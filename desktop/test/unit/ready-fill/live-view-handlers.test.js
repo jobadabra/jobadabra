@@ -9,7 +9,7 @@ import {test} from 'node:test';
 import {registerLiveViewHandlers} from '../../../lib/live-view-handlers.js';
 import {createKeptForms} from '../../../lib/kept-forms.js';
 import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
-import {attachLive, wsChannel} from '../../../ready-fill/live.mjs';
+import {attach, attachLive, wsChannel} from '../../../ready-fill/live.mjs';
 
 function setup({page = async id => (id === 's1' ? 'ws://127.0.0.1:9/devtools/page/A' : null), DEMO = false, picked = null, openGate = null, attachGate = null, failAttach = false, filling = () => false} = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-live-')), handles = new Map(), sent = [], attached = [], closed = [], opened = [];
@@ -453,4 +453,16 @@ test('what a viewer says before the page is ready to listen is kept, in order, a
   channel.onMessage(message => heard.push(message.t));
   say({t: 'look'});
   assert.deepEqual(heard, ['fields', 'ping', 'look']);
+});
+
+test('the window is made taller than its page, so a live picture shows the page to its last line (24 Dec 2026: 139 pixels were never drawn)', async () => {
+  for (const [height, set] of [[720, [900]], [900, []]]) {
+    const heights = [], cdp = {on() {}, detach: async () => {}, send: async (method, params) => {
+      if (method === 'Browser.setWindowBounds') heights.push(params.bounds.height);
+      if (method === 'Browser.getWindowForTarget') return {windowId: 1, bounds: {width: 1280, height}};
+      return method === 'Runtime.evaluate' && params.expression === 'innerHeight' ? {result: {value: 720}} : {};
+    }};
+    await attach({readyState: 1, send() {}, on() {}}, {context: () => ({newCDPSession: async () => cdp})}).catch(() => {});
+    assert.deepEqual(heights, set);
+  }
 });
