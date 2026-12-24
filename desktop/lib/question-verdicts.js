@@ -110,6 +110,17 @@ export function noteLearned(storage, pairs, {url = '', company = ''} = {}) {
   storage.saveSettings({questionVerdicts: next});
 }
 
+/** Notes that `question` is one more way forms ask for the fact `fact` of Your details (its line's label; lib/answer-home.js). Words only, never an answer: the answer lives on the fact's own line. */
+export function noteJoined(storage, question, fact) {
+  const next = {...cached(storage)}, key = keyOf(question);
+  next[key] = {question, asked: 0, ...next[key], joined: fact};
+  const keys = Object.keys(next);
+  for (const each of keys.slice(0, Math.max(0, keys.length - MAX))) delete next[each];
+  storage.saveSettings({questionVerdicts: next});
+}
+/** Pure: the other wordings noted for the fact `fact`, as the forms wrote them. */
+export const joinedTo = (verdicts, fact) => Object.values(verdicts).filter(entry => entry.joined && keyOf(entry.joined) === keyOf(fact)).map(entry => entry.question);
+
 // The record a form's label was guessed for (`guessed`), never `learned`: that one says the label is answered (lib/questions.js), and a guess answers nothing until the person confirms it.
 export function noteGuessed(storage, pairs) {
   if (!pairs?.length) return;

@@ -13,9 +13,9 @@ after(async () => { await kit?.close(); });
 
 test('a remembered answer is kept in this Mac\'s Availability & compensation', async () => {
   const QUESTION = 'What is your notice period?', ANSWER = 'Three months, negotiable';
-  // Why (29 Oct 2026, run 40836904987; #2427 exposed it, moved from e2e 1 Nov 2026): the test proves persistence in the returned home, given a fixed classification; any other question is refused.
-  kit.proxy.setCanned(body => body.messages?.[0]?.content === JSON.stringify([{id: 'q', line: `${QUESTION}: ${ANSWER}`}])
-    ? JSON.stringify({items: [{id: 'q', home: 'availability', topic: 'notice period', clarity: 'clear'}]}) : {refuse: 'invalid-key'});
+  // Why (29 Oct 2026, run 40836904987; 24 Dec 2026, A307): the test proves persistence in the returned home, given a fixed classification of this answer, asked first and followed by the facts already saved; any other question is refused.
+  kit.proxy.setCanned(body => (body.messages?.[0]?.content || '').startsWith(`[${JSON.stringify({id: 'q', line: `${QUESTION}: ${ANSWER}`})},`)
+    ? JSON.stringify({items: [{id: 'q', home: 'availability', topic: 'notice period', clarity: 'clear', same_fact: '', says: ''}]}) : {refuse: 'invalid-key'});
   const calls = kit.proxy.stats.calls;
   const result = await questions.remember(kit.storage, QUESTION, ANSWER, undefined, {ai: claudeAi(kit.storage)});
   assert.ok(kit.proxy.stats.calls > calls, 'the AI was never asked where the answer belongs (test setup)');
