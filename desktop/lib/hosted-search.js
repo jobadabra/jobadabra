@@ -8,6 +8,8 @@ import '../i18n/setup-notices.js';
 import {withDisplay} from '../i18n/display-values.js';
 import {FREE_BASE, TRIAL_KEY, ensureTrialKey, isFreeKey} from './ai-free.js';
 import {handOverRefusal} from './cloud-test.js';
+import {registerDevice} from './device-proof.js';
+import {siteHeaders} from './device-secret.js';
 import {refusedToday} from './install-token.js';
 import {siteOffForUser} from './recipes.js';
 import {cadence} from './cadence.js';
@@ -55,8 +57,14 @@ export async function call(storage, route, {method = 'GET', body, fetcher = glob
   const testNo = handOverRefusal(body);   // the cloud test sends our own form only, looked at here, the last step before the site
   if (testNo) return {ok: false, error: testNo};
   try {
-    const response = await fetcher(`${BASE}${route}`, {method, headers: {'x-api-key': key, 'Content-Type': 'application/json', ...headers}, ...(body ? {body: JSON.stringify(body)} : {})});
-    const text = await response.text(), json = (() => { try { return JSON.parse(text); } catch { return {}; } })();
+    const send = async () => {
+      const response = await fetcher(`${BASE}${route}`, {method, headers: {...siteHeaders(storage, key), 'Content-Type': 'application/json', ...headers}, ...(body ? {body: JSON.stringify(body)} : {})});
+      const text = await response.text();
+      return {response, json: (() => { try { return JSON.parse(text); } catch { return {}; } })()};
+    };
+    let {response, json} = await send();
+    // The site takes this only from a registered computer: registered now (lib/device-proof.js), and asked once more.
+    if (response.status === 403 && json.code === 'register' && await registerDevice(storage, {fetcher}) === 'registered') ({response, json} = await send());
     return response.ok ? {ok: true, ...json} : {ok: false, status: response.status, error: json.error || UNAVAILABLE, ...(typeof json.code === 'string' ? {code: json.code} : {}), ...(json.sent && typeof json.sent === 'object' ? {sent: json.sent} : {})};
   } catch { return {ok: false, error: 'Could not reach Jobadabra just now. Check your connection.'}; }
 }

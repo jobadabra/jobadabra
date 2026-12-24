@@ -2,6 +2,7 @@
 // which lib/license.js reads with the local numbers (the highest count and earliest first run win), so the app and the Always on runs cannot disagree. Offline: the local numbers stand.
 import {FREE_BASE, TRIAL_KEY, isFreeKey, isOn} from './ai-free.js';
 import {AI_KEYS} from './ai/keys.js';
+import {siteHeaders} from './device-secret.js';
 import {isPlanEngine} from '../renderer/ai-engines.js';
 import {siteOffForUser} from './recipes.js';
 
@@ -28,7 +29,7 @@ export async function refresh(storage, license, {fetcher = globalThis.fetch, now
     // Why (10 Nov 2026, owner, asked via AskUserQuestion "App sends a flag"): a trial on the person's own AI has 30 free applications, not 20. The flag goes out with every ask while an own AI is in charge; the site keeps the first one
     // ("Keep 30") and ignores the rest. Never the key itself (Gitar on #3655: "Free off" is not proof of an own AI).
     if (ownAiInCharge(settings, name => storage.secret(name))) query.set('own_ai', '1');
-    const headers = {'x-api-key': key};
+    const headers = siteHeaders(storage, key);
     if (license.key()) headers['x-jp-license'] = license.key();
     const response = await fetcher(`${BASE}/api/trial/status?${query}`, {headers});
     const body = await response.json().catch(() => ({}));

@@ -6,6 +6,7 @@
 import {newer} from './updater.js';
 import {ENDPOINT} from './app-feedback.js';
 import {TRIAL_KEY} from './ai-free.js';
+import {siteHeaders} from './device-secret.js';
 
 const BASE = ENDPOINT.replace(/\/feedback$/, '/feedback/replies');
 const EVERY = 6 * 60 * 60 * 1000, RETRY = 15 * 60 * 1000;   // a failed ask (offline, key not minted yet) is tried again in 15 minutes, not 6 hours
@@ -25,7 +26,7 @@ export async function fetchReplies(storage, {version, fetcher = globalThis.fetch
   try {
     const key = keyOf(storage);
     if (!key) return null;
-    const response = await fetcher(base, {headers: {'x-api-key': key}});
+    const response = await fetcher(base, {headers: siteHeaders(storage, key)});
     const body = await response.json().catch(() => ({}));
     if (!response.ok || !body.ok || !Array.isArray(body.replies)) return null;
     return body.replies.filter(reply => reply && typeof reply.ref === 'string' && reply.ref).slice(0, 5).map(reply => ({
@@ -39,7 +40,7 @@ export async function closeReply(storage, ref, {fetcher = globalThis.fetch, base
   try {
     const key = keyOf(storage);
     if (!key) return false;
-    const response = await fetcher(`${base}/seen`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-api-key': key}, body: JSON.stringify({ref: String(ref)})});
+    const response = await fetcher(`${base}/seen`, {method: 'POST', headers: {'Content-Type': 'application/json', ...siteHeaders(storage, key)}, body: JSON.stringify({ref: String(ref)})});
     return response.ok;
   } catch { return false; }
 }

@@ -10,6 +10,7 @@
 import {execFileSync} from 'node:child_process';
 import crypto from 'node:crypto';
 import {cadence} from './cadence.js';
+import {siteHeaders} from './device-secret.js';
 import {trutoSecrets} from './gmail-truto.js';
 import {read as readKeychain} from './keychain.js';
 import {log as appLog} from './log.js';
@@ -56,7 +57,7 @@ async function askSite(storage, method, route, body, fetcher = globalThis.fetch)
   const key = installKey(storage);
   if (!key) return {status: 0};
   try {
-    const response = await fetcher(`${SITE_BASE}${route}`, {method, signal: AbortSignal.timeout(SLOW_MS * 2), headers: {'x-api-key': key, ...(body ? {'content-type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
+    const response = await fetcher(`${SITE_BASE}${route}`, {method, signal: AbortSignal.timeout(SLOW_MS * 2), headers: {...siteHeaders(storage, key), ...(body ? {'content-type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
     return {...await response.json().catch(() => ({})), status: response.status};
   } catch { return {status: 0}; }
 }
