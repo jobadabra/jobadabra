@@ -331,8 +331,8 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   // place cannot be proven carries null, so a press on it goes nowhere and a settled picture follows. Guard: test/unit/ready-fill/live-view.test.js, integration/extension/live-scrolled-click.test.mjs.
   let stood = null, lane = Promise.resolve(), settleTimer = null;
   const where = async () => {
-    const {cssVisualViewport: view} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
-    return view ? {x: view.pageX || 0, y: view.pageY || 0, w: view.clientWidth || 0, h: view.clientHeight || 0, at: Date.now() / 1000} : null;
+    const {cssVisualViewport: view, cssContentSize: content} = await cdp.send('Page.getLayoutMetrics').catch(() => ({}));
+    return view ? {x: view.pageX || 0, y: view.pageY || 0, w: view.clientWidth || 0, h: view.clientHeight || 0, shape: `${Math.round(view.clientWidth || 0)}x${Math.round(view.clientHeight || 0)}|${Math.round(content?.height || 0)}`, at: Date.now() / 1000} : null;   // shape: the viewport's size and the page's length (live press, e03f0dca)
   };
   const samePlace = (a, b) => !!a && !!b && Math.abs(a.x - b.x) <= 2 && Math.abs(a.y - b.y) <= 2;
   const settleSoon = () => { clearTimeout(settleTimer); if (!closed) settleTimer = setTimeout(() => picture().catch(fail), SETTLE_MS); };
@@ -341,7 +341,8 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     lane = lane.then(async () => {
       const now = await where(), still = samePlace(stood, now) && frame.metadata?.timestamp > stood.at;
       stood = now;
-      send('frame', {at, data: frame.data, w: frame.metadata?.deviceWidth || 0, h: frame.metadata?.deviceHeight || 0, sx: still ? now.x : null, sy: still ? now.y : null});
+      // Why (live press, owner live on 0.9.110, 24 Dec 2026, e03f0dca): the screencast's metadata size is no more the page's than its scroll was (A226); a picture's size is the viewport the guard reads.
+      send('frame', {at, data: frame.data, w: now?.w || frame.metadata?.deviceWidth || 0, h: now?.h || frame.metadata?.deviceHeight || 0, sx: still ? now.x : null, sy: still ? now.y : null, shape: still ? now.shape : null});
       if (!still) settleSoon();
       factsSoon();
       await ack();
@@ -423,11 +424,12 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   const movedSince = async message => {
     if (message.t !== 'mouse' || message.sx === undefined) return null;
     const proven = Number.isFinite(message.sx) && Number.isFinite(message.sy), now = await where();
-    if (proven && samePlace(now, {x: message.sx, y: message.sy})) return null;   // a page that cannot say where it is takes nothing
+    const reshaped = !!message.shape && !!now && message.shape !== now.shape;   // the same scroll, another page: resized, or a block opened or closed above
+    if (proven && samePlace(now, {x: message.sx, y: message.sy}) && !reshaped) return null;   // a page that cannot say where it is takes nothing
     swallowRelease = true;
     send('moved');
     picture().catch(fail);   // A226: what the person sees is brought up to the page at once, never left for the next repaint
-    return {why: !proven ? 'picture-unsettled' : now ? 'page-scrolled' : 'page-unread', ...(proven ? {pictureX: message.sx, pictureY: message.sy} : {}), ...(now ? {pageX: now.x, pageY: now.y} : {})};
+    return {why: !proven ? 'picture-unsettled' : !now ? 'page-unread' : reshaped ? 'page-changed' : 'page-scrolled', ...(proven ? {pictureX: message.sx, pictureY: message.sy} : {}), ...(now ? {pageX: now.x, pageY: now.y} : {})};
   };
   // The page as it stands, with the place in it the guard above reads: the first thing a viewer is shown, and what a dropped press or an unproven frame brings.
   const picture = async () => {
@@ -435,7 +437,7 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
     const {data} = await cdp.send('Page.captureScreenshot', {format: 'jpeg', quality: 60});
     const now = await where(), still = samePlace(before, now);
     stood = now;
-    send('first', {data, w: now?.w || 0, h: now?.h || 0, sx: still ? now.x : null, sy: still ? now.y : null});
+    send('first', {data, w: now?.w || 0, h: now?.h || 0, sx: still ? now.x : null, sy: still ? now.y : null, shape: still ? now.shape : null});
     if (!still && now) settleSoon();
   };
   const lookFirst = async message => {   // -> whether the press goes no further: dropped, or the viewer drew a list instead

@@ -321,3 +321,20 @@ test("a job filled on the server offers no per-job Apply modes; a job with a kit
   renderJobs();
   assert.deepEqual(menuOf(more), [], 'a server-filled job offers none');
 });
+
+// A312 (seen live in 0.9.110, via coordinator 27): while a row said "Sending it to the server", its Apply stayed active; a press was refused or took the job away from the server.
+// While a job is on its way to our servers, the row's main button is the busy one a job with a session not ready yet shows: disabled, with the spinner.
+test('A312: while a job is sent to our servers its row offers no Apply, the same busy button a starting session shows', () => {
+  const job = {url: 'https://jobs.example.test/server', title: 'Engineer', company: 'Acme', location: 'Berlin', stage: 'Kit ready', status: 'saved', kit: true, skills: []};
+  shared.allJobs = [job]; shared.openedInChrome.clear();
+  jobsState.filters = ['saved']; jobsState.statFilter = null;
+  jobsState.toServer.add(job.url);
+  try {
+    renderJobs();
+    const button = $('jobs-body').querySelector('button.row-main');
+    assert.deepEqual([button.disabled, button.getAttribute('aria-busy')], [true, 'true'], 'no press while the server takes it');
+    assert.equal(button.listeners?.click, undefined, 'and nothing would run if it were pressed');
+  } finally { jobsState.toServer.delete(job.url); }
+  renderJobs();
+  assert.equal($('jobs-body').querySelector('button.row-main').disabled, false, 'Apply comes back once the server answered');
+});
