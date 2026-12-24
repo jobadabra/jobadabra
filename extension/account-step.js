@@ -270,7 +270,8 @@ async function asPressed(tab, frameId) {
   return {form: formOutline(sketch), doc: await docOf(tab, frameId), frame: frameId ?? 0, shown: sketch ? signature(sketch) : ''};
 }
 // A sign-up with no account of ours, or a sign-in with one: a form we expect to work.
-const worksHere = (step, mode) => (step === 'sign_up' && mode === 'sign-up') || (step === 'sign_in' && mode === 'sign-in');
+const WORKS_WITH = {sign_up: 'sign-up', sign_in: 'sign-in'};   // the page's step -> the app's mode it goes with
+const worksHere = (step, mode) => !!mode && WORKS_WITH[step] === mode;
 // A slow site: while the page is as we pressed it there is nothing to judge, so the wait goes on.
 async function siteAnswer(tab, pressedPage) {
   const until = Date.now() + ANSWER_WAIT_MS - 4000;
