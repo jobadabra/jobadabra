@@ -43,7 +43,7 @@ import {createEnqueue} from './background-enqueue.js';
 import {stopBackground} from './background-stop.js';
 import {refillMode} from './refill-mode.js';
 import {comesBack, lookedAt} from './background-continue.js';
-import {batchSettings, decisionForPoll, dueAtOf, formSignature} from './background-apply-batch.js';
+import {batchSettings, decisionForPoll, dueAtOf, formSignature, sendHolds} from './background-apply-batch.js';
 import {BROWSER_MISSING, HANDOFF, NOTICES, refusedFor, stateWords, heldWords} from './background-apply-words.js';
 export {watchStalled} from './background-apply-batch.js';   // its old home: background-handlers.js and the wiring test import it from here
 const instances = new WeakMap(), READ_NEWS = new Set(['triage-step', 'triage-read']);
@@ -104,7 +104,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const verdict = previous?.reason === 'authorized' ? previous : decision || previous;
     const testClock = process.env.JOBADABRA_E2E === '1' ? {waitClockOffset: now() - Date.now(), ...(verdict ? {waitDecision: verdict} : {})} : {};
     record.background = {...testClock, ...(record.background?.server ? {server: record.background.server} : {}), mode: state.mode, state: state.state, receiptWriteFailed: receiptWriteFailed(record.background, state.state), submittedAt: state.submittedAt || 0, humanSubmittedAt: state.humanSubmittedAt || 0, reason: state.reason || '', handoffAt: state.handoffAt || 0, stopSource: state.reason === 'stopped' ? state.stopSource || 'unknown' : '', readyAt: state.readyAt || 0,
-      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, reopeningNeeds: !!state.reopeningNeeds, ...news.card(item.id, state.state), unsurePress: !!state.unsurePress, refusedAt: state.refusedAt || 0, afterMissing: state.afterMissing || [], restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, ...(state.sendWaits ? {sendWaits: true} : {}), runAt: Math.max(state.resumedAt || 0, state.restoredAt || 0), ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.check ? {check: state.check} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
+      dueAt: state.mode === 'auto' && state.readyAt ? state.readyAt + (config().auto?.waitMin ?? AUTO_DEFAULTS.waitMin) * 60000 : 0, manualOverride: !!state.manualOverride, reopeningNeeds: !!state.reopeningNeeds, ...news.card(item.id, state.state), unsurePress: !!state.unsurePress, refusedAt: state.refusedAt || 0, afterMissing: state.afterMissing || [], restored: !!state.restoredAt || (!!state.resumedAt && !!keeper.has?.(item.id, item.url)), pressed: state.reopenedBy === 'person', kept: !!keeper.has?.(item.id, item.url), fileLeft: state.manualOverride || state.state === 'ready_for_review' ? keeper.fileLeft?.(item.id) || '' : '', readyToSendAt: state.readyToSendAt || 0, ...sendHolds(state), runAt: Math.max(state.resumedAt || 0, state.restoredAt || 0), ...(refillMode(state).mode === 'auto' ? {refillSends: true} : {}), ...(state.check ? {check: state.check} : {}), ...(state.held ? {held: state.held} : {}), ...(state.reason === 'submission_outcome_unknown' ? {afterPress: state.afterPress || ''} : {}), waitsForSlot: state.state === 'queued' && waitsForSlot};   // waitsForSlot: "Queued" only behind full slots (owner's 0.9.72 test, via 27)
     const words = stateWords(record.background);
     if (state.state !== before) { progress.sign(item.id); held.sign(item.id); }
     placeFreed(before, state.state);
@@ -400,7 +400,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       if (HANDOFF.has(state.state)) return {ok: true, manual: true, reason: state.reason};
       // Why (A176): the person's cursor is still in a field they typed in, so the gate is not asked yet: the job stays as it is and is judged again once they leave it.
       if (held) return {ok: true};
-      const theirs = {filesLeft: keeper.filesLeft?.(item.id), notTheirs: keeper.notTheirs?.(item.id) || await keeper.oldFact?.(item.id)};
+      const theirs = {filesLeft: keeper.filesLeft?.(item.id), notTheirs: keeper.notTheirs?.(item.id) || await keeper.oldFact?.(item.id), uncheckedAnswer: keeper.unchecked?.(item.id)};
       const permit = await store.reserve(item.url, item.id, owner, {...proof, ...theirs}, config());
       keeper.heldSend?.(item.id, permit, theirs);
       const reserved = await store.read(item.url, {known: true});

@@ -57,7 +57,7 @@
     const rowOf = Object.fromEntries(form.map(row => [row.field, row]));
     window.__jobadabraMarkCategories?.([...read, ...(given || []).filter(a => a.use === 'kind')], rowOf);   // the AI's reading, any language: legal never filled (page/categories.js)
     matchCheckboxGroups(read, form, rowOf);
-    const reach = matchQuestions(given, form, rowOf), {all, held, heldValues} = window.__jobadabraFillKit.personFirst(given, form, kept, new Set(window.__jobadabraProfileEntries(form, profile || {}).map(entry => entry.field)));
+    const reach = matchQuestions(given, form, rowOf), {all, held, heldValues} = window.__jobadabraFillKit.personFirst(given, form, kept, new Map(window.__jobadabraProfileEntries(form, profile || {}).map(entry => [entry.field, entry.value])));
     window.__jobadabraFillKit.chain?.offered({given, all, held, stopped: heldValues, first: !!kept});   // why each answer was taken or not (page/answer-chain.js)
     proposedOf = Object.fromEntries(all.filter(a => a.use === 'propose' && offered(rowOf[a.field], a.value)).map(a => [a.field, a]));
     return {form, open: form.filter(row => !held.has(row.field)), held, rowOf, reach, proposedOf, all, answers: prepareAnswers(all)};

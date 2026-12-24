@@ -40,6 +40,8 @@ export async function answerRoute(env, body, { answerForm, answerContext, json: 
   // A form the night filled (the desktop app's Ready to send, Open in Chrome) or a restored one: its answers come back as they were, no AI; only a question it did not see is asked.
   const before = await env.nightAnswers?.(body.url, all) || null, known = before ? await settledAgain(env, before, all, body.url) : null;   // a permit question it read before is the table's, with no AI (work-answer.js)
   const still = known?.open ? await openAgain(env, known, { context: () => answerContext(env, body.url), client: aiClient, url: body.url }) : known;
+  const doubted = (still?.answers || []).filter((a) => a.doubt && a.key).map((a) => a.key);
+  if (doubted.length) await env.onKeptDoubted?.(body.url, doubted);   // before the AI is asked: one that does not answer leaves the doubt for the next restart (A328)
   const rested = still ? await answerContext(env, body.url).catch(() => null) : null;   // the job's kit says which restored values have gone old (A230)
   // A restored answer about who the person is passes the same check as a new one: an earlier fill may hold a guess (demographic-check.js).
   const who = still ? await settleDemographics(still.answers, { fields: all, lines: savedLines(rested || {}), client: aiClient, restored: true, model: env.JOBADABRA_KIT_MODEL }) : null;

@@ -1,4 +1,5 @@
 // Canonical per-application background state through the existing store interface; reserve a submit once before any browser click.
+import {checkTurn} from './answer-check.js';
 import {call as engineCall} from './store/engine.js';
 import {KIT_SECTION, kitOf} from './store/kit-section.js';
 import {randomUUID} from 'node:crypto';
@@ -109,7 +110,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   };
   // `held` (why the page check held the form, background-apply-words.js heldWords) is true of the form as it was last judged. Kept or dropped here, in the one write (heldIn): a hand-over keeps it, and a ready
   // Background form keeps its file hold until it is judged again; any state that moves on (a restart, a refill, an answer, Stop, a press) drops it, or a row would ask about files that are attached by now.
-  const heldOnly = ({held, afterPress, afterAt, sendWaits, ...state}) => ({...state, ...(sendWaits && AT_READY.has(state.state) ? {sendWaits} : {}), ...heldIn({...state, held}), ...keptAfter(state, {afterPress, afterAt})});   // the after-Send fields live as after-send.js says
+  const heldOnly = ({held, afterPress, afterAt, sendWaits, answerCheck, uncheckedAnswer, ...state}) => ({...state, ...(uncheckedAnswer && state.state === 'ready_for_review' ? {uncheckedAnswer} : {}), ...(answerCheck && state.state === 'waiting_to_submit' ? {answerCheck} : {}), ...(sendWaits && AT_READY.has(state.state) ? {sendWaits} : {}), ...heldIn({...state, held}), ...keptAfter(state, {afterPress, afterAt})});   // the after-Send fields live as after-send.js says
   const save = async (app, given) => { const next = reopeningEnded(heldOnly(given)), state = limited(app, next) ? {...next, maxAutomation: BACKGROUND} : next; lane.forget(app.id); await ask('applications', 'set_section', {app_id: app.id, name: BACKGROUND_SECTION, markdown: JSON.stringify(state)}); lane.noteState(app.id, state); pressLines.saved(app, state); sendOwner.saved(app.url, state); return state; };
   const own = (state, session, owner) => !!state && state.session === session && state.owner === owner;
   // Why (19 Dec 2026, owner: "Yes, with these changes"; ae: set it when the captcha is seen, not from the final state): a CAPTCHA met during a fill lowers the job to Background for good.
@@ -245,7 +246,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   async function reserve(url, session, owner, proof, config) {
     return pressing(url, async app => {
-      const state = await load(app);
+      let state = await load(app);
       const deny = reason => ({submit: false, reason, state: state?.state || ''});
       if (!own(state, session, owner) || state.mode !== 'auto' || state.manualOverride || HELD.has(state.state)) return deny('manual_or_already_attempted');
       if (limited(app, state)) return deny('kept_at_background');   // the last gate: `ready` already made it Background
@@ -261,9 +262,11 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (linkedin.stop) return stop(linkedin.stop);
       if (!proofOk(proof) || proof.signature !== state.signature) return stop('page_changed_or_incomplete');
       if (proof.botCheck !== false) return stop('bot_check_unknown');   // Why (2026-10-28, owner: add bot_check to the form judge): only an explicit "no robot check" from the judge lets the automatic press go; a check, or no word about it, is the person's
-      // Why (20 Dec 2026, coordinator 27: "the wrong file sent to an employer"; the same day the kit's answer took the place of the person's): a form filled again may hold the kit's file or answer where the
-      // person had chosen, typed or cleared theirs; it waits for them, also when their copy cannot be read (lib/kept-files.js, lib/kept-theirs.js).
-      if (proof.filesLeft?.length || proof.notTheirs) return stop('incomplete_or_uncertain');   // words-ok: our own hand-off reason id
+      // Why (20 Dec 2026, coordinator 27: "the wrong file sent to an employer"; 24 Dec: an answer only being checked waits for its check first; the same day the kit's answer took the place of the person's): a form filled again may hold the kit's file or answer where the
+      // person had chosen, typed or cleared theirs; it waits for them, also when their copy cannot be read (lib/kept-files.js, lib/kept-theirs.js). One whose saved line only reads differently waits for its check first (lib/answer-check.js, #5384).
+      const turn = await checkTurn({state, proof, now: now(), save: next => save(app, next), deny, stop: () => stop('incomplete_or_uncertain')});   // words-ok: our own hand-off reason id
+      state = turn.state;
+      if (turn.refused) return turn.refused;
       const checks = config.auto || {};   // Why (2026-10-29, owner: "remove all checks"): no facts, fit or limit gate here; the wait, the page's proof and the kit's eligibility stay
       const kit = kitOf(await ask('applications', 'section', {app_id: app.id, name: KIT_SECTION}));
       if (!kitAllows({stage: app.stage, kit, allowIneligible: state.allowIneligible})) return stop('not_eligible');   // Why (2026-11-07, owner): stage proof always applies; only explicit false is overridden by this item's saved opt-in (lib/submit-proof.js).

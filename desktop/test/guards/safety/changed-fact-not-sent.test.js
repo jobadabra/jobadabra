@@ -8,7 +8,9 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {createAnswerChains} from '../../../lib/answer-chain.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
-import {changedFactsFor, createChangedFacts, currentKit, quoteGone, stillSaid, withCurrentKits} from '../../../lib/changed-facts.js';
+import {nextCheck} from '../../../lib/answer-check.js';
+import {dueAtOf} from '../../../lib/background-apply-batch.js';
+import {changedFactsFor, createChangedFacts, currentKit, detailStands, plainlyOther, quoteGone, stillSaid, withCurrentKits} from '../../../lib/changed-facts.js';
 import {createKeptForms, keptFormsFor} from '../../../lib/kept-forms.js';
 import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
 import {refillChanged} from '../../../lib/refill-changed.js';
@@ -22,6 +24,7 @@ const JOB = 'https://jobs.example.test/role-7';
 const NOTICE = 'How long is your notice period?', TOOL = 'Which tool do you use most?', WHY = 'What would you like to do next?';
 const FORM = [{field: 'notice', label: NOTICE, type: 'text'}, {field: 'tool', label: TOOL, type: 'text'}, {field: 'next', label: WHY, type: 'text'}];
 const OLD = 'Notice period: 1 month, ends at month-end', NEW = 'Notice period: 0 months';
+const UNCLEAR = 'Notice period: free to start now, 0 months';   // other words and another number: only the AI can say
 const answer = (field, value, source = '', over = {}) => ({field, value, use: 'fill', confidence: 'high', note: '', category: 'normal', fact: source ? 'other_saved' : 'none', link_box: 'none', declares: 'none', source, ...over});
 const FIRST = [answer('notice', '1 month', OLD, {fact: 'notice_period'}), answer('tool', 'Lathe', 'Main tool: Lathe'), answer('next', 'Lead a small workshop', '', {fact: 'employment_history'})];
 
@@ -36,17 +39,17 @@ function comparer({same = [], down = false} = {}) {
   return state;
 }
 
-function rig(t, {touched = [], busy = false, judge = comparer(), JOB: OWN = JOB, id = 's7', shared = null} = {}) {
+function rig(t, {touched = [], busy = false, judge = comparer(), JOB: OWN = JOB, id = 's7', shared = null, recheckMs = 3600000, clock = {at: 0}, askMs = 1000} = {}) {
   const JOB = OWN, TAB = sessionTabUrl(JOB, id);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'changed-fact-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const saved = shared?.saved || {profile: `Name: Ada Tester\nMain tool: Lathe\n${OLD}`, standard: ''}, logs = [], ai = {busy, calls: 0};
   let page = {};
   const kept = shared?.kept || createKeptForms(path.join(dir, 'kept')), chains = shared?.chains || createAnswerChains(path.join(dir, 'chains'));
-  const changed = shared?.changed || createChangedFacts({kept, chains, texts: async () => saved, ai: async () => ({client: judge.client, model: 'm'}), log: (...line) => logs.push(JSON.stringify(line))});
+  const changed = shared?.changed || createChangedFacts({kept, chains, texts: async () => saved, ai: async () => ({client: judge.client, model: 'm'}), log: (...line) => logs.push(JSON.stringify(line)), now: () => clock.at, askMs});
   const read = async () => ({url: TAB, storage: {cookies: [], origins: []}, snapshot: {files: [], fields: FORM.map(({field, label}) => ({id: field, name: field, type: 'text', label, value: page[field] || '', declares: 'settled'}))}});
   let told = 0;
-  const keeper = createFormKeeper({kept, changed, factChanged: () => { told += 1; }, page: async () => 'ws://held', send: async () => {}, read, readEdit: read, editMs: 1});
+  const keeper = createFormKeeper({kept, changed, factChanged: () => { told += 1; }, page: async () => 'ws://held', send: async () => {}, read, readEdit: read, editMs: 1, recheckMs});
   /** One fill: what was kept is dropped where its fact changed, the route is asked for the form's questions, the page takes what may be typed and is read. -> {asked: the questions the AI got, typed, proposed}. */
   async function fill(says) {
     const asked = [];
@@ -62,7 +65,7 @@ function rig(t, {touched = [], busy = false, judge = comparer(), JOB: OWN = JOB,
       return reply({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers: says.filter(each => fields.includes(each.field))});
     }}};
     const env = {EXTENSION_TOKEN: 'fictional', aiClient, PROFILE_TEXT: saved.profile, ANSWERS_TEXT: saved.standard, KNOWLEDGE_TEXT: '', store: {findJob: async () => null},
-      nightAnswers: async (url, fields) => { await changed.drop(JOB); return kept.answersFor(url, fields, JOB); }, onKeptChecked: (url, checked) => { kept.markChecked(url, checked, JOB); }, onAsked: (url, said) => { kept.noteAsked(url, said, JOB); }};
+      nightAnswers: async (url, fields) => { await changed.drop(JOB); return kept.answersFor(url, fields, JOB); }, onKeptChecked: (url, checked) => { kept.markChecked(url, checked, JOB); }, onAsked: (url, said) => { kept.noteAsked(url, said, JOB); }, onKeptDoubted: (url, keys) => { kept.markDoubted(url, keys, JOB); }};
     const response = await handleExtension(new Request('http://127.0.0.1/extension/answer', {method: 'POST', headers: {Authorization: 'Bearer fictional', 'content-type': 'application/json'}, body: JSON.stringify({url: TAB, fields: FORM})}), env);
     const {answers} = await response.json(), of = use => Object.fromEntries(answers.filter(each => each.use === use && each.value).map(each => [each.field, each.value]));
     assert.equal(answers.some(each => 'facts' in each || 'asked' in each || 'doubt' in each), false, 'our marks never reach the page');
@@ -132,6 +135,50 @@ test('an answer that names no source is judged against a new line: one it bears 
   assert.deepEqual([again.asked, again.typed.next, again.proposed.next], [['next'], undefined, 'Work on my own projects']);
 });
 
+// Why (A328, 24 Dec 2026, seen live on 0.9.111): the first start after the change offered the new answer; the next one typed "Within one month" again, and the form counted as complete.
+const LOOSE = answer('notice', '1 month', '', {fact: 'notice_period'}), OTHER = [answer('notice', '0 months', '', {fact: 'notice_period'})];
+for (const checked of [false, true]) {
+  test(`two restarts after the fact changed: the old answer never comes back, ${checked ? 'also one an earlier restart had checked' : 'first time read again'}`, async t => {
+    const r = rig(t, {touched: [NOTICE]});
+    await r.fill([LOOSE, ...FIRST.slice(1)]);
+    if (checked) r.kept.markChecked(sessionTabUrl(JOB, 's7'), r.kept.formOf('s7').answers.map(each => ({key: `${each.field}\n${each.label}`, answer: each.answer})), JOB);
+    r.saved.profile = r.saved.profile.replace(OLD, NEW);
+    for (let restart = 1; restart <= 3; restart += 1) {
+      const again = await r.fill(OTHER);
+      assert.deepEqual([again.typed.notice, again.proposed.notice, again.typed.tool], [undefined, '0 months', 'Lathe'], `restart ${restart}`);
+    }
+    assert.equal(r.kept.theirsFor(JOB).values.some(each => each.value === '1 month'), false);
+    assert.equal(r.logs.join().includes('month'), false);
+  });
+}
+
+test('an answer in doubt stays in doubt until the AI has said: a busy or silent AI at one restart does not make the next one type it', async t => {
+  const r = rig(t, {touched: [NOTICE]});
+  await r.fill([LOOSE, ...FIRST.slice(1)]);
+  r.saved.profile = r.saved.profile.replace(OLD, NEW);
+  assert.equal((await r.fill([])).typed.notice, undefined, 'the AI left it out');
+  r.ai.busy = true;
+  assert.equal((await r.fill([])).typed.notice, undefined);
+  r.ai.busy = false;
+  assert.deepEqual([(await r.fill(OTHER)).proposed.notice, (await r.fill([])).typed.notice], ['0 months', undefined]);
+});
+
+test('a form an older build left with the old answer back in it: the AI had proposed another, so it is asked again', async t => {
+  const r = rig(t), tab = sessionTabUrl(JOB, 's7');
+  await r.fill([LOOSE, ...FIRST.slice(1)]);
+  r.kept.noteAsked(tab, {asked: [{field: 'notice', label: NOTICE, answer: {...OTHER[0], use: 'propose'}}], facts: []}, JOB);
+  const again = await r.fill(OTHER);
+  assert.deepEqual([again.asked.includes('notice'), again.typed.notice, again.proposed.notice], [true, undefined, '0 months']);
+});
+
+test('an answer asked again because its fact changed is no lost answer; one that is lost still counts', async t => {
+  const r = rig(t, {touched: [NOTICE]}), run = fields => ({pageUrl: sessionTabUrl(JOB, 's7'), trace: fields.map(field => ({label: FORM.find(each => each.field === field).label, reason: 'proposed for you to confirm'}))});
+  await r.fill([LOOSE, ...FIRST.slice(1)]);
+  r.saved.profile = r.saved.profile.replace(OLD, NEW);
+  await r.fill(OTHER);
+  assert.deepEqual([r.kept.offeredAgain(run(['notice']), JOB), r.kept.offeredAgain(run(['notice', 'tool']), JOB)], [0, 1]);
+});
+
 test('a new line nobody could judge: an answer about a saved fact that names no line is shown, not typed; the others are typed', async t => {
   const r = rig(t);
   await r.fill([answer('notice', '1 month', '', {fact: 'notice_period'}), ...FIRST.slice(1)]);
@@ -164,15 +211,18 @@ test('a drafted kit leaves out the answer whose recorded line is gone, and the o
   assert.equal((await store.kit('a')).url, JOB);
 });
 
+// The application store as the gate asks it, for the one job: its sections and events in memory.
+const storeCall = (sections, events) => async (_, entity, method, args) => {
+  if (method === 'get') return entity === 'applications' ? {id: 'job', url: JOB, stage: 'Kit ready'} : null;
+  if (method === 'section') return sections.get(`job:${args.name}`) || '';
+  if (method === 'set_section') return void sections.set(`job:${args.name}`, args.markdown);
+  if (method === 'add') return void events.push(args);
+  return [];
+};
+
 test('Full automation: with the old answer in the form the gate sends nothing, and the form is filled again in its own mode', async t => {
-  const r = rig(t), sections = new Map(), events = [], opened = [];
-  const call = async (_, entity, method, args) => {
-    if (method === 'get') return entity === 'applications' ? {id: 'job', url: JOB, stage: 'Kit ready'} : null;
-    if (method === 'section') return sections.get(`job:${args.name}`) || '';
-    if (method === 'set_section') return void sections.set(`job:${args.name}`, args.markdown);
-    if (method === 'add') return void events.push(args);
-    return [];
-  };
+  const r = rig(t), sections = new Map([['job:📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], opened = [];
+  const call = storeCall(sections, events);
   const store = createBackgroundApplyStore({}, {call, now: () => 5000, realNow: () => 5000, uuid: () => 'a1', stopped: () => false});
   const config = {mode: 'auto', chosenAt: '2026-12-24T10:00:00Z', autoConfirmedAt: '2026-12-24T10:00:01Z', auto: {waitMin: 0}};
   const proof = {answer: 'ready', step: 'final', submitControl: 'Send', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p'};
@@ -189,7 +239,7 @@ test('Full automation: with the old answer in the form the gate sends nothing, a
   assert.deepEqual([opened, queued.state, queued.mode, queued.autoConfirmedAt], [['closed s7', 'queued'], 'queued', 'auto', config.autoConfirmedAt]);
   await toReady();   // the page still holds the old answer: nobody filled it again
   const refused = await reserve();
-  assert.deepEqual([refused.submit, events.length, r.told() > 0], [false, 0, true]);
+  assert.deepEqual([refused.submit, refused.reason, events.length, r.told() > 0], [false, 'incomplete_or_uncertain', 0, true]);
 });
 
 test('a form filled again with the new answer may be sent; one that is pressed, stopped or filling is left alone', async t => {
@@ -253,10 +303,10 @@ test('a line reworded is judged once, and the same meaning keeps the answer', as
 test('nobody could judge or answer: the box is left open, the rest of the form comes back, and no reopening starts another', async t => {
   const r = rig(t, {judge: comparer({down: true})});
   await r.fill(FIRST);
-  r.saved.profile = r.saved.profile.replace(OLD, NEW);
+  r.saved.profile = r.saved.profile.replace(OLD, UNCLEAR);
   const item = {id: 's7', url: JOB, background: {state: 'ready_for_review'}}, parts = {store: {restore: async () => assert.fail('a form is never sent round on a guess')}, keeper: r.keeper, serial: work => work(), browser: () => null, reopen: async () => {}};
   assert.deepEqual(await refillChanged({items: [item], parts, changed: r.changed, log: () => {}}), []);
-  assert.equal(await r.keeper.oldFact('s7'), 'fact_changed', 'but it is not sent either');
+  assert.equal(await r.keeper.oldFact('s7'), 'fact_unsure', 'but it is not sent either');
   assert.equal(r.told(), 0);
   r.ai.busy = true;
   for (let reopening = 0; reopening < 3; reopening += 1) {
@@ -276,10 +326,97 @@ test('ten waiting forms after one changed fact: one comparison for all, then one
   for (const form of forms) await form.fill(answers(FIRST));
   const counted = async work => { const from = forms.map(form => form.ai.calls), got = await Promise.all(forms.map(work)); return {got, calls: forms.reduce((sum, form, i) => sum + form.ai.calls - from[i], 0)}; };
   const unchanged = (await counted(form => form.fill(answers(FIRST)))).calls;
-  first.saved.profile = first.saved.profile.replace(OLD, NEW);
+  first.saved.profile = first.saved.profile.replace(OLD, UNCLEAR);
   const {got: again, calls} = await counted(form => form.fill(answers(ANEW)));
   t.diagnostic(`AI calls for ten reopened forms: ${unchanged} with nothing changed, ${calls} + ${first.judge.calls} comparison after one changed fact`);
   assert.ok(calls - unchanged <= 20, 'at most two more a form');
   assert.equal(first.judge.calls, 1);
   assert.deepEqual(again.map(each => [each.asked, each.typed.notice]), forms.map(() => [['notice'], '0 months']));
+});
+
+test('a contact detail the app typed: an old one is found with no AI and dropped, today\'s and the person\'s own stay', async t => {
+  const r = rig(t), PHONE = 'Phone number', field = (value, over) => ({id: 'phone', name: 'phone', type: 'tel', label: PHONE, value, declares: 'settled', ...over});
+  const save = (value, by = {}) => r.kept.save('s7', JOB, {url: sessionTabUrl(JOB, 's7'), storage: {cookies: [], origins: []}, snapshot: {files: [], fields: [field(value, by.over)]}}, {byPerson: !!by.byPerson});
+  const won = value => r.chains.note(JOB, [{question: PHONE, field: 'phone', type: 'tel', looked: [], won: {place: 'your details', value}, outcome: 'filled', wrote: value, kept: '079 111 11 11'}]);
+  r.saved.contact = {phone: '+41 79 111 11 11', email: 'ada@example.test'};
+  save('079 111 11 11'); won('+41791111111');
+  assert.equal(await r.changed.held('s7'), 0);
+  assert.equal(r.changed.named(JOB, r.kept.theirsFor(JOB)).values[0].by, 'details');
+  r.saved.contact = {phone: '+41 79 222 22 22', email: 'ada@example.test'};
+  assert.deepEqual([await r.changed.held('s7', {sure: true}), r.judge.calls], [1, 0]);
+  r.saved.contact = {};
+  assert.equal(await r.changed.held('s7'), 0, 'details that could not be read are no change');
+  r.saved.contact = {phone: '+41 79 222 22 22'};
+  assert.equal(await r.changed.drop(JOB), 1);
+  r.saved.contact = {phone: '+41 79 111 11 11'};
+  save('079 111 11 11');
+  assert.equal(await r.changed.held('s7'), 0, 'the old number saved again is today\'s');
+  save('079 333 33 33', {byPerson: true});
+  assert.equal(await r.changed.held('s7'), 0, 'theirs');
+  assert.equal(r.changed.named(JOB, r.kept.theirsFor(JOB)).values[0].by, undefined);
+});
+
+test('one detail in another spelling, or a part of it, is the same detail', () => {
+  const contact = {full_name: 'Ada Maria Tester', phone: '+41 79 000 00 00', email: 'ada@example.test'};
+  assert.deepEqual(['Ada', 'Tester', '+41790000000', '079 000 00 00', '+41', 'ada@example.test'].map(each => detailStands(each, contact)), [true, true, true, true, true, true]);
+  assert.deepEqual(['Adele', '+41791111111', 'old@example.test'].map(each => detailStands(each, contact)), [false, false, false]);
+});
+
+test('plainly another number of the same unit is a changed fact with no AI; anything less plain is not decided here', () => {
+  const other = (old, ...now) => plainlyOther(`Notice period: ${old}`, now.map(each => `Notice period: ${each}`));
+  assert.deepEqual([other('1 month, ends at month-end', '0 months'), other('120000 CHF', '130,000 CHF'), other('80%', '100%')], [true, true, true]);
+  assert.deepEqual([other('1 month', '4 weeks'), other('1 month', 'one month'), other('1 month', '1 month, or less'), other('3 years Python, 5 years Java', '5 years Java, 3 years Python'), other('120000 CHF gross', '100000 CHF net'),
+    other('1 month', '0 months', '2 months'), plainlyOther('Notice period: 1 month', ['Trial period: 3 months'])], [false, false, false, false, false, false, false]);
+});
+
+test('the AI does not answer: the wait has an end, the next ask rests a little, and the form is looked at again by itself', async t => {
+  const clock = {at: 1000}, r = rig(t, {clock, askMs: 5, recheckMs: 5});
+  await r.fill(FIRST);
+  r.saved.profile = r.saved.profile.replace(OLD, UNCLEAR);
+  const answers = r.judge.client.messages.create;
+  let hung = 0;
+  r.judge.client.messages.create = () => { hung += 1; return new Promise(() => {}); };
+  assert.equal(await r.keeper.oldFact('s7'), 'fact_unsure');
+  assert.deepEqual([hung, r.told()], [1, 0], 'one ask, and no refill on a guess');
+  assert.equal(r.keeper.unchecked('s7'), NOTICE);
+  r.judge.client.messages.create = answers;
+  clock.at += 20_000;
+  for (let turn = 0; turn < 400 && !r.told(); turn += 1) await new Promise(resolve => { setTimeout(resolve, 5); });
+  assert.deepEqual([r.told() > 0, r.judge.calls], [true, 1], 'changed: filled again with nobody asking');
+});
+
+test('Full automation: an answer still being checked keeps the form Ready and unsent, is looked at again, and after 10 minutes waits for the person\'s own Send', async () => {
+  const sections = new Map([['job:📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], clock = {at: 1_000_000};
+  const call = storeCall(sections, events);
+  const store = createBackgroundApplyStore({}, {call, now: () => clock.at, realNow: () => clock.at, uuid: () => 'a1', stopped: () => false});
+  const config = {mode: 'auto', chosenAt: '2026-12-24T10:00:00Z', autoConfirmedAt: '2026-12-24T10:00:01Z', auto: {waitMin: 0}};
+  const proof = {answer: 'ready', step: 'final', submitControl: 'Send', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p'};
+  const reserve = notTheirs => store.reserve(JOB, 's7', 'owned', {...proof, notTheirs, uncheckedAnswer: NOTICE}, config);
+  await store.queue(JOB, 's7', 'auto', config);
+  await store.claim(JOB, 's7', 'owned');
+  await store.ready(JOB, 's7', 'owned', proof);
+  const held = await reserve('fact_unsure');
+  assert.deepEqual([held.submit, held.reason, held.state, held.dueAt, events.length], [false, 'waiting', 'waiting_to_submit', clock.at + 30_000, 0]);
+  assert.equal(dueAtOf(await store.read(JOB), config), held.dueAt, 'the next look, not every poll');
+  for (let minute = 0; minute < 10; minute += 1) { clock.at += 60_000; await reserve('fact_unsure'); }
+  const theirs = await store.read(JOB);
+  assert.deepEqual([theirs.state, theirs.mode, theirs.autoConfirmedAt, theirs.uncheckedAnswer, theirs.answerCheck, events.length], ['ready_for_review', 'fill', '', NOTICE, undefined, 0]);
+  assert.equal((await reserve('')).submit, false, 'never sent by itself any more');
+  const next = nextCheck(null, 0);
+  assert.deepEqual([next, nextCheck(next, 599_999)?.since, nextCheck({since: 0, at: 590_000}, 599_999)?.since, nextCheck({since: 0, at: 590_000}, 600_000)], [{since: 0, at: 30_000}, 599_999, 0, null]);
+});
+
+test('the check that comes back clean: the Send goes through the whole gate and nothing says "checking" any more', async () => {
+  const sections = new Map([['job:📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [];
+  const call = storeCall(sections, events);
+  const store = createBackgroundApplyStore({}, {call, now: () => 5000, realNow: () => 5000, uuid: () => 'a1', stopped: () => false});
+  const config = {mode: 'auto', chosenAt: '2026-12-24T10:00:00Z', autoConfirmedAt: '2026-12-24T10:00:01Z', auto: {waitMin: 0}};
+  const proof = {answer: 'ready', step: 'final', submitControl: 'Send', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p'};
+  await store.queue(JOB, 's7', 'auto', config);
+  await store.claim(JOB, 's7', 'owned');
+  await store.ready(JOB, 's7', 'owned', proof);
+  await store.reserve(JOB, 's7', 'owned', {...proof, notTheirs: 'fact_unsure'}, config);
+  assert.ok((await store.read(JOB)).answerCheck);
+  assert.equal((await store.reserve(JOB, 's7', 'owned', {...proof, notTheirs: ''}, config)).submit, true);
+  assert.deepEqual([(await store.read(JOB)).answerCheck, events.length], [undefined, 1]);
 });

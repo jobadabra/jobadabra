@@ -36,12 +36,29 @@ test('a field the person cleared stays empty whoever has an answer, in this pass
   assert.equal(rowOf(first, 'Current company').reason, 'proposed for you to confirm', 'the kit\'s answer is offered');
 });
 
-test('an earlier fill\'s value wins over the kit and the details, and waits for the answer call anywhere else', { skip }, async () => {
-  const window = open(), before = (field, label, value) => ({ field, label, value, mine: false });
+// "The person wins" is about what they typed or changed in this form (`mine`). What the app typed is the app's: `by` says from where ('details' = Your details, 'other' = the kit, the AI or a setting; none = nobody recorded it).
+test('what the app typed in an earlier fill: the kit\'s or the AI\'s reading of a box stays, and waits for the answer call anywhere else', { skip }, async () => {
+  const window = open(), before = (field, label, value) => ({ field, label, value, mine: false, by: 'other' });
   await fill(window, [KIT[0]], [before('q1', 'Notice period *', '1 month'), before('first_name', 'First name *', 'Ada M.'), before('q2', 'Current company *', 'Unchecked AG')]);
   assert.deepEqual([values(window).q1, values(window).first_name, values(window).q2], ['1 month', 'Ada M.', '']);
   await fill(window, [{ field: 'q2', value: 'Checked AG', source: 'Claude (on the page)', confidence: 'high' }], null, {});
   assert.equal(values(window).q2, 'Checked AG', 'the answer call speaks for a value no one gave by hand');
+});
+
+test('a contact detail the app typed from Your details gives way to today\'s; the one the person typed in this form stays', { skip }, async () => {
+  const before = (field, label, value, over) => ({ field, label, value, mine: false, by: 'details', ...over });
+  const ours = open(), theirs = open();
+  await fill(ours, [], [before('phone', 'Phone *', '+41791111111'), before('email', 'Email *', 'old@example.test'), before('first_name', 'First name *', 'Adele')]);
+  assert.deepEqual(values(ours), { first_name: 'Ada', email: 'ada@example.test', phone: '+41790000000', q1: '', q2: '' });
+  await fill(theirs, [], [before('phone', 'Phone *', '+41791111111', { mine: true, by: undefined }), before('email', 'Email *', 'old@example.test')]);
+  assert.deepEqual([values(theirs).phone, values(theirs).email], ['+41791111111', 'ada@example.test']);
+});
+
+test('an earlier contact value nobody recorded: another one than today\'s is not typed, today\'s is offered; the same one in another spelling stays', { skip }, async () => {
+  const window = open(), before = (field, label, value) => ({ field, label, value, mine: false });
+  const summary = await fill(window, [], [before('email', 'Email *', 'old@example.test'), before('phone', 'Phone *', '079 000 00 00')]);
+  assert.deepEqual([values(window).email, values(window).phone], ['', '079 000 00 00']);
+  assert.deepEqual([rowOf(summary, 'Email').outcome, rowOf(summary, 'Email').reason], ['left', 'proposed for you to confirm']);
 });
 
 test('their answer follows the question when the page renames its field, and never lands on another question', { skip }, async () => {
