@@ -18,6 +18,8 @@ test('each background state has its own words and tone; a session that is not a 
   assert.deepEqual(status('manual_submit_required'), ['Needs you', 'warn']);
   assert.deepEqual(status('waiting_to_submit'), ['Submitting soon', 'info']);
   assert.deepEqual(status('submitting'), ['Submitting…', 'info']);
+  assert.deepEqual(backgroundStatus({background: {state: 'cloud', mode: 'auto'}}), ['Sending from our cloud', 'info']);
+  assert.deepEqual(backgroundStatus({background: {state: 'cloud', mode: 'fill'}}), ['Filling on our servers', 'info'], 'a run that only fills never says it sends');
   assert.equal(backgroundStatus({}), null, 'a Chrome session keeps the Chrome words');
   assert.equal(backgroundStatus({background: {state: 'receipt_confirmed'}}), null, 'a finished one falls through to the usual words');
 });

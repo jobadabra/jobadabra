@@ -40,6 +40,8 @@ test('a press that sent nothing says so, and can be made again', () => {
   for (const reason of ['not_a_button', 'not_pressed']) assert.deepEqual(refused(reason), ['Nothing was sent yet', 'Press Send again.', 'heldSend']);
   assert.deepEqual(refused('reserve_failed'), ['Nothing was sent yet', 'Our server did not answer. Press Send again.', 'heldSend']);
   assert.equal(refused('not_taken')[0], 'The site still asks something');
+  const paused = card('open', {facts: FULL, form: {held: true, paused: true}, press: {state: 'idle', reason: 'reserve_failed'}});
+  assert.deepEqual([paused.title, paused.note, paused.row.join()], ['Sending is paused', 'Your form is safe and nothing was sent. Try again later.', 'heldSend']);
 });
 
 test('once our server is not the way on, Continue goes on from the saved answers', () => {
