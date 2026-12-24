@@ -46,6 +46,12 @@ class ClaudeReviewTest(unittest.TestCase):
         self.assertEqual(go(held)['go'], False)
         self.assertEqual(go(held, manual='true')['go'], True)
 
+    def test_a_draft_is_reviewed_on_its_push_the_ai_fixers_draft_is_not(self):
+        """Owner, 24 Dec 2026 ("New pull requests open as a draft and turn into normal ones only when everything is green and Claude has approved"): the approval makes a draft ready."""
+        draft = PR.replace('isDraft:false', 'isDraft:true')
+        self.assertEqual(go(draft)['go'], True, 'a draft of a session')
+        self.assertEqual(go(draft.replace("isDraft:true", "isDraft:true, headRef:'fixer/feedback-abc'"))['go'], False, "the AI fixer's draft")
+
     def test_only_the_owner_a_member_or_a_dispatcher_can_ask(self):
         for asked_by in ('', 'NONE', 'CONTRIBUTOR', 'READ'):
             env = {**os.environ, 'MODE': 'manual', 'ASKED_BY': asked_by, 'PR': '7', 'GITHUB_REPOSITORY': 'o/r'}
@@ -299,7 +305,7 @@ class ClaudeReviewTest(unittest.TestCase):
         """Owner, 14 Nov 2026 ("On every push, in parallel with CI"): a pull_request_target push of a non-draft PR dispatches this workflow with the head's sha, once; pr-verdict no longer dispatches it after green (one trigger)."""
         caller = (ROOT / '.github' / 'workflows' / 'claude-review.yml').read_text(encoding='utf-8')
         self.assertIn('types: [opened, synchronize, reopened, ready_for_review]', caller)
-        self.assertIn("if: github.event_name == 'pull_request_target' && !github.event.pull_request.draft", caller)
+        self.assertIn("if: github.event_name == 'pull_request_target' && !(github.event.pull_request.draft && startsWith(github.event.pull_request.head.ref, 'fixer/'))", caller)
         self.assertIn('gh workflow run claude-review.yml -R "$GITHUB_REPOSITORY" -f prs="$PR" -f sha="$HEAD"', caller)
         verdict = (ROOT / '.github' / 'workflows' / 'pr-verdict.yml').read_text(encoding='utf-8')
         self.assertNotIn('claude-review.yml', verdict, 'one trigger: the after-green dispatch is gone')

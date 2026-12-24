@@ -1,7 +1,7 @@
 name: CI · Claude review
 run-name: Claude review · ${{ inputs.prs || github.event.issue.number || github.event.pull_request.number }}${{ github.event_name == 'issue_comment' && ' (asked by comment)' || '' }}
 # jobadabra's caller of the shared Claude reviewer (claude-review-shared.yml): only the events that start it. Three ways in (owner, 13 Nov 2026, "Trial Claude on jobadabra" then "replace Gitar"; 14 Nov: "On every push, in parallel with CI"):
-#   every push: a pull_request_target event (opened, synchronize, reopened, ready_for_review) of a non-draft PR starts the job `start`, which dispatches this workflow with `prs` and `sha`, in parallel with CI, not after green
+#   every push: a pull_request_target event (opened, synchronize, reopened, ready_for_review) of a PR (a draft too, except the AI fixer's) starts the job `start`, which dispatches this workflow with `prs` and `sha`, in parallel with CI, not after green
 #     (a dispatch is the path the review action is proven on; the gate skips a draft, a "DONT MERGE" title, a fork and a head already reviewed; a newer push cancels the older head's review in the shared workflow's per-PR group);
 #   the owner's comment "@claude review" / "@claude, review" on a PR (author_association OWNER or MEMBER only): reviews the current head at once, on a draft or a held PR too; "@claude review src/ tests/" reviews only those changed paths (a big PR, 14 Dec 2026);
 #   workflow_dispatch with `prs` (numbers, space or comma separated) and no `sha`: the same ask, by hand, for a batch (2 at a time).
@@ -23,7 +23,9 @@ permissions:
 jobs:
   start:
     name: Start the review of a pushed head
-    if: github.event_name == 'pull_request_target' && !github.event.pull_request.draft
+    # Why (24 Dec 2026, owner, asked via coordinator 27: "New pull requests open as a draft and turn into normal ones only when everything is green and Claude has approved" → "Yes, all three (Recommended)"):
+    #   a draft is reviewed like any PR, since its approval is what makes it ready; only the AI fixer's own drafts (branch fixer/…, marked ready by the owner) are left as before.
+    if: github.event_name == 'pull_request_target' && !(github.event.pull_request.draft && startsWith(github.event.pull_request.head.ref, 'fixer/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

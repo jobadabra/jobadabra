@@ -100,7 +100,8 @@ jobs:
       #   push left "Codex: not re-reviewed". One "@codex review" per new head, only on the PR's own push (never the sweep, so two runs cannot both ask); each ask spends the owner's Codex
       #   allowance, so tools/codex-label.mjs askFor never asks twice for a head (guard: desktop/test/guards/money/codex-review-ask.test.js). A failed ask never fails the labels.
       - name: Ask Codex to review the new head
-        if: ${{ !cancelled() && github.event_name == 'pull_request_target' && (github.event.action == 'synchronize' || github.event.action == 'reopened') }}
+        # Why (24 Dec 2026, owner: every PR opens as a draft): the connector does not review a new draft by itself, so a draft's opening asks too (askFor: once a head).
+        if: ${{ !cancelled() && github.event_name == 'pull_request_target' && (github.event.action == 'synchronize' || github.event.action == 'reopened' || (github.event.action == 'opened' && github.event.pull_request.draft)) }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
