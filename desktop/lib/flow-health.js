@@ -44,7 +44,7 @@ export const FLOWS = {
     // An ok end's note: the CV came from the template, and why (lib/cv-inplace-run.js CODES), so installs that never get their own design are counted (16 Dec 2026).
     notes: ['template-no-pdf', 'template-not-read', 'template-unreadable', 'template-no-text', 'template-few-bullets', 'template-nothing-found', 'template-write-failed', 'template-no-reader']},
   letter: {steps: ['posting', 'write', 'print'], limitMs: 25 * MIN, reasons: ['no-posting', 'refused', 'limit', 'signed-out', 'needs-git', 'did-not-start']},
-  kit: {steps: ['draft'], limitMs: 60 * MIN, reasons: ['no-posting', 'offline', 'ai-limit', 'ai-not-ready']},   // lib/everyday-flows.js, with mail and extension; the engine's own watchdog stops a run after 45 min
+  kit: {steps: ['draft'], limitMs: 60 * MIN, reasons: ['no-posting', 'offline', 'ai-limit', 'ai-not-ready', 'slept']},   // lib/everyday-flows.js, with mail and extension; the engine's own watchdog stops a run after 45 min
   mail: {steps: ['read'], limitMs: 60 * MIN, reasons: ['not-connected', 'ai-limit', 'ai-not-ready', 'google-expired', 'offline', 'unreachable', 'ai-unusable', 'slept']},
   cancel: {steps: ['close', 'store'], limitMs: 5 * MIN, reasons: ['store-refused', 'form-not-closed']},   // lib/ending-flow.js, with dismiss; seconds as a rule, but Cancel all writes the store one job at a time
   dismiss: {steps: ['close', 'store'], limitMs: 5 * MIN, reasons: ['store-refused', 'form-not-closed']},
@@ -112,8 +112,8 @@ export function createFlowHealth({storage, version, record, track, flush = () =>
       send('start', item);
       const arm = ms => { timer = setTimer(expire, ms); timer?.unref?.(); };
       const expire = () => {
-        // Why (20 Dec 2026, owner): a Gmail request can have almost no awake time to finish when its timer fires on waking.
-        const left = flow === 'mail' ? deadline - awakeNow(now()) : 0;
+        // Why (20 Dec 2026, owner; the kit: 24 Dec 2026, A289): a Gmail request, or a kit draft, can have almost no awake time to finish when its timer fires on waking.
+        const left = ['mail', 'kit'].includes(flow) ? deadline - awakeNow(now()) : 0;
         if (left > 0) { arm(left); return; }
         hung = true;
         open.delete(item.attempt);

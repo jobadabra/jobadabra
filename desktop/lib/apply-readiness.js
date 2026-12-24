@@ -4,6 +4,7 @@
 // valid while the posting is open (same posting date) and is read again only when the posting changed or a fill found a different form; an unreadable read (but a posting that is gone) and a
 // simple form whose questions were never matched are never stored (not judged = not read on a guess); the latter waits with its questions in lib/pending-match.js and is matched again by the app.
 // Why (7 Nov 2026, owner: "we should combine all of these 3 steps into one. One step does all 3 of them" · "I think it stays stable for the whole period of the job posting being active" · "the store" decides where it is kept).
+import {awakeAgain} from './awake.js';
 import * as engine from './store/engine.js';
 import {KEEP_MS as WAIT_MS, createPendingMatch} from './pending-match.js';
 import {compareReads, matchReads} from './triage-match.js';
@@ -42,13 +43,16 @@ const matchContent = match => [match.missing, match.unjudged || 0, match.unnamed
 const restsOnSaved = match => !!(match?.missing?.length || match?.bySaved);
 const sameMatch = (a, b) => JSON.stringify(matchContent(a)) === JSON.stringify(matchContent(b));
 
+// Whether an Applications record already holds a drafted kit: the rule of src/desktop_jobs.py has_kit (its stage, or the Next step a draft writes, src/ai/kit.py next_step).
+const kitIn = record => record?.stage === 'Kit ready' || /^(?:📝 Kit ready|⛔ Not eligible: )/u.test(record?.next_step || '');
+
 /**
- * Builds the step. `prepareKit(code, name, {notices})` drafts a kit ({ok, error?}; `notices`: which of its notices show); `readForm(job)` reads the form in the hidden browser (the L1 read, null when nothing was read);
+ * Builds the step. `prepareKit(code, name, {notices, again})` drafts a kit ({ok, error?, slept?}; `notices`: which of its notices show; `again`: a draft the computer's sleep cut off, `slept`, is made once more after `settled(stop)`); `readForm(job)` reads the form in the hidden browser (the L1 read, null when nothing was read);
  * `cannotRead()` says why no form can be read now ('noBrowser' | 'busy') or '' (lib/background-apply-controller.js);
  * `underWay(job)`: whether an application of it is under way or sent (lib/under-way.js);
  * `match(asked)` is the one question match of a check; `call` is the store call (lib/store/engine.js); `onStep({url, step})` tells the window a step started ('drafting' before a kit draft); `onStored(url, read)` hears every check that was stored, also a form that waited and has its match now.
  */
-export function createReadiness({storage, prepareKit, readForm, match = asked => matchReads(storage, asked), compare = asked => compareReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, onStep = () => {}, onStored = () => {}, cannotRead = () => '', underWay = async () => false}) {
+export function createReadiness({storage, prepareKit, settled = awakeAgain, readForm, match = asked => matchReads(storage, asked), compare = asked => compareReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, onStep = () => {}, onStored = () => {}, cannotRead = () => '', underWay = async () => false}) {
   let cancels = 0;   // counts Stops, so a check that was drafting a kit can tell one arrived before it opens the browser
   let asking = 0, askedAt = 0;   // the person's own checks and drafts: at work now, and when the last one ended
   let matching = 0;   // matches at work: the app's own retry waits for them
@@ -164,7 +168,7 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
    * 'failures' for a batch or Ready's night (a job that could not be prepared is said; the rest is the batch's summary), 'none' for the Jobs check (each job's line says it). `form`: the form check is what was asked for, so while no form can be read nothing is drafted and the check says why. → {kit, check, stored}.
    */
   async function applyReadiness(job, {schedule = false, ...options} = {}) {
-    if (schedule) return inTurn(job, options);
+    if (schedule) return inTurn(job, {...options, schedule});
     asking++;
     try { return await inTurn(job, options); } finally { asking--; askedAt = clock().getTime(); }
   }
@@ -182,16 +186,28 @@ export function createReadiness({storage, prepareKit, readForm, match = asked =>
     try { return await run; } finally { if (atWork.get(url) === done) atWork.delete(url); }
   }
 
-  async function oneJob(job, {notices = 'none', form = false, held: joined = null} = {}) {
+  // One kit. Why (24 Dec 2026, the owner's Mac on battery): a draft the computer's sleep cut off is no failure; it is made once more when the computer is awake, unless Stop came first.
+  async function draft(job, notices, stopped) {
+    const make = again => prepareKit(job.code, job.title || 'this job', {notices, again}).catch(error => ({ok: false, error: String(error?.message || error)}));
+    const first = await make(true);
+    if (!first.slept || stopped()) return first;
+    log('apply', 'readiness: the computer slept during the kit draft: it is made again once awake', {});
+    await settled(stopped);
+    return stopped() ? first : make(false);
+  }
+
+  async function oneJob(job, {notices = 'none', form = false, held: joined = null, schedule = false} = {}) {
     const asked = cancels, why = form ? cannotRead() : '';
-    // Why (A184, 22 Dec 2026): a sent job has nothing left to check, whoever asks: its form is not opened. A redraft of its kit (or Ready's, sent meanwhile) still gets one.
-    const sent = wasSent(await recordOf(String(job.url || '')));
+    // Why (A184, 22 Dec 2026): a sent job, as its record says (read once: it also says whether a kit is there, A289), has nothing left to check, whoever asks: its form is not opened. A redraft of its kit (or Ready's, sent meanwhile) still gets one.
+    const record = await recordOf(String(job.url || '')), sent = wasSent(record);
     if (sent && form) return {kit: null, check: null, stored: false, sent: true};
     // Why (13 Dec 2026, seen in the owner's app and the twin): without the browser a check drafted every kit (about 40 s each, AI credit) and then read nothing, with no reason on any row.
     if (why) { const held = await keptCheck(job); return {kit: job.kit ? {ok: true} : null, check: held || {unreadable: true, why}, stored: !!held}; }
-    // Why (14 Nov 2026, #4325, owner: "40s just to get ready?"): the kit draft is its own step with its own seconds, never hidden inside "Getting started".
-    if (!job.kit && job.code) onStep({url: job.url, step: 'drafting'});
-    const kit = job.kit || !job.code ? {ok: true} : await prepareKit(job.code, job.title || 'this job', {notices}).catch(error => ({ok: false, error: String(error?.message || error)}));
+    // Why (24 Dec 2026, the owner's log): a schedule walks a list read when it began; another check had drafted this job's kit since, and it was drafted a second time. The person's own Redraft still drafts.
+    const hasKit = job.kit || !job.code || (schedule && kitIn(record));
+    // Why (14 Nov 2026, #4325, owner: "40s just to get ready?"): the kit draft is its own step with its own seconds, never hidden inside "Getting started"; no draft, no step (A289: also when only the record knows the kit).
+    if (!hasKit) onStep({url: job.url, step: 'drafting'});
+    const kit = hasKit ? {ok: true} : await draft(job, notices, () => cancels !== asked);
     // Why (8 Nov 2026, red main after #3573): a kit draft that ran and failed no longer blocks the form read; the read is still worth showing (kept only once a row exists), and the kit's reason travels with the result.
     if (kit.ok === false) log('apply', 'readiness: the kit was not drafted', {error: String(kit.error || kit.reason || '').slice(0, 200), refused: kit.refused === true});
     if (kit.refused === true) return {kit, check: null, stored: false};   // Why (8 Nov 2026, Gitar on #3578): a gate (Notion, move, allowance, no AI) starts nothing, neither the browser nor the match

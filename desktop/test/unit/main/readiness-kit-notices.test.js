@@ -25,5 +25,5 @@ test('a batch says a kit that could not be prepared, naming role and employer; a
   await handles.get('apply')({}, {n: 1, mode: 'settings'});
   await handles.get('applyReadiness')({}, JOB, {say: true});
   await handles.get('applyReadiness')({}, JOB);
-  assert.deepEqual(drafts, [['a1', 'Analyst · Birch', {quiet: true}], ['a1', 'Analyst', {}], ['a1', 'Analyst', {quiet: true, silent: true}]]);
+  assert.deepEqual(drafts, [['a1', 'Analyst · Birch', {quiet: true, again: true}], ['a1', 'Analyst', {again: true}], ['a1', 'Analyst', {quiet: true, silent: true, again: true}]]);
 });

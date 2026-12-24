@@ -48,5 +48,9 @@ export const awakeSinceWake = (now = Date.now()) => suspendedAt != null ? 0 : wo
 export const crossedSleep = (sleptBefore, now = Date.now()) => sleptMs(now) > sleptBefore || awakeSinceWake(now) < WAKE_SETTLE_MS;
 /** Whether the computer is asleep or still waking now (WAKE_SETTLE_MS): what fails now may be the sleep's, not ours. */
 export const aroundWake = (now = Date.now()) => awakeSinceWake(now) < WAKE_SETTLE_MS;
+/** Resolves once the computer is awake and its wake has settled (at once when no sleep was seen), or as soon as `stop()` says so. A dark wake is still a sleep: the network lasts seconds there. */
+export async function awakeAgain(stop = () => false, wait = ms => new Promise(done => setTimeout(done, ms))) {
+  while (!stop() && awakeSinceWake() < WAKE_SETTLE_MS) await wait(TICK_MS);
+}
 /** Clears all observed sleep and wake times between tests. */
 export function resetSleepForTests() { slept = 0; suspendedAt = null; wokeAt = null; lastTick = null; sleptAtTick = 0; heartbeatLog = () => {}; }

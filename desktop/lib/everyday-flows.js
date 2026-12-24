@@ -12,14 +12,17 @@ import {JOB_STOPPED, runFailure} from './run-failure.js';
 import {MAIL_WORDS} from './run-result.js';
 
 /** An engine run that failed with these lines: the person's connection (lib/run-failure.js), or a failure of ours. */
-const crash = log => (runFailure({code: 1, tail: log}) ? {ok: false, code: 'failed'} : {ok: false, code: 'offline', handoff: true});
+const crash = (log, slept = false) => {
+  const failure = runFailure({code: 1, tail: log, slept});
+  return failure && !failure.aroundSleep ? {ok: false, code: 'failed'} : {ok: false, code: failure ? 'slept' : 'offline', handoff: true};
+};
 
-/** Drafts one kit: `run(said)` does it and its answer is passed on; it calls said(exit, lines, result) when the engine ended (exit null: the app ended it on purpose). `route`: you, or batch. */
+/** Drafts one kit: `run(said)` does it and its answer is passed on; it calls said(exit, lines, result, slept) when the engine ended (exit null: the app ended it on purpose; slept: the computer slept meanwhile). `route`: you, or batch. */
 export function trackKit(route, run) {
   let ending = {ok: false, code: 'failed'};
-  const said = (exit, lines, result) => {
+  const said = (exit, lines, result, slept) => {
     if (exit === JOB_STOPPED) { ending = kitStop(result?.ai?.stopped); return; }
-    ending = exit === 0 ? {ok: true} : exit === null ? {ok: false, code: 'cancelled'} : crash(lines);
+    ending = exit === 0 ? {ok: true} : exit === null ? {ok: false, code: 'cancelled'} : crash(lines, slept);
   };
   return trackFlow('kit', route, attempt => { attempt.step('draft'); return run(said); }, () => ending);
 }

@@ -18,12 +18,14 @@ const ZERO_COUNT = /\b0 (?:failed|skipped)\b/gi;   // "0 failed" is a count, not
 // Guard: test/unit/main/telemetry-run-end.test.js.
 // The line that says what went wrong: the exception line that closes the run's last traceback, else its last line with a failure word; '' for none. The run's own
 // bookkeeping is never one, though a run's link can hold the word "failed". Why (14 Dec 2026, Sentry 5T, 5V): a warning printed after the crash, or nothing, was the label.
+// A class name is enough: "http.client.RemoteDisconnected: Remote end closed connection" holds none of the words, and was told as "exited before reporting a reason" (24 Dec 2026, Sentry APP-74).
+const EXCEPTION = /^(?:[a-z_]\w*\.)+[A-Z]\w*(?::|$)/;
 const CRASH_START = /^Traceback /, RUN_ROW = /^(?:Cronjob run logged|Job logged): /;
 /** tail: the last output lines of an engine run -> the one line that says what failed, as printed (for a log or Sentry, never for the page); '' when no line does. */
 export function errorLineOf(tail) {
   const lines = tail.map(String), newest = [...lines].reverse();
   const crash = lines.some(line => CRASH_START.test(line)) && newest.find(line => CRASH_LINE.test(line) && !CRASH_START.test(line));
-  return crash || newest.find(line => !RUN_ROW.test(line) && /error|exception|traceback|failed|refused/i.test(line.replace(ZERO_COUNT, ''))) || '';
+  return crash || newest.find(line => EXCEPTION.test(line) || !RUN_ROW.test(line) && /error|exception|traceback|failed|refused/i.test(line.replace(ZERO_COUNT, ''))) || '';
 }
 /**
  * The warnings a finished run is reported with, in order ([]: none): what it wrote itself ({result: {warnings: [{message}]}}) when it ended with 0; for a run the press's time ended (`endedByTime`),
@@ -42,11 +44,14 @@ export const UNSAID_EXIT = 'Error: the engine exited with status 1 before report
 // Why (review on #5019): a real crash in a long run that crossed a sleep must still reach Sentry.
 const SLEEPS_BREAK = /\b(?:NoAnswer|[\w.]*(?:Connection\w*Error|Timeout\w*|URLError|RemoteDisconnected))\b/;
 
+/** Whether every one of these error or warning lines is what a sleep breaks: a connection that ended or an answer that never came. False for no line. */
+export const sleepBreaks = lines => lines.length > 0 && lines.every(line => SLEEPS_BREAK.test(String(line)));
+
 /** The `run_failed` report of a run that did not end with 0, or null when it was not a failure. Takes {code (exit code or null), timedOut (the watchdog's reason or ''), stopped (the app ended it on purpose), tail (its last log lines), errorKind (a private run's error type)}; returns {error, timedOut?, cutOff}. Its data comes from lib/pipeline-run.js's close handler. Never throws. */
 export function runFailure({code, timedOut, stopped = false, tail = [], errorKind = '', slept = false}) {
   if (!timedOut && (code === null || stopped || code === JOB_STOPPED)) return null;
   const error = timedOut ? `stopped by the app: ${timedOut}` : errorLineOf(tail) || errorKind || (code === 1 ? UNSAID_EXIT : `exit ${code}, no error line`);   // errorKind: a run whose output is private (a store call) has no tail (Sentry 2C)
   if (!timedOut && OFFLINE.test(error)) return null;   // no connection is the person's network, not a failure of ours (src/offline.py says it in a sentence where it can)
-  // A run that crossed the computer's sleep and broke as a sleep breaks things (SLEEPS_BREAK) is still counted, but not sent as an error (lib/nameless.js notForSentry); the watchdog counts only awake time, so its stop always is one.
+  // A run that crossed the computer's sleep and broke as a sleep breaks things (SLEEPS_BREAK) counts as neither a good run nor a failed one (telemetry-handlers.js countRun); it is kept in our own reports, never sent as an error (lib/nameless.js notForSentry). The watchdog counts only awake time, so its stop always is one.
   return {error, ...(timedOut ? {timedOut} : slept && SLEEPS_BREAK.test(error) ? {aroundSleep: true} : {}), cutOff: /cut off|max_tokens|Unterminated string/i.test(tail.join(' '))};
 }

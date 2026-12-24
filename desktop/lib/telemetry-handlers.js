@@ -41,7 +41,7 @@ import {searchDoneFacts} from './search-flow.js';
 import {causedByPlant} from './planted.js';
 
 import {noteUpdate} from './just-updated.js';
-import {runFailure, runWarned} from './run-failure.js';
+import {runFailure, runWarned, sleepBreaks} from './run-failure.js';
 import {nameless, namelessError, namelessTail, notForSentry} from './nameless.js';
 import {aroundWake} from './awake.js';
 export {runFailure};   // moved to lib/run-failure.js (fb 4/7, 5 Nov 2026); callers and tests keep this path
@@ -113,14 +113,13 @@ export function registerTelemetryHandlers(ctx) {
     app.on('before-quit', () => { applicationReport.flush(); void analytics?.flush(); });
     pipeline.onRunEnd(({args, code, seconds, tail, timedOut, endedByTime, stopped, result, errorKind, warned, slept, willAskAgain, silent}) => {
       if (willAskAgain) return;   // lib/store/engine.js asks once more: only the last try counts and is reported
-      if (!(stopped && args[0] === 'src.sources.read_ahead'))   // ended because a new search began (lib/read-ahead.js): neither a good run nor a failed one
+      const failure = code === 0 ? null : runFailure({code, timedOut, stopped, tail, errorKind, slept});
+      if (!failure?.aroundSleep && !(stopped && args[0] === 'src.sources.read_ahead'))   // ended because a new search began (lib/read-ahead.js): neither a good run nor a failed one; nor is one the computer's sleep cut off
         telemetry.countRun(code === 0 || code === pipeline.JOB_STOPPED);  // the health line's runsOk / runsFailed (release check evidence)
       tellSearchDone({storage, track}, args, {code, seconds, timedOut, endedByTime});
       const mode = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : /^[a-z_]+$/.test(args[1] || '') ? args[1] : '';
       const job = `${args[0]}${mode ? ` ${mode}` : ''}`;
-      tellWarning(telemetry, {job, seconds}, {code, endedByTime, timedOut, warned, result});
-      if (code === 0) return;
-      const failure = runFailure({code, timedOut, stopped, tail, errorKind, slept});
+      tellWarning(telemetry, {job, seconds}, {code, endedByTime, timedOut, warned, result, slept});
       if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: namelessError(failure.error, errorKind), ...(silent && {error: `NoAnswer (${silent})`}), tail: namelessTail(tail.slice(-5))});
     });
     server.setFormIssueHandler(fields => {
@@ -164,7 +163,7 @@ function tellSearchDone({storage, track}, args, ended) {
  *  A run that finished, or that its time limit ended, but said something went wrong (the AI not answering, Notion refusing a write) is not a crash and used to be invisible. */
 function tellWarning(telemetry, about, ended) {
   const warnings = runWarned(ended);
-  if (warnings.length) telemetry.record('run_warning', {...about, warning: nameless(warnings[0]), count: warnings.length});
+  if (warnings.length) telemetry.record('run_warning', {...about, warning: nameless(warnings[0]), count: warnings.length, ...(ended.slept && sleepBreaks(warnings) ? {aroundSleep: true} : {})});
 }
 
 /** Starts the marks of which features are never used, and why; kept without reports too, for the hints (lib/feature-hints.js). Nothing is told unless Technical reports are on; none in the demo. */
