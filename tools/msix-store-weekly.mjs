@@ -1,11 +1,17 @@
-// Picks the stable release that goes to the Microsoft Store this week, and starts msix-store.yml for it (used by .github/workflows/msix-store-weekly.yml, started by the Worker on Mondays).
+// Picks the stable release that goes to the Microsoft Store next, and starts msix-store.yml for it (used by .github/workflows/msix-store-weekly.yml, started by the Worker on Mondays and
+// Thursdays, and by the Store watcher right after Microsoft accepts a version).
 //   node tools/msix-store-weekly.mjs            (env GH_TOKEN, GITHUB_REPOSITORY; DRY_RUN=1 prints the pick and starts nothing)
+//   node tools/msix-store-weekly.mjs next       (prints the pick and starts nothing; next_version=<X.Y.Z | ''> and next_why=<sent | cap | none> on $GITHUB_OUTPUT, for the watcher's message)
+// Why (24 Dec 2026, owner, on "microsoft versions are way behind": "Let's change to publishing twice a week." and "As soon as the last is accepted: when Microsoft accepts a version, the newest
+// stable that is at least one day old is sent automatically. No waiting for Monday."; read together, via coordinator 27): a pick right after each acceptance, and on Monday and Thursday,
+// at most MAX_IN_7_DAYS submissions in any 7 days.
 // Why (7 Nov 2026, owner: "how the microsoft publishes are going? If we release stable every day, and they take 4 days to approve one version" · "To release less often on Microsoft store" ·
 // "Weekly, a fixed day (Recommended)": "One submission a week (e.g. Monday's stable), only after it has run a day on the .exe without a red"): until then every stable started a Store submission,
 // 0.9.1 … 0.9.16 were all skipped behind 0.8.86, which sat in review for 5 days.
 // Invariants: only a stable desktop release; stable for at least MIN_AGE_HOURS; no failed main-check run on its commit;
 // newer than the last version submitted (the Store wants each submission higher; a version Microsoft refused is therefore not sent again until a newer stable passes);
 // nothing here submits: it starts msix-store.yml, which keeps its own "a version still in review waits" guard.
+import fs from 'node:fs';
 import {compareVersions} from './msix-store-watch.mjs';
 
 export const MIN_AGE_HOURS = 24;
@@ -15,6 +21,10 @@ export const RED_WORKFLOWS = ['build.yml', 'e2e.yml'];
 const NOT_A_PASS = ['failure', 'timed_out', 'startup_failure'];
 /** Candidates looked at per week: a few days of stables; older ones are not worth an API walk. */
 export const MAX_CANDIDATES = 8;
+/** Submissions in any 7 days, at most (owner, 24 Dec 2026: "publishing twice a week"). */
+export const MAX_IN_7_DAYS = 2;
+/** The msix-store.yml step that runs only after a good submission: a run where it passed is one submission. */
+export const SUBMITTED_STEP = 'Hand the submitted version to the watcher';
 
 /**
  * The tag to send, from `stables` ([{version, tag, publishedAt}] in any order). Newest first (at most MAX_CANDIDATES): too young (< MIN_AGE_HOURS since `promotedAt(stable)`, the date
@@ -35,6 +45,17 @@ export async function pick(stables, {now = new Date(), lastSubmitted = '', isRed
     return {tag: stable.tag, reason: `${stable.version} passes${skipped.length ? ` (${skipped.join('; ')})` : ''}`};
   }
   return {tag: '', reason: stables.length ? `no stable is old enough and green: ${skipped.join('; ')}` : 'no stable release'};
+}
+
+/**
+ * The next submission: nothing while MAX_IN_7_DAYS went in the last 7 days, else the pick. `gh` as github() below.
+ * -> {tag, reason, why: 'sent' (tag is the pick) | 'cap' (two went this week) | 'none' (nothing newer passes yet)}.
+ */
+export async function next(gh, now = new Date()) {
+  const sent = await gh.recentSubmissions(now);
+  if (sent >= MAX_IN_7_DAYS) return {tag: '', why: 'cap', reason: `${sent} versions were submitted in the last 7 days, at most ${MAX_IN_7_DAYS}`};
+  const chosen = await pick(await gh.stables(), {now, lastSubmitted: await gh.lastSubmitted(), isRed: stable => gh.isRed(stable), promotedAt: stable => gh.promotedAt(stable)});
+  return {...chosen, why: chosen.tag ? 'sent' : 'none'};
 }
 
 /** The GitHub calls the pick needs, over `fetcher`. */
@@ -76,15 +97,30 @@ export function github(env = process.env, fetcher = fetch) {
       const {object} = await answer.json();
       return object?.type === 'tag' ? (await (await call(`git/tags/${object.sha}`)).json()).tagger?.date || '' : '';
     },
+    /** How many Store submissions went in the 7 days before `now`: msix-store.yml runs whose SUBMITTED_STEP passed (a run that only waited for a review, or built a package, did not submit). */
+    async recentSubmissions(now = new Date()) {
+      const since = new Date(now - 7 * 86400000).toISOString();
+      const {workflow_runs: runs = []} = await (await call(`actions/workflows/msix-store.yml/runs?created=%3E%3D${since}&per_page=30`)).json();
+      let count = 0;
+      for (const run of runs) {
+        const {jobs = []} = await (await call(`actions/runs/${run.id}/jobs?per_page=50`)).json();
+        if (jobs.some(job => (job.steps || []).some(step => step.name === SUBMITTED_STEP && step.conclusion === 'success'))) count++;
+      }
+      return count;
+    },
     async dispatch(tag) { await call('actions/workflows/msix-store.yml/dispatches', {method: 'POST', body: JSON.stringify({ref: 'main', inputs: {tag}})}); },
   };
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   try {
-    const gh = github();
-    const {tag, reason} = await pick(await gh.stables(), {lastSubmitted: await gh.lastSubmitted(), isRed: stable => gh.isRed(stable), promotedAt: stable => gh.promotedAt(stable)});
-    console.log(`weekly Store pick: ${tag || 'nothing'} (${reason})`);
-    if (tag && !process.env.DRY_RUN) { await gh.dispatch(tag); console.log(`started msix-store.yml for ${tag}`); }
+    const gh = github(), only = process.argv[2] === 'next';
+    const {tag, reason, why} = await next(gh);
+    console.log(`Store pick: ${tag || 'nothing'} (${reason})`);
+    if (only) {
+      const lines = [`next_version=${tag.replace(/^desktop-v/, '')}`, `next_why=${why}`];
+      if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`);
+      console.log(lines.join(' '));
+    } else if (tag && !process.env.DRY_RUN) { await gh.dispatch(tag); console.log(`started msix-store.yml for ${tag}`); }
   } catch (error) { console.error(error.message); process.exit(1); }
 }
