@@ -183,6 +183,8 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   }
   /** Keeps what one answer call said ({asked, facts}: app-core/src/answer-route.js onAsked) for the session the page's mark names; a page with no mark keeps nothing. */
   const noteAsked = (url, said, jobUrl) => questions.note(markedSession(url), jobUrl, said);
+  /** The questions our server left open on a form kept here (lib/ready-handoff.js openOf), each with its place: an answer the person gives in the app then has a field to go into (answerMine). */
+  const noteOpen = (session, jobUrl, open) => questions.note(session, jobUrl, {asked: (open || []).filter(each => each.field).map(({field, label}) => ({field, label, answer: null})), facts: []});
   /** Marks these kept answers (their keys) as resting on a saved line that changed, until a verdict is kept. */
   function markDoubted(url, keys, jobUrl) {
     const kept = keptOf(url, jobUrl), hit = each => !each.answer.mine && !each.doubted && keys.includes(keyOf(each));
@@ -248,7 +250,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const unproven = session => unprovenFields(load(session));
   /** The form opens again, or its page cannot be read: nothing of theirs is known to be in it. */
   const unprove = session => { const kept = load(session); if (kept?.version === 1 && kept.proven?.length) write(session, {...kept, proven: []}); };
-  return {formOf, saidOf, dropAnswers, saveServed, drafts, afterCheck, files, boxesFor, theirsFor, unread, notTheirs, unproven, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markDoubted, markChecked, answerMine, keptAnswers};
+  return {formOf, saidOf, dropAnswers, saveServed, drafts, afterCheck, files, boxesFor, theirsFor, unread, notTheirs, unproven, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, noteOpen, markDoubted, markChecked, answerMine, keptAnswers};
 }
 
 const instances = new WeakMap();

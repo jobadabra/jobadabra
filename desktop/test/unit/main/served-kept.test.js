@@ -62,7 +62,8 @@ test('the card and the row say Continue, with no Open in my browser and no Send;
   for (const background of [served(), served({reason: 'server_needs_you', server: {saved: true, why: 'answer', left: 2}})]) {
     const card = liveCard(background);
     assert.deepEqual(liveButtons(card), {row: ['fillAgain'], menu: ['skip']});
-    assert.deepEqual(liveButtons({...card, asks: 2}), {row: ['fillAgain'], menu: ['skip']}, 'also with questions left');
+    // Why-changed (A333, owner, 24 Dec 2026, on the picture): with questions it names, the card asks first: Answer while a box is open, then Continue (it keeps the answers, then fills). Until then it was Continue alone.
+    assert.deepEqual([liveButtons({...card, asks: 2, open: 2}).row, liveButtons({...card, asks: 2, open: 0}).row], [['answerHere'], ['continueFilling']], 'with questions left: Answer, then Continue');
     assert.match(card.note, /saved on this computer\. Continue puts them back/);
     assert.equal(/Only Send is left/.test(`${card.title} ${card.note}`), background.reason === 'filled_on_server', 'never "only Send" with answers missing');
     assert.equal(buttonOf(nextStep(item(background), {}, NOW)), 'Continue');
