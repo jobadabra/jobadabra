@@ -172,6 +172,7 @@
   // before the same menu is clicked for the next choice.
   const moreChoices = [];
   let armedSeq = 0;
+  let openedLast = null;   // the menu our own press opened last
   const armCombo =(field, fullAnswer, opts = {}) => {
     // A menu that takes several choices gets them joined by " && " (the AI's answer for a `multiple` field): the first is picked now, the rest arm the same menu again after it.
     const [answer, ...rest] = String(fullAnswer).split(' && ').map(part => part.trim()).filter(Boolean);
@@ -200,6 +201,7 @@
       // Each opening is a try in the menu's one attempt log (page/attempts.js): one that failed on this state is not made again, and a menu gets a few in all, then it is
       // given up and left to the person once (12 Oct 2026: the 6th try in a row on one dropdown). Not allowed: disarmed, the suggestion stays for the person.
       const attemptLog = window.__jobadabraAttempts;
+      openedLast = el;
       if (attemptLog && !attemptLog.mayTry(el, 'pick')) { window.__jobadabraLastPick = {asked: String(answer).split(' || ')[0], got: '', opened: false, found: false, refused: true, choices: []}; done(); return; }   // refused: never read as a pick (combo-click.js)
       const before = attemptLog ? attemptLog.stateOf(el) : '';
       // clean-code-ok: Why (1 Nov 2026, rename to Jobadabra): only the old name in this function was renamed; its complexity is unchanged
@@ -253,6 +255,7 @@
   // passed over the next menu unclicked (27 Oct 2026, fair round form 102: School missed, then Degree was never clicked). The spot carries the menu's id.
   window.__jobadabraNextCombo = async (skip = 0) => {
     while (moreChoices.length) { const [field, answer] = moreChoices.shift(); armCombo(field, answer); }
+    window.__jobadabraFillKit.confirmPhoneCountry?.();
     // A menu whose attempt log refuses another opening (page/attempts.js) is disarmed here, before it is counted and clicked: its suggestion stays for the person.
     for (const armed of D.all('[data-jobadabra-armed]')) {
       const box = armed.matches('input, select') ? armed : armed.querySelector('input[role=combobox], input, select');
@@ -276,6 +279,9 @@
     await sleep(120);
     return {field: phone.field, x: -1, y: -1, ...window.__jobadabraAim?.at(el, {left: 30}), text: phone.national};
   };
-  window.__jobadabraArmedCount = () => D.all('[data-jobadabra-armed]').length;
+  // The label of the menu our press opened when its list still stands over the form, '' when none: flow.js closes it. Never a list the person opened.
+  // Why (24 Dec 2026, seen live): after our pick the phone's Country list stayed open over the questions below it; what kept it open is not known.
+  window.__jobadabraLeftOpen = () => (openedLast?.isConnected && !window.__jobadabraPicking && openedLast.getAttribute('aria-expanded') === 'true' && openedLast.getClientRects().length ? labelOf(openedLast) || 'a menu' : '');
+  window.__jobadabraArmedCount = () => { window.__jobadabraFillKit.confirmPhoneCountry?.(); return D.all('[data-jobadabra-armed]').length; };
   Object.assign(window.__jobadabraFillKit, {DIAL, dialOf, armCombo});
 })();
