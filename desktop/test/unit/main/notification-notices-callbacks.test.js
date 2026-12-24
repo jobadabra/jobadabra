@@ -28,7 +28,7 @@ beforeEach(t => {
   kept = {notifyBy: ['app']}; handles = new Map(); calls = []; logs = []; trips = []; responses = []; writes = [];
   secrets = {JOBADABRA_TRIAL_KEY: KEY}; state.follow = {ok: true, moved: false};
   storage = {settings: () => kept, saveSettings: patch => {writes.push(patch); Object.assign(kept, patch);}, secret: name => {
-    if (!['JOBADABRA_TRIAL_KEY', 'ANTHROPIC_API_KEY', 'TELEGRAM_BOT_TOKEN'].includes(name)) return trip(`unexpected secret ${name}`);
+    if (!['JOBADABRA_TRIAL_KEY', 'ANTHROPIC_API_KEY', 'TELEGRAM_BOT_TOKEN', 'DEVICE_SECRET'].includes(name)) return trip(`unexpected secret ${name}`);
     return secrets[name] || '';
   }, path: () => trip('owner file')};
   t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: NOW});

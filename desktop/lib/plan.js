@@ -4,6 +4,7 @@
 // Guards: test/unit/renderer/plan.test.js.
 import {installId} from './pool-share.js';
 import {FREE_BASE} from './ai-free.js';
+import {siteHeaders} from './device-secret.js';
 import {siteOffForUser} from './recipes.js';
 import {installToken} from './install-token.js';
 import {notificationLanguage} from './notification-language.js';
@@ -37,8 +38,8 @@ export function createPlan(storage, {fetcher = globalThis.fetch, now = () => Dat
   async function refresh() {
     if (siteOffForUser()) return stored ? state() : OFF;
     try {
-      let response = await fetcher(`${SITE}/api/pro/status`, {headers: {'x-api-key': await siteKey()}});
-      if (response.status === 401) response = await fetcher(`${SITE}/api/pro/status`, {headers: {'x-api-key': await siteKey({fresh: true})}});   // no new key: the kept one stays, and so does the last answer
+      let response = await fetcher(`${SITE}/api/pro/status`, {headers: siteHeaders(storage, await siteKey())});
+      if (response.status === 401) response = await fetcher(`${SITE}/api/pro/status`, {headers: siteHeaders(storage, await siteKey({fresh: true}))});   // no new key: the kept one stays, and so does the last answer
       if (response.status === 404) storage.saveSettings({plan: {at: now(), status: OFF}});
       else if (response.ok) { const body = await response.json(); if (body.ok) storage.saveSettings({plan: {at: now(), status: {...body, ok: undefined}}}); }
     } catch { /* offline: the last answer stands */ }
@@ -48,7 +49,7 @@ export function createPlan(storage, {fetcher = globalThis.fetch, now = () => Dat
   async function checkout(kind) {
     if (siteOffForUser()) return {ok: false, error: 'Payments are not available in this build.'};
     try {
-      const response = await fetcher(`${SITE}/api/pro/checkout`, {method: 'POST', headers: {'x-api-key': await siteKey(), 'Content-Type': 'application/json'}, body: JSON.stringify({kind})});
+      const response = await fetcher(`${SITE}/api/pro/checkout`, {method: 'POST', headers: {...siteHeaders(storage, await siteKey()), 'Content-Type': 'application/json'}, body: JSON.stringify({kind})});
       const body = await response.json().catch(() => ({}));
       return response.ok && body.url ? {ok: true, url: body.url} : {ok: false, error: body.error || 'Payments are not available right now.'};
     } catch { return {ok: false, error: 'Could not reach the payment page. Check your connection and try again.'}; }
@@ -58,7 +59,7 @@ export function createPlan(storage, {fetcher = globalThis.fetch, now = () => Dat
   async function signin(step, body) {
     if (siteOffForUser()) return {ok: false, error: 'Not available in this build.'};
     try {
-      const response = await fetcher(`${SITE}/api/pro/signin/${step}`, {method: 'POST', headers: {'x-api-key': await siteKey(), 'Content-Type': 'application/json'}, body: JSON.stringify({...body, language: notificationLanguage(storage)})});
+      const response = await fetcher(`${SITE}/api/pro/signin/${step}`, {method: 'POST', headers: {...siteHeaders(storage, await siteKey()), 'Content-Type': 'application/json'}, body: JSON.stringify({...body, language: notificationLanguage(storage)})});
       const answer = await response.json().catch(() => ({}));
       if (response.ok && step === 'verify') {
         if (answer.ok === true) void refreshLanguage(storage, fetcher, {force: true});
@@ -71,7 +72,7 @@ export function createPlan(storage, {fetcher = globalThis.fetch, now = () => Dat
   async function redeem(code) {
     if (siteOffForUser()) return {ok: false, error: 'Not available in this build.'};
     try {
-      const response = await fetcher(`${SITE}/api/pro/redeem`, {method: 'POST', headers: {'x-api-key': await siteKey(), 'Content-Type': 'application/json'}, body: JSON.stringify({code})});
+      const response = await fetcher(`${SITE}/api/pro/redeem`, {method: 'POST', headers: {...siteHeaders(storage, await siteKey()), 'Content-Type': 'application/json'}, body: JSON.stringify({code})});
       const answer = await response.json().catch(() => ({}));
       if (response.ok && answer.ok) await refresh();
       return {ok: response.ok && answer.ok === true, ...(answer.already ? {already: true} : {}), ...(answer.credit > 0 ? {credit: answer.credit} : {}), ...(answer.error ? {error: answer.error} : {})};
@@ -82,7 +83,7 @@ export function createPlan(storage, {fetcher = globalThis.fetch, now = () => Dat
   async function caps({timeoutMs = 2500} = {}) {
     if (siteOffForUser()) return null;
     try {
-      const response = await fetcher(`${SITE}/api/ai/caps`, {headers: {'x-api-key': await siteKey()}, signal: AbortSignal.timeout(timeoutMs)});
+      const response = await fetcher(`${SITE}/api/ai/caps`, {headers: siteHeaders(storage, await siteKey()), signal: AbortSignal.timeout(timeoutMs)});
       const body = response.ok ? await response.json().catch(() => null) : null;
       return body?.ok ? {lane: body.lane, capped: body.capped || null, message: body.message || '', resetsAt: body.resetsAt || null} : null;
     } catch { return null; }
