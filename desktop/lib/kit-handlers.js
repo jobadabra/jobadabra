@@ -30,6 +30,7 @@ import {trackTailoring} from './tailor-flow.js';
 import {templateNote} from './cv-template-note.js';
 import * as critical from './critical.js';
 import {trackKit} from './everyday-flows.js';
+import {runFailure} from './run-failure.js';
 import {findOffice} from './office.js';
 import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
 
@@ -45,6 +46,10 @@ const readyThroughStep = async (storage, job) => {
 const displayError = (quiet,key,canonical) => quiet ? canonical : t(key);
 // Why (#3463): select trusted Mac/PC wording before interpolation so personal/provider values are never rewritten.
 const localCvNote = () => t(process.platform === 'win32' ? 'kitNotice.onlyPC' : 'kitNotice.onlyMac');
+
+// The answer of a draft the computer's sleep cut off (lib/run-failure.js aroundSleep), which its caller makes once more (`again`); null for any other ending.
+const cutBySleep = (again, exit, lines, slept) => (again && exit !== 0 && runFailure({code: exit, tail: lines, slept})?.aroundSleep
+  ? {ok: false, ineligible: '', slept: true, error: lines.filter(Boolean).at(-1) || ''} : null);
 
 /** Why the engine stopped a job, in words: a stopped run's last ⚠️ line (src/daily_modes.py prepare_mode); '' for a crash or a run that worked. */
 export function stoppedWith(exit, lines) {
@@ -73,7 +78,7 @@ export function registerKitHandlers(ctx) {
   // saved on the job's Notion Applications row (Stage Kit ready). Apply needs one.
   // No AI ready: the window's own press answers the reason and the AI to go back to, so it asks the AI switch's question (lib/ai-needed.js); a quiet run gets the canonical words.
   const noAi = quiet => (!quiet && aiNeed(storage)) || {ok: false, error: displayError(quiet,'kitNotice.needsAI',NEEDS_AI)};
-  const prepareKitFor = async (code, name = 'this job', {quiet = false, silent = false} = {}) => {
+  const prepareKitFor = async (code, name = 'this job', {quiet = false, silent = false, again = false} = {}) => {   // `again`: the caller asks once more when the computer's sleep cut the draft off, so that try says nothing
     const gate = needsNotion('prepare');
     if (gate) return gate;
     const blocked = await allowanceBlock();
@@ -85,11 +90,11 @@ export function registerKitHandlers(ctx) {
     if (storage.settings().cloud?.repo) await syncJobs(storage).catch(error => log(`Cloud job list: ${error.message}`));
     // Quietly: the result comes as a notification (and the row's Apply), not as log output.
     const lines = [];
-    const {code: exit, result} = await trackKit(quiet ? 'batch' : 'you', async said => {   // Flow health
+    const {code: exit, result, slept} = await trackKit(quiet ? 'batch' : 'you', async said => {   // Flow health
       let ran;
       try { ran = await engineRun(storage, pipeline.dailyArgs(storage, {mode: 'prepare', job: code}), line => lines.push(line), pipeline.triggerEnv('you')); }
       finally { kitChanged(storage); }   // also when the run throws: it may have written the kit first
-      said(ran.code, lines, ran.result);
+      said(ran.code, lines, ran.result, ran.slept);
       return ran;
     });
     const stopped = stoppedWith(exit, lines);
@@ -99,6 +104,8 @@ export function registerKitHandlers(ctx) {
       if (quiet && !silent && !result?.ai?.stopped) notify(t('kitNotice.prepareFailedTitle'), skipped || t('kitNotice.nameReason',{name,reason:stopped}), {view: 'jobs', job: code}, 'bad');   // a batch that started other jobs still says it; Apply readiness (silent) says it on the job's own line
       return {ok: false, stopped: true, error: skipped || `${name}: ${stopped}`};
     }
+    const cut = cutBySleep(again, exit, lines, slept);
+    if (cut) return cut;
     const ineligible = notEligibleIn(lines);
     if (quiet) {
       if (exit === 0) track('kit_prepared', {});

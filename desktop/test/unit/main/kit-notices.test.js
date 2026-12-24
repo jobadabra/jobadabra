@@ -64,9 +64,17 @@ function rig(t,options={}) {
     aiReady:()=>!state.missingAI,allowanceBlock:async()=>state.blocked||null,needsNotion:()=>state.gate||null,notify:(...args)=>state.notes.push(args),
     openTailoredCv:code=>state.opened.push(code),log:text=>state.calls.push(['log',text]),track:(...args)=>state.tracked.push(args),
     printPdf:async()=>({pdf:Buffer.from('fictional'),overflow:state.overflow?.shift() || []}),keepLook(){},shell:{},
-    engineRun:async(_storage,args,onLine,env)=>{state.calls.push(['fake-engine',args,env]);for(const line of state.lines||[])onLine(line);return{code:state.exit||0};}});
+    engineRun:async(_storage,args,onLine,env)=>{state.calls.push(['fake-engine',args,env]);for(const line of state.lines||[])onLine(line);return{code:state.exit||0,slept:!!state.slept};}});
   return{...api,state,handlers};
 }
+test('a draft the computer\'s sleep cut off is handed back to be made again, without a notice; asked for the last time, or broken while awake, it says so',async t=>{
+  const lines=['anthropic.APIConnectionError: Connection error.'];
+  const cut=rig(t,{exit:1,slept:true,lines});
+  assert.equal((await cut.prepareKitFor('J1','Example',{again:true})).slept,true);assert.equal(cut.state.notes.length,0);
+  assert.equal((await cut.prepareKitFor('J1','Example')).slept,undefined);assert.equal(cut.state.notes.length,1);
+  const awake=rig(t,{exit:1,slept:false,lines});
+  assert.equal((await awake.prepareKitFor('J1','Example',{again:true})).slept,undefined);assert.equal(awake.state.notes.length,1);
+});
 test('real prepare callback uses selected language and preserves non-English personal names',async t=>{
   const p=rig(t);setLocale('ru');const name='工程師 · Müller {count} <keep>';
   const result=await p.prepareKitFor('J1',name);

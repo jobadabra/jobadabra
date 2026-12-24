@@ -17,7 +17,7 @@ export function nameless(line) {
   return CARD.test(text) ? KEPT : MASKS.reduce((said, [found, put]) => said.replace(found, put), text);
 }
 // A run's last lines can be anything it printed (job titles, e-mail updates), so only the kinds that explain a failure go: a traceback, an error, a warning, the AI's stop and the clock's.
-const EXPLAINS = /^(?:Traceback |\s+File "|\s{4,}\S|(?:[\w.]+\.)?\w*(?:Error|Exception)\b|[\w.]+\.py: error: |Warning: |Technical: |AI (?:limit|stopped)|⏱)/;
+const EXPLAINS = /^(?:Traceback |\s+File "|\s{4,}\S|(?:[\w.]+\.)?\w*(?:Error|Exception)\b|(?:[a-z_]\w*\.)+[A-Z]\w*(?::|$)|[\w.]+\.py: error: |Warning: |Technical: |AI (?:limit|stopped)|⏱)/;
 /** The last output lines of a failed run, as a report may carry them: each explaining line without names, any other line replaced by a fixed note. Takes an array of lines, gives one as long. */
 export const namelessTail = lines => lines.map(line => (EXPLAINS.test(String(line)) ? nameless(line) : KEPT));
 const OURS = /^(?:stopped by the app: |exit -?\w+, no error line$|[\w.]*Exit$)/;   // the app's own words for how a run ended (lib/run-failure.js runFailure), or an error's bare kind

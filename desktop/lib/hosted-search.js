@@ -203,8 +203,18 @@ function searchOf(search) {
   return {state, found: Number.isFinite(search.found) ? search.found : 0, note};
 }
 
-// Pull what arrived while this Mac was off into its own store (the engine adds the rows: src/hosted_run.py --merge). -> {ok, added}
+const pulling = new WeakSet();   // the stores whose inbox is being added now
+/**
+ * Pull what arrived while this Mac was off into its own store (the engine adds the rows: src/hosted_run.py --merge). -> {ok, added}. One at a time: a pull during another adds nothing, the next look takes what is left.
+ * Why (24 Dec 2026, the owner's log): the Mac slept through a merge, and every look started one more on the same inbox file, up to three at once; the first to end deleted the file under the others.
+ */
 export async function pullInbox(storage, runEngine, options = {}) {
+  if (pulling.has(storage)) return {ok: true, added: 0};
+  pulling.add(storage);
+  try { return await pullOnce(storage, runEngine, options); } finally { pulling.delete(storage); }
+}
+
+async function pullOnce(storage, runEngine, options) {
   if (!state(storage).on) return {ok: true, added: 0};
   const got = await call(storage, `/api/hosted/inbox?after=${state(storage).after || 0}`, options);
   if (!got.ok) return got;
