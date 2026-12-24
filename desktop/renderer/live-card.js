@@ -132,7 +132,7 @@ const GO_ON = () => ({button: t('pagesNextStep.buttonContinue')});   // the clos
 // What the card says of its words (owner, 21 Dec 2026, "Yes, use these (Recommended)"): nothing kept goes on from the saved answers; and since the refill keeps the job's own mode, one that will send by itself (`refillSends`, lib/fill-again.js refillMode) says so.
 // A pressed Submit without a confirmation never gets here (handedCard comes first), so "Nothing has been sent yet" is always true. Guard: test/unit/renderer/session-live.test.js.
 const closedWords = (background, key) => [t(`${key}${background.kept === true ? '' : 'Fresh'}`, GO_ON()), background.refillSends === true ? t('pagesReadyTab.closedNoteAuto') : ''].filter(Boolean).join(' ');
-// A136: one that waited at the site's check says so; it is never opened again without the person's press (lib/background-continue.js).
+// A136: one that waited at the site's check says so; after the one refill the app makes by itself (lib/background-continue.js refillsOnceAfterCheck) it is not opened again without the person's press.
 const checkWords = background => [t('pagesNextStep.lineContinueCheck', GO_ON()), background.refillSends === true ? t('pagesReadyTab.closedNoteAuto') : ''].filter(Boolean).join(' ');
 const closedCard = (card, background, cancelling) => ({kind: 'closed', was: card.kind, kept: background.kept === true, live: false, title: t('pagesReadyTab.closedTitle'), meta: '', pill: pillOf(background, cancelling), tone: 'warn', frame: '',
   note: card.kind === 'check' ? checkWords(background) : closedWords(background, 'pagesReadyTab.closedNote'), input: false, filling: '', submit: null, marks: false});

@@ -10,7 +10,7 @@ export const CONTINUES = 1;
 /** Pure: whether an older version queued this run: only such a one is recovered by the older rules (background-apply-store.js), which open its kept form for the person's Submit. */
 export const olderRun = state => state?.continues !== CONTINUES;
 const LIVE = new Set([...PRE_READY, 'ready_for_review', 'waiting_to_submit']);
-// The hand-overs that only say the page needs something, or was lost. Not here: a Stop or Cancel, a settled end, a form taken to the person's own browser (they may have sent it there), and a captcha or bot check: that one opens again only when the person presses (lib/fill-again.js), so no site that asked for a person is visited with nobody there.
+// The hand-overs that only say the page needs something, or was lost. Not here: a Stop or Cancel, a settled end, a form taken to the person's own browser (they may have sent it there), and a captcha or bot check: that one is filled again once (refillsOnceAfterCheck below), then opens only when the person presses (lib/fill-again.js).
 const UNFINISHED = new Set(['incomplete_or_uncertain', 'needs_user', 'browser_session_unavailable', 'not_started', 'judgment_unavailable', 'page_unavailable', 'page_moved', 'page_changed_or_incomplete', 'kit_unread']);   // words-ok: our own hand-off reason ids, not page knowledge
 
 // A handed-over page that is lost again and again (a browser that keeps dying, a site that keeps closing it) is the person's after this many tries.
@@ -55,3 +55,11 @@ const REOPENS_AS = new Set(['queued', 'preflight', 'filling']);   // words-ok: o
 export const keepsNeeds = state => ((state.manualOverride ? state.state === 'needs_user_handoff' : state.state === 'ready_for_review' && !state.readyToSendAt) ? {reopeningNeeds: true} : {});   // words-ok: our own state ids
 /** Pure: the mark goes with the first state that is no longer the reopening itself. */
 export const reopeningEnded = state => (state.reopeningNeeds && !REOPENS_AS.has(state.state) ? {...state, reopeningNeeds: false} : state);
+
+// Why (A136 as the owner changed it, 24 Dec 2026, asked with choices: "Yes, once by itself"): a filled form that stopped at a site's check is filled again once by itself after a restart, from its kept answers,
+// because many such checks were never there for a person (an invisible check's badge, a check that clears itself). Only once: a check that stands again is the person's, and nothing opens that site again until they press.
+// Never one that was or may have been sent (noPress), one of our servers, an older version's run, or one with no kept form; it comes back in Background, so nothing is sent without the person's own Submit.
+const AT_CHECK = new Set(['captcha_runtime', 'captcha_preflight', 'bot_check_unknown']);   // words-ok: our own hand-off reason ids, not page knowledge
+/** Pure: whether the saved `state` of a job at `stage`, held at a site's check, is filled again once by itself after a restart. `kept`: its form was kept on this computer. */
+export const refillsOnceAfterCheck = (state, stage, {kept = false} = {}) => kept && !olderRun(state) && !!state.chosenAt && !state.cloudAt && noPress(state) &&
+  state.manualOverride === true && AT_CHECK.has(state.reason) && !state.checkRefillAt && ['fill', 'auto'].includes(state.mode) && canStart(stage);

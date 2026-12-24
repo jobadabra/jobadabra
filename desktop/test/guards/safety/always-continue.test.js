@@ -1,5 +1,6 @@
 // Guard: safety — an unfinished application continues by itself after any restart in its own mode, and nothing that was stopped, or may already have been pressed, is ever sent again.
 // Owner, 19 Dec 2026, asked via AskUserQuestion: "Yes, always continue (Recommended)". One row per hold reason, played for an update, a crash, the person's own quit and a closed page, in Background and Full automation.
+// Owner, 24 Dec 2026 (A136 changed, asked with choices: "Yes, once by itself"): a form held at a site's check, with its answers kept, is filled again once after a restart, in Background, and never a second time by itself.
 // Owner, 22 Dec 2026 (A128): a press with no confirmation is not filled again after a restart, kept copy or not (lib/unsure-restore.js; it replaces the refill of 21 Dec, A85).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -68,6 +69,7 @@ const STAYS = {
   confirmed: {state: 'receipt_confirmed', ...pressed, receiptAt: T0},
   'held by our servers': {state: 'cloud', was: 'filling', cloudAt: T0},
 };
+const KEPT_QUIT = 'a quit with the form kept', AT_CHECK = ['a bot check', 'a bot check not ruled out'];
 const RESTARTS = {
   'an update': store => store.interrupted(url, session, {quit: true, updated: true}),
   'an update the installer proved': store => store.interrupted(url, session, {quit: true, updated: true, resumeOnUpdate: true}),
@@ -94,6 +96,7 @@ for (const [restart, play] of Object.entries(RESTARTS)) for (const mode of ['fil
   });
   test(`${restart}, ${mode}: a stopped, settled or possibly sent job is never sent again`, async t => {
     for (const [name, state] of Object.entries(STAYS)) await t.test(name, async () => {
+      if (restart === KEPT_QUIT && AT_CHECK.includes(name)) return;   // filled again once: its own test below
       const {store} = await world(mode, state);
       await play(store);
       const after = await store.read(url);
@@ -234,4 +237,34 @@ test('a held form lost again and again stays the person\'s with its own reason a
   });
   const stopped = await world('auto', handed('incomplete_or_uncertain'));
   assert.equal((await stopped.store.interrupted(url, session, {quit: true, kept: true, wasStopped: true})).reason, 'stopped', 'a Stop still wins');
+});
+
+test('a form held at a site\'s check, its answers kept: filled again once after a restart, in Background, and the second time it waits for the person', async () => {
+  for (const mode of ['fill', 'auto']) for (const reason of ['captcha_runtime', 'captcha_preflight', 'bot_check_unknown']) {   // words-ok: our own hand-off reason ids
+    const {store} = await world(mode, handed(reason)), back = await store.interrupted(url, session, {quit: true, kept: true});
+    assert.deepEqual([back?.state, back?.mode, back?.manualOverride, back?.autoConfirmedAt || '', back?.reopeningNeeds], ['queued', 'fill', false, '', true], `${mode} ${reason}: back in Background, still shown as the person's`);
+    assert.equal((await store.reserve(url, session, 'new-browser', final, config)).submit, false, 'nothing is sent by itself');
+    // The check stands again: handed over once more, and the next restart leaves it alone.
+    assert.equal((await store.claim(url, session, 'new-browser')).ok, true);
+    const again = await store.handoff(url, session, 'new-browser', reason);
+    assert.equal(again.reason, reason);
+    assert.equal(await store.interrupted(url, session, {quit: true, kept: true}), null, 'no second try by itself');
+    assert.deepEqual([(await store.read(url)).reason, (await store.read(url)).manualOverride], [reason, true]);
+  }
+});
+
+test('that one refill never happens for a form with no kept answers, a pressed or sent one, a stopped one, one of our servers, an older run or LinkedIn', async () => {
+  const stays = async (change, options = {}, restart = {quit: true, kept: true}) => {
+    const {store, app} = await world('fill', {...handed('captcha_runtime'), ...change}, options);   // words-ok: our own hand-off reason id
+    Object.assign(app, options.app);
+    await store.interrupted(url, session, restart);
+    return (await store.read(url)).state;
+  };
+  assert.equal(await stays({}, {}, {quit: true}), 'manual_submit_required', 'no kept form');
+  for (const change of [pressed, {humanSubmittedAt: T0}, {notSentAt: T0}, {receiptAt: T0}, {cloudAt: T0}, {checkRefillAt: T0}]) assert.notEqual(await stays(change), 'queued', JSON.stringify(change));   // a press asks "Was it sent?" (A128), the others stay as they were
+  assert.notEqual(await stays({continues: undefined}), 'queued', 'an older version\'s run keeps its own rule');
+  assert.equal(await stays({}, {stopped: () => true}), 'manual_submit_required', 'a Stop');
+  assert.equal(await stays({}, {app: {stage: 'Applied'}}), 'manual_submit_required', 'applied meanwhile');
+  assert.equal(await stays({}, {app: {url: 'https://www.linkedin.com/jobs/view/1'}}), 'manual_submit_required', 'LinkedIn keeps its own stop');
+  assert.equal(await stays({}, {reserved: true}), 'needs_user_handoff', 'a reserved press asks whether it went');
 });

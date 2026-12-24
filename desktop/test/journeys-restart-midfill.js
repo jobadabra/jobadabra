@@ -46,7 +46,10 @@ async function world({mode = 'auto', phase = 'filling', configure = async () => 
     config: () => current, token: () => 'fictional', uuid: () => `fresh-proof-${++proofId}`, notify: () => {}, waiting: {add: () => {}},
     log: (...args) => logs.push(args), browser: {start: async () => ({owner}), wake: () => {}},
     reader: {busy: () => false, take: () => null, takeEnded: () => []}});
-  return {store, controller, record, events, logs, advance: ms => { time += ms; }};
+  /** The app started once more, `ms` later, over the same store and list: -> its controller. */
+  const again = ms => { time += ms; return createBackgroundApplyController({}, {store: makeStore(), terminals, keeper, started: time, now: () => time, stop: () => false, config: () => current, token: () => 'fictional', uuid: () => `later-proof-${++proofId}`,
+    notify: () => {}, waiting: {add: () => {}}, log: (...args) => logs.push(args), browser: {start: async () => ({owner}), wake: () => {}}, reader: {busy: () => false, take: () => null, takeEnded: () => []}}); };
+  return {store, controller, record, events, logs, again, advance: ms => { time += ms; }};
 }
 
 const poll = controller => controller.handle({action: 'poll', owner});
@@ -210,4 +213,25 @@ test('a form reopened after a restart is timed from its reopening, not from the 
   assert.equal(record.background.runAt, restart);
   assert.equal(sessionDuration(record, restart + 27000), '27s');
   assert.equal(sessionDuration({...record, background: {...record.background, runAt: 0}}, restart + 27000), '8h 00m', 'what it said before: the time since the first start');
+});
+
+// A136 as the owner changed it (24 Dec 2026, asked with choices: "Yes, once by itself"; before: "Say why, wait for you", which the 'manual gate' row above still holds for a form with no kept answers).
+test('a filled form that waited at a site\'s check: after a restart it is opened once by itself, in Background; the check stands again, and the next restart leaves it to the person', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'cp-check-once-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const kept = createKeptForms(dir, {now: () => restart});
+  const keeper = createFormKeeper({kept, page: async () => null, send: async () => { throw new Error('fixture never sends browser commands'); }});
+  kept.save(session, url, {url: 'https://jobs.example.test/form?role=1', snapshot: {fields: [{field: 'favorite', id: 'favorite', label: 'Favorite color', type: 'text', value: 'Blue'}]}});
+  const atCheck = ({old}) => old.handoff(url, session, 'old-browser', 'captcha_runtime');   // words-ok: our own hand-off reason id
+  const {store, controller, record, again} = await world({keeper, configure: atCheck});   // queued as Full automation, confirmed
+  await controller.sweepInterrupted();   // the app's own look at start, which reads the forms already handed over too
+  const opened = await poll(controller);
+  assert.deepEqual(opened.jobs.map(job => [job.session, job.mode, job.restored]), [[session, 'fill', true]], 'opened again, never as Full automation');
+  assert.deepEqual([(await store.read(url)).autoConfirmedAt, record.background.reopeningNeeds], ['', true], 'no confirmation to send with, and still the person\'s on the list');
+  await controller.handle({action: 'manual', session, owner, reason: 'captcha_runtime'});   // the check stands again   // words-ok: our own hand-off reason id
+  assert.equal((await store.read(url)).reason, 'captcha_runtime');   // words-ok: our own hand-off reason id
+  const next = again(3600000);
+  await next.sweepInterrupted();
+  const later = await poll(next);
+  assert.deepEqual([later.jobs, (await store.read(url)).reason, (await store.read(url)).manualOverride], [[], 'captcha_runtime', true], 'not a second time by itself');   // words-ok: our own hand-off reason id
 });
