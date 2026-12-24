@@ -7,6 +7,7 @@ import {el} from '../components.js';
 import {addCommand} from '../palette.js';
 import {readScreenData, screenKey} from '../feedback-data.js';
 import {placeOf} from '../report-places.js';
+import {withoutCode} from '../code-hidden.js';
 import {plainError} from '../run-warnings.js';
 import {NO_PLACE} from '../targets.js';
 import {$, runWhen} from './core.js';
@@ -46,7 +47,7 @@ export async function openReport({about, title = '', attempt = '', include = {sc
   const shown = data || readScreenData(about).data;
   // The picture is taken now, before this window draws over what the person is reporting.
   // Its own held copy (captureId): Send feedback opened on top takes another, and the attempt is the one of this moment.
-  const held = await window.pilot.feedbackPrepare(about, {screen: about, source: 'report', data: shown}, {run, report: {sessionId, latestSearch, attempt, only}}).catch(() => null);
+  const held = await withoutCode(() => window.pilot.feedbackPrepare(about, {screen: about, source: 'report', data: shown}, {run, report: {sessionId, latestSearch, attempt, only}})).catch(() => null);
   if (open !== mine) return;
   mine.captureId = held?.captureId || '';
   $('report-title').textContent = title || t(`pagesReport.${place.title}`);

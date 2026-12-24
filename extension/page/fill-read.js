@@ -182,9 +182,13 @@
     if (el.type === 'radio') return [question || label, label];
     return [question && question !== label ? `${question}: ${label}` : label, 'Yes'];
   };
+  // A document by its file's name only: the file the slot holds, else one of ours the page shows there (it may take the file and drop the box).
+  const fileIn = slot => slot.input?.files?.[0]?.name || [...(window.__jobadabraAttached || [])].find(name => (slot.el.innerText || slot.el.textContent || '').includes(name)) || '';
+  const filesHeld = () => { try { return (window.__jobadabraUpload?.slots() || []).filter(slot => slot.filled).map(slot => [slot.title || 'Upload', fileIn(slot)]); } catch { return []; } };
   window.__jobadabraFieldValues = () => {
     const menus = window.__jobadabraReadBack.customSelects(visible).filter(el => window.__jobadabraReadBack.answered(el)).map(el => [labelOf(el), clean(el.innerText || '')]);
-    return [...Array.from(D.all('input, textarea, select')).filter(el => !unread(el)).map(heldBy).filter(Boolean), ...menus]
+    const boxes = Array.from(D.all('input, textarea, select')), codes = new Set((window.__jobadabraCodeGroups?.(boxes.filter(visible)) || []).flat());   // a code the site sent (page/code-boxes.js): one letter a box, its boxes named "2", "3"
+    return [...boxes.filter(el => !unread(el) && !codes.has(el)).map(heldBy).filter(Boolean), ...menus, ...filesHeld()]
       .map(([label, value]) => ({label, value: String(value ?? '').trim().slice(0, 2000)})).filter(each => each.label && each.value);
   };
 

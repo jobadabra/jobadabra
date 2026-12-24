@@ -99,7 +99,8 @@ async function journeyOf(ctx, report, {mode, label, relaunch}) {
     await ctx.page.getByRole('button', {name: 'Applying'}).first().click();
     row.clicks++;
     await watchCounts(ctx.page);
-    const {value: seen} = await until('the Applying page never listed the job', () => applyingRow(ctx.page, first), Boolean);
+    // Why (main run 51365534237, 23 Dec 2026): after a relaunch the row says "Reopening…" while the app puts the saved form back; that is its own work, so the row is judged once it is over.
+    const {value: seen} = await until('the Applying page never listed the job with its form back', () => applyingRow(ctx.page, first), found => !!found && found.mark !== 'Reopening…');
     if (!seen.text.includes(first.company)) throw new Error(`the row does not name ${first.company}: "${seen.text}"`);
     // Why-changed: the row named the question itself — owner, 23 Dec 2026, "yes" to the pictures of #5325: the row shows the count; the question is in its tooltip and in the button's name.
     if (seen.mark !== '1 question') throw new Error(`the row's mark does not say "1 question": "${seen.mark}" ("${seen.text}")`);

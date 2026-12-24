@@ -3,6 +3,7 @@
 import {fieldsOf} from '../form-fills-jobs.js';
 import {withTimeout} from '../form-fills-view.js';
 import {sameJob} from '../same-job.js';
+import {sameJobId} from '../../shared/app-core/job-id.js';
 
 const READ_TIMEOUT_MS = 20000, AGAIN_MS = 15000;   // a record posted after the first read is found on a later draw
 const reads = new Map();   // job url → {stamp, at, rows (null while reading)}
@@ -10,7 +11,9 @@ const startOf = run => Date.parse(run?.fields?.started || run?.created_at || '')
 
 async function rowsOf(url) {
   const runs = (await withTimeout(window.pilot.formFills(), READ_TIMEOUT_MS))?.runs || [];
-  const mine = runs.filter(run => run.url && sameJob(run.url, url)).sort((a, b) => startOf(b) - startOf(a));
+  // Why (23 Dec 2026, owner's lost Sent): the fill logs the page's spelling of the address, the job is kept under another; only their id is the same. An id that records of two addresses share names none.
+  const byId = new Set(runs.map(run => run.url).filter(own => own && !sameJob(own, url) && sameJobId(own, url)));
+  const mine = runs.filter(run => run.url && (sameJob(run.url, url) || (byId.size === 1 && byId.has(run.url)))).sort((a, b) => startOf(b) - startOf(a));
   let run = mine.find(one => fieldsOf(one).length);
   if (!run && mine[0]) run = (await withTimeout(window.pilot.formFill(mine[0].id), READ_TIMEOUT_MS))?.run;   // Notion keeps an older table in the page body
   return fieldsOf(run);

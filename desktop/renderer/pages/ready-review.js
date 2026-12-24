@@ -9,10 +9,13 @@ import {el} from '../components.js';
 import {icon} from '../icons.js';
 import {keyOf} from '../question-filter.js';
 import {answerControl} from '../question-control.js';
-import {reviewGroups} from '../review-rows.js';
+import {oncePerDocument, reviewGroups} from '../review-rows.js';
 import {actionButton} from './action-row.js';
+import {fileLink, openable} from './form-file.js';
 
 const w = (key, values) => t(`pagesReadyReview.${key}`, values);
+/** A document by what it is, whatever the page calls its button; any other question by its own words. */
+const titleOf = row => ({cv: w('cv'), letter: w('letter')}[row.doc] || row.label);
 const nameOf = row => `${row.id}\n${row.label}`;
 /** Pure: the words of a row's answer. A date is written out, a tick said in words; everything else is the form's own text. */
 export function answerWords(row) {
@@ -42,17 +45,18 @@ export function readyReview({session, knockouts = () => [], unread = () => [], o
     regroup() { if (review.state === 'read' && marks !== marksNow()) draw(); },   // the form's report came, or changed, after the read
     markChanged(labels) { changed = new Set(labels.map(keyOf)); draw(); }};
   let data = {rows: [], saved: [], savedAt: null}, changed = new Set(), turn = 0, marks = '';
+  let files = [];   // the names of the files in the form that can be opened (form-file.js)
   let followed = '', told = null;   // told: {row: value} as the person last saw them, until a read has landed after the form's report changed
   const marksNow = () => JSON.stringify([knockouts(), unread()]);
 
   async function read() {
     const mine = turn += 1, first = review.state !== 'read';
     if (first) { review.state = 'reading'; draw(); }
-    const result = await Promise.resolve(window.pilot.reviewRead(session)).catch(() => null);
+    const [result, names] = await Promise.all([Promise.resolve(window.pilot.reviewRead(session)).catch(() => null), openable(session)]);
     if (mine !== turn) return;   // a newer read is under way
     review.state = !result?.ok ? 'silent' : result.closed ? 'closed' : 'read';
-    if (result?.ok) data = result;
-    review.count = data.rows.length + (data.saved || []).length;
+    if (result?.ok) { data = result; files = names; }
+    review.count = oncePerDocument(data.rows).length + (data.saved || []).length;
     review.left = result?.open || [];
     if (told && review.state === 'read') {   // here, not after one read: a newer read may overtake the one the report asked for
       changed = new Set([...changed, ...data.rows.filter(row => told.get(nameOf(row)) !== row.value).map(row => keyOf(row.label))]);
@@ -120,20 +124,21 @@ export function readyReview({session, knockouts = () => [], unread = () => [], o
     if (row.saved) return null;   // an earlier step's: the page does not ask it now
     if (row.kind === 'file' && row.readable) return actionButton(w('change'), 'secondary', () => pickFile(row));
     if (row.kind === 'page' || row.kind === 'file' || !row.readable) return actionButton(t('helperFlow.watchLive'), 'secondary', () => on.showLive(), 'eye');
+    if (row.doc) return actionButton(w('change'), 'secondary', () => startEdit(row));
     const edit = el('button', 'secondary', icon('edit'));
     edit.ariaLabel = w('edit', {question: row.label});
     edit.addEventListener('click', () => startEdit(row));
     return edit;
   }
   function rowNode(row) {
-    const node = el('li', 'rv-row'), head = el('span', 'rv-q', row.label), editing = drafts.has(nameOf(row));
+    const node = el('li', 'rv-row'), head = el('span', 'rv-q', titleOf(row)), editing = drafts.has(nameOf(row));
     node.rowName = nameOf(row);
     const said = row.saved ? w('saved', {time: date(data.savedAt || Date.now(), {timeStyle: 'short'})}) : changed.has(keyOf(row.label)) ? w('changed') : row.draft ? t('pagesNextStep.readDraftTitle', {count: 1}) : '';
     if (said) head.append(el('span', row.saved ? 'rv-said' : 'rv-said is-changed', said));
     node.append(head);
     if (editing) { node.append(editLine(row)); return node; }
     const quiet = !row.readable || (!row.value && row.kind !== 'tick');
-    node.append(el('span', `rv-a${row.kind === 'long' && !row.draft ? ' is-long' : ''}${quiet ? ' is-none' : ''}`, answerWords(row)));
+    if (row.doc && files.includes(row.value)) node.append(fileLink(session, row.value, on.toast)); else node.append(el('span', `rv-a${row.kind === 'long' && !row.draft ? ' is-long' : ''}${quiet ? ' is-none' : ''}`, answerWords(row)));
     const button = act(row);
     if (button) node.append(button);
     return node;

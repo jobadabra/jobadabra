@@ -24,8 +24,10 @@ export const UNMARKED = ['Continue', 'StartAgain', 'ReopenForm', 'Apply', 'Cance
 const countOf = ([step, values]) => (['AnswerNamed', 'ReadDraft'].includes(step) ? (values.count || 0) + 1 : values.count || 1);
 // A Continue whose fill stopped before it typed anything (extension/kit-ask.js): its button says the press, this says why the row is here.
 const UNFILLED = ['unfilled', 'nothingFilled'];
+// A code asked after the Send is in the person's mail and typed in the drawer: the label says where it is, the button what to do (owner, 24 Dec 2026: "Yes, 'Code in your email'", where it said "Robot check").
+const IN_MAIL = ['email', 'codeInMail'];
 /** What the site stands behind wins over the step itself: Continue and Apply on such a job still say so. */
-const markFor = ([step, values]) => (values.kitUnread ? UNFILLED : values.siteCheck || values.check ? MARKS.SolveCheck : values.account ? MARKS.SignIn : MARKS[step]);
+const markFor = ([step, values]) => (values.kitUnread ? UNFILLED : values.siteCheck || values.check ? MARKS.SolveCheck : values.here ? IN_MAIL : values.account ? MARKS.SignIn : MARKS[step]);
 
 /** `step`: [name, values] of next-step.js. -> {icon, text, tone, tip}, `tip` the whole sentence; null when the step's button says everything. */
 export function markOf(step) {

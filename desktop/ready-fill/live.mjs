@@ -2,6 +2,7 @@
 //  - the LIVE VIEW: a CDP screencast of the tab over a WebSocket, the person's mouse and keys coming back as CDP input. He solves a human check and presses Submit in it; nothing here presses anything on its own.
 //  - the HAND-OFF: what his own browser needs to open the same page filled: the address, the browser's storage (cookies, localStorage, sessionStorage) and a snapshot of the page's fields and file slots by identity.
 // Pure parts are exported for the tests; the page-facing ones take a Playwright page. Guard: desktop/test/unit/ready-fill/ready-fill.test.js.
+import {codeGroups} from './code-boxes.mjs';
 import {createFieldList} from './live-fields.mjs';
 import {CHOOSE, FIELD_UNITS} from './page-fields.mjs';
 
@@ -149,21 +150,29 @@ const BUTTON_AT = text => `(() => {
   return top && (top === found || found.contains(top)) ? {ok: true, x, y} : {ok: false, why: 'covered'};
 })()`;
 const OURS_BACK = `document.querySelectorAll('[data-jp-under]').forEach(e => { e.inert = false; delete e.dataset.jpUnder; })`;
+// Where a frame's content starts in the page's own view.
+async function cornerOf(cdp, frameId) {
+  await cdp.send('DOM.enable');
+  const {backendNodeId} = await cdp.send('DOM.getFrameOwner', {frameId});
+  return (await cdp.send('DOM.getBoxModel', {backendNodeId})).model.content;
+}
 /**
  * The person's press on the page's own sending button, from the app's Submit: a real mouse press at its centre, so the page and the extension's
  * submit watch see what a hand on the page would make. Called by the app (never from a channel message), with the text the app holds.
- * -> {ok: true} or {ok: false, why: 'not_found'|'covered'}.
+ * `frame` ({id, contextId}): the button is in this frame of the page (its place in the page is added to the press). -> {ok: true} or {ok: false, why: 'not_found'|'covered'}.
  */
-export async function pressText(cdp, text) {
+export async function pressText(cdp, text, frame = null) {
+  const inFrame = frame?.contextId ? {contextId: frame.contextId} : {};
   try {
-    const {result} = await cdp.send('Runtime.evaluate', {expression: BUTTON_AT(text), returnByValue: true});
+    const {result} = await cdp.send('Runtime.evaluate', {expression: BUTTON_AT(text), returnByValue: true, ...inFrame});
     const at = result?.value;
     if (!at?.ok) return {ok: false, why: at?.why || 'not_found'};
+    const [left, top] = frame?.contextId ? await cornerOf(cdp, frame.id) : [0, 0];
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
-      await cdp.send('Input.dispatchMouseEvent', {type, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1});
+      await cdp.send('Input.dispatchMouseEvent', {type, x: at.x + left, y: at.y + top, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1});
     }
     return {ok: true};
-  } finally { await cdp.send('Runtime.evaluate', {expression: OURS_BACK}).catch(() => {}); }   // a page that left after the press has nothing to give back
+  } finally { await cdp.send('Runtime.evaluate', {expression: OURS_BACK, ...inFrame}).catch(() => {}); }   // a page that left after the press has nothing to give back
 }
 
 // The fields and file slots by identity, the same for both hand-offs (Playwright's below and the app's own CDP one). Never a password.
@@ -204,7 +213,8 @@ const snapshotExpression = edits => `(() => {
   // same answers back with no AI (desktop/lib/ready-handoff.js answersFromSnapshot); a dropdown shows its option's text, a radio its own label.
   // A label tied to no box names its question too (page/required-mark.js untied); the placeholder is the last resort (A143).
   const said = e => (e.labels?.[0]?.innerText || e.getAttribute('aria-label') || safe(() => globalThis.__jobadabraRequired.untied(e)?.textContent, '') || e.placeholder || '').trim().slice(0, 300);
-  const controls = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')];
+  // A code the site sent is on no snapshot: it is not kept with the form and does not go to another browser (code-boxes.mjs).
+  const boxed = [...document.querySelectorAll('input:not([type=file]):not([type=password]),select,textarea')], codes = new Set((${codeGroups.toString()})(boxed).flat()), controls = boxed.filter(e => !codes.has(e));
   const usable = e => !e.disabled && !e.readOnly && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'
     && !e.autocomplete?.split(' ').includes('one-time-code') && !e.validity?.badInput && (e.value === '' || e.validity?.valid !== false);
   // Why (20 Dec 2026, the 70% test): a form of several steps on one page holds its later steps hidden and empty; read as emptied, they took away the person's tick and answers of step 2.

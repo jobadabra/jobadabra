@@ -38,6 +38,8 @@ import {paintEnding} from './session-ending.js';
 import {paintIconActions} from './icon-actions.js';
 import {pressed} from './press-watch.js';
 import {heldButtons, heldHere, heldState} from './held-live.js';
+import {sentList} from './sent-list.js';
+import {codeButtons, codeCard, codeStatus} from './code-step.js';
 
 let view = null;   // the one open live view: {id, root, img, marks, ask, w, h, facts, zoom, card, item, on}
 let listening = false;
@@ -355,6 +357,12 @@ function paintMarks(v, card, form) {
   v.left.hidden = !(card.show && others.length);
   v.left.replaceChildren(...(v.left.hidden ? [] : [el('span', '', card.asks || card.names ? t('pagesReadyTab.alsoOnPage', {list}) : t('helperFlow.thingsLeft', {count: others.length, list}))]));
 }
+/** The band and what belongs right under it: the e-mailed code's box (the live page then only when asked for), and what was sent. */
+function bandParts(v, item, card, status) {
+  const code = v.codeStep, sent = status.kind === 'sent' && sentList(item, {redraw: () => { if (view === v) renderLive(v.item, v.on); }, toast: v.on?.toast});
+  const live = code && !streaming(v.state) && !isAway(v.id) ? [] : livePart(v, card);
+  return [statusBand(status, {id: item.id, watch: code ? null : watchButton(v, card)}), code?.root, ...live, sent].filter(Boolean);
+}
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);
   const letter = letterDropped(item.background, form), named = askedItems(form).filter(one => !drafts.includes(one.label)).length + (letter ? 1 : 0);   // what the drawer's one list asks: the number said is the number of its rows
@@ -372,10 +380,11 @@ function drawCard(item, on = view?.on) {
   v.root.classList.toggle('is-filling', card.kind === 'filling');
   lookForPage(v, card);
   if (card.live && card.kind !== 'held') checkPage(v, card.kind);   // a queued job has no page yet: nothing to ask main for
+  const step = codeCard(v, item, card, {current: () => view === v, redraw: () => renderLive(v.item, v.on), problem: (...said) => v.on?.problem?.(...said)}), code = step.code;   // the site asks for the code it e-mailed
   drawStage(v);
   v.filling.hidden = !card.filling;
   v.filling.replaceChildren(el('span', 'spinner'), el('span', '', t('pagesShortSettings.m306', {"filling": card.filling})));
-  paintMarks(v, card, form);
+  paintMarks(v, step.marks, form);
   // A closed form keeps what it still asked the person, with a box to answer each (asked-list.js): the row's "answer 1 question" has its answer here.
   // A field written from here stays said ("Filled in the page") while the same form goes on, is reviewed or is ready (A01); a new question draws a new block.
   keepTyped(v);
@@ -383,18 +392,18 @@ function drawCard(item, on = view?.on) {
   v.asks = asks;
   // One band says the state (owner, 21 Dec 2026): the card's own sentence is in it, so it is not repeated under the picture.
   // Why-changed: "Use the page's own Submit" / "Reading the page…" stood under the picture (Claude review on #4832) — owner, 21 Dec 2026: the band says the state, everything happens in the app and Send is a later step.
-  const status = card.status || statusOf(v, item, card, form, drafts);
+  const status = card.status || codeStatus(statusOf(v, step.item, card, form, drafts), code);
   traceStatus(v, status.kind);
   bandShown(status);
   $('ss-next-title').textContent = status.title;   // the hidden heading says what the band says
   const day = asksIfSent(card) ? (v.day ||= sentDay(item)) : null;   // kept with the view: an edited day survives a redraw
   const review = !status.working && showsReview(item, card) ? answersOf(v) : null;
   const folded = !!asks && asks.left() === 0 && !asks.busyRows().length;   // all answered: the rows move into the Details fold (owner, 23 Dec 2026)
-  drawInPlace($('ss-question'), [statusBand(status, {id: item.id, watch: watchButton(v, card)}), ...livePart(v, card), ...(review ? [review.root] : []), ...(day ? [day] : []), ...(asks && !folded ? [asks] : [])]);
+  drawInPlace($('ss-question'), [...bandParts(v, item, card, status), ...(review ? [review.root] : []), ...(day ? [day] : []), ...(asks && !folded ? [asks] : [])]);
   foldAnswered(folded ? asks : null);
   focusAsked(item, asks);
   paintFold(review || status.kind === 'ready' ? 0 : filledCount(form));
-  checkOpens(v, card, {find: v.on?.findCheck || on?.findCheck, current: () => view === v && !isAway(v.id), watch: found => { keepPlaceFor = found ? v.id : ''; dispatch(v, {type: 'watch'}); keepPlaceFor = ''; }});
+  checkOpens(v, step.opens, {find: v.on?.findCheck || on?.findCheck, current: () => view === v && !isAway(v.id), watch: found => { keepPlaceFor = found ? v.id : ''; dispatch(v, {type: 'watch'}); keepPlaceFor = ''; }});
   clearInterval(clock);
   if (card.kind === 'countdown' && !item.background.sendWaits) clock = setInterval(() => { if (view?.id === item.id && view.card?.kind === 'countdown') { const head = $('ss-question').querySelector('.status-title'); if (head) head.textContent = liveCard(item.background, v.facts).title; } }, 1000);
   return card;
@@ -479,7 +488,7 @@ export function renderLive(shown, on) {
   // Why (A209, 22 Dec 2026): the button went away on the press and the small icons slid under the pointer. So while an answer is awaited a button that cannot be pressed holds its place, with a spinner; the card of a form our server keeps open names that button itself (held-card.js heldBusy).
   Object.assign(draw, heldButtons(view, {watch: () => dispatch(view, {type: 'watch'}), show: () => revealPreview(item.id, true), problem: on.problem}));
   const now = card.status ? {} : drawerStatus({background: item.background, card, pressedAt: sendingSince(item.id)});
-  const actions = now.busy ? [busyButton(t(card.kind === 'receipt' ? 'pagesApplying.receiptSaving' : 'pagesApplying.sendingButton'))]
+  const code = view.codeStep, actions = code?.root ? codeButtons(view, code, {current: () => view?.id === item.id, redraw: () => renderLive(view.item, view.on), problem: on.problem, watch: type => dispatch(view, {type})}) : now.busy || code?.sending ? [busyButton(t(card.kind === 'receipt' ? 'pagesApplying.receiptSaving' : 'pagesApplying.sendingButton'))]
     : reopening(item.id) || sending(item.id) || settled(now) ? [] : row.filter(name => name !== 'hint').flatMap(name => [].concat(draw[name]()));
   drawActions($('ss-actions'), actions);
   paintIconActions(item);

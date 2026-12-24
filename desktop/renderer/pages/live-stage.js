@@ -32,7 +32,7 @@ export function buildStage({id, buttons = [], takes, streams, onPicture = () => 
   const left = el('div', 'alert tone-warn live-left');
   left.hidden = true;
   const root = el('div', 'live-view');
-  root.append(strip, left, stage);
+  root.append(strip, stage, left);   // under the picture: what is left is known a moment after the hand-over, and above it pushed the page away under the person's press (owner's live test, 23 Dec 2026)
   const view = {id, root, img, marks, ask, filling, address, zoomText, screen, page, empty, left, w: 0, h: 0, zoom: 100, takes, streams};
   const lag = createLagMeter();
   let reported = Date.now();

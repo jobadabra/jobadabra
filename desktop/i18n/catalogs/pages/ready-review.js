@@ -1,6 +1,22 @@
 // The review before Send in Ready to send, and the live page large or in its own window (renderer/pages/ready-review.js, session-live.js, live-window.js), in all seven display languages.
 const locales = ["en","de","fr","it","es","ro","ru"];
 const rows = {
+  codeTitle: ["Enter the code from your email","Gib den Code aus deiner E-Mail ein","Saisissez le code reçu par e-mail","Inserisci il codice ricevuto via e-mail","Escribe el código de tu correo","Introdu codul din e-mail","Введите код из письма"],
+  codeSentTo: ["The site sent it to {address}.","Die Website hat ihn an {address} gesendet.","Le site l’a envoyé à {address}.","Il sito lo ha inviato a {address}.","El sitio lo envió a {address}.","Site-ul l-a trimis la {address}.","Сайт отправил его на {address}."],
+  codeSent: ["The site sent it by email.","Die Website hat ihn per E-Mail gesendet.","Le site l’a envoyé par e-mail.","Il sito lo ha inviato via e-mail.","El sitio lo envió por correo.","Site-ul l-a trimis prin e-mail.","Сайт отправил его по почте."],
+  codeLabel: ["Code from the email","Code aus der E-Mail","Code de l’e-mail","Codice dell’e-mail","Código del correo","Codul din e-mail","Код из письма"],
+  codeWhole: ["Paste the whole code","Den ganzen Code einfügen","Collez le code entier","Incolla l’intero codice","Pega el código completo","Lipește tot codul","Вставьте код целиком"],
+  codeUse: ["Use","Verwenden","Utiliser","Usa","Usar","Folosește","Использовать"],
+  codeNote: ["Jobadabra puts it in the form. It is never saved.","Jobadabra trägt ihn ins Formular ein. Er wird nie gespeichert.","Jobadabra le met dans le formulaire. Il n’est jamais enregistré.","Jobadabra lo inserisce nel modulo. Non viene mai salvato.","Jobadabra lo pone en el formulario. Nunca se guarda.","Jobadabra îl pune în formular. Nu este salvat niciodată.","Jobadabra вставит его в форму. Он нигде не сохраняется."],
+  codePress: ["Press Send","Drücke auf Senden","Appuyez sur Envoyer","Premi Invia","Pulsa Enviar","Apasă Trimite","Нажмите «Отправить»"],
+  codeIn: ["The code is in the form.","Der Code steht im Formular.","Le code est dans le formulaire.","Il codice è nel modulo.","El código está en el formulario.","Codul este în formular.","Код в форме."],
+  codeRefused: ["The site did not accept this code. Check the newest email and paste it again.","Die Website hat diesen Code nicht akzeptiert. Sieh in der neuesten E-Mail nach und füge ihn erneut ein.","Le site n’a pas accepté ce code. Vérifiez l’e-mail le plus récent et collez-le à nouveau.","Il sito non ha accettato questo codice. Controlla l’e-mail più recente e incollalo di nuovo.","El sitio no aceptó este código. Mira el correo más reciente y pégalo de nuevo.","Site-ul nu a acceptat codul. Verifică cel mai nou e-mail și lipește-l din nou.","Сайт не принял этот код. Проверьте самое новое письмо и вставьте код снова."],
+  showLive: ["Show live","Live anzeigen","Voir en direct","Mostra dal vivo","Ver en vivo","Arată live","Показать вживую"],
+  cv: ["CV","Lebenslauf","CV","CV","CV","CV","Резюме"],
+  letter: ["Cover letter","Anschreiben","Lettre de motivation","Lettera di presentazione","Carta de presentación","Scrisoare de intenție","Сопроводительное письмо"],
+  openFile: ["Open {name}","{name} öffnen","Ouvrir {name}","Apri {name}","Abrir {name}","Deschide {name}","Открыть {name}"],
+  sentList: ["What was sent","Was gesendet wurde","Ce qui a été envoyé","Cosa è stato inviato","Lo que se envió","Ce s-a trimis","Что отправлено"],
+  sentCount: ["{count} answers","{count} Antworten","{count} réponses","{count} risposte","{count} respuestas","{count} răspunsuri","Ответов: {count}"],
   title: ["Read it, then send","Lies es, dann sende","Relisez, puis envoyez","Rileggi, poi invia","Revísalo y envíalo","Citește, apoi trimite","Прочитайте и отправьте"],
   meta: ["{count} questions, read from the form just now","{count} Fragen, gerade aus dem Formular gelesen","{count} questions, lues dans le formulaire à l’instant","{count} domande, lette ora dal modulo","{count} preguntas, leídas ahora del formulario","{count} întrebări, citite acum din formular","Вопросов: {count}, только что прочитано из формы"],
   reading: ["Reading the form…","Formular wird gelesen…","Lecture du formulaire…","Lettura del modulo…","Leyendo el formulario…","Se citește formularul…","Читаем форму…"],

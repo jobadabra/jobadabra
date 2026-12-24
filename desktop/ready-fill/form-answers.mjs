@@ -4,6 +4,7 @@
 // control that still asks the same question, as real input, and is read back; nothing here presses a button of the page.
 // Guard: integration/extension/form-answers.test.mjs (a real browser, a local form).
 
+import {codeGroups} from './code-boxes.mjs';
 import {HOLDS, SLOT_OF, mainWorlds} from './live.mjs';
 
 /* global document, getComputedStyle, HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, NodeFilter */
@@ -13,13 +14,13 @@ import {HOLDS, SLOT_OF, mainWorlds} from './live.mjs';
  * -> the rows, or for an `ask` 'type' (focused and selected: the caller types), 'set', 'gone' (another question stands there now) or 'refused'.
  */
 // clean-code-ok: Why (21 Dec 2026): it runs inside the page, sent there as one piece, so its helpers cannot leave it; each is a few lines.
-function inPage(ask) {
+function inPage(ask, codeGroups) {
   const flat = text => String(text ?? '').replace(/\s+/g, ' ').trim(), plain = text => flat(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const roots = [document];
   for (const root of roots) { const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT); for (let node = walk.nextNode(); node; node = walk.nextNode()) if (node.shadowRoot && !String(node.id).startsWith('jobadabra')) roots.push(node.shadowRoot); }   // our own panels are never the form (A107)
   const seen = e => [e, ...(e.labels || [])].some(one => one.getClientRects().length > 0) && getComputedStyle(e).visibility !== 'hidden';
   const secret = e => e.type === 'password' || String(e.autocomplete || '').split(' ').some(word => word === 'one-time-code' || word.endsWith('password'));
-  const controls = roots.flatMap(root => [...root.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [contenteditable=true], [contenteditable=""], [role=combobox]:not(input):not(select), button[aria-haspopup=listbox]')]).filter(e => !secret(e) && (seen(e) || e.type === 'file'));
+  const boxes = roots.flatMap(root => [...root.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), select, textarea, [contenteditable=true], [contenteditable=""], [role=combobox]:not(input):not(select), button[aria-haspopup=listbox]')]).filter(e => seen(e) || e.type === 'file'), codes = new Set(codeGroups(boxes).flat()), controls = boxes.filter(e => !secret(e) && !codes.has(e));   // a code the site sent is never read (code-boxes.mjs)
   const units = [], groups = new Map();
   for (const e of controls) {
     // Why (A107, 22 Dec 2026): a yes/no pair whose buttons share no name was asked twice. A radio alone under its name belongs to the group it stands in.
@@ -32,6 +33,19 @@ function inPage(ask) {
   const kit = globalThis.__jobadabraFillKit, chosen = new Map();
   try { for (const each of kit?.choicesNow?.() || []) { const group = kit.radioOps.groupOf(each.id.slice(5)); if (group && !controls.some(e => group.contains(e))) chosen.set(group, each); } } catch { /* a page mid-redraw: the next read has them */ }
   for (const group of chosen.keys()) units.push([group]);
+  // The upload fields as the fill's own operator reads them (page/upload.js): what each asks for, and the file it shows, also when the page took the file and dropped its box.
+  const upload = globalThis.__jobadabraUpload, slots = (() => { try { return upload?.slots?.() || []; } catch { return []; } })(), fileChips = new Map();
+  const shownFile = slot => [...(slot.input?.files || [])].map(file => file.name).join(' · ') || (slot.filled ? [...(globalThis.__jobadabraAttached || [])].find(name => String(slot.el.innerText || '').includes(name)) || globalThis.__jobadabraReadBack?.namesIn?.(slot.el.innerText)?.[0] || '' : '');
+  // The upload field a box belongs to: its own, or for a text box ("Enter manually") the one field it stands with, never past another question.
+  const slotOf = e => { if (e.type === 'file') return slots.find(slot => slot.input === e); if (e.tagName !== 'TEXTAREA') return null;
+    for (let near = e.parentElement, up = 0; near && up < 6; near = near.parentElement, up += 1) { if (controls.some(o => o !== e && o.type !== 'file' && near.contains(o))) return null; const with_ = slots.filter(slot => near.contains(slot.input || slot.trigger || slot.el)); if (with_.length) return with_.length === 1 ? with_[0] : null; } return null; };
+  // What it asks for; a field whose own words were pushed away by the box it opened is told by the name of the group it stands in.
+  const docOf = slot => {
+    if (!slot) return '';
+    const known = globalThis.__jobadabraAliases || [], group = (slot.input || slot.trigger || slot.el).closest('fieldset, [role=group]'), named = () => group && (byIds(group, 'aria-labelledby') || flat(group.getAttribute('aria-label')) || flat(group.querySelector('legend')?.innerText));
+    return ({resume: 'cv', cover_letter: 'letter'})[upload.meaningOf(slot, known) || upload.fileKind(named() || '', known)] || '';
+  };
+  for (const slot of slots) if (slot.filled && !slot.input && shownFile(slot) && !controls.some(e => slot.el.contains(e))) { fileChips.set(slot.el, slot); units.push([slot.el]); }
   units.sort(([a], [b]) => (a === b ? 0 : a.getRootNode() !== b.getRootNode() ? 0 : a.compareDocumentPosition(b) & 4 ? -1 : 1));
   // A title the page draws in a sibling block, no <label> (page/fill-labels.js blockTitle): the fill's own reader finds it; '' when it only has the field's name to give.
   const fillKitLabel = e => { try { const text = flat(kit?.labelOf?.(e)); return text && text !== flat(e.name) && text !== e.id ? text : ''; } catch { return ''; } };
@@ -40,7 +54,7 @@ function inPage(ask) {
   // The question of one control: its <label>s, the words it points to, its own name.
   const own = e => flat([...(e.labels || [])].map(wordsOf).join(' ')) || byIds(e, 'aria-labelledby') || flat(e.getAttribute('aria-label')) || flat(globalThis.__jobadabraRequired?.untied?.(e)?.textContent) || flat(e.placeholder) || fillKitLabel(e) || flat(e.name);
   const question = unit => { const [e] = unit, set = e.closest('fieldset, [role=radiogroup], [role=group]'); return ((unit.length > 1 || e.type === 'radio') && (flat(set?.querySelector('legend')?.innerText) || (set && (byIds(set, 'aria-labelledby') || flat(set.getAttribute('aria-label')))))) || own(e); };
-  const label = unit => (chosen.has(unit[0]) ? flat(chosen.get(unit[0]).label) : question(unit)).slice(0, 8000);
+  const label = unit => (fileChips.has(unit[0]) ? fileChips.get(unit[0]).title : chosen.has(unit[0]) ? flat(chosen.get(unit[0]).label) : question(unit)).slice(0, 8000);
   const required = unit => unit.some(e => e.required || e.getAttribute('aria-required') === 'true' || e.closest('[role=radiogroup]')?.getAttribute('aria-required') === 'true');
   // A menu drawn by the page keeps its choice beside its empty search box: read only where the choice our fill picked still stands there (page/fill-marks.js), else it cannot be told.
   const menu = e => e.getAttribute('role') === 'combobox' || e.hasAttribute('aria-haspopup') || e.hasAttribute('data-jobadabra-picked');
@@ -61,19 +75,21 @@ function inPage(ask) {
   // clean-code-ok: Why (21 Dec 2026): one line per kind of control, each returning at once; a split would only scatter that list.
   const said = unit => {
     const [e] = unit;
+    if (fileChips.has(e)) return {kind: 'page', value: shownFile(fileChips.get(e)), doc: docOf(fileChips.get(e))};
     if (chosen.has(e)) return {kind: 'page', value: flat(chosen.get(e).value)};
     // Buttons that share no name do not switch each other off, so a click from here could leave two chosen: shown, and changed only in the live page (review on #5138).
     if (e.type === 'radio' && unit.some(one => !e.name || one.name !== e.name)) return {kind: 'page', value: unit.filter(one => one.checked).map(own).join(' · ')};
     if (e.type === 'radio') return {kind: 'choice', value: own(unit.find(one => one.checked) || {labels: [], getAttribute: () => ''}), options: unit.map(own)};
     if (e.type === 'checkbox' && unit.length > 1) return {kind: 'page', value: unit.filter(one => one.checked).map(own).join(' · ')};
     if (e.type === 'checkbox') return {kind: 'tick', value: e.checked ? 'on' : ''};
-    if (e.type === 'file') return {kind: 'file', value: [...(e.files || [])].map(file => file.name).join(' · ')};
+    if (e.type === 'file') { const slot = slotOf(e); return {kind: 'file', value: [...(e.files || [])].map(file => file.name).join(' · ') || (slot ? shownFile(slot) : ''), ...(docOf(slot) ? {doc: docOf(slot)} : {})}; }
     if (e.tagName === 'SELECT') return e.multiple ? {kind: 'page', value: [...e.selectedOptions].map(one => flat(one.text)).join(' · ')}
       : {kind: 'choice', value: e.value === '' ? '' : flat(e.selectedOptions[0]?.text), options: [...e.options].filter(one => !one.disabled && one.value !== '').map(one => flat(one.text))};
     if (e.isContentEditable) return {kind: 'page', value: String(e.innerText || '').trim()};
     // Text typed in a search box whose list is still open is no answer until a choice is picked (A147).
     if (menu(e)) { const value = (e.tagName === 'INPUT' && e.getAttribute('aria-expanded') === 'true' ? '' : flat(e.value)) || beside(e) || chips(e); return {kind: 'page', value, readable: !!value, ...(value ? {} : {shape: e.tagName === 'INPUT' ? 'menu-input' : e.tagName === 'BUTTON' ? 'menu-button' : 'menu-box'})}; }
-    return {kind: e.tagName === 'TEXTAREA' ? 'long' : e.type === 'number' ? 'number' : ['date', 'month', 'week', 'time', 'datetime-local'].includes(e.type) ? 'date' : 'text', value: String(e.value), type: e.type};
+    const doc = docOf(slotOf(e));
+    return {...(doc ? {doc} : {}), kind: e.tagName === 'TEXTAREA' ? 'long' : e.type === 'number' ? 'number' : ['date', 'month', 'week', 'time', 'datetime-local'].includes(e.type) ? 'date' : 'text', value: String(e.value), type: e.type};
   };
   const row = (unit, at) => {
     const {readable = true, ...answer} = said(unit), locked = unit.every(e => e.disabled || e.readOnly), file = unit[0].type === 'file';
@@ -99,11 +115,11 @@ function inPage(ask) {
   return e.getRootNode().activeElement === e ? 'type' : 'refused';
 }
 
-const call = ask => `(${inPage.toString()})(${JSON.stringify(ask ?? null)})`;
+const call = ask => `(${inPage.toString()})(${JSON.stringify(ask ?? null)}, ${codeGroups.toString()})`;
 const run = async (place, ask) => (await place.cdp.send('Runtime.evaluate', {expression: call(ask), returnByValue: true, ...(place.contextId ? {contextId: place.contextId} : {})}))?.result?.value;
 
 /** The documents a tab's form may stand in: the page, its own iframes, then those of another site (`targets`: lib/frame-targets.js list). `id` names one across reads of the same page. */
-async function places(cdp, targets) {
+export async function places(cdp, targets) {
   const tree = await cdp.send('Page.getFrameTree').catch(() => null), found = [{id: 'page', cdp}];
   const children = tree?.frameTree?.childFrames || [], mains = children.length ? await mainWorlds(cdp) : new Map();
   for (const {frame} of children) {
