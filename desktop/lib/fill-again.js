@@ -59,7 +59,6 @@ async function start(item, {controller, read, linkedinPaused = () => false, log 
   if (result?.ok) { if (item.stuck === 'browser') clearStuck(item.id); return result; }
   if (result?.code === 'browser-silent') noteStuck(item.id, 'browser');   // the row keeps it after the toast (journey stuck 'browser')
   return SILENT[result?.code] ? {...result, error: result.error || SILENT[result.code]} : result;
-  return result;
 }
 
 // A run its site stopped after the Send, whose page is gone while the app went on: it asks "Was it sent?" from now on. A page still open, or a browser that does not answer, changes nothing. -> whether it asks now.

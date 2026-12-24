@@ -1,7 +1,7 @@
 // The app screen's thin connection to a hidden-browser session's live view (spec 2026-10-27-background-apply-execution, step B): the core is
 // desktop/ready-fill/live.mjs attachLive (any channel, any CDP session); here the channel is the window's IPC, so a phone viewer later reuses the
 // core with its own channel. Guards: test/guards/rules/ipc.test.js (every call handled), test/unit/ready-fill/live-view-handlers.test.js.
-import {storeMs, whenSaidSent} from './send-step.js';
+import {storeMs, whenSaidSent, forgetSaidSent} from './send-step.js';
 import {createLeftWatch} from './page-left.js';
 import {createPressCount, watchPress} from './press-log.js';
 import {reportProblem} from './problem-report.js';
@@ -261,6 +261,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       try { return (result = await sendNow(id, shown, clicking, done)); } finally {
         const over = clock();
         sendStep(id, null);
+        if (!result?.ok) forgetSaidSent(id);
         // A slow Send that went out is slow, never a failed try (A298); one that did not go out stays a failure with the same code.
         if (over - at > SLOW_SEND_MS) { if (result?.ok) review?.slow?.(id); else review?.tell?.(id, 'send-slow'); }
         log('apply', 'the person\'s Send', {session: id, sent: result ? result.ok : !!clickAt, checkMs: (clickAt || over) - at, pressMs: clickAt ? over - clickAt : 0, ...clicked});
