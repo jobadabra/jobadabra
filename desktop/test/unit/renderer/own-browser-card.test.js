@@ -17,3 +17,10 @@ test('each state of the move has its words; only the shown copy takes the person
   assert.equal(refused.live, false, 'its copy is closed: no page here');
   for (const state of ['moving', 'waiting', 'less']) assert.equal(ownBrowserCard({ownBrowser: state}).input, false, `${state}: the person's hands go to no copy`);
 });
+
+test('the row still asks to solve the check once the job is in Jobadabra\'s own browser', async () => {
+  const {nextStep} = await import('../../../renderer/next-step.js');
+  const item = background => ({id: 's', kind: 'form', url: 'https://jobs.example/apply', background: {mode: 'fill', manualOverride: true, readyAt: 1, ...background}});
+  assert.equal(nextStep(item({state: 'needs_user_handoff', reason: 'opened_in_window', ownBrowser: 'shown'}))[0], 'SolveCheck');
+  assert.equal(nextStep(item({state: 'manual_submit_required', reason: 'captcha_runtime', ownBrowser: 'moving'}))[0], 'SolveCheck');
+});
