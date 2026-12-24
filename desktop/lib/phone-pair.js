@@ -8,8 +8,9 @@ const CURVE = 'prime256v1', POINT = 65, SHOWN = 2 * POINT + 32, PROOF = 32;
 const sha256 = (...parts) => createHash('sha256').update(Buffer.concat(parts.map(part => Buffer.from(part)))).digest();
 const same = (a, b) => a.length === b.length && timingSafeEqual(a, b);
 
-/** The text of the QR code. `secret` is the half our site never sees: it is only ever on this screen and in the phone's camera. */
+/** -> a new secret for one code, 32 random bytes as text: the half our site never sees, only ever on this screen and in the phone's camera. */
 export const newSecret = () => randomBytes(32).toString('base64url');
+/** -> the text drawn as the QR code: the site's one-time `link` and the `secret`. */
 export const codeText = (link, secret) => `jobadabra-form://connect#${link}.${secret}`;
 
 /** The computer's keys for one request -> {hello: what the site passes on, priv: kept here, to lock later keys for this phone}. */

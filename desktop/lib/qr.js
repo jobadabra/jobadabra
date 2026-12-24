@@ -32,30 +32,44 @@ function bytesOf(text, version) {
 const MASKS = [(x, y) => (x + y) % 2, (x, y) => y % 2, x => x % 3, (x, y) => (x + y) % 3, (x, y) => ((y >> 1) + Math.floor(x / 3)) % 2, (x, y) => x * y % 2 + x * y % 3, (x, y) => (x * y % 2 + x * y % 3) % 2, (x, y) => ((x + y) % 2 + x * y % 3) % 2];
 const remainder = (value, poly, length) => { let rest = value << length; const top = 31 - Math.clz32(poly); for (let n = 31 - Math.clz32(rest); n >= top; n = 31 - Math.clz32(rest)) rest ^= poly << (n - top); return rest; };
 
-function draw(bytes, version, mask) {
-  const size = 17 + 4 * version, grid = Array.from({length: size}, () => Array(size).fill(null)), set = (x, y, on) => { if (x >= 0 && y >= 0 && x < size && y < size) grid[y][x] = on ? 1 : 0; };
+/** Sets one square, or nothing outside the drawing. */
+const setter = grid => (x, y, on) => { if (grid[y]?.[x] !== undefined) grid[y][x] = on ? 1 : 0; };
+/** The dotted lines, the small aligning squares and the three corner squares. */
+function drawMarks(set, size, version) {
   const square = (cx, cy, reach, on) => { for (let y = -reach; y <= reach; y++) for (let x = -reach; x <= reach; x++) set(cx + x, cy + y, on(Math.max(Math.abs(x), Math.abs(y)))); };
   for (let n = 0; n < size; n++) { set(n, 6, n % 2 === 0); set(6, n, n % 2 === 0); }
-  const at = ALIGN[version - 1], last = at.at(-1);
-  for (const x of at) for (const y of at) if (!(x === 6 && y === 6) && !(x === 6 && y === last) && !(x === last && y === 6)) square(x, y, 2, far => far !== 1);
+  const at = ALIGN[version - 1], corners = [`6 6`, `6 ${at.at(-1)}`, `${at.at(-1)} 6`];
+  for (const [x, y] of at.flatMap(a => at.map(b => [a, b]))) if (!corners.includes(`${x} ${y}`)) square(x, y, 2, far => far !== 1);
   for (const [x, y] of [[3, 3], [size - 4, 3], [3, size - 4]]) square(x, y, 4, far => far !== 2 && far !== 4);
+}
+/** Where bit n of the format goes beside the top left corner square. */
+const formatSpot = n => { if (n < 6) return [8, n]; if (n < 8) return [8, n + 1]; return n === 8 ? [7, 8] : [14 - n, 8]; };
+/** Which level, mask and version the drawing has, each written twice. */
+function drawFacts(set, size, version, mask) {
   const format = ((mask << 10) | remainder(mask, 0x537, 10)) ^ 0x5412;   // level M is 00
-  for (let n = 0; n < 15; n++) {
-    const on = format >> n & 1;
-    if (n < 8) set(size - 1 - n, 8, on); else set(8, size - 15 + n, on);
-    if (n < 6) set(8, n, on); else if (n < 8) set(8, n + 1, on); else if (n === 8) set(7, 8, on); else set(14 - n, 8, on);
-  }
+  for (let n = 0; n < 15; n++) { const on = format >> n & 1; set(...(n < 8 ? [size - 1 - n, 8] : [8, size - 15 + n]), on); set(...formatSpot(n), on); }
   set(8, size - 8, 1);
-  if (version > 6) { const info = version << 12 | remainder(version, 0x1f25, 12); for (let n = 0; n < 18; n++) { const a = size - 11 + n % 3, b = Math.floor(n / 3); set(a, b, info >> n & 1); set(b, a, info >> n & 1); } }
-  let bit = 0;
-  for (let right = size - 1, up = true; right > 0; right -= 2, up = !up) {
+  if (version < 7) return;
+  const info = version << 12 | remainder(version, 0x1f25, 12);
+  for (let n = 0; n < 18; n++) { const a = size - 11 + n % 3, b = Math.floor(n / 3), on = info >> n & 1; set(a, b, on); set(b, a, on); }
+}
+/** Every square in the order the bits are read: two columns at a time from the right, up then down, never the dotted column. */
+function* readingOrder(size) {
+  let up = true;
+  for (let right = size - 1; right > 0; right -= 2, up = !up) {
     if (right === 6) right = 5;
-    for (let n = 0; n < size; n++) for (const x of [right, right - 1]) {
-      const y = up ? size - 1 - n : n;
-      if (grid[y][x] !== null) continue;
-      const on = bit < bytes.length * 8 ? bytes[bit >> 3] >> (7 - bit % 8) & 1 : 0; bit++;
-      grid[y][x] = on ^ (MASKS[mask](x, y) === 0 ? 1 : 0);
-    }
+    for (let n = 0; n < size; n++) { const y = up ? size - 1 - n : n; yield [right, y]; yield [right - 1, y]; }
+  }
+}
+/** The whole drawing with one mask: the marks, the facts, then the bytes in every square still free. */
+function draw(bytes, version, mask) {
+  const size = 17 + 4 * version, grid = Array.from({length: size}, () => Array(size).fill(null)), set = setter(grid);
+  drawMarks(set, size, version); drawFacts(set, size, version, mask);
+  let bit = 0;
+  for (const [x, y] of readingOrder(size)) {
+    if (grid[y][x] !== null) continue;
+    const on = bytes[bit >> 3] >> (7 - bit % 8) & 1; bit++;   // past the last byte: 0
+    grid[y][x] = on ^ (MASKS[mask](x, y) === 0 ? 1 : 0);
   }
   return grid;
 }
