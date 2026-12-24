@@ -314,11 +314,6 @@ export async function proveBackground(ctx, {form, seed, until}) {
 
 const HANDOFF = /^(needs_user_handoff|manual_submit_required)$/;
 
-/**
- * The proof of the bot-check hand-off in a hidden-browser mode (`mode` 'fill' = Background, 'auto' = Full automation, with no wait): the form (forms.mjs BOT_CHECK) asks to prove no robot, the judge's stand-in
- * says bot_check, and the application is handed to the person with a captcha reason. The Applying card says "A bot check needs you" with Submit off, the list and dock say "Needs you", and nothing is solved or sent:
- * the fixture server sees no POST and the app never authorizes a press. `until(what, check, ms)` is the suite's state wait.
- */
 // Why (10 Dec 2026, #4586 red: "gmail-offer-dialog intercepts pointer events" on Stop; 24 Dec 2026, #5408 red: the same dialog over "Watch live"): the earlier step's Submit is this app's first, so the app offers
 // Gmail (lib/gmail-offer.js owns its counter). Once it was made, the person answers "Not now" before the next press in the window, as anyone would.
 export async function answerGmailOffer(ctx) {
@@ -333,6 +328,11 @@ export async function answerGmailOffer(ctx) {
 }
 
 
+/**
+ * The proof of the bot-check hand-off in a hidden-browser mode (`mode` 'fill' = Background, 'auto' = Full automation, with no wait): the form (forms.mjs BOT_CHECK) asks to prove no robot, the judge's stand-in
+ * says bot_check, and the application is handed to the person with a captcha reason. The Applying card says "A bot check needs you" with Submit off, the list and dock say "Needs you", and nothing is solved or sent:
+ * the fixture server sees no POST and the app never authorizes a press. `until(what, check, ms)` is the suite's state wait.
+ */
 export async function proveBotCheck(ctx, {form, mode, seed, until}) {
   const unlinked = linkRuntime(ctx.profile);
   if (unlinked) { if (process.platform === 'win32') { console.log(`  skipped here: ${unlinked}`); return; } throw new Error(unlinked); }
