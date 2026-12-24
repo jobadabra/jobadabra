@@ -17,6 +17,7 @@ import {kitForForm, kitStance, oldValues, withoutOurMarks} from './tab-pages.js'
 import {driving} from './input-gap.js';
 import {PAGE_FILES} from './page-files.js';
 import {offeredKit, withoutKitDrafts} from './drafts-later.js';
+import {closeLeftOpen, noteNotClosed} from './left-open.js';
 import {hasEarly, keepEarly} from './early-answers.js';
 import {PERSONAL, contextRows, openRows, withShown} from './filled-context.js';   // what the form already answers goes with the questions (A157)
 import {decide, span} from './log.js';
@@ -65,13 +66,19 @@ const tookAsked = (picked, last) => { const plain = text => String(text).trim().
 const pickedAs = (picked, last) => (picked && last ? {kind: last.kind || '', chose: last.got || ''} : {});
 /** The app's answer for a menu's choices: the option, and for a search box also what to type in it next (page/fill-menus.js searchFor). */
 const chosenOf = (reply, searchable) => (searchable ? {choice: reply?.choice || '', ...(reply?.catchAll === true ? {catchAll: true} : {}), searches: Array.isArray(reply?.searches) ? reply.searches.slice(0, 3) : []} : reply?.choice || '');
-// A list our own press opened and that still covers the form once every pick is made: closed by a press beside the form, as after a pick that failed (combo-click.js), and said in the log.
-async function closeLeftOpen(page, click, tab) {
-  const label = await page(() => window.__jobadabraLeftOpen?.());
-  if (!label) return;
-  await click(5, 5);
-  decide('fill', 'a menu stood open after our pick: closed', {tab, field: String(label).slice(0, 60), still: !!await page(() => window.__jobadabraLeftOpen?.())}).catch(() => {});
-}
+// Before the next menu and at the end: no list of ours stays over the form (left-open.js).
+const clearLists = async (page, click, tab) => { const was = await closeLeftOpen(page, click); if (was) decide('fill', was.how === 'not closed' ? 'a list we opened could not be closed' : 'a list we opened stood open: closed', {tab, ...was}).catch(() => {}); return was; };
+/** The same after the menus were only read (page/menu-lists.js), before anything is filled: the page's own way first, Chrome's real press only when that is not enough. */
+export const clearReadLists = ({id: tabId, url}) => debuggerTurn(async () => {
+  const page = (func, args = []) => inPage(tabId, func, args);
+  if ((await page(() => window.__jobadabraLeftOpen?.() ?? null))?.closed !== false) return;
+  await attachDebugger(tabId);
+  try {
+    const mouse = (type, x, y) => chrome.debugger.sendCommand({tabId}, 'Input.dispatchMouseEvent', {type, x, y, button: 'left', clickCount: 1});
+    const was = await clearLists(page, (x, y) => driving(tabId, async () => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await mouse(type, x, y); }), tabId);
+    if (was?.how === 'not closed') await noteNotClosed(chrome.storage.local, url);
+  } finally { await detachDebugger(tabId); }
+});
 /** How the phone and its country stand after the picks, in code words (page/phone-country.js): a number under another country's code is seen on any install (A301, 24 Dec 2026). */
 async function notePhone(page, tab) {
   const stands = await page(() => window.__jobadabraPhoneCheck?.());
@@ -126,6 +133,7 @@ async function clickCombosNow(tabId) {
       results.push({label: spot.label, picked, matched, ...pickedAs(picked, last), ms: Date.now() - started, opened: last?.opened ?? null, found: last?.found ?? null, selectedAfter: last?.selectedAfter ?? null, trusted: last?.trusted ?? null});
       if (!picked && last && last.found === false) decide('fill', 'a menu showed no choice that matched', {tab: tabId, field: spot.label.slice(0, 60), choices: last.choices || [], peek: last.peek || ''}).catch(() => {});   // the form's wording, not the answer
       if (!picked) skip.push(spot.id);
+      await clearLists(page, click, tabId);
     }
     // A phone widget whose country was just picked: type the number for real, so the form registers it.
     const phone = await page(() => window.__jobadabraPhoneSpot?.());
@@ -138,7 +146,7 @@ async function clickCombosNow(tabId) {
       });
       results.push({label: 'Phone (typed for real)', picked: typed, ms: 0});
     }
-    await closeLeftOpen(page, click, tabId);
+    await clearLists(page, click, tabId);
     await notePhone(page, tabId);
   } finally {
     await detachDebugger(tabId);

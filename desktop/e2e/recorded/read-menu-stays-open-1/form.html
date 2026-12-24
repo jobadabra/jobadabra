@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Application: Platform Engineer</title>
+<style>body{font:15px system-ui;margin:24px;max-width:640px} .field{margin:14px 0;position:relative} label{display:block;font-weight:600;margin-bottom:4px} .select__control{border:1px solid #888;padding:6px;display:flex;gap:6px;height:22px} .select__menu{border:1px solid #888;position:absolute;left:0;right:0;top:56px;height:260px;overflow:auto;background:#fff;z-index:5} .select__option{padding:6px} [hidden]{display:none!important}</style></head><body>
+<h1>Your application</h1>
+<!-- A long country list that opens at any press and closes only at a real press on its own box, not beside it; open, it covers the next question. The site sets the country itself from the number. Hand-made. -->
+<form id="application" onsubmit="return false">
+<div class="field"><label for="first">First name *</label><input id="first" name="first_name" required></div>
+<div class="field"><label for="mail">Email *</label><input id="mail" name="email" type="email" required></div>
+<fieldset style="border:0;padding:0;margin:0"><legend style="position:absolute;clip-path:inset(50%)">Phone</legend>
+<div class="field"><label for="phone">Phone *</label><input id="phone" name="phone" type="tel" required></div>
+<div class="field select__container" id="cc-box"><label for="cc">Country *</label><div class="select__control"><div class="select__value-container"><input id="cc" role="combobox" aria-expanded="false" aria-haspopup="true" aria-controls="cc-list" required></div></div><div class="select__menu" id="cc-list" role="listbox" hidden></div></div>
+</fieldset>
+<div class="field select__container" id="city-box"><label for="city">Preferred office *</label><div class="select__control"><div class="select__value-container"><input id="city" role="combobox" aria-expanded="false" aria-haspopup="true" aria-controls="city-list" required></div></div><div class="select__menu" id="city-list" role="listbox" style="height:auto" hidden></div></div>
+<button type="submit" style="margin-top:320px">Send application</button>
+</form>
+<script>
+const countries = [['United States', 1], ['Romania', 40], ['Switzerland', 41], ...Array.from({length: 120}, (_, i) => ['Country ' + (i + 1), 200 + i])];
+const menu = (box, input, list, options, shown) => {
+  const open = on => { list.hidden = !on; input.setAttribute('aria-expanded', String(on)); if (on) list.innerHTML = options.map(name => `<div class="select__option" role="option">${name}</div>`).join(''); };
+  const show = text => { box.querySelector('.select__single-value')?.remove(); box.querySelector('.select__value-container').insertAdjacentHTML('afterbegin', `<div class="select__single-value">${text}</div>`); };
+  box.querySelector('.select__control').addEventListener('mousedown', event => { if (list.hidden) open(true); else if (event.isTrusted) open(false); });
+  list.addEventListener('mousedown', event => { const option = event.target.closest('[role=option]'); if (!option) return; show(shown(option.textContent)); box.dataset.value = option.textContent; open(false); });
+  return show;
+};
+const showCountry = menu(document.getElementById('cc-box'), document.getElementById('cc'), document.getElementById('cc-list'), countries.map(([name, code]) => `${name} +${code}`), text => '+' + text.split('+')[1]);
+menu(document.getElementById('city-box'), document.getElementById('city'), document.getElementById('city-list'), ['Lisbon', 'Zurich'], text => text);
+document.getElementById('phone').addEventListener('input', event => { const found = countries.find(([, code]) => event.target.value.startsWith('+' + code)); if (found) showCountry('+' + found[1]); });
+</script></body></html>

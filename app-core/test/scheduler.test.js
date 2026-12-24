@@ -1,7 +1,7 @@
 // The Worker's cron triggers start the nightly build and the three-a-day e2e runs on time (src/scheduler.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {AGENT_SLOT, CHROME_STORE_WATCH, CODE_REVIEW_SLOTS, CRONS, SEARCH_WEEKLY, STORE_WEEKLY, jobsFor, NIGHT_SLOTS, nightPassAt, runScheduled, zurichHour} from '../src/scheduler.js';
+import {AGENT_SLOT, CHROME_STORE_WATCH, CODE_REVIEW_SLOTS, CRONS, SEARCH_WEEKLY, STORE_PICK, jobsFor, NIGHT_SLOTS, nightPassAt, runScheduled, zurichHour} from '../src/scheduler.js';
 
 const at = iso => new Date(iso);
 
@@ -145,14 +145,15 @@ test('the Search check week (5 runs a person) starts once a week, Thursday 03:00
   assert.equal(SEARCH_WEEKLY.day, 4);
 });
 
-test('the Microsoft Store submission starts once a week, Monday 07:00 UTC, on the ten-minute trigger (7 Nov 2026, owner: weekly, a fixed day)', () => {
+// Why-changed: Monday only (7 Nov 2026, owner: weekly, a fixed day) — owner, 24 Dec 2026: "Let's change to publishing twice a week."
+test('the Microsoft Store pick starts twice a week, Monday and Thursday 07:00 UTC, on the ten-minute trigger', () => {
   const started = [];
   for (let minutes = 0; minutes < 14 * 24 * 60; minutes += 10) {
     const now = new Date(Date.UTC(2026, 10, 2) + minutes * 60000);   // Monday 2 Nov, two weeks
     if (jobsFor('*/10 * * * *', now).some(job => job.workflow === 'msix-store-weekly.yml')) started.push(now.toISOString());
   }
-  assert.deepEqual(started, ['2026-11-02T07:00:00.000Z', '2026-11-09T07:00:00.000Z']);
-  assert.equal(STORE_WEEKLY.day, 1);
+  assert.deepEqual(started, ['2026-11-02T07:00:00.000Z', '2026-11-05T07:00:00.000Z', '2026-11-09T07:00:00.000Z', '2026-11-12T07:00:00.000Z']);
+  assert.deepEqual(STORE_PICK.days, [1, 4]);
   assert.deepEqual(jobsFor('*/10 * * * *', new Date('2026-11-09T07:00:00Z')).map(job => job.workflow), ['pr-verdict.yml', 'pr-labels.yml', 'msix-store-weekly.yml'], 'alone on its tick but for the two PR sweeps');
 });
 

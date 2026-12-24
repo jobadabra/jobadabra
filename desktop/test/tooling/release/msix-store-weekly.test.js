@@ -2,7 +2,7 @@
 // Owner: "Weekly, a fixed day (Recommended)": "One submission a week (e.g. Monday's stable), only after it has run a day on the .exe without a red." The release list and GitHub's runs are fakes.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {github, MAX_CANDIDATES, MIN_AGE_HOURS, pick, RED_WORKFLOWS} from '../../../../tools/msix-store-weekly.mjs';
+import {github, MAX_CANDIDATES, MAX_IN_7_DAYS, MIN_AGE_HOURS, next, pick, RED_WORKFLOWS, SUBMITTED_STEP} from '../../../../tools/msix-store-weekly.mjs';
 
 const NOW = new Date('2026-11-09T07:00:00Z');   // a Monday
 const hoursAgo = hours => new Date(NOW - hours * 3600000).toISOString();
@@ -71,4 +71,27 @@ test('the promotion date is the annotated tag release-stable.sh recorded; no tag
   const fetcher = async url => String(url).includes('/git/tags/') ? {ok: true, status: 200, json: async () => ({tagger: {date: '2026-11-08T06:00:00Z'}})} : {ok: true, status: 200, json: async () => ({object: {type: 'tag', sha: 'tt'}})};
   assert.equal(await github(env, fetcher).promotedAt(stable('0.9.14', 40)), '2026-11-08T06:00:00Z');
   await assert.rejects(github(env, answer(500, {})).promotedAt(stable('0.9.14', 40)), /GitHub 500/);
+});
+
+// Owner, 24 Dec 2026: "Let's change to publishing twice a week." and "As soon as the last is accepted … No waiting for Monday.": at most two submissions in any 7 days.
+test('the next submission: none while two went in the last 7 days, else the pick with its old rules', async () => {
+  const now = new Date('2026-12-24T07:00:00Z');
+  const stables = [{tag: 'desktop-v0.9.97', version: '0.9.97', publishedAt: '2026-12-22T07:00:00Z'}];
+  const gh = sent => ({recentSubmissions: async () => sent, stables: async () => stables, lastSubmitted: async () => '0.9.96', isRed: async () => '', promotedAt: async () => ''});
+  assert.equal(MAX_IN_7_DAYS, 2);
+  assert.deepEqual(await next(gh(2), now), {tag: '', why: 'cap', reason: '2 versions were submitted in the last 7 days, at most 2'});
+  assert.deepEqual(await next(gh(1), now), {tag: 'desktop-v0.9.97', why: 'sent', reason: '0.9.97 passes'});
+  assert.equal((await next({...gh(0), lastSubmitted: async () => '0.9.97'}, now)).why, 'none', 'nothing newer than the last submitted');
+});
+
+test('a submission counts only when msix-store.yml passed its submitted step, in the last 7 days', async () => {
+  const asked = [];
+  const answers = {runs: {workflow_runs: [{id: 1}, {id: 2}, {id: 3}]},
+    1: {jobs: [{steps: [{name: SUBMITTED_STEP, conclusion: 'success'}]}]},
+    2: {jobs: [{steps: [{name: SUBMITTED_STEP, conclusion: 'skipped'}]}]},   // waited behind a review: not a submission
+    3: {jobs: [{steps: [{name: 'Build', conclusion: 'success'}]}]}};          // a package-only run
+  const fetcher = async url => { asked.push(url); const id = /runs\/(\d+)\/jobs/.exec(url)?.[1]; return {ok: true, status: 200, json: async () => (id ? answers[id] : answers.runs)}; };
+  const count = await github({GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 't'}, fetcher).recentSubmissions(new Date('2026-12-24T07:00:00Z'));
+  assert.equal(count, 1);
+  assert.match(asked[0], /actions\/workflows\/msix-store\.yml\/runs\?created=%3E%3D2026-12-17T07:00:00\.000Z/);
 });

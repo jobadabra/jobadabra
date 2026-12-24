@@ -142,7 +142,7 @@ start_store() {   # <store name> <workflow file> <what it does>
   fi
 }
 start_store "Chrome Web Store" extension-store-publish.yml "publishing its extension (Extension · Chrome Web Store publish; the store reviews it, then Chrome updates every copy)"
-# The Microsoft Store is NOT started here: since 7 Nov 2026 it gets one stable a week (msix-store-weekly.yml, started by the Worker on Mondays; owner: "To release less often on Microsoft store").
+# The Microsoft Store is NOT started here: the pick sends it (msix-store-weekly.yml, after each acceptance and on Mondays and Thursdays, at most two in 7 days; owner, 24 Dec 2026: "publishing twice a week").
 python3 "$here/sync_release_labels.py" || echo "(release labels not refreshed: run tools/sync_release_labels.py)"   # the list says STABLE / BETA / Build; best effort, never fails a promotion
 if [ "${#failed[@]}" -gt 0 ]; then
   names=$(printf '%s, ' "${failed[@]}"); names=${names%, }
