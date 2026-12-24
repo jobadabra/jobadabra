@@ -11,7 +11,7 @@ const modules={
   'store/index.js':{openStore:()=>({page:()=>({outline:async()=>[],setText:forbidden('page write'),remove:forbidden('page remove')})})},
   'profile-sections.js':{SECTIONS:{availability:'Availability'},read:async()=>state().sections,save:async(_s,home,lines)=>{state().writes.push([home,lines]);if(!state().failWrite)state().sections[home]=lines;}},
   'profile-move.js':{itemsOf:()=>[],openConflicts:forbidden('conflicts read'),resolve:async()=>state().delegated,unsureKey:JSON.stringify},
-  'question-formats.js':{kept:()=>({})},'answer-home.js':{HOME_NAMES:{availability:'Availability & compensation'},saveHome:forbidden('AI routing'),writeHome:forbidden('home write')},
+  'question-formats.js':{kept:()=>({})},'fact-choice.js':{openChoices:()=>[],choose:forbidden('fact choice')},'answer-home.js':{HOME_NAMES:{availability:'Availability & compensation'},saveHome:forbidden('AI routing'),writeHome:forbidden('home write')},
   'open-wording.js':{worded:forbidden('AI wording')},'missing-facts.js':{byId:()=>null},'fact-asks.js':{},
   'answer-clarity.js':{keepAsIs:(_s,ref)=>state().kept.push(ref)},'contact-review.js':{answer:async()=>state().delegated},'contact.js':{},'cv-queue.js':{answer:async()=>state().delegated},
   'eligibility-older.js':{folded:pass},'ai/anthropic-api.js':{anthropicApi:forbidden('paid AI')},'log.js':{log:pass},'profile-routing.js':{organize:forbidden('AI organize')},

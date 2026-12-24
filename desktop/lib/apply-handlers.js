@@ -70,7 +70,7 @@ import {networkUp} from './network-up.js';
 import {openFlow, storeRoute} from './open-flow.js';
 import {shownJobs} from './shown-list.js';
 import {answeredHere} from './placeless-permits.js';
-import {keepAnswer} from './answer-keeping.js';
+import {judgeOne, keepAnswer} from './answer-keeping.js';
 import * as declarations from './declarations.js';
 import {keptFormsFor} from './kept-forms.js';
 import {registerLearnedSources} from './learned-sources-handlers.js';
@@ -485,7 +485,7 @@ export function registerApplyHandlers(ctx) {
     try {
       const here = answeredHere(storage, keptFormsFor(storage), String(question || ''), answer, String(session || ''));
       if (here) return {...here, saved: false};
-      return await keepAnswer(storage, String(question || ''), answer, String(session || ''), {remember: (...args) => Promise.resolve(needsNotion('profile') || questions.remember(...args)), forms: keptFormsFor(storage), log: appLog, options: {ai: claudeAi(storage), place: placeOne},
+      return await keepAnswer(storage, String(question || ''), answer, String(session || ''), {judge: asked => judgeOne(storage, asked, claudeAi(storage)), remember: (...args) => Promise.resolve(needsNotion('profile') || questions.remember(...args)), forms: keptFormsFor(storage), log: appLog, options: {ai: claudeAi(storage), place: placeOne},
         declare: (where, asked, said) => (needsNotion('profile') ? Promise.resolve({kind: 'none'}) : declarations.remember(where, asked, said, {ai: claudeAi(where)}))});
     } catch (error) { return {ok: false, error: `Notion: ${error.message}`}; }
   });

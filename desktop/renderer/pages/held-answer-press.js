@@ -12,7 +12,7 @@ import {pressed} from './press-watch.js';
  */
 export async function keepAnswers(given, on, item, {inPage = false} = {}) {
   for (const one of given) {
-    const kept = await Promise.resolve(window.pilot.keepAnswer(one.question, one.value, item.id)).catch(error => ({ok: false, error: String(error?.message || error)}));
+    const kept = await Promise.resolve(window.pilot.keepAnswer(one.whole || one.question, one.value, item.id)).catch(error => ({ok: false, error: String(error?.message || error)}));
     // A one-job answer of a closed form that no kept copy could hold would be lost at the refill (Claude review on #5147): said, and the drawer keeps what was typed. In the live page it is already there.
     if (!kept?.ok || kept.error || (!inPage && !kept.saved && kept.here === false)) { on.toast?.(t('pagesReadyTab.answerNotSaved'), kept?.error || t('pagesCommon.tryAgain'), sessionPlace(item), 'bad'); return false; }
     one.saved = kept.record ? {record: kept.record} : kept.saved ? null : {here: true};

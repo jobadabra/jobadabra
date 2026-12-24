@@ -1,5 +1,7 @@
 // The decision-branch ratchet (tools/decision-branches.mjs; spec 2026-10-12-one-next-move.md phase 3, owner 12 Oct 2026: "a decision is data"): the page-kind/role conditions in
 // consider() and the account step may only go down; a new one is a fixture or a learned move, or the owner's OK said in the baseline's reason.
+// Counts extension/account-step.js, extension/fill-flow.js, extension/fill-flow-read.js and extension/fill-flow-steps.js: named here because tools/affected-tests.py picks a test for a PR by the
+// files its text names, and the tool that reads them is not followed (24 Dec 2026: #5413 changed one, no PR check ran this, main went red).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
@@ -74,4 +76,9 @@ test('a condition in a new helper in a step file is counted', t => {
   assert.equal(sum(after), sum(before) + 1);
   assert.equal(after['fill-flow-steps.js'], before['fill-flow-steps.js'] + 1);
   assert.match(verdict(after, before), /a new page-kind\/role condition/);
+});
+
+test('this file names every place it counts, so a PR that changes one runs it', () => {
+  const own = fs.readFileSync(new URL(import.meta.url), 'utf8');
+  for (const {file} of PLACES) assert.ok(own.includes(file), `${file} is counted but not named here`);
 });

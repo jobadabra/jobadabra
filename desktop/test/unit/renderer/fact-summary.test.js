@@ -54,7 +54,7 @@ test('class: every fact card of Your details draws through the shared summary (a
   const source = read('pages/details-read.js');
   const facts = [...source.matchAll(/draw: \(\) => drawFacts\('(\w+)'\)/g)].map(match => match[1]);
   assert.deepEqual(facts, ['eligibility', 'availability', 'languages', 'declarations']);
-  assert.match(source, /languagesView\(lines, chipLine\) : summaryView\(lines, summary\)/);
+  assert.match(source, /languagesView\(lines, chipLine\) : key === 'availability' \? availabilityView\(lines, changed\.pick\) : summaryView\(lines, summary\)/);
   assert.doesNotMatch(source, /factColumns\(factRows/, 'no per-cell grid of saved questions');
   assert.match(source, /checkBadge\(eligibility \? eligibility\.check : checkCount\(lines\)\)/);
   assert.match(source, /eligibilityView\(lines, chipLine\)/, 'Work eligibility reads as Nationality + where you may work (#2322)');
@@ -85,7 +85,7 @@ test('salary summaries keep each scope and its full currency, period and basis; 
     salary('Salary expectation, Switzerland — Geneva contract', '8000 CHF/month net'),
     salary('Salary expectation, Switzerland', '96000 CHF/year gross'),
     salary('Salary expectation, Switzerland', '95000 CHF/year gross', {note: 'Contract only'}),
-    salary('Salary expectation, United Kingdom', '60000 GBP/year gross')];
+    salary('Salary expectation, United Kingdom', '56000 GBP/year gross')];
   const original = structuredClone(rows);
   const result = summaryLines(rows);
   assert.equal(result.length, 7);

@@ -5,6 +5,7 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {CARD_EDIT, el} from '../components.js';
+import {availabilityView} from '../availability-view.js';
 import {chipLine, doneButton, factColumns, isEditing, setEditing} from '../card-shell.js';
 import {checkBadge, checkCount, eligibilityView, languagesView, summaryView} from '../fact-summary.js';
 import {icon} from '../icons.js';
@@ -57,15 +58,15 @@ export function linksView(read = value, visible = shown) {
 }
 
 const linesOf = key => [...(document.querySelector(`[data-facts="${key}"]`)?.querySelectorAll('.fact-line') || [])]
-  .map(row => ({...factOf(row), used: Number(row.dataset.used) || 0, check: Boolean(row.querySelector('.ui-pill.tone-warn')), earlier: Boolean(row.querySelector('.ui-pill.tone-info'))}));
+  .map(row => ({...factOf(row), used: Number(row.dataset.used) || 0, ...JSON.parse(row.dataset.asked || '{}'), check: Boolean(row.querySelector('.ui-pill.tone-warn')), earlier: Boolean(row.querySelector('.ui-pill.tone-info'))}));
 
 function drawFacts(key) {
   const into = document.querySelector(`[data-facts-read="${key}"]`);
   if (!into || into.dataset.loading) return;
   const lines = linesOf(key).filter(line => line.label);
   const eligibility = key === 'eligibility' ? eligibilityView(lines, chipLine) : null;
-  const summary = key === 'availability' ? {shown: lines.length} : key === 'declarations' ? {notes: true} : undefined;
-  into.replaceChildren(eligibility ? eligibility.node : !lines.length ? el('p', 'muted', t('pagesProfile.nothingYet')) : key === 'languages' ? languagesView(lines, chipLine) : summaryView(lines, summary));
+  const summary = key === 'declarations' ? {notes: true} : undefined;
+  into.replaceChildren(eligibility ? eligibility.node : !lines.length ? el('p', 'muted', t('pagesProfile.nothingYet')) : key === 'languages' ? languagesView(lines, chipLine) : key === 'availability' ? availabilityView(lines, changed.pick) : summaryView(lines, summary));
   // One count in the card's title, not a mark on every line.
   const heading = into.closest('.panel')?.querySelector('.card-words h3');
   heading?.querySelector('.fact-check')?.remove();
@@ -75,7 +76,7 @@ function drawFacts(key) {
 
 // The cards, their read boxes and how many of their own fields differ (for Done). The counts come from pages/details-drafts.js through initDetailsRead
 // (passed in, so this file stays light: the drafts module reaches the whole page).
-let changed = {contact: () => 0, facts: () => 0};
+let changed = {contact: () => 0, facts: () => 0, pick: () => {}};   // pick(fact, value, box): the person's choice between two saved answers (pages/details-facts.js pickAnswer)
 const CARDS = [
   {id: 'setting-contact', draw: () => $('contact-read')?.replaceChildren(contactView()), count: () => changed.contact(CONTACT_KEYS)},
   {id: 'setting-links', draw: () => $('links-view')?.replaceChildren(linksView()), count: () => changed.contact(LINK_KEYS)},

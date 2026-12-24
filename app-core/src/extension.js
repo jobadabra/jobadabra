@@ -25,6 +25,7 @@ import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { answerRoute, promptMark } from './answer-route.js';
 import { PERMIT_ASKS_SCHEMA, PERMIT_RULE, applyPermits, searchText } from './work-answer.js';
 import { filledBlock } from './filled-fields.js';   // what the form already answers: context (A157)
+import { withWholeQuestions } from './same-question.js';
 import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
 import { pointersBlock } from './saved-pointers.js';
 import { settled as settledAnswer, settleKnockouts } from './knockout-check.js';
@@ -244,7 +245,7 @@ export async function answerContext(env, url) {
 /** `context`: what the answers rest on (answerContext), when the caller read it already. The result never holds it, because a caller may send the whole result on (desktop/ready-fill/night-ai.mjs). Guard: app-core/test/answer-context-stays.test.js. */
 export async function answerForm(env, { url, fields, page_text, test = false, context = null, filled = [], open = [], beside = false, kitDrafts = [] }, client = null) {
   const startedAt = Date.now();
-  const { found, kit, profile, standard, search, cvFacts, mine, via = '' } = context || await answerContext(env, url);
+  const { found, kit, profile, standard: saved, search, cvFacts, mine, via = '' } = context || await answerContext(env, url), standard = withWholeQuestions(saved, fields.map((f) => f.label));
   const job = found || { title: '', company: '', url };
   const anthropic = client || anthropicClient(anthropicKey(env));
   const rules = (test ? `${INSTRUCTIONS}\n\n${TEST_MODE}` : INSTRUCTIONS) + (cvFacts ? `\n${CV_FACTS_RULE}` : '');

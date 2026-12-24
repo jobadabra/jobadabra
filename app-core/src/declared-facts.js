@@ -6,6 +6,7 @@
 // Used by extension.js answerForm and kept-recheck.js. Guarded by app-core/test/declared-facts.test.js.
 
 import { regionsOf } from './country-names.js';
+import { cutLineOf } from './same-question.js';
 
 /** What the answer call adds to each answer: the AI's reading of the question, and the saved line its answer rests on. */
 export const DECLARES_SCHEMA = { declares: { type: 'string', enum: ['none', 'person', 'worked_here'] }, source: { type: 'string' } };
@@ -39,7 +40,7 @@ const isHome = (a, field) => ['fill', 'propose'].includes(a.use) && a.category =
 /** The whole saved line that holds the quoted words, '' when none does; a quote under 8 characters ("No") shows nothing. */
 export function lineOf(source, lines) {
   const quote = plain(source);
-  return quote.length < 8 ? '' : lines.find((line) => ` ${plain(line)} `.includes(` ${quote} `)) || '';
+  return quote.length < 8 ? '' : lines.find((line) => ` ${plain(line)} `.includes(` ${quote} `)) || cutLineOf(source, lines);   // a line saved under a cut question (A334)
 }
 
 /** True when an answer with a value can be a declaration by its control's shape: a choice, a tick, or a short answer to a written question. For an answer that does not say (`declares` missing): "not known" is never "ordinary". */

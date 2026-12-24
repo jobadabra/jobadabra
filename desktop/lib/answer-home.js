@@ -49,7 +49,7 @@ export async function saveHome(storage, question, value, {ai = {}, mark = null, 
   const joins = !!fact && same(fact) !== same(question) && valueIn((await sections.read(storage, fetcher))[JOINS] || []) === valueIn(lines), hasLine = lines.some(line => same(line.label) === same(question));
   const there = joins && !hasLine && says === 'same';   // the fact says it already, in its own words
   if (!there && !await writeHome(storage, home, joins && !hasLine && says === 'open' ? fact : question, value, fetcher, save)) return '';
-  if (joins) noteJoined(storage, question, fact);
+  if (joins) noteJoined(storage, question, fact, hasLine && says === 'same' ? [valueIn(lines), value] : null);
   if (there) keepGiven(storage, [{question, value, fact, folded: true}]);   // its own words, which no line holds
   return home;
 }
