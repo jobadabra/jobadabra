@@ -16,6 +16,7 @@ You get "job": its title and place, or the start of its posting when the place i
 - says: then judge the answer against that line. "agrees": the line, read plainly, leads to this same answer. "contradicts": the line leads to another answer. "unsure": no line decides it, or it could be read either way.
 A question that names no place ("the country where the job is located") asks about the job's own place; when "job" does not settle that place, say "unsure".
 A saved willingness to work a number of days a week from a place leads to yes for fewer days in that same place; it never decides more days or another place (say "unsure").
+A question that asks how or where the applicant heard of the job: a line that names several ways agrees with an answer that is one of them, or the option that means one of them. A line "This job was found via: ..." names where this very job was found: it decides such a question before any other line, and agrees with the option that names that place or the kind of place it is (a job board, a search site, or the employer's own site when it is the employer's name), never with another named place.
 Answer every id.`;
 
 const CHOICES = ['select', 'radio', 'combobox'], PERMIT = ['work_permit', 'sponsorship'];
@@ -31,14 +32,17 @@ const saysOfAMove = (a) => a.use === 'propose' && a.category === 'knockout' && a
 const isKnockout = (a, type) => (a.use === 'fill' || saysOfAMove(a)) && String(a.value ?? '') !== '' && a.fact !== 'none' && !['person', 'worked_here', 'held', 'stated'].includes(a.declares) && !a.converted && !a.computed
   && !['home_location', 'salary', 'employment_history', ...PERMIT].includes(a.fact) && (readsAsKnockout(a) || a.category === 'office_commitment' || (a.category === 'legal' && CHOICES.includes(type)) || heardFromSaved(a));
 // How they heard of the job, answered from a saved line (answer-facts.js floorJobSource types it only when this reading agrees).
-const heardFromSaved = (a) => a.first_heard === true && a.fact === 'other_saved';
+// Why (24 Dec 2026, seen live on two forms): a job found on a board had "Job board" chosen from the form's list and lost it, because the option does not carry the board's name; whether it means that source is the AI's to judge.
+const heardFromSaved = (a) => a.first_heard === true && ['other_saved', 'job_source'].includes(a.fact);
+const viaLine = (via) => (via ? [`This job was found via: ${via}`] : []);
 const spoken = (a, type) => (type !== 'checkbox' ? a.value : a.value === 'checked' ? 'ticked (yes)' : 'not ticked (no)');
 
 // Where the job is, for a question that only says "where this job is located": its known place, else the start of its posting.
 const jobOf = ({ title = '', location = '' } = {}, posting = '') => ({ title, ...(location ? { place: location } : { posting: String(posting || '').slice(0, 3000) }) });
 
-/** `answers` with every knockout read a second time; `lines`: declared-facts.js savedLines; `job`: {title, location}, `posting`: the page's text. One call for the whole form, none without a knockout -> {answers, usage, counts: {agrees, contradicts, unsure, noReply}}. */
-export async function settleKnockouts(answers, { fields, lines, job, posting, client, model }) {
+/** `answers` with every knockout read a second time; `lines`: declared-facts.js savedLines; `job`: {title, location}, `posting`: the page's text; `via`: how the search found the job. One call for the whole form, none without a knockout -> {answers, usage, counts: {agrees, contradicts, unsure, noReply}}. */
+export async function settleKnockouts(answers, { fields, lines: saved, job, posting, via = '', client, model }) {
+  const lines = [...saved, ...(answers.some(heardFromSaved) ? viaLine(via) : [])];
   const byId = new Map(fields.map((f) => [f.field, f])), typeOf = (a) => byId.get(a.field)?.type;
   const items = answers.flatMap((a, id) => (isKnockout(a, typeOf(a)) ? [{ id, question: byId.get(a.field)?.label || '', options: byId.get(a.field)?.options, answer: spoken(a, typeOf(a)) }] : []));
   if (!items.length) return { answers, usage: null, counts: null };

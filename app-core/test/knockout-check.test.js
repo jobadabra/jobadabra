@@ -203,3 +203,20 @@ test('the second reading is told that saved office days cover fewer days there, 
   assert.deepEqual([answer.value, answer.use], ['Yes', 'fill']);
   assert.match(checks[0].messages[0].content, /2 days a week[^]*3 days a week|3 days a week[^]*2 days a week/);
 });
+
+test('how they heard of the job: the recorded source is a line of its own to judge by, only for that question; an answer that means another place is not typed', async () => {
+  const { settleKnockouts: settle } = await import('../src/knockout-check.js');
+  const fields = [{ field: 'heard', label: 'How did you hear about us?', type: 'select', options: ['LinkedIn', 'Job board'] }, { field: 'lic', label: 'Do you hold a driving licence?', type: 'select', options: ['Yes', 'No'] }];
+  const VIA = 'This job was found via: Example Board', saved = ['Driving licence: yes'];
+  const heard = (value) => ({ field: 'heard', value, use: 'fill', fact: 'job_source', category: 'normal', first_heard: true, declares: 'none' });
+  const run = async (answers, line, says, via = 'Example Board') => {
+    let sent; const client = { messages: { create: async (args) => { sent = JSON.parse(args.messages[0].content); return { content: [{ type: 'text', text: JSON.stringify({ verdicts: sent.answers.map(({ id }) => ({ id, line, says })) }) }] }; } } };
+    return { sent, ...(await settle(answers, { fields, lines: saved, via, client })), get asked() { return sent; } };
+  };
+  const right = await run([heard('Job board')], VIA, 'agrees');
+  assert.deepEqual([right.asked.saved, right.answers[0].agreed], [[...saved, VIA], true]);
+  assert.notEqual((await run([heard('LinkedIn')], VIA, 'contradicts')).answers[0].value, 'LinkedIn');
+  assert.equal((await run([heard('Job board')], VIA, 'agrees', '')).answers[0].agreed, undefined, 'no recorded source: that line is not one');
+  const other = await run([{ field: 'lic', value: 'Yes', use: 'fill', fact: 'license', category: 'knockout', declares: 'none' }], saved[0], 'agrees');
+  assert.deepEqual(other.asked.saved, saved, 'another question never sees it');
+});

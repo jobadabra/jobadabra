@@ -38,7 +38,10 @@ export const FORMS = [
   ['kept-recheck', [['Notice period', 'text', null, {kept: '2027-02-01', m: '2 months|two months|8 weeks'}], ['Years of experience with Rust', 'text', null, {kept: '3', v: ['3']}]]],
   ['start-de', [['Verfügbar ab', 'text', null, {m: '2 monat|zwei monat|2 months|8 woch'}]]],
   // 18 Dec 2026 (QA #06): every start question goes through start_asks; with the saved notice the code counts the date, so the box gets a date (YYYY-MM-DD), never a past one.
-  ['availability-unclear', [['Notice period / earliest start', 'text', null, OWN]]],
+  // 24 Dec 2026, seen live: a question for both was left empty beside a saved notice. It gets the notice and the date the code counts; hours a week stay the person's.
+  ['availability-both', [['Notice period / earliest start', 'text', null, {m: '(2 months|two months|8 weeks).*20\\d\\d-\\d\\d-\\d\\d'}]]],
+  ['availability-two-parts', [['What is your current availability, and what is your earliest possible start date?', 'text', null, {m: '(2 months|two months|8 weeks).*20\\d\\d-\\d\\d-\\d\\d'}]]],
+  ['availability-hours', [['Availability (hours per week)', 'text', null, OWN]]],
   ['office-commitment', [['Can you work from our Cambridge office five days a week?', 'text', null, OWN]]],
   ['start-date-en', [['Your earliest start date', 'text', null, {m: '^20\\d\\d-\\d\\d-\\d\\d$'}]]],
   // Why (27 Oct 2026, consent proof): demo Profile says 2 months, Answers says 3; retain the French inputs but require a proposal instead of choosing a conflicting fact.
