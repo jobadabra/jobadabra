@@ -162,10 +162,11 @@ export function siteCheckIn() {
   return !!panel?.fields().some(field => panel.isSyntheticCaptcha(field) && !field.filled);   // words-ok: the panel reader's own field identity, not page knowledge
 }
 
-/** In the form's frame, in the extension's world: what the page's own reader says of a check now. -> {check: one still to solve, badge: only an invisible one's corner badge}, or null when this frame has no reader. */
+/** In the form's frame, in the extension's world: what the page's own reader says of a check now. -> {check: one still to solve, badge: only an invisible one's corner badge, open: how many required questions are still empty}, or null when this frame has no reader. */
 export function checkFactsIn() {
   const panel = globalThis.__jobadabraPanelForm;
   if (!panel?.cornerBadges) return null;
   const check = panel.fields().some(field => panel.isSyntheticCaptcha(field) && !field.filled);   // words-ok: the panel reader's own field identity, not page knowledge
-  return {check, badge: !check && panel.cornerBadges() > 0};
+  const open = panel.fields().filter(field => field.required && !field.filled && !panel.isSyntheticCaptcha(field)).length;   // words-ok: the panel reader's own field identity, not page knowledge
+  return {check, badge: !check && panel.cornerBadges() > 0, open};
 }

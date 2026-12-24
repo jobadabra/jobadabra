@@ -28,6 +28,16 @@ test('the page\'s own reader finding a check, an unread page or an open field: t
   for (const page of [{facts: {check: true, badge: false}}, {facts: null}, {complete: false}, {complete: null}]) assert.deepEqual(await look(page), {result: {answer: FIRST}, asked: 0}, JSON.stringify(page));
 });
 
+// Why (24 Dec 2026, seen live, via coordinator 27): one required question was still empty and the page had only the badge; the form was held as a bot check, with no question named and no Send.
+test('open questions and a check only the judge named: the questions come first, nothing is asked of the AI; a check the page\'s reader sees still holds', async () => {
+  const open = {check: false, badge: true, open: 1};
+  assert.deepEqual(await look({facts: open, complete: false}), {result: {answer: {...FIRST, questionsFirst: true}}, asked: 0});
+  assert.deepEqual(await look({facts: {...open, check: true, badge: false}, complete: false}), {result: {answer: FIRST}, asked: 0}, 'a check on the page is the person\'s first');
+  assert.deepEqual(await look({facts: {...open, open: 0}, complete: false}), {result: {answer: FIRST}, asked: 0}, 'no question to show (a page that is no form, a page check that says no for another reason): the check stands');
+  assert.deepEqual(await look({facts: open, complete: null}), {result: {answer: FIRST}, asked: 0}, 'a page that could not be read');
+  assert.equal((await look({facts: open, complete: false, context: {...run, manual: true}})).result.answer.questionsFirst, undefined, 'never on a form already held');
+});
+
 test('a form already held, one already sent, a read, or a page no run owns is never looked at again', async () => {
   for (const context of [{...run, manual: true}, {...run, attempt: 'a1'}, {...run, mode: 'read'}, null]) assert.deepEqual(await look({context}), {result: {answer: FIRST}, asked: 0});
   assert.equal((await look({answer: {answer: 'ready', botCheck: false}})).asked, 0, 'no check was named');
