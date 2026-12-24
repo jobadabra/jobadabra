@@ -90,14 +90,15 @@ test('the site sets the right country from the number we typed: confirmed as our
   assert.equal(window.__jobadabraPhone, null, 'the number the site read is not typed again');
 });
 
-test('a list our press opened and that still stands open is named, so it is closed; one the person opened is not ours', { skip }, async (t) => {
+test('a list we opened, to pick or only to read it, is found and closed while it stands open; one the person opened is not ours', { skip }, async (t) => {
   const { window } = await fill(GROUP(), [kit('cc')], {}, t), box = window.document.getElementById('cc');
-  box.setAttribute('aria-expanded', 'true');
-  assert.equal(window.__jobadabraLeftOpen(), '', 'not opened by us');
-  const press = new window.MouseEvent('mousedown', { bubbles: true }); press.__jpTrusted = true;
-  box.closest('.select__control').dispatchEvent(press);
   window.__jobadabraPicking = false;
-  assert.equal(window.__jobadabraLeftOpen(), 'Country');
-  box.setAttribute('aria-expanded', 'false');
-  assert.equal(window.__jobadabraLeftOpen(), '');
+  box.setAttribute('aria-expanded', 'true');
+  assert.equal(await window.__jobadabraLeftOpen(), null, 'not opened by us');
+  box.setAttribute('data-jobadabra-menu-read', '1');
+  const stuck = await window.__jobadabraLeftOpen();
+  assert.deepEqual([stuck.label, stuck.closed, typeof stuck.x], ['Country', false, 'number'], 'where a real press closes it');
+  box.addEventListener('blur', () => box.setAttribute('aria-expanded', 'false'));
+  assert.equal((await window.__jobadabraLeftOpen()).closed, true, 'the cursor in and out is enough for most');
+  assert.equal(await window.__jobadabraLeftOpen(), null);
 });

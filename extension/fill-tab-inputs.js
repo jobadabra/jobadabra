@@ -2,11 +2,12 @@
 // Invariants: see extension/fill-flow.js.
 import {recorded, withQuote} from './answer-chain.js';
 import {displayText} from './display-cache.js';
-import {apiFor, cachedAI, NO_APP, NOT_CONNECTED} from './flow.js';
+import {apiFor, cachedAI, clearReadLists, NO_APP, NOT_CONNECTED} from './flow.js';
 import {jobQuery} from './tab-identity.js';
 import {kitForForm, kitStance} from './tab-pages.js';
 import {takeEarly} from './early-answers.js';
 import {decide} from './log.js';
+import {mayReadLists} from './left-open.js';
 import {expandSections} from './sections.js';
 import {PAGE_FILES} from './page-files.js';
 import {HELD, clearBeforeFill, layerOnTop} from './dialog-after-fill.js';
@@ -77,17 +78,25 @@ export async function resolveFillContact({tab, config, job, early, debug, usesAp
   });
 }
 
+// A fill only: menus that list their choices only while open are opened once and read, so the AI is asked with them (page/menu-lists.js). Nothing is picked, and no list stays open: it would cover the questions under it (left-open.js).
+async function readClosedMenus({tab, step, inPage}) {
+  if (!await mayReadLists(chrome.storage.local, tab.url)) return;
+  const menus = await inPage(tab.id, () => window.__jobadabraReadMenus?.()).catch(() => null);
+  if (!menus?.opened && !menus?.stopped) return;
+  step('read the choices of closed menus');
+  decide('fill', 'opened menus to read their choices', menus).catch(() => {});
+  if (menus.stopped) await clearReadLists(tab).catch(() => {});
+}
+
 // -> an eligibility stop, or updates the run's answers and pending AI without awaiting that answer.
 export async function resolveFillAnswers(run) {
-  const {tab, config, useAI, hasKit, withKit, reuse, me, debug, step, inPage, readForm, openQuestions, askAnswers} = run;
+  const {tab, config, useAI, hasKit, withKit, reuse, me, debug, step, readForm, openQuestions, askAnswers} = run;
   let {answers, ai, later, pendingAI, force, kitSkips, kitAnswers, offers = []} = run;
   // The best of both, like an Apply with Claude session: the kit's answers first (drafted when the kit was made),
   // then Claude only for the questions they don't cover, so nothing is left empty that could be answered. A form
   // the kit covers fully costs nothing (no call when nothing is open).
   if (useAI) {
-    // A fill only: menus that list their choices only while open are opened once and read, so the AI is asked with them (page/menu-lists.js). Nothing is picked.
-    const menus = await inPage(tab.id, () => window.__jobadabraReadMenus?.()).catch(() => null);
-    if (menus?.opened || menus?.stopped) { step('read the choices of closed menus'); decide('fill', 'opened menus to read their choices', menus).catch(() => {}); }
+    await readClosedMenus(run);
     const form = await readForm(tab);
     step('read the form');
     debug.form = (form || []).map(({field, label, type, required, filled, legal, options}) =>
