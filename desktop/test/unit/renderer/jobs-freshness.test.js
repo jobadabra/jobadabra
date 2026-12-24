@@ -33,3 +33,14 @@ test('A342: a stale answer keeps the saved copy, so Sent still lists its sent ro
   assert.equal(justSent(shown, now).length, 1, 'Sent lists the saved sent row');
   assert.equal(justSent(fallback.jobs, now).length, 0, 'the fallback alone would have shown none: this was the bug');
 });
+
+// Claude review on #5421: only the start was guarded, while a write's re-read, the live reload and the re-read loop still painted any answer. Every read now lands through one function.
+test('A342: in pages/jobs.js every list read reaches the screen through landList; only the saved copy at the start paints directly', async () => {
+  const {readFileSync} = await import('node:fs');
+  const source = readFileSync(new URL('../../../renderer/pages/jobs.js', import.meta.url), 'utf8');
+  const paints = source.split('\n').filter(line => /showJobsData\(/.test(line) && !/^\s*(\/\/|\*)/.test(line) && !/export function showJobsData/.test(line));
+  assert.equal(paints.length, 2, paints.join('\n'));
+  assert.ok(paints.some(line => /withoutProfileVerdict\(saved\.result\)/.test(line)), 'the saved copy at the start');
+  assert.ok(paints.some(line => /^\s*showJobsData\(fresh\);$/.test(line)), 'inside landList');
+  for (const path of ['paint: fresh => { landList(fresh)', 'land: fresh => { landList(fresh)', 'if (landList(fresh)) renderJobs()', 'if (fresh) landedAs = landList(fresh)', 'landList(await writes.read({limit: jobsLimit}))']) assert.ok(source.includes(path), path);
+});

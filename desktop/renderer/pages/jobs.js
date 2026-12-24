@@ -63,9 +63,9 @@ import {showOutdatedJobs} from './jobs-outdated.js';
 
 // Every write that changes a job's stage or status ends in jobsChanged(row, patch): that row at once, then the list read again from the store
 // (renderer/job-writes.js: a read older than the write is never painted). The other reads of the list go through writes.read for the same reason.
-const writes = jobWrites({read: options => window.pilot.jobs(options), paint: fresh => { showJobsData(fresh); renderJobs(); }});
+const writes = jobWrites({read: options => window.pilot.jobs(options), paint: fresh => { landList(fresh); renderJobs(); }});
 // A342: after a stale or failed read the list is read again by itself until a fresh one lands (pages/jobs-reread.js); shared.jobsFresh lets Sent say "empty" only then.
-const reread = createReread({read: () => writes.read(), land: fresh => { showJobsData(fresh); shared.jobsFresh = true; renderJobs(); }, log: (what, facts) => window.pilot.uiLog?.(what, facts)?.catch?.(() => {}),
+const reread = createReread({read: () => writes.read(), land: fresh => { landList(fresh); renderFindCard(); renderJobs(); afterFresh(); }, log: (what, facts) => window.pilot.uiLog?.(what, facts)?.catch?.(() => {}),
   report: said => window.pilot.telemetryRecord?.('problem', said)?.catch?.(() => {}), store: () => (shared.state?.settings?.store === 'sqlite' ? 'sqlite' : 'notion')});
 export const jobsChanged = (job = null, patch = {}) => writes.changed(job, patch);
 /** What main did to the list by itself: new open questions, a job it marked Applied (lib/server-env.js markApplied), or old cancels it marked (lib/old-cancels.js): the page reads them again. */
@@ -94,7 +94,36 @@ async function linkToJob(dialogId, result, title, stay = false) {
 
 const WALLED = /(^|\.)(linkedin\.com|glassdoor\.[a-z.]+|indeed\.[a-z.]+|levels\.fyi|reddit\.com)$/i;
 
-let freshJobs = false;
+let everFresh = false;   // a fresh list (Notion answered) was shown since the app started: Sent may say it is empty (A342)
+/**
+ * The one way a list read from the engine reaches the screen, for every read: the start, a write's re-read, the live reload and the re-read loop (A342, Claude review on #5421).
+ * A stale answer (Notion did not answer: the local fallback, with no sent dates) never replaces a list on screen, and the list is read again by itself; a fresh one is painted and marks
+ * the list fresh. -> 'fresh' | 'stale' (painted, nothing better was on screen) | 'kept' (the list on screen stays) | '' (no list).
+ */
+function landList(fresh) {
+  if (!fresh?.jobs) return '';
+  const unreachable = t('pagesJobsFinal.notionUnreachable');
+  if (keepShown(shared.allJobs, fresh)) {
+    if (!$('jobs-stats').textContent.includes(unreachable)) $('jobs-stats').textContent += unreachable;
+    reread.stale();
+    return 'kept';
+  }
+  showOutdatedJobs(false);
+  showJobsData(fresh);
+  if (fresh.stale) { reread.stale(); return 'stale'; }
+  everFresh = true;
+  shared.jobsFresh = true;
+  reread.done();
+  reload.fresh();   // from Notion now, not the cache: safe to ask about what's still Applying
+  return 'fresh';
+}
+/** What follows a fresh list at the start, or the first fresh list after stale reads: the once-a-launch "sessions left open" question, and the counts the app sends. */
+function afterFresh() {
+  askAboutLeftOpen();
+  // How the fit score relates to what became of each job, as counts per band and state (once a day; the app drops it if reports are off).
+  if (shared.allJobs.length) window.pilot.intelSnapshot(snapshot(shared.allJobs), hostStats(shared.allJobs)).catch(() => {});
+  if (shared.allJobs.length) window.pilot.benchmarkLines(shared.allJobs.map(job => job.url).filter(Boolean)).then(result => { jobsState.benchmarkText = result?.lines || {}; }).catch(() => {});
+}
 let leftOpenAsked = false;  // the start-up question about sessions left open was asked (once per launch)
 /** Keeps the last runs answer (a failed read keeps the one before): the New card, its list, the header and the bottom bar read the latest run from it (jobs-view.js lastRunNew, lastSearchStart). */
 async function refreshLastRun() {
@@ -102,9 +131,9 @@ async function refreshLastRun() {
   if (runs) jobsState.lastRuns = runs;
 }
 export async function loadJobs() {
-  const landed = startListRead();   // before the kept copy paints: a Start pressed on it waits for the fresh list (jobs-state.js)
+  const landed = startListRead();
+  let landedAs = '';   // before the kept copy paints: a Start pressed on it waits for the fresh list (jobs-state.js)
   loadQuestions();
-  freshJobs = false;
   showLoading();
   jobsState.jobsLoading = true;
   jobsState.claudeReady = (await window.pilot.claudeReady().catch(() => ({ok: false}))).ok;
@@ -116,27 +145,20 @@ export async function loadJobs() {
       if (saved?.result?.jobs) { showJobsData(withoutProfileVerdict(saved.result)); jobsState.jobsLoading = false; renderJobs(); $('jobs-stats').textContent += t('pagesShortJobs.m204', {"savedAgo": savedAgo(saved.at)}); jobsState.jobsLoading = true; }
     }
     const fresh = await writes.read();
-    // Why (A342, the owner's restart on 0.9.112): Notion's silence gave a fallback list with no sent dates, which replaced the saved copy and emptied Sent. A stale answer never replaces a list on screen.
-    if (fresh && keepShown(shared.allJobs, fresh)) $('jobs-stats').textContent += t('pagesJobsFinal.notionUnreachable');
-    else if (fresh) { showOutdatedJobs(false); showJobsData(fresh); freshJobs = !fresh.stale; reload.fresh(); }  // from Notion now, not the cache: safe to ask about what's still Applying. null: a job was written meanwhile, its own read paints
+    // Why (A342, the owner's restart on 0.9.112): Notion's silence gave a fallback list with no sent dates, which replaced the saved copy and emptied Sent. landList keeps the list on screen then.
+    if (fresh) landedAs = landList(fresh);  // from Notion now, not the cache: safe to ask about what's still Applying. null: a job was written meanwhile, its own read paints
     else await writes.settled();   // that write's reread paints the fresh list: a Start waits for it too (jobs-state.js)
   } catch (error) {
     if (isOutdated(error)) { shared.allJobs = []; showOutdatedJobs(true); $('jobs-stats').textContent = ''; }   // the app is older than its engine: the Restart card, not the saved list
-    else $('jobs-stats').textContent = plainError(t('pagesDynamicJobs.m241', {"message": error.message}));
+    else { $('jobs-stats').textContent = plainError(t('pagesDynamicJobs.m241', {"message": error.message})); reread.stale(); }   // A342: a failed read is read again by itself
   }
   jobsState.jobsLoading = false;
   jobsState.jobsRead = true;   // read or failed: the Find jobs card stops waiting for the count
-  shared.jobsFresh = freshJobs;
-  if (freshJobs) reread.done(); else reread.stale();   // A342: read again by itself until a fresh list lands
+  shared.jobsFresh = everFresh;   // a list once fresh stays so: a later stale or null read keeps it (Claude review on #5421)
   landed();
   renderFindCard();
   renderJobs();
-  if (freshJobs) {
-    askAboutLeftOpen();
-    // How the fit score relates to what became of each job, as counts per band and state (once a day; the app drops it if reports are off).
-    if (shared.allJobs.length) window.pilot.intelSnapshot(snapshot(shared.allJobs), hostStats(shared.allJobs)).catch(() => {});
-    if (shared.allJobs.length) window.pilot.benchmarkLines(shared.allJobs.map(job => job.url).filter(Boolean)).then(result => { jobsState.benchmarkText = result?.lines || {}; }).catch(() => {});
-  }
+  if (landedAs === 'fresh') afterFresh();
 }
 // Once per launch, on fresh data: sessions left open by the last run whose jobs are still Applying. Keep them, go
 // through them one by one (the "Did you submit?" question), or reset them all to Kit ready. A session whose job is
@@ -158,8 +180,7 @@ async function showMore() {
   button.textContent = t('pagesCommon.loading');
   try {
     jobsLimit = shared.allJobs.length + MORE;
-    const fresh = await writes.read({limit: jobsLimit});
-    if (fresh) showJobsData(fresh);
+    landList(await writes.read({limit: jobsLimit}));
   } catch (error) {
     toastMessage(t('pagesJobsFinal.loadMoreFailed'), error.message, {view: 'jobs'}, 'bad');
   }
@@ -173,7 +194,7 @@ export const LIST_CHANGED = /^First jobs: [1-9]\d* (?:found|scored)|^Jobs so far
 const jobsShown = () => !document.querySelector('.view[data-view="jobs"]')?.hidden;
 const reload = createListReload({
   seen: () => (document.hidden ? '' : jobsShown() ? 'page' : 'window'),
-  read: async () => { const [fresh] = await Promise.all([writes.read(), refreshLastRun()]); if (fresh?.jobs) { showJobsData(fresh); renderJobs(); } },   // the run's start too: a mid-run reload counts New since THIS run
+  read: async () => { const [fresh] = await Promise.all([writes.read(), refreshLastRun()]); if (landList(fresh)) renderJobs(); },   // the run's start too: a mid-run reload counts New since THIS run
 });
 for (const name of ['visibilitychange', 'page-opened']) document.addEventListener(name, () => reload.shown());
 // Why (#2759, as strategy.js's saved copy): a saved list older than a Profile rebuild would bring "Your Profile is empty" back for the seconds before the fresh read; only the fresh read says it.
