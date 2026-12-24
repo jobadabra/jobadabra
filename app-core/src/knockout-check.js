@@ -5,6 +5,7 @@
 // Why (A71, 21 Dec 2026, seen live): "Do you have the Right to Work in France?" was filled "No", sure, beside a profile that says EU / EEA: yes, freely; Full automation would have sent it.
 // A right-to-work or sponsorship answer is not read here: the code answers it from the person's table (work-answer.js).
 // Declarations about the person have their own, stricter reading (declared-facts.js). Used by extension.js answerForm. Guarded by app-core/test/knockout-check.test.js.
+import { namesSource } from './answer-facts.js';
 import { held, lineOf } from './declared-facts.js';
 
 // The line comes before the verdict, so the model reads before it judges (Free AI's model is asked with its thinking off: desktop/lib/free-ai-translate.js).
@@ -29,11 +30,12 @@ export const settled = (a) => (a.declares === 'none' ? { ...a, declares: 'settle
 const saysOfAMove = (a) => a.use === 'propose' && a.category === 'knockout' && a.fact === 'relocation';
 // 'legal' on a choice is a knockout by our own rule (answer-declarations.js legalChoice), applied after this. Left alone: a guess, which is only suggested (answer-facts.js typeGuess), what the code
 // counted itself, a home (its own reading), and the owner's 18 Dec rule (worked here before, from the CV's history).
-const isKnockout = (a, type) => (a.use === 'fill' || saysOfAMove(a)) && String(a.value ?? '') !== '' && a.fact !== 'none' && !['person', 'worked_here', 'held', 'stated'].includes(a.declares) && !a.converted && !a.computed
-  && !['home_location', 'salary', 'employment_history', ...PERMIT].includes(a.fact) && (readsAsKnockout(a) || a.category === 'office_commitment' || (a.category === 'legal' && CHOICES.includes(type)) || heardFromSaved(a));
+const isKnockout = (a, type, via) => (a.use === 'fill' || saysOfAMove(a)) && String(a.value ?? '') !== '' && a.fact !== 'none' && !['person', 'worked_here', 'held', 'stated'].includes(a.declares) && !a.converted && !a.computed
+  && !['home_location', 'salary', 'employment_history', ...PERMIT].includes(a.fact) && (readsAsKnockout(a) || a.category === 'office_commitment' || (a.category === 'legal' && CHOICES.includes(type)) || heardFromSaved(a, via));
 // How they heard of the job, answered from a saved line (answer-facts.js floorJobSource types it only when this reading agrees).
 // Why (24 Dec 2026, seen live on two forms): a job found on a board had "Job board" chosen from the form's list and lost it, because the option does not carry the board's name; whether it means that source is the AI's to judge.
-const heardFromSaved = (a) => a.first_heard === true && ['other_saved', 'job_source'].includes(a.fact);
+// An answer that names the source is typed as it is: no second reading, so a busy AI cannot take it away (Claude review on #5385).
+const heardFromSaved = (a, via) => a.first_heard === true && (a.fact === 'other_saved' || (a.fact === 'job_source' && !namesSource(a.value, via)));
 const viaLine = (via) => (via ? [`This job was found via: ${via}`] : []);
 const spoken = (a, type) => (type !== 'checkbox' ? a.value : a.value === 'checked' ? 'ticked (yes)' : 'not ticked (no)');
 
@@ -42,15 +44,15 @@ const jobOf = ({ title = '', location = '' } = {}, posting = '') => ({ title, ..
 
 /** `answers` with every knockout read a second time; `lines`: declared-facts.js savedLines; `job`: {title, location}, `posting`: the page's text; `via`: how the search found the job. One call for the whole form, none without a knockout -> {answers, usage, counts: {agrees, contradicts, unsure, noReply}}. */
 export async function settleKnockouts(answers, { fields, lines: saved, job, posting, via = '', client, model }) {
-  const lines = [...saved, ...(answers.some(heardFromSaved) ? viaLine(via) : [])];
+  const lines = [...saved, ...(answers.some((a) => heardFromSaved(a, via)) ? viaLine(via) : [])];
   const byId = new Map(fields.map((f) => [f.field, f])), typeOf = (a) => byId.get(a.field)?.type;
-  const items = answers.flatMap((a, id) => (isKnockout(a, typeOf(a)) ? [{ id, question: byId.get(a.field)?.label || '', options: byId.get(a.field)?.options, answer: spoken(a, typeOf(a)) }] : []));
+  const items = answers.flatMap((a, id) => (isKnockout(a, typeOf(a), via) ? [{ id, question: byId.get(a.field)?.label || '', options: byId.get(a.field)?.options, answer: spoken(a, typeOf(a)) }] : []));
   if (!items.length) return { answers, usage: null, counts: null };
   const response = await client.messages.create({ model, max_tokens: 2000, system: KNOCKOUT_INSTRUCTIONS, messages: [{ role: 'user', content: JSON.stringify({ job: jobOf(job, posting), saved: lines, answers: items }) }],
     output_config: { format: { type: 'json_schema', schema: SCHEMA } } }, { headers: { 'x-jp-action': 'answer' } }).catch(() => null);
   const verdictOf = verdictsOf(response, lines), asked = new Set(items.map((item) => item.id)), counts = { agrees: 0, contradicts: 0, unsure: 0, noReply: 0 };
   for (const id of asked) counts[verdictOf(id)] += 1;
-  const shown = (a) => ({ ...a, use: 'propose', guess: undefined }), ask = (a) => held(a, typeOf(a)), settle = { agrees: (a) => (heardFromSaved(a) ? { ...a, agreed: true } : a.use === 'propose' ? { ...a, use: 'fill', guess: undefined } : a), contradicts: ask, unsure: shown, noReply: shown };
+  const shown = (a) => ({ ...a, use: 'propose', guess: undefined }), ask = (a) => held(a, typeOf(a)), settle = { agrees: (a) => (heardFromSaved(a, via) ? { ...a, agreed: true } : a.use === 'propose' ? { ...a, use: 'fill', guess: undefined } : a), contradicts: ask, unsure: shown, noReply: shown };
   return { answers: answers.map((a, id) => (asked.has(id) ? settle[verdictOf(id)](a) : a)), usage: response?.usage || null, counts };
 }
 

@@ -217,6 +217,11 @@ test('how they heard of the job: the recorded source is a line of its own to jud
   assert.deepEqual([right.asked.saved, right.answers[0].agreed], [[...saved, VIA], true]);
   assert.notEqual((await run([heard('LinkedIn')], VIA, 'contradicts')).answers[0].value, 'LinkedIn');
   assert.equal((await run([heard('Job board')], VIA, 'agrees', '')).answers[0].agreed, undefined, 'no recorded source: that line is not one');
+  // An answer that names the source rests on no second call, whatever that call would say or if it fails.
+  const named = [heard('Example Board (job board)')], never = { messages: { create: () => assert.fail('not asked') } };
+  assert.deepEqual((await settle(named, { fields, lines: saved, via: 'Example Board', client: never })).answers, named);
+  const busy = await settle([heard('Job board')], { fields, lines: saved, via: 'Example Board', client: { messages: { create: async () => { throw new Error('busy'); } } } });
+  assert.equal(busy.answers[0].use, 'propose', 'one that only means it waits for that reading');
   const other = await run([{ field: 'lic', value: 'Yes', use: 'fill', fact: 'license', category: 'knockout', declares: 'none' }], saved[0], 'agrees');
   assert.deepEqual(other.asked.saved, saved, 'another question never sees it');
 });

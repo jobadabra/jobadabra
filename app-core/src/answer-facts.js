@@ -109,6 +109,12 @@ export function floorOfficeCommitment(answer, options = []) {
   return { ...answer, category: 'knockout' };
 }
 
+/** Whether `text` names the recorded source `via`, accents and case aside; it may carry more words ("Example Board (job board)"). */
+export function namesSource(text, via) {
+  const source = plain(via).trim(), said = plain(text).trim();
+  return !!source && !!said && (said.includes(source) || source.includes(said));
+}
+
 // A146 (22 Dec 2026): how the job was found is recorded by the search (the match's found_via, src/store.py public_source), so "how did you first hear about this job?" is answered from it and never asked or guessed.
 // An answer to that question (first_heard, or resting on fact "job_source") is typed when the job has a recorded source and the value names it (accents and case aside; an option or a free-text word may carry more words, e.g. "Example Board (job board)").
 // An option that says what kind of place it is ("Job board") is typed when the second reading agreed that it means the recorded source (24 Dec 2026); an option that names the source wins over it.
@@ -116,8 +122,7 @@ export function floorOfficeCommitment(answer, options = []) {
 // Otherwise it comes back empty and proposed, left to the person. It is never a personal-trait question (A242: a required one was left as "your own choice").
 export function floorJobSource(answer, options = [], via = '') {
   if (answer.fact !== 'job_source' && answer.first_heard !== true) return answer;   // decided by the question (the AI's reading, first_heard), not by the fact it named
-  const source = plain(via).trim(), value = plain(answer.value).trim();
-  const same = (text) => !!source && !!text && (text.includes(source) || source.includes(text));
+  const value = plain(answer.value).trim(), source = plain(via).trim(), same = (text) => namesSource(text, via);
   const offered = !options.length || options.includes(answer.value);
   const saved = answer.agreed === true && (options.length ? !options.some((option) => same(plain(option).trim())) : !source);   // a box of free words takes the recorded source when there is one
   const asked = ['demographic', 'preference'].includes(answer.category) ? { ...answer, category: 'normal' } : answer;
