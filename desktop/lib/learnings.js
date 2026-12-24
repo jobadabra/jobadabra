@@ -14,6 +14,7 @@ import {isSecretQuestion, keyOf, looksLikeFieldId} from '../renderer/question-fi
 import {labelAsValue} from '../renderer/question-sense.js';
 import {applyEdits} from './text-outline-handlers.js';
 import {openStore} from './store/index.js';
+import {keepGiven} from './fact-history.js';
 import {log} from './log.js';
 import * as learnedWords from './learned-words.js';
 import * as waiting from './waiting-answers.js';
@@ -139,6 +140,10 @@ function onListed(verdict, answer, byQuestion) {
   return there ? {...verdict, verdict: sameWords(verdict.answer || answer.value, there.answer) ? 'same' : 'conflicts', topic: verdict.question} : verdict;
 }
 
+// Is it one of the two answers the record holds? Said again, that one is right. A third is the newest thing they said: it stands beside the saved one for the person to pick, and the older alternative goes to the history (lib/fact-history.js).
+// Why (24 Dec 2026): a third answer took the record alone, and the two the person had given were gone without a word.
+const oneOfTwo = (answer, {item, answer: first}) => [first, item.other].some(each => sameWords(each, answer.value));
+
 /** What one answer does to the record it is about, or null when it leaves it alone. -> {value, state, other, count} */
 function change(verdict, answer, learning, contest) {
   const mine = STRENGTH[answer.state], kept = learning.item.state || '', held = kept === 'conflict' ? 1 : STRENGTH[kept];
@@ -147,7 +152,7 @@ function change(verdict, answer, learning, contest) {
   if (verdict.verdict === 'same') return mine > held && kept !== 'conflict' ? {value: learning.answer, state: answer.state} : null;   // said again by a surer source
   if (mine < held || (kept === 'conflict' && mine < 2)) return null;
   if (verdict.verdict === 'extends' && kept !== 'conflict' && held < 2) return {value: verdict.answer, state: answer.state || 'new', count: 'extended'};
-  if (mine > held) return {value: answer.value, state: answer.state, count: 'added'};
+  if (mine > held && (kept !== 'conflict' || oneOfTwo(answer, learning))) return {value: answer.value, state: answer.state, count: 'added'};
   // As sure as each other. Two guesses: the first stays. Otherwise only the person can say which is right.
   if (!mine || !contest) return null;
   return {value: learning.answer, state: 'conflict', other: verdict.verdict === 'extends' ? verdict.answer : answer.value, count: 'conflicts'};
@@ -161,7 +166,7 @@ function change(verdict, answer, learning, contest) {
  * Why (23 Dec 2026): a guess that contradicted a confirmed answer marked it "two answers": letters and CV tailoring leave such a line out (lib/about-you.js), and a form fill reads both answers and cannot tell which is the person's.
  */
 export function plan(answers, learnings, verdicts, {after = null, contest = true, asks = true} = {}) {
-  const byQuestion = new Map(learnings.map(each => [each.question, each])), changes = [], evidence = [], proposals = [], unplaced = [], fresh = new Map(), touched = new Set();
+  const byQuestion = new Map(learnings.map(each => [each.question, each])), changes = [], evidence = [], proposals = [], unplaced = [], given = [], fresh = new Map(), touched = new Set();
   const counts = {same: 0, extended: 0, conflicts: 0, added: 0, asked: 0, one_job: 0}, questions = [], records = [], guessed = [];
   const addNew = (answer, verdict) => {
     const first = fresh.get(verdict.question);
@@ -173,6 +178,8 @@ export function plan(answers, learnings, verdicts, {after = null, contest = true
     const next = touched.has(learning.question) ? null : change(verdict, answer, learning, contest);   // one write per line per fill: the first answer the form gave wins
     if (next) {
       touched.add(learning.question);
+      // What the person gave and the record does not hold from now on: the older of two alternatives, or the one of two they did not say again.
+      if (learning.item.state === 'conflict') given.push(...[learning.answer, learning.item.other].filter(each => ![next.value, next.other].some(now => sameWords(now, each))).map(value => ({question: learning.question, value})));
       changes.push(changeFor(learning.item, withState(next.value, next.state, next.other)));
       if (next.count) counts[next.count]++;
     }
@@ -205,7 +212,7 @@ export function plan(answers, learnings, verdicts, {after = null, contest = true
   const lines = [...fresh].map(([question, each]) => `${question}: ${withState(each.value, each.state)}`);
   if (lines.length) changes.push(after ? {op: 'insert', after, lines} : {op: 'section', heading: HEADING, lines});
   counts.added += lines.length - counts.asked;
-  return {changes, evidence, guessed, questions, records, proposals, counts, unplaced};
+  return {changes, evidence, guessed, questions, records, proposals, counts, unplaced, given};
 }
 
 // One check at a time per install: two at once read the same page, and each wrote its own record of one topic.
@@ -308,7 +315,8 @@ function headingOf(outline) {
 async function placeSome(storage, wanted, {client, owned, job, fetcher, propose, contest, asks}) {
   const page = openStore(storage, {fetcher}).page('answers'), outline = await page.outline(), learnings = learningsOf(outline);
   const verdicts = await judge(client, {answers: wanted, learnings, owned, job});
-  const {changes, evidence, guessed, questions, records, proposals, counts, unplaced} = plan(wanted, learnings, verdicts, {after: headingOf(outline), contest, asks});
+  const {changes, evidence, guessed, questions, records, proposals, counts, unplaced, given} = plan(wanted, learnings, verdicts, {after: headingOf(outline), contest, asks});
+  if (given.length) keepGiven(storage, given);   // before the line changes, so a failed write loses nothing
   const {missing} = changes.length ? await applyEdits(page, outline, changes).catch(error => { throw Object.assign(error, {judged: true}); }) : {missing: []};
   if (proposals.length) propose(proposals);
   // Decisions, not content: counts and verdict names, never a question or an answer (lib/log.js).

@@ -11,15 +11,18 @@ const element = tag => ({tag, children: [], listeners: {}, hidden: false, append
 function setup(defaultsReply) {
   const listeners = {}, sent = [];
   const document = {addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); }, createElement: element, querySelectorAll: () => [], querySelector: () => null, title: '', documentElement: {dataset: {}, driving: false, hasAttribute(name) { return name === 'data-jobadabra-driving' && this.driving; }}, body: {}};
-  const window = {};
+  const pageListeners = [], window = {addEventListener: (kind, fn) => pageListeners.push([kind, fn])};
   new Function('window', 'document', 'location', 'Element', SOURCE)(window, document, {href: 'https://acme.test/apply'}, class {});
   const box = element('div'), list = element('div');
-  const send = async message => { sent.push(message); return message.type === 'rememberDefaults' ? defaultsReply : {ok: true}; };
+  let reply = () => ({ok: true});
+  const send = async message => { sent.push(message); return message.type === 'rememberDefaults' ? defaultsReply : reply(); };
   const field = (label, value) => ({isConnected: true, disabled: false, type: 'text', tagName: 'INPUT', value, labels: [], matches: () => true, _label: label});
   const learn = window.__jobadabraPanelLearn.start({send, alive: () => true, mine: {box, list},
     form: {fields: () => [], question: el => el._label, visible: () => true, clean: text => String(text).trim()}});
   const type = el => (listeners.input || []).forEach(fn => fn({isTrusted: true, target: el}));
-  return {learn, box, list, sent, field, type, listeners, root: document.documentElement};
+  const changed = el => (listeners.change || []).forEach(fn => fn({isTrusted: true, target: el})), leave = () => pageListeners.filter(([kind]) => kind === 'pagehide').forEach(([, fn]) => fn());
+  const answerWith = next => { reply = next; };
+  return {answerWith, learn, box, list, sent, field, type, changed, leave, listeners, root: document.documentElement};
 }
 
 test('typed answers are listed with Remember on; the app\'s one-employer verdict starts it off; the person\'s switch wins; Submit sends it', async () => {
@@ -57,4 +60,33 @@ test('what our own fill typed through the real keyboard is not what the person a
   assert.deepEqual(labels(), [], 'typed by the fill, also over their own words');
   type(town);
   assert.deepEqual(labels(), ['Town']);
+});
+
+// Why (A334, owner, 24 Dec 2026: "I answered this questions so many times"): only the person's own Submit press sent what they had answered.
+test('a page that goes away unsent sends what the person answered, once; a cleared field, a half-typed one and our own fill teach nothing more', () => {
+  const page = setup({}), {sent, field, type, leave} = page, learned = () => sent.filter(message => message.type === 'learned').map(message => message.items.map(item => `${item.label}: ${item.value}`));
+  const years = field('Years with Linux', 'T'), town = field('Town', 'Lisbon'), gone = field('Editor', 'Vim');
+  type(years); years.value = 'Ten'; type(years);
+  assert.deepEqual(learned(), [], 'never while they type');
+  type(town); town.value = ''; type(town);
+  leave();
+  assert.deepEqual(learned(), [['Years with Linux: Ten']], 'the value at the end');
+  leave();
+  assert.equal(learned().length, 1, 'the same answers are sent once');
+  type(gone); page.changed(gone); gone.isConnected = false;   // the form swapped its step in place
+  leave();
+  assert.deepEqual(learned()[1], ['Years with Linux: Ten', 'Editor: Vim']);
+  page.root.driving = true; type(years); page.root.driving = false; page.changed(years);
+  leave();
+  assert.deepEqual(learned()[2], ['Editor: Vim'], 'typed over by our own fill: ours');
+});
+
+test('answers the app did not take are sent again at the next moment; taken ones are not (review of #5426)', async () => {
+  const page = setup({}), {sent, field, type, leave} = page, tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  const count = () => sent.filter(message => message.type === 'learned').length;
+  page.answerWith(() => { throw new Error('the worker is asleep'); });
+  type(field('Town', 'Lisbon')); leave(); await tick();
+  page.answerWith(() => ({ok: false})); leave(); await tick();
+  page.answerWith(() => ({ok: true})); leave(); await tick(); leave(); await tick();
+  assert.equal(count(), 3, 'failed, refused, taken');
 });

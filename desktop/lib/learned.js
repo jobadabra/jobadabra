@@ -11,6 +11,7 @@ import {aliasKey} from '../shared/alias-schema.js';
 import * as sharedMeanings from './aliases.js';
 import * as contactDetails from './contact.js';
 import * as questions from './questions.js';
+import {noteAnswered} from './answered-again.js';
 import {learnedNow} from './learned-told.js';
 import * as learnings from './learnings.js';
 import {fillFacts} from './learn-later.js';
@@ -69,6 +70,8 @@ export async function save(storage, payload, {learned: tell = learnedNow, contac
     const aliases = await sharedMeanings.lookup(storage).catch(() => []);   // the shared label meanings (cached; none with technical reports off)
     const items = (Array.isArray(payload?.items) ? payload.items : []).filter(item => !isPermit(storage, clean(item?.label)));   // a permit answer given on a form stays with its form, never a fact of the Profile: the table is the one place (owner, 21 Dec 2026)
     const {details, answers, jobOnly} = plan(items, {contact, answered, aliases});
+    noteAnswered(storage, answers.map(each => each.label), 'checked', {url: String(payload?.job || '')});
+    noteAnswered(storage, jobOnly.map(each => each.label), 'this_job_only', {url: String(payload?.job || '')});
     if (jobOnly.length) verdicts.noteJobOnly(storage, jobOnly.map(each => each.label), {url: String(payload?.job || '')});
     if (Object.keys(details).length) { const merged = await contactDetails.save(storage, {...contact, ...details}, fetcher); contactSaved(merged); }
     // Why (PR B2, owner 28 Oct 2026): what you typed is judged against What we learned like the fill's answers (lib/learnings.js), confirmed: it is yours. An

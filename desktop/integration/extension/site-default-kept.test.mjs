@@ -37,5 +37,8 @@ test('only what the person did is theirs; the site\'s own untouched values are n
   kept.save('s1', JOB, await handoffOf(await page.context().newCDPSession(page), {edits: true}), {byPerson: true});
   const mine = Object.fromEntries(kept.read('s1').answers.map(each => [each.field, each.answer.mine === true]));
   assert.deepEqual(mine, {town: true, notice: true, team: false, where: true}, 'dial and phone are the site\'s: not kept');
+  // Why (24 Dec 2026): the run's own look, not a read of their edit, may be the first to see it.
+  kept.save('s2', JOB, await handoffOf(await page.context().newCDPSession(page), {edits: true}));
+  assert.deepEqual(kept.read('s2').answers.filter(each => each.answer.mine === true).map(each => each.field).sort(), ['notice', 'town', 'where'], 'theirs by the page\'s own word on whose hand it was');
   await page.close();
 }));

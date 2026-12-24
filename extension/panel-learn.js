@@ -45,32 +45,38 @@
   for (const kind of ['input', 'change']) {
     document.addEventListener(kind, event => {
       if (!event.isTrusted || !event.target?.matches?.('input, textarea, select')) return;
+      // Typed text always says so by itself (input); its change event comes when the box is left, maybe after our own fill typed there: that makes nothing the person's.
+      if (kind === 'change' && event.target.tagName !== 'SELECT' && !['radio', 'checkbox'].includes(event.target.type)) return;
       // Our own fill types some boxes through Chrome's real keyboard, and those events are trusted too: what it typed last is ours, never "what you answered yourself".
       // Why (24 Dec 2026): such a text went to the app at Submit as the person's confirmed answer.
       typed[document.documentElement?.hasAttribute?.('data-jobadabra-driving') ? 'delete' : 'add'](event.target);
     }, true);
   }
   const SECRET = /password|passwort|mot de passe|card\s*number|cvv|cvc|iban|\bssn\b|social security|captcha|one-?time|verification code|security code/i;
+  // One answered field as it is sent, or null: nothing in it, not a question's answer, or nothing we may keep.
+  const entryOf = el => {
+    const type = String(el.type || '').toLowerCase();
+    if (el.disabled || ['password', 'file', 'checkbox', 'hidden', 'submit', 'button'].includes(type)) return null;
+    let value, kind = 'text';
+    if (type === 'radio') {
+      if (!el.checked) return null;
+      value = clean(el.labels?.[0]?.textContent || el.value);
+      kind = 'option';
+    } else if (el.tagName === 'SELECT') {
+      const chosen = el.selectedOptions?.[0];
+      if (!chosen || !chosen.value) return null;
+      value = clean(chosen.textContent);
+      kind = 'option';
+    } else value = clean(el.value);
+    const label = question(el).slice(0, 1500);   // whole: a question saved cut was never found again (A334); the length app-core/src/same-question.js keeps
+    return !label || !value || value.length > 300 || SECRET.test(label) ? null : {label, value, kind};
+  };
+  // A form that swaps its steps in place takes the answered fields away: what stood in each when the person left it (its change event) is what they answered.
+  const left = new Map();
+  document.addEventListener('change', event => { if (typed.has(event.target)) left.set(event.target, entryOf(event.target)); }, true);
   const learned = () => {
     const out = new Map();
-    for (const el of typed) {
-      const type = String(el.type || '').toLowerCase();
-      if (!el.isConnected || el.disabled || ['password', 'file', 'checkbox', 'hidden', 'submit', 'button'].includes(type)) continue;
-      let value, kind = 'text';
-      if (type === 'radio') {
-        if (!el.checked) continue;
-        value = clean(el.labels?.[0]?.textContent || el.value);
-        kind = 'option';
-      } else if (el.tagName === 'SELECT') {
-        const chosen = el.selectedOptions?.[0];
-        if (!chosen || !chosen.value) continue;
-        value = clean(chosen.textContent);
-        kind = 'option';
-      } else value = clean(el.value);
-      const label = question(el).slice(0, 1500);   // whole: a question saved cut was never found again (A334); the length app-core/src/same-question.js keeps
-      if (!label || !value || value.length > 300 || SECRET.test(label)) continue;
-      out.set(label.toLowerCase(), {label, value, kind});
-    }
+    for (const el of typed) { const entry = el.isConnected ? entryOf(el) : left.get(el); if (entry) out.set(entry.label.toLowerCase(), entry); }
     return [...out.values()].slice(0, 40).map(item => ({...item, remember: remembered(item.label)}));
   };
   // Remember (PR C, owner 28 Oct 2026): per typed answer, on by default; the app says off for a question that belongs to one employer (its AI verdict, never a word
@@ -103,7 +109,17 @@
   window.__jobadabraPanelI18n?.onChange(() => { if (alive()) showMine(); });
   // A sign-in or sign-up page (a password box): said with every message, so the worker never takes it for the application.
   const accountNow = () => !!document.querySelector('input[type=password]');
-  const noteLearned = () => { const items = learned(); if (items.length) send({type: 'learned', url: location.href, items, account: accountNow()}).catch(() => {}); };
+  // Each time what they answered differs from what was sent last: at the Submit press, and when the page goes away unsent (closed, the next step on another address).
+  // Why (A334, owner, 24 Dec 2026: "I answered this questions so many times"): only the person's own Submit sent it, so a form our Send sent, or nobody, taught nothing.
+  let sentLast = '';
+  const noteLearned = () => {
+    const items = learned(), now = JSON.stringify(items);
+    if (!items.length || now === sentLast) return;
+    sentLast = now;
+    const again = () => { if (sentLast === now) sentLast = ''; };   // not taken: the next moment sends them once more
+    send({type: 'learned', url: location.href, items, account: accountNow()}).then(reply => { if (!reply?.ok && !reply?.account) again(); }, again);
+  };
+  window.addEventListener?.('pagehide', () => { if (alive()) noteLearned(); });
   // What the fill missed, seen at Submit: the questions you answered yourself that the fill left (by_you) or never read
   // (by_you_unread), and those the page then flags as wrong or missing. Labels (the form's wording) and kinds only, never a
   // value. Counted per board by the product; a question the fill never read is a reading failure to learn from.
