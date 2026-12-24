@@ -6,6 +6,8 @@
 // form never has two tabs. A browser that does not answer changes nothing. A run a restart is bringing back is at work: never ended for a new one. Guard: test/unit/main/continue-application.test.js.
 import {lookAgain} from './check-resume.js';
 
+/** A look that got no answer, as continueApplication's refusal: its code and what the browser said (A331). */
+const unheard = (page, heard) => ({ok: false, busy: true, code: page === 'silent' ? 'browser-silent' : 'store-silent', why: heard.why || ''});
 /** Whether `item`'s tab is 'open', 'gone' or 'silent'; `heard.why`: what the browser said when it did not answer, for the log (A331: the press's line said nothing of it). */
 async function lookFor(item, browser, heard) {
   const pages = await browser().sessionsWithPage([item.id]).catch(error => { heard.why = String(error?.message || error).slice(0, 80); return null; });
@@ -55,7 +57,7 @@ export async function continueApplication(item, {kept, refill, controller, fresh
   if (!room.ok) return room;
   const heard = {}, mayClose = store.mayCarryOn(kept, {pageGone: false}), page = await pageOf(item, {browser, keeper, mayClose, hasCopy, heard, carries: () => store.carries(item.url, item.id, {mode: refill.mode})});   // a captcha or bot check is the person's to solve on its open page
   if (page === 'ended' || (page === 'open' && !mayClose)) return anew();
-  if (page !== 'gone') return {ok: false, busy: true, code: page === 'silent' ? 'browser-silent' : 'store-silent', why: heard.why || ''};   // the kept form stays; lib/fill-again.js wakes the browser once and says why
+  if (page !== 'gone') return unheard(page, heard);   // the kept form stays; lib/fill-again.js wakes the browser once and says why
   const running = async now => (now?.session === item.id && await atWork(now, browser) ? {ok: true, how: 'running', sessions: [item.id], mode: now.mode, capped: ''} : null);
   const last = lastRun?.(item.id), taken = last !== known && await running(last);   // written while its page was looked for: a restart brought it back, or the browser took it
   if (taken) return taken;
