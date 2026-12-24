@@ -357,7 +357,9 @@ export async function attachLive(channel, cdp, {resolveFile = () => null, frameT
   if (firstOpen) await cdp.send('Runtime.evaluate', {expression: FIRST_FIELD}).catch(() => {});
   // -> the objectId of the native <select> under (x, y), or null
   const selectAt = async (x, y) => {
-    const {backendNodeId} = await cdp.send('DOM.getNodeForLocation', {x: Math.round(x), y: Math.round(y), includeUserAgentShadowDOM: false}).catch(() => ({}));
+    // Why (owner, 24 Dec 2026, his iPhone: a dropdown further down the page did not open): Chrome counts this place from the top of the whole page, a press from the top of what is shown.
+    const now = await where();
+    const {backendNodeId} = await cdp.send('DOM.getNodeForLocation', {x: Math.round(x + (now?.x || 0)), y: Math.round(y + (now?.y || 0)), includeUserAgentShadowDOM: false}).catch(() => ({}));
     if (!backendNodeId) return null;
     const {object} = await cdp.send('DOM.resolveNode', {backendNodeId}).catch(() => ({}));
     if (!object?.objectId) return null;
