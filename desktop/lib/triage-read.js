@@ -30,6 +30,7 @@ export function readFromLook(report, {eligible = true} = {}) {
   if (!report || typeof report.simple !== 'boolean') return {eligible, captcha: null, login: null, accountCreation: null, allFactsSaved: null};   // words-ok: the read's own flag names, not a page word list
   const why = typeof report.why === 'string' ? report.why : '';
   const read = {eligible, captcha: why === 'captcha' || why === 'check', login: why === 'login', accountCreation: why === 'account', allFactsSaved: null, simple: report.simple, why};   // words-ok: the read's own flag names, not a page word list
+  if (['none', 'check', 'unsure'].includes(report.checkLook)) read.checkLook = report.checkLook;   // a limited job's new look for a check (extension/limit-look.js)
   if (readsQuestions(read) && 'questions' in report) read.questions = Array.isArray(report.questions) ? report.questions.filter(label => typeof label === 'string' && label.trim()).map(label => label.trim().slice(0, 120)).slice(0, 30) : null;   // null: the page refused the question read   // L2b: the required questions, for the one match
   // The keys above stay 120; the whole wordings go beside them for the judgment only, never stored (A114; lib/apply-readiness.js pack).
   if (read.questions?.length) { const full = fullWordings({pending: report.questions.filter(label => typeof label === 'string').map(label => label.trim())}); if (Object.keys(full).length) read.full = full; }

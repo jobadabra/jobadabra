@@ -236,3 +236,8 @@ An e2e job's "Run the apply-1of2 suite (first try)" step showed a green tick whi
 - Incident: the 0.9.68 to 0.9.71 update restart (18 Dec, 16:19Z) handed two Full automation fills, Nebius and Lyceum, back to the owner as "Closed by a restart: fill it again"; nothing had been kept for them. The owner asked: "Should anything be lost by a restart? Considering our latest session preservation implementation".
 - Owner, 19 Dec 2026, asked via AskUserQuestion: "Yes, resume after updates (Recommended)". Only an update restart; the item keeps its own {mode, confirmation} stamp; the same Submit gate; a quit the person makes stays a Stop (the 30 Oct "A quit is a Stop" rule is unchanged for every other quit).
 - Code and guard land in #4923 (cx1), merged right after this rule.
+
+## A new look lifts a captcha's limit (24 Dec 2026)
+- Incident: a job whose form showed a captcha was limited to "you press Submit" for good (19 Dec rule). On 24 Dec an invisible check's corner badge was found to count as a captcha, on the Mac (#5373) and on our server; 9 of the owner's 36 ready strong matches were limited, and nothing said how many by a badge alone.
+- Owner, 24 Dec 2026, asked with the sentence and its risk (a real check could be missed; every check before a Send stays): "yes".
+- Only a look that finds no check by the page's own reader and by the AI lifts it, at most one look a week, never while an application of the job is open. The cause is kept with the limit; a sign-in wall, or a limit from before with no cause kept, stays.

@@ -249,7 +249,8 @@ export async function backgroundChallenge(tabId, reason = 'captcha_runtime', aft
   return true;
 }
 /** Tells the app which step a triage read is on (opened, looking, pressing; judging, planning) so the Jobs dialog and the app log can say where the time goes; never fails the read. -> false when the app gave this read up meanwhile. */
-const readStep = (context, step) => request(context, {action: 'triage-step', step}).then(answer => answer?.over !== true, () => true);
+const readStep = (context, step) => stepSaid(context, step).then(answer => answer?.over !== true);
+const stepSaid = (context, step) => request(context, {action: 'triage-step', step}).catch(() => null);
 /** Tell the app what a triage read saw, then close its tab: the page is never typed into and never shown to the person. */
 async function reportRead(context, found) {
   await request(context, {action: 'triage-read', ...found}).catch(() => null);
@@ -262,8 +263,9 @@ async function reportRead(context, found) {
 export async function backgroundLook(tab, look) {
   const context = await backgroundContext(tab.id);
   if (context?.mode !== 'read') return false;
-  readStep(context, 'looking');   // Why (8 Nov 2026, owner: "almost no live updates"): each page a read looks at, and its Apply press (`told`), reach the dialog and app.log
-  const found = await Promise.resolve().then(() => look(step => readStep(context, step))).catch(() => ({unreadable: true, why: 'unreadable'}));
+  const said = stepSaid(context, 'looking');   // Why (8 Nov 2026, owner: "almost no live updates"): each page a read looks at, and its Apply press (`told`), reach the dialog and the app's log; the answer says whether this look is for a check too
+  const limited = async () => (await said)?.look === true;   // the app wants a new look for a check on this one (limit-look.js)
+  const found = await Promise.resolve().then(() => look(step => readStep(context, step), limited)).catch(() => ({unreadable: true, why: 'unreadable'}));
   if (found) await reportRead(context, found);   // null: the tab moved on, the page it moved to reports (extension/triage-look.js)
   return true;
 }

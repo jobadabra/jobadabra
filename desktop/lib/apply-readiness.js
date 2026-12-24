@@ -10,11 +10,12 @@ import {KEEP_MS as WAIT_MS, createPendingMatch} from './pending-match.js';
 import {compareReads, matchReads} from './triage-match.js';
 import {askedOf, consentMatch, consentRead, needsMatch, readsQuestions} from '../renderer/apply-triage-mode.js';
 import {postingGone, wasSent} from '../renderer/open-to-apply.js';
-import {BACKGROUND, FULL, maxOfRead, storedMax, withMax} from '../renderer/max-automation.js';
+import {keepMax, owesLook, whyOfRead} from '../renderer/max-automation.js';
 
 import {VERSION, isFresh, rowCheck, unpack} from '../renderer/row-check.js';
 export {VERSION, isFresh, rowCheck, unpack};   // the stored check's reading is pure and shared with the one Apply rule (renderer/row-check.js)
 const CLOSED = 'Closed';   // the store's word for a posting that is gone, as an application's stage and as a match's status (src/desktop_jobs.py GONE)
+const UNREAD_WAIT_MS = 60 * 60 * 1000;   // a new look that could not read the form is tried again after an hour
 const NOT_SENT = ['Saved', 'Kit ready'], AT_ONCE = 50;   // compared again after a saved answer: jobs still to be sent, the newest checks, as many as one check's match takes
 /** Notion's text column holds 2000 characters: a stored check stays under this (the questions go first, then the match's names). */
 export const MAX_CHARS = 1800;
@@ -52,12 +53,14 @@ const kitIn = record => record?.stage === 'Kit ready' || /^(?:📝 Kit ready|⛔
  * `underWay(job)`: whether an application of it is under way or sent (lib/under-way.js);
  * `match(asked)` is the one question match of a check; `call` is the store call (lib/store/engine.js); `onStep({url, step})` tells the window a step started ('drafting' before a kit draft); `onStored(url, read)` hears every check that was stored, also a form that waited and has its match now.
  */
-export function createReadiness({storage, prepareKit, settled = awakeAgain, readForm, match = asked => matchReads(storage, asked), compare = asked => compareReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, onStep = () => {}, onStored = () => {}, cannotRead = () => '', underWay = async () => false}) {
+export function createReadiness({storage, prepareKit, settled = awakeAgain, readForm, match = asked => matchReads(storage, asked), compare = asked => compareReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, lift = async () => false, onStep = () => {}, onStored = () => {}, cannotRead = () => '', underWay = async () => false}) {
   let cancels = 0;   // counts Stops, so a check that was drafting a kit can tell one arrived before it opens the browser
   let asking = 0, askedAt = 0;   // the person's own checks and drafts: at work now, and when the last one ended
   let matching = 0;   // matches at work: the app's own retry waits for them
   const atWork = new Map();   // url -> the last check of that job still under way
   const pending = createPendingMatch(storage, clock);   // the forms whose questions no match has judged yet
+  const unread = new Map();   // url -> when its new look could not be read: the stored check serves for an hour before the form is opened again
+  const looksNow = (url, text) => owesLook(text, clock().getTime()) && !(clock().getTime() - unread.get(url) < UNREAD_WAIT_MS);
   const recordOf = url => call(storage, 'applications', 'get', {url}).catch(error => { log('apply', 'readiness: the record was not read', {error: String(error?.message || error).slice(0, 200)}); return null; });
   const current = read => consentRead(read, storage.settings?.());
 
@@ -66,8 +69,8 @@ export function createReadiness({storage, prepareKit, settled = awakeAgain, read
    * (verdicts are kept per question, so this is the saved details compared again). A compact read with consent evidence projects the saved match. An explicit form check can refresh that snapshot.
    */
   async function storedCheck(job, {refreshCompact = false} = {}) {
-    const entry = unpack((await recordOf(String(job?.url || '')))?.apply_readiness);
-    if (!isFresh(entry, job)) return null;
+    const text = (await recordOf(String(job?.url || '')))?.apply_readiness, entry = unpack(text);
+    if (!isFresh(entry, job) || looksNow(String(job.url), text)) return null;   // a job a captcha limited gets a new look at its form, at most once a week (renderer/max-automation.js)
     const {read} = entry;
     const shown = current(read);   // Why (#5072 Codex): a blocker the settings leave on a consent is compared with the saved answers too, so a saved answer clears it
     if (!restsOnSaved(shown.match)) return shown;
@@ -147,8 +150,8 @@ export function createReadiness({storage, prepareKit, settled = awakeAgain, read
   async function save(job, read) {
     const packed = pack(read, {posted: job.posted_at, now: clock()});
     const record = packed ? await recordOf(job.url) : null;
-    // The job's automation limit (renderer/max-automation.js) is kept for good: a new check never takes back a 'background' an earlier check or fill set.
-    const text = packed && withMax(packed, storedMax(record?.apply_readiness) === BACKGROUND || maxOfRead(read) === BACKGROUND ? BACKGROUND : FULL);
+    // The job's automation limit (renderer/max-automation.js) stays: a new check alone never takes back a 'background' an earlier check or fill set (`checkLook` below may).
+    const text = packed && keepMax(packed, record?.apply_readiness, read, read.checkLook || whyOfRead(read) ? clock().toISOString() : '');   // a check that met the captcha was a look too: not again before next week
     const unsaved = error => { log('apply', 'readiness: the check was not stored', {error: String(error?.message || error).slice(0, 200)}); return false; };
     const close = await closes(job, read, record);
     // No Applications row yet: the kit step makes it, the next check stores. A posting that is gone gets no kit, so its check waits in this Mac's list, and its match is closed when the site itself said so.
@@ -158,6 +161,8 @@ export function createReadiness({storage, prepareKit, settled = awakeAgain, read
     }
     const stage = close ? {stage: CLOSED} : {};
     const stored = await call(storage, 'applications', 'update', {app_id: record.id, fields: {apply_readiness: text, ...stage}}).then(() => true, unsaved);
+    // Only the look that asked for a check, and found none by the page's reader and by the AI, lifts a captcha's limit (lib/lift-limit.js decides on the job's own records).
+    if (stored && read.checkLook === 'none') await Promise.resolve().then(() => lift(job.url)).catch(error => log('apply', 'readiness: the limit was not lifted', {error: String(error?.message || error).slice(0, 200)}));
     // Why (13 and 21 Dec 2026): scheduled checks must reach the window even with nobody pressing, with the consent preference in effect when the check is published.
     if (stored) onStored(job.url, current(read));
     return true;
@@ -196,6 +201,13 @@ export function createReadiness({storage, prepareKit, settled = awakeAgain, read
     return stopped() ? first : make(false);
   }
 
+  /** One read of the job's form; a job a captcha limited also gets a new look for a check. A look nobody answered counts as one, so it is not taken again before next week. */
+  async function freshRead(job, record) {
+    const look = owesLook(record?.apply_readiness, clock().getTime()), read = await readForm(job, {look});
+    if (look && read?.unreadable === true) unread.set(String(job.url), clock().getTime());
+    return look && read && read.unreadable !== true ? {...read, checkLook: read.checkLook || 'unsure'} : read;
+  }
+
   async function oneJob(job, {notices = 'none', form = false, held: joined = null, schedule = false} = {}) {
     const asked = cancels, why = form ? cannotRead() : '';
     // Why (A184, 22 Dec 2026): a sent job, as its record says (read once: it also says whether a kit is there, A289), has nothing left to check, whoever asks: its form is not opened. A redraft of its kit (or Ready's, sent meanwhile) still gets one.
@@ -215,7 +227,7 @@ export function createReadiness({storage, prepareKit, settled = awakeAgain, read
     if (cancels !== asked) return {kit, check: null, stored: false, cancelled: true};
     const stored = await keptCheck(job, {refreshCompact: form}) || joined;
     if (stored) return {kit, check: stored, stored: true};
-    const read = await readForm(job);
+    const read = await freshRead(job, record);
     if (!read && cancels !== asked) return {kit, check: null, stored: false, cancelled: true};   // a read Stop cut short is not a result (jobs-triage.js)
     if (storable(read)) await save(job, read);
     else if (read && read.unreadable !== true) pending.keep(job, read);

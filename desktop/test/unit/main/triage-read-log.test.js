@@ -30,7 +30,7 @@ test('a read that throws before its promise is still caught; a read that answers
 
 test('the Apply readiness IPC hands the read no logger of its own, so the read logs to app.log', () => {
   const source = fs.readFileSync(new URL('../../../lib/apply-handlers.js', import.meta.url), 'utf8');
-  assert.match(source, /readForm: job => cloudReadOf\(storage\)\?\.readForm\(job\) \?\? triageReadOrWhy\(background\.triageRead, job\.url\)/);
+  assert.match(source, /readForm: \(job, \{look = false\} = \{\}\) => cloudReadOf\(storage\)\?\.readForm\(job\) \?\? triageReadOrWhy\(given => background\.triageRead\(\{\.\.\.given, look\}\), job\.url\)/);
 });
 
 // The owner's app.log, 19 Dec 2026 09:08 UTC: 15 forms "could not be read" in two minutes with no network.
