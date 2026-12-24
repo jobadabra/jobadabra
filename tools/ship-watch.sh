@@ -106,6 +106,12 @@ while :; do
       CONFLICTING) if [ -z "$conflict" ]; then conflict=1; say "CONFLICT #$n"; (cd "$start_dir" && bash "$fixer" "$n" "$log") >/dev/null 2>&1 || true; fi ;;
       MERGEABLE) [ -z "$conflict" ] || { conflict=""; green=""; } ;;
     esac
+    # Why (24 Dec 2026, owner, asked via coordinator 27: "New pull requests open as a draft and turn into normal ones only when everything is green and Claude has approved. So whatever isn't a draft is
+    #   ready for you to merge" → "Yes, all three (Recommended)"): a PR this watcher saw READY goes back to draft when a new head comes (a push not made through ship) or a conflict appears; the next READY flips it again.
+    if [ "$(jq -r '.isDraft // false' <<<"$view" 2>/dev/null)" != true ] && [ -n "$ready" ] && { [ -n "$conflict" ] || [ "$head" != "$ready" ]; } && [ "${SHIP_WATCH_DRAFT_OK:-}" != 1 ]; then
+      if gh pr ready "$n" -R "$repo" --undo >/dev/null 2>&1; then say "DRAFT AGAIN #$n ${head:0:7} ($([ -n "$conflict" ] && echo 'a conflict' || echo 'a new head'): no longer ready to merge)"; fi
+      ready=""
+    fi
     report_comments "$view"
     # Why (18 Oct 2026, #1476; 30 Oct 2026, #2618): checks use this PR snapshot's head and RED names it; old rollups and manual runs must not decide it.
     #   GREEN also needs the required "All checks passed" green on it: a status pr-verdict.yml writes since 26 Oct 2026 (before: a check-run of pr-gate.yml with that name).

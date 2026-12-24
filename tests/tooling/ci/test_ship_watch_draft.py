@@ -1,6 +1,7 @@
 """Guard: release — "anything not a draft is safe to merge" (owner via sa, 13 Nov 2026): READY has ONE definition (tools/ship-watch.sh), and a draft becomes ready only there.
 Without it a green PR not yet approved by Gitar was marked ready and merged (12 Nov 2026), or a "DONT MERGE" hold was lifted by a tool.
 A draft that meets READY is marked ready (`gh pr ready`) and says READY; a draft titled DONT MERGE says HELD and is never flipped. SHIP_WATCH_DRAFT_OK=1 (the AI fixer's PR) keeps its draft and says READY, as before.
+A PR the watcher saw READY goes back to draft on a new head or a conflict (owner, 24 Dec 2026: "whatever isn't a draft is ready for you to merge").
 Runs the real watcher against the fake gh of tests/fake_gh_rest.py (answers from files, no network)."""
 import os
 import shutil
@@ -29,9 +30,9 @@ class ShipWatchDraftTest(unittest.TestCase):
         (self.tmp / 'fix.sh').write_text('#!/bin/sh\nexit 0\n')
         self.log, self.pidfile = self.tmp / 'ship.log', self.tmp / 'watch.pid'
 
-    def watch(self, labels, draft_ok, drafts='true', titles='', heads='', checks='', states='OPEN\nCLOSED'):
+    def watch(self, labels, draft_ok, drafts='true', titles='', heads='', checks='', states='OPEN\nCLOSED', mergeables=''):
         self.log.write_text('ship: opened\n')
-        for name, text in (('states', states + '\n'), ('drafts', drafts + '\n'), ('labels', labels + '\n'), ('mergeables', ''), ('fixes', ''), ('checks', checks), ('runs', ''), ('verdicts', ''),
+        for name, text in (('states', states + '\n'), ('drafts', drafts + '\n'), ('labels', labels + '\n'), ('mergeables', mergeables), ('fixes', ''), ('checks', checks), ('runs', ''), ('verdicts', ''),
                            ('heads', heads), ('titles', titles), ('looks', '0'), ('calls', '')):
             (self.tmp / name).write_text(text)
         env = {**os.environ, **NO_GH_LOGS, 'CODEX_THREAD_ID': '', 'CODEX_SESSION_ID': '', 'CMUX_SURFACE_ID': '', 'PATH': f'{self.tmp / "bin"}{os.pathsep}{os.environ["PATH"]}', 'FAKE_GH_DIR': str(self.tmp),
@@ -62,6 +63,19 @@ class ShipWatchDraftTest(unittest.TestCase):
             for draft_ok in (False, True):
                 self.assertFalse(any('READY' in line for line in self.watch(labels, draft_ok=draft_ok)), (labels, draft_ok))
                 self.assertEqual(self.flips, [], labels)
+
+    def test_a_ready_pr_goes_back_to_draft_on_a_new_head_or_a_conflict(self):
+        """Owner, 24 Dec 2026, asked via coordinator 27: "whatever isn't a draft is ready for you to merge" → "Yes, all three (Recommended)": a push or a conflict after READY makes it a draft again."""
+        lines = self.watch('Gitar: approved', draft_ok=False, drafts='true\nfalse\nfalse', heads='new1\nnew2\nnew2', checks='\npending\npending', states='OPEN\nOPEN\nCLOSED')
+        self.assertIn('ship: DRAFT AGAIN #7 new2 (a new head: no longer ready to merge)', lines)
+        self.assertEqual(self.flips, ['pr ready 7 -R o/r', 'pr ready 7 -R o/r --undo'])
+        lines = self.watch('Gitar: approved', draft_ok=False, drafts='true\nfalse\nfalse', states='OPEN\nOPEN\nCLOSED')
+        self.assertFalse(any('DRAFT AGAIN' in line for line in lines), 'the same head, no conflict: it stays ready')
+
+    def test_a_conflict_after_ready_makes_it_a_draft_again(self):
+        lines = self.watch('Gitar: approved', draft_ok=False, drafts='true\nfalse\nfalse', mergeables='MERGEABLE\nCONFLICTING\nCONFLICTING\n', states='OPEN\nOPEN\nCLOSED')
+        self.assertIn('ship: DRAFT AGAIN #7 new1 (a conflict: no longer ready to merge)', lines)
+        self.assertEqual(self.flips, ['pr ready 7 -R o/r', 'pr ready 7 -R o/r --undo'])
 
 if __name__ == '__main__':
     unittest.main()
