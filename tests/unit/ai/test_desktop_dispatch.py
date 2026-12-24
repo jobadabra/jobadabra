@@ -14,7 +14,7 @@ from unittest import mock
 from src import desktop
 
 
-COMMANDS = ('jobs delete status undo-dismiss unapply not-submitted posting postings calendar clear-jobs strategy rescore-outdated '
+COMMANDS = ('jobs delete status undo-dismiss unsave unapply not-submitted posting postings calendar clear-jobs strategy rescore-outdated '
             'refresh-locations score-tailored places-now tune explain-coverage visit-outcome visit-hide stuck-jobs stuck-dismiss '
             'set-description visit-list linkedin-searches visit-unblock visit-filters visit-context visit-session visit-jobpages '
             'visit-jobpage visit-read refused-queue headless-boards headless-begin refused-judge refused-outcome visit-understand visit-recipe role-ideas next-step board-check coverage').split()

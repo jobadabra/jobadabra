@@ -2,18 +2,19 @@
 // Owner, 24 Dec 2026: "i approve" to the design. The steps and limits: jobadabra-web docs/superpowers/specs/2026-12-24-phone-copy-design.md. Bytes: lib/phone-pair.js.
 // Invariants: a phone is allowed only by the person's press here, for a request that knows the secret of the code on this screen, after its number was readable for a moment;
 //   the copy's key is locked only for phones in THIS computer's list, never for one the site names; after any phone goes, the next copy has a new key;
+//   a press counts only from a phone in this computer's list, signed by it, at most 14 days old, and once: its number is remembered longer than that;
 //   what ends is ended here first, then at the site, asked again until it answers; no title, company, number, code or key in a log. The keys are in a sealed file of their own, so "export with keys" never holds them.
 // Guard: test/unit/main/phone-link.test.js.
 import {createCipheriv, createHash, randomBytes} from 'node:crypto';
 import * as hosted from './hosted-search.js';
 import {log as appLog} from './log.js';
-import {checked, codeText, lockFor, newHello, newSecret} from './phone-pair.js';
+import {checked, codeText, lockFor, newHello, newSecret, openPress} from './phone-pair.js';
 import {isTwin} from './twin.js';
 
 export const WORDS_VERSION = 1, MAX_PHONES = 3, READ_MS = 1500, MAX_COPY = 1_000_000;   // WORDS_VERSION: the question's words; the site keeps the same number
 const SITE_PATH = '/api/app/phone/';   // the computer's own addresses; a phone's are /api/phone/ (owner, 24 Dec 2026: a prefix per caller)
-const FILE = 'phone-link.sealed', FRESH_MS = 7 * 86400_000, PAD = 32 * 1024;
-const fresh = () => ({phones: [], key: null, n: 0, owed: [], all: false});
+const FILE = 'phone-link.sealed', FRESH_MS = 7 * 86400_000, PAD = 32 * 1024, DAY = 86400_000, PRESS_MS = 14 * DAY, TAKEN_MS = 30 * DAY;
+const fresh = () => ({phones: [], key: null, past: [], taken: {}, n: 0, owed: [], all: false});   // past: earlier keys, only to open presses that were on their way when the key changed; taken: a press's number -> when it was made
 const same = what => createHash('sha256').update(JSON.stringify({...what, made: ''})).digest('base64');   // whether the lists changed; when they were made does not count
 const gone = done => done.ok || done.status === 401;   // 401: the site has no such install, so nothing is held. Never a 404: the site deletes also while the feature is off, so a 404 is a wrong address and says nothing about what is held
 
@@ -25,8 +26,8 @@ export function lockCopy(lists, {name, bytes}, n) {
   return Buffer.concat([iv, cipher.update(full), cipher.final(), cipher.getAuthTag()]).toString('base64');
 }
 
-/** `lists()` -> what the copy holds (lib/phone-lists.js). `call`, `now`, `twin` and `hasKey` are for a test. */
-export function createPhoneLink({storage, lists, call = hosted.call, now = Date.now, twin = isTwin, hasKey = () => !!hosted.keyOf(storage)}) {
+/** `lists()` -> what the copy holds (lib/phone-lists.js), to which this file adds `took`. `act(what, code)`: lib/phone-presses.js; `changed()`: a press changed a job. `call`, `now`, `twin` and `hasKey` are for a test. */
+export function createPhoneLink({storage, lists, act = async () => 'later', changed = () => {}, call = hosted.call, now = Date.now, twin = isTwin, hasKey = () => !!hosted.keyOf(storage)}) {
   const site = (method, path, body) => (twin() ? Promise.resolve({ok: false, error: 'twin'}) : call(storage, `${SITE_PATH}${path}`, {method, ...(body ? {body} : {})}));   // the twin holds the owner's install key: it never touches the owner's phones
   let open = null, asked = {at: -Infinity, on: false}, last = Promise.resolve();
   const queued = job => { const run = last.then(job); last = run.catch(() => {}); return run; };   // one change at a time
@@ -38,7 +39,7 @@ export function createPhoneLink({storage, lists, call = hosted.call, now = Date.
   /** Out of this computer's list, with a new key for those that stay; the site is owed the news. */
   function drop(state, ids) {
     const phones = state.phones.filter(phone => !ids.includes(phone.id)), left = phones.length < state.phones.length;
-    return {...state, phones, key: phones.length ? (left ? newKey() : state.key) : null, owed: [...new Set([...state.owed, ...ids])]};
+    return {...state, phones, key: phones.length ? (left ? newKey() : state.key) : null, past: phones.length ? (left ? [state.key, ...state.past].slice(0, 3) : state.past) : [], owed: [...new Set([...state.owed, ...ids])]};
   }
   const over = done => gone(done) || !hasKey();   // no install key left: the site cannot know who asks, and deletes the copy itself after 30 days
   async function pay() {
@@ -50,7 +51,7 @@ export function createPhoneLink({storage, lists, call = hosted.call, now = Date.
   async function send(onlyNew = false) {
     const state = read();
     if (!state.phones.length) return {ok: true, sent: false};
-    const what = await lists();
+    const held = await lists(), what = held && {took: Object.keys(state.taken), ...held};   // the presses this computer has handled: random numbers the phone made, so it knows which of its own no longer wait
     if (!what) return {ok: false, error: 'not read yet'};   // the app has just started: an empty list would wipe the phone's
     const sum = same(what);
     if (onlyNew && state.sum === sum && state.sentKey === state.key.name && now() - state.n < FRESH_MS) return {ok: true, sent: false};   // unchanged, and well inside the 30 days the site keeps a copy
@@ -61,6 +62,29 @@ export function createPhoneLink({storage, lists, call = hosted.call, now = Date.
       n = done.n + 1;
     }
     return {ok: false, error: 'older'};
+  }
+  /** The presses waiting at our site. Each is taken once, and our site deletes it when it is dealt with; one that has to wait stays there. */
+  async function collect() {
+    if (!read().phones.length) return;
+    const got = await site('GET', 'presses');
+    if (!got.ok || !Array.isArray(got.presses)) return;
+    const done = [];
+    let wrote = false;
+    for (const {phone, id, body} of got.presses) {
+      const state = read(), from = state.phones.find(one => one.id === phone);
+      const text = from && !Object.hasOwn(state.taken, id) && openPress({phone, id, body, sign: from.sign, keys: [state.key, ...state.past]});
+      let press = null;
+      try { press = JSON.parse(text || 'null'); } catch { /* not a press */ }
+      if (press && Number.isFinite(press.at)) {
+        const age = now() - press.at, said = age <= PRESS_MS && age > -DAY ? await act(String(press.do), String(press.job)).catch(() => 'later') : 'kept';
+        if (said === 'later') continue;
+        wrote ||= said === 'done';
+        save({...read(), taken: {...Object.fromEntries(Object.entries(read().taken).filter(([, at]) => now() - at < TAKEN_MS)), [id]: Math.min(press.at, now())}});
+      }
+      done.push({phone, id});   // dealt with, taken before, or nobody's we know: it need not wait there
+    }
+    if (done.length) await site('POST', 'presses', {done});
+    if (wrote) changed();
   }
   /** No code was ever made here, and nothing is kept or owed. A file that cannot be opened counts as used. */
   const neverUsed = () => { try { const state = read(); return !state.used && !state.phones.length && !state.owed.length && !state.all; } catch { return false; } };
@@ -139,14 +163,14 @@ export function createPhoneLink({storage, lists, call = hosted.call, now = Date.
     forgetAll: () => queued(async () => {
       open = null;
       if (neverUsed()) return {ok: true, told: gone(await site('DELETE', 'all'))};   // asked once all the same, for an earlier install
-       save({...fresh(), all: true});
+      save({...fresh(), all: true});
       const told = await pay();
       said('all deleted', {ok: told});
       return {ok: true, told};
     }),
     send: () => queued(async () => said('copy', await send())),
-    /** A new copy when the lists changed, or a week after the last one. */
-    sync: () => queued(async () => { const done = await send(true); return done.sent || !done.ok ? said('copy', done) : done; }),
+    /** The phones' presses first, so the copy that follows shows them; then a new copy when the lists changed, or a week after the last one. */
+    sync: () => queued(async () => { await collect().catch(error => appLog('phone', 'presses not read', {error: error.name})); const done = await send(true); return done.sent || !done.ok ? said('copy', done) : done; }),
     /** At start and every 5 minutes: pays what is owed, and learns of a phone that disconnected itself. A phone only the site knows is not ours: it goes. */
     settle: () => queued(async () => {
       const state = read();

@@ -2,7 +2,7 @@
 // The phone's side, byte for byte: jobadabra-phone lib/pair.mjs and modules/phone-keys. The steps and why the number is safe: jobadabra-web docs/superpowers/specs/2026-12-24-phone-copy-design.md.
 // Invariants: a new pair of keys for EVERY request (a kept one would let our site try numbers until two agree); no number is shown, and no key is locked, before `checked` has said yes.
 // Guard: test/unit/main/phone-pair.test.js.
-import {createCipheriv, createECDH, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual} from 'node:crypto';
+import {createCipheriv, createDecipheriv, createECDH, createHash, createHmac, createPublicKey, hkdfSync, randomBytes, timingSafeEqual, verify} from 'node:crypto';
 
 const CURVE = 'prime256v1', POINT = 65, SHOWN = 2 * POINT + 32, PROOF = 32;
 const sha256 = (...parts) => createHash('sha256').update(Buffer.concat(parts.map(part => Buffer.from(part)))).digest();
@@ -39,4 +39,17 @@ export function lockFor({id, name, copyKey, priv, agree, secret = ''}) {
   const key = Buffer.from(hkdfSync('sha256', pair.computeSecret(agree, 'base64'), Buffer.from(secret, 'base64url'), about, 32));
   const cipher = createCipheriv('aes-256-gcm', key, iv).setAAD(about);
   return Buffer.concat([iv, cipher.update(copyKey), cipher.final(), cipher.getAuthTag()]).toString('base64');
+}
+
+/** One press of a phone -> its text, or null: not signed by this phone (`sign`, its public key), or locked with none of `keys` ([{name, bytes}], base64). `about` holds the phone, the press's own number and the key's name, so nothing can be handed in twice under another number. */
+export function openPress({phone, id, body, sign, keys}) {
+  const all = Buffer.from(String(body || ''), 'base64'), sealed = all.subarray(0, -64), point = Buffer.from(sign, 'base64');
+  if (all.length < 12 + 16 + 64 || point.length !== POINT) return null;
+  const key = createPublicKey({format: 'jwk', key: {kty: 'EC', crv: 'P-256', x: point.subarray(1, 33).toString('base64url'), y: point.subarray(33).toString('base64url')}});
+  for (const {name, bytes} of keys) {
+    const about = Buffer.from(`jobadabra press 1 ${phone} ${id} ${name}`);
+    if (!verify('sha256', Buffer.concat([about, sealed]), {key, dsaEncoding: 'ieee-p1363'}, all.subarray(-64))) continue;
+    try { const open = createDecipheriv('aes-256-gcm', Buffer.from(bytes, 'base64'), sealed.subarray(0, 12)).setAAD(about).setAuthTag(sealed.subarray(-16)); return Buffer.concat([open.update(sealed.subarray(12, -16)), open.final()]).toString(); } catch { return null; }
+  }
+  return null;
 }

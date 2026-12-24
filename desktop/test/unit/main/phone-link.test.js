@@ -1,13 +1,30 @@
 // Guard: privacy, safety — without it a phone nobody allowed could open a person's job lists, a disconnected one could open the next copy, or a disconnect could be reported as done while our server never heard of it (lib/phone-link.js).
 // The site and the phone are stand-ins (the real ones: jobadabra-web api/phone-copy.js, jobadabra-phone lib/connection.mjs). Every job, phone and key is made up; no Keychain, no network.
 import assert from 'node:assert/strict';
-import {createDecipheriv, createECDH, createHash, createHmac, hkdfSync, randomBytes} from 'node:crypto';
+import {createCipheriv, createDecipheriv, createECDH, createHash, createHmac, generateKeyPairSync, hkdfSync, randomBytes, sign as signWith} from 'node:crypto';
 import {test} from 'node:test';
 import {READ_MS, createPhoneLink, lockCopy} from '../../../lib/phone-link.js';
 
 const JOBS = {jobs: [{role: 'Office Assistant', company: 'Practice Co'}]}, hash = (...parts) => createHash('sha256').update(Buffer.concat(parts.map(part => Buffer.from(part)))).digest();
 function open(sealed, key, about) { const all = Buffer.from(sealed, 'base64'), cipher = createDecipheriv('aes-256-gcm', key, all.subarray(0, 12)).setAAD(Buffer.from(about)).setAuthTag(all.subarray(-16)); return Buffer.concat([cipher.update(all.subarray(12, -16)), cipher.final()]); }
 
+/** The presses waiting at our site: read, or taken away once dealt with. */
+function waiting(w, method, body) {
+  if (method === 'GET') return {ok: true, presses: w.presses};
+  w.presses = w.presses.filter(press => !body.done.some(one => one.phone === press.phone && one.id === press.id));
+  return {ok: true};
+}
+/** What a connected phone does by itself: open the copy's key, make a press. */
+function phoneSide(w) {
+  /** The key of the copy, as this phone opened its lock. */
+  const keyOf = one => { const about = `jobadabra lock 1 ${one.id} ${one.key}`; return open(one.lock, Buffer.from(hkdfSync('sha256', one.agree.computeSecret(one.hello, 'base64'), one.later ? '' : Buffer.from(one.secret, 'base64url'), about, 32)), about); };
+  /** A press as the phone makes it (jobadabra-phone modules/phone-keys/ios/Sealing.swift). */
+  const pressOf = (one, what, job, {id = randomBytes(16).toString('hex'), at = w.now, signer = one.signer, name = one.key, key = keyOf(one)} = {}) => {
+    const about = Buffer.from(`jobadabra press 1 ${one.id} ${id} ${name}`), iv = randomBytes(12), shut = createCipheriv('aes-256-gcm', key, iv).setAAD(about), sealed = Buffer.concat([iv, shut.update(JSON.stringify({do: what, job, at})), shut.final(), shut.getAuthTag()]);
+    return {phone: one.id, id, body: Buffer.concat([sealed, signWith('sha256', Buffer.concat([about, sealed]), {key: signer, dsaEncoding: 'ieee-p1363'})]).toString('base64')};
+  };
+  return {keyOf, pressOf};
+}
 function world() {
   const w = {now: 1_800_000_000_000, down: false, files: new Map(), phones: [], copy: null, calls: [], link: '', twin: false, lists: JOBS, key: true};
   const storage = {readText: name => w.files.get(name) || '', writeText: (name, text) => w.files.set(name, text), seal: text => Buffer.from(text).toString('base64'), unseal: text => { if (w.broken) throw new Error('cannot open'); return Buffer.from(text, 'base64').toString(); }};
@@ -18,18 +35,22 @@ function world() {
     if (method === 'DELETE' && path === 'all') { w.phones = []; w.copy = null; return {ok: true}; }
     if (method === 'DELETE') { w.phones = w.phones.filter(one => one.id !== path.split('id=')[1]); return {ok: true}; }
     if (path === 'copy') { if (w.copy && body.n <= w.copy.n) return {ok: false, status: 409, error: 'older', n: w.copy.n}; w.copy = body; for (const one of w.phones) if (body.locks[one.id]) Object.assign(one, {lock: body.locks[one.id], key: body.key, later: true}); return {ok: true}; }
+    if (path === 'presses') return waiting(w, method, body);
     if (method === 'GET') return {ok: true, phones: w.phones.map(({id, model, pledge, hello, keys, allowed}) => ({id, model, pledge, hello, keys, allowed}))};
     const one = w.phones.find(phone => phone.id === body.id);
     if (body.hello) one.hello = body.hello; else Object.assign(one, {lock: body.lock, key: body.key, allowed: 'now'});
     return {ok: true};
   };
-  w.app = createPhoneLink({storage, lists: async () => w.lists, call, now: () => w.now, twin: () => w.twin, hasKey: () => w.key});
+  Object.assign(w, {presses: [], acts: [], changes: 0, says: 'done'});
+  w.app = createPhoneLink({storage, act: async (what, job) => { w.acts.push([what, job]); return w.says; }, changed: () => { w.changes += 1; }, lists: async () => w.lists, call, now: () => w.now, twin: () => w.twin, hasKey: () => w.key});
   /** A phone reads the code and asks. */
-  w.scans = (text, id = `phone-${w.phones.length + 1}-${w.calls.length}`) => { const secret = text.split('.')[1], agree = createECDH('prime256v1'), shown = Buffer.concat([agree.generateKeys(), createECDH('prime256v1').generateKeys(), randomBytes(32)]);
-    const one = {id, model: 'iPhone17,3', secret, agree, shown, pledge: hash('jobadabra pledge 1', shown).toString('base64'), hello: null, keys: null, allowed: null}; w.phones.push(one); return one; };
+  w.scans = (text, id = `phone-${w.phones.length + 1}-${w.calls.length}`) => { const secret = text.split('.')[1], agree = createECDH('prime256v1'), signer = generateKeyPairSync('ec', {namedCurve: 'P-256'}), jwk = signer.publicKey.export({format: 'jwk'}), shown = Buffer.concat([agree.generateKeys(), Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url'), randomBytes(32)]);
+    const one = {id, model: 'iPhone17,3', secret, agree, signer: signer.privateKey, shown, pledge: hash('jobadabra pledge 1', shown).toString('base64'), hello: null, keys: null, allowed: null}; w.phones.push(one); return one; };
   w.shows = one => { one.keys = Buffer.concat([one.shown, createHmac('sha256', Buffer.from(one.secret, 'base64url')).update('jobadabra proof 1').update(Buffer.from(one.hello, 'base64')).update(one.shown).digest()]).toString('base64'); };
   /** The copy as this phone can open it, or a throw. */
-  w.reads = (one, copy = w.copy) => { const about = `jobadabra lock 1 ${one.id} ${one.key}`, key = open(one.lock, Buffer.from(hkdfSync('sha256', one.agree.computeSecret(one.hello, 'base64'), one.later ? '' : Buffer.from(one.secret, 'base64url'), about, 32)), about); return JSON.parse(open(copy.copy, key, `jobadabra copy 1 ${copy.key} ${copy.n}`)); };
+  w.reads = (one, copy) => { const {took: _, ...lists} = w.whole(one, copy); return lists; };
+  w.whole = (one, copy = w.copy) => { const about = `jobadabra lock 1 ${one.id} ${one.key}`, key = open(one.lock, Buffer.from(hkdfSync('sha256', one.agree.computeSecret(one.hello, 'base64'), one.later ? '' : Buffer.from(one.secret, 'base64url'), about, 32)), about); return JSON.parse(open(copy.copy, key, `jobadabra copy 1 ${copy.key} ${copy.n}`)); };
+  Object.assign(w, phoneSide(w));
   w.connects = async () => { const {text} = await w.app.begin(1), one = w.scans(text); await w.app.look(); w.shows(one); const seen = await w.app.look(); w.now += READ_MS; assert.equal((await w.app.allow(seen.id)).ok, true); return one; };
   return w;
 }
@@ -119,4 +140,29 @@ test('once a code was made the delete is owed: a 404 does not count as done, a m
   const w = world(); await w.app.begin(1); w.down = 404; assert.equal((await w.app.forgetAll()).told, false); assert.equal(w.app.view().telling, true);
   w.key = false; await w.app.settle(); assert.equal(w.app.view().telling, false);
   const calls = w.calls.length; await w.app.settle(); assert.equal(w.calls.length, calls);
+});
+
+test('a press is done once, and the copy that follows names it', async () => {
+  const w = world(), one = await w.connects(), press = w.pressOf(one, 'save', 'a');
+  w.presses = [press]; await w.app.sync();
+  assert.deepEqual([w.acts, w.presses, w.changes, w.whole(one).took], [[['save', 'a']], [], 1, [press.id]]);
+  w.presses = [press]; await w.app.sync(); assert.deepEqual([w.acts.length, w.presses], [1, []], 'handed in again: taken away, not done again');
+  w.presses = [{...press, id: 'another-number'}]; await w.app.sync(); assert.equal(w.acts.length, 1, 'nor under another number');
+});
+test('only a phone of this computer can press: a strange signature, another phone, an old one or a changed text does nothing', async () => {
+  const w = world(), one = await w.connects(), good = w.pressOf(one, 'save', 'a'), bytes = Buffer.from(good.body, 'base64'); bytes[20] ^= 1;
+  const stranger = generateKeyPairSync('ec', {namedCurve: 'P-256'}).privateKey;
+  w.presses = [w.pressOf(one, 'save', 'a', {signer: stranger}), {...w.pressOf(one, 'save', 'a'), phone: 'nobody'}, w.pressOf(one, 'save', 'a', {at: w.now - 15 * 86400_000}), w.pressOf(one, 'save', 'a', {at: w.now + 3 * 86400_000}), {...good, body: bytes.toString('base64')}, {...good, id: 'short', body: 'eA=='}, w.pressOf(one, 'save', 'a', {at: 'x'})];
+  await w.app.sync(); assert.deepEqual([w.acts, w.presses], [[], []]);
+});
+test('a press that has to wait stays at our site and is tried again', async () => {
+  const w = world(), one = await w.connects(); w.says = 'later'; w.presses = [w.pressOf(one, 'dismiss', 'a')];
+  await w.app.sync(); assert.deepEqual([w.presses.length, w.changes, w.whole(one).took], [1, 0, []]);
+  w.says = 'kept'; await w.app.sync(); assert.deepEqual([w.presses.length, w.changes, w.whole(one).took.length], [0, 0, 1], 'left as it was: the phone hears that too');
+});
+test('a press on its way when the copy\'s key changed still counts', async () => {
+  const w = world(), one = await w.connects(), two = await w.connects(), press = w.pressOf(one, 'save', 'a');
+  await w.app.disconnect(two.id); w.presses = [press]; await w.app.sync();
+  assert.deepEqual(w.acts, [['save', 'a']]);
+  const late = w.pressOf(one, 'save', 'b'); await w.app.disconnect(one.id); w.presses = [late]; await w.app.sync(); assert.equal(w.acts.length, 1, 'a phone that is out presses nothing');
 });
