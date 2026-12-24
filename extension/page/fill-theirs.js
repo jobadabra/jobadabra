@@ -1,4 +1,5 @@
 // The one order of the answers a fill may type: what the person did by hand, then the value kept from the earlier fill, then the kit, the saved details, the AI and the standard choices.
+// But a value the app itself typed from Your details is no edit of theirs: today's detail takes its place (A309, 24 Dec 2026: an old phone number came back after the person had changed it).
 // Every writer of page/fill.js (details, plain fields, choices, menus, operated controls, the letter) fills only what this leaves it. Pure but for the page's own memory of what was kept.
 // Why (20 Dec 2026, coordinator 27: "One shared function decides this order, not a check in each place"): a refill typed the kit's answer over the person's and into a field they had cleared.
 // Invariant: a field the person cleared is offered and never filled. Guard: app-core/test/fill-person-wins.test.js.
@@ -39,11 +40,19 @@
     return own || (same.length === 1 ? same[0] : null);
   };
 
+  // One detail in two spellings: the same letters and figures, or a phone number with and without its code.
+  const bare = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), sameDetail = (a, b) => bare(a) === bare(b) || (/^\d{8,}$/.test(bare(a)) && /^\d{8,}$/.test(bare(b)) && bare(a).slice(-8) === bare(b).slice(-8));
+  /**
+   * What an earlier fill's value (`each`, not the person's) does in a field Your details would fill with `today`: 'detail' = the app typed it from Your details (`each.by`, desktop/lib/changed-facts.js named), so today's detail is typed;
+   * 'ask' = nobody recorded who typed it and today's differs, so today's is offered; '' = it stays (the AI's or the kit's reading of the box, or the same value).
+   */
+  const overDetail = (each, today) => (each.mine || today === undefined ? '' : each.by === 'details' ? 'detail' : !each.by && !sameDetail(each.value, today) ? 'ask' : '');
+
   /** Whether a checkbox belongs to an answer the person gave in the app's drawer (page/tick-ask.js): marked on this page, or kept from the form before it was reopened (`kept`: desktop/lib/kept-boxes.js). */
   const givenBox = (box, kept) => !!box && ('jobadabraGiven' in box.dataset || (kept || []).some(each => each.given && each.key === (box.id || box.name)));
 
-  /** `all`: the fill's answers; `form`: its rows (`given`: a question of checkboxes the person answered in the drawer, givenBox; `unticked`: one with an option they unticked); `kept`: what the app kept (a later pass gives none and goes by the first one's); `details`: the fields the saved details would fill. -> {all, held: the fields no other source may fill}. */
-  const personFirst = (all, form, kept, details = new Set()) => {
+  /** `all`: the fill's answers; `form`: its rows (`given`: a question of checkboxes the person answered in the drawer, givenBox; `unticked`: one with an option they unticked); `kept`: what the app kept (a later pass gives none and goes by the first one's); `details`: the fields the saved details would fill, field -> today's value. -> {all, held: the fields no other source may fill}. */
+  const personFirst = (all, form, kept, details = new Map()) => {
     if (kept) window.__jobadabraTheirs = kept;
     const held = new Set(), mine = [], offeredNow = holdValues(all);
     let rest = offeredNow.passed;
@@ -57,6 +66,9 @@
       // A declaration left for the person ('held') holds back the kit and the AI, never the work-rights table's own answer: the person's fact (app-core/src/work-answer.js; met live, 22 Dec 2026).
       if (each.held && given.some(answer => answer.computed === 'work_table' && answer.use === 'fill')) continue;
       if (each.cleared) { held.add(row.field); rest = rest.map(answer => (answer.field === row.field && answer.use !== 'kind' ? {...answer, use: 'propose'} : answer)); continue; }
+      const over = overDetail(each, details.get(row.field));
+      if (over === 'detail') continue;
+      if (over === 'ask') { held.add(row.field); rest = [...rest.filter(answer => answer.field !== row.field), {field: row.field, value: details.get(row.field), question: each.label, source: 'your details', confidence: 'low', use: 'propose', category: 'contact'}]; continue; }
       // An earlier fill's value takes the place of the kit's and the details' only: any other question goes through the answer call, which gives the same value back once checked (app-core/src/kept-recheck.js).
       // `once`: read by a build that did not read a knockout twice, so a kit answer that is only offered stays offered: the old value is not typed in its place.
       if (!each.mine && (given.some(answer => answer.source !== 'kit' || (each.once && answer.use === 'propose')) || !(given.length || details.has(row.field)))) continue;

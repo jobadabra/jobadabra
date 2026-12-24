@@ -8,7 +8,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {createAnswerChains} from '../../../lib/answer-chain.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
-import {changedFactsFor, createChangedFacts, currentKit, quoteGone, stillSaid, withCurrentKits} from '../../../lib/changed-facts.js';
+import {changedFactsFor, createChangedFacts, currentKit, detailStands, quoteGone, stillSaid, withCurrentKits} from '../../../lib/changed-facts.js';
 import {createKeptForms, keptFormsFor} from '../../../lib/kept-forms.js';
 import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
 import {refillChanged} from '../../../lib/refill-changed.js';
@@ -282,4 +282,32 @@ test('ten waiting forms after one changed fact: one comparison for all, then one
   assert.ok(calls - unchanged <= 20, 'at most two more a form');
   assert.equal(first.judge.calls, 1);
   assert.deepEqual(again.map(each => [each.asked, each.typed.notice]), forms.map(() => [['notice'], '0 months']));
+});
+
+test('a contact detail the app typed: an old one is found with no AI and dropped, today\'s and the person\'s own stay', async t => {
+  const r = rig(t), PHONE = 'Phone number', field = (value, over) => ({id: 'phone', name: 'phone', type: 'tel', label: PHONE, value, declares: 'settled', ...over});
+  const save = (value, by = {}) => r.kept.save('s7', JOB, {url: sessionTabUrl(JOB, 's7'), storage: {cookies: [], origins: []}, snapshot: {files: [], fields: [field(value, by.over)]}}, {byPerson: !!by.byPerson});
+  const won = value => r.chains.note(JOB, [{question: PHONE, field: 'phone', type: 'tel', looked: [], won: {place: 'your details', value}, outcome: 'filled', wrote: value, kept: '079 111 11 11'}]);
+  r.saved.contact = {phone: '+41 79 111 11 11', email: 'ada@example.test'};
+  save('079 111 11 11'); won('+41791111111');
+  assert.equal(await r.changed.held('s7'), 0);
+  assert.equal(r.changed.named(JOB, r.kept.theirsFor(JOB)).values[0].by, 'details');
+  r.saved.contact = {phone: '+41 79 222 22 22', email: 'ada@example.test'};
+  assert.deepEqual([await r.changed.held('s7', {sure: true}), r.judge.calls], [1, 0]);
+  r.saved.contact = {};
+  assert.equal(await r.changed.held('s7'), 0, 'details that could not be read are no change');
+  r.saved.contact = {phone: '+41 79 222 22 22'};
+  assert.equal(await r.changed.drop(JOB), 1);
+  r.saved.contact = {phone: '+41 79 111 11 11'};
+  save('079 111 11 11');
+  assert.equal(await r.changed.held('s7'), 0, 'the old number saved again is today\'s');
+  save('079 333 33 33', {byPerson: true});
+  assert.equal(await r.changed.held('s7'), 0, 'theirs');
+  assert.equal(r.changed.named(JOB, r.kept.theirsFor(JOB)).values[0].by, undefined);
+});
+
+test('one detail in another spelling, or a part of it, is the same detail', () => {
+  const contact = {full_name: 'Ada Maria Tester', phone: '+41 79 000 00 00', email: 'ada@example.test'};
+  assert.deepEqual(['Ada', 'Tester', '+41790000000', '079 000 00 00', '+41', 'ada@example.test'].map(each => detailStands(each, contact)), [true, true, true, true, true, true]);
+  assert.deepEqual(['Adele', '+41791111111', 'old@example.test'].map(each => detailStands(each, contact)), [false, false, false]);
 });

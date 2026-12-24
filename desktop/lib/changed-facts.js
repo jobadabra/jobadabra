@@ -33,18 +33,31 @@ export function stillSaid(quote, lines) {
 /** Pure: whether the line an answer quoted was saved and its words are not any more. No quote, or one too short to tell: false, its source is unknown. */
 export const quoteGone = (quote, lines) => words(quote).length >= SHORTEST && !stillSaid(quote, lines);
 
+const figures = text => String(text ?? '').replace(/\D/g, '');
+/** Pure: whether a contact detail the app typed (`value`) is still one of today's (`contact`: {phone, email, ...}): the same words, a part of the name, or the phone number with or without its code. No details read: true. */
+export function detailStands(value, contact) {
+  const now = Object.values(contact || {}).filter(each => typeof each === 'string' && each.trim()), digits = figures(value).replace(/^0+/, ''), number = /^[\d\s+()./-]+$/.test(String(value).trim());
+  return !now.length || now.some(each => holds(plain(each), plain(value)) || (number && !!digits && (figures(each).endsWith(digits) || figures(each).startsWith(digits))));
+}
+const cut = text => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);   // as answer-chain.js keeps a question
+// The record of how this very value came about: the same question holding the same value.
+const wonOf = (told, each, value) => told.find(one => one.question === cut(each.label) && one.won && [one.won.value, one.kept, one.wrote].some(held => held && same(held, value)))?.won;
+const FROM_DETAILS = 'your details';
+
 /** Pure: a kept form's `answers` whose quoted line is gone from `lines`, as [{each, quote, again}]. `dropped`: what was dropped before: the same value read from the page again, its question not asked since, is still the old one (`again`). `said`: the form's question records (lib/kept-questions.js); `chain`: the job's answer record (lib/answer-chain.js), or null. */
-export function changedAnswers(answers, said, chain, lines, dropped = []) {
+export function changedAnswers(answers, said, chain, lines, dropped = [], contact = null) {
   const {recordOf} = pairing(answers), told = Object.values(chain?.fields || {});
   const quoteOf = each => {
     if (each.answer.mine === true) return '';
     const record = recordOf(each, said)?.answer;
     // `cited: false`: the quote was in no saved line when it was asked (app-core/src/answer-route.js), so its absence today says nothing.
     if (record?.source && record.cited !== false && same(record.value, each.answer.value)) return record.source;
-    const won = told.find(one => one.question === String(each.label).replace(/\s+/g, ' ').trim().slice(0, 500) && same(one.won?.value, each.answer.value))?.won;
+    const won = wonOf(told, each, each.answer.value);
     return won && SAVED_FACTS.has(won.fact) ? won.quote || '' : '';
   };
-  const back = each => each.answer.mine !== true && !recordOf(each, said) && dropped.some(one => asKey(one.label) === asKey(each.label) && same(one.value, each.answer.value));
+  // A contact detail the app typed is compared with today's, no AI: another one is an old one, the same one stands whatever was dropped before.
+  const detail = each => { const won = each.answer.mine === true ? null : wonOf(told, each, each.answer.value); return won?.place === FROM_DETAILS && won.value ? (detailStands(won.value, contact) ? 'stands' : 'old') : ''; };
+  const back = each => detail(each) === 'old' || detail(each) === '' && each.answer.mine !== true && !recordOf(each, said) && dropped.some(one => asKey(one.label) === asKey(each.label) && same(one.value, each.answer.value));
   return answers.map(each => ({each, quote: quoteOf(each), again: back(each)})).filter(({quote, again}) => again || quoteGone(quote, lines));
 }
 
@@ -70,16 +83,16 @@ async function judge(quotes, lines, client, model) {
 }
 
 /**
- * This profile's check. `texts()`: the saved pages now, as they stand, {profile, standard, cvFacts}; `ai()`: {client, model}, or null. A line whose words are gone is read once by the AI against today's lines, for all forms together, and its
+ * This profile's check. `texts()`: the saved pages now, as they stand, {profile, standard, cvFacts, contact}; `ai()`: {client, model}, or null. A line whose words are gone is read once by the AI against today's lines, for all forms together, and its
  * verdict is remembered until the saved lines change.
  * -> {drop(jobUrl): drops the changed answers of the job's kept form before it is filled again -> how many; held(session, {sure}): how many changed answers the kept form holds now (`sure`: only those the AI judged, not
  * the ones it could not read); kit(jobUrl, kit): the kit without its changed answers}. A line the AI could not judge counts as changed: its question is left open, never answered with the old value. None of them throws.
  */
 export function createChangedFacts({kept, chains, texts, ai = async () => null, log = appLog}) {
   let last = {lines: '', verdicts: new Map(), asking: Promise.resolve()};
-  async function linesNow() {
-    const {profile, standard, cvFacts} = await texts();
-    return String(profile || '').trim() ? linesOf(profile, standard, cvFacts) : null;   // an unreadable or empty Profile is no change of every fact
+  async function savedNow() {
+    const {profile, standard, cvFacts, contact} = await texts();
+    return String(profile || '').trim() ? {lines: linesOf(profile, standard, cvFacts), contact} : null;   // an unreadable or empty Profile is no change of every fact
   }
   /** The verdicts on `quotes` (each gone from `lines`): quote -> true | false, or undefined when nobody could say. One ask at a time, so side-by-side forms share it. */
   async function verdictsOn(quotes, lines) {
@@ -99,8 +112,8 @@ export function createChangedFacts({kept, chains, texts, ai = async () => null, 
   }
   const quiet = (work, none) => async (...given) => { try { return await work(...given); } catch (error) { log('answers', 'changed facts not checked', {error: String(error?.message || error).slice(0, 200)}); return none(...given); } };
   async function changedOf(form, sure = false) {
-    const lines = form?.answers?.length ? await linesNow() : null;
-    const gone = lines ? changedAnswers(form.answers, kept.saidOf(form.session, form.jobUrl), chains.read(form.jobUrl), lines, form.dropped) : [];
+    const now = form?.answers?.length ? await savedNow() : null, lines = now?.lines;
+    const gone = now ? changedAnswers(form.answers, kept.saidOf(form.session, form.jobUrl), chains.read(form.jobUrl), lines, form.dropped, now.contact) : [];
     if (!gone.length) return [];
     const asked = gone.filter(({again}) => !again).map(({quote}) => quote), verdicts = asked.length ? await verdictsOn(asked, lines) : new Map();
     return gone.filter(({quote, again}) => again || (sure ? verdicts.get(quote) === true : verdicts.get(quote) !== false)).map(({each}) => each);
@@ -114,7 +127,7 @@ export function createChangedFacts({kept, chains, texts, ai = async () => null, 
   }, () => 0);
   const held = quiet(async (session, {sure = false} = {}) => (await changedOf(kept.formOf(session), sure)).length, () => 0);
   const kit = quiet(async (jobUrl, drafted) => {
-    const lines = drafted?.answers?.length ? await linesNow() : null;
+    const lines = drafted?.answers?.length ? (await savedNow())?.lines : null;
     if (!lines) return drafted;
     const chain = chains.read(jobUrl), quotes = (chain?.kit?.answers || []).filter(one => SAVED_FACTS.has(one.fact) && quoteGone(one.quote, lines)).map(one => one.quote);
     const verdicts = quotes.length ? await verdictsOn(quotes, lines) : new Map();
@@ -122,7 +135,13 @@ export function createChangedFacts({kept, chains, texts, ai = async () => null, 
     if (now !== drafted) log('answers', 'kit answers left out: their saved fact changed', {count: drafted.answers.length - now.answers.length});
     return now;
   }, (_, drafted) => drafted);
-  return {drop, held, kit};
+  /** A kept form's values for the page (lib/kept-forms.js theirsFor) with who typed each: `by` 'details' (the app, from Your details) or 'other' (the kit, the AI, a setting); none when nobody recorded it. */
+  function named(jobUrl, theirs) {
+    if (!theirs?.values?.length) return theirs;
+    const told = Object.values(chains.read(jobUrl)?.fields || {}), by = each => { const won = each.mine || each.value === undefined ? null : wonOf(told, each, each.value); return won ? {by: won.place === FROM_DETAILS ? 'details' : 'other'} : {}; };
+    return {...theirs, values: theirs.values.map(each => ({...each, ...by(each)}))};
+  }
+  return {drop, held, kit, named};
 }
 
 let sources = null;
@@ -132,7 +151,7 @@ const sourceOf = (storage, name) => async () => { if (!sources) throw new Error(
 const instances = new WeakMap();
 /** This app profile's check, one per storage: the saved pages as they stand (lib/server-env.js savedPages). One with no folder (a test's `{}`) checks nothing. */
 export function changedFactsFor(storage) {
-  if (typeof storage?.path !== 'function') return {drop: async () => 0, held: async () => 0, kit: async (_, kit) => kit};
+  if (typeof storage?.path !== 'function') return {drop: async () => 0, held: async () => 0, kit: async (_, kit) => kit, named: (_, theirs) => theirs};
   if (!instances.has(storage)) instances.set(storage, createChangedFacts({kept: keptFormsFor(storage), chains: answerChainsFor(storage), texts: sourceOf(storage, 'texts'), ai: sourceOf(storage, 'ai')}));
   return instances.get(storage);
 }
