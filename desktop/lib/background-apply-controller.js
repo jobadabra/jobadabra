@@ -19,7 +19,7 @@ import {sessionTabUrl} from './session-tab.js';
 import {answeringNow} from './ext-http-timing.js';
 import {FILL_HANDOVER, createBrowserHealth, createFillWatch, createHeldWatch} from './browser-unanswered.js';
 import {createFillProgress} from './fill-progress.js';
-import {keptFormsFor} from './kept-forms.js';
+import {keptFormsFor} from './kept-forms.js'; import {changedFactsFor} from './changed-facts.js'; import {answerSaved} from './saved-answers.js';
 import {createFormKeeper} from './kept-forms-keeper.js';
 import {reportProblem} from './problem-report.js';
 import {sendRefused} from './state-checks.js';
@@ -75,7 +75,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   store ||= createBackgroundApplyStore(storage, {stopped: stop, now});
   // Why (2026-10-28, CI #2324): the controller is created when the apply handlers register, before any background job exists; the browser reads storage.path, so it is built on first use.
   const browserOf = () => (browser ||= createBackgroundBrowser(storage));
-  keeper ||= createFormKeeper({kept: keptFormsFor(storage), page: id => browserOf().pageSocket(id), send: (method, params) => browserOf().send(method, params), log, missing: (item, code) => reportProblem({key: item.id, signal: 'state', check: 'kept-missing', code})});
+  keeper ||= createFormKeeper({kept: keptFormsFor(storage), changed: changedFactsFor(storage), factChanged: () => answerSaved(storage), page: id => browserOf().pageSocket(id), send: (method, params) => browserOf().send(method, params), log, missing: (item, code) => reportProblem({key: item.id, signal: 'state', check: 'kept-missing', code})});
   setServedCopyGone(id => keeper.forget(id));
   const linkedin = easyApplyBatch({storage, send: (method, params) => browserOf().send(method, params), readSession, log, now});
   // Asks the owned worker to poll now (lib/background-browser.js wake), never waited for: that poll is served on the serial turn that may have asked for it. Two unanswered
@@ -400,7 +400,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       if (HANDOFF.has(state.state)) return {ok: true, manual: true, reason: state.reason};
       // Why (A176): the person's cursor is still in a field they typed in, so the gate is not asked yet: the job stays as it is and is judged again once they leave it.
       if (held) return {ok: true};
-      const theirs = {filesLeft: keeper.filesLeft?.(item.id), notTheirs: keeper.notTheirs?.(item.id)};
+      const theirs = {filesLeft: keeper.filesLeft?.(item.id), notTheirs: keeper.notTheirs?.(item.id) || await keeper.oldFact?.(item.id)};
       const permit = await store.reserve(item.url, item.id, owner, {...proof, ...theirs}, config());
       keeper.heldSend?.(item.id, permit, theirs);
       const reserved = await store.read(item.url, {known: true});

@@ -25,7 +25,7 @@ async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = 
   const aiClient = {messages: {create: async (request, options) => {
     if (options.headers['x-jp-action'] === 'open_questions') {   // which open questions do the new lines bear on
       if (!touched) throw new Error('the AI is busy');
-      const text = request.messages[0].content, ids = [...text.matchAll(/^(q\d+): (.*)$/gm)].filter(([, , label]) => touched.includes(FIELDS.find(each => each.label === label).field)).map(([, id]) => id);
+      const text = request.messages[0].content, ids = [...text.matchAll(/^(q\d+): (.*)$/gm)].filter(([, , label]) => touched.includes(FIELDS.find(each => each.label === label.replace(/ \[answered: .*$/, '')).field)).map(([, id]) => id);
       judged.push(text);
       const part = judged.length;
       together = Math.max(together, ++running);

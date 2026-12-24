@@ -11,7 +11,7 @@ const MAX_QUESTIONS = 200, SESSION = /^[\w-]{1,64}$/;
 const keyOf = each => `${each.field}\n${each.label}`;
 const setId = facts => createHash('sha256').update(facts.join('\n')).digest('hex').slice(0, 16);
 
-/** `addressOf`: a job address's identity, '' for none (kept-forms.js). The records in `folder`: note(session, jobUrl, {asked, facts}), of(session, jobUrl) -> [{field, label, answer, facts}], forget(session), sweep(keepMs). */
+/** `addressOf`: a job address's identity, '' for none (kept-forms.js). The records in `folder`: note(session, jobUrl, {asked, facts}), of(session, jobUrl) -> [{field, label, answer, facts}], drop(session, records), forget(session), sweep(keepMs). */
 export function createKeptQuestions(folder, {addressOf, now = Date.now}) {
   const file = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, `${session}.json`) : '');
   const load = session => { try { return JSON.parse(fs.readFileSync(file(session), 'utf8')); } catch { return null; } };
@@ -30,6 +30,11 @@ export function createKeptQuestions(folder, {addressOf, now = Date.now}) {
     const kept = load(session);
     return mine(kept, jobUrl) ? kept.said.map(({field, label, answer, set}) => ({field, label, answer, facts: kept.sets[set] || []})) : [];
   }
+  /** Drops these records ([{field, label}]) of a session: their questions were never asked, as far as a restore knows. */
+  function drop(session, gone) {
+    const kept = load(session), away = new Set(gone.map(keyOf));
+    if (kept?.version === 1 && away.size) writePrivate(file(session), JSON.stringify({...kept, said: kept.said.filter(each => !away.has(keyOf(each)))}));
+  }
   const forget = session => { if (file(session)) fs.rmSync(file(session), {force: true}); };
   /** Drops every record not written to for `keepMs` whose form is not kept either (`held`), or unreadable. */
   function sweep(keepMs, held = () => false) {
@@ -37,7 +42,7 @@ export function createKeptQuestions(folder, {addressOf, now = Date.now}) {
     try { names = fs.readdirSync(folder).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)); } catch { /* nothing kept yet */ }
     for (const session of names) { const kept = load(session); if (!(kept?.version === 1 && (held(session) || now() - kept.at < keepMs))) forget(session); }
   }
-  return {note, of, forget, sweep};
+  return {note, of, drop, forget, sweep};
 }
 
 // The fill report's fixed reason for an answer that is only shown (extension/page/fill-report.js traceChoiceReason).
