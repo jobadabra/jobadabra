@@ -252,6 +252,16 @@ test('what the page shows after the send decides the word, and only a page that 
   }
 });
 
+test('a check that needs the person is reported as soon as the form is held, before any press; a page that only looks like it, or no answer, is not (24 Dec 2026)', async () => {
+  for (const [find, told, said] of [['check', [{check: true}], ['check true']], [true, [], []], [false, [], []]]) {
+    const w = await sendWorld({find});
+    await w.press.lookForCheck(w.page);
+    assert.deepEqual([w.told, w.said.filter(step => /check/.test(step)), w.asked], [told, said, []], String(find));
+  }
+  const w = await world();
+  await w.press.lookForCheck({});   // a page nobody holds
+});
+
 test('never past an unsolved check: Send clicks nothing, and the drawer goes on once it is solved', async () => {
   let clicks = 0;
   const w = await sendWorld({find: 'check', clicks: () => { clicks += 1; }, page: {check: true}});

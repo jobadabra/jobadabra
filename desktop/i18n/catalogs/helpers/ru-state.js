@@ -297,6 +297,7 @@ export const messages = {
   "filling": "Заполнение",
   "submittingSoon": "Скоро отправка",
   "inCloud": "Отправка из нашего облака",
+  "fillingServer": "Заполняется на наших серверах",
   "submitting": "Отправка…",
   "connectionOff": "Подключение отключено",
   "fillingFields": "Заполнение · {done} из {total} полей всего",

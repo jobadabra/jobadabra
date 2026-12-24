@@ -239,7 +239,7 @@ export async function answerContext(env, url) {
   // The strategy's search settings (roles, places, what the user aims for): a proposal should serve that, not just the CV.
   const search = await searchText(env);
   const cvFacts = cvFactsBlock(await Promise.resolve(env.CV_FACTS_TEXT).catch(() => ''));   // from the imported CV, never imported by a fill
-  const via = String((await Promise.resolve(env.jobSource?.(url)).catch(() => '')) || '');   // how the search found the job (A146): the one source a how-did-you-hear answer may name
+  const via = String((await Promise.resolve(env.jobSource?.(url)).catch(() => '')) || '').replace(/^added by hand$/, '');   // how the search found the job (A146): the one source a how-did-you-hear answer may name; the search's word for a job the person added is no source
   return { found, kit, profile, standard, search, cvFacts, mine, via };
 }
 
@@ -298,7 +298,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   if (permits.unknown?.length) await env.onUnknownCountries?.(permits.unknown);   // the desktop app adds the country's row to Your details, to be answered once
   const declared = test ? { answers: counted } : await settleDeclared(permits.answers, { fields, place: job.location, lines, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
   // An answer an employer can reject on by itself is read a second time against what they saved (knockout-check.js).
-  const knockouts = test ? { answers: declared.answers } : await settleKnockouts(declared.answers, { fields, lines, job, posting: page_text, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
+  const knockouts = test ? { answers: declared.answers } : await settleKnockouts(declared.answers, { fields, lines, job, posting: page_text, via, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
   const paid = knockouts.answers, typeOf = Object.fromEntries(fields.map((f) => [f.field, f.type]));
   const optionsOf = Object.fromEntries(fields.map((f) => [f.field, Array.isArray(f.options) ? f.options : []]));
   const choiceChecked = paid.map((a) => consentKind(a, typeOf[a.field], optionsOf[a.field]) || legalChoice(floorOfficeCommitment(floorJobSource(a, optionsOf[a.field], via), optionsOf[a.field]), typeOf[a.field]));   // a legal-looking choice is asked once, not held (answer-declarations.js)

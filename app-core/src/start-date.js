@@ -12,7 +12,7 @@ export const START_ASKS_SCHEMA = {
     type: 'object',
     additionalProperties: false,
     required: ['field', 'kind', 'notice', 'amount', 'unit', 'month_end', 'date'],
-    properties: { field: { type: 'string' }, kind: { type: 'string', enum: ['date', 'duration', 'unclear'] }, notice: { type: 'boolean' }, amount: { type: 'number' }, unit: { type: 'string', enum: ['day', 'week', 'month', ''] }, month_end: { type: 'boolean' },
+    properties: { field: { type: 'string' }, kind: { type: 'string', enum: ['date', 'duration', 'both', 'unclear'] }, notice: { type: 'boolean' }, amount: { type: 'number' }, unit: { type: 'string', enum: ['day', 'week', 'month', ''] }, month_end: { type: 'boolean' },
       date: { type: 'string' } },
   },
 };
@@ -38,7 +38,9 @@ export function startFromNotice(ask, { now = Date.now() } = {}) {
   const today = utcDay(now);
   let end = ask.unit === 'month' ? addMonths(today, amount) : today + amount * (ask.unit === 'week' ? 7 : 1) * DAY_MS;
   if (ask.month_end === true) { const d = new Date(end); end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), lastOfMonth(d.getUTCFullYear(), d.getUTCMonth())); }
-  return new Date(end + DAY_MS).toISOString().slice(0, 10);
+  let start = end + DAY_MS;
+  while (amount === 0 && !ask.month_end && [0, 6].includes(new Date(start).getUTCDay())) start += DAY_MS;   // no notice at all: the next working day, never a weekend
+  return new Date(start).toISOString().slice(0, 10);
 }
 
 /**
@@ -54,11 +56,25 @@ export function applyStart(answers, starts, { now = Date.now() } = {}) {
     if (ask.kind === 'unclear' || (ask.kind === 'duration' && (!ask.notice || ask.date || isoDay(a.value)))) {
       return { ...a, value: '', category: 'preference', use: 'propose', guess: undefined };
     }
+    if (ask.kind === 'both') return withDate(a, ask, now);
     if (ask.kind !== 'date') return a;
     const date = ask.notice ? startFromNotice(ask, { now }) : null;
     if (date) return { ...a, value: date, use: 'fill', fact: 'notice_period', computed: 'notice', guess: undefined };
     return passed(ask.date, now) ? { ...a, value: '', use: 'propose', expired: true, guess: undefined } : a;
   });
+}
+
+/**
+ * A question that asks for the notice and the start together is answered with both: the AI's sentence holds the saved notice, the code its date.
+ * Why (24 Dec 2026, seen live): "What is your current availability, and what is your earliest possible start date?" was left to the person as "your own choice" though the notice was saved.
+ * A sentence without its one place for the date, or a notice the code cannot count, is not typed.
+ */
+function withDate(a, ask, now) {
+  const text = String(a.value || ''), day = ask.notice ? startFromNotice(ask, { now }) : null;
+  if (day && ask.amount === 0 && !ask.month_end && text && !/[\d{]/.test(text)) return { ...a, use: 'fill', fact: 'notice_period', computed: 'notice', guess: undefined };   // "I can start immediately": true on any day it is read
+  if (day && text.split('{date}').length === 2) return { ...a, value: text.replace('{date}', day), use: 'fill', fact: 'notice_period', computed: 'notice', guess: undefined };
+  if (!ask.notice && text && !text.includes('{date}')) return passed(ask.date, now) ? { ...a, value: '', use: 'propose', expired: true, guess: undefined } : a;
+  return { ...a, value: '', category: 'preference', use: 'propose', guess: undefined };
 }
 
 const isoDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || '').trim());

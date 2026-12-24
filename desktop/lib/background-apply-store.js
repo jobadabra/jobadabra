@@ -79,7 +79,7 @@ function unclaimable(state, session, owner) {
 const UNREADABLE_RUN = Symbol('unreadable run');
 const NO_APPLICATION = 'no_application';   // the code of `appOf`'s error: no Application record, so nothing can ever be written for the job
 /** Build a serialized controller over Applications sections/events; failed store writes reject before any launch or submit is authorized. */
-export function createBackgroundApplyStore(storage, {call = engineCall, now = backgroundWaitNow, realNow = Date.now, uuid = randomUUID, stopped = () => false, log = appLog, sendOwner = sendOwnerFor(storage)} = {}) {
+export function createBackgroundApplyStore(storage, {call = engineCall, now = backgroundWaitNow, realNow = Date.now, uuid = randomUUID, stopped = () => false, log = appLog, sendOwner = sendOwnerFor(storage), wait} = {}) {
   const pressLines = createPressLines({log, now: realNow});   // one line per Submit and per later result (A90)
   const lane = createStoreLane({now: realNow});   // at most 3 calls at once, the person's job first; what this app last wrote (`known`)
   const ask = (entity, method, args = {}) => lane.run(args, () => call(storage, entity, method, args));
@@ -96,7 +96,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return result;
   };
   /** The job's own chain (and `PRESS` when `press`): `work(app)` runs after every earlier step of that job, never beside one. */
-  const serial = async (url, work, press = false) => { const app = await appOf(url); return chain(press ? [app.id, PRESS] : [app.id], () => work(app)); };
+  const serial = async (url, work, press = false, known = false) => { const app = await appOf(url, known); return chain(press ? [app.id, PRESS] : [app.id], () => work(app)); };
   /** A step of the app's own fill in Background: `work(app, known)` goes by what this app last wrote. Never for Full automation, a press, or what the person's word starts, moves or ends: those read the store.
    * `state: false`: only the job's record is remembered. A claim takes it so: until a browser holds the run, another computer with the same store may cancel it; after that it may not (handoff). */
   const step = async (url, work, {state = true} = {}) => {
@@ -141,9 +141,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return await save(app, {...state, ...checkAfter(state, reason), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     } finally { if (lowers && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app); }
   };
-  const {reserveFor, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines, sendOwner});
-
-  const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, sendOwner, now, realNow, uuid});
+  const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load});
+  const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, reserveBehind, sendOwner, now, realNow, uuid});
   /** The stored run. `known`: what this app last wrote of it will do (nothing is decided on it). */
   async function read(url, {known = false} = {}) { return load(await appOf(url, known), known); }
   // Whether the run the store holds for this job ended without an answer (Stop, Cancel, a quit or an update before the press) and starts afresh when the person applies again, in ANY mode.
@@ -336,6 +335,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return serial(url, async app => {
       const state = await load(app);
       if (!state || state.session !== session) return null;
+      if (quit) await reserveMissing(app, state);   // the person's Send whose reservation was still on its way at the quit
       if (pageGone && sentAtCheck(state)) return manual(app, state, UNKNOWN);
       if (quit) {
         const recovered = await recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate});
@@ -453,10 +453,10 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * cs 4/4 (model A): hands an item that has not pressed to the cloud. -> the saved `cloud` state, or null when it cannot press any more (handed over, pressed, receipt), is not Full automation, or is another session's.
    * The item keeps its own stamp (mode, chosenAt, autoConfirmedAt); the Mac then never claims, readies or reserves it again, and the next start's quit sweep leaves it (state is not BEFORE_PRESS).
    */
-  async function sendToCloud(url, session, {fillOnly = false} = {}) {   // `fillOnly`: only a one-job run marks a Fill item (background-apply-cloud.js adopt)
+  async function sendToCloud(url, session, {fillOnly = false} = {}) {   // `fillOnly`: only a one-job run marks a Fill item (background-apply-cloud.js adopt). It presses nothing, so neither "It was not sent" nor the job's own limit keeps it here (24 Dec 2026)
     return serial(url, async app => {
       const state = await load(app);
-      if (!state || state.session !== session || state.mode !== (fillOnly ? 'fill' : 'auto') || state.notSentAt || state.manualOverride || !BEFORE_PRESS.has(state.state) || limited(app, state) || await openPress(app)) return null;   // a limited job is never sent from our servers either
+      if (!state || state.session !== session || state.mode !== (fillOnly ? 'fill' : 'auto') || (!fillOnly && (state.notSentAt || limited(app, state))) || state.manualOverride || !BEFORE_PRESS.has(state.state) || await openPress(app)) return null;   // a limited job is never sent from our servers either
       await sendOwner.give(url);   // given back first: our server drops a job this computer still holds
       return save(app, {...state, state: 'cloud', was: state.state, cloudAt: realNow()});
     });
@@ -487,5 +487,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {calls: lane.calls, queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, afterCheck, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication, front: lane.front, isFront: lane.isFront};
+  return {calls: lane.calls, queue, ended, claim, handoff, ready, checkpoint, reserve, reserveSent, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, afterCheck, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication, front: lane.front, isFront: lane.isFront};
 }

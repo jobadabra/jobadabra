@@ -13,7 +13,7 @@ import {chromium} from '../../e2e/lib/visit-page.mjs';
 import {openCdpSession} from '../../lib/cdp-session.js';
 import {attachLive} from '../../ready-fill/live.mjs';
 
-const PAGE = `<!doctype html><body style="margin:0;height:4000px"><input id="q" style="position:absolute;left:20px;top:1100px;width:300px;height:40px">`;
+const PAGE = `<!doctype html><body style="margin:0;height:4000px"><input id="q" style="position:absolute;left:20px;top:1100px;width:300px;height:40px"><select id="s" aria-label="Permit" style="position:absolute;left:20px;top:1300px;width:300px;height:40px"><option value="">Choose</option><option value="y">Yes</option></select>`;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const until = async (read, what) => { for (let i = 0; i < 200; i++) { const got = await read(); if (got) return got; await pause(50); } throw new Error(`never: ${what}`); };
 
@@ -35,8 +35,8 @@ test('A226: scroll, wait, click goes to the page and typing lands in the field',
   const cdp = await openCdpSession(tab.webSocketDebuggerUrl);
   const read = async expression => (await cdp.send('Runtime.evaluate', {expression, returnByValue: true})).result?.value;
   await until(() => read('!!document.getElementById("q")'), 'the page');
-  let input, shown, said = [];
-  await attachLive({send: m => { if (m.kind === 'frame' || m.kind === 'first') shown = m; }, onMessage: fn => { input = fn; }, onClose: () => {}}, cdp, {watchPress: () => why => said.push(why || 'sent')});
+  let input, shown, list = null, said = [];
+  await attachLive({send: m => { if (m.kind === 'frame' || m.kind === 'first') shown = m; if (m.kind === 'select') list = m; }, onMessage: fn => { input = fn; }, onClose: () => {}}, cdp, {watchPress: () => why => said.push(why || 'sent')});
   await input({t: 'mouse', type: 'mouseWheel', x: 500, y: 350, deltaX: 0, deltaY: 900});
   await until(async () => await read('scrollY') === 900, 'the scroll');
   // The person waits to see the page: a press is made on a picture that knows its place (until then the app rightly refuses it). The old code never got one.
@@ -47,4 +47,12 @@ test('A226: scroll, wait, click goes to the page and typing lands in the field',
   assert.deepEqual(said, ['sent']);
   for (const key of 'hi') { await input({t: 'key', type: 'keyDown', key, text: key}); await input({t: 'key', type: 'keyUp', key, up: true}); }
   await until(async () => await read('document.getElementById("q").value') === 'hi', 'the typed text');
+  // Owner, 24 Dec 2026, his iPhone: a dropdown further down the page flashed open and shut, because its list was looked for as if the page had not been scrolled.
+  const still = await until(() => shown?.sy === 900 && shown, 'a picture that knows its place after the typing');
+  const down = {t: 'mouse', x: 100, y: 420, button: 'left', clickCount: 1, sx: still.sx, sy: still.sy};
+  await input({...down, type: 'mousePressed', buttons: 1});
+  await input({...down, type: 'mouseReleased', buttons: 0});
+  assert.deepEqual([list?.label, list?.options.map(option => option.value)], ['Permit', ['', 'y']]);
+  await input({t: 'choose', id: list.id, value: 'y'});
+  await until(async () => await read('document.getElementById("s").value') === 'y', 'the chosen answer');
 });
