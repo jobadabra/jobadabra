@@ -66,8 +66,8 @@ export function nextLine({version = '', why = ''} = {}) {
 
 /** The Telegram notice (lib/notice.mjs): `kind` live | failed | ended | broken. */
 export function messageOf(kind, {version, reason = '', run = '', repo = '', next = {}}) {
-  // Why (10 Nov 2026, owner: every message reads like the Central scout one): the headline names the version and what happened, the one verdict line says what it means for the owner.
-  // Why (24 Dec 2026, owner via coordinator 27, "As soon as the last is accepted"): the acceptance also says what goes next (nextLine).
+  // Why (10 Nov 2026, owner: every message reads like the Central scout one; 24 Dec 2026, "As soon as the last is accepted": the acceptance also says what goes next, nextLine): the headline names the
+  // version and what happened, the one verdict line says what it means for the owner.
   if (kind === 'live') return notice({icon: '✅', title: `Jobadabra ${version} is live on the Microsoft Store`, verdict: ['Microsoft accepted it.', nextLine(next)].filter(Boolean).join(' '), run: STORE_PAGE, linkText: 'Open the Store page'});
   if (kind === 'failed') {
     return notice({title: `Microsoft did not accept Jobadabra ${version}`, verdict: 'It is not sent again by itself: the next newer stable that passes goes on Monday or Thursday.', run,
