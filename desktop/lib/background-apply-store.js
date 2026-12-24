@@ -141,7 +141,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return await save(app, {...state, ...checkAfter(state, reason), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     } finally { if (lowers && storedMax(app.apply_readiness) !== BACKGROUND) await markBackground(app); }
   };
-  const {reserveFor, reserveBehind, reserveMissing, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log});
+  const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, hasReservation} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load});
   const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, reserveBehind, sendOwner, now, realNow, uuid});
   /** The stored run. `known`: what this app last wrote of it will do (nothing is decided on it). */
   async function read(url, {known = false} = {}) { return load(await appOf(url, known), known); }
@@ -331,8 +331,6 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
    * `kept`: a saved form can reopen in Background for review when it cannot use the updater-specific recovery path.
    * Returns the saved state, or null when this session's job is not mid-press or not old enough (another session's record is never touched).
    */
-  /** At start (`items`: the window's list), the person's Sends of the last week that the site confirmed: each gets its reservation if none was written (the app quit first). Adds only that event, never throws. */
-  const reserveSent = items => Promise.all(items.filter(item => item.background?.state === 'receipt_confirmed' && item.background.humanPressAt > realNow() - 7 * 86400000).map(item => serial(item.url, async app => { const state = await load(app); if (state?.session === item.id && state.state === 'receipt_confirmed') await reserveMissing(app, state); }).catch(() => null)));
   async function interrupted(url, session, {afterMs = 0, quit = false, updated = false, kept = false, wasStopped = false, resumeOnUpdate = false, pageGone = false} = {}) {
     return serial(url, async app => {
       const state = await load(app);

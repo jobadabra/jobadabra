@@ -10,7 +10,7 @@ const RESERVED = 'Background submit reserved';
 const judged = {answer: 'ready', step: 'final', submitControl: 'Send application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p1'};
 
 /** A store whose events.add waits for `release()` (a slow store) or fails `fails` times; events are kept once per source_id, as src/stores does. */
-function rig({fails = 0, url = URL} = {}) {
+function rig({fails = 0, url = URL, log = () => {}} = {}) {
   const sections = new Map(), events = [], calls = [];
   let release = () => {}, gate = null, failSave = false;
   const call = async (_s, entity, method, args) => {
@@ -29,7 +29,7 @@ function rig({fails = 0, url = URL} = {}) {
   };
   let n = 0;
   const waits = [];
-  const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => `attempt-${++n}`, wait: ms => { waits.push(ms); return Promise.resolve(); }});
+  const store = createBackgroundApplyStore({}, {call, log, now: () => NOW, realNow: () => NOW, uuid: () => `attempt-${++n}`, wait: ms => { waits.push(ms); return Promise.resolve(); }});
   return {store, events, calls, waits, slow: () => { gate = new Promise(done => { release = done; }); }, release: () => release(), heal: () => { fails = 0; }, failSave: on => { failSave = on; }};
 }
 async function readyForm(options) {
@@ -123,17 +123,30 @@ test('the press looks up the job\'s record from memory, and still reads its stat
   assert.ok(r.calls.includes('applications.section'), 'the gate reads the state from the store');
 });
 
-test('at start, a sent Send of the last week missing its reservation gets it; nothing else moves (coordinator 27, 24 Dec 2026)', async () => {
+test('at start, a sent Send of the last week missing its reservation gets it; nothing else moves (coordinator 27; review on #5376: the window\'s record has no humanPressAt)', async () => {
   const r = await readyForm({fails: 99});
   await r.store.personPress(URL, SESSION, async () => ({ok: true}));
   await r.store.humanReceipt(URL, SESSION, OWNER, NOW);
   for (let i = 0; i < 6; i++) await settle();
   assert.equal(reserved(r).length, 0, 'the app quit before any try worked');
   r.heal();
-  const state = await r.store.read(URL), row = {id: SESSION, url: URL, background: state};
-  await r.store.reserveSent([{...row, background: {...state, humanPressAt: NOW - 8 * 86400000}}, {id: 'other', url: URL, background: {state: 'submitting', humanPressAt: NOW}}]);
+  const state = await r.store.read(URL);
+  const row = {id: SESSION, url: URL, background: {mode: state.mode, state: state.state, submittedAt: state.submittedAt || 0}};   // the fields the controller's cache() keeps: no humanPressAt
+  assert.equal('humanPressAt' in row.background, false);
+  await r.store.reserveSent([{...row, background: {...row.background, submittedAt: NOW - 8 * 86400000}}, {id: 'other', url: URL, background: {state: 'submitting', submittedAt: NOW}}]);
   assert.equal(reserved(r).length, 0, 'older than a week, or not sent: left alone');
   await r.store.reserveSent([row]); await r.store.reserveSent([row]);
   assert.equal(reserved(r).length, 1, 'added once');
   assert.equal((await r.store.read(URL)).state, 'receipt_confirmed', 'its state stays');
+});
+
+test('at start, a failed repair is logged, never silent (review on #5376)', async () => {
+  const lines = [], r = await readyForm({fails: 99, log: (...line) => lines.push(line)});
+  await r.store.personPress(URL, SESSION, async () => ({ok: true}));
+  const state = await r.store.humanReceipt(URL, SESSION, OWNER, NOW);
+  for (let i = 0; i < 6; i++) await settle();
+  lines.length = 0;
+  await r.store.reserveSent([{id: SESSION, url: URL, background: {state: state.state, submittedAt: state.submittedAt}}]);
+  assert.equal(reserved(r).length, 0);
+  assert.ok(lines.some(([, words]) => /reservation could not be added at start/.test(words)), JSON.stringify(lines));
 });

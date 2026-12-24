@@ -336,8 +336,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    * Why (30 Oct 2026, #2598; 19 Dec 2026, owner: "Yes, always continue (Recommended)"): the wait a quit cut off never presses: the form is filled, judged and waited for again. Returns the session ids it handed over.
    */
   const sweepInterrupted = async (startedBefore = started) => {
-    await serial(async () => { keeper.sweep(); });   // kept forms past their days
-    void store.reserveSent?.(terminals.list()); return handOverAll(entry => heldBefore(entry, startedBefore) && !reopened.has(entry.id), {quit: true});   // outside the serial turn: a form that may open fills now, beside the look at the others (start-checks.js)
+    await serial(async () => { keeper.sweep(); }); void store.reserveSent?.(terminals.list());   // kept forms past their days; sent Sends of the last week missing their reservation (send-at-once; failures logged there; `?.`: test stand-ins have none)
+    return handOverAll(entry => heldBefore(entry, startedBefore) && !reopened.has(entry.id), {quit: true});   // outside the serial turn: a form that may open fills now, beside the look at the others (start-checks.js)
   };
   /**
    * While the app runs: a press with no receipt `afterMs` after it was sent is handed to the person too, because a reply that never arrives (the extension closed, the tab gone) has no other reader.
