@@ -24,9 +24,23 @@ export function heldPress(state, step, now) {
 }
 
 /** `ask(entity, method, args)`: one store call; `serial(url, work)`: the job's own chain; `pressLines`: lib/press-line.js; `sendOwner`: lib/send-owner.js, which tells our site. */
-export function createPressEvents({ask, serial, realNow, pressLines, sendOwner}) {
-  // The person's own press, held like Full automation's: one reserved attempt (personPress, and handoff's page Submit).
+export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait = ms => new Promise(done => setTimeout(done, ms)), log = () => {}, load}) {
+  // The person's own press, held like Full automation's: one reserved attempt (personPress, and handoff's page Submit). The store keeps one event per source_id, so writing it again adds no row.
   const reserveFor = (app, session, attempt, source) => ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source, source_id: `background:${session}:${attempt}`, changes: {session, attempt}});
+  /**
+   * The same reservation written beside the job's chain, after the person's click: tried again after 2 s and 10 s; a run that still has none when the app starts again gets it then (reserveMissing).
+   * Why (A298 follow-up, 24 Dec 2026, coordinator 27: "the drawer should say Sent at once"): written inside the chain it took 27 s on a busy Mac, and the site's confirmation waited behind it.
+   * Never throws; the saved "submitting" state with its attempt is what refuses a second Send meanwhile.
+   */
+  const reserveBehind = async (app, session, attempt, source) => {
+    for (const pause of [0, 2000, 10000]) {
+      if (pause) await wait(pause);
+      try { await reserveFor(app, session, attempt, source); return true; } catch (error) { log('apply', 'the Send\'s reservation not written yet', {session, error: String(error?.message || error).slice(0, 120)}); }
+    }
+    return false;
+  };
+  /** At a start after a quit: the person's pressed run (`humanPressAt` and its attempt) gets its reservation if none was written. Only the event; the run's state stays as it is. */
+  const reserveMissing = async (app, state) => { if (state?.attempt && state.humanPressAt && !await hasReservation(app)) await reserveFor(app, state.session, state.attempt, 'Your Send'); };
   /**
    * The person's Submit in their own Chrome (extension/messages-learning.js): an event of its own kind, so it outlives the run's state. `reserve` and `sendToCloud` send nothing while one is open.
    * Why not a reservation (A34, agreed with fa, 21 Dec 2026): nobody removes one, so after a press the page refused "Fill it again" would never work on a form that was not sent.
@@ -39,5 +53,11 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner})
     return presses.some(each => !refusals.some(no => no.session === each.session && each.press >= no.press && each.press <= no.press + ONE_PRESS_MS));
   };
   const hasReservation = async app => (await ask('events', 'list', {kind: RESERVED})).some(event => event.app_id === app.id);
-  return {reserveFor, pressedInChrome, pressRefused, openPress, hasReservation};
+  const msOf = at => (typeof at === 'number' ? at : Date.parse(at || '') || 0), WEEK_MS = 7 * 86400000;
+  /** At start (`items`: the window's list), the person's Sends of the last week that the site confirmed: each gets its reservation if none was written (the app quit first). Adds only that event, never throws. */
+  const reserveSent = items => Promise.all(items.filter(item => item.background?.state === 'receipt_confirmed' && msOf(item.background.submittedAt) > realNow() - WEEK_MS).map(item => serial(item.url, async app => {
+    const state = await load(app);   // the window's record has no humanPressAt: the store's state says whether it was the person's Send, and when
+    if (state?.session === item.id && state.state === 'receipt_confirmed' && msOf(state.humanPressAt) > realNow() - WEEK_MS) await reserveMissing(app, state);
+  }).catch(error => log('apply', 'a sent Send\'s reservation could not be added at start', {session: item.id, error: String(error?.message || error).slice(0, 120)}))));
+  return {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, hasReservation};
 }
