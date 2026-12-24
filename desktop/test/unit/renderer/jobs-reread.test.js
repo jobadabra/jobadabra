@@ -39,3 +39,21 @@ test('A342: once a fresh list landed elsewhere, going online reads nothing', asy
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(r.landed.length, 0);
 });
+
+// A342's signal (site: jobadabra-web #862, hs): once per start, when the list on screen has been old for more than 5 minutes while the computer is online, one report {state, list-old, no-answer,
+// seconds, n, store}; a computer offline (a laptop on a train) sends nothing.
+test('A342: one report once the list is old over 5 minutes while online, never while offline, never twice', async () => {
+  let clock = 0, online = true;
+  const reports = [], timers = [];
+  const reread = createReread({read: async () => ({stale: true}), land: () => {}, report: said => reports.push(said), store: () => 'notion', isOnline: () => online,
+    later: (fn, ms) => { timers.push(fn); return timers.length; }, stop: () => {}, online: () => {}, now: () => clock});
+  reread.stale();
+  clock = 4 * 60000; await timers.at(-1)();
+  assert.equal(reports.length, 0, 'under 5 minutes: nothing');
+  online = false; clock = 6 * 60000; await timers.at(-1)();
+  assert.equal(reports.length, 0, 'offline: not our problem');
+  online = true; clock = 7 * 60000; await timers.at(-1)();
+  assert.deepEqual(reports, [{signal: 'state', check: 'list-old', code: 'no-answer', seconds: 420, n: 3, store: 'notion'}]);
+  clock = 20 * 60000; await timers.at(-1)();
+  assert.equal(reports.length, 1, 'once per start');
+});

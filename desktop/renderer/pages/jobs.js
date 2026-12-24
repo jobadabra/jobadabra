@@ -65,7 +65,8 @@ import {showOutdatedJobs} from './jobs-outdated.js';
 // (renderer/job-writes.js: a read older than the write is never painted). The other reads of the list go through writes.read for the same reason.
 const writes = jobWrites({read: options => window.pilot.jobs(options), paint: fresh => { showJobsData(fresh); renderJobs(); }});
 // A342: after a stale or failed read the list is read again by itself until a fresh one lands (pages/jobs-reread.js); shared.jobsFresh lets Sent say "empty" only then.
-const reread = createReread({read: () => writes.read(), land: fresh => { showJobsData(fresh); shared.jobsFresh = true; renderJobs(); }, log: (what, facts) => window.pilot.uiLog?.(what, facts)?.catch?.(() => {})});
+const reread = createReread({read: () => writes.read(), land: fresh => { showJobsData(fresh); shared.jobsFresh = true; renderJobs(); }, log: (what, facts) => window.pilot.uiLog?.(what, facts)?.catch?.(() => {}),
+  report: said => window.pilot.telemetryRecord?.('problem', said)?.catch?.(() => {}), store: () => (shared.state?.settings?.store === 'sqlite' ? 'sqlite' : 'notion')});
 export const jobsChanged = (job = null, patch = {}) => writes.changed(job, patch);
 /** What main did to the list by itself: new open questions, a job it marked Applied (lib/server-env.js markApplied), or old cancels it marked (lib/old-cancels.js): the page reads them again. */
 export const hearMoves = () => window.pilot.onMoved(steps => {
