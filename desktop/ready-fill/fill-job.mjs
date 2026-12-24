@@ -1,6 +1,6 @@
 // One job of the night (private spec jobadabra-lab:docs/specs/2026-10-17-ready-to-send.md): open the job's form (the address the app's Apply opens, lib/form-address.js) in a tab of the night's browser, ask the real extension to fill it the way the app's "Apply" does (the address hash, then the panel's Fill
 // button), and read what it reported to the stand-in. The tab stays open, filled, for the morning. Nothing here presses Submit or an account button: the extension copy holds the account press and no-submit.mjs refuses a submission.
-// -> {state, filled, left, humanCheck (true | false | null: could not be judged), wall, ms}, never a field value. Guard: desktop/test/unit/ready-fill/ready-fill.test.js (classify) and the one-night image check (hosted/ready-fill/image-check.mjs in jobadabra-web).
+// -> {state, filled, left, open (the required questions left empty, stand-in.mjs openOf), humanCheck (true | false | null: could not be judged), wall, ms}, never a field value. Guard: desktop/test/unit/ready-fill/ready-fill.test.js (classify) and the one-night image check (hosted/ready-fill/image-check.mjs in jobadabra-web).
 import {formUrl} from '../../desktop/lib/form-address.js';   // in the image: /desktop/lib, reached by the same path from /night
 import {startFillVideo} from './fill-video.mjs';
 
@@ -92,5 +92,5 @@ export async function fillJob({context, standIn, job, fillSeconds = 120, record 
   if (!waited.settled) await wait(settleMs);   // the record is written once, at the fill's end; the page settles and a later pass or update may follow
   const outcome = standIn.outcome(job.url), judged = classify({outcome, panel, role: standIn.role(job.url), stuck: standIn.stuck?.(job.url) ?? null, endedOn: standIn.endedOn?.() || ''});
   const verdict = waited.late && judged.state === 'no-form' ? {state: 'failed', wall: 'timeout'} : judged;
-  return {page, ...verdict, filled: outcome?.filled || 0, left: outcome?.left || 0, humanCheck: await checkFrameIn(page) ? await checkOn(page) : false, ms: Date.now() - started, video: await video()};
+  return {page, ...verdict, filled: outcome?.filled || 0, left: outcome?.left || 0, open: outcome?.left ? outcome.open || [] : [], humanCheck: await checkFrameIn(page) ? await checkOn(page) : false, ms: Date.now() - started, video: await video()};
 }

@@ -10,6 +10,8 @@
   // Why (A229, seen live 22-23 Dec 2026): the kit's "❓" was typed as the day rate, kept, and typed again: our own mark is no answer, whoever offers it (app-core/test/our-marks.test.js).
   const OUR_MARK = /\((?:new|guess|two answers:[^()]*)\)|❓/i;
   const marked = value => typeof value === 'string' && OUR_MARK.test(value);
+  // No letter and no digit in it ("—"): no answer of ours; the person's own "-" is theirs.
+  const saysNothing = value => typeof value === 'string' && value.trim() !== '' && !/[\p{L}\p{N}]/u.test(value);
   const ours = el => el.dataset.jobadabraGave !== undefined && el.dataset.jobadabraGave === String(el.value).slice(0, 160);
   /** Empties the text boxes that hold one of our marks (an older build typed it) or a drafted answer gone old (A230); the question is then open again. Only a box that still holds what we put there (fill-report.js markFilled's stamp): what the person typed or changed is never touched. */
   const clearOurMarks = root => {
@@ -25,10 +27,10 @@
   const old = value => String(value ?? '').length >= 6 && (window.__jobadabraOldValues || []).includes(String(value));
   /**
    * THE check every value passes before a page takes it, whatever offers it (kit, saved details, earlier fill, the AI, the drawer): `answers` in, {passed, held}. `held`: [{field, question, source, reason}],
-   * never the value; reason 'our_mark', or 'old_date' for an earlier fill's value the kit now marks old. An answer of kind only ('kind') types nothing and passes. A new reason to hold a value is added here.
+   * never the value; reason 'our_mark', 'says_nothing' (A330), or 'old_date' for an earlier fill's value the kit now marks old. An answer of kind only ('kind') types nothing and passes. A new reason to hold a value is added here.
    */
   const holdValues = answers => {
-    const why = answer => (answer.use === 'kind' ? '' : marked(answer.value) ? 'our_mark' : answer.source === 'the earlier fill' && !answer.mine && old(answer.value) ? 'old_date' : ''), all = answers || [];
+    const why = answer => (answer.use === 'kind' ? '' : marked(answer.value) ? 'our_mark' : !answer.mine && saysNothing(answer.value) ? 'says_nothing' : answer.source === 'the earlier fill' && !answer.mine && old(answer.value) ? 'old_date' : ''), all = answers || [];
     return {passed: all.filter(answer => !why(answer)), held: all.filter(why).map(answer => ({field: answer.field, question: answer.question || answer.label || '', source: answer.source || '', reason: why(answer)}))};
   };
   const OWN = 'you, from Jobadabra';   // page/propose.js: the person's press on one question, newer than anything kept
