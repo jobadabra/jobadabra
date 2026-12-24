@@ -9,7 +9,7 @@ import {test} from 'node:test';
 import {registerLiveViewHandlers} from '../../../lib/live-view-handlers.js';
 import {createKeptForms} from '../../../lib/kept-forms.js';
 import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
-import {attachLive} from '../../../ready-fill/live.mjs';
+import {attachLive, wsChannel} from '../../../ready-fill/live.mjs';
 
 function setup({page = async id => (id === 's1' ? 'ws://127.0.0.1:9/devtools/page/A' : null), DEMO = false, picked = null, openGate = null, attachGate = null, failAttach = false, filling = () => false} = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-live-')), handles = new Map(), sent = [], attached = [], closed = [], opened = [];
@@ -427,4 +427,13 @@ test('the page\'s own count goes to the log with its reasons, never a field\'s n
   assert.deepEqual(line.map(([, , fields]) => fields), [{session: 's1', left: 2, empty: 1, unticked: 1}]);
   assert.doesNotMatch(JSON.stringify(logs), /Country|Terms/);
   handles.get('liveClose')(null, 's1');
+});
+
+test('what a viewer says before the page is ready to listen is kept, in order, and heard once (owner, 24 Dec 2026: his iPhone stayed on "Opening the page")', () => {
+  let say; const heard = [], channel = wsChannel({readyState: 1, send() {}, on: (name, fn) => { if (name === 'message') say = message => fn(typeof message === 'string' ? message : JSON.stringify(message)); }});
+  assert.ok(say, 'it listens from the start, not only once the page is attached');
+  say({t: 'fields'}); say('not json'); say({t: 'ping', id: 1});
+  channel.onMessage(message => heard.push(message.t));
+  say({t: 'look'});
+  assert.deepEqual(heard, ['fields', 'ping', 'look']);
 });

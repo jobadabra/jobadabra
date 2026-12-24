@@ -271,9 +271,12 @@ export async function handoffOf(cdp, {edits = false} = {}) {
   return {url: page.url, storage: {cookies, origins: [{origin: page.origin, localStorage: page.local}]}, sessionStorage: page.session, snapshot: {fields: page.fields, files: page.files, ...boxesOf(page)}};
 }
 
-/** A WebSocket (the `ws` package) as a live-view channel: {send, onMessage, onClose} carrying plain JSON messages. */
+/** A WebSocket (the `ws` package) as a live-view channel: {send, onMessage, onClose} carrying plain JSON messages. What comes before onMessage is kept and handed over then, in order. */
 export function wsChannel(ws) {
-  return {send: message => ws.readyState === 1 && ws.send(JSON.stringify(message)), onMessage: fn => ws.on('message', raw => { let message; try { message = JSON.parse(raw); } catch { return; } fn(message); }),
+  // Why (owner, 24 Dec 2026, his iPhone stayed on "Opening the page"): a phone asks for its questions the moment it connects, while attach() still opens the page's session; nobody listened yet and the ask was lost.
+  let early = [], hand = message => early.push(message);
+  ws.on('message', raw => { let message; try { message = JSON.parse(raw); } catch { return; } hand(message); });
+  return {send: message => ws.readyState === 1 && ws.send(JSON.stringify(message)), onMessage: fn => { hand = fn; const kept = early; early = []; kept.forEach(fn); },
     onClose: fn => ws.on('close', fn)};
 }
 
