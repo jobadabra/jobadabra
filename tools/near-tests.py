@@ -398,14 +398,14 @@ def main(argv=None):
     others = [item for item in others if item in ordered]
     if uninstalled:
         print(f'near-tests: {len(uninstalled)} files left to CI, they cannot run here ({"; ".join(sorted(set(missing.values())))}):\n  ' + '\n  '.join(uninstalled), flush=True)
-    say(f'waited {waited:.0f}s for another run; {len(first & {label_of(*item) for item in others})} quick tests of the change, then {len(rules)} rule and guard tests (all of them), then the other tests of the change, nearest first, until {args.budget}s of running; {workers()} workers')
+    width = workers()   # measured once: the log says the width the run uses
+    say(f'waited {waited:.0f}s for another run; {len(first & {label_of(*item) for item in others})} quick tests of the change, then {len(rules)} rule and guard tests (all of them), then the other tests of the change, nearest first, until {args.budget}s of running; {width} workers')
     # Why (23 Dec 2026): a test killed at the budget never removes its temp folder, and this computer's disk filled up. So each run has its own, removed whole at the end.
     scratch = tempfile.mkdtemp(prefix='nt-')
     told, excused = {}, []
     try:
         began = started + waited + early_took   # the time the python batch took before the line is not this run's budget
         own = dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch)
-        width = workers()
         failed, left, undecided = run(jobs([item for item in rules if item[0] != 'python'], others, node, args.base, cycles, first, width), own, node, args.base, began + args.budget, began + HANG, say, seconds, told, width)
         failed, undecided = early_failed + failed, early_undecided + undecided
         told = {**told_early, **told}

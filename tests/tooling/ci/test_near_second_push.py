@@ -106,8 +106,6 @@ class Queue(unittest.TestCase):
             self.assertEqual(list(folder.iterdir()), [])
 
 
-if __name__ == '__main__':
-    unittest.main()
 
 
 class Order(unittest.TestCase):
@@ -200,3 +198,7 @@ class TwoPlaces(unittest.TestCase):
             self.assertIsNone(self.queue.one_at_a_time(lambda _w: None, folder, max_wait=0), 'the line is full: it goes without local tests')
             self.assertEqual([p.name for p in (Path(folder) / self.queue.QUEUE).iterdir()], [first.ticket.name], 'its ticket is gone, the running one stays')
             first.close()
+
+
+if __name__ == '__main__':
+    unittest.main()
