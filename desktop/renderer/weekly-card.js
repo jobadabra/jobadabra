@@ -30,16 +30,19 @@ const LINK = /^Full report in Notion(?:\s*\(https?:\/\/[^)\s]*\))?$/;
 // The engine writes its message up for Telegram (<b>, <i>, <a>); Notion hands it back plain.
 const plain = line => line.replace(/<\/?[bia](?:\s[^>]*)?>/g, '').trim();
 
+/** The dates the message names, in its head or on the line under it: {days}, or nothing. */
+function daysOf([head, under = '']) {
+  const days = HEAD.exec(head)[1] || SUBTITLE.exec(under)?.[1];
+  return days ? {days} : {};
+}
+
 export function parseWeekly(text) {
   const lines = String(text ?? '').split('\n').map(plain).filter(Boolean);
   if (!HEAD.test(lines[0] || '')) return null;  // not a weekly report: another card's message, or plain text
   const weekly = {headline: '', finding: '', summary: '', worked: [], change: [], focus: ''};
   let section = '';
-  const headed = HEAD.exec(lines[0])[1];
-  if (headed) weekly.days = headed;
   for (const line of lines.slice(1)) {
-    const subtitle = !weekly.headline && SUBTITLE.exec(line);
-    if (subtitle) { if (subtitle[1]) weekly.days = subtitle[1]; continue; }
+    if (SUBTITLE.test(line) && !weekly.headline) continue;
     if (FOCUS_HEAD.test(line)) { section = 'focus'; continue; }
     if (section === 'focus' && !weekly.focus && !LINK.test(line)) { weekly.focus = line; continue; }
     if (WORKED.test(line)) { section = 'worked'; continue; }
@@ -58,5 +61,5 @@ export function parseWeekly(text) {
     if (!weekly.headline) weekly.headline = line;
     else weekly.summary = weekly.summary ? `${weekly.summary} ${line}` : line;  // a wrapped summary is one paragraph
   }
-  return weekly.headline ? weekly : null;  // a head with nothing under it is not a card
+  return weekly.headline ? {...weekly, ...daysOf(lines)} : null;  // a head with nothing under it is not a card
 }
