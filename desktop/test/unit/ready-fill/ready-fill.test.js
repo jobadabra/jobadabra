@@ -149,6 +149,9 @@ test('the outcome words: prepared needs a fill with nothing required left; an ac
   assert.deepEqual(classify({outcome: null, panel: false, role: ''}), {state: 'no-form', wall: ''});
   assert.deepEqual(classify({outcome: null, panel: false, role: 'account'}), {state: 'wall', wall: 'account'});
   assert.deepEqual(classify({outcome: null, panel: true, role: 'form'}), {state: 'failed', wall: 'no-record'});
+  assert.deepEqual(classify({outcome: null, panel: true, role: '', stuck: {why: 'no-form', needs: ''}}), {state: 'no-form', wall: ''});
+  assert.deepEqual(classify({outcome: null, panel: true, role: '', stuck: {why: 'ai_stopped', needs: ''}}), {state: 'failed', wall: 'no-record'});   // our own stop stays ours
+  assert.deepEqual(classify({outcome: {filled: 5, left: 0, role: 'form'}, panel: true, stuck: {why: 'no-form', needs: ''}}), {state: 'prepared', wall: ''});   // a later look found the form
 });
 
 test('a closed posting is "closed" in the night, not "no form": the extension\'s fixed sentence, only when nothing was filled', async () => {
@@ -233,7 +236,7 @@ test('a held form\'s hand-off goes to the site with the night token; the job log
   assert.equal(await sendHandoff(fetchImpl, 'https://site.example', 't', 'j1', null, async () => given), 0, 'no held page, no call');
   assert.equal(await sendHandoff(fetchImpl, 'https://site.example', 't', 'j1', {}, async () => { throw new Error('page closed'); }), 0, 'a failed read loses only the stored copy');
   const line = JSON.stringify(jobLine({id: 'j1', done: {state: 'prepared', filled: 3, left: 0, ms: 9, video: null, page: {}}, blocked: 0, video: 0, handoff: 200}));
-  assert.deepEqual(JSON.parse(line), {id: 'j1', state: 'prepared', filled: 3, left: 0, ms: 9, blocked: 0, video: null, handoff: 200});
+  assert.deepEqual(JSON.parse(line), {id: 'j1', state: 'prepared', filled: 3, left: 0, wall: '', elsewhere: null, ms: 9, blocked: 0, video: null, handoff: 200});
   for (const word of ['cookiesecret', 'fieldsecret', 'boards.example.com']) assert.ok(!line.includes(word), word);
 });
 

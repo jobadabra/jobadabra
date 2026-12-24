@@ -2,10 +2,9 @@
 /* global document, window */
 // Why (30 Oct 2026, g2, owner): the older Full automation proof called liveStop directly, so it could pass with the card's Stop missing or unwired.
 // Job: wait on state
-import {HIDDEN_NEED, autoFormOf, backgroundOf, closeHiddenBrowser, kitSeeder, linkRuntime, openSessionCard, sessionOf, skipJob, withFormJudge} from './background-proof.mjs';
+import {HIDDEN_NEED, answerGmailOffer, autoFormOf, backgroundOf, closeHiddenBrowser, kitSeeder, linkRuntime, openSessionCard, sessionOf, skipJob, withFormJudge} from './background-proof.mjs';
 import {advancePastDue, hangOf, startJob, waitOn} from './apply-hold.mjs';
 import {FORMS} from './forms.mjs';
-import {pollUntil} from './wait-on-state.mjs';
 import {POSTING} from './apply-fixtures.mjs';
 import {liveCard} from '../../renderer/live-card.js';
 
@@ -45,19 +44,6 @@ async function holdJob(ctx, {form, seed, mode, seen, judge = null}) {
 }
 
 /** Opens this session's live card, waits for its held state to be drawn, checks the countdown's own words, and clicks its real Stop. */
-// Why (10 Dec 2026, #4586 red: "gmail-offer-dialog intercepts pointer events" on Stop): the earlier step's Submit is this app's first, so the app offers
-// Gmail (lib/gmail-offer.js owns its counter). Once it was made, the person answers "Not now" before pressing Stop on the card, as anyone would.
-async function answerGmailOffer(ctx) {
-  const {page} = ctx;
-  if (ctx.gmailOfferAnswered) return;
-  const asked = await page.evaluate(async () => (await window.pilot.state()).settings.gmailOffer?.asked || 0);
-  if (!asked) return;   // no Submit yet: no offer
-  await pollUntil(() => page.locator('#gmail-offer-dialog[open]').count(), open => open > 0, {label: ms => `the Gmail offer opened ${ms} ms after the wait started`});
-  // "Not now" (value cancel), closed the way its button closes it: on CI the button was not yet laid out (no text) when the dialog first opened.
-  await page.evaluate(() => document.getElementById('gmail-offer-dialog').close('cancel'));
-  ctx.gmailOfferAnswered = true;
-}
-
 async function stopOnCard(ctx, form, held, seen) {
   const {page} = ctx, id = await sessionOf(page, form.url);
   await answerGmailOffer(ctx);

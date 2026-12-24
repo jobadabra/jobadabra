@@ -73,3 +73,15 @@ test('a check reported at Ready says who saw it: the page\'s own read, the judge
     assert.deepEqual(lines.filter(([words]) => words === 'a site check was reported at Ready').map(([, fields]) => fields), [{session: r.id, by}]);
   }
 });
+
+// Why (24 Dec 2026, #5408's journey, apply-4of8): after a restart the app filled a form held at a check again by itself, the drawer still open on it looked for the check by itself
+// (pages/session-live.js checkOpens), and that look made the form the person's ("review_requested"), 1.5 s into the fill: it never reached its check.
+test('a look for the site\'s check never takes a form the app is filling; a field the person asks for does', async () => {
+  const said = [], r = await rig('fill', (area, text, fields) => said.push([text, fields?.reason]));
+  const handed = () => said.filter(([text]) => text === 'background application handed to the person').map(([, reason]) => reason);
+  assert.equal((await r.controller.reveal(r.id, '', 'check')).ok, false, 'nothing to show: no check is the person\'s yet');
+  assert.deepEqual(handed(), [], 'the fill goes on as the app\'s own');
+  assert.equal((await r.controller.reveal(r.id, 'Notice period')).ok, true);
+  assert.deepEqual(handed(), ['review_requested'], 'their own press on a field takes it, as before');
+  assert.equal((await r.controller.reveal(r.id, '', 'check')).ok, true, 'once it is theirs, the check is shown');
+});

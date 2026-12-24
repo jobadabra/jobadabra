@@ -41,7 +41,7 @@ export async function sendHandoff(fetchImpl, site, token, job, page, read = hand
 }
 
 // Pure: the job's log line: counts, words and upload statuses only, never a field value, an address or a cookie.
-export const jobLine = ({id, done, blocked, video, handoff}) => ({id, state: done.state, filled: done.filled, left: done.left, ms: done.ms, blocked,
+export const jobLine = ({id, done, blocked, video, handoff}) => ({id, state: done.state, filled: done.filled, left: done.left, wall: done.wall || '', elsewhere: done.elsewhere ?? null, ms: done.ms, blocked,
   video: done.video ? {bytes: done.video.bytes, secs: done.video.secs, sent: video} : null, handoff});
 
 // Pure: a container holding no night (a fresh one the site woke after a deploy, or one already closed) answers "gone" (410) on the morning's calls, so the runner stops it again.
