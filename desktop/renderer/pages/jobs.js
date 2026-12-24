@@ -27,6 +27,8 @@ import {jobsState, MORE, fullKey, startListRead} from './jobs-state.js';
 import {openJobPanel} from './job-panel.js';
 import {applySaved, renderJobs, renderStuck, showLoading} from './jobs-render.js';
 import {watchStaleRows} from './jobs-stale-rows.js';
+import {createReread} from './jobs-reread.js';
+import {keepShown} from '../jobs-freshness.js';
 import {scoreFirst} from './score-first.js';
 import {noteOutdated, rescoreJob} from './rescore-run.js';
 import {paintJobsSuggestionsFirst} from './focus-suggestions.js';
@@ -62,6 +64,8 @@ import {showOutdatedJobs} from './jobs-outdated.js';
 // Every write that changes a job's stage or status ends in jobsChanged(row, patch): that row at once, then the list read again from the store
 // (renderer/job-writes.js: a read older than the write is never painted). The other reads of the list go through writes.read for the same reason.
 const writes = jobWrites({read: options => window.pilot.jobs(options), paint: fresh => { showJobsData(fresh); renderJobs(); }});
+// A342: after a stale or failed read the list is read again by itself until a fresh one lands (pages/jobs-reread.js); shared.jobsFresh lets Sent say "empty" only then.
+const reread = createReread({read: () => writes.read(), land: fresh => { showJobsData(fresh); shared.jobsFresh = true; renderJobs(); }, log: (what, facts) => window.pilot.uiLog?.(what, facts)?.catch?.(() => {})});
 export const jobsChanged = (job = null, patch = {}) => writes.changed(job, patch);
 /** What main did to the list by itself: new open questions, a job it marked Applied (lib/server-env.js markApplied), or old cancels it marked (lib/old-cancels.js): the page reads them again. */
 export const hearMoves = () => window.pilot.onMoved(steps => {
@@ -111,7 +115,9 @@ export async function loadJobs() {
       if (saved?.result?.jobs) { showJobsData(withoutProfileVerdict(saved.result)); jobsState.jobsLoading = false; renderJobs(); $('jobs-stats').textContent += t('pagesShortJobs.m204', {"savedAgo": savedAgo(saved.at)}); jobsState.jobsLoading = true; }
     }
     const fresh = await writes.read();
-    if (fresh) { showOutdatedJobs(false); showJobsData(fresh); freshJobs = !fresh.stale; reload.fresh(); }  // from Notion now, not the cache: safe to ask about what's still Applying. null: a job was written meanwhile, its own read paints
+    // Why (A342, the owner's restart on 0.9.112): Notion's silence gave a fallback list with no sent dates, which replaced the saved copy and emptied Sent. A stale answer never replaces a list on screen.
+    if (fresh && keepShown(shared.allJobs, fresh)) $('jobs-stats').textContent += t('pagesJobsFinal.notionUnreachable');
+    else if (fresh) { showOutdatedJobs(false); showJobsData(fresh); freshJobs = !fresh.stale; reload.fresh(); }  // from Notion now, not the cache: safe to ask about what's still Applying. null: a job was written meanwhile, its own read paints
     else await writes.settled();   // that write's reread paints the fresh list: a Start waits for it too (jobs-state.js)
   } catch (error) {
     if (isOutdated(error)) { shared.allJobs = []; showOutdatedJobs(true); $('jobs-stats').textContent = ''; }   // the app is older than its engine: the Restart card, not the saved list
@@ -119,6 +125,8 @@ export async function loadJobs() {
   }
   jobsState.jobsLoading = false;
   jobsState.jobsRead = true;   // read or failed: the Find jobs card stops waiting for the count
+  shared.jobsFresh = freshJobs;
+  if (freshJobs) reread.done(); else reread.stale();   // A342: read again by itself until a fresh list lands
   landed();
   renderFindCard();
   renderJobs();
