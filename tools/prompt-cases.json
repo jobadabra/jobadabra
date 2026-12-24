@@ -116,6 +116,7 @@
         "app-core/src/answer-declarations.js": ["DECLARATION_RULE", "LEGAL_CHOICE_RULE", "CONSENT_RULE"],
         "app-core/src/answer-examples.js": ["ANSWER_EXAMPLES"],
         "app-core/src/cv-facts.js": ["CV_FACTS_RULE"],
+        "app-core/src/follow-ups.js": ["FOLLOWS_RULE"],
         "app-core/src/written-answer.js": ["WRITTEN_RULE"]
       }
     },
