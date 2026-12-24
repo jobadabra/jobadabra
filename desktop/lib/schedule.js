@@ -55,16 +55,31 @@ export function insightDue(settings, now = Date.now()) {
   return !settings.lastInsightAt || new Date(settings.lastInsightAt).toISOString().slice(0, 10) !== new Date(now).toISOString().slice(0, 10);
 }
 
-const EVERY_MS = 10 * 60 * 1000;
+const EVERY_MS = 10 * 60 * 1000, SETTLE_MS = 5 * 60 * 1000;
 // Every 10 minutes (and after waking): a due search, then a due Gmail check. Neither is announced before it starts (owner, 13 Dec 2026: the notice a minute ahead said nothing to act on); what it found is.
 // online(): false while no host can be reached. Then nothing starts, so a search is not counted and not shown; it is asked again every minute until the network is back.
 // Why (owner, 14 Dec 2026, asked via AskUserQuestion: "Yes, same PR"): at least 7 scheduled searches ran with no network, 5 of them ended after 2 s as failed, and each one
 // counted as the search of those 4 hours.
 // covered(): true while our servers run the search (lib/one-place.js): then this Mac does not search, and asks for the day's insight instead.
+// answers(): one small request to our site got an answer. A name that resolves is not enough: on 24 Dec 2026 the names resolved (from the cache) while every read said "fetch failed".
+// settled(): true once the app's own start-up work is done (no engine process runs). The search the app catches up at its start waits for two quiet looks in a row, at most
+// SETTLE_MS; never a later check, never the person's own Find jobs press. While it waits, the window says "due now", as for any check a few minutes past its time.
+// Why (A306, 24 Dec 2026, coordinator 27: "yes, build it as you propose"): after a restart the caught-up search started beside the start-up reads (load 708), spent 97 s of its 3 minutes before it read anything, and scored 0 of 769.
 export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}}, powerMonitor,
   {firstCheck = 30 * 1000, covered = async () => false, online = async () => true, retryMs = 60 * 1000, clock = Date.now,
-    mailBusy = () => false} = {}) {
-  let busy = false, retry = null, mailRetry = null, stopped = false;
+    mailBusy = () => false, settled = () => true, answers = async () => true, settleMs = SETTLE_MS, settleEvery = 1000, pause = ms => new Promise(done => setTimeout(done, ms))} = {}) {
+  let busy = false, retry = null, mailRetry = null, stopped = false, atStart = true;
+  const settle = async () => {
+    const since = clock();
+    let quiet = 0, net = null;
+    while (!stopped && quiet < 2 && clock() - since < settleMs) {
+      net = settled() ? await answers() : null;   // our site is asked only once the app is quiet
+      quiet = net ? quiet + 1 : 0;
+      if (quiet < 2) await pause(settleEvery);
+    }
+    appLog('schedule', 'the search caught up at start waited for the start-up work', {waitedMs: clock() - since, settled: quiet >= 2, siteAnswered: net});
+    return net !== false;   // false: the app was quiet and our site still did not answer: no network, so nothing starts (as with no name resolving)
+  };
   const wakeMark = now => ({awakeAt: awakeNow(now), slept: sleptMs(now)});
   const mailRetryReady = (settings, now) => {
     if (!mailRetry) return false;
@@ -81,6 +96,25 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
       mailRetry = {...wakeMark(clock()), lastMailAt: storage.settings().lastMailAt};
     }
   };
+  // The due search: the one caught up at start waits for the start-up work first (settle). -> false when it must wait for the network instead.
+  const searchNow = async () => {
+    if (atStart && !await settle()) { if (!stopped) { appLog('schedule', 'no network: our site did not answer; the search waits for it'); later(); } return false; }
+    if (!stopped) await search();
+    return true;
+  };
+  // -> whether the network answers; without it the search and the Gmail check wait, asked again every minute.
+  const connectedNow = async () => {
+    const connected = await online();
+    if (stopped) return false;
+    if (!connected) {
+      if (!retry) appLog('schedule', 'no network: the search and the Gmail check wait for it');
+      later();
+      return false;
+    }
+    clearTimeout(retry);
+    retry = null;
+    return true;
+  };
   const later = () => { clearTimeout(retry); retry = setTimeout(check, retryMs); };
   const check = async () => {
     if (busy || stopped) return;
@@ -90,26 +124,19 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
       const retryMail = mailRetryReady(settings, now);
       // Why (20 Dec 2026, #4995): saved search and mail slots are wall dates. The injected insight and wake clock can be on another date.
       if (!retryMail && !due(settings) && (mailRetry || !mailDue(settings)) && !insightDue(settings, now)) return;
-      const connected = await online();
-      if (stopped) return;
-      if (!connected) {
-        if (!retry) appLog('schedule', 'no network: the search and the Gmail check wait for it');
-        later();
-        return;
-      }
-      clearTimeout(retry);
-      retry = null;
+      if (!await connectedNow()) return;
       // Check again after the network probe. Consume this attempt before starting it, even if it also sleeps.
       const retrying = retryMail && mailRetryReady(storage.settings(), clock());
       if (retrying) { mailRetry = null; await mail(); }
       const servers = (due(storage.settings()) || insightDue(storage.settings(), clock())) && await covered();
-      if (!stopped && due(storage.settings()) && !servers) await search();
+      if (!stopped && due(storage.settings()) && !servers && !await searchNow()) return;
       if (!retrying) await runDueMail();
       if (!stopped && servers && insightDue(storage.settings(), clock())) await insight();
       const at = Date.parse(storage.settings().insightRetry?.at || '') - clock();   // the try lands at the minute the person was told, not at the next 10-minute check
       if (at > 0 && at < EVERY_MS) setTimeout(check, at);
     } finally {
       busy = false;
+      if (!retry) atStart = false;   // a start that waited for the network is still the start
       if (!stopped && mailRetry) later();
     }
   };
