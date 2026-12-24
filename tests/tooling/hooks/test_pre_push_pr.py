@@ -76,16 +76,19 @@ class PrePushPrTest(PrePushFixture):
                 self.assertEqual(code, 2 if blocked else 0, err)
                 self.assertEqual('architecture refusal' in err, blocked, err)
 
-    def test_the_lane_registry_is_left_to_the_pr_on_a_ship_push_only(self):
-        # Why (1 Nov 2026, Gitar on #2765): the check was skipped for every push without CI_GATES=1, which also covers a direct push to main; no pr-gate runs for that one,
-        # so rule E went unchecked. Only the ship push (SHIP_PR=1) leaves it to the PR's Fast checks.
+    def test_the_quick_file_checks_also_stop_a_ship_push(self):
+        # Why (24 Dec 2026, coordinator 27 for the owner, who asks why PRs go red): the ship push left these to the PR's Fast checks, so #5368 went red on one raw
+        # 16 px the push could have refused. Each takes about 1 s or less on CI and reads only files; the slower architecture check stays on the PR (test above).
         self.needed_committed()
-        self.commit('Lane registry refuses', {'tools/lanes-check.mjs': "console.log('lane registry refusal');\nprocess.exit(1);\n"})
-        for push, blocked in (('SHIP_PR=1 git push origin topic', False), ('CI_GATES=1 git push origin topic', True), ('git push origin HEAD:main', True)):
-            with self.subTest(push=push):
-                code, err = self.hook(push)
-                self.assertEqual(code, 2 if blocked else 0, err)
-                self.assertEqual('lane registry refusal' in err, blocked, err)
+        for name, path, body in (('lane registry', 'tools/lanes-check.mjs', "console.log('lane registry refusal');\nprocess.exit(1);\n"),
+                                 ('design spacing', 'tools/spacing-scale.mjs', "console.log('design spacing refusal');\nprocess.exit(1);\n")):
+            self.commit(f'{name} refuses', {path: body})
+            for push in ('SHIP_PR=1 git push origin topic', 'CI_GATES=1 git push origin topic', 'git push origin HEAD:main'):
+                with self.subTest(check=name, push=push):
+                    code, err = self.hook(push)
+                    self.assertEqual(code, 2, err)
+                    self.assertIn(f'{name} refusal', err)
+            self.commit(f'{name} passes', {path: "process.exit(0);\n"})
 
     def test_the_same_push_without_the_marker_still_runs_the_suites(self):
         self.needed_committed()
