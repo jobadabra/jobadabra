@@ -188,7 +188,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
     if (named && job.stopped) return 'done';
     const told = (row && row.state !== 'deleted' ? row.jobs : []).find(each => each.job === job.code), reason = reasonOf(told) || (named ? NEEDS : undefined);
     // A335 (seen live 24 Dec 2026): a posting our server found closed was lost: a named job came back to Needs you with no reason, a scheduled one was picked again. It is closed, and stays out.
-    if (told?.state === 'closed') { await closed(job.url).catch(() => null); return 'closed'; }
+    if (told?.state === 'closed') { return await closed(job.url).then(() => 'closed', () => 'later'); }   // the store could not mark it: kept to try again, never lost
     if (!reason) return 'again';
     const filled = await site.handoff(storage, job.code).catch(() => null);   // the page to keep here (A118); none: the card offers Open in my browser, as before
     const facts = formFacts(entry, row || {at: new Date(entry.at).toISOString()}, told || {}, reason);
