@@ -52,6 +52,6 @@ export function runFailure({code, timedOut, stopped = false, tail = [], errorKin
   if (!timedOut && (code === null || stopped || code === JOB_STOPPED)) return null;
   const error = timedOut ? `stopped by the app: ${timedOut}` : errorLineOf(tail) || errorKind || (code === 1 ? UNSAID_EXIT : `exit ${code}, no error line`);   // errorKind: a run whose output is private (a store call) has no tail (Sentry 2C)
   if (!timedOut && OFFLINE.test(error)) return null;   // no connection is the person's network, not a failure of ours (src/offline.py says it in a sentence where it can)
-  // A run that crossed the computer's sleep and broke as a sleep breaks things (SLEEPS_BREAK) is still counted, but not sent as an error (lib/nameless.js notForSentry); the watchdog counts only awake time, so its stop always is one.
+  // A run that crossed the computer's sleep and broke as a sleep breaks things (SLEEPS_BREAK) counts as neither a good run nor a failed one (telemetry-handlers.js countRun); it is kept in our own reports, never sent as an error (lib/nameless.js notForSentry). The watchdog counts only awake time, so its stop always is one.
   return {error, ...(timedOut ? {timedOut} : slept && SLEEPS_BREAK.test(error) ? {aroundSleep: true} : {}), cutOff: /cut off|max_tokens|Unterminated string/i.test(tail.join(' '))};
 }
