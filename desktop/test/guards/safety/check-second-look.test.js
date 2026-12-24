@@ -35,6 +35,7 @@ test('open questions and a check only the judge named: the questions come first,
   assert.deepEqual(await look({facts: {...open, check: true, badge: false}, complete: false}), {result: {answer: FIRST}, asked: 0}, 'a check on the page is the person\'s first');
   assert.deepEqual(await look({facts: {...open, open: 0}, complete: false}), {result: {answer: FIRST}, asked: 0}, 'no question to show (a page that is no form, a page check that says no for another reason): the check stands');
   assert.deepEqual(await look({facts: open, complete: null}), {result: {answer: FIRST}, asked: 0}, 'a page that could not be read');
+  assert.deepEqual(await look({facts: {...open, badge: false}, complete: false}), {result: {answer: FIRST}, asked: 0}, 'no badge proven: a check drawn as a plain required tick box is an open field to the reader too, and stays a check');
   assert.equal((await look({facts: open, complete: false, context: {...run, manual: true}})).result.answer.questionsFirst, undefined, 'never on a form already held');
 });
 
