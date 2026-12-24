@@ -139,3 +139,8 @@ test('the menu counts a hidden application handed to the person as one that need
   }
   assert.equal(sessionUrgency(item('queued', '')), 4, 'one that only waits its turn needs nobody');
 });
+
+test('an answer still being checked: the row says so, not that it is about to be sent', () => {
+  const of = over => backgroundStatus({background: {mode: 'auto', state: 'waiting_to_submit', ...over}});
+  assert.deepEqual([of({answerCheck: true}), of({})], [['Checking one answer', 'warn'], ['Submitting soon', 'info']]);
+});

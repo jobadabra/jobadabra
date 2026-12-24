@@ -42,7 +42,7 @@ const SEND_WORDS = {checking: 'sendChecking', pressing: 'sendPressing', waiting:
 function kindOf(background, card, send, submitted, names) {
   if (submitted || background.state === 'receipt_confirmed') return 'sent';
   if (send) return 'sending';
-  if (background.sendWaits && background.state === 'waiting_to_submit') return 'waits';
+  if ((background.sendWaits || background.answerCheck) && background.state === 'waiting_to_submit') return 'waits';
   if (pressedRefused(background) || card?.refused && card.kind === 'review') return 'refused';   // card.refused: the site named what it still needs (A169)
   if (pressedUnsure(background) && background.state !== 'queued') return pressedForm(background) ? 'yours' : 'unknown';
   if ((background.restored || background.pressed) && (card?.kind === 'waiting' && !card.queued || card?.kind === 'filling')) return 'reopening';
@@ -89,15 +89,17 @@ function leftNote(names, pageLeft) {
 }
 
 // The headline and sentence of each kind; any other kind (a bot check, a sign-in, a closed form) keeps its card's own (live-card.js).
-// Our site did not answer before a Send (lib/send-owner.js): Full automation's goes by itself later, the person's own never does.
-const unansweredWords = kind => (kind === 'waits' ? {title: t('pagesHeldForm.sendWaits'), text: t('pagesHeldForm.sendWaitsNote')} : {title: t('pagesHeldForm.notYet'), text: t('pagesHeldForm.noAnswer')});
+// One answer is being checked before the Send (lib/answer-check.js), or our site did not answer before it (lib/send-owner.js): Full automation's goes by itself later, the person's own never does.
+const unansweredWords = (kind, {answerCheck}) => (answerCheck ? {title: t('pagesHeldForm.answerCheck'), text: t('pagesHeldForm.answerCheckNote')} : kind === 'waits' ? {title: t('pagesHeldForm.sendWaits'), text: t('pagesHeldForm.sendWaitsNote')} : {title: t('pagesHeldForm.notYet'), text: t('pagesHeldForm.noAnswer')});
+// An answer nobody could check is named, to be read before the person's Send (lib/answer-check.js).
+const readyText = ({uncheckedAnswer}) => (uncheckedAnswer ? t('pagesHeldForm.answerUnchecked', {question: uncheckedAnswer}) : word('readyNote'));
 function words(kind, {background, card, send, facts, names, count, pageLeft}) {
   // The receipt's own words (#5118) say whether the Applied record is still being saved, or could not be.
   if (kind === 'sent') return sentWords(background, card);
   if (kind === 'sending') return {title: word('sendingTitle'), text: word(SEND_WORDS[send.step])};
   if (kind === 'reopening') return {title: card?.kind === 'filling' ? t('helperFlow.reopeningTitle') : card?.title || '', text: reopenStep(background, facts, count)};
-  if (background.sendWaits) return unansweredWords(kind);
-  if (kind === 'ready') return {title: t('pagesPipeline.ready'), text: word('readyNote')};
+  if (background.sendWaits || background.answerCheck) return unansweredWords(kind, background);
+  if (kind === 'ready') return {title: t('pagesPipeline.ready'), text: readyText(background)};
   if (kind === 'unknown') return {title: card?.title || '', text: word('unsureNote')};
   // Why (owner, 21 Dec 2026: everything happens in the app, and Send is a later step): a form with answers left never says to submit it yourself.
   // Why-changed: the title named every question left — owner, 22 Dec 2026, via coordinator 27, A138 ("too long/verbose", "too hard to read"): only the count; the names are the numbered list under it.
