@@ -368,8 +368,14 @@ def main(argv=None):
         # Why (24 Dec 2026, coordinator 27): four sessions waited in one line while that batch (~73 s) held the lock.
         early_failed, early_undecided, early_took = early_python(rules, env, node, args.base, say, seconds, told_early := {})
         waited = time.monotonic()
-        held = near_queue.one_at_a_time(say, follow_up=record is not None)   # a branch's follow-up push (a fix) waits before new branches' first
+        held = near_queue.one_at_a_time(say, follow_up=record is not None, max_wait=near_queue.MAX_WAIT)   # a follow-up push (a fix) waits before new branches' first
         waited = time.monotonic() - waited   # another run's time is not this one's budget
+        if held is None:   # the owner's 5 minutes (near_queue.MAX_WAIT): the push goes, CI tests it
+            print(f'near-tests: waited {near_queue.MAX_WAIT // 60} min, went without local tests: {len([i for i in rules if i[0] != "python"]) + len(others)} files left to CI', flush=True)
+            if early_failed:
+                print(f'near-tests: {len(early_failed)} failed, fix before the push:\n  ' + '\n  '.join(early_failed), file=sys.stderr, flush=True)
+                return 1
+            return 0
         for area in {'desktop' if area == 'integration' else area for area, _ in ordered} & set(STAGE):
             subprocess.run([node, *STAGE[area]], cwd=ROOT / FOLDERS[area], env=env, check=True, capture_output=True)
     except (OSError, ValueError, ImportError, RuntimeError, subprocess.CalledProcessError) as error:

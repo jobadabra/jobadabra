@@ -157,9 +157,10 @@ def left_behind(handles, ticket, fcntl):
     return True
 
 
-def one_at_a_time(say, temp=None, follow_up=False):
+def one_at_a_time(say, temp=None, follow_up=False, max_wait=None):
     """Wait for this computer's turn. A run that dies keeps neither its place nor its ticket. `follow_up`: this branch pushed before (a fix of its PR): it waits
-    before every new branch's first push, after the other follow-ups (coordinator 27, 24 Dec 2026)."""
+    before every new branch's first push, after the other follow-ups (coordinator 27, 24 Dec 2026). `max_wait`: seconds after which it gives up its place and returns None
+    (the push then goes without local tests, MAX_WAIT)."""
     temp = Path(temp or tempfile.gettempdir())
     handles = [open(temp / LOCK, 'a'), open(temp / SECOND, 'a')]
     try:
@@ -170,10 +171,15 @@ def one_at_a_time(say, temp=None, follow_up=False):
     folder = temp / QUEUE
     folder.mkdir(exist_ok=True)
     ticket = folder / f'{"a" if follow_up else "b"}{time.time_ns():020d}-{os.getpid()}'   # after a ticket of a run without this rule (digits), follow-ups first
-    said, last = '', 0.0
+    said, last, since = '', 0.0, time.time()
     while True:
         ticket.touch()
         now = time.time()
+        if max_wait is not None and now - since >= max_wait:
+            ticket.unlink(missing_ok=True)
+            for handle in handles:
+                handle.close()
+            return None
         line = tickets(folder, now)
         if any(left_behind(handles, other, fcntl) for other in line if other != ticket):
             continue
@@ -198,6 +204,9 @@ def one_at_a_time(say, temp=None, follow_up=False):
         time.sleep(1)
 
 
+# A push waits at most this long in the line; then it goes out without the local tests, says so, and CI tests it. The owner, 24 Dec 2026, asked via coordinator 27:
+# "a push waits at most 5 minutes in that line. After that it goes out without the local tests, says so in its log, and GitHub tests it" → "Yes, at most 5 minutes (Recommended)".
+MAX_WAIT = 5 * 60
 PY_SLOTS = 2   # python rule batches at once on this computer, outside the one-run lock (coordinator 27, 24 Dec 2026: "at most two ... or the queue only moves into the processor")
 
 

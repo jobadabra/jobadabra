@@ -190,3 +190,13 @@ class TwoPlaces(unittest.TestCase):
             head, mine = Path(folder) / 'b1-1', Path(folder) / 'b2-2'
             head.touch(); mine.touch()   # the first in line has not started: its ticket is empty
             self.assertTrue(self.queue.place_words([head, mine], mine, Path(folder), time.time()).startswith('place 2 of 2'))
+
+    def test_a_push_gives_up_its_place_after_the_owners_wait(self):
+        """The owner, 24 Dec 2026: "a push waits at most 5 minutes in that line" (near_queue.MAX_WAIT)."""
+        self.assertEqual(self.queue.MAX_WAIT, 300)
+        self.queue.roomy = lambda: False
+        with tempfile.TemporaryDirectory() as folder:
+            first = self.queue.one_at_a_time(lambda _w: None, folder)
+            self.assertIsNone(self.queue.one_at_a_time(lambda _w: None, folder, max_wait=0), 'the line is full: it goes without local tests')
+            self.assertEqual([p.name for p in (Path(folder) / self.queue.QUEUE).iterdir()], [first.ticket.name], 'its ticket is gone, the running one stays')
+            first.close()
