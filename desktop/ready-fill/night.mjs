@@ -30,7 +30,7 @@ export async function sendVideo(fetchImpl, site, token, job, video) {
 
 // A held form's hand-off to the site (Open in my browser after the container is gone; owner, 18 Oct 2026: "Yes, sealed, 24 h max"): the page, its storage and its fields,
 // sealed there and deleted with the form's data. Read now, while the tab is fresh; a failed read or upload loses only the stored copy. -> the HTTP status, or 0.
-// night: what the morning replays instead of judging again (owner, 18 Oct 2026: "It should be all cached... instant"): the page's role and the night's AI answers.
+// night: what the morning replays instead of judging again (owner, 18 Oct 2026: "It should be all cached... instant"): the page's role and the night's AI answers; `open`: the required questions the fill left empty (stand-in.mjs openOf), for the app to ask.
 export async function sendHandoff(fetchImpl, site, token, job, page, read = handoffOf, night = {}) {
   if (!page) return 0;
   try {
@@ -140,10 +140,10 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
     if (done.page && ['prepared', 'partial'].includes(done.state)) { held.set(job.id, done.page); await press?.hold(job.id, done.page, read => sendHandoff(fetchImpl, site, token, job.id, done.page, read, nights.get(job.id))); if (done.humanCheck) await press?.checkStands(done.page); }   // only a filled form is worth holding (PAGES above)
     const usd = standIn.outcome(job.url)?.usd || 0;
     const video = await sendVideo(fetchImpl, site, token, job.id, done.video);   // before the result: the last result ends the night, and its token with it
-    const night = {role: standIn.role(job.url), answers: standIn.said(job.url)};
+    const night = {role: standIn.role(job.url), answers: standIn.said(job.url), open: done.open || []};
     nights.set(job.id, night);
     const handoff = held.has(job.id) ? await sendHandoff(fetchImpl, site, token, job.id, done.page, undefined, night) : 0;   // likewise before the result
-    const answer = await post(fetchImpl, site, token, 'result', {job: job.id, state: done.state, filled: done.filled, left: done.left, humanCheck: done.humanCheck, wall: done.wall, ms: done.ms, costMicro: costMicro(done.ms, usd)}).catch(error => { if (done.wall === SITE_SILENT) return {}; throw error; });   // still silent: the night's next read decides whether it goes on
+    const answer = await post(fetchImpl, site, token, 'result', {job: job.id, state: done.state, filled: done.filled, left: done.left, empty: (done.open || []).map(each => each.label), humanCheck: done.humanCheck, wall: done.wall, ms: done.ms, costMicro: costMicro(done.ms, usd)}).catch(error => { if (done.wall === SITE_SILENT) return {}; throw error; });   // still silent: the night's next read decides whether it goes on
     told.add(job.id);
     log('job', jobLine({id: job.id, done, blocked: guard.blocked.length, video, handoff}));
     if (answer.stop) { log('stopped by the Worker (cost cap or finished)'); break; }

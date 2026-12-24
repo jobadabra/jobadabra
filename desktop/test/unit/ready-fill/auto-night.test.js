@@ -43,7 +43,7 @@ function site({jobs, reserve = () => ({ok: true, attempt: 'a-1'}), stops = new S
 
 // A browser with one worker that plays the extension: each poll's command opens a page, the page is judged, `ready` is asked, a permit is pressed (a navigating POST through the net), the landed page is judged.
 // pageStatus: the status the job's page answers when it opens. pressEarly: the page tries to send before any permit.
-function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt = false, sketch = SKETCH} = {}) {
+function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt = false, sketch = SKETCH, trace = null} = {}) {
   let port = 0, storage = {}, routeHandler = null;
   const listeners = {page: [], response: []};
   const call = async (route, body) => (await fetch(`http://127.0.0.1:${port}${route}`, {method: 'POST', body: JSON.stringify(body)})).json();
@@ -64,6 +64,7 @@ function fakeChromium(seen, {pageStatus = 200, pressEarly = false, lostReceipt =
     for (const fn of listeners.page) fn(page);
     for (const fn of listeners.response) fn({status: () => pageStatus, request: () => ({isNavigationRequest: () => true, frame: () => ({page: () => page, parentFrame: () => null})})});
     if (pressEarly) await send(page, 'https://jobs.example.com/acme/apply');
+    if (trace) await call('/extension/run', {url: command.url, fields: 5, unfilled: 1, trace});
     return page;
   }
   async function play(owner, command) {
@@ -174,6 +175,15 @@ test('an item without its own confirmation, not eligible, or behind a bot check 
   const seen = fresh(), s = site({jobs: [job('j4')], form: {...FORM, answer: 'needs_person', bot_check: true, submit_control: ''}});
   await night(seen, s);
   assert.deepEqual([s.seen.reserved, seen.sent, s.seen.results[0].state, s.seen.results[0].why], [[], [], 'not_submitted', 'bot_check']);
+});
+
+test('a job that was not sent says which required questions were empty; a sent one says none', async () => {
+  const trace = [{label: 'Do you hold any directorships?', type: 'radio', required: true, outcome: 'left', value: 'typed-secret'}];
+  const stopped = site({jobs: [job('j1')], reserve: () => ({ok: false, error: 'ceiling'})}), sent = site({jobs: [job('j1')]});
+  await night(fresh(), stopped, {trace});
+  await night(fresh(), sent, {trace});
+  assert.deepEqual([stopped, sent].map(({seen}) => [seen.results[0].state, seen.results[0].empty]), [['not_submitted', ['Do you hold any directorships?']], ['submitted', []]]);
+  assert.doesNotMatch(JSON.stringify(stopped.seen.results), /typed-secret/);
 });
 
 test('the day\'s ceiling or a failed reservation never presses', async () => {

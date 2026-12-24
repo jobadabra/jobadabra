@@ -84,14 +84,14 @@ test('the stand-in answers from the batch by the job address and keeps only coun
     assert.equal(app.outcome('https://boards.example.com/a/1'), null);
     await call('/extension/review', {method: 'POST', body: JSON.stringify({url: 'https://boards.example.com/a/1', role: 'form'})});
     await call('/extension/run', {method: 'POST', body: JSON.stringify({url: 'https://boards.example.com/a/1#x', fields: 9, unfilled: 2, usd: 0.01, trace: [{label: 'secret value row'}]})});
-    assert.deepEqual(app.outcome('https://boards.example.com/a/1'), {filled: 9, left: 2, role: 'form', usd: 0.01});   // counts and the role, not the trace
+    assert.deepEqual(app.outcome('https://boards.example.com/a/1'), {filled: 9, left: 2, open: [], role: 'form', usd: 0.01});   // counts and the role, not the trace
     // a second pass fills only what the first left: its count adds, its "left" is the final state; an update restates the last pass
     await call('/extension/event', {method: 'POST', body: JSON.stringify({type: 'fill-started', url: 'https://boards.example.com/a/1'})});
     assert.equal(app.started('https://boards.example.com/a/1'), 1);
     await call('/extension/run', {method: 'POST', body: JSON.stringify({url: 'https://boards.example.com/a/1', fields: 1, unfilled: 1})});
-    assert.deepEqual(app.outcome('https://boards.example.com/a/1'), {filled: 10, left: 1, role: 'form', usd: 0.01});
+    assert.deepEqual(app.outcome('https://boards.example.com/a/1'), {filled: 10, left: 1, open: [], role: 'form', usd: 0.01});
     await call('/extension/run', {method: 'POST', body: JSON.stringify({url: 'https://boards.example.com/a/1', fields: 2, unfilled: 0, update: 'night-run'})});
-    assert.deepEqual(app.outcome('https://boards.example.com/a/1'), {filled: 11, left: 0, role: 'form', usd: 0.01});
+    assert.deepEqual(app.outcome('https://boards.example.com/a/1'), {filled: 11, left: 0, open: [], role: 'form', usd: 0.01});
     assert.deepEqual(await call('/extension/answer', {method: 'POST', body: '{}'}), {answers: [], usd: 0});   // the fill reads answers.filter: an empty list, never undefined
   } finally { await app.close(); }
 });
@@ -113,7 +113,7 @@ test('the night opens the form the app would open, and the form\'s reports count
     await call('/extension/review', {method: 'POST', body: JSON.stringify({url: formUrl(POSTING), role: 'form'})});
     await call('/extension/run', {method: 'POST', body: JSON.stringify({url: `${formUrl(POSTING)}#x`, fields: 7, unfilled: 1})});
     assert.equal(app.started(POSTING), 1);
-    assert.deepEqual(app.outcome(POSTING), {filled: 7, left: 1, role: 'form', usd: 0});
+    assert.deepEqual(app.outcome(POSTING), {filled: 7, left: 1, open: [], role: 'form', usd: 0});
     assert.equal((await call(`/extension/kit?url=${encodeURIComponent('https://jobs.ashbyhq.com/acme/00000000-0000-4000-8000-000000000002')}`)).error, 'not tracked', 'another job at the same company is not this one');
   } finally { await app.close(); }
   const opened = [];
