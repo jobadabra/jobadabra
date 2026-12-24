@@ -1,10 +1,11 @@
 // The two Apply schedules' questions (owner, 13 Dec 2026): what Ready to send does is said once before its first run (the notice after the update, or the line at the end of setup), and turning Apply for me on is confirmed.
+// On Pro, Apply for me has no daily limit once the person said yes to those words (`settings.applyAll`: {at, answer}; owner, 24 Dec 2026): asked when it is turned on, and once of those who had it on before.
 // Invariant: `settings.readyToldAt` is written only once the person saw the words; lib/scheduled-apply.js starts no Ready to send run without it. Guard: test/unit/renderer/schedule-apply.test.js.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {autoConfirmed} from '../apply-settings-model.js';
 import {slot} from '../popup-slot.js';
-import {readyNoticeDue, scheduleWith} from '../schedule-line.js';
+import {moreDue, readyNoticeDue, scheduleWith} from '../schedule-line.js';
 import {browserNow} from './browser-progress.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
@@ -44,10 +45,23 @@ export async function allowSchedule(kind, value) {
   // Why (13 Dec 2026, Gitar on #4660): picking another time marked the person as told without the words (it uploads the CV, it never presses Submit).
   if (kind === 'ready' && Number(value) && !shared.state.settings.readyToldAt) return await openReadyNotice() !== 'no';
   if (kind !== 'apply' || !Number(value) || Number(shared.state.settings.schedule?.apply)) return true;   // off, or only another time: already answered
-  if (await ask('apply') !== 'yes') return false;
+  const pro = onPro();
+  if (await ask(pro ? 'applyAll' : 'apply') !== 'yes') return false;
   const allowed = autoConfirmed(shared.state.settings) || !!await saveApplyMode({mode: 'auto'}, {chosen: true});
   if (allowed) getBrowser();
+  if (allowed && pro) await window.pilot.saveSettings(allPatch('yes'));   // the words they agreed to name no limit
   return allowed;
+}
+
+const onPro = () => shared.state.license?.kind === 'pro';
+const allPatch = answer => ({applyAll: {at: new Date().toISOString(), answer}});
+
+/** Asks it; anything but the main button keeps the limit. */
+export async function openMore() {
+  const answer = await ask('applyMore');
+  await window.pilot.saveSettings(allPatch(answer === 'yes' ? 'yes' : 'no'));
+  shared.state = await window.pilot.state();
+  return answer;
 }
 
 /** The patch that says "the person was told about Ready to send", with their choice when they switched it off. */
@@ -65,6 +79,11 @@ export async function openReadyNotice(changed = () => {}) {
 
 /** Start-up: an install that was set up before Ready to send existed sees the notice once, through the app's one pop-up slot. Never in the demo. */
 export function init({changed}) {
+  if (!shared.state.demo && moreDue(shared.state)) slot.offer({id: 'apply-more', rank: 1, open: async () => {
+    if (document.querySelector('dialog[open]') || !$('wizard').hidden || !moreDue(shared.state)) return false;
+    openMore().catch(() => {});   // not awaited: the slot only needs to know that it opened
+    return true;
+  }});
   if (shared.state.demo || !readyNoticeDue(shared.state.settings)) return;
   slot.offer({id: 'ready-notice', rank: 1, open: async () => {
     if (document.querySelector('dialog[open]') || !$('wizard').hidden) return false;

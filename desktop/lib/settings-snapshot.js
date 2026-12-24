@@ -123,7 +123,7 @@ export const SKIP = {
   workingState: ['sendWords', 'aiKeyRejected', 'aiPrevious', 'answerClarity', 'antigravity', 'claudeCode', 'cloudAuto', 'cloudOne', 'cloudOneLooked', 'cloudOnly', 'cloudRunRefused', 'cloudRuns', 'codex', 'cvChange', 'cvImport', 'cvInNotion', 'cvTemplateTold',
     'cvQueueRead', 'desktopAiChanges', 'draftSections', 'escalation', 'feedbackRepliesClosed', 'importedNotion', 'lastFocusReminder', 'learningCounts', 'learningCountsDay', 'letterInNotion', 'mailPush', 'missingFacts', 'notifyJoin', 'notionMoveIn',
     'profileConflicts', 'profileUnsure', 'checkFacts', 'contactLinkRule', 'heldCopy', 'heldSentDay', 'questionFormats', 'questionVerdicts', 'readySizeRefusals', 'refusedNeedsAllow', 'refusedNeedsIncognito', 'refusedOpenSwitch', 'refusedShowCheck', 'reportForm',
-    'scheduledApply', 'scheduledReport', 'searchReport', 'setAside', 'telegramOffset', 'trialServer', 'updateRecovery', 'viewCache', 'zoneSuggestions'],
+    'applyAll', 'scheduledApply', 'scheduledReport', 'searchReport', 'setAside', 'telegramOffset', 'trialServer', 'updateRecovery', 'viewCache', 'zoneSuggestions'],
 };
 
 /** The Keychain parts (Gmail through Truto, the Google sign-in's Calendar), read at most once an hour: each read starts a process. */
