@@ -92,6 +92,8 @@ def roomy(idle=None, free=None):
 def started_at(ticket):
     """(when its run started, the place it holds: 0 or 1) from a running ticket's text; an old run's text is only the time."""
     words = ticket.read_text().split()
+    if not words:
+        raise ValueError('a waiting ticket: not started')
     return float(words[0]), int(words[1]) if len(words) > 1 else 0
 
 

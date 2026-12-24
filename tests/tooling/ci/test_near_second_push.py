@@ -184,3 +184,9 @@ class TwoPlaces(unittest.TestCase):
             self.assertEqual(names[0][0], '0', 'a run without this rule keeps its place')
             self.assertTrue(names[1].startswith('a'), 'then follow-ups, before new branches')
             del folder
+
+    def test_the_place_line_reads_a_head_ticket_that_has_not_started(self):
+        with tempfile.TemporaryDirectory() as folder:
+            head, mine = Path(folder) / 'b1-1', Path(folder) / 'b2-2'
+            head.touch(); mine.touch()   # the first in line has not started: its ticket is empty
+            self.assertTrue(self.queue.place_words([head, mine], mine, Path(folder), time.time()).startswith('place 2 of 2'))
