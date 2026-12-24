@@ -22,7 +22,7 @@ import {e2eMs} from './e2e-timing.js';
 import {log as appLog} from './log.js';
 import {sendOwnerFor} from './send-owner.js';
 import {resumeDelay, scheduleResume} from './resume-queue.js';
-import {networkUp} from './network-up.js';
+import {networkUp, siteAnswers} from './network-up.js';
 import {serversRunSearch} from './one-place.js';
 import {startSchedule} from './schedule.js';
 import {startScheduledApply} from './scheduled-apply.js';
@@ -197,7 +197,7 @@ export function registerBackgroundHandlers(ctx) {
       search: () => pipeline.refresh(storage, log, 'scheduled', 'schedule'),
       mail: () => (notionGate.tracking(storage) ? pipeline.checkMail(storage, log, 'schedule') : skipUntilNotion('mail')),
       insight: () => pipeline.insight(storage, log, 'schedule'),
-    }, powerMonitor, {covered: () => serversRunSearch(storage), online: networkUp, settled: () => !hasChildren(),
+    }, powerMonitor, {covered: () => serversRunSearch(storage), online: networkUp, settled: () => !hasChildren(), answers: siteAnswers,
       mailBusy: () => !!pipeline.running() || pipeline.queued().length > 0});
     startMailAfterSend(storage, mailAfterSendParts(storage, {pipeline, log, notionGate}));   // one Gmail check soon after applications are sent (A182); never in a twin
     startMailPush(storage, mailPushParts(storage, {pipeline, log, notionGate}));   // a check soon after Google says the mailbox changed (off until our site switches it on); never in a twin

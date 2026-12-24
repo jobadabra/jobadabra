@@ -41,3 +41,16 @@ test('a later check and a busy app: no wait (only the start waits)', async () =>
   assert.equal(looked, 0, 'nothing due at the start: no wait');
   assert.equal(searched, false);
 });
+
+test('names resolve but our site does not answer (24 Dec 2026: every read said "fetch failed"): the caught-up search waits, never starts, and goes once the site answers', async () => {
+  const settings = due(), before = settings.lastSearchAt;
+  let now = 0, asked = 0, searched = false;
+  const schedule = startSchedule({settings: () => settings}, {search: async () => { searched = true; settings.lastSearchAt = hoursAgo(0); }}, null,
+    {firstCheck: 0, retryMs: 5, clock: () => now, online: async () => true, settled: () => true, answers: async () => { asked += 1; return asked > 400; }, pause: async ms => { now += ms; }});
+  await until(() => asked >= 300);
+  assert.equal(searched, false, 'not started while our site says nothing, past the 5 minutes too');
+  assert.equal(settings.lastSearchAt, before, 'not counted as a search');
+  await until(() => searched);
+  schedule.stop();
+  assert.equal(searched, true, 'started once it answered');
+});
