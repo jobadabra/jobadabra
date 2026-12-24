@@ -3,6 +3,7 @@
 // Invariants: a run with a Submit press never goes on here; one that does waits for the person's own Submit (mode fill), since a check lowers the job to Background for good (renderer/max-automation.js).
 // "Solved" is said only when the page itself showed its check as done (extension/check-passed.js). Guard: test/unit/main/check-resume.test.js.
 import {startAttempt} from './flow-health.js';
+import {reportProblem} from './problem-report.js';
 import {reliability} from './reliability-records.js';
 
 const isCheck = reason => /^captcha_/.test(reason || '');   // words-ok: our own hand-off reason ids, not page knowledge
@@ -56,6 +57,12 @@ export async function lookAgain(item, kept, {askAgain, browser} = {}) {
 export function lateCheck(log, session, payload, was, now) {
   if (!was?.resumedAt || !isCheck(payload.reason)) return;
   log('apply', 'check: a hand-over arrived after the pass', {session, reason: String(payload.reason).slice(0, 40), post: String(payload.post || 'untagged').slice(0, 20), run: String(payload.run || '').slice(0, 20), msSincePass: now - was.resumedAt, reopened: was.restoredAt > 0});
+}
+/** A check's hand-over that follows a second look which said "none" (extension/check-second-look.js): one of the two was wrong, so it is written down and reported once for the job. Codes, an id and seconds only. */
+export function heldAfterNone(log, session, payload, report = reportProblem) {
+  if (!isCheck(payload.reason) || !Number.isFinite(payload.afterNoneMs)) return;
+  log('apply', 'check: held after the second look said none', {session, reason: String(payload.reason).slice(0, 40), post: String(payload.post || 'untagged').slice(0, 20), ms: payload.afterNoneMs});
+  report({key: session, signal: 'state', check: 'check-after-none', code: 'held', seconds: Math.round(payload.afterNoneMs / 1000)});
 }
 /** The extension's 'check-passed' | 'check-still' about a held page (extension/check-passed.js): stored, then shown and reported. {ok: false} when the run may not take it (stopped, a press, asked too often). */
 export async function checkStep({action, solved, pressed, looks, acted}, {item, store, owner, checks, stopped, cache, waitingAnswers = () => []}) {

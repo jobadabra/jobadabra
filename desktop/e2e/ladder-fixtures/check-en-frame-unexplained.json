@@ -1,0 +1,96 @@
+{
+ "schemaVersion": 1,
+ "id": "check-en-frame-unexplained",
+ "question": "form_check",
+ "source": "invented",
+ "lang": "en",
+ "why": "the same filled form with a check's frame and no badge proven: nothing says what it asks, so unsure, which stays the person's",
+ "url": "https://jobs.example.com/apply/7714",
+ "expect": {
+  "outcome": "unsure"
+ },
+ "sketch": {
+  "url": "https://jobs.example.com/apply/7714",
+  "title": "Job application for Platform Engineer",
+  "headings": [
+   "Platform Engineer",
+   "Apply for this job"
+  ],
+  "controls": [
+   {
+    "type": "text",
+    "label": "First Name*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "text",
+    "label": "Last Name*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "email",
+    "label": "Email*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "tel",
+    "label": "Phone*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "file",
+    "label": "Resume/CV*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "text",
+    "label": "LinkedIn Profile*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "select",
+    "label": "Are you legally authorized to work in the country of this job?*",
+    "required": true,
+    "state": "filled"
+   },
+   {
+    "type": "textarea",
+    "label": "Why do you want to work here?",
+    "required": false,
+    "state": "empty"
+   }
+  ],
+  "buttons": [
+   "Attach",
+   "Submit application"
+  ],
+  "texts": [
+   "* indicates a required field",
+   "Accepted file types: pdf, doc, docx, txt, rtf"
+  ],
+  "frames": [
+   "challenges.cloudflare.com"
+  ]
+ },
+ "answer": {
+  "answer": "needs_person",
+  "blocked_kind": "",
+  "needs": "",
+  "needs_kind": "other",
+  "step": "final",
+  "next_control": "",
+  "submit_control": "",
+  "bot_check": true,
+  "login_wall": false,
+  "account_to_create": false,
+  "confidence": 0.6,
+  "robot_check": "unsure"
+ },
+ "answer_path": "app"
+}
