@@ -41,6 +41,7 @@ import {noteForm} from './learning-counts.js';
 import {nightAnswers} from './ready-handoff.js';
 import {jobOfTab} from './session-job.js';
 import {answersOffered, storeRoute} from './continue-report.js';
+import {changedFactsFor, setChangedFactsSources, withCurrentKits} from './changed-facts.js';
 import {keptFormsFor} from './kept-forms.js';
 import {applicationSent} from './mail-after-send.js';
 import * as gmailOffer from './gmail-offer.js';
@@ -166,10 +167,11 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
   };
   return {
     // With the data on this Mac: the job, its kit and the fill's record from the store (app-core/src/extension.js env.store).
-    ...(!notionTexts && notionGate.tracking(storage) ? {store: extensionStore(storage)} : {}),
+    ...(!notionTexts && notionGate.tracking(storage) ? {store: withCurrentKits(extensionStore(storage), changedFactsFor(storage))} : {}),
     jobPlace: async url => String((await matchOf(url).catch(() => null))?.location || ''),   // a job only found by the search has no application: its place still reaches the answer call (A153)
     jobSource: async url => String((await matchOf(url).catch(() => null))?.found_via || ''),   // how the search found the job (A146, src/store.py public_source); '' for one found before it was kept
     notionCall: (route, method = 'GET', body) => notion.call(notionToken, method, route, body),
+    savedPages: async () => { const [profile, standard] = await Promise.all([kept('profile', ids.NOTION_PROFILE_PAGE_ID), kept('answers', ids.NOTION_ANSWERS_PAGE_ID)]); return {profile, standard, cvFacts: cvFactsOf(storage)}; },   // as saved, with the lines a fill is not shown (two answers, a permit of no country): lib/changed-facts.js
     get PROFILE_TEXT() { return Promise.resolve(kept('profile', ids.NOTION_PROFILE_PAGE_ID)).then(text => withoutPlaceless(storage, markUnconfirmed(storage, text))); },
     get WORK_TABLE() { return workTable(storage); },   // Nationality and the zones, as codes (lib/work-table.js)
     onUnknownCountries: codes => askCountries(storage, codes).then(added => { if (added) { appLog('fill', `added ${added} country row(s) to Work eligibility, to be answered once`); tellWindow('moved', ['open questions']); } }),
@@ -245,7 +247,11 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
     onAnswerCall: call => { captureAnswer(call); noteUse(storage, call.url, call.answers); },
     isPermit: label => isPermit(storage, label),   // a permit or sponsorship question is never kept open by a restore (A157, app-core/src/kept-open.js)
     askCovered: createAskCovered(storage),   // nor one a saved answer covers, once a run (A161)
-    nightAnswers: (url, fields) => nightAnswers(url, fields, jobOfTab(url)) || keptFormsFor(storage).answersFor(url, fields, jobOfTab(url)),   // Ready to send's answers, or a restarted session's own kept form; only this tab's own job (#4905)
+    nightAnswers: async (url, fields) => {
+      const job = jobOfTab(url), night = nightAnswers(url, fields, job);
+      if (!night) await changedFactsFor(storage).drop(job);   // an answer whose saved fact changed is asked again (A309)
+      return night || keptFormsFor(storage).answersFor(url, fields, job);
+    },   // Ready to send's answers, or a restarted session's own kept form; only this tab's own job (#4905)
     onKeptChecked: (url, checked) => { keptFormsFor(storage).markChecked(url, checked, jobOfTab(url)); },   // a restored date or number checked once (app-core/src/kept-recheck.js), then trusted
     onAsked: (url, said) => { keptFormsFor(storage).noteAsked(url, said, jobOfTab(url)); },   // each question's answer, so a restart gives the open ones back as they were (lib/kept-questions.js)
     onNightAnswers: counts => { appLog('fill', `answered ${counts.fromNight} of ${counts.fields} question(s) from last night's fill`, counts); },   // written only under the e2e harness (lib/live-capture.js): the asked fields and answer kinds, no values
@@ -362,3 +368,5 @@ export function checkTicket(ticket, job, now = Date.now()) {
   const entry = tickets.get(String(ticket || ''));
   return !!entry && entry.expires > now && entry.job === pageKey(job);
 }
+
+setChangedFactsSources(storage => ({texts: () => localEnv(storage).savedPages(), ai: async () => ({client: engineClient(storage), model: pipeline.MODELS.kit})}));

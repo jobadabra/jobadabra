@@ -1,6 +1,6 @@
 // POST /extension/answer: a form's questions answered. A restored form's kept answers come back first (env.nightAnswers), its open questions as the AI left them (kept-open.js), and only what
 // is left is asked. Moved out of extension.js (20 Dec 2026), which keeps the AI call itself. Guards: app-core/test/kept-recheck.test.js, desktop/test/unit/main/kept-forms-questions.test.js.
-import { savedLines } from './declared-facts.js';
+import { lineOf, savedLines } from './declared-facts.js';
 import { settleDemographics } from './demographic-check.js';
 import { filledOf, openOf } from './filled-fields.js';
 import { keptOnly, recheckKept, settleKept, whyAskedAgain } from './kept-recheck.js';
@@ -26,6 +26,12 @@ function failure(error) {
   return [{ error: limit ? said : `AI answer failed: ${error.message}` }, limit ? 402 : 502];
 }
 
+// The restore when the AI could not be asked: every kept answer, also when the only new questions are those whose saved fact changed (`anew`): they stay open for the person and the rest of the form comes back (A309). null when others were asked too.
+const withoutNew = (night, fields, anew = []) => {
+  const others = fields.filter((f) => !anew.includes(f.field));
+  return keptOnly(night, others) || (night && anew.length && !others.length ? { answers: night.answers, eligible: true, usd: 0, night: true } : null);
+};
+
 /**
  * `body`: the request ({url, fields, page_text, test, filled_fields}: the questions the form already answers, extension/filled-context.js); from extension.js: `answerForm` (the AI call), `answerContext` (what it rests on), `json` (the reply), `clientFor()` (the AI, or null).
  * Tells the app what each asked question got (env.onAsked), so a restart gives the open ones back as they were. -> the Response.
@@ -35,7 +41,7 @@ export async function answerRoute(env, body, { answerForm, answerContext, json: 
   if (body.drafts) { const done = await takeDrafts(body.drafts); return json(done ? { answers: done.answers, usd: done.usd } : { error: 'this check is not here any more' }, done ? 200 : 410); }
   const all = askedOf(body.fields), aiClient = clientFor();
   // A form the night filled (the desktop app's Ready to send, Open in Chrome) or a restored one: its answers come back as they were, no AI; only a question it did not see is asked.
-  const before = env.nightAnswers?.(body.url, all) || null, known = before ? await settledAgain(env, before, all, body.url) : null;   // a permit question it read before is the table's, with no AI (work-answer.js)
+  const before = await env.nightAnswers?.(body.url, all) || null, known = before ? await settledAgain(env, before, all, body.url) : null;   // a permit question it read before is the table's, with no AI (work-answer.js)
   const still = known?.open ? await openAgain(env, known, { context: () => answerContext(env, body.url), client: aiClient, url: body.url }) : known;
   const rested = still ? await answerContext(env, body.url).catch(() => null) : null;   // the job's kit says which restored values have gone old (A230)
   // A restored answer about who the person is passes the same check as a new one: an earlier fill may hold a guess (demographic-check.js).
@@ -56,20 +62,23 @@ export async function answerRoute(env, body, { answerForm, answerContext, json: 
   }
   if (night && !fields.length) return json({ answers: [...night.answers, ...back], eligible: true, usd: 0, night: true, kept_fields: keptFields });
   // The desktop app can answer with the user's own Claude Code (env.aiClient); the Worker needs its key.
+  const unasked = !aiClient && still?.anew && withoutNew(night, fields, still.anew);
+  if (unasked) return json({ ...unasked, answers: [...unasked.answers, ...back], kept_fields: keptFields });
   if (!aiClient) return json({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);
   try {
     const context = rested || await answerContext(env, body.url);   // read once: the answers and the record of what they rest on (facts) come from the same lines
     const { later, offers, ...done } = await answerForm(env, { beside: body.drafts_later === true, kitDrafts, url: body.url, fields, page_text: body.page_text, test: !!body.test, context, filled: filledOf(body.filled_fields), open: openOf(body.unanswered_fields) }, aiClient);
     const settled = settleKept(night, done.answers); if (settled.checked.length) await env.onKeptChecked?.(body.url, settled.checked);   // the restored value judged, never replaced
+    const lines = savedLines(context), cited = (a) => (a?.source ? { ...a, cited: !!lineOf(a.source, lines) } : a || null);   // whether its quote was a saved line then: only such a line can be gone later (desktop/lib/changed-facts.js)
     const facts = factLines(context).map((line) => line.key), drafted = new Set((offers || []).map((a) => a.field));
-    const note = (some, given) => env.onAsked?.(body.url, { asked: some.map(({ field, label }) => ({ field, label, answer: given.find((a) => a.field === field) || null })), facts });
+    const note = (some, given) => env.onAsked?.(body.url, { asked: some.map(({ field, label }) => ({ field, label, answer: cited(given.find((a) => a.field === field)) })), facts });
     await note(fields.filter((f) => !drafted.has(f.field)), settled.answers);
     // The drafts are kept only as checked: an app that stops before then has not asked them, so the next restore asks again.
     const beside = later ? { drafts_later: { offers, id: keepDrafts(later, async ({ said, ms, usd, answers }) => { await env.onDrafts?.({ said, ms, usd }); await note(fields.filter((f) => drafted.has(f.field)), answers); }) } } : {};
     const by = { ...done.by, ...answersFrom(settled.answers, context) };
     return json(night ? { ...done, ...beside, by, answers: [...night.answers, ...back, ...settled.answers], night: true, kept_fields: [...keptFields, ...settled.answers.filter((a) => night.held.some((h) => h.field === a.field && h.value === a.value)).map((a) => a.field)] } : { ...done, ...beside, by });
   } catch (error) {
-    const only = keptOnly(night, fields), given = only && [...only.answers, ...back];
+    const only = withoutNew(night, fields, still?.anew), given = only && [...only.answers, ...back];
     if (only) return json({ ...only, answers: given, kept_fields: given.map((a) => a.field) });   // a failed check of restored answers leaves the restore as it was
     return json(...failure(error));
   }

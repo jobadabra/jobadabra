@@ -75,7 +75,7 @@ const SAFE_REASON = /^[\w .[\]≤≥<>=-]{1,160} \(HTTP \d{3}\)$/;
 const storeFacts = (text, reason) => [errorClass(text), reason || status(text)[0]].filter(Boolean);
 const errorClass = text => /\b([A-Z]\w*(?:Error|Exception))\b/.exec(text)?.[1];
 const withFacts = (head, list) => (list.length ? `${head}: ${list.join(', ')}` : head);
-const COUNT = /(\d+)\s+job\(s\)\s+(left for the next check|not read by AI|not scored|not enriched|not ranked|waiting, none scored this run)/i;
+const COUNT = /(\d+)\s+job\(s\)\s+(left for the next check|not read by AI|not scored|not enriched|not ranked|waiting, none scored (?:this run|yet: they are scored next))/i;
 const SHAPES = [
   [/^AI (?:limit reached|stopped)\b/i, text => { const left = COUNT.exec(text); return `${withFacts(/^AI stopped/i.test(text) ? 'AI stopped' : 'AI limit reached', facts(text))}${left ? `, ${left[1]} job(s) ${left[2]}` : ''}`; }],
   [/^AI unavailable \(/i, text => { const left = COUNT.exec(text); return `AI unavailable${left ? `, ${left[1]} job(s) ${left[2]}` : ''}`; }],

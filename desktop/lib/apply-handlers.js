@@ -57,7 +57,7 @@ import {useSavedFacts} from './ask-sources.js';
 import {createReadiness} from './apply-readiness.js';
 import {withinLimit} from './pending-match.js';
 import {cloudReadOf, keepReadiness} from './apply-readiness-registry.js';
-import {onAnswerSaved} from './saved-answers.js';
+import {onAnswerSaved} from './saved-answers.js'; import {refillChanged} from './refill-changed.js'; import {changedFactsFor} from './changed-facts.js';
 import {underWay} from './under-way.js';
 import {onKeyVerdict, onPlanVerdict} from './ai/refusals.js';
 import {inUse} from './ai-needed.js';
@@ -121,7 +121,7 @@ export function registerApplyHandlers(ctx) {
   const readiness = keepReadiness(storage, createReadiness({storage, prepareKit: (code, name, {notices = 'none', again = false} = {}) => prepareKitFor(code, name, {...(KIT_NOTICES[notices] || KIT_NOTICES.none), again}).then(refusedOrDrafted), readForm: job => cloudReadOf(storage)?.readForm(job) ?? triageReadOrWhy(background.triageRead, job.url), log: appLog, cannotRead: () => (cloudReadOf(storage) ? '' : background.cannotRead?.() || ''),   // our servers read without the browser here
     match: asked => matchLogged(asked), compare: withinLimit(asked => compareReads(storage, asked)), underWay: job => underWay(storage, job), onStep: step => toWindow('triageStep', step), onStored: (url, read) => toWindow('readinessStored', {url, read})}));
   if (!DEMO) setInterval(() => { readiness.retry().catch(error => appLog('apply', 'readiness: the next try of a match failed', {error: String(error?.message || error).slice(0, 200)})); }, RETRY_LOOK_MS).unref?.();   // the forms a busy AI left unmatched (lib/pending-match.js)
-  if (!DEMO) onAnswerSaved(storage, readiness.compareAgain);
+  if (!DEMO) onAnswerSaved(storage, () => Promise.allSettled([readiness.compareAgain(), refillChanged({items: terminals.list(), parts: background.heldParts, changed: changedFactsFor(storage)})]));
   // Plan 3/3 (owner, 19 Dec 2026): after each Find jobs, up to 5 new Strong matches are checked in the background, shown as Check jobs' own progress (renderer/pages/jobs-triage.js heardAuto).
   if (!DEMO) pipeline.whenSearchEnds(createAutoCheck({storage, readiness, list: store => pipeline.jobs(store, 5000), open: url => !!terminals.byUrl(url), progress: state => toWindow('autoCheck', state), log: appLog}));
   const storedCheck = givenStoredCheck || (DEMO ? async () => null : readiness.storedCheck);

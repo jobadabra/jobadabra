@@ -7,6 +7,8 @@
   // while the panel keeps the reader it first took, so the set is one per document, or the owner's robot check read as a question.
   const syntheticCaptchas = window.__jobadabraCaptchaFields ||= new WeakSet();   // words-ok: private display identity, never page classification
   /** Read private synthetic identity without changing canonical labels, matcher inputs or serialized field keys. */
+  let badges = 0;   // the invisible checks' corner badges the last read of the fields passed over
+  const noteBadge = is => { badges += is ? 1 : 0; return is; };
   const isSyntheticCaptcha = field => syntheticCaptchas.has(field);   // words-ok: private display identity, never page classification
   const SKIP = ['hidden', 'submit', 'button', 'reset', 'search', 'image'];
   // Questions a hiring system can be set to reject on by themselves (recruiters on r/recruiting, 2025-26: work authorisation, sponsorship, location or
@@ -107,11 +109,12 @@
       const cornered = at.bottom >= window.innerHeight - 40 && (at.right >= window.innerWidth - 20 || at.left <= 20);
       return size.width <= 270 && size.height <= 80 && cornered && !pinned.textContent.trim() && !pinned.querySelector('input:not([type="hidden"]), select, textarea:not([name$="captcha-response"]), button');   // words-ok: the check's own response box, as below
     };
+    badges = 0;
     for (const box of document.querySelectorAll('textarea[name$="captcha-response"], input[name="cf-turnstile-response"]')) {
       // Why (A166, owner live on 0.9.89, 22 Dec 2026): a check may draw its frame in a closed shadow root, out of any query's reach; then the
       // visible box that holds it stands for the check, so it is listed and the form is not ready before it is done.
       const frame = box.parentElement?.querySelector('iframe') || box.closest('div')?.querySelector('iframe') || checkBox(box);
-      if (!frame || !visible(frame) || cornerBadge(frame, box)) continue;
+      if (!frame || !visible(frame) || noteBadge(cornerBadge(frame, box))) continue;
       const entry = {el: frame, label: 'Confirm you are not a robot', required: true, filled: !!String(box.value || '').trim(), ai: false, byUs: false};
       syntheticCaptchas.add(entry);   // words-ok: private display identity, never page classification
       groups.set(box, entry);
@@ -226,5 +229,5 @@
     // The cursor goes into text fields only: a dropdown would open its menu, a box would look ticked-by-us.
     if (!['checkbox', 'radio', 'file'].includes(el.type) && el.getAttribute('role') !== 'combobox' && el.tagName !== 'SELECT') el.focus({preventScroll: true});
   }
-  window.__jobadabraPanelForm = {KNOCKOUT, AGREE, clean, norm, visible, question, fields, choicesOf, find, flash, isSyntheticCaptcha};   // words-ok: private display identity, never page classification
+  window.__jobadabraPanelForm = {KNOCKOUT, AGREE, clean, norm, visible, question, fields, choicesOf, find, flash, isSyntheticCaptcha, cornerBadges: () => badges};   // words-ok: private display identity, never page classification
 })();

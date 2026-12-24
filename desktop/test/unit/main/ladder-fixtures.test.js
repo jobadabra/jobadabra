@@ -7,7 +7,7 @@ import {CONFIRMED_BY, EXPECT_FIELDS, FIELDS, JUDGE_SKETCH_FIELDS, LANGS, MOVE_VE
 import {SKETCH_FIELDS} from '../../../lib/page-kind.js';
 import {KINDS, SCHEMA} from '../../../lib/ladder/rung2-sketch.js';
 import {schema as accountSchema, READY, RESULT} from '../../../lib/account-judge.js';
-import {FILE_SCHEMA, schema as formSchema} from '../../../lib/form-judge.js';
+import {CHECK_SCHEMA, FILE_SCHEMA, schema as formSchema} from '../../../lib/form-judge.js';
 
 const fixtures = loadFixtures();
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g, PHONE = /(\+\d[\d\s().-]{8,}\d)|(\b0\d{2}[\s.]\d{3}[\s.]\d{2}[\s.]\d{2}\b)/;
@@ -61,7 +61,7 @@ test('the pool\'s shapes are all in the set, and the four languages, with traps'
 });
 
 // The schema the fixture's question is answered in; a form_ready page with words beside an upload field is asked with file_state too.
-const answerSchema = f => ({page_kind: SCHEMA, account_ready: accountSchema(READY), account_result: accountSchema(RESULT), form_step: formSchema, form_ready: 'file_state' in f.answer ? FILE_SCHEMA : formSchema, form_flags: formSchema})[questionOf(f)];
+const answerSchema = f => ({page_kind: SCHEMA, account_ready: accountSchema(READY), account_result: accountSchema(RESULT), form_step: formSchema, form_ready: 'file_state' in f.answer ? FILE_SCHEMA : formSchema, form_flags: formSchema, form_check: CHECK_SCHEMA})[questionOf(f)];
 
 test('a stored answer is a fixed-values object the page-kind schema knows, and nothing but the sketch is page text', () => {
   for (const f of fixtures) {

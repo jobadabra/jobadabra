@@ -31,6 +31,8 @@ export const settable = cookies => (cookies || []).map(({name, value, domain, pa
   ({name, value, domain, path: at, secure, httpOnly, ...(sameSite ? {sameSite} : {}), ...(expires > 0 ? {expires} : {})}));
 const keyOf = answer => `${answer.field}\n${answer.label}`;
 
+// An answer given back, with the saved lines it was asked on, so a line changed since is judged against it (app-core/src/kept-open.js). A permit's answer is the work table's, never a line's.
+const restedOn = (answer, record) => (record?.answer && !answer.mine && !answer.permit && answer.value ? {...answer, facts: record.facts, asked: {label: record.label, answer: record.answer}} : answer);
 const sameJob = (kept, jobUrl) => !!addressKey(jobUrl) && addressKey(kept?.jobUrl) === addressKey(jobUrl);
 
 /**
@@ -46,7 +48,7 @@ export function merged(old, {session, jobUrl, handoff, byPerson = false}, at) {
   return {version: 1, session, jobUrl, start: old?.start || page, since: old?.since ?? at, at,
     addresses: [...new Set([...(old?.addresses || []), pageKey(page)].filter(Boolean))],
     pages: [...new Set([...(old?.pages || []), addressKey(page)].filter(Boolean))],
-    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: answers.slice(-MAX_ANSWERS), cleared: cleared.slice(-MAX_ANSWERS), proven: [...proven, ...provenBoxes(old?.proven, boxes, handoff?.snapshot)], blanks, emptied, ...(old?.lost || [...answers.slice(0, -MAX_ANSWERS).filter(each => each.answer.mine), ...cleared.slice(0, -MAX_ANSWERS)].length ? {lost: true} : {}), boxes};
+    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: answers.slice(-MAX_ANSWERS), cleared: cleared.slice(-MAX_ANSWERS), ...(old?.dropped ? {dropped: old.dropped} : {}), proven: [...proven, ...provenBoxes(old?.proven, boxes, handoff?.snapshot)], blanks, emptied, ...(old?.lost || [...answers.slice(0, -MAX_ANSWERS).filter(each => each.answer.mine), ...cleared.slice(0, -MAX_ANSWERS)].length ? {lost: true} : {}), boxes};
 }
 
 /**
@@ -161,7 +163,9 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     const found = matchAnswers(kept.answers.map(each => (each.checked || each.answer.mine ? each : {...each, answer: {...each.answer, recheck: keyOf(each), ...reading(each)}})), fields);
     const unplaced = each => !held.some(one => same(one, each)) && !!each.answer && again(each);   // one not on the page is filled again from this record (app-core/src/kept-open.js), so it is asked first
     const trusted = said.filter(each => !asks.some(one => same(one, each)) && !unplaced(each));   // what was said of it before is no check of it
-    return {...withQuestions(found, current(trusted), [...(kept.emptied || []), ...(kept.cleared || [])]), seen: rememberedOf(fields, said, found.answers)};
+    const back = withQuestions(found, current(trusted), [...(kept.emptied || []), ...(kept.cleared || [])]);
+    const anew = fields.filter(field => (kept.dropped || []).some(one => asKey(one.label) === asKey(field.label)) && back.rest.some(one => one.field === field.field)).map(field => field.field);   // left open when the AI cannot answer (app-core/src/answer-route.js)
+    return {...back, ...(anew.length ? {anew} : {}), answers: back.answers.map(each => restedOn(each, recordOf({field: each.field, label: fields.find(one => one.field === each.field)?.label}, said))), seen: rememberedOf(fields, said, found.answers)};
   }
   /** How many of our own answers a finished fill (`run`: {pageUrl, trace}) of a restored form only offered (kept-questions.js onlyOffered); 0 for a first fill. */
   function offeredAgain(run, jobUrl) {
@@ -201,6 +205,19 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     const kept = read(sessionOrUrl) || byJob(addressKey(sessionOrUrl));
     return kept ? {session: kept.session, start: kept.start, answers: kept.answers} : null;
   }
+  // One job's kept form as it is on disk, by its session id or its job address; and what the AI said about its questions. For lib/changed-facts.js.
+  const formOf = sessionOrUrl => read(sessionOrUrl) || byJob(addressKey(sessionOrUrl));
+  const saidOf = (session, jobUrl) => questions.of(session, jobUrl);
+  /** Drops `gone` (answers of this form, never the person's own) with what was said about their questions, so they are asked as if for the first time; `dropped` remembers them for the job's kit. -> how many. */
+  function dropAnswers(session, gone) {
+    const kept = load(session), away = new Set(gone.filter(each => each.answer.mine !== true).map(keyOf));
+    const left = (kept?.answers || []).filter(each => !away.has(keyOf(each)) || each.answer.mine === true), count = (kept?.answers || []).length - left.length;
+    if (!count) return 0;
+    const {recordOf} = pairing(kept.answers), said = saidOf(session, kept.jobUrl);
+    questions.drop(session, gone.map(each => recordOf(each, said)).filter(Boolean));
+    write(session, {...kept, answers: left, dropped: [...(kept.dropped || []), ...gone.map(({label, answer}) => ({label, value: answer.value}))].slice(-MAX_ANSWERS)});
+    return count;
+  }
   /** The boxes the person ticked or cleared on this very job's newest form (lib/kept-boxes.js). */
   const boxesFor = jobUrl => byJob(addressKey(jobUrl))?.boxes || [];
   /** What a fill of this very job must put back before anything else it knows (extension/page/fill-theirs.js): {session, values}, or null. */
@@ -214,7 +231,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const unproven = session => unprovenFields(load(session));
   /** The form opens again, or its page cannot be read: nothing of theirs is known to be in it. */
   const unprove = session => { const kept = load(session); if (kept?.version === 1 && kept.proven?.length) write(session, {...kept, proven: []}); };
-  return {saveServed, drafts, afterCheck, files, boxesFor, theirsFor, unread, notTheirs, unproven, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markChecked, answerMine, keptAnswers};
+  return {formOf, saidOf, dropAnswers, saveServed, drafts, afterCheck, files, boxesFor, theirsFor, unread, notTheirs, unproven, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markChecked, answerMine, keptAnswers};
 }
 
 const instances = new WeakMap();

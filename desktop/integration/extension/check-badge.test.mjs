@@ -33,7 +33,7 @@ const FORM = page('Apply for Analyst', `<form id="form">${field('first_name', 'F
 const CHECK_PAGE = `<!doctype html><title>check</title><body style="margin:0"><input id="typed" style="width:400px;height:60px;box-sizing:border-box">
 <button style="position:absolute;left:0;top:100px;width:400px;height:200px" onclick="parent.postMessage('passed', '*')">I am a person</button></body>`;
 
-let standIn, context, profile, worker, job;
+let standIn, context, profile, worker, job, runs = 0;   // runs: each application its own session, as in the app
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function world(mode) {
@@ -50,15 +50,19 @@ function world(mode) {
     report: () => {}, remove: id => records.delete(id), startForm: given => (records.set(given.id, {...given, kind: 'form', status: 'running', outcome: ''}), records.get(given.id))};
   const store = createBackgroundApplyStore({}, {call});
   const browser = {ready: () => true, start: async () => ({owner: OWNER}), closeSession: async () => true, wake: () => {}, sessionsWithPage: async ids => new Set(ids)};
-  const controller = createBackgroundApplyController({}, {store, uuid: () => `badge-${mode}`, terminals, started: Date.now() - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},   // clock: relative the app started just before this test's own presses
+  const controller = createBackgroundApplyController({}, {store, uuid: () => `${++runs}-badge-${mode}`, terminals, started: Date.now() - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},   // clock: relative the app started just before this test's own presses
     config: () => ({mode, chosenAt: 'c1', autoConfirmedAt: 'confirmed-1', auto: {waitMin: 0}}), browser, reader: {busy: () => false, take: () => null, takeEnded: () => []}});
-  return {mode, controller, store, url, terminals, events, marked: [], background: () => terminals.list()[0]?.background || {}};
+  return {mode, looks: [], firstSays: '', secondSays: 'none', controller, store, url, terminals, events, marked: [], background: () => terminals.list()[0]?.background || {}};
 }
 
 before(async () => {
   const judge = async body => {
     if (body?.phase !== 'form' || !body.background) return {};
-    const answer = {answer: 'ready', needs: '', needsKind: '', botCheck: false, loginWall: false, accountCreation: false, step: 'final', nextControl: '', submitControl: SUBMIT, confidence: 0.95, blockedKind: ''};
+    job.looks.push({again: body.again || '', badge: body.sketch?.cornerBadge === true});
+    // The judge as it was seen live: it names a check on the first look (job.firstSays), and the second look answers with `check`.
+    if (job.firstSays && !body.again) { const named = {answer: 'needs_person', needs: '', needsKind: 'other', botCheck: true, step: 'final', nextControl: '', submitControl: '', confidence: 0.9, blockedKind: ''}; return {ok: true, ...named, background: await job.controller.judgment(body, named)}; }
+    if (body.again && job.secondSays !== 'none') return {ok: true, answer: 'needs_person', botCheck: true, check: job.secondSays, confidence: 0};
+    const answer = {...(body.again ? {check: 'none'} : {}), answer: 'ready', needs: '', needsKind: '', botCheck: false, loginWall: false, accountCreation: false, step: 'final', nextControl: '', submitControl: SUBMIT, confidence: 0.95, blockedKind: ''};
     return {ok: true, ...answer, background: await job.controller.judgment(body, answer)};
   };
   const confirmation = body => judgeConfirmation({}, body, {client: null, background: job.controller, sessions: job.terminals, mark: async url => { job.marked.push(url); return {ok: true}; },
@@ -89,8 +93,8 @@ async function until(what, seen) {
   throw new Error(`${what}: last state ${JSON.stringify(await job.store.read(job.url))}`);
 }
 const tabOf = () => context.pages().find(each => each.url().startsWith(job.url));
-async function apply(mode) {
-  job = world(mode);
+async function apply(mode, says = {}) {
+  job = Object.assign(world(mode), says);
   assert.equal((await job.controller.enqueue([{url: job.url, title: 'Analyst', company: 'Lakeside Payments'}], mode)).ok, true);
 }
 
@@ -117,4 +121,32 @@ test('after Full automation\'s press the invisible check puts up a real one: the
   const state = await job.store.read(job.url);
   assert.deepEqual([liveCard(job.background()).kind, state.manualOverride, state.reason], ['check', true, 'captcha_runtime'], 'the person\'s to solve');   // words-ok: our own hand-off reason id
   assert.deepEqual([state.attempt, state.receiptAt || 0, job.marked, await tab.evaluate(() => window.sends)], [attempt, 0, [], 1], 'one press, never counted as sent');
+  await tab.close();   // the next test finds its own tab by this address
+}));
+
+// Why (24 Dec 2026, seen live, via coordinator 27): the judge called such a page a check, twice, once right after the person's pass; a full form stood in "Solve the check" with nothing to solve.
+test('the judge names a check on a full form whose page has only the badge: a second look says none, and the form is Ready with nothing handed over', {timeout: CAP_MS + 30000}, clocked(CAP_MS + 15000, async () => {
+  await apply('fill', {firstSays: 'check'});
+  await until('filled, waiting for Submit', () => job.background().state === 'ready_for_review');
+  assert.ok(job.looks.some(look => look.again === 'check'), 'it was looked at again');
+  assert.ok(job.looks.every(look => look.badge === (look.again === 'check')), `the badge is told on the second look, and only there: ${JSON.stringify(job.looks)}`);
+  assert.equal((await job.store.read(job.url)).manualOverride, false, 'no hand-over was made');
+  const tab = tabOf();
+  assert.equal(await tab.evaluate(() => window.sends), 0);
+  await tab.close();
+}));
+
+test('a second look that is unsure leaves the check with the person; their "Check again" has the page judged afresh', {timeout: CAP_MS + 30000}, clocked(CAP_MS + 15000, async () => {
+  await apply('fill', {firstSays: 'check', secondSays: 'unsure'});
+  await until('handed to the person', () => liveCard(job.background()).kind === 'check');
+  assert.equal((await job.store.read(job.url)).reason, 'captcha_runtime');   // words-ok: our own hand-off reason id
+  // A hold that exists is never lifted from an old verdict: the person's "Check again" takes a fresh look at the page, and that look decides.
+  const tab = tabOf(), before = job.looks.length;
+  assert.equal((await job.store.read(job.url)).manualOverride, true, 'still held: nothing lifted it meanwhile');
+  job.secondSays = 'none';
+  await tab.locator('#jobadabra-review-host .verify .v-again').click();
+  await until('Ready after the fresh look', () => job.background().state === 'ready_for_review');
+  assert.ok(job.looks.slice(before).some(look => look.again === 'check'), 'the page was judged again, not the old verdict reused');
+  assert.equal(await tab.evaluate(() => window.sends), 0);
+  await tab.close();
 }));

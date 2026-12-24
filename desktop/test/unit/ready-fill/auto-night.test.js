@@ -259,6 +259,11 @@ test('the line answers only its own owner and session, and a judgment it did not
   assert.deepEqual(await line.background({owner: AUTO_OWNER, session: 's-other', action: 'ready', proof: 'p'}), {ok: false});
   assert.deepEqual(await line.background({owner: AUTO_OWNER, session: 's-j1', action: 'ready', proof: 'made-up'}), {ok: false, recheck: true});
   assert.deepEqual(await line.formJudge({phase: 'ready', sketch: SKETCH, background: {owner: AUTO_OWNER, session: 's-j1'}}), {}, 'an account phase is never judged here');
+  // A server holds for a check as before: the second look (extension/check-second-look.js) gets no answer here, and no AI is asked for it.
+  let asked = 0;
+  const held = createAutoLine({client: {}, sentAt: NOW, reserve: async () => ({ok: true, attempt: 'x'}), judge: async () => { asked++; return {answer: 'ready', botCheck: false, check: 'none'}; }});
+  held.begin(job('j1'));
+  assert.deepEqual([await held.formJudge({phase: 'form', again: 'check', sketch: SKETCH, background: {owner: AUTO_OWNER, session: 's-j1'}}), asked], [{ok: true, answer: ''}, 0]);
   assert.equal((await line.confirmation({background: {owner: AUTO_OWNER, session: 's-j1', attempt: 'x'}})).confirmation, false, 'no reserved attempt: nothing to confirm');
   let judged = 0;
   const {line: pressed, context, ready} = lineFor(async () => ({ok: true, attempt: 'A1'}), {confirm: async () => { judged++; return {confirmation: true}; }});
