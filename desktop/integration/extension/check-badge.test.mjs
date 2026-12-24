@@ -30,6 +30,8 @@ const FORM = page('Apply for Analyst', `<form id="form">${field('first_name', 'F
 <p><label for="resume">Resume *</label> <input id="resume" name="resume" type="file" required></p><button type="submit">${SUBMIT}</button></form>${BADGE_BOX}
 <script>window.sends = 0; document.getElementById('form').addEventListener('submit', event => { event.preventDefault(); window.sends += 1; const frame = document.createElement('iframe');
   frame.src = '${CHECK}'; frame.style = 'position:absolute;left:40px;top:40px;width:400px;height:300px;z-index:2000000000;border:0;background:#fff'; document.body.append(frame); });</script>`);
+// The same form with one more required question nothing of the applicant answers.
+const ASKS = FORM.replace('<p><label for="resume">', `${field('heard', 'Where did you hear about this role?')}<p><label for="resume">`);
 const CHECK_PAGE = `<!doctype html><title>check</title><body style="margin:0"><input id="typed" style="width:400px;height:60px;box-sizing:border-box">
 <button style="position:absolute;left:0;top:100px;width:400px;height:200px" onclick="parent.postMessage('passed', '*')">I am a person</button></body>`;
 
@@ -52,7 +54,7 @@ function world(mode) {
   const browser = {ready: () => true, start: async () => ({owner: OWNER}), closeSession: async () => true, wake: () => {}, sessionsWithPage: async ids => new Set(ids)};
   const controller = createBackgroundApplyController({}, {store, uuid: () => `${++runs}-badge-${mode}`, terminals, started: Date.now() - 1000, stop: () => false, port: 1, token: () => 'fictional', notify: () => {}, log: () => {},   // clock: relative the app started just before this test's own presses
     config: () => ({mode, chosenAt: 'c1', autoConfirmedAt: 'confirmed-1', auto: {waitMin: 0}}), browser, reader: {busy: () => false, take: () => null, takeEnded: () => []}});
-  return {mode, looks: [], firstSays: '', secondSays: 'none', controller, store, url, terminals, events, marked: [], background: () => terminals.list()[0]?.background || {}};
+  return {mode, looks: [], firstSays: '', secondSays: 'none', asks: false, controller, store, url, terminals, events, marked: [], background: () => terminals.list()[0]?.background || {}};
 }
 
 before(async () => {
@@ -72,7 +74,7 @@ before(async () => {
   ({context, worker, profile} = await openNightBrowser({chromium, standIn, extensionDir: EXTENSION_DIR, owned: true, extraArgs: ['--site-per-process'], storage: {backgroundOwner: OWNER}}));
   await context.route(url => [HOST, ...[CHECK, BADGE].map(each => new URL(each).origin)].includes(url.origin), route => {   // the fictional employer and the check's own site: nothing reaches a network
     const url = new URL(route.request().url());
-    return route.fulfill({contentType: 'text/html; charset=utf-8', body: url.origin === new URL(CHECK).origin ? CHECK_PAGE : url.origin === new URL(BADGE).origin ? '<!doctype html>' : FORM});
+    return route.fulfill({contentType: 'text/html; charset=utf-8', body: url.origin === new URL(CHECK).origin ? CHECK_PAGE : url.origin === new URL(BADGE).origin ? '<!doctype html>' : job.asks ? ASKS : FORM});
   });
 });
 
@@ -144,9 +146,20 @@ test('a second look that is unsure leaves the check with the person; their "Chec
   const tab = tabOf(), before = job.looks.length;
   assert.equal((await job.store.read(job.url)).manualOverride, true, 'still held: nothing lifted it meanwhile');
   job.secondSays = 'none';
-  await tab.locator('#jobadabra-review-host .verify .v-again').click();
+  await tab.locator('#jobadabra-review-host .verify .v-again').click();   // one press is enough: a look of the app's own that was under way at the press must not hold the passed form again
   await until('Ready after the fresh look', () => job.background().state === 'ready_for_review');
   assert.ok(job.looks.slice(before).some(look => look.again === 'check'), 'the page was judged again, not the old verdict reused');
   assert.equal(await tab.evaluate(() => window.sends), 0);
   await tab.close();
+}));
+
+// Why (24 Dec 2026, seen live, via coordinator 27): the drawer said only "A bot check needs you" for such a form: no question named, no Send, and no check on the page to solve.
+test('one required question still empty and the judge names a check on a page with only the badge: the person gets the question, not a check', {timeout: CAP_MS + 30000}, clocked(CAP_MS + 15000, async () => {
+  await apply('fill', {firstSays: 'check', asks: true});
+  await until('handed to the person', () => job.background().manualOverride === true);
+  const state = await job.store.read(job.url);
+  assert.deepEqual([state.reason, liveCard(job.background()).kind === 'check'], ['incomplete_or_uncertain', false], 'held for its question');   // words-ok: our own hand-off reason id
+  assert.ok(job.looks.every(look => !look.again), 'no second ask: the form is not complete yet');
+  assert.equal(await tabOf().evaluate(() => window.sends), 0);
+  await tabOf().close();
 }));
