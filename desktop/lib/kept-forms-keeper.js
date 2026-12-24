@@ -59,12 +59,14 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
    * differently and the AI could not say yet whether it means something else: looked at again by itself, for RECHECKS minutes at most; '' = they stand.
    */
   async function oldFact(id, tries = RECHECKS) {
-    if (!await changed?.held(id)) return '';
-    if (await changed.held(id, {sure: true})) { factChanged(); return 'fact_changed'; }   // words-ok: our own reason id
+    if (!await changed?.held(id)) { unwatch(id); return ''; }
+    if (await changed.held(id, {sure: true})) { unwatch(id); factChanged(); return 'fact_changed'; }   // words-ok: our own reason id
     if (tries > 0 && !rechecks.has(id)) rechecks.set(id, setTimeout(() => { rechecks.delete(id); oldFact(id, tries - 1).catch(() => {}); }, recheckMs).unref());
     unsure.set(id, (await changed.questions(id))[0] || '');
     return FACT_UNSURE;
   }
+  // The check settled, or its form is gone: no later look, no question left over.
+  function unwatch(id) { clearTimeout(rechecks.get(id)); rechecks.delete(id); unsure.delete(id); }
   /** A form that reached its answers has no kept form after this read (lib/state-checks.js keptMissing): told to `missing`, never allowed to break the read. */
   function lost(item, {read: wasRead, kept: has}) {
     try {
@@ -103,7 +105,7 @@ export function createFormKeeper({kept, page, send, read = readHandoff, readEdit
     return entry.done;
   }
   /** At each state the controller keeps: a job that ended drops its form. A stopped one keeps it, with the files chosen for it: a fresh start takes those (launch). */
-  const settle = (id, state) => { if (state?.state === 'receipt_confirmed' || (state?.manualOverride && ENDS.has(state.reason))) kept.forget(id); };
+  const settle = (id, state) => { if (state?.state === 'receipt_confirmed' || (state?.manualOverride && ENDS.has(state.reason))) { unwatch(id); kept.forget(id); } };
   const matching = (id, url) => {
     const form = kept.read(id);
     return form?.session === id && (!url || sessionTabUrl(form.jobUrl, id) === sessionTabUrl(url, id)) ? form : null;

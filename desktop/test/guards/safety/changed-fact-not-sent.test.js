@@ -65,7 +65,7 @@ function rig(t, {touched = [], busy = false, judge = comparer(), JOB: OWN = JOB,
       return reply({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers: says.filter(each => fields.includes(each.field))});
     }}};
     const env = {EXTENSION_TOKEN: 'fictional', aiClient, PROFILE_TEXT: saved.profile, ANSWERS_TEXT: saved.standard, KNOWLEDGE_TEXT: '', store: {findJob: async () => null},
-      nightAnswers: async (url, fields) => { await changed.drop(JOB); return kept.answersFor(url, fields, JOB); }, onKeptChecked: (url, checked) => { kept.markChecked(url, checked, JOB); }, onAsked: (url, said) => { kept.noteAsked(url, said, JOB); }};
+      nightAnswers: async (url, fields) => { await changed.drop(JOB); return kept.answersFor(url, fields, JOB); }, onKeptChecked: (url, checked) => { kept.markChecked(url, checked, JOB); }, onAsked: (url, said) => { kept.noteAsked(url, said, JOB); }, onKeptDoubted: (url, keys) => { kept.markDoubted(url, keys, JOB); }};
     const response = await handleExtension(new Request('http://127.0.0.1/extension/answer', {method: 'POST', headers: {Authorization: 'Bearer fictional', 'content-type': 'application/json'}, body: JSON.stringify({url: TAB, fields: FORM})}), env);
     const {answers} = await response.json(), of = use => Object.fromEntries(answers.filter(each => each.use === use && each.value).map(each => [each.field, each.value]));
     assert.equal(answers.some(each => 'facts' in each || 'asked' in each || 'doubt' in each), false, 'our marks never reach the page');
@@ -133,6 +133,50 @@ test('an answer that names no source is judged against a new line: one it bears 
   r.saved.profile += '\nNext step: a job without a team to lead';
   const again = await r.fill([answer('next', 'Work on my own projects', 'Next step: a job without a team to lead')]);
   assert.deepEqual([again.asked, again.typed.next, again.proposed.next], [['next'], undefined, 'Work on my own projects']);
+});
+
+// Why (A328, 24 Dec 2026, seen live on 0.9.111): the first start after the change offered the new answer; the next one typed "Within one month" again, and the form counted as complete.
+const LOOSE = answer('notice', '1 month', '', {fact: 'notice_period'}), OTHER = [answer('notice', '0 months', '', {fact: 'notice_period'})];
+for (const checked of [false, true]) {
+  test(`two restarts after the fact changed: the old answer never comes back, ${checked ? 'also one an earlier restart had checked' : 'first time read again'}`, async t => {
+    const r = rig(t, {touched: [NOTICE]});
+    await r.fill([LOOSE, ...FIRST.slice(1)]);
+    if (checked) r.kept.markChecked(sessionTabUrl(JOB, 's7'), r.kept.formOf('s7').answers.map(each => ({key: `${each.field}\n${each.label}`, answer: each.answer})), JOB);
+    r.saved.profile = r.saved.profile.replace(OLD, NEW);
+    for (let restart = 1; restart <= 3; restart += 1) {
+      const again = await r.fill(OTHER);
+      assert.deepEqual([again.typed.notice, again.proposed.notice, again.typed.tool], [undefined, '0 months', 'Lathe'], `restart ${restart}`);
+    }
+    assert.equal(r.kept.theirsFor(JOB).values.some(each => each.value === '1 month'), false);
+    assert.equal(r.logs.join().includes('month'), false);
+  });
+}
+
+test('an answer in doubt stays in doubt until the AI has said: a busy or silent AI at one restart does not make the next one type it', async t => {
+  const r = rig(t, {touched: [NOTICE]});
+  await r.fill([LOOSE, ...FIRST.slice(1)]);
+  r.saved.profile = r.saved.profile.replace(OLD, NEW);
+  assert.equal((await r.fill([])).typed.notice, undefined, 'the AI left it out');
+  r.ai.busy = true;
+  assert.equal((await r.fill([])).typed.notice, undefined);
+  r.ai.busy = false;
+  assert.deepEqual([(await r.fill(OTHER)).proposed.notice, (await r.fill([])).typed.notice], ['0 months', undefined]);
+});
+
+test('a form an older build left with the old answer back in it: the AI had proposed another, so it is asked again', async t => {
+  const r = rig(t), tab = sessionTabUrl(JOB, 's7');
+  await r.fill([LOOSE, ...FIRST.slice(1)]);
+  r.kept.noteAsked(tab, {asked: [{field: 'notice', label: NOTICE, answer: {...OTHER[0], use: 'propose'}}], facts: []}, JOB);
+  const again = await r.fill(OTHER);
+  assert.deepEqual([again.asked.includes('notice'), again.typed.notice, again.proposed.notice], [true, undefined, '0 months']);
+});
+
+test('an answer asked again because its fact changed is no lost answer; one that is lost still counts', async t => {
+  const r = rig(t, {touched: [NOTICE]}), run = fields => ({pageUrl: sessionTabUrl(JOB, 's7'), trace: fields.map(field => ({label: FORM.find(each => each.field === field).label, reason: 'proposed for you to confirm'}))});
+  await r.fill([LOOSE, ...FIRST.slice(1)]);
+  r.saved.profile = r.saved.profile.replace(OLD, NEW);
+  await r.fill(OTHER);
+  assert.deepEqual([r.kept.offeredAgain(run(['notice']), JOB), r.kept.offeredAgain(run(['notice', 'tool']), JOB)], [0, 1]);
 });
 
 test('a new line nobody could judge: an answer about a saved fact that names no line is shown, not typed; the others are typed', async t => {

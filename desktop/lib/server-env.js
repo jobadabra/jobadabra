@@ -253,6 +253,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       return night || keptFormsFor(storage).answersFor(url, fields, job);
     },   // Ready to send's answers, or a restarted session's own kept form; only this tab's own job (#4905)
     onKeptChecked: (url, checked) => { keptFormsFor(storage).markChecked(url, checked, jobOfTab(url)); },   // a restored date or number checked once (app-core/src/kept-recheck.js), then trusted
+    onKeptDoubted: (url, keys) => { keptFormsFor(storage).markDoubted(url, keys, jobOfTab(url)); },   // its saved fact changed: never typed until the AI has said (A328)
     onAsked: (url, said) => { keptFormsFor(storage).noteAsked(url, said, jobOfTab(url)); },   // each question's answer, so a restart gives the open ones back as they were (lib/kept-questions.js)
     onNightAnswers: counts => { appLog('fill', `answered ${counts.fromNight} of ${counts.fields} question(s) from last night's fill`, counts); },   // written only under the e2e harness (lib/live-capture.js): the asked fields and answer kinds, no values
     onAnswer: trace => {

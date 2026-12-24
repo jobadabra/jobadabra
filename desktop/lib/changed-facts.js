@@ -60,7 +60,7 @@ const cut = text => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)
 const wonOf = (told, each, value) => told.find(one => one.question === cut(each.label) && one.won && [one.won.value, one.kept, one.wrote].some(held => held && same(held, value)))?.won;
 const FROM_DETAILS = 'your details';
 
-/** Pure: a kept form's `answers` whose quoted line is gone from `lines`, as [{each, quote, again}]. `dropped`: what was dropped before: the same value read from the page again, its question not asked since, is still the old one (`again`). `said`: the form's question records (lib/kept-questions.js); `chain`: the job's answer record (lib/answer-chain.js), or null. */
+/** Pure: a kept form's `answers` whose quoted line is gone from `lines`, as [{each, quote, again}]. `dropped`: what was dropped before: the same value read from the page again, with no answer to its question since that says the same, is still the old one (`again`). `said`: the form's question records (lib/kept-questions.js); `chain`: the job's answer record (lib/answer-chain.js), or null. */
 export function changedAnswers(answers, said, chain, lines, dropped = [], contact = null) {
   const {recordOf} = pairing(answers), told = Object.values(chain?.fields || {});
   const quoteOf = each => {
@@ -73,7 +73,7 @@ export function changedAnswers(answers, said, chain, lines, dropped = [], contac
   };
   // A contact detail the app typed is compared with today's, no AI: another one is an old one, the same one stands whatever was dropped before.
   const detail = each => { const won = each.answer.mine === true ? null : wonOf(told, each, each.answer.value); return won?.place === FROM_DETAILS && won.value ? (detailStands(won.value, contact) ? 'stands' : 'old') : ''; };
-  const back = each => detail(each) === 'old' || detail(each) === '' && each.answer.mine !== true && !recordOf(each, said) && dropped.some(one => asKey(one.label) === asKey(each.label) && same(one.value, each.answer.value));
+  const back = each => detail(each) === 'old' || detail(each) === '' && each.answer.mine !== true && !same(recordOf(each, said)?.answer?.value, each.answer.value) && dropped.some(one => asKey(one.label) === asKey(each.label) && same(one.value, each.answer.value));
   return answers.map(each => ({each, quote: quoteOf(each), again: back(each)})).filter(({quote, again}) => again || quoteGone(quote, lines));
 }
 

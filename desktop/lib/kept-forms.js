@@ -33,6 +33,9 @@ const keyOf = answer => `${answer.field}\n${answer.label}`;
 
 // An answer given back, with the saved lines it was asked on, so a line changed since is judged against it (app-core/src/kept-open.js). A permit's answer is the work table's, never a line's.
 const restedOn = (answer, record) => (record?.answer && !answer.mine && !answer.permit && answer.value ? {...answer, facts: record.facts, asked: {label: record.label, answer: record.answer}} : answer);
+// Our own answer that is not to be trusted: marked so before (`doubted`), or one to type while the newest word on its question is another value only offered (an older build typed it back: A328).
+const inDoubt = (each, record) => !each.answer.mine && (each.doubted === true || (each.answer.use === 'fill' && record?.answer?.use === 'propose' && !!plainText(record.answer.value) && plainText(record.answer.value) !== plainText(each.answer.value)));
+const plainText = value => String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 const sameJob = (kept, jobUrl) => !!addressKey(jobUrl) && addressKey(kept?.jobUrl) === addressKey(jobUrl);
 
 /**
@@ -160,33 +163,41 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     const kept = reread(before, asksAgain);
     if (!kept?.answers.length && !said.length) return null;   // a form left with every question open still has those (Codex on #4984)
     const held = before.answers, asks = held.filter(asksAgain), reading = each => { const read = asks.some(one => keyOf(one) === keyOf(each)) && readingOf(each); return read ? {permit_read: read} : {}; };
-    const found = matchAnswers(kept.answers.map(each => (each.checked || each.answer.mine ? each : {...each, answer: {...each.answer, recheck: keyOf(each), ...reading(each)}})), fields);
+    const found = matchAnswers(kept.answers.map(each => (each.answer.mine ? each : {...each, answer: {...each.answer, key: keyOf(each), ...(inDoubt(each, recordOf(each, said)) ? {doubt: true} : {}), ...(each.checked ? {} : {recheck: keyOf(each), ...reading(each)})}})), fields);
     const unplaced = each => !held.some(one => same(one, each)) && !!each.answer && again(each);   // one not on the page is filled again from this record (app-core/src/kept-open.js), so it is asked first
     const trusted = said.filter(each => !asks.some(one => same(one, each)) && !unplaced(each));   // what was said of it before is no check of it
     const back = withQuestions(found, current(trusted), [...(kept.emptied || []), ...(kept.cleared || [])]);
     const anew = fields.filter(field => (kept.dropped || []).some(one => asKey(one.label) === asKey(field.label)) && back.rest.some(one => one.field === field.field)).map(field => field.field);   // left open when the AI cannot answer (app-core/src/answer-route.js)
     return {...back, ...(anew.length ? {anew} : {}), answers: back.answers.map(each => restedOn(each, recordOf({field: each.field, label: fields.find(one => one.field === each.field)?.label}, said))), seen: rememberedOf(fields, said, found.answers)};
   }
+  // Why (A329, 24 Dec 2026, the owner's app): an answer dropped because its fact changed was reported as lost ("Continue an application is broken"). It is asked again on purpose (`dropped`, `doubted`).
   /** How many of our own answers a finished fill (`run`: {pageUrl, trace}) of a restored form only offered (kept-questions.js onlyOffered); 0 for a first fill. */
   function offeredAgain(run, jobUrl) {
     const kept = keptOf(run?.pageUrl, jobUrl);
-    return kept ? onlyOffered(run.trace, questions.of(kept.session, kept.jobUrl), {emptied: [...(kept.emptied || []), ...(kept.cleared || [])], unticked: (kept.boxes || []).some(box => !box.given && box.checked === false)}) : 0;
+    return kept ? onlyOffered(run.trace, questions.of(kept.session, kept.jobUrl), {emptied: [...(kept.emptied || []), ...(kept.cleared || []), ...(kept.dropped || []), ...kept.answers.filter(each => each.doubted)], unticked: (kept.boxes || []).some(box => !box.given && box.checked === false)}) : 0;
   }
   /** Keeps what one answer call said ({asked, facts}: app-core/src/answer-route.js onAsked) for the session the page's mark names; a page with no mark keeps nothing. */
   const noteAsked = (url, said, jobUrl) => questions.note(markedSession(url), jobUrl, said);
-  /** Keeps the answer call's verdicts [{key, answer}] (key: the `recheck` answersFor gave) on those kept answers, marked checked. -> how many were kept. */
+  /** Marks these kept answers (their keys) as resting on a saved line that changed, until a verdict is kept. */
+  function markDoubted(url, keys, jobUrl) {
+    const kept = keptOf(url, jobUrl), hit = each => !each.answer.mine && !each.doubted && keys.includes(keyOf(each));
+    if (kept?.answers.some(hit)) write(kept.session, {...kept, answers: kept.answers.map(each => (hit(each) ? {...each, doubted: true} : each))});
+  }
+  /** Keeps the answer call's verdicts [{key, answer, drop?}] (key: the one answersFor gave) on those kept answers, marked checked; `drop`: its saved fact changed and the AI says another, so the old one goes. -> how many were kept. */
   function markChecked(url, checked, jobUrl) {
     const kept = keptOf(url, jobUrl);
     if (!kept) return 0;
     let count = 0;
-    const answers = kept.answers.map(each => {
+    const gone = kept.answers.filter(each => !each.answer.mine && (checked || []).some(item => item.drop && item.key === keyOf(each)));
+    const answers = kept.answers.filter(each => !gone.includes(each)).map(each => {
       const verdict = (checked || []).find(item => item.key === keyOf(each));
       if (!verdict?.answer || each.answer.mine) return each;   // the person's own, given while the check ran, is never replaced
       count += 1;
-      return {...each, answer: {...verdict.answer, field: each.field, recheck: undefined}, checked: true, ...(permit(each.label) && verdict.answer.computed === 'work_table' ? {tabled: true} : {})};
+      return {...each, doubted: undefined, answer: {...verdict.answer, field: each.field, recheck: undefined, key: undefined}, checked: true, ...(permit(each.label) && verdict.answer.computed === 'work_table' ? {tabled: true} : {})};
     });
-    if (count) write(kept.session, {...kept, answers});
-    return count;
+    if (gone.length) appLog('answers', `${gone.length} answer(s) asked again because Your details changed`, {session: kept.session, count: gone.length});
+    if (count || gone.length) write(kept.session, {...kept, answers, ...(gone.length ? {dropped: droppedWith(kept, gone)} : {})});
+    return count + gone.length;
   }
   /**
    * Keeps an answer the person gave in the app to a question of a form that is closed, for that form alone: the next fill types it as theirs. For a question whose answer is no fact for other jobs (lib/placeless-permits.js).
@@ -209,13 +220,14 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const formOf = sessionOrUrl => read(sessionOrUrl) || byJob(addressKey(sessionOrUrl));
   const saidOf = (session, jobUrl) => questions.of(session, jobUrl);
   /** Drops `gone` (answers of this form, never the person's own) with what was said about their questions, so they are asked as if for the first time; `dropped` remembers them for the job's kit. -> how many. */
+  const droppedWith = (kept, gone) => [...(kept.dropped || []), ...gone.map(({label, answer}) => ({label, value: answer.value}))].slice(-MAX_ANSWERS);
   function dropAnswers(session, gone) {
     const kept = load(session), away = new Set(gone.filter(each => each.answer.mine !== true).map(keyOf));
     const left = (kept?.answers || []).filter(each => !away.has(keyOf(each)) || each.answer.mine === true), count = (kept?.answers || []).length - left.length;
     if (!count) return 0;
-    const {recordOf} = pairing(kept.answers), said = saidOf(session, kept.jobUrl);
-    questions.drop(session, gone.map(each => recordOf(each, said)).filter(Boolean));
-    write(session, {...kept, answers: left, dropped: [...(kept.dropped || []), ...gone.map(({label, answer}) => ({label, value: answer.value}))].slice(-MAX_ANSWERS)});
+    const {same} = pairing(kept.answers);
+    questions.drop(session, saidOf(session, kept.jobUrl).filter(one => gone.some(each => same(one, each))));   // every record of the question: an older load's would give the old answer back
+    write(session, {...kept, answers: left, dropped: droppedWith(kept, gone)});
     return count;
   }
   /** The boxes the person ticked or cleared on this very job's newest form (lib/kept-boxes.js). */
@@ -231,7 +243,7 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const unproven = session => unprovenFields(load(session));
   /** The form opens again, or its page cannot be read: nothing of theirs is known to be in it. */
   const unprove = session => { const kept = load(session); if (kept?.version === 1 && kept.proven?.length) write(session, {...kept, proven: []}); };
-  return {formOf, saidOf, dropAnswers, saveServed, drafts, afterCheck, files, boxesFor, theirsFor, unread, notTheirs, unproven, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markChecked, answerMine, keptAnswers};
+  return {formOf, saidOf, dropAnswers, saveServed, drafts, afterCheck, files, boxesFor, theirsFor, unread, notTheirs, unproven, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markDoubted, markChecked, answerMine, keptAnswers};
 }
 
 const instances = new WeakMap();
