@@ -1,6 +1,6 @@
 // The extension's real presses and typing in the page browser: which of them the app passes on, and as what.
 // Invariant: code never presses a robot check. A check sits in another site's frame, and a frame inside a closed part of a page cannot be told apart, so while the page holds ANY frame of another site
-// every press and key of the extension is refused. This stops more than it must (an analytics frame too); it is narrowed before a real site is opened (spec 4/4), never by letting a check through.
+// every press and key of the extension is refused while the live view is off. With it on, press-rule.js judges each press by where the frames are at that moment (process.js liveInput).
 const MOUSE = {mouseMoved: 'mouseMove', mousePressed: 'mouseDown', mouseReleased: 'mouseUp', mouseWheel: 'mouseWheel'};
 const KEY = {rawKeyDown: 'rawKeyDown', keyDown: 'keyDown', keyUp: 'keyUp', char: 'char'};
 const HELD = [[1, 'alt'], [2, 'control'], [4, 'meta'], [8, 'shift']];

@@ -4,7 +4,9 @@
 //   Never the app's folder, settings, Keychain or sign-ins: main.js is not loaded, its environment is cleaned (index.js cleanEnv), its profile is new, and the page runs sandboxed without Node.
 //   Why site isolation is off: the engine passes a touch only to the page's own renderer, so a frame of another site (every robot check is one) never got it. The price: a page and the frames in it share one
 //   renderer, so a broken-into frame could read that one page. Hence one page per process, and nothing else in it.
-// Invariants: the user agent and every automation signal are the engine's own, never changed; no debugging port; the only presses are the extension's, and none while another site's frame is there (input.js).
+// Invariants: the user agent and every automation signal are the engine's own, never changed; no debugging port; code's presses are the extension's: none while another site's frame is there (input.js),
+//   or, with the live view on, none into or onto that frame, judged at each press (press-rule.js). The live view (open's `live`, off unless the app asks) is the app's own debugger on this one page, no port:
+//   the calls the app's live view makes on the hidden Chrome (live-calls.js), and the person's presses through it, which may go onto a check: theirs, never code's.
 //   LOCAL_ONLY: 1/4 opens addresses of this computer only. Opening a real site is the owner's decision (spec 4/4).
 import {app, BrowserWindow, session} from 'electron';
 import fs from 'node:fs';
@@ -12,6 +14,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {folderOf} from './flag.js';
 import {holdsOtherSite, inputOf} from './input.js';
+import {LIVE_CALLS, LIVE_EVENTS} from './live-calls.js';
+import {boxesNow, inOtherSite, pressAt} from './press-rule.js';
 import {localOnly} from './local-only.js';
 
 const SIZE = {width: 1440, height: 900};   // a laptop's, as lib/background-browser.js HIDDEN_WINDOW: at a phone's width a real site put its city picker over the form and the fill stopped (23 Dec 2026)
@@ -29,17 +33,29 @@ app.commandLine.appendSwitch('disable-site-isolation-trials');
 app.commandLine.appendSwitch('disable-features', 'IsolateOrigins,site-per-process');
 app.on('window-all-closed', () => {});
 
-let page = null, worker = null, settings = null, workerReady = null;
+let page = null, worker = null, settings = null, workerReady = null, live = null;
 const ready = new Promise(resolve => { workerReady = resolve; }), refused = [];
 const refuse = (what, why) => { refused.push({what, why}); if (refused.length > 20) refused.shift(); note('the page browser refused something', {what, why}); };
 
 /** How far the opening came, for the app's log: a start that hangs says where. */
 const step = name => note('the page browser opens', {step: name, ms: Math.round(process.uptime() * 1000)});
 const framesOf = contents => contents.mainFrame.framesInSubtree;
+const no = why => { refuse('input', why); throw new Error(`No press by code here: ${why}.`); };
+/** With the live view on, keys and text: whether the focus is in another site's frame. */
+const typesInto = contents => Boolean(contents.focusedFrame && inOtherSite(contents.focusedFrame, contents.mainFrame));
+// With the live view on, code's input goes through the same debugger as the person's, which answers once the page has taken the event: the boxes read for the next press then show what that one moved.
+// Why (24 Dec 2026, page-browser-live.test.js "moves onto"): sent as engine events, a press was judged before the page had taken the move before it, and two presses landed on a frame that move had placed there.
+async function liveInput(contents, method, params) {
+  if (method === 'Input.dispatchMouseEvent') { const said = pressAt(params, await boxesNow(live.send).catch(() => [null])); if (!said.ok) no(said.why); }
+  else if (typesInto(contents)) no('the focus is in another site\'s frame');
+  await live.send(method, params);
+  return {};
+}
 async function input({method, params}) {
   const contents = page.webContents, made = inputOf(method, params);
   if (!made) { refuse('input', 'not a press or a key'); throw new Error('Only presses, keys and text are offered.'); }
-  if (holdsOtherSite(framesOf(contents))) { refuse('input', 'another site\'s frame is on the page'); throw new Error('No press by code while another site\'s frame is on the page.'); }
+  if (live) return liveInput(contents, method, params);
+  if (holdsOtherSite(framesOf(contents))) no('another site\'s frame is on the page');
   if (made.selectAll) contents.selectAll();
   else if (made.insert !== undefined) await contents.insertText(made.insert);
   else for (const event of made.events) contents.sendInputEvent(event);
@@ -79,7 +95,7 @@ function watchPage(contents, scope, own) {
   contents.setWindowOpenHandler(() => { refuse('window', 'a second page'); return {action: 'deny'}; });
 }
 
-async function open({url, extension, settings: given}) {
+async function open({url, extension, settings: given, live: wanted = false}) {
   if (page) throw new Error('This page browser already holds a page.');
   if (!localOnly(url)) { refuse('address', 'not on this computer'); throw new Error('The page browser opens practice pages on this computer only.'); }
   settings = given;
@@ -103,6 +119,7 @@ async function open({url, extension, settings: given}) {
   step('worker ready');
   page = new BrowserWindow({show: false, ...SIZE, webPreferences: {offscreen: true, session: own, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, backgroundThrottling: false}});
   watchPage(page.webContents, scope, own);
+  if (wanted) attachLive(page.webContents);
   step('page made');
   await page.loadURL(url);
   return state();
@@ -110,7 +127,22 @@ async function open({url, extension, settings: given}) {
 const state = () => ({url: page?.webContents.getURL() || '', userAgent: page?.webContents.getUserAgent() || '', pid: process.pid, page: page?.webContents.getOSProcessId() || 0, frames: page ? framesOf(page.webContents).map(frame => frame.osProcessId) : [],
   profile: app.getPath('userData'), environment: Object.keys(process.env), debuggingPort: app.commandLine.hasSwitch('remote-debugging-port') || app.commandLine.hasSwitch('remote-debugging-pipe'), refused: [...refused]});
 
-const DO = {open, state};
+/** The live view: the engine's own debugger on this page. Only the calls in LIVE_CALLS pass; the events in LIVE_EVENTS go to the app. */
+function attachLive(contents) {
+  const dbg = contents.debugger;
+  dbg.attach('1.3');
+  dbg.on('message', (_event, method, params) => { if (LIVE_EVENTS.has(method)) tell({event: method, params}); });
+  dbg.on('detach', (_event, why) => { live = null; note('the live view ended', {why}); });
+  live = {send: (method, params = {}) => dbg.sendCommand(method, params)};
+  step('live view on');
+}
+function cdp({method, params} = {}) {
+  if (!live) throw new Error('The live view is off.');
+  if (!LIVE_CALLS.has(method)) { refuse('live', method); throw new Error(`${method} is not a call of the live view.`); }
+  return live.send(method, params);
+}
+
+const DO = {open, state, cdp};
 process.on('message', async ({id, what, value} = {}) => {
   try { if (!Object.hasOwn(DO, what)) throw new Error('Unknown request.'); tell({id, value: await DO[what](value)}); } catch (error) { tell({id, error: error.message}); }
 });

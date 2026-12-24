@@ -97,9 +97,9 @@ Fixed codes, counts and times only: check shown, tapped, passed, refused, given 
 | | What | Needs first |
 |---|---|---|
 | 1/4 | App: the new browser, switched off, with our extension filling a practice form | |
-| 2/4 | App: nothing of ours on its page; status goes to the app | |
-| 3/4 | App: drawer picture, touch, typing, menus, files | picture, yes |
-| 4/4 | App: jobs with a known check start there; resume; permit before Send | Safety text, yes; a real check passed by the owner's tap |
+| 2/4 | App: the live view's own calls on its page (picture, presses, typing, files), switched off; code presses beside another site's frame, never into or onto it, judged at each press | |
+| 3/4 | App: a job stopped at a real check continues there (same row, drawer and answers); at most 3 forms open at once | picture, words, Safety line, yes |
+| 4/4 | App: the default for every fill, once ~30 recorded forms fill as in the hidden Chrome; the Chrome download dropped | the comparison, yes |
 | parked | Web: the relay and the phone page | new resource, /privacy, picture, yes |
 | parked | App: the message with the link while the computer is on; "All done" | words, yes |
 | parked | Web: the message while the computer is off | a check passed on our server, words, yes |
@@ -107,5 +107,8 @@ Fixed codes, counts and times only: check shown, tapped, passed, refused, given 
 ## Progress
 - [x] The new browser proven on a practice page (proof: desktop/integration/app/page-browser.test.js)
 - [x] 1/4 (switched off: nothing in the app starts it, and it opens pages of this computer only) (proof: desktop/integration/app/page-browser.test.js)
+- [x] A real check on a real employer form passed in it with the live view's calls on, by itself (owner's one-minute test, 24 Dec 2026; nothing sent) (proof: none: a live trial on the owner's Mac, not a test)
 - [ ] One real check passed by the owner's click
-- [ ] 2/4 · [ ] 3/4 · [ ] 4/4
+- [ ] 2/4 (proof: desktop/integration/app/page-browser-live.test.js) · [ ] 3/4 · [ ] 4/4
+
+Plan changed 24 Dec 2026 by the owner's pick "New, at most 3 at once (Recommended)": the new browser becomes the default for every fill once a ~30-recorded-form comparison shows it fills like Chrome; until then only for jobs stopped at a check.
