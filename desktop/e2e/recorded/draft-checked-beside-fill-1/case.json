@@ -1,0 +1,99 @@
+{
+ "shape": "an open question whose drafted answer comes in a second reply: the other answers fill first, the checked draft last, in the same fill",
+ "origin": "hand-cut",
+ "why": "24 Dec 2026: every drafted answer is read against what the person saved before it is typed, beside the fill, so only the drafted boxes wait",
+ "control": {
+  "build": "e7db9075",
+  "failed": "the box stays empty: the extension never asks for the second reply"
+ },
+ "sample": "an application form with one open question (names and values removed)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/draft-beside/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": [
+   {
+    "when": {
+     "drafts": "check-1"
+    },
+    "answer": {
+     "ok": true,
+     "answers": [
+      {
+       "field": "exp",
+       "question": "Describe your experience with Kubernetes.",
+       "value": "I used it for one year at Example Labs.",
+       "confidence": "medium",
+       "note": "",
+       "category": "written",
+       "use": "fill"
+      }
+     ],
+     "usd": 0
+    }
+   },
+   {
+    "answer": {
+     "ok": true,
+     "eligible": true,
+     "answers": [
+      {
+       "field": "team",
+       "question": "Which team size do you prefer?",
+       "value": "About six people",
+       "confidence": "high",
+       "note": "",
+       "category": "normal",
+       "use": "fill"
+      },
+      {
+       "field": "exp",
+       "value": "",
+       "category": "written",
+       "use": "kind"
+      }
+     ],
+     "drafts_later": {
+      "id": "check-1",
+      "offers": [
+       {
+        "field": "exp",
+        "question": "Describe your experience with Kubernetes.",
+        "value": "I used it for one year at Example Labs.",
+        "confidence": "medium",
+        "note": "",
+        "category": "written",
+        "use": "propose"
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ "expect": {
+  "filled": [
+   "#team",
+   "#exp"
+  ],
+  "traced": [
+   "Describe your experience with Kubernetes.:filled"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 40
+ },
+ "start": "panel"
+}

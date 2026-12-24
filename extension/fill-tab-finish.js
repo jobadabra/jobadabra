@@ -2,6 +2,7 @@
 // Invariants: see extension/fill-flow.js.
 import {keepRun, privateLabels} from './run-row.js';
 import {chainOf, recorded, withQuote} from './answer-chain.js';
+import {checkedDrafts, offeredKit} from './drafts-later.js';
 import {answerFieldType, apiFor, answersOrDropped, clickCombos, debuggerTurn} from './flow.js';
 import {MENU_REASONS, OLD_MENU_REASON, applyCombos} from './menu-reason.js';
 import {HELD, layerOnTop} from './dialog-after-fill.js';
@@ -119,7 +120,7 @@ async function finishEligibility({tab, config, cacheKey, summary, force, later},
 // Why (A277, 24 Dec 2026): after a failed ask a voluntary menu is not declined either, with offers or without. The person may have saved an answer to it and only the AI could have said so; a decline clicked now
 // would stand in its way on the next fill too. It stays empty, as any question of an ask that failed.
 async function offerUnjudged(run, open) {
-  const offers = (run.offers || []).filter(offer => open.some(field => field.field === offer.field));
+  const offers = [...(run.offers || []).filter(offer => open.some(field => field.field === offer.field)), ...offeredKit(run.kitDrafts)];
   if (offers.length) await fillExtraAnswers(run, null, offers, open).catch(() => {});
 }
 
@@ -142,9 +143,30 @@ async function answerOpened(run, first, asked) {
   const ai = await askAnswers(tab, config, opened).then(answersOrDropped).catch(error => { debug.errors.push(`Claude (what a pick opened): ${error.message}`); return null; });   // the rest of the fill stands
   if (!ai) return;
   step('AI answered what a pick opened');
-  if (first && ai.usd) first.usd = (first.usd || 0) + ai.usd;
   const extra = useRemembered(applicableAnswers(ai, new Map(opened.map(field => [field.field, form.find(row => row.field === field.field)])), run.contactFields));
+  const held = (extra.length ? await fillExtraAnswers(run, ai, extra) : null) || await fillDrafts({...run, kitDrafts: []}, ai);
+  if (first && ai.usd) first.usd = (first.usd || 0) + ai.usd;
+  return held;
+}
+
+// The drafted answers, once they were checked (drafts-later.js): filled last, into the fields as they are now, and kept with the answers a second fill of this page takes again.
+async function fillDrafts(run, ai) {
+  const {tab, readForm, useRemembered, cacheKey} = run, ofKit = new Map((run.kitDrafts || []).map(draft => [draft.field, draft.value]));
+  const drafts = await checkedDrafts(run, ai);
+  if (!drafts.length) return;
+  const kept = (await chrome.storage.session.get(cacheKey(tab)))[cacheKey(tab)];
+  if (kept?.ai?.drafts_later) await chrome.storage.session.set({[cacheKey(tab)]: {...kept, ai}});
+  const form = await readForm(tab).catch(() => null);
+  const extra = form ? useRemembered(applicableAnswers({answers: drafts}, new Map(form.map(row => [row.field, row])), run.contactFields)).map(answer => (ofKit.get(answer.field) === answer.value ? {...answer, source: 'kit'} : answer)) : [];
   if (extra.length) return await fillExtraAnswers(run, ai, extra);
+}
+
+// A kit that covers the whole form leaves nothing to ask, but its own texts are still checked before they are typed.
+async function fillKitOnly(run) {
+  const {tab, config, useAI, askAnswers, kitDrafts} = run;
+  if (!useAI || !kitDrafts?.length || run.ai) return;
+  run.ai = await askAnswers(tab, config, [], true, kitDrafts).then(answersOrDropped).catch(() => ({answers: [], usd: 0, drafts_later: {offers: offeredKit(kitDrafts)}}));
+  return await fillDrafts(run, run.ai);
 }
 
 // Awaits the later answer and applies it; errors leave the first pass in place.
@@ -153,7 +175,7 @@ export async function fillLaterAnswers(run) {
     readForm, openQuestions, kitAnswers, me} = run;
   let {ai, aiError} = run;
   const before = run.later;
-  if (!(before.length && useAI)) return;
+  if (!(before.length && useAI)) return await fillKitOnly(run) || await fillDrafts(run, ai);   // answers kept from this page's last fill may still wait for their drafts (Fill anyway)
   try {
     const form = await readForm(tab).catch(error => {
       if (error.dropped) throw error;
@@ -168,18 +190,18 @@ export async function fillLaterAnswers(run) {
     const byField = new Map((form || []).map(field => [field.field, field]));
     // The kit has had its go. An in-flight ask uses the current fields to count and apply its answers.
     const later = withKit ? (await openQuestions(tab, form, kitAnswers, me, config)).open : [];
-    if (withKit && !later.length) return;
+    if (withKit && !later.length) { const held = await fillKitOnly(run); ({ai} = run); return held; }
     if (withKit) debug.sentToClaude = later.map(field => field.field);
     const questions = withKit ? new Map(later.map(field => [field.field, byField.get(field.field)])) : pendingQuestions(before, form || []);
     const counted = [...questions.values()].filter(field => field && !field.filled && !field.legal);
     onStep(questionStep(counted, {withKit, known: !!form}));
-    ai = answersOrDropped(pendingAI ? await pendingAI : await askAnswers(tab, config, later));
+    ai = answersOrDropped(pendingAI ? await pendingAI : await askAnswers(tab, config, later, true, run.kitDrafts));
     step('AI answered (after the fill)');
     const stopped = withKit ? null : await finishEligibility(run, ai, form);
     if (stopped) return stopped;
     const extra = useRemembered(applicableAnswers(ai, questions, run.contactFields));
-    if (!extra.length && !run.summary?.declinesWait) return;   // a voluntary menu nothing answered still takes its decline choice, in the pass below
-    return await fillExtraAnswers(run, ai, extra) || await answerOpened(run, ai, later);
+    if (!extra.length && !run.summary?.declinesWait) return await fillDrafts(run, ai);   // a voluntary menu nothing answered still takes its decline choice, in the pass below
+    return await fillExtraAnswers(run, ai, extra) || await answerOpened(run, ai, later) || await fillDrafts(run, ai);
   } catch (error) {
     if (error.dropped) debug.errors.push(error.message);   // the tab closed or left the page, so no AI warning
     else { aiError = plainWhy(error); run.aiErrorDisplay=plainWhyDisplay(error); debug.errors.push(`Claude (after the fill): ${error.message}`); await offerUnjudged(run, before); }
@@ -205,7 +227,7 @@ async function fillExtraAnswers(run, ai, extra, unanswered = []) {
   summary.unfilledRequired = more?.unfilledRequired ?? summary.unfilledRequired;
   // Claude's rows from this pass win: its answers, and the questions it proposed an answer for (no source: shown, never typed; Coop, 9 Oct 2026:
   // dropped here, the first pass's "no answer" stayed, and the site counted a proposal as declined).
-  summary.trace = [...(summary.trace || []), ...(more?.trace || []).filter(row => row.source === 'Claude (on the page)' || row.source === DECLINED || row.reason === PROPOSED || String(row.reason || '').startsWith(WRITTEN) || KIND_REASON.test(String(row.reason || '')))];
+  summary.trace = [...(summary.trace || []), ...(more?.trace || []).filter(row => row.source === 'Claude (on the page)' || row.source === 'kit' || row.source === DECLINED || row.reason === PROPOSED || String(row.reason || '').startsWith(WRITTEN) || KIND_REASON.test(String(row.reason || '')))];
   applyCombos(summary.trace, combos);   // the later pass's menus too: the observed reason, not the page's old label
   notClicked(config.clickDropdowns === false ? '"Fill drop-down menus too" is off' : clickError ? `the click failed (${clickError})` : 'the pick never reached it');
   step('filled the AI\'s answers');

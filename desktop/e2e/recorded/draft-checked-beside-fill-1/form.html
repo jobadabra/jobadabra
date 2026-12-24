@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Application: Platform Engineer</title>
+<style>body{font:15px system-ui;margin:24px;max-width:640px} .field{margin:14px 0} label{display:block;font-weight:600;margin-bottom:4px} textarea{width:100%;height:90px}</style></head><body>
+<h1>Your application</h1>
+<!-- Two open questions beside contact boxes: the app answers the rest at once and gives the drafts in a second reply. Hand-made. -->
+<form id="application" onsubmit="return false">
+<div class="field"><label for="first">First name *</label><input id="first" name="first_name" required></div>
+<div class="field"><label for="mail">Email *</label><input id="mail" name="email" type="email" required></div>
+<div class="field"><label for="team">Which team size do you prefer? *</label><input id="team" name="team" required></div>
+<div class="field"><label for="exp">Describe your experience with Kubernetes. *</label><textarea id="exp" name="exp" required></textarea></div>
+<button type="submit">Send application</button>
+</form></body></html>

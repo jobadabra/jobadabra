@@ -16,3 +16,10 @@ export function priceOf(usage, claudePrice) {
   }
   return claudePrice;
 }
+/** One call's cost in $ at the caller's Claude `price`; 0 on the person's own Claude plan (no per-token bill). */
+export function costOf(usage, claudePrice) {
+  if (usage?.billing === 'subscription') return 0;
+  const used = usage || {}, price = priceOf(used, claudePrice);
+  return ((used.input_tokens || 0) * price.input + (used.output_tokens || 0) * price.output
+    + (used.cache_read_input_tokens || 0) * (price.cacheRead ?? price.cachedInput ?? 0) + (used.cache_creation_input_tokens || 0) * (price.cacheWrite ?? 0)) / 1e6;
+}

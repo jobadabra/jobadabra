@@ -16,6 +16,7 @@ import {keysFor} from './fill-verify.js';
 import {kitForForm, kitStance, oldValues, withoutOurMarks} from './tab-pages.js';
 import {driving} from './input-gap.js';
 import {PAGE_FILES} from './page-files.js';
+import {offeredKit, withoutKitDrafts} from './drafts-later.js';
 import {hasEarly, keepEarly} from './early-answers.js';
 import {PERSONAL, contextRows, openRows, withShown} from './filled-context.js';   // what the form already answers goes with the questions (A157)
 import {decide, span} from './log.js';
@@ -293,9 +294,11 @@ export function answersOrDropped(ai) {
   return ai;
 }
 // An unreadable reply (ai-reply.js) is asked again once, then fails: never kept as sure; the fill goes on without it.
-const askAnswers = async (tab, config, open) => {
+// `beside`: a fill's own ask, which takes its drafted answers in a second reply (drafts-later.js); a read that only plans waits for them.
+// `kitDrafts`: the kit's own texts, read in that same check (withoutKitDrafts).
+const askAnswers = async (tab, config, open, beside = true, kitDrafts = []) => {
   const {filled = [], waiting = []} = givenWith.get(open) || {};
-  const body = JSON.stringify({url: tab.url, fields: open, page_text: await inPage(tab.id, () => window.__jobadabraPageText()), test: !!config.testMode, ...(filled.length ? {filled_fields: filled} : {}), ...(waiting.length ? {unanswered_fields: waiting} : {})});
+  const body = JSON.stringify({url: tab.url, fields: open, page_text: await inPage(tab.id, () => window.__jobadabraPageText()), test: !!config.testMode, ...(beside ? {drafts_later: true} : {}), ...(kitDrafts.length ? {kit_drafts: kitDrafts} : {}), ...(filled.length ? {filled_fields: filled} : {}), ...(waiting.length ? {unanswered_fields: waiting} : {})});
   const ask = () => apiFor(tab.id, config, '/extension/answer', {method: 'POST', body}).then(readReply).then(async answered => {
     const reply = readingOnly(answered, readingsAsked.get(open));
     await keepPrivate(tab, reply?.private_fields, [...open, ...filled, ...waiting]);
@@ -324,7 +327,7 @@ export async function planAnswers(tab, connection) {
   await prepareAnswerPage(tab, config);
   const form = await readForm(tab);
   const {open, contact} = await openQuestions(tab, form, [], me, config);
-  const ai = open.length ? await askAnswers(tab, config, open) : {answers: []};
+  const ai = open.length ? await askAnswers(tab, config, open, false) : {answers: []};
   return {form, contactFields: contact, answers: ai?.answers ?? null};
 }
 
@@ -381,7 +384,7 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   const step = name => { const now = Date.now(); debug.steps.push({step: name, ms: now - stepAt}); stepAt = now; };
   onStep('Reading the form…');
   const run = {tab, config, useAI, force, kitAnswers, hasKit, onStep, reuse, coverLetter, early, startedAt, askedAnyway, job, event, withKit, debug, step,
-    inPage, readForm, openQuestions, askAnswers, cacheKey, usesApp, withLetterFile, judged, kitRead, kitStopped};
+    inPage, readForm, openQuestions, askAnswers, askDrafts: body => apiFor(tab.id, config, '/extension/answer', {method: 'POST', body: JSON.stringify(body)}), decide, cacheKey, usesApp, withLetterFile, judged, kitRead, kitStopped};
   const gate = await prepareFillPage(run);
   if (gate) return gate;
   run.answers = kitAnswers.map(a => ({field: a.field, value: a.answer, question: a.question, source: 'kit',
@@ -392,7 +395,7 @@ export async function fillTab(tab, connection, {useAI = true, force = false, kit
   if (answerStop) return answerStop;
   onStep('Filling the form…');
   await recordFillForm(run);
-  if (!useAI) { Object.assign(run, kitForForm(run, run.debug.form)); run.answers.push(...run.offers); }   // no AI to judge an older kit's choices: offered, not typed
+  if (!useAI) { Object.assign(run, kitForForm(run, run.debug.form)); run.answers.push(...run.offers); const {answers: plain, kitDrafts} = withoutKitDrafts(run.answers, run.debug.form); run.answers = [...plain, ...offeredKit(kitDrafts)]; }   // no AI to judge an older kit's choices: offered, not typed
   run.useRemembered = rememberedFillChoices(run);
   const first = await fillKnownFields(run);
   if (!first.summary) return first;

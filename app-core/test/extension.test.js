@@ -365,8 +365,11 @@ test('an open question comes back drafted (typed, marked draft), an empty one as
   const answers = [{ field: 'why', value: 'I love your mission', confidence: 'medium', note: '', category: 'written', use: 'propose' }, { field: 'city', value: 'Zurich', confidence: 'high', note: '', category: 'contact', use: 'fill' },
     { field: 'cv', value: '', confidence: 'low', note: '', category: 'written', use: 'fill' }];
   let prompt = '';
-  const client = { messages: { create: async (args) => { prompt = JSON.stringify(args); return { stop_reason: 'end_turn', usage: { billing: 'subscription' },
-    content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', answers }) }] }; } } };
+  const said = (value) => ({ stop_reason: 'end_turn', usage: { billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify(value) }] });
+  const client = { messages: { create: async (args) => {
+    if (args.output_config.format.schema.properties.drafts) return said({ drafts: JSON.parse(args.messages[0].content).drafts.map(({ id }) => ({ id, claims: [], missing: [], honest: '', honest_lines: [] })) });   // the second reading (written-claims.test.js)
+    prompt = JSON.stringify(args); return said({ eligible: true, eligibility_note: '', answers });
+  } } };
   const fields = answers.map((a) => ({ field: a.field, label: a.field, type: 'text' }));
   const result = await answerForm({ PROFILE_TEXT: 'Location: Zurich', ANSWERS_TEXT: 'a', KNOWLEDGE_TEXT: '' }, { url: 'https://forms.example.com/apply', fields, page_text: '' }, client).catch((e) => ({ error: String(e) }));
   assert.deepEqual((result.answers || []).map((a) => [a.field, a.value, a.use, a.category, a.draft]), [['why', 'I love your mission', 'fill', 'written', 'draft'], ['city', 'Zurich', 'fill', 'contact', undefined], ['cv', '', 'kind', 'written', undefined]], JSON.stringify(result).slice(0, 300));

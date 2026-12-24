@@ -9,13 +9,16 @@ const QUESTIONS = ['What is your hands-on experience operating container-orchest
   'Walk us through how you make a change to production safely.', 'Describe a production incident you personally root-caused.'];
 const fields = QUESTIONS.map((label, i) => ({ field: `q${i}`, label, type: 'textarea', required: true }));
 const reply = (answers) => ({ stop_reason: 'end_turn', usage: { billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify({ eligible: true, eligibility_note: '', answers }) }] });
+// The second reading of the drafts (written-claims.test.js tests it): here every draft is carried by a saved line.
+const supported = (request) => ({ stop_reason: 'end_turn', usage: { billing: 'subscription' }, content: [{ type: 'text', text: JSON.stringify({ drafts: JSON.parse(request.messages[0].content).drafts.map(({ id }) => ({ id, claims: [], missing: [], honest: '', honest_lines: [] })) }) }] });
+const drafting = (answers) => ({ messages: { create: async (request) => (request.output_config.format.schema.properties.drafts ? supported(request) : reply(answers)) } });
 const env = { PROFILE_TEXT: 'Name: Ada\nSRE at Acme', ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', CV_FACTS_TEXT: 'done at Acme: ran Kubernetes clusters' };
 const one = (value, confidence, i = 0, extra = {}) => ({ field: `q${i}`, value, confidence, note: '', category: 'written', use: 'fill', fact: 'none', ...extra });
 
 test('a drafted written question is typed and marked draft; a thin-facts one is an outline; an empty one stays a kind', async () => {
   const out = await answerForm(env, { url: 'https://example.test/job/1', fields },
-    { messages: { create: async () => reply([one('I ran the Kubernetes clusters at Acme.', 'medium', 0), one('• Add: which incident, what the root cause was', 'low', 3), one('', 'low', 1),
-      one('I built the Terraform platform at Acme.\n• Add: how many teams used it\n• Add: one number', 'low', 2)]) } });
+    drafting([one('I ran the Kubernetes clusters at Acme.', 'medium', 0), one('• Add: which incident, what the root cause was', 'low', 3), one('', 'low', 1),
+      one('I built the Terraform platform at Acme.\n• Add: how many teams used it\n• Add: one number', 'low', 2)]));
   const by = Object.fromEntries(out.answers.map((a) => [a.field, a]));
   assert.deepEqual([by.q0.use, by.q0.draft, by.q0.value, by.q0.remind], ['fill', 'draft', 'I ran the Kubernetes clusters at Acme.', undefined]);
   assert.deepEqual([by.q2.use, by.q2.draft, by.q2.value, by.q2.remind], ['fill', 'outline', 'I built the Terraform platform at Acme.', ['how many teams used it', 'one number']],
@@ -34,7 +37,7 @@ test('question echoes and low-confidence optional examples stay out of the form'
     ['I maintained Terraform modules.', 'low', false, ''], [supported, 'medium', false, supported]]) {
     const fields = [{ field: 'q0', label: `${question} (${required ? 'required' : 'optional'})`, type: 'textarea', required }];
     const out = await answerForm(env, { url: 'https://example.test/job/1', fields },
-      { messages: { create: async () => reply([one(text, confidence)]) } });
+      drafting([one(text, confidence)]));
     assert.deepEqual([out.answers[0].value, out.answers[0].use], [expected, expected ? 'fill' : 'kind']);
   }
 });
@@ -47,7 +50,7 @@ test('splitReminders: every "• Add:" piece leaves the text, on its own line or
 });
 
 test('a draft the AI called a proposal is typed as a draft anyway (the person reviews it in the box)', async () => {
-  const out = await answerForm(env, { url: 'https://example.test/job/1', fields }, { messages: { create: async () => reply([one('Draft text', 'medium', 0, { use: 'propose' })]) } });
+  const out = await answerForm(env, { url: 'https://example.test/job/1', fields }, drafting([one('Draft text', 'medium', 0, { use: 'propose' })]));
   assert.deepEqual([out.answers[0].use, out.answers[0].draft], ['fill', 'draft']);
 });
 

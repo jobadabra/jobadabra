@@ -15,3 +15,5 @@ APPLICANTS.permitOfAnotherJob = {...APPLICANTS.sreNoBacklog, answers: APPLICANTS
   page: 'Senior Site Reliability Engineer, on site in Berlin, Germany. Kubernetes, AWS, on-call.'};
 // relocateSaid (21 Dec 2026, met live: "Are you open to relocate?" left empty though the Profile says so): the willingness stands inside the "Home base" line.
 APPLICANTS.relocateSaid = {...APPLICANTS.sreNoBacklog, page: 'Senior Site Reliability Engineer, on site in Berlin, Germany. Kubernetes, AWS, on-call.'};
+// A saved limit beside a CV line on the same subject (24 Dec 2026): the draft said more than the applicant had saved, or left the limit out.
+APPLICANTS.savedLimit = {...APPLICANTS.sreNoBacklog, answers: `${APPLICANTS.sreNoBacklog.answers}\n- I have not worked with GPUs or TPUs, and I have not run model training`};
