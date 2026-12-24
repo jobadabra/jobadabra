@@ -296,6 +296,7 @@ export async function proveBackground(ctx, {form, seed, until}) {
     const pageOpen = () => page.evaluate(session => window.pilot.livePage(session).then(answer => answer.open === true), watched);
     const {value: open, error: openError} = await waitForStage(pageOpen, Boolean, {what: 'the hidden page open before Watch live', label: ms => `the hidden page was open ${ms} ms after the session card showed`});
     if (!open) throw new Error(`the hidden page never opened, so Watch live had nothing to show | ${openError ? `last read failed: ${openError} | ` : ''}${await describeHidden(ctx.profile)}`);
+    await answerGmailOffer(ctx);   // the first Submit of an earlier step makes the app offer Gmail: answered before the press it would lie over
     await page.getByRole('button', {name: 'Watch live'}).click();
     const {value: shown, error} = await waitForStage(picture, Boolean, {what: 'the live picture after Watch live', label: ms => `the live picture painted ${ms} ms after Watch live`});
     if (!shown) throw new Error(`the live view shows no picture of the hidden page after Watch live | ${error ? `last read failed: ${error} | ` : ''}stage: ${await page.evaluate(() => document.querySelector('.live-view')?.dataset.stage || 'none')} | ${await describeHidden(ctx.profile)}`);
@@ -318,6 +319,20 @@ const HANDOFF = /^(needs_user_handoff|manual_submit_required)$/;
  * says bot_check, and the application is handed to the person with a captcha reason. The Applying card says "A bot check needs you" with Submit off, the list and dock say "Needs you", and nothing is solved or sent:
  * the fixture server sees no POST and the app never authorizes a press. `until(what, check, ms)` is the suite's state wait.
  */
+// Why (10 Dec 2026, #4586 red: "gmail-offer-dialog intercepts pointer events" on Stop; 24 Dec 2026, #5408 red: the same dialog over "Watch live"): the earlier step's Submit is this app's first, so the app offers
+// Gmail (lib/gmail-offer.js owns its counter). Once it was made, the person answers "Not now" before the next press in the window, as anyone would.
+export async function answerGmailOffer(ctx) {
+  const {page} = ctx;
+  if (ctx.gmailOfferAnswered) return;
+  const asked = await page.evaluate(async () => (await window.pilot.state()).settings.gmailOffer?.asked || 0);
+  if (!asked) return;   // no Submit yet: no offer
+  await pollUntil(() => page.locator('#gmail-offer-dialog[open]').count(), open => open > 0, {label: ms => `the Gmail offer opened ${ms} ms after the wait started`});
+  // "Not now" (value cancel), closed the way its button closes it: on CI the button was not yet laid out (no text) when the dialog first opened.
+  await page.evaluate(() => document.getElementById('gmail-offer-dialog').close('cancel'));
+  ctx.gmailOfferAnswered = true;
+}
+
+
 export async function proveBotCheck(ctx, {form, mode, seed, until}) {
   const unlinked = linkRuntime(ctx.profile);
   if (unlinked) { if (process.platform === 'win32') { console.log(`  skipped here: ${unlinked}`); return; } throw new Error(unlinked); }
