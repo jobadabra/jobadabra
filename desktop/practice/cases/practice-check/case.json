@@ -1,0 +1,10 @@
+{
+ "origin": "hand-cut",
+ "shape": "a plain form with a made-up check in another site's frame: its answer box stays empty until the person presses the box, so the form cannot be sent before",
+ "why": "24 Dec 2026, new browser 3/4: the practice app needs a job that stops at a check, so the move to Jobadabra's own browser can be tried with nothing real",
+ "sample": "invented; the check is a plain box that says Practice check, copying no real provider's look, name or script",
+ "pages": [
+  {"url": "https://jobs.practice-check.example/apply/4242", "file": "form.html"},
+  {"url": "https://check.practice-check.test/box", "file": "box.html"}
+ ]
+}

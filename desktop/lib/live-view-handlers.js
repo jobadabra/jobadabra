@@ -31,6 +31,9 @@ export async function readHandoff(address, openCdp = openCdpSession, options) {
   try { return await (await liveModule()).handoffOf(cdp, options); } finally { await cdp.detach().catch(() => {}); }
 }
 
+/** The hand-off of a page over a session already open (the app's own browser's copy, own-browser-wiring.js): live.mjs handoffOf. */
+export const handoffOver = async cdp => (await liveModule()).handoffOf(cdp);
+
 /** Read only the editable fields for a recovery checkpoint, over a short session independent of the preview. */
 export const readFormEdit = address => readHandoff(address, undefined, {edits: true});
 

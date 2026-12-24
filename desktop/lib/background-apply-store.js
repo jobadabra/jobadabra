@@ -44,6 +44,7 @@ const AT_READY = new Set(['ready_for_review', 'waiting_to_submit']);   // the on
 // Submit with no confirmation and a form taken to their browser or a Jobadabra window (always theirs), and a captcha or bot check whose page is still open (theirs to solve there): with the
 // page gone nothing is left to settle, so it is filled again and stops at the check for them. Their "It was not sent" follows endedRun's own rule. Guard: test/unit/main/fill-again.test.js.
 const ALWAYS_THEIRS = new Set(['submission_outcome_unknown', 'opened_in_browser', 'opened_in_window']), ON_ITS_PAGE = new Set(['captcha_runtime', 'bot_check_unknown']);   // words-ok: our own hand-off reason ids
+const movesOff = (state, reason) => reason === 'opened_in_window' && ON_ITS_PAGE.has(state.reason) && pressSettled(state);   // a check's hand-over becomes "open in Jobadabra's browser" (own-browser-jobs.js, owner 24 Dec 2026), never over a press
 const refillable = (state, pageGone) => HANDED_STATES.has(state.state) && state.manualOverride === true && pressSettled(state) && !ALWAYS_THEIRS.has(state.reason) && (pageGone || !ON_ITS_PAGE.has(state.reason));
 // What lib/continue-application.js may carry on in its own session: a hand-off with no press, or a run the browser left behind. A stopped one goes on only by the person's own press (owner, 20 Dec 2026). Never one they cancelled or moved, nor one with no form to reach.
 const NOT_CARRIED = new Set(['cancelled', 'mode_changed', 'posting_gone', 'no_form']);   // words-ok: our own hand-off reason ids, not page knowledge
@@ -191,7 +192,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   // Why (21 Dec 2026, owner via coordinator 27, A63/A65, A88): the page's word after a press reaches a form already handed over as unknown (a quit came first), and a later read replaces it; never over a reason that is not unknown (after-send.js).
   const settleHandoff = (app, state, {reason, ends, stopSource, afterPress, readAt}) => {
     if (replacesWord(state, reason, afterPress, readAt)) return manual(app, {...state, afterPress, afterAt: readAt || state.afterAt}, UNKNOWN);
-    return state.manualOverride && !ends ? state : manual(app, {...state, stopSource, afterPress: handedWord(state, reason, afterPress, readAt), afterAt: readAt || state.afterAt}, String(reason).slice(0, 80));   // stopSource: who or what stopped it (user, browser, refill, unknown), for the row's words
+    return state.manualOverride && !ends && !movesOff(state, reason) ? state : manual(app, {...state, stopSource, afterPress: handedWord(state, reason, afterPress, readAt), afterAt: readAt || state.afterAt}, String(reason).slice(0, 80));   // stopSource: who or what stopped it (user, browser, refill, unknown), for the row's words
   };
   const takeRefusal = async (app, state, session, missing) => { const attempt = state.attempt || state.refusedPress || uuid(); if (!await hasReservation(app)) await reserveFor(app, session, attempt, 'Your Submit on the page'); return save(app, refusedState(state, {missing, attempt, at: now(), realAt: realNow()})); };
   // A prepared window move holds this application's turn until its destination confirms the handoff.

@@ -7,7 +7,7 @@
 // Invariants: the user agent and every automation signal are the engine's own, never changed; no debugging port; code's presses are the extension's: none while another site's frame is there (input.js),
 //   or, with the live view on, none into or onto that frame, judged at each press (press-rule.js). The live view (open's `live`, off unless the app asks) is the app's own debugger on this one page, no port:
 //   the calls the app's live view makes on the hidden Chrome (live-calls.js), and the person's presses through it, which may go onto a check: theirs, never code's.
-//   LOCAL_ONLY: 1/4 opens addresses of this computer only. Opening a real site is the owner's decision (spec 4/4).
+//   LOCAL_ONLY: addresses of this computer only, unless the app opens a job held at a robot check (`site`, 3/4; owner, 24 Dec 2026): then the web's addresses, never a file.
 import {app, BrowserWindow, session} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import {folderOf} from './flag.js';
 import {holdsOtherSite, inputOf} from './input.js';
 import {LIVE_CALLS, LIVE_EVENTS} from './live-calls.js';
 import {boxesNow, inOtherSite, pressAt} from './press-rule.js';
-import {localOnly} from './local-only.js';
+import {pageAddress} from './local-only.js';
 
 const SIZE = {width: 1440, height: 900};   // a laptop's, as lib/background-browser.js HIDDEN_WINDOW: at a phone's width a real site put its city picker over the form and the fill stopped (23 Dec 2026)
 const folder = folderOf();
@@ -95,16 +95,17 @@ function watchPage(contents, scope, own) {
   contents.setWindowOpenHandler(() => { refuse('window', 'a second page'); return {action: 'deny'}; });
 }
 
-async function open({url, extension, settings: given, live: wanted = false}) {
+async function open({url, extension, settings: given, live: wanted = false, site = false}) {
   if (page) throw new Error('This page browser already holds a page.');
-  if (!localOnly(url)) { refuse('address', 'not on this computer'); throw new Error('The page browser opens practice pages on this computer only.'); }
+  const allowed = address => pageAddress(address, site === true);
+  if (!allowed(url)) { refuse('address', 'not on this computer'); throw new Error('The page browser opens practice pages on this computer only.'); }
   settings = given;
   const own = session.fromPath(path.join(folder, 'profile', 'page'));
   step('asked to open');
   own.setPermissionRequestHandler((_contents, name, answer) => { refuse('permission', name); answer(false); });
   own.setPermissionCheckHandler(() => false);
   own.on('will-download', event => { refuse('download', 'a file'); event.preventDefault(); });
-  own.webRequest.onBeforeRequest((details, answer) => { const cancel = !localOnly(details.url); if (cancel) refuse('address', 'not on this computer'); answer({cancel}); });
+  own.webRequest.onBeforeRequest((details, answer) => { const cancel = !allowed(details.url); if (cancel) refuse('address', 'not on this computer'); answer({cancel}); });
   own.registerPreloadScript({type: 'service-worker', filePath: fileURLToPath(new URL('./worker-preload.cjs', import.meta.url))});
   watchWorker(own);
   // Loading ends before the worker is registered, and a start asked for too early fails: the engine says when it is (the profile is new, so it always registers).

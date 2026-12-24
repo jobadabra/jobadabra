@@ -6,7 +6,7 @@ import {FLAG, folderOf, isPageBrowser} from '../../../lib/page-browser/flag.js';
 import {cleanEnv, command} from '../../../lib/page-browser/index.js';
 import {holdsOtherSite, inputOf} from '../../../lib/page-browser/input.js';
 import {LIVE_CALLS, LIVE_EVENTS} from '../../../lib/page-browser/live-calls.js';
-import {localOnly} from '../../../lib/page-browser/local-only.js';
+import {localOnly, pageAddress} from '../../../lib/page-browser/local-only.js';
 import {MARGIN, boxOf, inOtherSite, otherSites, pressAt} from '../../../lib/page-browser/press-rule.js';
 
 test('only the system\'s own names go to the second process, never a key or a setting', () => {
@@ -70,4 +70,11 @@ test('the live view passes only the calls the app\'s live view makes', () => {
   const made = new Set([...live.matchAll(/'((?:Page|Runtime|Input|DOM|Network)\.[a-zA-Z]+)'/g)].map(each => each[1]).filter(method => !LIVE_EVENTS.has(method)));
   assert.deepEqual([...LIVE_CALLS].filter(method => !made.has(method)), [], 'a call the live view does not make');
   for (const method of ['Target.createTarget', 'Browser.close', 'Network.setUserAgentOverride', 'Emulation.setUserAgentOverride', 'Page.navigate', 'Storage.clearDataForOrigin']) assert.equal(LIVE_CALLS.has(method), false, method);
+});
+
+test('a real site opens only when the app asks for a job held at a check, and never a file or another scheme', () => {
+  assert.equal(pageAddress('https://jobs.example.test/apply'), false, 'not asked: this computer only');
+  assert.equal(pageAddress('http://127.0.0.1:9/form'), true);
+  assert.equal(pageAddress('https://jobs.example.test/apply', true), true);
+  for (const address of ['file:///etc/passwd', 'ftp://example.test/x', 'javascript:alert(1)', 'not an address']) assert.equal(pageAddress(address, true), false, address);
 });
