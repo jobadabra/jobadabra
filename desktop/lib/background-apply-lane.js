@@ -7,17 +7,17 @@
 export const CALLS = 3;   // store calls in flight at once: each starts the engine, and a Notion store paces ~3 requests a second for every process (src/notion/pace.py); more in flight only queue there (coordinator 27)
 export const KNOWN_MS = 5 * 60 * 1000;   // a fill's steps follow each other within seconds; after a longer pause the store is read again
 
-/** -> {run, front, isFront, app, state, noteApp, noteState, forget}. One per store. */
+/** -> {run, calls() how many calls were made so far, front, isFront, app, state, noteApp, noteState, forget}. One per store. */
 export function createStoreLane({now = Date.now} = {}) {
   const known = new Map(), waiting = [];   // known: job url -> {app, appAt, state, stateAt}
-  let running = 0, front = '';
+  let running = 0, made = 0, front = '';
   const entryOf = id => [...known.values()].find(each => each.app?.id === id);
   const isFront = ({url = '', app_id: id = ''} = {}) => !!front && (url === front || (!!id && known.get(front)?.app?.id === id));
   const fits = first => running < CALLS + (first ? 1 : 0);   // the person's job never waits behind three slow calls of the others
   const next = () => {
     const at = Math.max(0, waiting.findIndex(each => isFront(each.args)));   // asked now, not when it was queued: the person may have opened the form since
     if (!waiting.length || !fits(isFront(waiting[at].args))) return;
-    running++;
+    running++; made++;
     waiting.splice(at, 1)[0].go();
     next();
   };
@@ -28,7 +28,7 @@ export function createStoreLane({now = Date.now} = {}) {
   };
   const recent = at => now() - at < KNOWN_MS;
   return {
-    run, isFront: url => !!front && url === front,
+    run, calls: () => made, isFront: url => !!front && url === front,
     /** The job the person is at now (opened, continued, sent): its calls go first. */
     front: url => { front = String(url || ''); next(); },
     app: url => { const each = known.get(url); return each && recent(each.appAt) ? each.app : null; },

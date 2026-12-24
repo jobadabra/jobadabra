@@ -319,7 +319,7 @@ function drawInPlace(box, nodes) {
 /** The review of the form open in the drawer, with what the form's report says of its questions and what a press in it does. */
 function answersOf(v) {
   const form = () => v.on?.formState?.(v.id) || {};
-  return reviewOf(v, {knockouts: () => form().knockouts, unread: () => readyDrafts(v.item.background, form()), showLive: () => revealPreview(v.id), toast: (title, text, tone) => v.on?.toast?.(title, text, sessionPlace(v.item), tone),
+  return reviewOf(v, {knockouts: () => form().knockouts, unread: () => readyDrafts(v.item.background, form()), waits: () => v.item.background?.state === 'ready_for_review' && !v.item.background.manualOverride, showLive: () => revealPreview(v.id), toast: (title, text, tone) => v.on?.toast?.(title, text, sessionPlace(v.item), tone),
     changed: () => { if (view === v) renderLive(v.item, v.on); }, needsYou: () => v.on?.redraw?.()});
 }
 /** The live page's place in the card: the picture, or one line when it is in its own window. */

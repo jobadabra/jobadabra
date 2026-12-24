@@ -487,5 +487,5 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   }
   /** Whether a store error says the job has no Application record: nothing can ever be written for it, so a caller treats the item as gone, not as a failure to retry. A method, not an import, so lib/background-apply-cloud.js does not import this module (arch no-circular). */
   const noApplication = error => error?.code === NO_APPLICATION;
-  return {queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, afterCheck, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication, front: lane.front, isFront: lane.isFront};
+  return {calls: lane.calls, queue, ended, claim, handoff, ready, checkpoint, reserve, pressedInChrome, pressRefused, receipt, interrupted, restore, carries, carryOn, mayCarryOn, endHandoff, personPress, resume, afterCheck, humanReceipt, notSent, sendToCloud, unsend, fromCloud, read, noApplication, front: lane.front, isFront: lane.isFront};
 }
