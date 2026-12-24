@@ -126,11 +126,12 @@ jobs:
 
   # Why (24 Dec 2026, owner via coordinator 27: "whatever isn't a draft is ready for you to merge"): a draft whose session's watcher died would stay a draft although READY; this job marks it, by the
   #   rule of tools/ship-watch.sh READY (guard desktop/test/guards/release/draft-ready.test.js). Its own job, so a failed sweep is red here and never fails the labels; it runs only on main's events
-  #   (a push, the tick, and workflow_run when a repo's verdict or Claude review workflow ends), so its check never lands on a PR's head or its verdict. Why the own job (27, 24 Dec 2026): the step
+  #   (a push, the tick), so its check never lands on a PR's head or its verdict. Not workflow_run: GitHub refuses it here ("Event 'workflow_run' is not allowed to trigger
+  #   Actions workflows", run 51586789412, 24 Dec 2026), every such run ended in startup_failure. Why the own job (27, 24 Dec 2026): the step
   #   was continue-on-error and crashed on every run for a day ("Cannot find module": it was missing from the sparse checkout) while the labels stayed green.
   ready:
     name: Mark READY drafts ready
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_run') }}   # !cancelled(): runs after a skipped or failed labels job
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}   # !cancelled(): runs after a skipped or failed labels job
     needs: labels   # after the labels are fresh
     runs-on: ubuntu-24.04
     timeout-minutes: 5   # a hang guard: one read per open draft
