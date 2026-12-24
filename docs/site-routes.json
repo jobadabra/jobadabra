@@ -129,6 +129,10 @@
    ]
   },
   {
+   "path": "/api/install-proof",
+   "kind": "app"
+  },
+  {
    "path": "/api/install-token",
    "kind": "app"
   },

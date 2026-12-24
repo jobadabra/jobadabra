@@ -3,6 +3,7 @@
 // Guarded by test/unit/main/mail-presses.test.js.
 import {BUTTONS, writeFocusPress} from '../shared/app-core/index.js';
 import {FREE_BASE} from './ai-free.js';
+import {siteHeaders} from './device-secret.js';
 import {log as appLog} from './log.js';
 import {emailOf, installKey} from './notify-channel.js';
 import {telegramEnv} from './telegram.js';
@@ -23,7 +24,7 @@ export async function applyPresses(storage, {fetcher = globalThis.fetch, write =
   if (!key) return 0;
   let count = 0;
   try {
-    const response = await fetcher(URL_OF, {headers: {'x-api-key': key}});
+    const response = await fetcher(URL_OF, {headers: siteHeaders(storage, key)});
     const body = await response.json().catch(() => ({}));
     if (!response.ok || !Array.isArray(body.presses)) return 0;
     const finished = [];
@@ -42,7 +43,7 @@ export async function applyPresses(storage, {fetcher = globalThis.fetch, write =
       finished.push(id);
     }
     if (!finished.length) return count;
-    const told = await fetcher(`${URL_OF}/applied`, {method: 'POST', headers: {'Content-Type': 'application/json', 'x-api-key': key}, body: JSON.stringify({ids: finished})});
+    const told = await fetcher(`${URL_OF}/applied`, {method: 'POST', headers: {'Content-Type': 'application/json', ...siteHeaders(storage, key)}, body: JSON.stringify({ids: finished})});
     if (told.ok) storage.saveSettings({mailPressesWritten: written(storage).filter(id => !finished.includes(id))});
   } catch (error) { appLog('focus', 'presses from e-mails not read', {error: error.message}); }
   return count;

@@ -8,6 +8,7 @@ import * as consent from './email-consent.js';
 import {notificationLanguage} from './notification-language.js';
 import {installNames} from './install-names.js';
 import {log as appLog} from './log.js';
+import {siteHeaders} from './device-secret.js';
 import {keptToken} from './install-token.js';
 
 const BASE = FREE_BASE.replace(/\/api\/ai$/, '');
@@ -75,7 +76,7 @@ export async function call(storage, method, path, body, fetcher) {   // exported
   if (!key) return notificationFailure({ok: false, error: 'No install key yet: open the app online once, then try again.'}, 'keyMissing');
   const limit = new AbortController(), timer = setTimeout(() => limit.abort(), SLOW_MS);
   try {
-    const response = await fetcher(`${BASE}${path}`, {method, signal: limit.signal, headers: {'x-api-key': key, ...(body ? {'content-type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
+    const response = await fetcher(`${BASE}${path}`, {method, signal: limit.signal, headers: {...siteHeaders(storage, key), ...(body ? {'content-type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
     const answer = await response.json().catch(() => ({}));
     if (answer.ok) return answer;
     const result = {ok: false, error: WORDS[answer.error] || answer.error || 'The website did not accept it.', ...(answer.reason ? {reason: answer.reason} : {}), ...(answer.error === 'taken' ? {code: 'taken'} : {}), ...(answer.error === 'choose' ? {choose: {full: !!answer.full, installs: answer.installs || []}} : {})};   // code: lib/email-join.js asks for the e-mailed code
