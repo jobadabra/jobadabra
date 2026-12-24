@@ -9,6 +9,7 @@ import {openStore} from './store/index.js';
 import * as sections from './profile-sections.js';
 import {itemsOf, openConflicts, resolve, unsureKey} from './profile-move.js';
 import * as formats from './question-formats.js';
+import {choose, openChoices} from './fact-choice.js';
 import {HOME_NAMES, saveHome, writeHome} from './answer-home.js';
 import {formatFor, splitMark, withMark} from '../renderer/question-kind.js';
 import {valueOf as stateOf} from '../renderer/answers-model.js';
@@ -94,6 +95,13 @@ export function salaryReviewRows(facts) {
 // A country a form asked about is asked in words, not by its bare name (owner, 21 Dec 2026).
 const askedAs = (home, label) => (home === 'eligibility' && isCountryRow(label) ? t('detailNotice.mayWork', {country: label}) : label);
 
+// One fact with two saved answers (lib/fact-choice.js): the same choice as in its card, asked once; a fact a conflict already asks about is left to that one.
+function factChoices(storage, lines, conflicts) {
+  const asked = fact => conflicts.some(conflict => conflict.choices.some(one => same(one.label) === same(fact)));
+  return openChoices(storage, lines).filter(each => !asked(each.fact)).map(({fact, answers}) => item('which', {fact}, {question: `${fact}: which is right?`, format: choice(answers.map(each => each.value)),
+    hint: answers.map(each => `${each.value} (${each.labels.join(', ')})`).join(' · '), details: {where: HOME_NAMES.availability, fact}}));
+}
+
 // The queue items, as the pages are now (a line gone from its page is not asked). Reads the Profile, and the answers page only when a choice is there.
 export async function pending(storage, {fetcher, now = new Date(), ai = {}} = {}) {
   const opened = openStore(storage, {fetcher}), kept = formats.kept(storage);
@@ -122,6 +130,7 @@ export async function pending(storage, {fetcher, now = new Date(), ai = {}} = {}
     out.push(item('which', {topic: conflict.topic}, {question: `${conflict.topic.replace(/^./, letter => letter.toUpperCase())}: which is right?`, format: choice(values),
       hint: conflict.choices.map(each => `${each.value} on your ${PAGES[each.page] || each.page}`).join(' · '), details: {where: HOME_NAMES[conflict.home], fact: conflict.choices.find(each => each.label)?.label || conflict.topic}}));
   }
+  out.push(...factChoices(storage, found.availability || [], conflicts));
   // Why (PR B2, owner 28 Oct 2026: New / Confirmed / Two answers): a learning a form fill wrote (lib/learnings.js) is checked in What we learned: as it is
   // (Confirm) or changed (Save change); two answers: pick the right one. Either save writes it without its state: confirmed. -> whether it was one.
   const taught = (line, formats) => {
@@ -195,17 +204,21 @@ async function lineOn(storage, page, test, {fetcher}) {
   return {page: opened.page(page), block, item: found, table: Boolean(block?.cells)};
 }
 
+// The pick of "which is right?": between two answers to one fact (`ref.fact`), or between two pages that disagree (`ref.topic`).
+async function pickWhich(storage, ref, text, {fetcher, save}) {
+  if (ref.fact) { const done = await choose(storage, ref.fact, text, {fetcher, save}); return done.ok ? {ok: true, homeName: HOME_NAMES.availability} : done; }
+  const conflict = (storage.settings().profileConflicts || []).find(each => each.topic === ref.topic);
+  const pick = conflict ? conflict.choices.findIndex(each => same(each.value) === same(text)) : -1;
+  if (pick < 0) return {ok: false, error: t('detailNotice.pickValue')};
+  // Why (7 Nov 2026, authorized follow-up): profile-move localizes its authored instructions; this caller preserves its result and any raw upstream error.
+  const done = await resolve(storage, ref.topic, pick, {fetcher, save});
+  return done.ok ? {...done, homeName: HOME_NAMES[conflict.home]} : done;
+}
+
 // The person's answer to one item. value: the picked value (which), a section's heading or KEEP (where), the exact value (check), the answer (open; '' = no answer kept).
 export async function answer(storage, key, value, {fetcher, ai = {}, save = sections.save} = {}) {
   const {kind, ref} = parse(key), text = String(value ?? '').trim();
-  if (kind === 'which') {
-    const conflict = (storage.settings().profileConflicts || []).find(each => each.topic === ref.topic);
-    const pick = conflict ? conflict.choices.findIndex(each => same(each.value) === same(text)) : -1;
-    if (pick < 0) return {ok: false, error: t('detailNotice.pickValue')};
-    // Why (7 Nov 2026, authorized follow-up): profile-move localizes its authored instructions; this caller preserves its result and any raw upstream error.
-    const done = await resolve(storage, ref.topic, pick, {fetcher, save});
-    return done.ok ? {...done, homeName: HOME_NAMES[conflict.home]} : done;
-  }
+  if (kind === 'which') return pickWhich(storage, ref, text, {fetcher, save});
   if (kind === 'where') {
     const pages = (ref.pages || [ref.page]).filter(page => PAGES[page]);   // legacy cached keys still name a single page
     const mine = each => pages.includes(each.page) && unsureKey({...each, page: ''}) === unsureKey({...ref, page: ''});

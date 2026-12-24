@@ -38,7 +38,7 @@ function draw(sections, formats = {}) {
     const add = el('button', 'link span-all', t('pagesProfile.addLine'));
     add.type = 'button';
     add.addEventListener('click', () => { into.insertBefore(row({}), add); detailsChanged(); });
-    into.replaceChildren(...(sections[key] || []).map(line => { const node = row(line); if (line.used) node.dataset.used = line.used; return node; }), add);
+    into.replaceChildren(...(sections[key] || []).map(line => { const node = row(line); if (line.used) node.dataset.used = line.used; if (line.ways || line.of) node.dataset.asked = JSON.stringify({ways: line.ways, of: line.of, agrees: line.agrees}); return node; }), add);
   }
 }
 
@@ -112,6 +112,18 @@ function suggestionRow(zone, value, saved) {
 }
 
 // "N missing": Fill your details' items, counted from the drawer's own list (read once when Jobs has not read it yet), Review opens it at the first.
+/** The person's pick between two saved answers of one fact (renderer/availability-view.js): saved at once, the other set aside with Undo above. With unsaved edits it waits: Save all writes the boxes, and would put the old lines back. */
+export async function pickAnswer(fact, value, box) {
+  const target = {target: {view: 'settings', section: 'profile'}};
+  if (factsDirty()) { settingDone({ok: false, error: t('pagesStrategyMore.saveDiscard')}, target); return; }
+  const buttons = [...box.querySelectorAll('button')];
+  buttons.forEach(button => { button.disabled = true; });
+  const result = await window.pilot.chooseFactAnswer(fact, value).catch(error => ({ok: false, error: error.message}));
+  settingDone(result, target);
+  if (!result.ok) { buttons.forEach(button => { button.disabled = false; }); return; }
+  loadQuestions().catch(() => {});   // Fill your details asked the same question
+  showFacts();
+}
 let last = {aside: [], tidied: null}, queueAsked = false;
 document.addEventListener?.('questions-read', () => drawWhich(last.aside, last.tidied));
 // Why (7 Nov 2026, #3515, AI persona run 42397491150): an answer saved from a drawer lands on a Your details line, but the sections were read once when Profile opened, so Availability & compensation kept

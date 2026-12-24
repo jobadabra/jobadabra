@@ -43,7 +43,7 @@ import {contactChangedIn, contactDirty, contactRead, factsChangedIn, registerDet
 import {guardLeave} from './nav.js';
 import {profileBar} from './profile-save-bar.js';
 import {mountProfileMenu} from './profile-menu.js';
-import {showFacts} from './details-facts.js';
+import {pickAnswer, showFacts} from './details-facts.js';
 import {initDetailsRead, linksView} from './details-read.js';
 import {reading} from '../contact-reading.js';
 import {swr} from '../swr.js';
@@ -192,7 +192,7 @@ export async function init() {
   initExperience();
   startOfficeProgress();   // the LibreOffice download for a Word CV, under the CV card (office-progress.js)
   mountProfileMenu($('profile-more'), profileTab);   // Fill from my CV, quiet in the header (profile-menu.js)
-  initDetailsRead({contact: contactChangedIn, facts: factsChangedIn});   // Your details read first: summaries, a quiet Edit per card, Done (pages/details-read.js)
+  initDetailsRead({contact: contactChangedIn, facts: factsChangedIn, pick: pickAnswer});   // Your details read first: summaries, a quiet Edit per card, Done (pages/details-read.js)
   document.addEventListener('details-changed', showLinks);   // the links' tiles follow their fields
   $('answers-add').addEventListener('click', addQuestion);
   $('strategy-redo').addEventListener('click', () => { shared.rebuildAsked = true; show($('app'), false); show($('wizard')); goStep('cv'); });
