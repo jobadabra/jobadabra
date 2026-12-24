@@ -6,6 +6,7 @@ import {deviceSecret, siteHeaders} from '../../../lib/device-secret.js';
 import {registerDevice} from '../../../lib/device-proof.js';
 import * as github from '../../../lib/github.js';
 import {call} from '../../../lib/hosted-search.js';
+import {SECRET_NAMES} from '../../../lib/storage.js';
 import {strictSetSecret} from '../../strict-set-secret.js';
 
 const KEY = 'JPF1.install-1.tok', LIB = new URL('../../../lib/', import.meta.url);
@@ -56,6 +57,21 @@ test('a server that wants a registered computer: it registers and asks once more
   assert.deepEqual(w.sent.map(one => [new URL(one.url).pathname, !!one.headers['x-device-secret']]), [['/api/ready/state', false], ['/api/install-proof', true], ['/api/ready/state', true]]);
   const no = rig({answers: [403, 409]});
   assert.deepEqual([(await call(no.storage, '/api/ready/state', {fetcher: no.fetcher})).status, no.sent.length], [403, 2]);
+});
+
+test('a registration the site no longer has is made again with the same secret, though this computer remembers it as done', async () => {
+  const w = rig({answers: [200, 403, 200, 200]});
+  assert.equal(await w.go(), 'registered');
+  const secret = deviceSecret(w.storage);
+  assert.equal((await call(w.storage, '/api/ready/state', {fetcher: w.fetcher})).ok, true);
+  assert.deepEqual(w.sent.map(one => new URL(one.url).pathname), ['/api/install-proof', '/api/ready/state', '/api/install-proof', '/api/ready/state']);
+  assert.ok(w.sent.every(one => one.headers['x-device-secret'] === secret));
+});
+
+test('moving to a new computer: an export with keys carries the secret beside the installation\'s key, one without keys carries neither', () => {
+  const handler = fs.readFileSync(new URL('system-handlers.js', LIB), 'utf8');
+  assert.match(handler, /const secrets = keys \? Object\.fromEntries\(SECRET_NAMES\.filter\(name => !name\.startsWith\('DESKTOP_AI_'\)\)/, 'the keys file holds every name but the desktop AI pairing, and only when the person ticked it');
+  assert.ok(SECRET_NAMES.includes('DEVICE_SECRET') && SECRET_NAMES.includes('JOBADABRA_TRIAL_KEY'));
 });
 
 test('the class: every request to our site takes its headers from siteHeaders', () => {

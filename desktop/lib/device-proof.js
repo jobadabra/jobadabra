@@ -21,10 +21,10 @@ function made(storage) {
   return deviceSecret(storage);
 }
 
-async function ask(storage, {fetcher, now, log}) {
+async function ask(storage, {fetcher, now, log, again}) {
   const key = installKey(storage), install = key.split('.')[1] || '', last = storage.settings().deviceProof;
   if (!install) return 'no key';
-  if (last?.install === install && last.state === 'registered' && deviceSecret(storage)) return 'registered';
+  if (!again && last?.install === install && last.state === 'registered' && deviceSecret(storage)) return 'registered';
   if (last?.install === install && last.state === 'refused' && now() - last.at < DAY) return 'refused';
   if (!made(storage)) { log('site', 'this computer\'s secret cannot be kept or opened', {}); return 'no secret'; }
   const {status} = await fetcher(`${SITE_BASE}${ROUTE}`, {method: 'POST', headers: siteHeaders(storage, key), signal: AbortSignal.timeout(SLOW_MS)});
@@ -34,10 +34,11 @@ async function ask(storage, {fetcher, now, log}) {
   return state || 'no answer';
 }
 
-/** Registers this computer when it is not yet -> 'registered' | 'refused' (another one is) | 'no key' | 'no secret' | 'no answer' | 'off'. One ask at a time; never throws. */
-export function registerDevice(storage, {fetcher = globalThis.fetch, now = Date.now, log = appLog} = {}) {
+/** Registers this computer when it is not yet -> 'registered' | 'refused' (another one is) | 'no key' | 'no secret' | 'no answer' | 'off'. One ask at a time; never throws.
+ *  `again`: the site just said that it has no registration, so an earlier "registered" kept here does not count (the site keeps the first secret: asking twice with the same one is fine). */
+export function registerDevice(storage, {fetcher = globalThis.fetch, now = Date.now, log = appLog, again = false} = {}) {
   if (siteOffForUser() || isTwin()) return Promise.resolve('off');
-  asking ||= ask(storage, {fetcher, now, log}).catch(error => { log('site', 'registering this computer failed', {error: String(error?.name || 'error')}); return 'no answer'; }).finally(() => { asking = null; });
+  asking ||= ask(storage, {fetcher, now, log, again}).catch(error => { log('site', 'registering this computer failed', {error: String(error?.name || 'error')}); return 'no answer'; }).finally(() => { asking = null; });
   return asking;
 }
 

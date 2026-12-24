@@ -64,7 +64,7 @@ export async function call(storage, route, {method = 'GET', body, fetcher = glob
     };
     let {response, json} = await send();
     // The site takes this only from a registered computer: registered now (lib/device-proof.js), and asked once more.
-    if (response.status === 403 && json.code === 'register' && await registerDevice(storage, {fetcher}) === 'registered') ({response, json} = await send());
+    if (response.status === 403 && json.code === 'register' && await registerDevice(storage, {fetcher, again: true}) === 'registered') ({response, json} = await send());
     return response.ok ? {ok: true, ...json} : {ok: false, status: response.status, error: json.error || UNAVAILABLE, ...(typeof json.code === 'string' ? {code: json.code} : {}), ...(json.sent && typeof json.sent === 'object' ? {sent: json.sent} : {})};
   } catch { return {ok: false, error: 'Could not reach Jobadabra just now. Check your connection.'}; }
 }
