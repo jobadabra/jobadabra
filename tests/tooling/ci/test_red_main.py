@@ -61,6 +61,7 @@ CLASSIFIED = {
     'CI · AI user agent': 'ignored: the Worker timer once a night and by hand only; a session of the AI user agent files issues through the Finder, never runs on a push to main',
     'CI · Prompt cases (by-hand re-ask)':'ignored: by hand only (broker calls); compares the selected ref with main, never a push check',
     'Guard': 'ignored: runs on pull requests only, never on main; its checks gate the merge',
+    'READY sweep': 'ignored: PR housekeeping (ready-sweep.yml marks finished drafts ready); it tests nothing, so its result says nothing about main',
     'CI · PR verdict': 'ignored: writes a pull request\'s "All checks passed" status when its workflows end; it runs on main\'s copy but judges PR commits only',
     'E2E · Bisect a red main suite': 'ignored: started by e2e.yml after a red main suite (gate G2b); it bisects, it never runs on a push to main',
     'E2E · Revert a red backbone merge': 'ignored: after an "E2E after merge" run on main ends; it reads that run and offers one revert PR (plan PR 18), never tests a push to main',

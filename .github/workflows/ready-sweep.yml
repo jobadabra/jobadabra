@@ -1,0 +1,51 @@
+# Marks READY drafts ready in the four repos of the org: the fallback for a session whose tools/ship-watch.sh died (tools/draft-ready.mjs holds the rule).
+# Why (24 Dec 2026, owner via coordinator 27: "whatever isn't a draft is ready for you to merge"; 27: "the ONE sweep job in jobadabra (push + tick on main, trusted code only)"):
+#   one job on main's own code. GitHub refuses markPullRequestReadyForReview to the Actions token (run 51588698334), so the flip uses the CI app's token, minted here for
+#   the four repos with pull-requests: write and nothing more; reads use the Actions token (the repos are public). No caller or secret in the other repos, nothing for a PR's code.
+#   The four were public on 25 Dec 2026 (checked: repos/jobadabra/<repo> .visibility); one that turns private fails its reads here, red with its name, and then needs read permissions on this token.
+#   A refused read or flip is red with the repo's name. "DONT MERGE", a red or unapproved head never flips (holdOf; guard desktop/test/guards/release/draft-ready.test.js).
+name: READY sweep
+run-name: "${{ github.event_name == 'schedule' && 'READY sweep · every 5 min' || github.event_name == 'push' && 'READY sweep after a push to main' || 'READY sweep · by hand' }}"
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '*/5 * * * *'   # GitHub runs it when it can (often a few minutes late); a push to main sweeps at once
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ready-sweep
+  cancel-in-progress: false   # a later run waits: two sweeps never flip the same draft at once
+
+jobs:
+  sweep:
+    name: Mark READY drafts ready
+    if: github.repository == 'jobadabra/jobadabra'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5   # a hang guard: about four reads per open draft
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            tools/draft-ready.mjs
+            tools/gh_retry.py
+          sparse-checkout-cone-mode: false
+      - name: The CI app's token for the four repos (pull requests only)
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: jobadabra
+          repositories: jobadabra,jobadabra-web,jobadabra-phone,jobadabra-lab
+          permission-pull-requests: write
+      - name: Mark READY drafts ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_FLIP_TOKEN: ${{ steps.app.outputs.token }}
+          SWEEP_REPOS: jobadabra/jobadabra jobadabra/jobadabra-web jobadabra/jobadabra-phone jobadabra/jobadabra-lab
+        run: node tools/draft-ready.mjs
