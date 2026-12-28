@@ -100,6 +100,24 @@ class DesktopTests(unittest.TestCase):
                 self.assertEqual((undone['ok'], undone['stage'], stores.applications.get(url)['stage']), (True, stage, stage))
                 self.assertEqual(desktop.jobs(self.db)['jobs'][0]['status'], desktop.stage_status(stage))
 
+    def test_a_save_is_taken_back_only_while_nothing_is_prepared(self):
+        from src.ai.kit import KIT_HEADING
+        url = 'https://x.test/1'
+        stores = memory.open_store()
+        desktop.set_status(self.db, url, 'saved', stores)
+        self.assertEqual(desktop.unsave(self.db, url, stores)['ok'], True)
+        self.assertEqual((stores.applications.get(url)['stage'], desktop.jobs(self.db)['jobs'][0]['status']), ('', 'unreviewed'))
+        self.assertEqual(desktop.unsave(self.db, url, stores)['ok'], True, 'twice is the same as once')
+        for stage in ('Kit ready', 'Applying', 'Applied', 'Interview scheduled', 'Dismissed', 'Recruiter lead'):
+            with self.subTest(stage=stage):
+                stores = memory.open_store()
+                stores.applications.create({'url': url, 'title': 'Site Reliability Engineer'}, stage)
+                self.assertEqual((desktop.unsave(self.db, url, stores)['kept'], stores.applications.get(url)['stage']), (True, stage))
+        stores = memory.open_store()
+        app = stores.applications.create({'url': url, 'title': 'Site Reliability Engineer'}, 'Saved')
+        stores.applications.set_section(app['id'], KIT_HEADING, 'answers')
+        self.assertEqual((desktop.unsave(self.db, url, stores)['kept'], stores.applications.get(url)['stage']), (True, 'Saved'))
+
     def test_undo_never_overwrites_a_newer_stage(self):
         stores = memory.open_store()
         desktop.set_status(self.db, 'https://x.test/1', 'dismissed', stores)

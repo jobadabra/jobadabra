@@ -18,12 +18,13 @@ import * as phoneTelegram from './phone-telegram.js';
 import {settle} from './quit-always-on.js';
 import {createPhoneLink} from './phone-link.js';
 import {phoneListsFrom} from './phone-lists-read.js';
+import {pressesFor} from './phone-presses.js';
 import {registerPhoneHandlers} from './phone-handlers.js';
 import {openOutside} from './open-outside.js';
 
 export function registerCloudHandlers(ctx) {
   const {DEMO, cloud, dialog, handleImportant, ipcMain, needsNotion, powerMonitor, restartTelegram, shell, storage, toWindow, getWindow} = ctx;
-  const phoneCopy = phoneListsFrom(storage), phones = createPhoneLink({storage, lists: phoneCopy.lists});
+  const phoneCopy = phoneListsFrom(storage), phones = createPhoneLink({storage, lists: phoneCopy.lists, act: pressesFor(storage), changed: () => toWindow('moved', ['phone'])});
   registerPhoneHandlers({DEMO, ipcMain, link: phones, applying: phoneCopy.applying});   // the person's iPhone (lib/phone-link.js)
   registerHostedHandlers({DEMO, dialog, forgetPhones: phones.forgetAll, getWindow, ipcMain, powerMonitor, storage, toWindow});   // hosted Always on: daily searches on our servers (lib/hosted-handlers.js)
   if (!DEMO) settle(storage).catch(error => appLog('cloud', `asking what our servers hold failed: ${error.message}`));   // a "Turn on" whose answer never came before a quit (lib/quit-always-on.js)
