@@ -5,6 +5,7 @@
 // page's cookies are never kept (that session lives in the Keychain only). The cookies are a sign-in (review of #4853): sealed with the Keychain-held key the app's
 // saved tokens use (lib/storage.js seal), never written in the clear, none kept where nothing can seal them; and kept a day at most, then
 // removed from the file. The answers and the address stay 30 days, and a form reopened later may ask its site's sign-in again. Guard: test/unit/main/kept-forms.test.js.
+import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {answersFromSnapshot, matchAnswers, nightOf, otherPlaces, pageKey} from './ready-handoff.js';
@@ -25,6 +26,7 @@ import {sameQuestion} from './same-question.js';
 import {reliability} from './reliability-records.js';
 
 export const KEEP_DAYS = 30;   // a form kept longer is dropped: its posting and its sign-in are most likely gone
+const SETTLED_MS = 10 * 60 * 1000;   // nobody typed in the form for this long
 const DAY_MS = 24 * 60 * 60 * 1000, COOKIE_MS = DAY_MS, MAX_ANSWERS = 200;
 const SESSION = /^[\w-]{1,64}$/;
 /** The cookie fields Network.setCookies takes (getCookies adds read-only ones it refuses). */
@@ -56,7 +58,7 @@ export function merged(old, {session, jobUrl, handoff, byPerson = false}, at) {
   return {version: 1, session, jobUrl, start: old?.start || page, since: old?.since ?? at, at,
     addresses: [...new Set([...(old?.addresses || []), pageKey(page)].filter(Boolean))],
     pages: [...new Set([...(old?.pages || []), addressKey(page)].filter(Boolean))],
-    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: answers.slice(-MAX_ANSWERS), cleared: cleared.slice(-MAX_ANSWERS), ...(old?.dropped ? {dropped: old.dropped} : {}), proven: [...proven, ...provenBoxes(old?.proven, boxes, handoff?.snapshot)], blanks, emptied, ...(old?.lost || [...answers.slice(0, -MAX_ANSWERS).filter(each => each.answer.mine), ...cleared.slice(0, -MAX_ANSWERS)].length ? {lost: true} : {}), boxes};
+    cookies: linkedin ? [] : settable(handoff?.storage?.cookies), answers: answers.slice(-MAX_ANSWERS), cleared: cleared.slice(-MAX_ANSWERS), ...(old?.dropped ? {dropped: old.dropped} : {}), ...(old?.handed ? {handed: old.handed} : {}), proven: [...proven, ...provenBoxes(old?.proven, boxes, handoff?.snapshot)], blanks, emptied, ...(old?.lost || [...answers.slice(0, -MAX_ANSWERS).filter(each => each.answer.mine), ...cleared.slice(0, -MAX_ANSWERS)].length ? {lost: true} : {}), boxes};
 }
 
 /**
@@ -64,7 +66,7 @@ export function merged(old, {session, jobUrl, handoff, byPerson = false}, at) {
  * markChecked(url, checked) for the verdicts of the restored dates and numbers (app-core/src/kept-recheck.js).
  * `seal`/`unseal` (lib/storage.js): the cookies go to disk only sealed; without them no cookie is kept.
  */
-export function createKeptForms(folder, {now = Date.now, seal = null, unseal = null, permit = () => false} = {}) {
+export function createKeptForms(folder, {now = Date.now, seal = null, unseal = null, permit = () => false, handOver = null} = {}) {
   const file = session => (folder && SESSION.test(String(session || '')) ? path.join(folder, `${session}.json`) : '');
   const questions = createKeptQuestions(folder && path.join(folder, 'questions'), {addressOf: addressKey, now});   // what the AI said about each question, the open ones too
   const files = createKeptFiles(folder && path.join(folder, 'files'), {addressOf: addressKey, now});   // the files the person chose by hand
@@ -121,8 +123,31 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
     return writePrivate(file(session), JSON.stringify(withoutSecrets(next)));   // 0600, whole or not at all: a quit mid-write never leaves half a file
   }
+  // The person's own answers of a form not handed over yet (lib/own-answers.js), each once: a changed one again.
+  const markOf = ({label, answer}) => createHash('sha256').update(`${label}\n${answer.value}`).digest('hex').slice(0, 16);
+  const notHanded = kept => (kept?.answers || []).filter(each => each.answer?.mine === true && !each.answer.permit && each.label && each.answer.value && !permit(each.label) && !(kept.handed || []).includes(markOf(each)));
+  function handOwn(session, {keep = true} = {}) {
+    const kept = handOver && file(session) ? load(session) : null, theirs = notHanded(kept);
+    if (!theirs.length) return;
+    handOver(theirs.map(({label, answer}) => ({label, value: answer.value})), {url: kept.jobUrl});
+    if (keep) write(session, {...kept, handed: [...(kept.handed || []), ...theirs.map(markOf)].slice(-MAX_ANSWERS)});
+  }
+  const owing = new Set();   // forms that ended while their answers could not be written: dropped as soon as they can
+  const tryHand = (session, how) => { try { handOwn(session, how); return true; } catch (error) { appLog('answers', "a form's own answers could not be handed over", {error: String(error?.message || error).slice(0, 120)}); return false; } };
+  /** Hands over what the person answered on every kept form nobody has touched for SETTLED_MS: a half-typed answer is not one. A form that fails keeps its answers for the next time. */
+  function handAll() {
+    for (const session of [...owing]) forget(session);
+    for (const session of sessions()) if (now() - (load(session)?.at ?? now()) >= SETTLED_MS) tryHand(session);
+  }
   /** Drops a session's kept form, with the files the person chose for it unless `keepFiles` (the job may start again: kept-files.js adopt). */
-  const forget = (session, {keepFiles = false} = {}) => { questions.forget(session); if (!keepFiles) { files.forget(session); drafts.forget(session); afterCheck.forget(session); } if (file(session)) fs.rmSync(file(session), {force: true}); };
+  // Why (24 Dec 2026): the person's answers go to the check first; when they cannot be written the form stays until they can (handAll).
+  function forget(session, {keepFiles = false} = {}) {
+    if (!tryHand(session, {keep: false})) { owing.add(session); return; }
+    owing.delete(session);
+    questions.forget(session);
+    if (!keepFiles) { files.forget(session); drafts.forget(session); afterCheck.forget(session); }
+    if (file(session)) fs.rmSync(file(session), {force: true});
+  }
   /** Drops every kept form older than KEEP_DAYS, or unreadable, and removes the cookies of one older than a day and any code an older version kept. -> how many were dropped. */
   function sweep() {
     // Why (20 Dec 2026, found by fa): a file chosen 30 days ago went while its form, saved again since, was still kept, and the reopened form would have taken the kit's CV instead.
@@ -248,13 +273,17 @@ export function createKeptForms(folder, {now = Date.now, seal = null, unseal = n
   const unproven = session => unprovenFields(load(session));
   /** The form opens again, or its page cannot be read: nothing of theirs is known to be in it. */
   const unprove = session => { const kept = load(session); if (kept?.version === 1 && kept.proven?.length) write(session, {...kept, proven: []}); };
-  return {formOf, saidOf, dropAnswers, saveServed, drafts, afterCheck, files, boxesFor, theirsFor, unread, notTheirs, unproven, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markDoubted, markChecked, answerMine, keptAnswers};
+  return {handAll, formOf, saidOf, dropAnswers, saveServed, drafts, afterCheck, files, boxesFor, theirsFor, unread, notTheirs, unproven, unprove, save, read, savedAt, saveEdit, forget, sweep, answersFor, offeredAgain, noteAsked, markDoubted, markChecked, answerMine, keptAnswers};
 }
 
 const instances = new WeakMap();
+// Who takes the person's own answers of a form (lib/own-answers.js), set by the app (lib/learn-later.js): imported here it would bring the AI's code into app-core's tests, which load this file without it.
+let handsTo = null;
+/** Sets who takes them: take(storage, answers [{label, value}], {url}), which throws when they cannot be written, and the form then stays. Without it nothing is handed over. */
+export const setHandOver = take => { handsTo = take; };
 /** This app profile's kept forms (its folder `kept-forms`); an inert one for a storage with no folder (tests that pass `{}`). */
 export function keptFormsFor(storage) {
   if (typeof storage?.path !== 'function') return createKeptForms('');
-  if (!instances.has(storage)) instances.set(storage, createKeptForms(storage.path('kept-forms'), {seal: storage.seal, unseal: storage.unseal, permit: label => isPermit(storage, label)}));
+  if (!instances.has(storage)) instances.set(storage, createKeptForms(storage.path('kept-forms'), {seal: storage.seal, unseal: storage.unseal, permit: label => isPermit(storage, label), handOver: (answers, from) => handsTo?.(storage, answers, from)}));
   return instances.get(storage);
 }

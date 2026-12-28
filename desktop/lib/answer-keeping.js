@@ -2,6 +2,7 @@
 // Why (owner, 22 Dec 2026: "The saving decision should happen automatically"; the pop-up "Use what you typed for your next applications too?" also came for a question judged one_job and listed nothing): the person is not asked.
 // The verdict is the AI's, kept in settings.questionVerdicts (lib/question-verdicts.js); a question never judged, a sensitive one, an agreement, the person's own words or this role's pay stay with this application.
 import {cached, ensure, isJobOnly, isOld} from './question-verdicts.js';
+import {noteAnswered} from './answered-again.js';
 import {learnedNow} from './learned-told.js';
 import {keyOf} from '../renderer/question-filter.js';
 import {filedAs} from './same-question.js';
@@ -47,7 +48,12 @@ function savedAs(found) {
  * `declare(storage, question, answer)` keeps an office-days or declaration answer in Your details (lib/declarations.js), `log(area, text, fields)`. -> {ok: true, saved: true} saved for next time; {ok: true, saved: false, here} kept with this application (`here`: false when that form has no one place for it, so nothing holds it; `error` when a save that should have happened failed).
  * The log line carries the scope only, never a word of the question or of the answer (catch-problems-first: a stranger's failed save is found without asking them).
  */
-export async function keepAnswer(storage, question, answer, session, {remember, forms, log, declare, judge, options = {}}) {
+export async function keepAnswer(storage, question, answer, session, parts) {
+  const kept = await keepIt(storage, question, answer, session, parts);
+  noteAnswered(storage, [question], kept.saved ? 'saved' : 'job', {url: parts.forms?.formOf?.(session)?.jobUrl || ''});
+  return kept;
+}
+async function keepIt(storage, question, answer, session, {remember, forms, log, declare, judge, options = {}}) {
   // Why (A334, owner, 24 Dec 2026: "Let's make sure all the knowledge is preserved."): a question met for the first time had no verdict, so its answer stayed with one job for good. It is judged now, once; a busy AI leaves it as before.
   if (judge && toJudge(storage, question)) {
     if (session) forms.answerMine(session, question, answer);   // held with its job before the AI is asked: a quit or a slow AI loses nothing

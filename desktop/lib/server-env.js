@@ -42,6 +42,7 @@ import {nightAnswers} from './ready-handoff.js';
 import {jobOfTab} from './session-job.js';
 import {answersOffered, storeRoute} from './continue-report.js';
 import {changedFactsFor, setChangedFactsSources, withCurrentKits} from './changed-facts.js';
+import {countOpenAgain} from './answered-again.js';
 import {keptFormsFor} from './kept-forms.js';
 import {applicationSent} from './mail-after-send.js';
 import * as gmailOffer from './gmail-offer.js';
@@ -269,6 +270,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       storage.saveSettings({formsFilled: (storage.settings().formsFilled || 0) + 1});
       const offered = keptFormsFor(storage).offeredAgain(run, jobOfTab(run.pageUrl));
       if (offered) { appLog('fill', `${offered} answer(s) typed before the restart were only offered after it`); answersOffered(storeRoute(storage.settings()), offered); }
+      countOpenAgain(storage, run.trace, {url: jobOfTab(run.pageUrl) || run.url});
       const job = await find(run.url).catch(() => null);
       const counted = {asks_again: 0, asks_source_had: 0};   // what this form taught and asked, in numbers (lib/learning-counts.js)
       const sourceHas = async labels => {

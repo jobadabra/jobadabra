@@ -5,7 +5,7 @@
 import {codeGroups} from './code-boxes.mjs';
 import {createFieldList} from './live-fields.mjs';
 import {CHOOSE, FIELD_UNITS} from './page-fields.mjs';
-import {BY_HAND, EMPTIED, UNTOUCHED} from './by-hand.mjs';
+import {BY_HAND, EMPTIED, TOUCHED, UNTOUCHED} from './by-hand.mjs';
 
 // Pure: the input message from the viewer -> a CDP call [method, params], or null for something unknown. Only mouse and key input pass; nothing else reaches the browser.
 export function inputToCdp(message) {
@@ -217,7 +217,7 @@ const snapshotExpression = edits => `(() => {
   const out = e => safe(() => globalThis.__jobadabraReadBack.wordsOut(e), false);   // a list on "Other" whose words are in no box (page/read-back.js): no answer yet, so a reopened form asks it again
   const fields = (${edits} ? controls.filter(usable) : controls).map(e => ({id: e.id, name: e.name, type: e.type, unseen: shows(e) ? undefined : true, emptied: gone.has(e) || out(e) || undefined, value: e.type === 'checkbox' || e.type === 'radio' ? e.checked : out(e) ? '' : e.value,
       label: e.type === 'radio' ? (e.closest('fieldset')?.querySelector('legend')?.innerText || safe(() => globalThis.__jobadabraFillKit.questionOf(e) || globalThis.__jobadabraRequired.clean(globalThis.__jobadabraRequired.rowTitle(e)), '') || '').trim().slice(0, 300) : said(e),   // a group with no legend: the fill's own reading of its question, so a page that renames its ids is still matched by it (A152)
-      ours: ours(e), untouched: !ours(e) && (${UNTOUCHED})(e) || undefined, declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '', draft: e.dataset?.jobadabraDraft || undefined,   // an answer the AI wrote that nobody has read yet (page/fill-marks.js): a reopened form still says so
+      ours: ours(e), untouched: !ours(e) && (${UNTOUCHED})(e) || undefined, hand: !ours(e) && (${TOUCHED})(e) || undefined, declares: changed(e) ? '' : all(e).map(o => o.dataset?.jobadabraDeclares || '').find(Boolean) || '', draft: e.dataset?.jobadabraDraft || undefined,   // an answer the AI wrote that nobody has read yet (page/fill-marks.js): a reopened form still says so
       shown: e.tagName === 'SELECT' ? (e.selectedOptions?.[0]?.text || '').trim() : e.type === 'radio' ? said(e) : '',
       picked: e.tagName === 'SELECT' ? e.value !== '' && e.selectedIndex > 0 && !e.selectedOptions?.[0]?.disabled && !e.selectedOptions?.[0]?.hidden && !e.selectedOptions?.[0]?.defaultSelected : undefined}));   // a dropdown on its placeholder or first default is no answer (Claude review on #4819)
   // The questions answered with the page's own buttons, which are no input (page/fill-checks.js choicesNow; without the fill's scripts none is read).
