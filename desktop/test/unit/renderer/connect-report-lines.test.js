@@ -11,3 +11,16 @@ test('each connection key row is wired to Report', () => {
   assert.ok(rows.length >= 6);
   assert.deepEqual(rows.filter(name => !lines.includes(`${name}:`)), []);
 });
+
+// Why (owner, 28 Dec 2026): Cancel sign-in left a red "Cancelled." with Report, the next wait showed Report as if it had failed, and the buttons sat on the dialog's edge.
+test('the Notion prompt: a wait and a cancel are no error, a failure is a pop-up with Report, and the buttons are in the footer bar', () => {
+  const page = read('pages/notion-connect.js'), lines = read('pages/connect-report.js').split('const LINES = {')[1].split('};')[0];
+  assert.doesNotMatch(lines, /'notion-connect-message'/, 'no Report button under the prompt\'s own line');
+  assert.match(page, /waitingNotion'\), 'waiting'\)/);
+  assert.match(read('pages/connections.js'), /waitingNotion'\), 'waiting'\)/);
+  const said = page.split('async function sayNotConnected')[1].split('\n}')[0];
+  assert.ok(said.indexOf('if (result.cancelled) return;') > 0 && said.indexOf('if (result.cancelled) return;') < said.indexOf('toastMessage('), 'a cancel returns before the pop-up');
+  assert.match(said, /action: await reportStep\('notion'\)/);
+  const dialog = read('index.html').split('<dialog id="notion-connect-dialog"')[1].split('</dialog>')[0];
+  assert.match(dialog, /<div class="dialog-foot">\s*<span[^>]+id="notion-connect-token"[\s\S]+?id="notion-connect-later"[\s\S]+?id="notion-connect-go"[\s\S]+?<\/div>\s*<\/form>/);
+});
