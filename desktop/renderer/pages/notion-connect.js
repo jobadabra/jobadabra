@@ -9,6 +9,8 @@ import {closeOnProgress, connectMode, GO_LABEL, ignoreGateEvent, moveAfterConnec
 import {MOVE_WORDS, movedText} from '../store-move-text.js';
 import {shared} from './shared.js';
 import {signInWait} from '../sign-in-wait.js';
+import {NO_PLACE} from '../targets.js';
+import {reportStep} from './connect-report.js';
 
 export const notionConnected = () => !!shared.state?.notion?.NOTION_PROFILE_PAGE_ID;
 // The data has a home (Notion connected, or kept on this Mac: lib/store), so tracking works; false only while trying.
@@ -97,6 +99,15 @@ async function move(box) {
   setTimeout(() => { $('notion-connect-dialog').close(); box.then?.(result); }, 2500);
 }
 
+// Why (owner, 28 Dec 2026: "The error, we can show as toast notification instead"): Cancel sign-in is the person's own press, so it is no error and says nothing; a real failure is a pop-up with Report.
+let toastMessage = () => {};   // handed in by init(): startup.js imports the pages that import this one
+async function sayNotConnected(result) {
+  message('notion-connect-message', '');
+  show($('notion-connect-token'));
+  if (result.cancelled) return;
+  toastMessage({title: t('pagesSetup.notConnected', {service: 'Notion'}), body: result.error || '', action: await reportStep('notion'), target: NO_PLACE.itself, tone: 'bad'});
+}
+
 let waitSignIn = fn => fn();   // set by init(): the Go button as Cancel sign-in while Notion's wait runs
 async function connect() {
   if (!current) return;
@@ -106,11 +117,11 @@ async function connect() {
   setMode(box);
   if (box.mode === 'move') { await move(box); return; }
   box.connecting = true;
-  message('notion-connect-message', t('pagesConnections.waitingNotion'));
+  show($('notion-connect-token'), false);
+  message('notion-connect-message', t('pagesConnections.waitingNotion'), 'waiting');
   const result = await waitSignIn(() => window.pilot.notionOAuth({from: box.from}).catch(error => ({ok: false, error: error.message})));
   if (!result.ok) {
-    message('notion-connect-message', result.error || t('pagesProfile.notConnected'), 'error');
-    show($('notion-connect-token'));
+    await sayNotConnected(result);
     return;
   }
   shared.state = await window.pilot.state();
@@ -150,8 +161,9 @@ export function applyViewGate(name, {then = null} = {}) {
   return true;
 }
 
-// Run at start-up (app.js calls each page's init).
-export function init() {
+// Run at start-up (app.js calls each page's init). toast: pages/startup.js toastMessage.
+export function init({toast}) {
+  toastMessage = toast;
   const benefits = $('notion-connect-benefits');
   benefits.replaceChildren(...notionBenefits().children);
   $('notion-connect-title').textContent = GATE_TITLE;

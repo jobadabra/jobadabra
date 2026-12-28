@@ -104,8 +104,10 @@ button.ui-tag.is-action:hover { border-color: var(--signal-edge); }
 .lead-found > .lead-flag { margin-left: auto; flex: none; }
 .lead-found[hidden] { display: none; }
 /* A long confirmation scrolls inside the dialog; its Save stays in view. */
-#lead-dialog { max-height: 92vh; overflow-y: auto; }
-#lead-dialog .dialog-foot { position: sticky; bottom: 0; z-index: 1; }
+#lead-dialog, #notion-connect-dialog { max-height: 92vh; overflow-y: auto; }
+:is(#lead-dialog, #notion-connect-dialog) .dialog-foot { position: sticky; bottom: 0; z-index: 1; }
+#notion-connect-dialog .dialog-foot { align-items: center; }
+#notion-connect-token { flex: 1; min-width: 0; }
 /* A text box with a tool row inside it (attach / paste). */
 .composer { border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); }
 .composer:focus-within { border-color: var(--signal-edge); box-shadow: 0 0 0 3px var(--signal-soft); }

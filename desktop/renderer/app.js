@@ -112,7 +112,7 @@ ownPopup({'linkedin-renew': () => openLinkedinConsent({mode: 'renew'})});   // b
 sessionMenu();   // before the first wait: a list drawn while the window starts already has its ⋯ (live: "on.cv is not a function")
 await core();
 quitPopup();   // a quit while something works (pages/quit-popup.js)
-notionConnect();
+notionConnect({toast: toastMessage});
 extensionNeeded();
 hostedMoment();
 notifyMoment();

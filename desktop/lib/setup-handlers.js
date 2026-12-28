@@ -108,7 +108,7 @@ export function registerSetupHandlers(ctx) {
       const signedIn = await notionOAuth.connect(url => openOrThrow(shell, url));
       if (!signedIn.ok) {
         why = signedIn.error === 'Cancelled.' ? 'cancelled' : /could not be opened/.test(signedIn.error) ? 'browser' : /didn't answer/.test(signedIn.error) ? 'timeout' : '';
-        return {...signedIn, error: displayText(signedIn, signedIn.error)};
+        return {...signedIn, error: displayText(signedIn, signedIn.error), ...(why === 'cancelled' && {cancelled: true})};
       }
       getWindow()?.show();
       getWindow()?.focus();

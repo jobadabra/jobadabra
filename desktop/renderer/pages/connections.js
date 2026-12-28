@@ -403,9 +403,9 @@ export async function init() {
   $('set-notion-oauth').addEventListener('click', async () => {
     // Not connected yet (Notion later): the same prompt as everywhere, with the advantages.
     if (!notionConnected()) { openNotionConnect({reason: 'none', where: 'settings', from: 'settings', then: () => loadSettings()}); return; }
-    message('set-notion-message', t('pagesConnections.waitingNotion'));
+    message('set-notion-message', t('pagesConnections.waitingNotion'), 'waiting');
     const result = await waitNotion(() => window.pilot.notionOAuth({from: 'settings-reconnect'}));
-    message('set-notion-message', result.ok ? t('pagesProfile.reconnected') : result.error || t('pagesProfile.notConnected'), result.ok ? 'ok' : 'error');
+    message('set-notion-message', result.ok ? t('pagesProfile.reconnected') : result.cancelled ? '' : result.error || t('pagesProfile.notConnected'), result.ok ? 'ok' : 'error');
     if (result.ok) { shared.state = await window.pilot.state(); loadSettings(); }
   });
   $('set-notion-save').addEventListener('click', async () => {

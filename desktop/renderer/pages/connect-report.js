@@ -7,16 +7,17 @@ import {reportable, whyKey} from '../connect-report-model.js';
 import {reportConnection} from './report.js';
 import {SERVICES} from './services-list.js';
 
+const openReportOf = (service, found) => void reportConnection(service, found, t(`pagesReport.${whyKey(found.reason)}`));
 const reportButton = (service, found) => {
   const button = Object.assign(el('button', 'secondary connect-report', t('pagesReport.connectButton')), {type: 'button'});
   button.dataset.connection = service.id;
-  button.addEventListener('click', event => { event.stopPropagation(); void reportConnection(service, found, t(`pagesReport.${whyKey(found.reason)}`)); });
+  button.addEventListener('click', event => { event.stopPropagation(); openReportOf(service, found); });
   return button;
 };
 
 // The same connections outside the Connections list (setup, suggestions, pop-ups): under the line that says the try did not work.
 const nameOf = id => SERVICES.find(service => service.id === id)?.name;   // the connection's own name, as its card says it
-const LINES = {'gmail-message': 'gmail', 'gmail-imap-message': 'gmail', 'google-message': 'google', 'set-notion-message': 'notion', 'notion-connect-message': 'notion', NOTION_TOKEN: 'notion',
+const LINES = {'gmail-message': 'gmail', 'gmail-imap-message': 'gmail', 'google-message': 'google', 'set-notion-message': 'notion', NOTION_TOKEN: 'notion',
   'telegram-message': 'telegram', 'tg-cloud-message': 'tg-cloud', 'cloud-message': 'cloud', 'ai-message': 'ai', 'ai-openai-message': 'ai', 'ai-gemini-message': 'ai', 'ai-openrouter-message': 'ai', 'ai-free-message': 'ai',
   ANTHROPIC_API_KEY: 'ai', OPENAI_API_KEY: 'ai', GEMINI_API_KEY: 'ai', OPENROUTER_API_KEY: 'ai', TELEGRAM_BOT_TOKEN: 'telegram'};   // the Settings key rows (connections.js alertLine)
 document.addEventListener('message-said', async ({detail: {id, tone, line = document.getElementById(id)}}) => {
@@ -27,6 +28,12 @@ document.addEventListener('message-said', async ({detail: {id, tone, line = docu
   const connection = LINES[id], found = reportable((await window.pilot.connectTries().catch(() => ({})))[connection], false);
   if (found && line.dataset.said === said) line.after(reportButton({id: connection, name: nameOf(connection)}, found));
 });
+
+/** The same Report as a pop-up's step: {label, run} for the connection's last try, or null when there is none to report. */
+export async function reportStep(id) {
+  const found = reportable((await window.pilot.connectTries().catch(() => ({})))[id], false);
+  return found && {label: t('pagesReport.connectButton'), run: () => openReportOf({id, name: nameOf(id)}, found)};
+}
 
 // What the Connections list last drew, so ⌘K offers only what its rows would.
 let drawn = {on: {}, lost: {}, turn: 0};

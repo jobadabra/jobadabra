@@ -176,7 +176,7 @@ test('Notion authored failures localize at the returned setup boundary while can
     const refused = call('notionOAuth'); fail('notion-connect', raw);
     assert.deepEqual(await refused, {ok: false, error: raw});
     const cancelled = call('notionOAuth'); oauth.cancel();
-    assert.deepEqual(await cancelled, {ok: false, error: 'Cancelled.'});
+    assert.deepEqual(await cancelled, {ok: false, error: 'Cancelled.', cancelled: true});   // the window says nothing for it (pages/notion-connect.js)
     const succeeded = call('notionOAuth'), successState = new URL(browser.at(-1)).searchParams.get('state');
     assert.equal(receive('notion-connect', new URLSearchParams({state: 'x'.repeat(43), access_token: 'fictional-token'})), false);
     assert.equal(receive('notion-connect', new URLSearchParams({state: successState, access_token: 'fictional-token', workspace_name: raw})), true);
