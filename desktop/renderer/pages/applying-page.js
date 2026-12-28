@@ -12,6 +12,7 @@ import {jobKeyOf} from '../same-job.js';
 import {stageTone} from '../jobs-board-rules.js';
 import {stageName} from './page-labels.js';
 import {placeToasts} from '../toast-place.js';
+import {sentEmpty} from '../jobs-freshness.js';
 import {onLeaveView} from './view-leave.js';
 import {shared} from './shared.js';
 import {$, show} from './core.js';
@@ -83,7 +84,9 @@ export const firstStage = (counts, ready = 0) => counts.needs ? 'needs' : counts
 function stageEmpty(stage) {
   const box = $('ap-stage-empty');
   const empty = stage === 'needs' ? emptyState({icon: 'check-circle', chip: '', title: pword('needsEmptyTitle'), text: pword('needsEmptyText')})
-    : stage === 'sent' ? emptyState({icon: 'send', chip: '', title: pword('sentEmptyTitle'), text: pword('sentEmptyText'), actions: [{label: word('seeAppliedButton'), run: () => deps.applied()}]}) : null;
+    // A342: "Nothing sent this week" only after a fresh list; before, the saved or fallback list may lack the sent dates, so it says it is loading.
+    : stage === 'sent' ? (sentEmpty({fresh: !!shared.jobsFresh}) === 'loading' ? emptyState({icon: 'send', chip: '', title: t('pagesCommon.loading'), text: ''})
+      : emptyState({icon: 'send', chip: '', title: pword('sentEmptyTitle'), text: pword('sentEmptyText'), actions: [{label: word('seeAppliedButton'), run: () => deps.applied()}]})) : null;
   box.replaceChildren(...(empty ? [empty] : []));
   show(box, !!empty);
 }
