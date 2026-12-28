@@ -9,7 +9,7 @@ const REFILLING = new Set(['queued', 'preflight', 'filling']);
 const REFUSED = new Set(['refused', 'spam', 'unsent']);   // known not to be sent (lib/after-send.js): the site did not take it, or nothing left the page
 const MODES = new Set(['fill', 'auto']), TRIES = 2;   // as background-continue.js: a page that will not stay open is the person's after two reopenings in ten minutes
 
-const ON_ITS_PAGE = new Set(['captcha_runtime', 'bot_check_unknown']);   // words-ok: our own hand-off reason ids, not page knowledge
+export const ON_ITS_PAGE =new Set(['captcha_runtime', 'bot_check_unknown']);   // words-ok: our own hand-off reason ids, not page knowledge
 /**
  * Pure: a run that was sent and that its site then stopped with a check of its own (a robot check, a code it e-mailed), held for the person on that page. With the page gone nobody can finish it there and nothing says whether it
  * arrived, so it is asked "Was it sent?" as any press with no known result; while the page is open there is nothing to ask. A form our servers hold has its page there, not here.

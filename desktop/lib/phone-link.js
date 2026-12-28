@@ -139,7 +139,7 @@ export function createPhoneLink({storage, lists, call = hosted.call, now = Date.
     forgetAll: () => queued(async () => {
       open = null;
       if (neverUsed()) return {ok: true, told: gone(await site('DELETE', 'all'))};   // asked once all the same, for an earlier install
-       save({...fresh(), all: true});
+      save({...fresh(), all: true});
       const told = await pay();
       said('all deleted', {ok: told});
       return {ok: true, told};

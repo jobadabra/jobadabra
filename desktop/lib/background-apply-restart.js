@@ -21,12 +21,13 @@ const restorable = state => !!state && RESTORE_MODES.has(state.mode) && ((!state
 const updateCanContinue = (state, stage) => !state.manualOverride && !state.readyAt && !state.reason && PRE_READY.has(state.state) &&
   !!state.chosenAt && (state.mode === 'fill' ? canStart(stage) : state.mode === 'auto' && !!state.autoConfirmedAt && STARTABLE_STAGES.includes(stage));
 
+/** `reopenedBy` of the one refill the app makes by itself after a restart for a form held at a site's check. */
+export const ONCE = 'check-refill';
+
 /**
  * The store's restart recovery. `save(app, state)`, `manual(app, state, reason)` and `hasReservation(app)` are the store's own; `limited(app, state)`: the job may run in Background only;
  * `stopped()`: a Stop was asked; `realNow()`: the wall clock; `log`: the app's log. -> {recoverBeforePress, requeue, goOn}, each answering the saved state, or null when nothing changes.
  */
-/** `reopenedBy` of the one refill the app makes by itself after a restart for a form held at a site's check. */
-export const ONCE = 'check-refill';
 
 export function createRestartRecovery({save, manual, hasReservation, limited, stopped, realNow, log}) {
   async function recoverBeforePress(app, state, {updated, kept, wasStopped, resumeOnUpdate}) {

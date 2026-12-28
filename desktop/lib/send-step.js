@@ -14,6 +14,8 @@ export const storeTook = ms => { stored += ms; };
 export const storeMs = () => stored;
 /** Runs `told` once, when the window is first given session `id`'s run as Sent (withSend); a later Send of the same session replaces it. In memory: a quit drops it, and only that log line is lost. */
 export const whenSaidSent = (id, told) => unsaid.set(String(id), told);
+/** A Send that did not go out: its `whenSaidSent` line is dropped, so a later Sent of the session does not log this try's time. */
+export const forgetSaidSent = id => { unsaid.delete(String(id)); };
 
 /** The stored run of session `id` as the window gets it, with `send` while a Send of it is at work. */
 export function withSend(id, background) {
