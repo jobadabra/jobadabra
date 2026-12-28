@@ -432,6 +432,11 @@ jobs:
         timeout-minutes: 5
         if: runner.os == 'Linux'
         run: bash lock-tools/tools/apt-install.sh xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0 libxss1 fonts-noto-color-emoji fonts-dejavu-core
+      # The app's own browser for forms (desktop/lib/page-browser/) holds a website, so it always runs sandboxed; Ubuntu 24.04 refuses that until this is set (integration.yml sets the same).
+      - name: Let the engine's sandbox start (Linux only)
+        timeout-minutes: 5
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Write the mutant into the app (mutation test only)
         if: inputs.mutant != '' && inputs.mutant != 'baseline'
         timeout-minutes: 10
