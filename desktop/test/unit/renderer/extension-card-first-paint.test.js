@@ -58,6 +58,7 @@ test('the extension card paints its kept state at first paint and folds only thr
 
 // Every place a fold is opened or closed by code: either it follows a state (foldFollows), or it says why it may (the class).
 const FOLD_SETTERS = {
+  'app.js': 'the person\'s "Paste a token instead" press in the Notion prompt opens the fold that holds the field',
   'profile-fold.js': 'the person\'s Fold all / Unfold all press',
   'page-parts.js': 'a new list drawn per action; doneOpen is the caller\'s choice',
   'survey-rows.js': 'a new editor drawn when the person presses Edit; it opens while sorting or with notes',
