@@ -37,12 +37,20 @@ test('one report per step reached, only moving forward; one when setup finishes'
 
 test('why they stopped: a known reason, the step they were on, optional words; asked once, only mid-setup', async () => {
   const {stopped, shouldAskOnQuit} = await import('../../../lib/setup-funnel.js');
-  assert.deepEqual(stopped({reason: 'notion', text: ' no account '}, {wizardStep: 'notion'}),
-    {step: 'stopped', where: 'notion', reason: 'notion', mode: 'quit', said: 'no account'});
+  assert.deepEqual(stopped({reason: 'ai', text: ' no key '}, {wizardStep: 'ai'}),
+    {step: 'stopped', where: 'ai', reason: 'ai', mode: 'quit', said: 'no key'});
   assert.equal(stopped({reason: 'nonsense'}, {}), null);
   assert.equal(stopped({reason: 'time', mode: 'stuck'}, {setupFurthest: 'cv'}).where, 'cv');
   assert.equal(shouldAskOnQuit({}, true), true);
   assert.equal(shouldAskOnQuit({setupDone: true}, true), false);
   assert.equal(shouldAskOnQuit({leaveAsked: true}, true), false);
   assert.equal(shouldAskOnQuit({}, false), false);
+});
+
+// Why (28 Dec 2026, owner: "we need to remove \"I don't use Notion\" option. Is not relevant anymore"): setup has no Notion step, so Notion can't be what stopped someone.
+test('the "Leaving setup?" question offers exactly the known reasons, and Notion is not one', async () => {
+  const {REASONS, stopped} = await import('../../../lib/setup-funnel.js');
+  const html = readScreenSource(new URL('../../../renderer/index.html', import.meta.url), 'utf8');
+  assert.deepEqual([...html.matchAll(/name="why" value="([a-z]+)"/g)].map(m => m[1]), Object.keys(REASONS));
+  assert.equal(stopped({reason: 'notion'}, {wizardStep: 'ai'}), null);
 });
