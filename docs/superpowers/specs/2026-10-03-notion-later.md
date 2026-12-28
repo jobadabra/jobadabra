@@ -307,8 +307,8 @@ return true;
   An install that stopped on the old Notion step resumes at `cv`. Remove the `setupDone ? 'notion'` resume.
 - Website funnel: `site/src/telemetry.js` `SETUP_STEPS`: read how it is used before you change it. Old app versions
   still send `notion`. The funnel must count both old and new reports, so don't renumber in a way that breaks old
-  rows (prefer step names over indexes). Keep `REASONS.notion` ("I don't use Notion") in `setup-funnel.js`: it's still
-  a valid answer to "Leaving setup?", and now a useful signal.
+  rows (prefer step names over indexes). `REASONS.notion` ("I don't use Notion") was kept in `setup-funnel.js` at first; removed
+  28 Dec 2026 (owner: not relevant anymore, setup has no Notion step). Old app versions may still send it.
 - `finishSetup` (strategy-review.js L385) is unchanged: the first search starts and runs locally.
 - e2e: `desktop/e2e/suites/wizard.mjs` now goes key → CV → strategy → extras → finish **without** Notion, checks that
   the Jobs list fills, then connects from the extras card (own token `E2E_NOTION_TOKEN_*`, never the shared wizard
