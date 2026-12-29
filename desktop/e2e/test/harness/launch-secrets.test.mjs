@@ -99,3 +99,14 @@ test('USER reaches the app only when a caller names it: never inherited, so test
   assert.equal(appLaunchEnv({PATH: '/test/bin'}, {USER: 'owner'}).USER, 'owner', 'a caller that names USER (practice) passes it');
   assert.match(fs.readFileSync(new URL('../../../practice/launch.mjs', import.meta.url), 'utf8'), /USER: process\.env\.USER/, 'practice names USER, so its app can use the signed-in Claude Code');
 });
+
+// Why (29 Dec 2026): Playwright writes the launch env into the app's trace, so a failed persona night's trace held the tester key and the artifact scan uploaded nothing.
+test('the tester key reaches the app in a file, never in the launch env a trace records', async () => {
+  const {appLaunchEnv, keyOffTrace} = await import('../../lib/app-env.mjs');
+  const key = 'fake-tester-key-for-launch-test';
+  const env = keyOffTrace(appLaunchEnv({JOBADABRA_TESTER_KEY: key}, {JOBADABRA_E2E: '1', JOBADABRA_TESTER: 'persona', JOBADABRA_TESTER_KEY: key}));
+  assert.equal(JSON.stringify(env).includes(key), false);
+  assert.equal(fs.readFileSync(env.JOBADABRA_TESTER_KEY_FILE, 'utf8'), key);
+  assert.match(source, /env: keyOffTrace\(/, 'the launch goes through it');
+  fs.rmSync(env.JOBADABRA_TESTER_KEY_FILE);
+});
