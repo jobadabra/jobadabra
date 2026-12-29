@@ -405,7 +405,10 @@ def publish_index(feeds, url, key, send=None, stats=None, nofeed=None, boards=No
     try:
         status = (send or put)(request)
     except urllib.error.HTTPError as error:   # Why (29 Dec 2026): the log said "409: Conflict" only; the site's own reason ("8418 feeds would replace 13267") is in the body
-        reason = error.read().decode('utf-8', 'replace')[:300]
+        try:
+            reason = error.read(300).decode('utf-8', 'replace')
+        except Exception:  # noqa: BLE001 — a body cut short never hides the status
+            reason = str(error.reason)
         raise RuntimeError(f'index upload answered {error.code}: {reason}') from error
     if status != 200:
         raise RuntimeError(f'index upload answered {status}')
