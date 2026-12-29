@@ -62,3 +62,7 @@ test('one start when it really runs, one end; a press that joined a running sear
     [['start', 'schedule', undefined, undefined, undefined], ['end', 'schedule', 'failed', 'search', 'failed'], ['start', 'other', undefined, undefined, undefined]]);
   assert.ok(!JSON.stringify(sent).includes('Sam'));
 });
+
+test('a search the free plan did not run is not a failed search', () => {
+  assert.deepEqual(searchEnding({ok: false, notRun: true, log: ['⏸ not run']}), {outcome: 'cancelled', step: '', reason: ''});
+});

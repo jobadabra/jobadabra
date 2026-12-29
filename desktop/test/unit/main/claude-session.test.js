@@ -21,6 +21,8 @@ test('the session gets Notion and the app folders, the app\'s python3 first, nev
   const tester = session.sessionEnv(storage, {PATH: '/usr/bin', JOBADABRA_TESTER: 'desktop-tester', JOBADABRA_TESTER_KEY: 'SECRET'}, 'darwin', '/data/bin');
   assert.equal(tester.JOBADABRA_TESTER_KEY, undefined, 'the tester bundle key never reaches a Claude session');
   assert.equal(tester.JOBADABRA_TESTER, undefined);
+  storage.saveSettings({notifyEmail: 'a@b.co', notifyBy: ['email'], license: {key: 'JPL.fake'}});
+  assert.equal(session.sessionEnv(storage, {PATH: '/usr/bin', JOBADABRA_LICENSE_KEY: 'JPL.fake'}, 'darwin', '/data/bin').JOBADABRA_LICENSE_KEY, undefined, 'nor does the licence');
   const win = session.sessionEnv(storage, {Path: 'C:\\Windows'}, 'win32', 'C:\\data\\bin');
   assert.equal(win.Path, 'C:\\data\\bin;C:\\Windows');
 });

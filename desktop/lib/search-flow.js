@@ -17,7 +17,7 @@ const SCORED = /^Scored (\d+) of (\d+) job\(s\)$/;   // the queue's last line (s
 /** A finished search's run record -> {outcome, step, reason}. `ai`: an AI is set up, so new jobs should have been scored. */
 export function searchEnding(record, {ai = true} = {}) {
   const log = record?.log || [];
-  if (!record || record.stopped) return {outcome: 'cancelled', step: '', reason: ''};
+  if (!record || record.stopped || record.notRun) return {outcome: 'cancelled', step: '', reason: ''};
   if (!record.ok) {
     if (log.some(line => WATCHDOG.test(line))) return {outcome: 'failed', step: '', reason: 'went-quiet'};
     if (record.problem) return {outcome: 'failed', step: 'score', reason: 'not-delivered'};   // the jobs are there, the digest could not be sent

@@ -38,8 +38,9 @@ export const deliveryReady = storage => channelsOf(storage).some(name => name ==
 
 // What the engine and the Always on repo are told (src/notify.py reads JOBADABRA_NOTIFY; the key identifies the install to the site).
 export function notifyEnv(storage) {
-  const channels = channelsOf(storage);
-  return {JOBADABRA_NOTIFY: channels.join(','), JOBADABRA_NOTIFICATION_LANGUAGE: notificationLanguage(storage), ...(channels.includes('email') && installKey(storage) ? {JOBADABRA_TRIAL_KEY: installKey(storage)} : {})};
+  const channels = channelsOf(storage), key = channels.includes('email') ? installKey(storage) : '', license = storage.settings().license?.key;
+  // Why (29 Dec 2026): the engine asks the site about the free plan with this key (src/trial.py), so the licence goes with it, or a licensed person's runs are skipped.
+  return {JOBADABRA_NOTIFY: channels.join(','), JOBADABRA_NOTIFICATION_LANGUAGE: notificationLanguage(storage), ...(key && {JOBADABRA_TRIAL_KEY: key, ...(license && {JOBADABRA_LICENSE_KEY: license})})};
 }
 
 // Only acknowledged delivery metadata is cached, privately and per storage; this is never another editable preference.

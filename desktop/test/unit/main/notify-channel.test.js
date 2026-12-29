@@ -101,3 +101,11 @@ test('waiting email forwards the frame button and leaves its heading to the fram
   assert.equal(asked[0].body.html, 'Review &lt;your form&gt;.');
   assert.equal(asked[0].body.kind, 'urgent');
 });
+
+// Why (29 Dec 2026): a founder licence over the free allowance had every local search, kit and score skipped: the run got the site key and never the licence.
+test('a licensed person\'s local run carries the licence beside the install key, so the free plan never stops it', () => {
+  const licensed = storage({settings: {notifyBy: ['email'], notifyEmail: 'a@b.co', license: {key: 'JPL.fake'}}, secrets: {JOBADABRA_TRIAL_KEY: KEY.JOBADABRA_TRIAL_KEY}});
+  assert.equal(notifyEnv(licensed).JOBADABRA_LICENSE_KEY, 'JPL.fake');
+  const free = storage({secrets: {ANTHROPIC_API_KEY: 'JPF1.free.tok'}, settings: {license: {key: 'JPL.fake'}}});
+  assert.equal(notifyEnv(free).JOBADABRA_LICENSE_KEY, undefined, 'no site key, so nothing asks the site');
+});

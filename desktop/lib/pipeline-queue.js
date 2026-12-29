@@ -157,7 +157,7 @@ export function tracked(storage, kind, trigger, onLine, work, resume, summarize,
       keepRunLine(log, line);
       current = {...current, log: log.slice(-300)};
     };
-    let ok = false, result = null, endedByTime = false, newEmployers;
+    let ok = false, result = null, endedByTime = false, notRun = false, newEmployers;
     // A task can go quiet for minutes (an AI call, a wait for another run): say it is still alive, with how long it has been quiet (tasks 'tracked' here are all of them).
     const beat = setInterval(() => {
       const quiet = awakeNow() - lastAt;
@@ -169,13 +169,14 @@ export function tracked(storage, kind, trigger, onLine, work, resume, summarize,
       result = outcome.result || null;
       newEmployers = outcome.newEmployers;   // the employers a search's own finder step added (lib/search-steps.js)
       endedByTime = !!outcome.endedByTime;   // a search that ran out of its 3 minutes (lib/search-steps.js): the record says so, the cards draw it
+      notRun = !!outcome.notRun;   // the free plan skipped it (src/trial.py): no failed search in Flow health
     } catch (error) {
       tee(`${taskName(kind)} failed: ${error.message}`);
     } finally {
       clearInterval(beat);
       const notionUrl = result?.notion_url || log.map(line => line.match(/^Cronjob run logged: (\S+)/)?.[1]).filter(Boolean).pop() || null;
       Object.assign(record, {endedAt: new Date().toISOString(), ok, notionUrl, runId: result?.run_id || null, ...(result?.ai ? {ai: result.ai} : {}),
-        log: log.slice(-400), ...(endedByTime ? {endedByTime: true} : {}), ...(newEmployers == null ? {} : {newEmployers}), ...summarize(record, log, {ok: !!ok && !ticket.stopped, stopped: !!ticket.stopped})});   // the outcome is handed over: the record does not hold it yet (Claude review of #4713)
+        log: log.slice(-400), ...(endedByTime ? {endedByTime: true} : {}), ...(notRun ? {notRun: true} : {}), ...(newEmployers == null ? {} : {newEmployers}), ...summarize(record, log, {ok: !!ok && !ticket.stopped, stopped: !!ticket.stopped})});   // the outcome is handed over: the record does not hold it yet (Claude review of #4713)
       const skipped = skippedBy(log);
       if (skipped) { ok = false; Object.assign(record, {ok: false, skipped, summary: skipped, result: skipped}); }
       if (ticket.stopped) {   // the app's own work can return normally after Stop: still not a success

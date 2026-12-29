@@ -421,6 +421,11 @@ class FamilyTests(unittest.TestCase):
         for name in ('gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-4-carbon'):
             self.assertIn(name, cost.PRICES)
 
+    def test_no_cli_is_handed_the_licence(self):
+        env = {'JOBADABRA_LICENSE_KEY': 'JPL.fake', 'PATH': '/bin'}
+        for made in (claude_code.cli_env(env), codex_cli.cli_env(env), antigravity_cli.cli_env(env)):
+            self.assertNotIn('JOBADABRA_LICENSE_KEY', made)
+
     def test_no_cli_is_handed_an_ai_key(self):
         keys = {spec.key: 'k' for spec in providers.ENGINES.values() if spec.key}
         for env in (claude_code.cli_env(keys), codex_cli.cli_env(keys), antigravity_cli.cli_env(keys)):

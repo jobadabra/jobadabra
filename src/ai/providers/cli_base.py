@@ -35,8 +35,8 @@ AI_KEYS = ('ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'OPENAI_API_KEY', 'OPENAI_
 
 
 def without_ai_keys(parent=None):
-    """The user's own environment minus the keys the app added for Python's API calls."""
-    return {name: value for name, value in (os.environ if parent is None else parent).items() if name not in AI_KEYS}
+    """The user's own environment minus the keys the app added for Python's API calls, and the licence: only src/trial.py needs it, and a CLI reads untrusted pages."""
+    return {name: value for name, value in (os.environ if parent is None else parent).items() if name not in (*AI_KEYS, 'JOBADABRA_LICENSE_KEY')}
 
 
 class CliError(AiError):

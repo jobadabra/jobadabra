@@ -23,6 +23,7 @@ import {offer as offerBrowserReads} from './refused-offer.js';
 import {save as saveNextStep} from './next-step.js';
 import {besideSteps} from './search-beside.js';
 import {readAhead, stopReadAhead} from './read-ahead.js';
+import {JOB_STOPPED} from './run-failure.js';
 
 // What a search-kind row says when it ends: the digest problem, and the counts of the run's own summary (data/reports/last-run.json) when it is this run's.
 // queues({stopped}, scored): whether the scoring queue starts after this search; then its "none scored this run" warning says the jobs are scored next (scoredNext).
@@ -229,7 +230,7 @@ function searchOnce(storage, onLine, mode, trigger = 'you', {employers = false, 
     if (code !== null) offerBrowserReads(storage, run).catch(() => {});   // the run offers "Find jobs using your browser" for the sites that refused it; it never reads them (lib/refused-offer.js)   // the search report (lib/search-report.js), when Technical reports are on
     void readAhead(storage, {trigger, code}, run);   // a scheduled search's sites not reached are downloaded for the next one (lib/read-ahead.js)
     if (code !== null) saveNextStep(storage, run).catch(() => {});   // the finished run's card says what comes next, from the engine's saved plan (lib/next-step.js, plan P3)
-    return {ok: code === 0, result, endedByTime: !!endedByTime, newEmployers};
+    return {ok: code === 0, result, endedByTime: !!endedByTime, newEmployers, notRun: code === JOB_STOPPED};
   })();
 }
 
