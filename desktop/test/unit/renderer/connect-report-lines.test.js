@@ -22,5 +22,11 @@ test('the Notion prompt: a wait and a cancel are no error, a failure is a pop-up
   assert.ok(said.indexOf('if (result.cancelled) return;') > 0 && said.indexOf('if (result.cancelled) return;') < said.indexOf('toastMessage('), 'a cancel returns before the pop-up');
   assert.match(said, /action: await reportStep\('notion'\)/);
   const dialog = read('index.html').split('<dialog id="notion-connect-dialog"')[1].split('</dialog>')[0];
-  assert.match(dialog, /<div class="dialog-foot">\s*<span[^>]+id="notion-connect-token"[\s\S]+?id="notion-connect-later"[\s\S]+?id="notion-connect-go"[\s\S]+?<\/div>\s*<\/form>/);
+  assert.match(dialog, /<div class="dialog-foot">\s*<button class="link" id="notion-connect-token"[\s\S]+?id="notion-connect-later"[\s\S]+?id="notion-connect-go"[\s\S]+?<\/div>\s*<\/form>/);
+});
+
+test('the Notion prompt shows one line of text at a time under its rule, and its token link opens the field that takes it', () => {
+  assert.match(read('components.css'), /#notion-connect-note:has\(\+ #notion-connect-message:not\(:empty\)\) \{ display: none; \}/);
+  assert.match(read('app.js'), /openToken: \(\) => \{[^}]*setting-developer[^}]*openSetting\('developer'\)/);
+  assert.match(read('index.html').split('id="setting-developer"')[1].split('</details>')[0], /id="set-notion"/);
 });

@@ -161,15 +161,16 @@ export function applyViewGate(name, {then = null} = {}) {
   return true;
 }
 
-// Run at start-up (app.js calls each page's init). toast: pages/startup.js toastMessage.
-export function init({toast}) {
+// Run at start-up (app.js calls each page's init). toast: pages/startup.js toastMessage; openToken: shows the token's own field in Settings.
+export function init({toast, openToken}) {
   toastMessage = toast;
   const benefits = $('notion-connect-benefits');
-  benefits.replaceChildren(...notionBenefits().children);
+  benefits.replaceChildren(...notionBenefits(undefined, {grid: true}).children);
   $('notion-connect-title').textContent = GATE_TITLE;
   $('notion-connect-note').textContent = GATE_FOOTNOTE;
   waitSignIn = signInWait($('notion-connect-go'), () => window.pilot.notionOAuthCancel());
   $('notion-connect-go').addEventListener('click', connect);
+  $('notion-connect-token').addEventListener('click', () => { $('notion-connect-dialog').close(); openToken(); });
   $('notion-connect-later').addEventListener('click', () => {
     if (!current) return;
     if (current.notNow) { $('notion-connect-dialog').close(); return; }

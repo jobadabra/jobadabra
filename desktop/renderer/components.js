@@ -267,13 +267,13 @@ export function moreButton(items, title = t('helpers.moreActions')) {
 }
 
 // Why connect Notion: the advantages as a list (an icon tile, a bold lead, a sentence). count: only the first few.
-// compact: a small plain icon instead of the tile, for a card that already has its own tile (Notion).
-export function notionBenefits(count = NOTION_BENEFITS.length, {compact = false} = {}) {
-  const list = el('ul', compact ? 'ui-benefits is-compact' : 'ui-benefits');
+// compact: a small plain icon instead of the tile, for a card that already has its own tile (Notion). grid: two columns, the lead as a small title (the connect dialog).
+export function notionBenefits(count = NOTION_BENEFITS.length, {compact = false, grid = false} = {}) {
+  const list = el('ul', `ui-benefits${compact ? ' is-compact' : ''}${grid ? ' is-grid' : ''}`);
   for (const item of NOTION_BENEFITS.slice(0, count)) {
     const line = el('li');
     line.append(compact ? icon(item.icon, 'icon ui-benefit-icon') : tile(item.icon, 'signal'), el('span', 'ui-benefit-text'));
-    line.lastChild.append(el('b', '', `${item.lead}:`), ` ${item.text}`);
+    line.lastChild.append(...(grid ? [el('b', '', item.lead), item.text[0].toUpperCase() + item.text.slice(1)] : [el('b', '', `${item.lead}:`), ` ${item.text}`]));
     list.append(line);
   }
   return list;
