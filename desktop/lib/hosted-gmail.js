@@ -1,8 +1,9 @@
 // Gmail on Always on, the Mac's side (owner, 15 Dec 2026: "Yes, ON by default"; "Build it as designed (Recommended)"; spec docs/superpowers/specs/2026-12-15-always-on-gmail-design.md).
 // The switch "Read your Gmail" (Settings → Always on; on unless the person turns it off) decides whether our servers may read the person's Gmail, through Truto only:
 // - sync: while Always on runs on our servers, the switch is on and Gmail is connected through Truto, the site keeps the connection sealed with the Gmail ids this Mac
-//   already handled (PUT /api/hosted/gmail: ids only, never a mail); otherwise it is removed at once (DELETE). Called at start, on the switch, after this Mac's mail
-//   check and when Gmail is disconnected.
+//   already handled (PUT /api/hosted/gmail: ids only, never a mail). It is removed (DELETE) only on the person's word: the switch off, or a Disconnect (forget), owed until
+//   the site says so. A connection this Mac merely cannot read removes nothing. Called at start, hourly, on the switch and when Gmail is disconnected.
+//   Why (28 Dec 2026): a backup imported on a new Mac brings the settings but not the secret store, and the first sync there took the person's Gmail off Always on.
 // - pull: the cloud run's decisions (never a mail's text) go through the Gmail check's own step on this Mac (python -m src.ai.mail_cloud apply), in a private file
 //   deleted at once; the ids applied are then removed from the site. A decision not applied stays there for the next pull.
 // The Truto tenant is the credential: only ever in the PUT's body; never in a log, a setting or an answer. Guard: test/unit/main/hosted-gmail.test.js.
@@ -21,25 +22,38 @@ export const SYNC_MS = 60 * 60 * 1000;    // the handled ids go up hourly: an em
 export const isOn = storage => storage.settings().alwaysOnGmail?.on !== false;
 /** Write the switch (Settings → Always on, ⌘K). -> {on}. */
 export const setOn = (storage, on) => { storage.saveSettings({alwaysOnGmail: {...(storage.settings().alwaysOnGmail || {}), on: !!on}}); return {on: isOn(storage)}; };
+// A removal the site has not confirmed yet (lib/mail-push.js keeps its own the same way).
+const isOwed = storage => storage.settings().alwaysOnGmail?.owed === true;
+const setOwed = (storage, owed) => { if (isOwed(storage) !== owed) storage.saveSettings({alwaysOnGmail: {...(storage.settings().alwaysOnGmail || {}), owed}}); };
 
 const lastLine = stdout => { try { return JSON.parse(String(stdout || '').trim().split('\n').pop()); } catch { return null; } };
 
 /**
  * Hand the site the sealed connection, or take it back. `readItem(service)` reads one secret-store item; `runEngine(args, env)` -> {code, stdout}; `call` is hosted.call.
- * -> {ok, kept: true} | {ok, removed: true} | {ok: true, skipped: true} (Always on is not on: nothing is held there; turning it off deletes everything already).
+ * -> {ok, kept: true} | {ok, removed: true} | {ok: true, missing: true} (no connection readable here and no Disconnect: the site's copy stays) | {ok: true, skipped: true} (Always on is not on: nothing is held there; turning it off deletes everything already).
  */
 export async function sync(storage, {readItem, runEngine, call = hosted.call} = {}) {
   if (!hosted.state(storage).on) return {ok: true, skipped: true};
   const secrets = trutoSecrets(readItem);
-  if (!isOn(storage) || !secrets.GMAIL_TRUTO_TENANT) {
+  const connected = !!secrets.GMAIL_TRUTO_TENANT;
+  if (!isOn(storage) || (!connected && isOwed(storage))) {
     const gone = await call(storage, '/api/hosted/gmail', {method: 'DELETE'});
-    appLog('hosted', 'Gmail on our servers: removed', {why: isOn(storage) ? 'gmail not connected' : 'switched off', ok: !!gone.ok});
+    if (gone.ok) setOwed(storage, false);
+    appLog('hosted', 'Gmail on our servers: removed', {why: isOn(storage) ? 'disconnected' : 'switched off', ok: !!gone.ok});
     return {...gone, removed: true};
   }
+  if (!connected) return {ok: true, missing: true};
   const seen = (await runEngine(['src.ai.mail_cloud', 'seen']).then(done => lastLine(done.stdout)?.seen, () => null)) || [];
   const done = await call(storage, '/api/hosted/gmail', {method: 'PUT', body: {tenant: secrets.GMAIL_TRUTO_TENANT, account: secrets.GMAIL_TRUTO_ACCOUNT, seen}});
+  if (done.ok) setOwed(storage, false);   // connected again: the new connection took the old one's place
   appLog('hosted', 'Gmail on our servers: kept', {ok: !!done.ok, seen: seen.length});   // counts only
   return {...done, kept: true};
+}
+
+/** The person disconnected Gmail: our servers forget it now, or at the next sync that reaches them (also after a restart). Nothing is owed while Always on is not on. */
+export async function forget(storage, deps) {
+  if (hosted.state(storage).on) setOwed(storage, true);
+  return sync(storage, deps);
 }
 
 /** Apply what the cloud run decided while this Mac was off. -> {ok, applied}. */
