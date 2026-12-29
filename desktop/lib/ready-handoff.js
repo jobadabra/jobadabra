@@ -3,6 +3,7 @@
 // extension, in the tab the app opened for that job, asks for it once. Only that page's own site's cookies leave this module: the night's browser
 // also holds other sites' cookies. Pure apart from the kept forms. Guard: test/unit/ready-fill/ready-handoff.test.js.
 import {addressKey, formUrl} from './form-address.js';
+import {sameQuestion} from './same-question.js';
 
 const WAIT_MS = 10 * 60 * 1000;   // a hand-off nobody asked for in 10 minutes is dropped (the tab never opened)
 // The night's own decisions for the page (owner, 18 Oct 2026: "It should be all cached, every read and filled, from the 1st millisecond"; sketch
@@ -24,6 +25,43 @@ export function nightOf(given) {
   const answers = (Array.isArray(given?.answers) ? given.answers : []).filter(each => each?.field && each.answer && typeof each.answer === 'object' && each.answer.value !== '' && each.answer.value != null)
     .slice(0, MAX_ANSWERS).map(each => ({field: String(each.field).slice(0, 200), label: String(each.label || '').slice(0, 300), answer: each.answer}));
   return {role, answers};
+}
+
+const KINDS = ['text', 'choice', 'tick', 'file'], MAX_OPEN = 12;
+const collapsed = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+// Why (#5425): a bare "begins with" let a filled "Name" hide an open "Name of reference". The same words, or one text cut at a reader's limit that the other begins with (same-question.js).
+const oneQuestion = (one, other) => sameQuestion(one, other) || sameQuestion(other, one);
+// The one place of the page a question belongs to, by its words: the id an answer is kept and typed under (a radio group's name, else the field's id). '' when no place or more than one has
+// these words: an answer given in the app would have nowhere to go, so that question waits for the page (lib/review.js noteServed).
+function placesOf(fields) {
+  const list = (Array.isArray(fields) ? fields : []).filter(each => each?.id || each?.name).map(each => ({field: String(each.type === 'radio' ? each.name : each.id || each.name).slice(0, 200), label: collapsed(each.label, 300)}));
+  return label => {
+    const found = new Set(list.filter(each => each.label && oneQuestion(each.label, label)).map(each => each.field));
+    return found.size === 1 ? [...found][0] : '';
+  };
+}
+/**
+ * The required questions our server left open on a form it filled (the hand-off's `night.open`: [{label, kind, options}], the employer's own wording, never an answer), held to their fixed shape.
+ * Why (24 Dec 2026, A333, seen live): such a form came back with a count only, so its row said Continue and nobody could answer the one question without opening the form again.
+ * `fields`: the hand-off's own snapshot of the page; a question whose field holds a value there was answered after the fill ended and is left out.
+ * Each comes with `field`, its place on the page ('' when not found).
+ * -> the list, or null when the hand-off has none (an older server, or no hand-off): the row then stays as it was.
+ */
+export function openOf(given, fields = []) {
+  if (!Array.isArray(given?.open)) return null;
+  // The two labels are read by different code (the fill's record, cut there; the page's snapshot) and were never compared on a real page (oneQuestion above).
+  // No field that matches means it is asked: once too often is better than hiding an open one (agreed with the site's side, 24 Dec 2026).
+  const held = answersFromSnapshot(fields).map(each => collapsed(each.label, 300)).filter(Boolean), answered = {has: label => held.some(own => oneQuestion(own, label))};
+  const seen = new Set(), out = [], places = placesOf(fields);
+  for (const each of given.open) {
+    const label = collapsed(each?.label, 300), kind = KINDS.includes(each?.kind) ? each.kind : 'text';
+    if (!label || seen.has(label) || answered.has(label)) continue;
+    seen.add(label);
+    const options = kind === 'choice' && Array.isArray(each.options) ? each.options.map(option => collapsed(option, 60)).filter(Boolean).slice(0, 30) : [];
+    out.push({label, kind, options, field: places(label)});
+    if (out.length === MAX_OPEN) break;
+  }
+  return out;
 }
 
 function snapshotValue(field) {
