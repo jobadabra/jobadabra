@@ -30,22 +30,23 @@ test('a sign-in that works: one start and one ok at its last step; the window ge
 });
 
 test('each way it fails: the step and a code, the engine\'s sentence only in the window', async () => {
+  // The person's name has an underscore: the reports' random ids are letters and digits (lib/flow-health.js newId), so one can never spell it by chance.
   const cases = [
-    [[`google: no shared Google app at C:\\Users\\sam`, 'This copy came without its Google sign-in.'], 'browser', 'no-app'],
+    [[`google: no shared Google app at C:\\Users\\sam_x`, 'This copy came without its Google sign-in.'], 'browser', 'no-app'],
     [[OPENING, 'Sign-in did not complete: no answer within 5 minutes'], 'consent', 'timeout'],
     [[OPENING, 'Sign-in did not complete: Google did not answer (TimeoutError)'], 'consent', 'unreachable'],
-    [[OPENING, 'Sign-in did not complete: admin_policy_enforced sam@example.com'], 'consent', 'refused'],
+    [[OPENING, 'Sign-in did not complete: admin_policy_enforced sam_x@example.com'], 'consent', 'refused'],
     [[OPENING, 'Nothing was allowed in the Google sign-in. Connect again and tick both boxes.'], 'consent', 'missing'],
     [[OPENING, 'Google returned no refresh token; remove Jobadabra and retry.'], 'consent', 'token'],
-    [[OPENING, STORED, 'urllib.error.URLError: sam'], 'save', 'check'],
-    [['Traceback sam@example.com'], 'browser', 'failed'],
+    [[OPENING, STORED, 'urllib.error.URLError: sam_x'], 'save', 'check'],
+    [['Traceback sam_x@example.com'], 'browser', 'failed'],
   ];
   for (const [lines, step, reason] of cases) {
     const w = world(say => { lines.forEach(line => say(line)); return 1; });
     const answer = await w.connect();
     assert.deepEqual([answer.ok, answer.error], [false, lines.at(-1)]);
     assert.deepEqual(w.ends(), [['failed', step, reason]], reason);
-    assert.ok(!JSON.stringify(w.sent).includes('sam'), 'no line leaves');
+    assert.ok(!JSON.stringify(w.sent).includes('sam_x'), 'no line leaves');
   }
 });
 
