@@ -297,6 +297,16 @@
    "kind": "ci"
   },
   {
+   "path": "/admin/operations/endpoints/swagger",
+   "kind": "owner",
+   "methods": ["GET"]
+  },
+  {
+   "path": "/admin/operations/endpoints/openapi.json",
+   "kind": "owner",
+   "methods": ["GET"]
+  },
+  {
    "path": "/admin/form-filling/real-users/digest.json",
    "kind": "ci"
   },
@@ -500,6 +510,11 @@
   {
    "path": "/api/pro/webhook",
    "kind": "webhook"
+  },
+  {
+   "path": "/api/phone/",
+   "prefix": true,
+   "kind": "app"
   },
   {
    "path": "/admin/join",
@@ -743,6 +758,11 @@
    "prefix": true,
    "kind": "owner",
    "methods": ["GET"]
+  },
+  {
+   "path": "/keep-searching",
+   "kind": "page",
+   "methods": ["GET", "POST"]
   }
  ]
 }
