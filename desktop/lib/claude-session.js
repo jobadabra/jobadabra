@@ -47,6 +47,7 @@ export function sessionEnv(storage, parent = process.env, platform = process.pla
   delete env.JOBADABRA_TESTER_KEY;   // Why (code review, 7 Nov 2026): the tester bundle's key must not reach a Claude session that reads untrusted job pages (lib/tester-mode.js)
   delete env.JOBADABRA_TESTER;
   for (const [key, value] of Object.entries(app)) if (KEEP.test(key)) env[key] = value;
+  delete env.JOBADABRA_LICENSE_KEY;   // only the engine's free-plan check needs it (src/trial.py); not an agent that reads job pages
   env.JOBADABRA_PYTHON = pipeline.python();
   env.JOBADABRA_APPLY_RUN_DIR = storage.path('apply-runs');
   const pathKey = Object.keys(env).find(key => key.toUpperCase() === 'PATH') || 'PATH';
