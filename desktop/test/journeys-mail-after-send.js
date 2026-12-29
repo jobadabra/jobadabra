@@ -71,3 +71,32 @@ test('journey: marked Applied here, then a receipt our servers read is applied w
   await pull(storage, {call, runEngine: async (args, env) => { given = env; return {code: 0, stdout: '{"applied": []}'}; }});
   assert.deepEqual(JSON.parse(given.JOBADABRA_SENT).map(each => each.url), ['https://jobs.example.test/obs']);
 });
+
+// Why (28 Dec 2026): the owner's backup, imported on a new Mac, brought the settings without the secret store; the first start there took Gmail off Always on, then every hour again.
+test('journey: a backup imported on a new Mac leaves Gmail on our servers; a Disconnect there, offline at first, still takes it off', async t => {
+  const {forget, keepFresh} = await import('../lib/hosted-gmail.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mail-new-mac-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const kept = {hostedSearch: {on: true}, alwaysOnGmail: {on: true}};
+  const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch), path: name => path.join(dir, name), secret: () => ''};
+  const site = {connection: true, online: true};
+  const call = async (_, route, {method = 'GET'} = {}) => {
+    if (!site.online) return {ok: false};
+    if (route === '/api/hosted/gmail' && method === 'DELETE') site.connection = false;
+    return {ok: true, decisions: []};
+  };
+  const deps = {readItem: () => '', runEngine: async () => ({code: 0, stdout: '{}'}), call};
+  const start = () => { const timers = []; keepFresh(storage, deps, {setTimer: fn => { timers.push(fn); return {}; }}); return timers[0]; };   // the hourly sync
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const hourly = start();
+  await settle();
+  hourly();
+  await settle();
+  assert.equal(site.connection, true, 'no key on this Mac is not a Disconnect');
+  site.online = false;
+  await forget(storage, deps);
+  site.online = true;
+  start();   // the app was restarted meanwhile
+  await settle();
+  assert.equal(site.connection, false, 'the Disconnect is still owed after a restart');
+});

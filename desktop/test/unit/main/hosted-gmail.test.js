@@ -1,12 +1,12 @@
 // Guard: privacy — Gmail on Always on (lib/hosted-gmail.js): the Truto connection reaches our servers only while Always on runs there, the switch is on (by default) and Gmail
-// is connected; the switch off or a disconnect removes it at once; the cloud's decisions are applied through the engine in a private file deleted at once and removed from the
+// is connected; the switch off or a disconnect removes it at once, and nothing else does; the cloud's decisions are applied through the engine in a private file deleted at once and removed from the
 // site only once applied; the tenant is never in a log. Fakes only: no site, Keychain or engine.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {isOn, pull, setOn, sync} from '../../../lib/hosted-gmail.js';
+import {forget, isOn, pull, setOn, sync} from '../../../lib/hosted-gmail.js';
 import {logTo} from '../../../lib/log.js';
 
 const TENANT = 'T'.repeat(40) + '-tenant-secret';
@@ -45,11 +45,40 @@ test('switched off, or Gmail disconnected: removed from our servers at once; Alw
   await sync(off.storage, off.deps);
   assert.deepEqual(off.calls.map(c => c.method), ['DELETE']);
   const gone = rig({items: {}});
-  await sync(gone.storage, gone.deps);
+  await forget(gone.storage, gone.deps);
+  await sync(gone.storage, gone.deps);   // the site said so: not asked again
   assert.deepEqual(gone.calls.map(c => c.method), ['DELETE']);
   const local = rig({hosted: false});
   assert.equal((await sync(local.storage, local.deps)).skipped, true);
   assert.equal(local.calls.length, 0);
+  await forget(local.storage, local.deps);
+  assert.equal(local.calls.length, 0);
+  assert.equal(local.storage.settings().alwaysOnGmail, undefined, 'nothing is owed where nothing is held');
+});
+
+test('a connection this Mac cannot read, as after an imported backup, removes nothing from our servers', async () => {
+  for (const items of [{}, {'jobadabra.gmail.truto-tenant': TENANT}, {'jobadabra.gmail.truto-account': 'acct-1234-abcd'}]) {
+    const r = rig({items, settings: {alwaysOnGmail: {on: true}}});
+    assert.deepEqual(await sync(r.storage, r.deps), {ok: true, missing: true});
+    assert.equal(r.calls.length, 0);
+  }
+});
+
+test('a disconnect our servers did not hear is asked again until they did; connecting again ends it', async () => {
+  const r = rig({items: {}}), online = r.deps.call;
+  r.deps.call = async (...args) => { await online(...args); return {ok: false}; };
+  await forget(r.storage, r.deps);
+  await sync(r.storage, r.deps);
+  r.deps.call = online;
+  await sync(r.storage, r.deps);
+  await sync(r.storage, r.deps);
+  assert.deepEqual(r.calls.map(c => c.method), ['DELETE', 'DELETE', 'DELETE']);
+  assert.equal(isOn(r.storage), true, 'the switch stays as the person left it');
+  const back = rig({settings: {alwaysOnGmail: {owed: true}}});
+  await sync(back.storage, back.deps);
+  back.deps.readItem = () => '';
+  await sync(back.storage, back.deps);
+  assert.deepEqual(back.calls.map(c => c.method), ['PUT']);
 });
 
 test('the cloud\'s decisions go through the engine in a private file deleted at once; only the ids applied leave the site', async () => {
@@ -73,4 +102,9 @@ test('switched off: nothing is pulled; an engine that failed removes nothing fro
   failed.deps.runEngine = async () => ({code: 1, stdout: ''});
   await pull(failed.storage, failed.deps);
   assert.ok(!failed.calls.some(c => c.method === 'DELETE'));
+});
+
+test('Settings → Gmail → Disconnect says it to our servers as a disconnect: sync alone would remove nothing', () => {
+  const handlers = fs.readFileSync(new URL('../../../lib/gmail-imap-handlers.js', import.meta.url), 'utf8');
+  assert.match(handlers, /answer\?\.ok\) await hostedGmail\.forget\(storage,/);
 });
