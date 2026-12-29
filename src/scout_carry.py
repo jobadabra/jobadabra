@@ -9,11 +9,22 @@ from datetime import datetime, timedelta
 from . import role_kinds, scout_overrun
 
 CARRY_DAYS = 7   # a feed not verified for this long leaves the index until it answers again
+NEW_EVERY = 4    # one read in this many goes to a feed never tried, so new finds are read without taking the run from the feeds due for a check
 
 
 def ensure(db):
     db.execute('CREATE TABLE IF NOT EXISTS feed_entries (ats TEXT NOT NULL, slug TEXT NOT NULL, entry TEXT NOT NULL, verified_at TEXT NOT NULL, '
                'PRIMARY KEY (ats, slug))')
+
+
+def ensure_health(db):
+    """Each feed's freshness from night to night (src/scout_index.py health writes it); `last_try` is the last day it was asked, answered or not."""
+    db.execute('CREATE TABLE IF NOT EXISTS feed_health (ats TEXT NOT NULL, slug TEXT NOT NULL, first_checked TEXT NOT NULL, '
+               'last_relevant TEXT, PRIMARY KEY (ats, slug))')
+    have = {row[1] for row in db.execute('PRAGMA table_info(feed_health)')}
+    for column, kind in (('last_ok', 'TEXT'), ('fails', 'INTEGER DEFAULT 0'), ('jobs', 'INTEGER'), ('last_new', 'TEXT'), ('last_listed', 'TEXT'), ('last_try', 'TEXT')):
+        if column not in have:
+            db.execute(f'ALTER TABLE feed_health ADD COLUMN {column} {kind}')   # a table from before 6 Oct 2026 (last_try: 29 Dec 2026)
 
 
 def needs_mix(entry):
@@ -25,19 +36,31 @@ def needs_mix(entry):
 
 
 def order(db, items, today=None):
-    """The known feeds: never-verified first, then those with open jobs and no mix not read today, then the rest, each group longest unverified first: a run that stops early
-    (or runs out of AI calls) has read the feeds most due, and the calls went to the feeds that still have no mix.
+    """The known feeds, the one due longest first: by the last day it was asked (verified, or tried with no answer), so reads go to the feeds about to pass CARRY_DAYS
+    and a feed that did not answer waits its turn; one read in NEW_EVERY goes to a feed never tried. A feed with open jobs and no mix, not read today, still goes first.
     Why (11 Nov 2026, sk 1/4): the order was by last read only and `keep` stamps a read with no AI answer as
     verified, so a feed read after the run's cap was used went to the back with no mix, while the calls went to feeds that already had one (2,768 of 7,447 feeds, a third of
-    the employers with jobs in a person's places, had none). A no-mix feed already read today waits: the first sweep of thousands of them must not keep the others past CARRY_DAYS."""
+    the employers with jobs in a person's places, had none). A no-mix feed already read today waits: the first sweep of thousands of them must not keep the others past CARRY_DAYS.
+    Why (29 Dec 2026): "never verified" came first, so about 1,500 feeds that never answer (workable and workday asked us to slow down) led every run, about 600 good feeds
+    a run were re-verified, the 17-18 Dec reads expired together and every publish was refused (13,267 feeds frozen from 24 Dec)."""
     ensure(db)
+    ensure_health(db)
     today = today or datetime.now().date().isoformat()
     seen = {(r[0], r[1]): (r[2], needs_mix(json.loads(r[3]))) for r in db.execute('SELECT ats, slug, verified_at, entry FROM feed_entries')}
+    tried = {(r[0], r[1]): (r[2] or r[3] or r[4], bool(r[5]))
+             for r in db.execute('SELECT ats, slug, last_try, last_ok, first_checked, fails FROM feed_health')}
 
     def key(item):
         at, unjudged = seen.get(item[0], ('', False))
-        return (bool(at), not (unjudged and at < today), at)
-    return sorted(items, key=key)
+        asked, failed = tried.get(item[0], ('', False))
+        return (not (unjudged and not failed and at < today), max(at, asked), failed)
+    new = [item for item in items if item[0] not in seen and item[0] not in tried]
+    due = sorted((item for item in items if item[0] in seen or item[0] in tried), key=key)
+    out = []
+    while new or due:
+        out += new[:1] + due[:NEW_EVERY - 1]
+        del new[:1], due[:NEW_EVERY - 1]
+    return out
 
 
 def keep(db, entries, at):

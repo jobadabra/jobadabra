@@ -3,6 +3,7 @@ town Baden). The model places each string once (fake model here), the code valid
 import json
 import pathlib
 import tempfile
+from pathlib import Path
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -238,6 +239,32 @@ class SharedPackTests(unittest.TestCase):
         self.assertEqual(self.outbox(), [])      # nothing re-sent for what the pack gave
         geo.resolve(['evil'], client)
         self.assertEqual(len(client.calls), 1)   # an answer outside the format is not used
+
+
+class ParsedOnceTest(unittest.TestCase):
+    """Why (29 Dec 2026): every call parsed the whole geo.json, about 15 times a feed; in the central scout's feed pass that was 89% of the CPU, so a run re-read
+    only about 600 feeds and the published list could not be kept up to date."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.store = Path(tmp.name) / 'geo.json'
+        self.store.write_text(json.dumps({'zurich': {'kind': 'city', 'cc': 'CH'}}))
+        patch = mock.patch.object(geo, 'STORE', self.store)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_an_unchanged_file_is_parsed_once(self):
+        with mock.patch.object(geo.json, 'loads', wraps=json.loads) as loads:
+            for _ in range(5):
+                self.assertIn('zurich', geo.load())
+        self.assertEqual(loads.call_count, 1)
+
+    def test_a_changed_file_is_read_again_and_a_callers_additions_stay_its_own(self):
+        first = geo.load()
+        first['made up'] = {'kind': 'unknown'}
+        self.assertNotIn('made up', geo.load())
+        self.store.write_text(json.dumps({'zurich': {'kind': 'city', 'cc': 'CH'}, 'basel': {'kind': 'city', 'cc': 'CH'}}))
+        self.assertIn('basel', geo.load())
 
 
 if __name__ == '__main__':

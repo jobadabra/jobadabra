@@ -48,10 +48,22 @@ def norm(text):
     return ' '.join(str(text or '').lower().split())[:KEY_WIDTH]
 
 
+_parsed = (None, {})   # ((path, modified, size), answers) of the last parse
+
+
 def _read():
+    """The answers on disk, parsed once per change of the file; each caller gets its own map (it adds what it asks).
+    Why (29 Dec 2026): every call parsed the whole file, about 15 times a feed, 89% of the CPU of the central scout's feed pass."""
+    global _parsed
     try:
-        data = json.loads(STORE.read_text())
-        return data if isinstance(data, dict) else {}
+        stat = STORE.stat()
+        key = (str(STORE), stat.st_mtime_ns, stat.st_size)
+        last, answers = _parsed
+        if last != key:
+            data = json.loads(STORE.read_text())
+            answers = data if isinstance(data, dict) else {}
+            _parsed = (key, answers)
+        return dict(answers)
     except (OSError, ValueError):
         return {}
 
