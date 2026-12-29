@@ -50,7 +50,7 @@ function choiceWords(mode) {
   const choice = notionChoice({mode, pageId: settings.notionIds?.NOTION_PROFILE_PAGE_ID, imported: !!settings.importedNotion});
   if (!choice) return '';
   if (choice === 'template') return t('notionChoice.template');
-  const name = settings.notionPageTitle;
+  const kept = settings.notionPage || {}, name = kept.page === settings.notionIds.NOTION_PROFILE_PAGE_ID ? kept.name : '';
   return t('notionChoice.pages', {page: name ? t('notionChoice.named', {name}) : t('notionChoice.unnamed')});
 }
 
@@ -105,6 +105,7 @@ async function move(box) {
   if (!result?.ok) {
     // Stopped: nothing changed, the data is still on this Mac; the prompt stays open with "Move to Notion" to try again.
     box.mode = 'move';
+    show($('notion-connect-choose'), false);   // retrying only moves: Notion's page is not opened again
     $('notion-connect-go').textContent = GO_LABEL.move;
     message('notion-connect-message', result?.text || result?.error || t('pagesStrategy.notMoved'), 'error');
     box.then?.(result);

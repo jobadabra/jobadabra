@@ -118,7 +118,7 @@ export const SKIP = {
     'waitingMessageAt', 'windowBackAt', 'windowSeenAt', 'wizardStep', 'workRightsMovedAt', 'workspaceReady'],
   // The person's own data or a credential's place: never sent, not even as a flag.
   personal: ['answeredBefore', 'answeredKey', 'answeredQuestions', 'contact', 'contactAsks', 'cvName', 'dailyMessage', 'declarationUses', 'dismissedQuestions', 'factHistory', 'factWording', 'hiddenQuestions', 'installSource', 'keptTypos', 'linkedinImport',
-    'listMeanings', 'mailNote', 'notionIds', 'notionKeptFolder', 'notionPageTitle', 'openQuestions', 'originFilled', 'profileId', 'questionWords', 'questionnaire', 'reachedViaFilled', 'salarySeed', 'telegramBot'],
+    'listMeanings', 'mailNote', 'notionIds', 'notionKeptFolder', 'notionPage', 'openQuestions', 'originFilled', 'profileId', 'questionWords', 'questionnaire', 'reachedViaFilled', 'salarySeed', 'telegramBot'],
   // Working state the app keeps for itself (queues, caches, a run's progress, an engine's last check): told by its own events, not a switch.
   workingState: ['sendWords', 'aiKeyRejected', 'aiPrevious', 'answerClarity', 'antigravity', 'claudeCode', 'cloudAuto', 'cloudOne', 'cloudOneLooked', 'cloudOnly', 'cloudRunRefused', 'cloudRuns', 'codex', 'cvChange', 'cvImport', 'cvInNotion', 'cvTemplateTold',
     'cvQueueRead', 'desktopAiChanges', 'draftSections', 'escalation', 'feedbackRepliesClosed', 'importedNotion', 'lastFocusReminder', 'learningCounts', 'learningCountsDay', 'letterInNotion', 'mailPush', 'missingFacts', 'notifyJoin', 'notionMoveIn',

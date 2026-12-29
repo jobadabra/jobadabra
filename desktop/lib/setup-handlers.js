@@ -100,7 +100,7 @@ export function registerSetupHandlers(ctx) {
     return trackFlow('notion', 'token', async attempt => {
       attempt.step('connect');
       const result = await connectNotion(token);
-      if (result.ok) await returning.rememberPage({storage, token, ids: result.ids});
+      if (result.ok) void returning.rememberPage({storage, token, ids: result.ids});   // a name is a help: the connect never waits for it
       return result;
     }, connectRead);
   });
@@ -118,10 +118,11 @@ export function registerSetupHandlers(ctx) {
       }
       getWindow()?.show();
       getWindow()?.focus();
-      const not = await returning.refusal({storage, token: signedIn.access_token});
+      const choice = `${signedIn.workspace_id}:${notionOAuth.templateRoot(signedIn) ? 'template' : 'pages'}`;
+      const not = await returning.refusal({storage, token: signedIn.access_token, choice});
       if (not) { why = 'not_their_page'; return {ok: false, error: not}; }
       const result = await connectNotion(signedIn.access_token, {templateRoot: notionOAuth.templateRoot(signedIn)});
-      if (result.ok) await returning.rememberPage({storage, token: signedIn.access_token, ids: result.ids});
+      if (result.ok) void returning.rememberPage({storage, token: signedIn.access_token, ids: result.ids});
       return {...result, workspace: signedIn.workspace_name};
     }, answer => connectRead(why ? {...answer, code: why} : answer));
   });
