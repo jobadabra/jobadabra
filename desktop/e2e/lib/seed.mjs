@@ -22,7 +22,9 @@ export async function fastSeed(ctx, {readyMs = 60000} = {}) {
   const applicant = () => applicantDraft();   // demo/draft.json, or the grown applicant with JP_APPLICANT=grown (lib/applicant-seed.mjs)
   const strategy = ctx.store === 'sqlite' ? applicant() : ctx.standIn && ctx.store === 'standin' && !ctx.standIn.strategySaved ? applicant() : null;
   if (strategy && ctx.standIn) ctx.standIn.strategySaved = true;
-  await page.evaluate(async ({anthropic, openai, token, engine, strategy, reconnect}) => {
+  // CI on Free AI hands the app the relay's JPF1 key: saved as Free saves it, since an API-key AI without the person's own key is refused (lib/setup-handlers.js).
+  const free = ctx.engine === 'api' && String(ctx.appKey).startsWith('JPF1.');
+  await page.evaluate(async ({anthropic, openai, token, engine, free, strategy, reconnect}) => {
     const keyed = await window.pilot.saveSecret('ANTHROPIC_API_KEY', anthropic);
     if (keyed?.ok === false) throw new Error(`the key was refused: ${keyed.error}`);
     if (openai) await window.pilot.saveSecret('OPENAI_API_KEY', openai);
@@ -37,9 +39,9 @@ export async function fastSeed(ctx, {readyMs = 60000} = {}) {
       const status = await (engine === 'cli' ? window.pilot.verifyClaudeCode() : window.pilot.verifyCodex());
       if (!status?.authenticated) throw new Error(`${engine === 'cli' ? 'Claude Code' : 'Codex'} is not ready on this Mac (${status?.error || 'not signed in'}): sign in with ${engine === 'cli' ? 'claude' : 'codex login'}`);
     }
-    await window.pilot.setAiEngine(engine);
+    await window.pilot.setAiEngine(engine, {free});
     await window.pilot.saveSettings({setupDone: true, wizardStep: 'draft', setupFurthest: 'draft', cvName: 'cv.pdf', readyToldAt: '2026-01-01T00:00:00.000Z'});
-  }, {anthropic: ctx.engine === 'api' ? ctx.appKey : DUMMY_KEY, openai: ctx.engine === 'openai' ? ctx.appKey : '', token: ctx.token, engine: ctx.engine, strategy, reconnect: RECONNECT});
+  }, {anthropic: ctx.engine === 'api' ? ctx.appKey : DUMMY_KEY, openai: ctx.engine === 'openai' ? ctx.appKey : '', token: ctx.token, engine: ctx.engine, free, strategy, reconnect: RECONNECT});
   await browserAskSeen(page);
   fs.copyFileSync(ctx.cv, path.join(ctx.profile, 'cv.pdf'));   // forms and tailoring read the CV from the data folder
   await page.reload();

@@ -2,6 +2,7 @@
 // bug bundle (lib/tester-bundle.js) to the tester route instead of the real feedback box. Read only in the main process, from the environment; there is no setting, no IPC to turn it on, no way for a person to.
 // Why (7 Nov 2026, owner: AI reports must not mix into real user feedback or Admin counts; spec 2026-11-07-ai-tester-bug-reports-design.md): a real person's app (no JOBADABRA_E2E, no JOBADABRA_TWIN) is never in it.
 // Guard: desktop/test/unit/main/tester-mode.test.js.
+import fs from 'node:fs';
 import {isTwin} from './twin.js';
 
 export const SOURCES = ['persona', 'desktop-tester'];
@@ -12,6 +13,12 @@ let held = '';
  * Why (7 Nov 2026, review of 5/5): `sessionEnv`, `cleanEnv` and the CLI base copy `process.env` whole; stripping the variable at each spawn site would leave the next new site leaking it.
  */
 export function takeTesterKey(env = process.env) {
+  // The e2e harness hands the key in a file (desktop/e2e/lib/app-env.mjs keyOffTrace): read once, then deleted. Only the e2e app reads one.
+  const file = env.JOBADABRA_TESTER_KEY_FILE;
+  delete env.JOBADABRA_TESTER_KEY_FILE;
+  if (file && env.JOBADABRA_E2E === '1') {
+    try { env.JOBADABRA_TESTER_KEY = fs.readFileSync(file, 'utf8').trim(); fs.rmSync(file); } catch { /* no key: not a tester app */ }
+  }
   if (env.JOBADABRA_TESTER_KEY) { held = String(env.JOBADABRA_TESTER_KEY); delete env.JOBADABRA_TESTER_KEY; }
 }
 

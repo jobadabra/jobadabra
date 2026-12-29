@@ -1,6 +1,9 @@
 // Tester mode (lib/tester-mode.js) and the tester send (lib/feedback-handlers.js sendTesterBug).
 // Guard: privacy — a real person's app is never in tester mode, and a tester's bug never reaches the real feedback box (/api/feedback) or its counts.
 import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import {takeTesterKey, testerMode} from '../../../lib/tester-mode.js';
 import {registerFeedbackHandlers} from '../../../lib/feedback-handlers.js';
@@ -140,4 +143,21 @@ test('a desktop tester send leaves a finding the issue text is built from: the o
     const issue = [issueFinding(file).title, issueFinding(file).detail, bodyOf(file)].join('\n');
     assert.ok(!/acme|senior designer/i.test(issue), `no employer or title in the issue: ${issue}`);
   } finally { fs.rmSync(home, {recursive: true, force: true}); }
+});
+
+test('the e2e app takes the key from the harness\'s file and deletes it; a person\'s app never reads one', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-tester-')), 'tester');
+  fs.writeFileSync(file, 'file-key');
+  const person = {JOBADABRA_TESTER: 'persona', JOBADABRA_TESTER_KEY_FILE: file};
+  takeTesterKey(person);
+  assert.equal(person.JOBADABRA_TESTER_KEY_FILE, undefined);
+  assert.equal(fs.existsSync(file), true, 'not the e2e app: left alone');
+  const saved = {...process.env};
+  try {
+    Object.assign(process.env, {JOBADABRA_TESTER: 'persona', JOBADABRA_E2E: '1', JOBADABRA_TESTER_KEY_FILE: file});
+    takeTesterKey(process.env);
+    assert.equal(testerMode()?.key, 'file-key');
+    assert.equal(process.env.JOBADABRA_TESTER_KEY, undefined, 'and it does not stay where a spawned CLI inherits it');
+    assert.equal(fs.existsSync(file), false);
+  } finally { for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name]; Object.assign(process.env, saved); }
 });
