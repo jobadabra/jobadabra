@@ -47,6 +47,7 @@ export function wireOwnBrowser({folder, record, controller, readHidden, handoffO
     readHidden: async id => { const address = await controller().page(id).catch(() => null); return address ? readHidden(address) : null; },
     keep: keepForJob, waitFilled: (cdp, want) => waitFilled(cdp, want, {handoffOf}),
     handOver: (id, reason) => controller().handOver(id, async () => null, reason), port, token, log,
+    atCheck: id => { const now = record(id)?.background; return movesToOwn(now) || reopensInOwn(now); },
     told: (id, state, raw) => {
       if (NOT_MOVED.has(raw)) reportProblem({key: id, signal: 'state', check: 'own-browser-move', code: raw});
       const row = record(id); if (!row?.background) return; row.background.ownBrowser = state; report(id);
@@ -55,7 +56,7 @@ export function wireOwnBrowser({folder, record, controller, readHidden, handoffO
   const page = heldPage => async id => {
     if (jobs.shown(id)) return `${PREFIX}${id}`;
     const row = record(id);
-    if (row?.url && (movesToOwn(row.background) || reopensInOwn(row.background))) void jobs.start({id, url: row.url}).catch(error => log('apply', 'own browser: the move failed', {session: id, error: String(error?.message || error).slice(0, 200)}));
+    if (row?.url && (movesToOwn(row.background) || reopensInOwn(row.background))) void jobs.start({id, url: row.url, moved: reopensInOwn(row.background)}).catch(error => log('apply', 'own browser: the move failed', {session: id, error: String(error?.message || error).slice(0, 200)}));
     return heldPage(id);   // the hidden copy until the own one is shown
   };
   const openCdp = open => async address => {

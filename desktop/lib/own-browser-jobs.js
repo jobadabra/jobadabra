@@ -16,9 +16,10 @@ export const filledCount = handoff => answersFromSnapshot(handoff?.snapshot?.fie
 /**
  * makeBrowser(id) -> a page browser (page-browser/index.js createPageBrowser) of its own; readHidden(id) -> the hidden tab's hand-off; keep(handoff, url) keeps its answers for the job (ready-handoff.js keepForJob);
  * waitFilled(cdp, want) -> the own copy's hand-off once it holds `want` fields or its fill stood still; handOver(id, reason) -> the controller's hand-over ({ok} or {ok: false, why}), which closes the hidden copy.
- * -> {start(item), end(id), refused(id), shown(id), stateOf(id), cdpOf(id), waiting(), openCount(), openIds()}. start answers {state}: shown | waiting | less | refused-move | not-opened.
+ * atCheck(id): whether the job is still the one that was asked for. `item.moved`: it was moved before (a restart), so there is no hidden copy to read.
+ * -> {start(item), end(id), refused(id), shown(id), stateOf(id), cdpOf(id), waiting(), openCount(), openIds()}. start answers {state}: shown | waiting | less | no-page | left-check | refused-move | not-opened.
  */
-export function createOwnBrowserJobs({makeBrowser, readHidden, keep, waitFilled, handOver, port, token, log = () => {}, told = () => {}}) {   // told(id, state, raw): the card's state ('' when the job is not moving) and the move's own
+export function createOwnBrowserJobs({makeBrowser, readHidden, keep, waitFilled, handOver, atCheck = () => true, port, token, log = () => {}, told = () => {}}) {   // told(id, state, raw): the card's state ('' when the job is not moving) and the move's own
   const open = new Map(), queue = [], states = new Map();   // open: id -> {browser, shown}; states: id -> the last answer, for the card
   const said = (id, state, facts = {}) => { states.set(id, state); told(id, CARD.has(state) ? state : '', state); log('apply', 'a job at a check in Jobadabra\'s browser', {session: id, state, ...facts}); return {state}; };
   const free = async id => { const held = open.get(id); open.delete(id); await held?.browser.close().catch(() => false); };
@@ -26,8 +27,10 @@ export function createOwnBrowserJobs({makeBrowser, readHidden, keep, waitFilled,
   async function move(item) {
     const id = item.id, browser = makeBrowser(id);
     open.set(id, {browser, shown: false});
-    said(id, 'moving');
     const hidden = await readHidden(id).catch(() => null), want = filledCount(hidden);
+    // Why (CI run 52506752240, 29 Dec 2026): with no hidden copy there is nothing to move and nothing to compare with. After a restart the drawer alone opened the employer's site, before any press.
+    if (!hidden && !item.moved) { await free(id); return said(id, 'no-page'); }
+    said(id, 'moving');
     if (hidden) keep(hidden, item.url);
     try { await browser.open({url: sessionTabUrl(item.url, id), port, token: token(), live: true, site: true}); } catch (error) {
       await free(id);
@@ -35,6 +38,7 @@ export function createOwnBrowserJobs({makeBrowser, readHidden, keep, waitFilled,
     }
     const own = await waitFilled(browser.cdp, want).catch(() => null), got = filledCount(own);
     if (got < want || !own) { await free(id); return said(id, 'less', {want, got}); }
+    if (!atCheck(id)) { await free(id); return said(id, 'left-check'); }   // the person pressed Continue meanwhile: that fill is the copy now, never closed by this older move
     const handed = await handOver(id, MOVED).catch(error => ({ok: false, why: String(error?.message || error).slice(0, 80)}));
     if (!handed?.ok) { await free(id); return said(id, 'refused-move', {why: handed?.why || ''}); }
     open.get(id).shown = true;

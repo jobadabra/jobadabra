@@ -7,7 +7,7 @@ const FIELDS = n => ({snapshot: {fields: Array.from({length: n}, (_, i) => ({id:
 const item = id => ({id, url: `http://127.0.0.1:1/job/${id}`});
 
 // A world of fakes: what happened, in order. `own`: how many fields the own browser's copy holds once filled; `hidden`: the hidden tab's.
-function world({own = 3, hidden = 3, handOver = {ok: true}, opens = true} = {}) {
+function world({own = 3, hidden = 3, handOver = {ok: true}, opens = true, page = () => true, atCheck} = {}) {
   const said = [], browsers = new Map();
   const jobs = createOwnBrowserJobs({
     makeBrowser: id => {
@@ -19,11 +19,11 @@ function world({own = 3, hidden = 3, handOver = {ok: true}, opens = true} = {}) 
       browsers.set(id, browser);
       return browser;
     },
-    readHidden: async id => { said.push(`read hidden ${id}`); return FIELDS(hidden); },
+    readHidden: async id => { said.push(`read hidden ${id}`); return page() ? FIELDS(hidden) : null; },
     keep: (handoff, url) => { said.push(`keep ${url} ${filledCount(handoff)}`); },
     waitFilled: async (cdp, want) => { said.push(`wait ${want}`); return FIELDS(own); },
     handOver: async (id, reason) => { said.push(`hand over ${id} ${reason}`); return handOver; },
-    port: 1, token: () => 't', log: () => {},
+    port: 1, token: () => 't', log: () => {}, ...(atCheck ? {atCheck} : {}),
   });
   return {jobs, said, browsers};
 }
@@ -89,6 +89,45 @@ test('a page that does not open is not marked and holds no place', async () => {
   assert.equal((await jobs.start(item('a'))).state, 'not-opened');
   assert.ok(!said.some(line => line.startsWith('hand over')));
   assert.equal(jobs.openCount(), 0);
+});
+
+// Why (CI run 52506752240, 29 Dec 2026): after a restart the drawer alone started a move with no hidden copy. It opened the employer's site with nobody pressing, and it ended after the person's Continue,
+// marked the job as open in Jobadabra's browser and closed the form Continue had just filled.
+test('a job at a check with no hidden copy opens nothing; once its copy is back it moves', async () => {
+  let there = false;
+  const {jobs, said} = world({page: () => there});
+  assert.equal((await jobs.start(item('a'))).state, 'no-page');
+  assert.ok(!said.some(line => /^(open|hand over)/.test(line)), said.join(', '));
+  assert.equal(jobs.openCount(), 0, 'it holds no place');
+  there = true;
+  assert.equal((await jobs.start(item('a'))).state, 'shown');
+});
+
+test('a job already moved (after a restart) opens there again with no hidden copy', async () => {
+  const {jobs} = world({page: () => false});
+  assert.equal((await jobs.start({...item('a'), moved: true})).state, 'shown');
+});
+
+test('a job that left its check while the own copy filled (Continue pressed) is not handed over', async () => {
+  let held = true;
+  const {jobs, said} = world({atCheck: () => held});
+  const moving = jobs.start(item('a'));
+  held = false;
+  assert.equal((await moving).state, 'left-check');
+  assert.ok(!said.some(line => line.startsWith('hand over')), said.join(', '));
+  assert.equal(said.at(-1), 'close a');
+});
+
+// The app's own wiring: the drawer's ask for the page of such a job starts no browser.
+test('the drawer\'s ask after a restart, with the hidden copy gone, opens nothing', async () => {
+  const {wireOwnBrowser} = await import('../../../lib/own-browser-wiring.js');
+  const states = [], row = {url: 'https://jobs.example.com/o/a', background: {manualOverride: true, reason: 'captcha_runtime'}};
+  const wired = wireOwnBrowser({folder: '/nowhere', record: () => row, controller: () => ({page: async () => null}), readHidden: async () => null, handoffOf: async () => null, port: 1, token: () => 't', log: (area, what, facts) => states.push(facts?.state || what)});
+  try {
+    assert.equal(await wired.page(async () => null)('a'), null);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(states, ['no-page']);
+  } finally { wired.stop(); }
 });
 
 test('filledCount counts only fields with a value', () => {
