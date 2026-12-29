@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {UNDERWAY_MS, closeOnProgress, connectUnderway, ignoreGateEvent} from '../../../renderer/notion-connect-rules.js';
+import {UNDERWAY_MS, closeOnProgress, connectUnderway, ignoreGateEvent, notionChoice} from '../../../renderer/notion-connect-rules.js';
 
 test('a connect is underway for five minutes after its last news, then it is over', () => {
   const now = 1_000_000_000;
@@ -28,4 +28,11 @@ test('the prompt\'s page uses the rules for both the gate event and the progress
   assert.match(source, /ignoreGateEvent\(\{since: underwaySince\}\)/);
   assert.match(source, /closeOnProgress\(\{dialogOpen: dialog\.open, ownConnect: own\}\)/);
   assert.match(source, /box\.connecting = true/);
+});
+
+test('before Notion opens, the prompt names the button to press: their pages when they have a workspace, else the template', () => {
+  assert.equal(notionChoice({mode: 'connect', pageId: 'p'}), 'pages');
+  assert.equal(notionChoice({mode: 'connect-move', pageId: ''}), 'template');
+  assert.equal(notionChoice({mode: 'move', pageId: 'p'}), '', 'connected already: Notion is not opened');
+  assert.equal(notionChoice({mode: 'connect', pageId: 'p', imported: true}), '', 'after an import its own warning says it: one box, not two');
 });

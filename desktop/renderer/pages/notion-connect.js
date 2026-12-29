@@ -1,11 +1,12 @@
 // Connecting Notion from anywhere in the window (Notion later: the app only tries until it is connected): the dialog with the
 // advantages, the locked pages, and the listener for any action that answers {needsNotion, reason} (see preload.cjs).
 import '../../i18n/screens-pages.js';
+import '../../i18n/notion-choice.js';
 import {t} from '../../i18n/index.js';
 import {$, message, show} from './core.js';
 import {el, notionBenefits, notionGate} from '../components.js';
 import {GATE_FOOTNOTE, GATE_TITLE, LOCKED_VIEWS, WHY_CHOICES} from '../notion-benefits.js';
-import {closeOnProgress, connectMode, GO_LABEL, ignoreGateEvent, moveAfterConnect} from '../notion-connect-rules.js';
+import {closeOnProgress, connectMode, GO_LABEL, ignoreGateEvent, moveAfterConnect, notionChoice} from '../notion-connect-rules.js';
 import {MOVE_WORDS, movedText} from '../store-move-text.js';
 import {shared} from './shared.js';
 import {signInWait} from '../sign-in-wait.js';
@@ -43,6 +44,16 @@ function progressLine({found, total, building, waitingPage, template, moving}) {
     : t('pagesDynamicProfileReady.m281', {"found": found, "total": total});
 }
 
+// What to press on Notion's own page, said before it opens (rules notionChoice). Their page's name when the app kept it.
+function choiceWords(mode) {
+  const settings = shared.state?.settings || {};
+  const choice = notionChoice({mode, pageId: settings.notionIds?.NOTION_PROFILE_PAGE_ID, imported: !!settings.importedNotion});
+  if (!choice) return '';
+  if (choice === 'template') return t('notionChoice.template');
+  const kept = settings.notionPage || {}, name = kept.page === settings.notionIds.NOTION_PROFILE_PAGE_ID ? kept.name : '';
+  return t('notionChoice.pages', {page: name ? t('notionChoice.named', {name}) : t('notionChoice.unnamed')});
+}
+
 // The prompt's words for its mode (rules connectMode): "Connect and move" with the move said up front, "Move to Notion" when connected already.
 function setMode(box) {
   // Connected is read from the store's own answer: state.notion holds Notion's pages only while Notion holds the data (main.js state).
@@ -57,6 +68,10 @@ function setMode(box) {
   show($('notion-connect-benefits'), box.mode !== 'move');
   show($('notion-connect-note'), box.mode !== 'move');   // the sign-in footnote: no sign-in when Notion is connected already
   $('notion-connect-go').textContent = GO_LABEL[box.mode];
+  const choice = choiceWords(box.mode), note = $('notion-connect-choose');
+  note.querySelector('strong').textContent = t('notionChoice.title');
+  note.querySelector('p').textContent = choice;
+  show(note, !!choice);
 }
 
 // reason: a key of lib/notion-gate.js REASONS, or 'none' (Settings). where: dialog | settings.
@@ -90,6 +105,7 @@ async function move(box) {
   if (!result?.ok) {
     // Stopped: nothing changed, the data is still on this Mac; the prompt stays open with "Move to Notion" to try again.
     box.mode = 'move';
+    show($('notion-connect-choose'), false);   // retrying only moves: Notion's page is not opened again
     $('notion-connect-go').textContent = GO_LABEL.move;
     message('notion-connect-message', result?.text || result?.error || t('pagesStrategy.notMoved'), 'error');
     box.then?.(result);
@@ -143,6 +159,8 @@ export function showNotionPanel() {
   const list = $('set-notion-benefits');
   if (!list.children.length) list.replaceChildren(...notionBenefits().children);
   show(list, !on);
+  $('set-notion-choose').textContent = on ? choiceWords('connect') : '';
+  show($('set-notion-choose'), on);
   $('set-notion-oauth').textContent = on ? t('pagesStrategy.reconnectNotion') : t('pagesStrategy.connectNotion');
 }
 

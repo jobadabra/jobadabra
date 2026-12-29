@@ -4,7 +4,7 @@
 // This file: finding and connecting the databases, and the workspace page (name). Pieces: notion-core.js (call, pace),
 // notion-write.js, notion-read.js; this file re-exports their public names.
 import {TEMPLATE, call, liveOnly, normalise, searchAll, titleOf} from './notion-core.js';
-export {ARCHIVED, TEMPLATE, _pace, _trees, call, normalise, useClock, useSleep} from './notion-core.js';
+export {ARCHIVED, TEMPLATE, _pace, _trees, call, normalise, titleOf, useClock, useSleep} from './notion-core.js';
 export {appendAnswer, appendBullets, blockSignature, ensurePage, findPageBeside, markdownBlocks, pageUrl, patchPlan, rewriteTuning, writePage} from './notion-write.js';
 export {appendHeading, deleteBlock, insertBulletsAfter, pageText, pageTree, setBlockText, setRowCell, snapshotStrategy, textBlocks} from './notion-read.js';
 

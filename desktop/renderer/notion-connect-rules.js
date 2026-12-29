@@ -25,5 +25,7 @@ export function connectMode({store, connected}) {
 // After a connect from that prompt: the data stayed on this Mac (an empty store switched at connect, lib/store-handlers.js
 // startOnNotionIfEmpty), so the move the prompt announced runs now.
 export const moveAfterConnect = result => !!result?.ok && !!result.stayedOnMac;
+// Which of Notion's two buttons to press: 'pages' for someone with a workspace of their own, else 'template'; '' when Notion is not opened (a move only).
+export const notionChoice = ({mode, pageId, imported}) => (mode === 'move' || imported ? '' : pageId ? 'pages' : 'template');
 // The prompt's button for each mode.
 export const GO_LABEL = {connect: t('helperTail.connectNotion'), 'connect-move': t('helperTail.connectMove'), move: t('helperTail.moveNotion')};
