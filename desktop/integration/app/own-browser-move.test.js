@@ -10,6 +10,8 @@ import {handoffOver} from '../../lib/live-view-handlers.js';
 import {MOVED, createOwnBrowserJobs, filledCount} from '../../lib/own-browser-jobs.js';
 import {waitFilled} from '../../lib/own-browser-wiring.js';
 import {createPageBrowser} from '../../lib/page-browser/index.js';
+import {keepForJob, take} from '../../lib/ready-handoff.js';
+import {sessionTabUrl} from '../../lib/session-tab.js';
 import {createStandIn} from '../../ready-fill/stand-in.mjs';
 import {needsElectron} from '../../test/needs-electron.js';
 import {PDF, PERSON, own, practiceExtension, practiceSite} from './page-browser-site.js';
@@ -17,15 +19,18 @@ import {PDF, PERSON, own, practiceExtension, practiceSite} from './page-browser-
 // What the hidden tab held when the check stopped it: `n` filled fields.
 const hiddenWith = n => ({url: 'http://127.0.0.1:1/form', snapshot: {fields: Array.from({length: n}, (_, i) => ({id: `h${i}`, label: `Question ${i}`, value: `answer ${i}`}))}});
 
-/** One move of the practice job held at a check, the hidden tab holding `hidden` fields. -> what happened, in order, and what the site saw. */
-async function moveWith(hidden) {
+// The hidden tab's hand-off as live.mjs reads it: its page's own address, with the session's fill mark, and its filled fields.
+const hiddenOn = url => ({url: sessionTabUrl(url, 'practice'), snapshot: {fields: ['first_name', 'last_name', 'email'].map(id => ({id, type: 'text', label: id, value: `kept ${id}`})), files: []}});
+
+/** One move of the practice job held at a check, the hidden tab holding `hidden` fields (or, `handoff`: its real hand-off, kept as the app keeps it and asked for by the own copy). -> what happened, in order, and what the site saw. */
+async function moveWith(hidden, {handoff} = {}) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-own-move-')), site = await practiceSite(), url = site.at('with-frame'), notes = [], said = [];
   const answer = () => ({answers: [], usd: 0});
-  const standIn = await createStandIn({contact: PERSON, jobs: [{id: 'practice', url, title: 'Practice Engineer', company: 'Practice Company', kit: {answers: []}, cv: PDF}]}, {answer, pageKind: () => ({role: 'form', kind: 'form'}), log: (...line) => notes.push(JSON.stringify(line).slice(0, 300))});
+  const standIn = await createStandIn({contact: PERSON, jobs: [{id: 'practice', url, title: 'Practice Engineer', company: 'Practice Company', kit: {answers: []}, cv: PDF}]}, {...(handoff && {routes: {'/extension/ready-handoff': body => ({handoff: take(body.url, url)})}}), answer, pageKind: () => ({role: 'form', kind: 'form'}), log: (...line) => notes.push(JSON.stringify(line).slice(0, 300))});
   const browsers = [];
   const jobs = createOwnBrowserJobs({
     makeBrowser: () => { const browser = createPageBrowser({folder: path.join(folder, 'browser'), ...own(), extensionFrom: practiceExtension(path.join(folder, 'extension')), log: (...line) => notes.push(JSON.stringify(line).slice(0, 300))}); browsers.push(browser); return browser; },
-    readHidden: async () => hiddenWith(hidden), keep: () => said.push('kept'),
+    readHidden: async () => (handoff ? handoff(url) : hiddenWith(hidden)), keep: handoff ? keepForJob : () => said.push('kept'),
     waitFilled: async (cdp, want) => { const got = await waitFilled(cdp, want, {handoffOf: handoffOver}); said.push(`filled ${filledCount(got)} of ${want}`); return got; },
     handOver: async (id, reason) => { said.push(`hand over ${reason}, shown: ${jobs.shown(id)}`); return {ok: true}; },
     port: standIn.port, token: () => 'night',
@@ -60,6 +65,17 @@ test('a job held at a check moves as one copy: filled there beside the check, ha
     const after = await moved.readAgain(), values = handoff => (handoff.snapshot?.fields || []).map(field => [field.id || field.name, field.value]);
     assert.deepEqual(values(after), values(before));
     assert.ok(filledCount(after) >= 3);
+  } finally { await moved.end(); }
+});
+
+// Why (CI run 52464282434, 29 Dec 2026): the hidden tab's hand-off names the page it was on, most often the very address the own copy opens. The extension "moved" the tab there, which is no load
+// for an address with a fill mark, so no fill ever began and the move ended "less: want 3, got 0".
+test('a hand-off that names the address the own copy already shows still fills it', needsElectron, async () => {
+  const moved = await moveWith(0, {handoff: hiddenOn});
+  try {
+    const why = `${JSON.stringify([moved.answered, moved.said, moved.seen])}\n${moved.notes.slice(-25).join('\n')}`;
+    assert.equal(moved.answered.state, 'shown', why);
+    assert.equal(moved.seen.sent, 0);
   } finally { await moved.end(); }
 });
 

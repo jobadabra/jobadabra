@@ -10,17 +10,18 @@ const HANDOFF = {url: 'https://job-boards.greenhouse.io/acme/jobs/1#x', cookies:
 const MARKED = 'https://job-boards.greenhouse.io/acme/jobs/1?gh_src=x#jobpilotto-fill=s1';
 
 function world(answer, granted = true) {
-  const session = {}, cookies = [], updates = [], scripts = [], asks = [];
+  const session = {}, cookies = [], updates = [], reloads = [], scripts = [], asks = [];
   const chrome = {
     storage: {session: {set: async items => Object.assign(session, items)}},
     permissions: {contains: async () => granted},
+    tabs: {reload: async tabId => { reloads.push(tabId); }},
     cookies: {set: async cookie => (cookie.name === 'bad' ? null : (cookies.push(cookie), cookie))},
     scripting: {executeScript: async ({func, args}) => { scripts.push(args[0]); return [{result: 1}]; }},
   };
   const api = async (path, init) => { asks.push([path, JSON.parse(init.body).url]); return answer; };
   const sessionGet = async name => ({[name]: session[name]});
   const move = async (tabId, url) => { updates.push([tabId, url]); };
-  return {flow: createReadyHandoff({chrome, api, sessionGet, move}), session, cookies, updates, scripts, asks};
+  return {flow: createReadyHandoff({chrome, api, sessionGet, move}), session, cookies, updates, reloads, scripts, asks};
 }
 
 test('no hand-off for this tab: asked once, nothing changes, the normal fill goes on', async () => {
@@ -49,6 +50,20 @@ test('a hand-off: its cookies set, the night\'s page loaded with the same mark, 
   assert.equal(await w.flow.restoreHandoff(7), 1);
   assert.equal(w.scripts[0].snapshot.fields[0].value, 'Ada');
   assert.equal(await w.flow.restoreHandoff(7), 0, 'once');
+});
+
+// Why (CI run 52464282434, 29 Dec 2026): moving a tab to its own address with its fill mark changes only the fragment, so nothing loads and no fill ever began.
+test('a hand-off naming the address the tab already shows: no move, that load goes on and fills; cookies set after it was asked for are picked up by one reload', async () => {
+  const here = 'https://job-boards.greenhouse.io/acme/jobs/1#jobpilotto-fill=s1';
+  const plain = world({ok: true, handoff: {...HANDOFF, cookies: []}});
+  assert.equal(await plain.flow.takeHandoff(7, here, 'loading'), false, 'the caller goes on: this load is the night\'s page');
+  assert.deepEqual([plain.updates, plain.reloads], [[], []]);
+  assert.equal(await plain.flow.restoreHandoff(7), 1, 'the night\'s storage back on this same page');
+  const signedIn = world({ok: true, handoff: HANDOFF});
+  assert.equal(await signedIn.flow.takeHandoff(7, here, 'loading'), true, 'the caller stops: the reload fills');
+  assert.deepEqual([signedIn.updates, signedIn.reloads], [[], [7]]);
+  assert.equal(await signedIn.flow.takeHandoff(7, here, 'loading'), false, 'not asked again');
+  assert.equal(signedIn.asks.length, 1);
 });
 
 test('cookies not granted (optional permission): the page still moves on, no cookie is set', async () => {

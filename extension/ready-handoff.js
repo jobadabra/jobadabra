@@ -23,7 +23,7 @@ export function restoreInPage(handoff) {
 // mark: the app's fill mark (background.js FILL_MARK)}.
 export function createReadyHandoff({chrome, api, sessionGet, move, decide = () => {}, mark: fillMark = 'jobpilotto-fill'}) {
   const asking = new Map();   // tabId -> {url, ask}: the ask still waiting on the app
-  // While a marked tab first loads: ask once. -> true when the tab was sent on to the night's page (the caller stops; that load comes back here).
+  // While a marked tab first loads: ask once. -> true when the tab was sent on to the night's page, or reloaded (the caller stops; that load comes back here).
   // The page can finish loading while the app still answers (e2e, 18 Oct 2026: the fill began on the first page, then again on the night's): that
   // "complete" waits for the ask, and stops too when the tab moved on.
   async function takeHandoff(tabId, url, status) {
@@ -48,7 +48,12 @@ export function createReadyHandoff({chrome, api, sessionGet, move, decide = () =
     await chrome.storage.session.set({[key(tabId)]: {step: 'restore', handoff}});
     const mark = String(url).includes('#') ? `#${String(url).split('#').slice(1).join('#')}` : '';
     decide('ready', 'open in my browser: the night\'s page', {cookies: set, fields: handoff.snapshot?.fields?.length || 0});
-    await move(tabId, `${handoff.url.split('#')[0]}${mark}`);
+    const night = handoff.url.split('#')[0];
+    if (night !== String(url).split('#')[0]) { await move(tabId, `${night}${mark}`); return true; }
+    // Why (CI run 52464282434, 29 Dec 2026): moving to the address the tab shows changes only the fragment: nothing loads, so no fill ever began.
+    // This load is the night's page. Cookies set after it was asked for need one reload.
+    if (!set) return false;
+    await chrome.tabs.reload(tabId);
     return true;
   }
   // When the page is loaded, before the fill: the night's storage back and the page marked as the night's, once.
