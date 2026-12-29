@@ -1438,6 +1438,7 @@
         <div><h3 data-about-notion>🗂️ Notion</h3><p class="muted status-line" data-secret="NOTION_TOKEN"></p>
           <p class="muted small" data-about-notion data-i18n="screenStaticConnections.text428">Where your applications and interviews are kept. Needed for Always on, Telegram and Gmail. Reconnect if Jobadabra lost access (for example after you removed it in Notion).</p></div>
         <ul class="ui-benefits" id="set-notion-benefits" hidden></ul>
+        <p class="muted small" id="set-notion-choose" data-about-notion hidden></p>
         <div class="inline"><button class="secondary" id="set-notion-oauth" data-i18n="screenStaticConnections.text429">Reconnect with Notion</button></div>
         
         <p class="message" id="set-notion-message"></p>
@@ -2385,10 +2386,12 @@
     <h2 id="notion-connect-title"></h2>
     <p class="ui-gate-reason" id="notion-connect-reason" hidden></p>
     <div class="alert tone-warn" id="notion-connect-import" hidden><i data-icon="alert"></i>
-      <div><strong data-i18n="screenStaticDialogsOne.text754">Pick the workspace your backup used</strong><p data-i18n="screenStaticDialogsOne.text755">Your Profile and job tracking are in the Notion workspace this backup used. On Notion's screen, choose that workspace and your existing Jobadabra page. Don't create a new copy: a new workspace starts with an empty Profile.</p></div></div>
+      <div><strong data-i18n="screenStaticDialogsOne.text754">Pick the workspace your backup used</strong><p data-i18n="screenStaticDialogsOne.text755">Your Profile and job tracking are in the Notion workspace this backup used. On Notion's screen, choose that workspace, then “Select pages to share with Jobadabra”, and tick your Jobadabra page. Don't use the template: it starts with an empty Profile.</p></div></div>
     <!-- Data on this Mac (renderer/notion-connect-rules.js connectMode): connecting is moving, said before the press. -->
     <div class="alert" id="notion-connect-move" hidden><i data-icon="info"></i>
       <div data-about-notion><strong data-i18n="screenStaticDialogsOne.text756">Your data moves to Notion</strong><p data-i18n="screenStaticDialogsOne.text757">Your jobs, applications, interviews and answers on this Mac move into your Notion, once and one way. From then on Jobadabra reads and saves them there; this Mac keeps an archived copy. If it stops halfway, nothing changes and the next try goes on where it stopped.</p></div></div>
+    <div class="alert" id="notion-connect-choose" hidden><i data-icon="info"></i>
+      <div data-about-notion><strong></strong><p></p></div></div>
     <ul class="ui-benefits is-grid" id="notion-connect-benefits"></ul>
     <p class="muted small" id="notion-connect-note"></p>
     <p class="message" id="notion-connect-message"></p>

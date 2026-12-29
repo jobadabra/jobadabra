@@ -10,6 +10,7 @@ import * as claudeCode from './claude-code.js';
 import * as atUpload from './cv-import-at-upload.js';
 import * as cvChange from './cv-change.js';
 import * as cvlib from './cv.js';
+import * as returning from './notion-returning.js';
 import * as notionOAuth from './notion-oauth.js';   // Notion-only: connecting Notion (sign in with Notion), the person's own choice
 import {forWindow} from './site-accounts.js';
 import fs from 'node:fs';
@@ -96,7 +97,12 @@ export function registerSetupHandlers(ctx) {
   handleImportant('notionConnect', 'Connecting Notion', async (_, pasted) => {   // about Notion
     const cleaned = cleanSecret(pasted), {value: token, error} = cleaned;
     if (error) return {ok: false, error: displayText(cleaned, error)};
-    return trackFlow('notion', 'token', attempt => { attempt.step('connect'); return connectNotion(token); }, connectRead);
+    return trackFlow('notion', 'token', async attempt => {
+      attempt.step('connect');
+      const result = await connectNotion(token);
+      if (result.ok) await returning.rememberPage({storage, token, ids: result.ids});
+      return result;
+    }, connectRead);
   });
   // "Connect with Notion": Notion's consent page in the browser, then the same connect as above.
   handleImportant('notionOAuth', 'Connecting Notion', async (_, options = {}) => {   // about Notion
@@ -112,7 +118,11 @@ export function registerSetupHandlers(ctx) {
       }
       getWindow()?.show();
       getWindow()?.focus();
-      return {...await connectNotion(signedIn.access_token, {templateRoot: notionOAuth.templateRoot(signedIn)}), workspace: signedIn.workspace_name};
+      const not = await returning.refusal({storage, token: signedIn.access_token});
+      if (not) { why = 'not_their_page'; return {ok: false, error: not}; }
+      const result = await connectNotion(signedIn.access_token, {templateRoot: notionOAuth.templateRoot(signedIn)});
+      if (result.ok) await returning.rememberPage({storage, token: signedIn.access_token, ids: result.ids});
+      return {...result, workspace: signedIn.workspace_name};
     }, answer => connectRead(why ? {...answer, code: why} : answer));
   });
   ipcMain.handle('notionOAuthCancel', () => notionOAuth.cancel());
