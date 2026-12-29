@@ -126,7 +126,7 @@ test('Apply for me takes only forms the check found fully ready; a captcha, a mi
 test('a form the check matches now counts as ready', async () => {
   const jobs = [job(1)], state = {settings: {setupDone: true, schedule: {apply: 1}, apply: AUTO, scheduledApply: {apply: {since: iso(at(8))}}}}, batches = [];
   const storage = {settings: () => state.settings, saveSettings: patch => (state.settings = {...state.settings, ...patch})};
-  const {check} = createScheduledApply(storage, {browserMissing: () => false, applyBatch: async options => { batches.push(options); return {ok: true}; }, canQueue: () => ({ok: true}), canRead: () => true, list: async () => ({jobs}), sessions: {list: () => [], byUrl: () => null}, clock: () => at(9, 3), log: () => {},
+  const {check} = createScheduledApply(storage, {browserMissing: () => false, applyBatch: async options => { batches.push(options); return {ok: true}; }, canQueue: () => ({ok: true}), canRead: () => true, list: async () => ({jobs}), sessions: {list: () => [], byUrl: () => null}, clock: () => at(9, 3), online: async () => true, log: () => {},
     readiness: () => ({checkOne: async () => ({kit: {ok: true}, check: READY, stored: false})})});
   await check();
   assert.equal(batches.length, 1);
