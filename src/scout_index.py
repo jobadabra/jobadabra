@@ -7,6 +7,7 @@ import contextlib
 import json
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
@@ -247,25 +248,20 @@ def health(db, entries, today, failed=()):
     since the last read, new: last day it listed more jobs than before}.
     6 Oct 2026: a feed counted as alive only while it had a job in the central scout's own IT scope, so every shop, warehouse or care
     employer an install found would have left the list after 90 days. Now any open job keeps it, whatever the trade."""
-    db.execute('CREATE TABLE IF NOT EXISTS feed_health (ats TEXT NOT NULL, slug TEXT NOT NULL, first_checked TEXT NOT NULL, '
-               'last_relevant TEXT, PRIMARY KEY (ats, slug))')
-    have = {row[1] for row in db.execute('PRAGMA table_info(feed_health)')}
-    for column, kind in (('last_ok', 'TEXT'), ('fails', 'INTEGER DEFAULT 0'), ('jobs', 'INTEGER'), ('last_new', 'TEXT'), ('last_listed', 'TEXT')):
-        if column not in have:
-            db.execute(f'ALTER TABLE feed_health ADD COLUMN {column} {kind}')   # a table from before 6 Oct 2026
+    scout_carry.ensure_health(db)
     cutoff = (datetime.fromisoformat(today) - timedelta(days=QUIET_DAYS)).date().isoformat()
     quiet, fresh = set(), {}
     for entry in failed:
         key = (entry['ats'], entry['slug'])
         db.execute('INSERT OR IGNORE INTO feed_health (ats, slug, first_checked) VALUES (?, ?, ?)', (*key, today))
-        db.execute('UPDATE feed_health SET fails = COALESCE(fails, 0) + 1 WHERE ats = ? AND slug = ?', key)
+        db.execute('UPDATE feed_health SET fails = COALESCE(fails, 0) + 1, last_try = ? WHERE ats = ? AND slug = ?', (today, *key))
     for entry in entries:
         key, jobs = (entry['ats'], entry['slug']), int(entry.get('jobs') or 0)
         db.execute('INSERT OR IGNORE INTO feed_health (ats, slug, first_checked) VALUES (?, ?, ?)', (*key, today))
         before = db.execute('SELECT jobs FROM feed_health WHERE ats = ? AND slug = ?', key).fetchone()[0]
-        db.execute('UPDATE feed_health SET last_ok = ?, fails = 0, jobs = ?, last_new = CASE WHEN ? > COALESCE(jobs, 0) THEN ? ELSE last_new END, '
+        db.execute('UPDATE feed_health SET last_try = ?, last_ok = ?, fails = 0, jobs = ?, last_new = CASE WHEN ? > COALESCE(jobs, 0) THEN ? ELSE last_new END, '
                    'last_listed = CASE WHEN ? > 0 THEN ? ELSE last_listed END, last_relevant = CASE WHEN ? THEN ? ELSE last_relevant END '
-                   'WHERE ats = ? AND slug = ?', (today, jobs, jobs, today, jobs, today, bool(entry.get('relevant')), today, *key))
+                   'WHERE ats = ? AND slug = ?', (today, today, jobs, jobs, today, jobs, today, bool(entry.get('relevant')), today, *key))
         row = db.execute('SELECT first_checked, last_listed, last_ok, fails, last_new FROM feed_health WHERE ats = ? AND slug = ?', key).fetchone()
         if (row[1] or row[0]) < cutoff:
             quiet.add(key)
@@ -406,7 +402,14 @@ def publish_index(feeds, url, key, send=None, stats=None, nofeed=None, boards=No
             return response.status
     request = urllib.request.Request(url, data=body, method='PUT', headers={
         'Authorization': f'Bearer {key}', 'Content-Type': 'application/json', 'User-Agent': ats.USER_AGENT})
-    status = (send or put)(request)
+    try:
+        status = (send or put)(request)
+    except urllib.error.HTTPError as error:   # Why (29 Dec 2026): the log said "409: Conflict" only; the site's own reason ("8418 feeds would replace 13267") is in the body
+        try:
+            reason = error.read(300).decode('utf-8', 'replace')
+        except Exception:  # noqa: BLE001 — a body cut short never hides the status
+            reason = str(error.reason)
+        raise RuntimeError(f'index upload answered {error.code}: {reason}') from error
     if status != 200:
         raise RuntimeError(f'index upload answered {status}')
     return len(feeds)

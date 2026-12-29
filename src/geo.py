@@ -5,6 +5,7 @@ and haversine distance. Fixed words in, validated numbers out: a bad answer is d
 profile, no employer), so the cache holds no personal data and can be shared as product data later.
 Tests: tests/unit/ai/test_geo.py. Read by: src/ai/place_triage.py (fast path before asking the model where a job is).
 """
+import functools
 import json
 import math
 import re
@@ -48,10 +49,19 @@ def norm(text):
     return ' '.join(str(text or '').lower().split())[:KEY_WIDTH]
 
 
+@functools.lru_cache(maxsize=1)
+def _parse(path, modified, size):
+    """The file's answers, once per change of it (`modified`, `size`); a failed parse raises and is not kept."""
+    data = json.loads(path.read_text())
+    return data if isinstance(data, dict) else {}
+
+
 def _read():
+    """The answers on disk; each caller gets its own map (it adds what it asks) over shared entries, which no caller changes.
+    Why (29 Dec 2026): every call parsed the whole file, about 15 times a feed, 89% of the CPU of the central scout's feed pass."""
     try:
-        data = json.loads(STORE.read_text())
-        return data if isinstance(data, dict) else {}
+        stat = STORE.stat()
+        return dict(_parse(STORE, stat.st_mtime_ns, stat.st_size))
     except (OSError, ValueError):
         return {}
 
