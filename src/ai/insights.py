@@ -265,26 +265,23 @@ def weekly(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, client=
     return f"Weekly report sent: {report['headline']} ({usd:.3f} USD)"
 
 
-def _checked(client, model, profile, asked, guard, stats):
-    """-> (insight, group, usd, the model that answered): one call, and one more when code refuses the answer (a repeat, a number that is not in the
+def _checked(client, model, profile, asked, guard):
+    """-> (insight, group, the usage of each call): one call, and one more when code refuses the answer (a repeat, a number that is not in the
     statistics); still refused, nothing is sent (skip)."""
-    subjects, usd, answered = guard.allowed_subjects(), 0.0, model
-    content = asked
+    subjects, usages, content = guard.allowed_subjects(), [], asked
     for attempt in (1, 2):
         insight, usage = generate(client, model, profile, content, subjects)
-        cost.add(stats, model, usage)
-        usd += cost.usd(model, usage)
-        answered = cost.answered(model, usage)   # the Model column and the learning rows name the model that answered
+        usages.append(usage)
         if insight['skip']:
-            return insight, '', usd, answered
+            return insight, '', usages
         refusals, group, bad = guard.check(insight)
         if not refusals:
-            return insight, group, usd, answered
+            return insight, group, usages
         print(f"Technical: insight refused (try {attempt}): {'; '.join(refusals)}")
         content = {**asked, 'your_last_answer_was_refused': refusals}
     if guard.droppable(refusals, insight, bad):
-        return {**insight, 'evidence': [line for line in insight['evidence'] if line not in bad]}, group, usd, answered
-    return {**insight, 'skip': True}, '', usd, answered
+        return {**insight, 'evidence': [line for line in insight['evidence'] if line not in bad]}, group, usages
+    return {**insight, 'skip': True}, '', usages
 
 
 def _tried(today):
@@ -328,8 +325,8 @@ def record(insight, today, model, usd):
     """Today's insight as a store record (💡 Insights: title, date, category, the rest as its fields)."""
     return {'day': today.isoformat(), 'category': insight['category'], 'title': insight['headline'][:200], 'fields': {
         'basis': insight['basis'], 'confidence': insight['confidence'], 'sample_size': insight['sample_size'],
-        'evidence': '\n'.join(insight['evidence']), 'action': insight['action'], 'cost': round(usd, 4), 'model': model,
-        **({'data': insight['data']} if insight.get('data') else {})}}
+        'evidence': '\n'.join(insight['evidence']), 'action': insight['action'],
+        **({'data': insight['data']} if insight.get('data') else {}), 'cost': round(usd, 4), 'model': model}}
 
 
 def profile_of(stores):
@@ -371,7 +368,14 @@ def run(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, force=Fals
         from . import engine
         client = engine.client(action='insight')
     print('Insight: asking the AI for today\'s finding…')
-    insight, group, usd, model = _checked(client, model, profile, asked, guard, stats)
+    insight, group, usages = _checked(client, model, profile, asked, guard)
+    usd = 0.0
+    for usage in usages:
+        cost.add(stats, model, usage)
+        usd += cost.usd(model, usage)
+    model = cost.answered(model, usage)   # the Model column and the learning rows name the model that answered
+    if stats is not None:
+        stats.update(pending=1, done=1)
     if insight['skip']:
         if not force:
             _mark_tried(now.date())
@@ -379,8 +383,6 @@ def run(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, force=Fals
     insight = guard.settle(insight, group)
     insight['issues'] = learning.validate(insight.get('issues') or [], data['learning'])
     _log_quality('insight', insight['headline'], insight.get('action'), insight.get('sample_size'))
-    if stats is not None:
-        stats.update(pending=1, done=1)
     row = stores.insights.add(record(insight, now.date(), model, usd))
     learning.publish(stores, insight['issues'], now, model)
     if send:

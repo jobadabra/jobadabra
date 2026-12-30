@@ -150,7 +150,7 @@ class ProfileForTheAIOnNotionTests(unittest.TestCase):
         from datetime import datetime, timezone
         from src.ai import insights
         seen = {}
-        def generate(client, model, profile, stats):
+        def generate(client, model, profile, stats, subjects=None):
             seen['profile'] = profile
             raise RuntimeError('stop here')
         with mock.patch.object(insights, 'market_stats', lambda db, profile, now: {}), \

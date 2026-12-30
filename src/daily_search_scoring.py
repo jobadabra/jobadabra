@@ -1,8 +1,7 @@
 # Search scoring phases: shared timed batches, enrichment and incremental match writes.
 import threading
 
-from .ai import enrich, score, slots
-from .ai.insights_data import GOOD_FIT
+from .ai import enrich, good_fits, score, slots
 from .press import budget, scorer, stage_times, step_yield
 from .daily_helpers import for_job_matches, left_out, no_profile, none_scored, time_budget_on, to_score
 
@@ -215,52 +214,21 @@ def score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budg
         run['warnings'].append(warning)
 
 
-def unread_good_fits(db, dismissed):
-    """Ids of the open jobs that are a good fit and have no posting facts yet, best score first. A store that cannot be read gives none."""
-    try:
-        fits = score.load(db)
-        fit = lambda job: (fits.get(job['id']) or {}).get('score') or 0
-        waiting = [job for job in enrich.pending_jobs(db, 10**9) if fit(job) >= GOOD_FIT and job.get('url') not in dismissed]
-        return [job['id'] for job in sorted(waiting, key=fit, reverse=True)]
-    except Exception as error:  # noqa: BLE001 — the reading never blocks scoring
-        print(f'Warning: good fits to read not listed ({type(error).__name__})')
-        return []
-
-
 def read_good_fits(args, db, run, dismissed, time_budget):
-    """Read the best-scoring unread good fits, GOOD_READS a search at most (1-3 AI calls each), beside the closing scoring pass; returns the call that
-    waits for them (to the run's end) and counts them. Why beside, not after (30 Dec 2026): scoring takes every second while jobs wait for a score, so
-    the reading after it got none from October and the daily insight repeated old postings; seconds kept for it were eaten by scoring calls already
-    running (10 Nov 2026, "0 of 74, Time is up"). Scoring still starts first and keeps all its time (owner, 7 and 10 Nov 2026). Its calls queue at
-    SCORE, so an engine with few slots takes them in turn with the scores."""
-    ids = unread_good_fits(db, dismissed)[:min(GOOD_READS, args.enrich_max)]
+    """Read the best-scoring unread good fits, GOOD_READS a search at most, beside the closing scoring pass (src/ai/good_fits.py); returns the call
+    that waits for them and counts them."""
+    ids = good_fits.unread(db, dismissed)[:min(GOOD_READS, args.enrich_max)]
     if not ids:
         return _nothing
-    stats, failed = {}, []
+    wait = good_fits.read_beside(args.db, ids, args.enrich_max, time_budget)
 
-    def work():
-        from . import store
-        try:
-            own = store.connect(args.db)   # a SQLite connection belongs to the thread that opened it
-            try:
-                with slots.priority(slots.SCORE):
-                    print(enrich.run(own, enrich.DEFAULT_MODEL, args.enrich_max, stats=stats, only_ids=set(ids)))
-            finally:
-                own.close()
-        except Exception as error:  # noqa: BLE001 — AI trouble never blocks the search
-            print(f'Warning: enrichment skipped: {type(error).__name__}: {error}')
-            failed.append(f'enrichment skipped: {type(error).__name__}')
-    thread = threading.Thread(target=work, name='good-fits', daemon=True)
-    thread.start()
-
-    def wait():
-        end = time_budget.end()
-        thread.join(None if end is None else max(0.0, end - time_budget.now()))
-        run['warnings'] += failed
-        if not thread.is_alive():
-            run['enrich'] = dict(stats)
-            run['warnings'] += left_out(run['enrich'], 'read by AI')
-    return wait
+    def count():
+        stats, warnings = wait()
+        run['warnings'] += warnings
+        if stats is not None:
+            run['enrich'] = stats
+            run['warnings'] += left_out(stats, 'read by AI')
+    return count
 
 
 # Enrich imported descriptions without blocking the digest on AI trouble.
