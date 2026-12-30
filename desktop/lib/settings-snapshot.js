@@ -110,7 +110,7 @@ export const SKIP = {
   // A mark of when something ran, was asked, told or offered: no choice of the person's.
   marks: ['afterImport', 'aiEngineOffered', 'alwaysOnAsk', 'alwaysOnAsked', 'answerClarityRubric', 'asks', 'autoCheck', 'autoPrepTried', 'boardNewsAt', 'cvAddedAt', 'detailsKindsAt', 'detailsNotesAt', 'detailsTidy', 'deviceProof',
     'eligibilityFold', 'eligibilityOlder', 'emailConsentAsked', 'employersSyncedTo', 'factAsksDay', 'factsMovedFor', 'factsWaiting', 'fewJobsNudgedFor', 'fewJobsTelegramAt', 'gapsMovedAt',
-    'gapsTidy', 'gmailOffer', 'importedAt', 'insightRetry', 'installSourceAsked', 'installedTwiceAsked', 'intelCoverageAt', 'intelSnapshotDay', 'jobsAskFor', 'lastBackupAt', 'lastBackupFile', 'lastInsightAt',
+    'gapsTidy', 'gmailOffer', 'importedAt', 'insightRetry', 'installSourceAsked', 'installedTwiceAsked', 'intelCoverageAt', 'intelSnapshotDay', 'jobsAskFor', 'lastBackupAt', 'lastBackupFile', 'restoresSeen', 'lastInsightAt',
     'lastMailAt', 'lastMailOkAt', 'mailAfterSend', 'sentJobs', 'owedSends', 'lastRunVersion', 'lastScoutAt', 'lastSearchAt', 'lastSearchOk', 'lastSearchStartedAt', 'searchRetries', 'lastStartedVersion', 'leaveAsked', 'mailAutomationOnAt',
     'mailPressesWritten', 'mailRowsAppOff', 'notificationsHintAt', 'mailRowsPressed', 'mailRowsSettled', 'missingFactsOffered', 'nextStep', 'notifyEmailAt', 'notifyOffer', 'onboarding', 'ownKeyHintSeen', 'planWarned',
     'profileMovedAt', 'ready', 'refusedCheckWaiting', 'refusedIncognitoWaiting', 'refusedOffer', 'reminded', 'reportedFailures', 'reportsSent', 'runsSyncedTo', 'scoutDefaultPinned',

@@ -26,6 +26,7 @@
  "pages/plan-promo.js": 2,
  "pages/plan-signin.js": 2,
  "pages/plan-waitlist.js": 1,
+ "pages/restore.js": 1,
  "pages/session-needs.js": 3,
  "pages/strategy-review.js": 2,
  "pages/strategy-targets.js": 1,

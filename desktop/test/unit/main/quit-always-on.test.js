@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {messages} from '../../../i18n/catalogs/quit-popup.js';
-import {answered, asked, check, hoursFor, offerNow, settle} from '../../../lib/quit-always-on.js';
+import {answered, asked, check, hoursFor, offerNow, sending, settle} from '../../../lib/quit-always-on.js';
 import {PAUSE_AFTER_DAYS} from '../../../shared/app-core/always-on.js';
 
 const KEY = `JPF1.install-1.${'a'.repeat(32)}`;
@@ -43,9 +43,19 @@ test('the site\'s word: on, off, no account, or nobody can say', async () => {
 test('on at the site and off here: this computer takes it over with the address of the press', async () => {
   const s = store(), given = [];
   asked(s, 'a@example.test');
+  sending(s);
   const turnOn = async (_, more) => { given.push(more); s.saveSettings({hostedSearch: {on: true, copiedAt: 'now'}}); return {ok: true}; };
   assert.deepEqual(await check(s, {...site(200, {schedule: {state: 'on'}}), turnOn}), {known: true, on: true, profile: true});
   assert.deepEqual(given, [{email: 'a@example.test'}]);
+});
+
+test('a press that never reached the site: Always on there is another computer\'s, so it is not taken over, now or at the next start', async () => {
+  const s = store(), turnOn = () => assert.fail('that would write over the other computer\'s copy');
+  asked(s, 'a@example.test');
+  const on = {...site(200, {schedule: {state: 'on'}}), turnOn};
+  assert.deepEqual(await check(s, on), {known: true, on: false, profile: false});
+  await settle(s, on);
+  assert.equal(s.settings().alwaysOnAsked, null, 'and it is not asked again');
 });
 
 test('the next start asks again only after a press without an answer, and keeps asking until somebody can say', async () => {

@@ -23,6 +23,7 @@ const NOT_A_CARD = {
   'pages/employers-paste.js': 'the Add employers dialog',
   'pages/phone-connect.js': 'the dialog that connects an iPhone: Cancel stops showing the code (nothing is saved before Allow)',
   'pages/employers-board.js': 'the Add a job board dialog: Cancel closes it, Add is its own step (nothing is saved before it)',
+  'pages/restore.js': 'the Restore from Always on dialog: Cancel closes it, Restore is its own step (nothing is saved before it)',
   'pages/plan-waitlist.js': 'the Pro waitlist dialog',
   'pages/plan-promo.js': 'the promo code dialog',
   'pages/settings.js': 'Delete for good / Cancel confirm on Data & backup',

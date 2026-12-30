@@ -32,7 +32,9 @@ function kindOf(storage) {
 }
 
 /** The press is on its way: remembered until an answer is known. */
-export const asked = (storage, email = '') => storage.saveSettings({alwaysOnAsked: {at: new Date().toISOString(), ...(email ? {email} : {})}});
+export const asked = (storage, email = '') => storage.saveSettings({alwaysOnAsked: {at: new Date().toISOString(), sent: false, ...(email ? {email} : {})}});
+/** The site is told now (lib/hosted-handlers.js hostedOn, after its questions). Until then an Always on found at the site is another computer's, never this press. */
+export const sending = storage => { const press = storage.settings().alwaysOnAsked; if (press) storage.saveSettings({alwaysOnAsked: {...press, sent: true}}); };
 /** An answer is known: nothing is asked at the next start. Writes only when a press was remembered. */
 export const answered = storage => { if (storage.settings().alwaysOnAsked) storage.saveSettings({alwaysOnAsked: null}); };
 
@@ -47,6 +49,7 @@ async function siteSays(storage, options) {
 export async function check(storage, {turnOn = turnOnShared, ms = CHECK_MS, ...options} = {}) {
   const said = await within(siteSays(storage, options), ms, {known: false, on: false});
   if (!said.on) return {...said, profile: false};
+  if (!hosted.state(storage).on && storage.settings().alwaysOnAsked?.sent === false) return {known: true, on: false, profile: false};   // another computer's: taking it over would write over its copy
   if (!hosted.state(storage).on) await within(turnOn(storage, {email: storage.settings().alwaysOnAsked?.email || ''}).catch(() => null), ms, null);
   return {...said, profile: !!hosted.state(storage).copiedAt};
 }
