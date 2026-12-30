@@ -63,6 +63,7 @@ import {messages as grow} from './catalogs/pages/grow.js';
 import {messages as readinessTab} from './catalogs/pages/readiness-tab.js';
 import {messages as formFills} from './catalogs/pages/form-fills.js';
 import {messages as misc} from './catalogs/pages/misc.js';
+import {messages as backupPlace} from './catalogs/pages/backup-place.js';
 import {messages as updateProgress} from './catalogs/pages/update-progress.js';
 import {messages as extraCommon} from './catalogs/pages/extra-common.js';
 import {messages as fieldsStatus} from './catalogs/pages/fields-status.js';
@@ -152,6 +153,7 @@ for (const [locale, messages] of Object.entries(gmailTruto)) registerMessages(lo
 for (const [locale, messages] of Object.entries(readinessTab)) registerMessages(locale, 'pagesReadinessTab', messages);
 for (const [locale, messages] of Object.entries(formFills)) registerMessages(locale, 'pagesFormFills', messages);
 for (const [locale, messages] of Object.entries(misc)) registerMessages(locale, 'pagesMisc', messages);
+for (const [locale, messages] of Object.entries(backupPlace)) registerMessages(locale, 'pagesBackupPlace', messages);
 for (const [locale, messages] of Object.entries(updateProgress)) registerMessages(locale, 'pagesUpdateProgress', messages);
 for (const [locale, messages] of Object.entries(extraCommon)) registerMessages(locale, 'pagesExtraCommon', messages);
 for (const [locale, messages] of Object.entries(fieldsStatus)) registerMessages(locale, 'pagesFieldsStatus', messages);
