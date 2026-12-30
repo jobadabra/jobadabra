@@ -48,20 +48,20 @@ No Python rewrite: the kit is already Python and stays Python; the CV and letter
 | Sending | The `prepare` task imports neither the Submit gate nor the fill. A guard test holds that |
 | Switch | Off by default, the owner's account first |
 
-### Inputs from the per-person store (names to agree with its spec, "Server store")
+### Inputs from the per-person store (names as in its spec, jobadabra-web#875, not approved yet)
 
 | Input | Content |
 |---|---|
 | `texts`: `profile`, `answers`, `knowledge` | as today |
 | `matches`, `applications` | as today, with the posting text |
-| Person files, encrypted | `cv.pdf`, `cv.docx`, `cv/cv.json`, `cv/style.css`, `cv/assets/*`, the base cover letter |
-| New record `prepare_inputs`, written by the Mac when the facts change | `version, madeAt, cvHash, cv, cvBase, known, about{kit, cv_tailor, letter}, contact, letterStyle, work, search, ai{kind}, acceptConsents, clickDropdowns, allowIneligible` |
-| Key vault | the person's own API key, read for one run only |
+| `documents`, encrypted: files that belong to no job | `cv.pdf`, `cv.docx`, `cv/cv.json`, `cv/style.css`, `cv/assets/*`, `cover-letter/letter.json` and `.pdf` |
+| `settings.prepare_inputs`, written by the Mac when the facts change | `version, madeAt, cvHash, cv, cvBase, known, about{kit, cv_tailor, letter}, contact, letterStyle, work, search, ai{kind}, acceptConsents, clickDropdowns, allowIneligible` |
+| Key vault | the person's own API key. The container never gets it: it asks the site with its run token and the site makes the AI call, as `api/ready-ai.js` does today |
 
 `prepare_inputs` is derived on the Mac so the server never parses the texts a second time. The about-you bundles already leave out salary and sensitive answers for letters and CVs (`about-you.js` `READERS`).
 
 ### Outputs, per job
-The same shapes as the Mac's: application record, kit section, tailored CV PDF and letter PDF with their records, plus `prepared {state: ready | waits | skipped, reason, by, inputsVersion, madeAt}`. A server write never replaces something the person wrote later (a letter they edited stays).
+The same shapes as the Mac's: application record, kit section, tailored CV PDF and letter PDF with their records, plus `prepared {state: ready | waits | skipped, reason, by, inputsVersion, madeAt}`. Every record carries `rev` and `by`: a server write names the rev it started from, is refused whole if the record moved, and leaves alone anything the person wrote (`source: you`). `prepared` is a new application field.
 
 ## The same as the Mac: how it is shown
 
@@ -83,7 +83,7 @@ Linux runs in CI against the committed expected files; the Mac side is run by ha
 |---|---|
 | Free AI | the same site route, with their install's own limits |
 | Pro | the same route; Claude on the measured steps. **To fix:** `api/ready-ai.js` labels every call `ready-night`, so preparing must send the real step names (`kit`, `tailor`, `job_cover_letter`) or Pro gets the Free model |
-| Own Claude API key | the key from the vault |
+| Own Claude API key | the site calls Claude with it; the key stays outside the container |
 | Own OpenAI, Gemini or OpenRouter key | not in the first version: waits for the Mac |
 | Their Claude Code, Codex or Antigravity plan | waits for the Mac |
 
