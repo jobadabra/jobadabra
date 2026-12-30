@@ -38,6 +38,7 @@ def is_answer(record):
 
 
 MIN_GROUP = 10
+GOOD_FIT = 60   # a job scoring this or more is a good fit: the insight's figures, and the facts read first (src/daily_search_scoring.py)
 
 
 def key(record_id):

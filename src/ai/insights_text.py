@@ -97,6 +97,8 @@ def counted(counts):
 
 def weekly_blocks(report, stats):
     """Page body: the written report, then the numbers behind it."""
+    coverage = stats['market'].get('facts_coverage') or {}
+    stale = not coverage.get('current', True)
     para = lambda kind, content: {'object': 'block', 'type': kind,
                                   kind: {'rich_text': [{'text': {'content': content[:1900]}}]}}
     blocks = ([para('callout', report['finding'])] if report.get('finding') else []) + [para('paragraph', report['summary'])]
@@ -123,16 +125,23 @@ def weekly_blocks(report, stats):
                para('bulleted_list_item', f"Applications: {apps['applications']} total, {apps['applied_last_7_days']} from {days}; "
                                           f"outcomes {counted(apps['outcomes'])}; interview rate of decided {apps['interview_rate_of_decided']}"),
                para('bulleted_list_item', f"Replies, {days}: {counted(week['event_counts'])}"),
-               para('bulleted_list_item', f"Market: {market['open_jobs']} open jobs, {market['eligible']} eligible, "
-                                          f"{market['language_blocked']} need a language you don't have, "
-                                          f"{market['new_last_7_days']} new, {days}"),
-               para('bulleted_list_item', 'Top technologies in best-fit jobs: ' + ', '.join(
-                   f"{t['tech']} {t['jobs']}{'' if t['in_profile'] else ' (not in profile)'}"
-                   for t in market['technologies_in_good_fit_jobs'][:8]))]
+               para('bulleted_list_item', _market_line(market, days, stale)),
+               para('bulleted_list_item', f"Technologies are not shown: posting facts cover {coverage['read']} of {coverage['good_fit_jobs']} good-fit jobs."
+                    if stale else 'Top technologies in best-fit jobs: ' + ', '.join(
+                        f"{t['tech']} {t['jobs']}{'' if t['in_profile'] else ' (not in profile)'}"
+                        for t in market['technologies_in_good_fit_jobs'][:8]))]
     daily = [para('bulleted_list_item', f"{i['date']} · {i['category']}: {i['headline']} — {i['feedback'] or 'no feedback'}")
              for i in week['insights_last_7_days']]
     blocks += [para('heading_3', f'Daily insights, {days}')] + (daily or [para('paragraph', 'None.')])
     return blocks[:95]
+
+
+def _market_line(market, days, stale):
+    """The week's market figures; with out-of-date posting facts, only the ones that do not come from them."""
+    if stale:
+        return f"Market: {market['open_jobs']} open jobs, {market['new_last_7_days']} new, {days}"
+    return (f"Market: {market['open_jobs']} open jobs, {market['eligible']} eligible, {market['language_blocked']} need a language you don't have, "
+            f"{market['new_last_7_days']} new, {days}")
 
 
 def plural(count, singular):
@@ -157,7 +166,10 @@ def week_part(report, data, day, locale='en'):
     The reply rate is low (red) only where the funnel itself says so: enough decided applications and below its rule of thumb (src/notion/funnel.py focus)."""
     say = lambda key, **values: notification_language.render(f'weekly.{key}', values, locale=locale)
     applications, market = data.get('applications') or {}, data.get('market') or {}
+    coverage = market.get('facts_coverage') or {}
     good = next((value for key, value in market.items() if key.startswith('good_fit')), None)
+    if not coverage.get('current', True):
+        good = coverage['good_fit_jobs']   # every scored good fit, not only the ones whose facts were read
     figures = [{'n': str(applications.get('applied_last_7_days') or 0), 'label': say('figSent', days=days_words(applications['period']))}]
     if good is not None:
         figures.append({'n': str(good), 'label': say('figGood')})
