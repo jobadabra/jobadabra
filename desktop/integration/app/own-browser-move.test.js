@@ -23,10 +23,10 @@ const hiddenWith = n => ({url: 'http://127.0.0.1:1/form', snapshot: {fields: Arr
 const hiddenOn = url => ({url: sessionTabUrl(url, 'practice'), snapshot: {fields: ['first_name', 'last_name', 'email'].map(id => ({id, type: 'text', label: id, value: `kept ${id}`})), files: []}});
 
 /** One move of the practice job held at a check, the hidden tab holding `hidden` fields (or, `handoff`: its real hand-off, kept as the app keeps it and asked for by the own copy). -> what happened, in order, and what the site saw. */
-async function moveWith(hidden, {handoff} = {}) {
+async function moveWith(hidden, {handoff, judgeMs = 0} = {}) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-own-move-')), site = await practiceSite(), url = site.at('with-frame'), notes = [], said = [];
   const answer = () => ({answers: [], usd: 0});
-  const standIn = await createStandIn({contact: PERSON, jobs: [{id: 'practice', url, title: 'Practice Engineer', company: 'Practice Company', kit: {answers: []}, cv: PDF}]}, {...(handoff && {routes: {'/extension/ready-handoff': body => ({handoff: take(body.url, url)})}}), answer, pageKind: () => ({role: 'form', kind: 'form'}), log: (...line) => notes.push(JSON.stringify(line).slice(0, 300))});
+  const standIn = await createStandIn({contact: PERSON, jobs: [{id: 'practice', url, title: 'Practice Engineer', company: 'Practice Company', kit: {answers: []}, cv: PDF}]}, {...(handoff && {routes: {'/extension/ready-handoff': body => ({handoff: take(body.url, url)})}}), answer, pageKind: async () => { await new Promise(resolve => setTimeout(resolve, judgeMs)); return {role: 'form', kind: 'form'}; }, log: (...line) => notes.push(JSON.stringify(line).slice(0, 300))});
   const browsers = [];
   const jobs = createOwnBrowserJobs({
     makeBrowser: () => { const browser = createPageBrowser({folder: path.join(folder, 'browser'), ...own(), extensionFrom: practiceExtension(path.join(folder, 'extension')), log: (...line) => notes.push(JSON.stringify(line).slice(0, 300))}); browsers.push(browser); return browser; },
@@ -72,6 +72,17 @@ test('a job held at a check moves as one copy: filled there beside the check, ha
 // for an address with a fill mark, so no fill ever began and the move ended "less: want 3, got 0".
 test('a hand-off that names the address the own copy already shows still fills it', needsElectron, async () => {
   const moved = await moveWith(0, {handoff: hiddenOn});
+  try {
+    const why = `${JSON.stringify([moved.answered, moved.said, moved.seen])}\n${moved.notes.slice(-25).join('\n')}`;
+    assert.equal(moved.answered.state, 'shown', why);
+    assert.equal(moved.seen.sent, 0);
+  } finally { await moved.end(); }
+});
+
+// Why (beta of 30 Dec 2026, run 52770276216): on slow Macs the move ended "less". Nothing is filled until the page has loaded and the AI has said what it is (a first visit: 5-25 s),
+// and 9 s of that read as a fill that stood still.
+test('a page that is slow to be judged still moves: the wait is for the fill, not for a clock', needsElectron, async () => {
+  const moved = await moveWith(3, {judgeMs: 15000});
   try {
     const why = `${JSON.stringify([moved.answered, moved.said, moved.seen])}\n${moved.notes.slice(-25).join('\n')}`;
     assert.equal(moved.answered.state, 'shown', why);

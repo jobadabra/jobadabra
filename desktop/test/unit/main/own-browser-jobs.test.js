@@ -156,10 +156,11 @@ test('the own copy\'s fill is read until it holds as much as the hidden tab, or 
   let at = 0;
   const clock = {sleep: async ms => { at += ms; }, now: () => at};
   const growing = [1, 2, 3, 4].map(FIELDS); let reads = 0;
-  const done = await waitFilled({}, 3, {handoffOf: async () => growing[Math.min(reads++, 3)], ...clock});
+  const ended = {send: async () => ({result: {value: 'done'}})};   // the page says the fill ended (the mark: own-browser-wait.test.js)
+  const done = await waitFilled(ended, 3, {handoffOf: async () => growing[Math.min(reads++, 3)], ...clock});
   assert.equal(filledCount(done), 3, 'stops as soon as it holds what the hidden tab held');
   reads = 0;
-  const stuck = await waitFilled({}, 5, {handoffOf: async () => FIELDS(2), ...clock});
+  const stuck = await waitFilled(ended, 5, {handoffOf: async () => FIELDS(2), ...clock});
   assert.equal(filledCount(stuck), 2, 'a fill that stood still ends with what it holds: the move is refused as less');
   assert.equal(movesToOwn({manualOverride: true, reason: 'captcha_runtime'}), true);
   for (const background of [{manualOverride: true, reason: 'opened_in_window'}, {manualOverride: true, reason: 'submission_outcome_unknown'}, {reason: 'captcha_runtime'}, null]) assert.equal(movesToOwn(background), false);

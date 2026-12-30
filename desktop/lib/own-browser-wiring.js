@@ -10,7 +10,11 @@ const PREFIX = 'own-browser:';
 // A move that did not happen, or a site that refused this browser too: logged and reported with its fixed code (renderer/state-checks.js 'own-browser-move'), so we know on any computer.
 const NOT_MOVED = new Set(['not-opened', 'refused-move', 'less', 'refused']);
 const SWEEP_MS = 30000;   // a sent or cancelled job's copy gives its place up
-const LOOK_MS = 1500, STILL_LOOKS = 6, FILL_MS = 120000;   // a fill that stood still for 6 looks (9 s) is done; 2 min is a hang guard, not a speed limit
+const LOOK_MS = 1500, STILL_LOOKS = 6, FILL_MS = 120000;   // once the fill has ended, 6 unchanged looks (9 s) are its last word; 2 min is a hang guard, not a speed limit
+// The states the extension writes on the page when its fill is over (extension/fill-flow.js writeState, stop.js). No mark, or "running": it has not ended.
+const FILL_ENDED = new Set(['done', 'error', 'account', 'no-form', 'stopped']);
+const FILL_STATE = `(() => { try { return JSON.parse(document.documentElement.dataset.jobpilottoFill).state; } catch { return ''; } })()`;
+const fillEnded = async cdp => FILL_ENDED.has((await cdp.send('Runtime.evaluate', {expression: FILL_STATE, returnByValue: true}).catch(() => null))?.result?.value);
 
 /** Pure: the reasons that move a held job: the site's robot check met during the fill (lib/check-resume.js). */
 export const movesToOwn = background => background?.manualOverride === true && background?.reason === 'captcha_runtime';   // words-ok: our own hand-off reason id
@@ -22,7 +26,10 @@ export const doneWith = row => !row || !!row.outcome || !!row.cancelling || row.
 /** Pure: a job marked open in Jobadabra's browser with no press, whose own copy this run of the app does not hold. */
 export const reopensInOwn = background => background?.manualOverride === true && background?.reason === 'opened_in_window' && !background.submittedAt && !background.humanSubmittedAt;   // words-ok: our own hand-off reason id
 
-/** The own copy's fill, read until it holds `want` fields or stood still. `handoffOf(cdp)`: live.mjs's reader. -> the last hand-off read. */
+/**
+ * The own copy's fill, read until it holds `want` fields, or its fill ended and they stood still. `handoffOf(cdp)`: live.mjs's reader. -> the last hand-off read.
+ * Why (beta of 30 Dec 2026, "less" on slow Macs): nothing is filled until the page has loaded and been judged (5-25 s on a first visit), and 9 unchanged seconds before that read as a finished fill.
+ */
 export async function waitFilled(cdp, want, {handoffOf, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now} = {}) {
   const until = now() + FILL_MS;
   let last = null, still = 0, count = -1;
@@ -30,7 +37,7 @@ export async function waitFilled(cdp, want, {handoffOf, sleep = ms => new Promis
     last = await handoffOf(cdp).catch(() => last);
     const got = filledCount(last);
     if (got >= want && want > 0) return last;
-    still = got === count ? still + 1 : 0; count = got;
+    still = got === count && await fillEnded(cdp) ? still + 1 : 0; count = got;
     if (still >= STILL_LOOKS) return last;
     await sleep(LOOK_MS);
   }
