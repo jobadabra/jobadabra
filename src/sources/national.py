@@ -209,8 +209,12 @@ def _asked_once_refused(request, name, owner, kept):
     #3920, Gitar; Actiris the same, owner, 30 Dec 2026: "Yes, like Job-Room"): never asked again, not even once after a fast burst, and kept across runs until the
     owner has asked the service; the refused read fails as "source failed", never as 0 jobs."""
     from . import host_pace
+
+    def still_allowed():   # another search may have been refused while this request waited its turn
+        if kept.exists():
+            raise Refused(f'{name} refused')
     try:
-        with host_pace.open(request, 20, burst=False) as response:
+        with host_pace.open(request, 20, burst=False, on_attempt=still_allowed) as response:
             return json.load(response), response.headers
     except urllib.error.HTTPError as error:
         if error.code in host_pace.REFUSED:
@@ -281,7 +285,8 @@ def _actiris_get(request):
 
 def _actiris_rows(answer):
     """The offers of one page as jobs: title, employer, commune, date and the offer's own page; no posting text (the search sends none). An offer outside Belgium,
-    with no title or an odd id is dropped. A Brussels-Region postcode says "Brussels" beside its commune, so "Anderlecht" needs no AI call to be in Brussels.
+    with no title or an odd id is dropped. The address ends "#/<id>": normalize_url drops "?reference=" as tracking (#3267), which would make every offer one job,
+    and keeps such a fragment. A Brussels-Region postcode says "Brussels" beside its commune, so "Anderlecht" needs no AI call to be in Brussels.
     Why (#3835): 13 of 15 Le Forem offers that named only a commune waited for a place answer the search never got."""
     from . import aggregators
     jobs = []
@@ -299,7 +304,7 @@ def _actiris_rows(answer):
         employer = employer.get('nomFr') or employer.get('nomNl') if isinstance(employer, dict) else employer if isinstance(employer, str) else ''
         about = ' · '.join(str(offer[key]) for key in ('typeContratLibelle', 'dureeContratLibelle') if offer.get(key))
         jobs.append(aggregators._job('actiris', reference, title[:300], str(employer or '')[:200], _where((commune or code)[:80], 'BE'),
-                                     f'{ACTIRIS_AD}?reference={reference}&type={kind}', str(offer.get('dateModification') or offer.get('dateCreation') or '')[:10], about))
+                                     f'{ACTIRIS_AD}?reference={reference}&type={kind}#/{reference}', str(offer.get('dateCreation') or '')[:10], about))
     total = answer.get('total')
     return jobs, total if isinstance(total, int) and total >= 0 else 0
 

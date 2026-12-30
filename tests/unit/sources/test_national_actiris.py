@@ -9,6 +9,7 @@ import urllib.parse
 from pathlib import Path
 from unittest import mock
 
+from src.notion.dedupe import normalize_url
 from src.sources import host_pace, national
 from tests.unit.sources.test_national import Placed, ROOT, search
 from tests.unit.sources.test_national_jobroom import Feed as Pages, Response
@@ -46,12 +47,13 @@ class ActirisTest(Placed):
         self.assertEqual([(body(r)['offreFilter']['texte'], body(r)['pageOption']['page'], body(r)['pageOption']['pageSize']) for r in feed.sent],
                          [('menuisier', 1, 100), ('Carpenter', 1, 100)])
         self.assertEqual([(j['title'], j['company'], j['location'], j['date_posted']) for j in jobs], [
-            ("Menuisier d'intérieur H/F/X", 'Unknown employer', 'Anderlecht, Brussels, Belgium', '2026-12-30'),
+            ("Menuisier d'intérieur H/F/X", 'Unknown employer', 'Anderlecht, Brussels, Belgium', '2026-12-28'),
             ('Schrijnwerker', 'Example Wood A', 'Brussels, Belgium', '2026-12-02'),
             ('Menuisier H/F/X', 'Unknown employer', 'Roeselare, Belgium', '2026-12-20'),
             ('Menuisier en atelier H/F/X', 'Unknown employer', '3560, Belgium', '2026-12-20')],
             'an offer abroad or with an odd id is dropped; a Brussels-Region postcode says Brussels, so no AI call is needed to place it')
-        self.assertEqual(jobs[0]['url'], 'https://www.actiris.brussels/fr/citoyens/detail-offre-d-emploi/?reference=9000001&type=Hrxml')
+        self.assertEqual(jobs[0]['url'], 'https://www.actiris.brussels/fr/citoyens/detail-offre-d-emploi/?reference=9000001&type=Hrxml#/9000001')
+        self.assertEqual(len({normalize_url(job['url']) for job in jobs}), len(jobs), 'the store keys a job by this: two offers never become one')
 
     def test_an_employer_or_offer_of_another_shape_never_ends_the_read(self):
         offer = RECORDED['offers'][0]
@@ -81,6 +83,14 @@ class ActirisTest(Placed):
                 self.assertEqual(json.loads(self.kept.read_text())['status'], code)
         with mock.patch.object(host_pace, 'open', side_effect=AssertionError('asked again')):
             self.assertEqual(national.read(ACTIRIS, search('Brussels', **CARPENTER)), [])
+
+    def test_a_refusal_kept_while_a_request_waits_its_turn_stops_it(self):
+        def waited(request, timeout, burst, on_attempt):
+            self.kept.write_text('{"status": 403}')   # another search was refused meanwhile
+            on_attempt()
+            raise AssertionError('asked after the refusal')
+        with mock.patch.object(host_pace, 'open', side_effect=waited), self.assertRaises(national.Refused):
+            national.read(ACTIRIS, search('Brussels', **CARPENTER))
 
     def test_an_answer_that_is_no_offer_list_fails_the_read(self):
         with mock.patch.object(host_pace, 'open', return_value=Response({'message': 'no'})), self.assertRaises(ValueError):
