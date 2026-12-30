@@ -13,7 +13,8 @@ async function rig() {
     'events.list': () => events, 'events.add': () => { events.push(args); },
   })[`${entity}.${method}`]?.() ?? null;
   const now = () => 1e12, store = createBackgroundApplyStore({}, {call, now, realNow: now, uuid: () => 'attempt'});
-  const terminals = {list: () => [...records.values()], byUrl: () => null, record: id => records.get(id), report: () => {}, startForm: item => { const record = {...item, startedAt: new Date(now()).toISOString()}; records.set(item.id, record); return record; }};
+  const saved = [];
+  const terminals = {saveNow: () => saved.push(records.get('s1')?.background?.reason), list: () => [...records.values()], byUrl: () => null, record: id => records.get(id), report: () => {}, startForm: item => { const record = {...item, startedAt: new Date(now()).toISOString()}; records.set(item.id, record); return record; }};
   const browser = {ready: () => true, start: async () => ({owner: 'o1'}), pageSocket: async () => null, closeSession: async id => { closed.push(id); return true; }};
   const controller = createBackgroundApplyController({}, {store, now, started: 0, config: () => ({mode: 'fill', chosenAt: 'chosen'}), uuid: () => 's1', terminals, browser,
     stop: () => false, reader: {busy: () => false, take: () => null, takeEnded: () => []}, port: 1, token: () => 'fictional', notify: () => {}, log: () => {}});
@@ -22,7 +23,7 @@ async function rig() {
   const look = async page => controller.handle({action: 'ready', owner: 'o1', session: 's1', ...(await controller.judgment({background: {owner: 'o1', session: 's1'}, sketch: {url: URL_}}, READY)),
     requiredComplete: true, factsOnly: true, pageCurrent: true, safe: true, ...page});
   await look({siteCheck: true});   // held at the site's check, as lib/check-resume.js leaves it
-  return {store, controller, closed, stored: () => store.read(URL_)};
+  return {store, controller, closed, saved, stored: () => store.read(URL_)};
 }
 
 test('a job held at a check becomes "open in Jobadabra\'s browser" and its hidden copy closes', async () => {
@@ -59,4 +60,11 @@ test('once moved, the job never goes back to the hidden, automated Chrome: no cl
   const polled = await controller.handle({action: 'poll', owner: 'o1'});
   assert.equal(polled.jobs.filter(job => job.session === 's1').length, 0, 'no poll opens it in the hidden browser again');
   assert.equal(polled.checks.filter(check => check.session === 's1').length, 0, 'nor checks it there');
+});
+
+// Why (30 Dec 2026, the apply suite's bot-check restart step): the row is written 1.5 s after a change, and an app killed inside that wait came back saying "at a check" for a job already in Jobadabra's browser.
+test('the mark is on this Mac at once, not after the save\'s wait', async () => {
+  const {controller, saved} = await rig();
+  await controller.handOver('s1', async () => null, 'opened_in_window');
+  assert.equal(saved.at(-1), 'opened_in_window');
 });

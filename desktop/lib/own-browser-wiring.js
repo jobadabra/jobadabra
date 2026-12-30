@@ -53,10 +53,23 @@ export function wireOwnBrowser({folder, record, controller, readHidden, handoffO
       const row = record(id); if (!row?.background) return; row.background.ownBrowser = state; report(id);
     },   // kept on the row through each poll (controller cache)
   });
-  const page = heldPage => async id => {
+  if (process.env.JOBADABRA_E2E) globalThis.__jpOwnBrowser = jobs;   // the apply suite reads the own copy's answers and counts the copies: that process has no debugging port
+  // One start per job, so a second ask while it opens waits for the same one.
+  const starts = new Map();
+  const start = (id, item) => {
+    if (!starts.has(id)) starts.set(id, jobs.start(item).catch(error => log('apply', 'own browser: the move failed', {session: id, error: String(error?.message || error).slice(0, 200)})).finally(() => starts.delete(id)));
+    return starts.get(id);
+  };
+  // `opening`: the panel asks to watch the page; only that moves or reopens (owner, 30 Dec 2026: "when its panel is opened"). `probe`: is there a page? Asked by closed drawers and rows, so it starts nothing.
+  // Why (30 Dec 2026, the apply suite's restart step): both moved the job, so after a restart the employer's site opened before any panel.
+  const page = heldPage => async (id, {opening = false, probe = false} = {}) => {
     if (jobs.shown(id)) return `${PREFIX}${id}`;
-    const row = record(id);
-    if (row?.url && (movesToOwn(row.background) || reopensInOwn(row.background))) void jobs.start({id, url: row.url, moved: reopensInOwn(row.background)}).catch(error => log('apply', 'own browser: the move failed', {session: id, error: String(error?.message || error).slice(0, 200)}));
+    const row = record(id), moved = !!row?.url && reopensInOwn(row.background);
+    if (moved && probe) return `${PREFIX}${id}`;
+    if (opening && (moved || (row?.url && movesToOwn(row.background)))) {
+      const started = start(id, {id, url: row.url, moved});
+      if (moved) { await started; if (jobs.shown(id)) return `${PREFIX}${id}`; }   // no hidden copy to show meanwhile
+    }
     return heldPage(id);   // the hidden copy until the own one is shown
   };
   const openCdp = open => async address => {

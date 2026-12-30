@@ -489,7 +489,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
       const handoff = address ? await read(address).catch(() => null) : null;
       const manual = await markManual(item, reason);
       if (manual.ok === false) return {ok: false, why: manual.why || ''};   // not saved: the hidden form stays and nothing opens (A34)
-      await browserOf().closeSession(id).catch(() => false);
+      terminals.saveNow?.(); await browserOf().closeSession(id).catch(() => false);   // written at once: a kill inside the save's wait brought the row back as before the hand-over
       log('apply', 'background application opened in the person\'s browser', {session: item.id, handoff: !!handoff, reason});
       return {ok: true, handoff};
     });

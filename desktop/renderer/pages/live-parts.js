@@ -3,6 +3,7 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {oneCount} from '../session-steps-list.js';
+import {DROPPED} from '../live-view-state.js';
 import {actionButton} from './action-row.js';
 import {$} from './core.js';
 
@@ -50,9 +51,12 @@ export const findCheck = (item, company) => window.pilot.reviewFocus(item.id, ''
  * It only looks: it never opens a closed form again, takes no focus from a box the person types in, and solves nothing.
  */
 export async function checkOpens(v, card, {find, watch, current}) {
-  if (card.kind !== 'check') { v.checkShown = false; return; }
-  if (v.checkShown || v.state.kind !== 'hidden') return;
-  v.checkShown = true;
+  if (card.kind !== 'check') { v.checkShown = ''; return; }
+  // Why (30 Dec 2026, the apply suite's bot-check restart step): the move to the app's own browser closes the copy being watched, and the card is still the same check: the own copy opens in its place, once.
+  if ($('ss-drawer-layer')?.hidden === true) return;   // a drawer the person has not opened watches nothing (30 Dec 2026: that watch moved a job to the app's own browser)
+  const which = card.own === 'shown' && v.state.note === DROPPED ? 'own' : 'check';
+  if (v.state.kind !== 'hidden' || v.checkShown === 'own' || (v.checkShown && which !== 'own')) return;
+  v.checkShown = which;
   const result = await Promise.resolve(find?.()).catch(() => null);
   if (current() && v.card?.kind === 'check' && v.state.kind === 'hidden') watch(result?.taken === true);
 }

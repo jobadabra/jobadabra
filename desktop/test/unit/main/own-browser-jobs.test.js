@@ -124,9 +124,25 @@ test('the drawer\'s ask after a restart, with the hidden copy gone, opens nothin
   const states = [], row = {url: 'https://jobs.example.com/o/a', background: {manualOverride: true, reason: 'captcha_runtime'}};
   const wired = wireOwnBrowser({folder: '/nowhere', record: () => row, controller: () => ({page: async () => null}), readHidden: async () => null, handoffOf: async () => null, port: 1, token: () => 't', log: (area, what, facts) => states.push(facts?.state || what)});
   try {
-    assert.equal(await wired.page(async () => null)('a'), null);
+    assert.equal(await wired.page(async () => null)('a', {opening: true}), null);
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(states, ['no-page']);
+  } finally { wired.stop(); }
+});
+
+// Why (30 Dec 2026, the apply suite's bot-check restart step): the closed drawer and every Needs you row ask whether a page is there (livePage), and that ask moved the job, or opened the employer's site
+// again after a restart, before any panel was opened (owner: it moves when its panel is opened).
+test('asking whether a job has a page starts no browser; a moved one has a page to open', async () => {
+  const {wireOwnBrowser} = await import('../../../lib/own-browser-wiring.js');
+  const said = [], rows = {a: {url: 'https://jobs.example.com/o/a', background: {manualOverride: true, reason: 'captcha_runtime'}}, b: {url: 'https://jobs.example.com/o/b', background: {manualOverride: true, reason: 'opened_in_window'}}};
+  const wired = wireOwnBrowser({folder: '/nowhere', record: id => rows[id], controller: () => ({page: async () => null}), readHidden: async () => null, handoffOf: async () => null, port: 1, token: () => 't', log: (area, what) => said.push(what)});
+  try {
+    const page = wired.page(async id => `held ${id}`);
+    assert.equal(await page('a', {probe: true}), 'held a', 'a job at its check: the hidden copy\'s answer');
+    assert.equal(await page('b', {probe: true}), 'own-browser:b', 'moved: its panel opens it there');
+    assert.equal(await page('a'), 'held a', 'a read of the page (a field, a Send) moves nothing either');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(said, []);
   } finally { wired.stop(); }
 });
 

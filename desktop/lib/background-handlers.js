@@ -50,7 +50,8 @@ function lookForCutOff({storage, moves, touchJobs, toWindow}) {
   // After the moves, beside the look: sent Sends of the last week whose reservation a quit cut off get it (send-at-once; the store logs each failure; it changes no state).
   const repair = () => { void apply.repairSent().catch(error => appLog('apply', `sent Sends not repaired: ${error.message}`)); };
   void (touchJobs ? moves.catch(() => {}) : Promise.resolve()).then(repair);
-  return (touchJobs ? moves.catch(() => {}) : Promise.resolve()).then(() => apply.sweepInterrupted()).then(() => tellContinuing(apply.continuing(), toWindow, apply.continuingOne())).catch(error => appLog('apply', `interrupted presses not checked: ${error.message}`));
+  return (touchJobs ? moves.catch(() => {}) : Promise.resolve()).then(() => apply.sweepInterrupted())
+    .then(handed => appLog('apply', 'forms from the last run looked at', {handed: handed?.length || 0})).then(() => tellContinuing(apply.continuing(), toWindow, apply.continuingOne())).catch(error => appLog('apply', `interrupted presses not checked: ${error.message}`));
 }
 
 export function registerBackgroundHandlers(ctx) {

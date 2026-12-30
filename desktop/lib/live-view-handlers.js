@@ -114,7 +114,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   ipcMain.handle('livePage', async (_, session) => {
     if (DEMO) return {open: false, demo: true, error: 'The demo app has no hidden browser.'};
     if (there?.has(String(session || ''))) return {open: null, held: await there.look(String(session))};
-    const address = await page(String(session || '')).catch(() => undefined);
+    const address = await page(String(session || ''), {probe: true}).catch(() => undefined);
     const at = savedAt(String(session || ''));
     const result = address === undefined ? {open: null} : address ? {open: true} : {open: false, error: CLOSED};
     return at === null ? result : {...result, savedAt: at};
@@ -131,7 +131,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // One opening of the view, the person's or (`again`) one that comes back by itself after its connection closed (live-back.js): the same open `mine`, for the same window.
   async function show(id, mine, say, {keepPlace = false, again = false} = {}) {
     const dropped = {ok: false, error: 'The live page was closed before it opened.'};
-    const address = await page(id).catch(() => undefined);
+    const address = await page(id, {opening: true}).catch(() => undefined);
     if (stale(id, mine)) return dropped;
     if (address === undefined) return {ok: false, error: 'Jobadabra\'s browser did not answer. Press Watch live to ask again.'};
     if (!address) return {ok: false, closed: true, error: CLOSED};
