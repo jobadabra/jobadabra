@@ -44,6 +44,7 @@ import {init as reports} from './pages/reports.js';
 import {init as matchCheck} from './pages/match-check.js';
 import {init as tune} from './pages/tune.js';
 import {init as focus} from './pages/focus.js';
+import {init as afterImport} from './pages/after-import.js';   // what to reconnect after a backup was imported
 import {init as feedback} from './pages/feedback.js';
 import {init as logs} from './pages/logs.js';
 import {init as happened} from './pages/happened.js';
@@ -172,6 +173,7 @@ tune();
 await calendar();
 reports();
 await focus();
+afterImport();
 await feedback();
 await logs();
 await happened();

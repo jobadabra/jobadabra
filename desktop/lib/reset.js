@@ -11,6 +11,7 @@ import * as startupMove from './startup-move.js';
 import * as tracker from './tracker-snapshot.js';
 import {writePrivate} from './private-file.js';
 import {LEGACY_NAME} from './app-identity.js';
+import {importedSettings} from './after-import.js';
 
 const MARKER = 'reset-pending.json';
 export const KEYS_FILE = 'keys.json';  // an export's keys, in plain text (only when the user asked for them)
@@ -71,7 +72,7 @@ export async function exportTo(dir, file, {keys = null, accounts = null, version
 }
 
 // Import: unpack next to the data folder and check it's a Jobadabra export; the swap happens at the next start.
-export async function stageImport(dir, file, {onProgress, signal} = {}) {
+export async function stageImport(dir, file, {onProgress, signal, now = new Date()} = {}) {
   const staged = `${dir} (import)`;
   fs.rmSync(staged, {recursive: true, force: true});
   fs.mkdirSync(staged, {recursive: true});
@@ -83,6 +84,11 @@ export async function stageImport(dir, file, {onProgress, signal} = {}) {
     fs.rmSync(staged, {recursive: true, force: true});
     throw new Error('This file is not a Jobadabra export');
   }
+  // Automatic applying goes off in the copy, before the folder is swapped in (lib/after-import.js). Settings that cannot be read are read as none by the app too (lib/storage.js): nothing is on in them.
+  const settingsFile = path.join(staged, 'settings.json');
+  let settings = null;
+  try { settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); } catch {}
+  if (settings && typeof settings === 'object') writePrivate(settingsFile, JSON.stringify(importedSettings(settings, now), null, 2) + '\n');
   fs.writeFileSync(path.join(dir, MARKER), JSON.stringify({backup: true, import: staged}));
   return manifest;
 }

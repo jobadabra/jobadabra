@@ -17,6 +17,7 @@ import {sendOwnerFor} from './send-owner.js';
 import {createSendSteps} from './background-person-press.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, WALL, whyOfHandoff, withMax} from '../renderer/max-automation.js';
 import {createLift, limitWhy} from './lift-limit.js';
+import {sinceImport} from './after-import.js';
 import {leftForPerson} from '../renderer/left-for-person.js';
 import {wasReady} from '../renderer/ready-groups.js';
 import {refillMode} from './refill-mode.js';
@@ -105,7 +106,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     if (kept) return kept;
     lane.forget(app.id);   // also when what comes back cannot be read: no later step goes by the older one
     const text = await ask('applications', 'section', {app_id: app.id, name: BACKGROUND_SECTION});
-    const state = readState(text);
+    const state = sinceImport(readState(text), storage.settings?.());   // a yes given before an import no longer sends anything (lib/after-import.js)
     // Why (21 Dec 2026, seen live): a text that cannot be read counted as "no run", so the job could never go on and a new application could start beside it. It stops every step but the person's Cancel (cancelUnread), and its cause stays unknown, so no look lifts it.
     if (!state && String(text || '').trim()) { lowered.set(app.id, ''); throw unreadableRun(app.id, String(text).length, {log}); }
     lane.noteState(app.id, state);

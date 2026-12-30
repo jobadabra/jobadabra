@@ -15,6 +15,11 @@
 .news-more { display: block; width: fit-content; margin: var(--sp-3) 0 0; font-size: var(--fs-md); font-weight: 600; line-height: normal; text-decoration: none; }
 .news-more:hover { text-decoration: underline; }
 .news-row > .icon { flex: none; color: var(--ink-2); }
+/* "Your data is back" on Focus after a backup was imported (pages/after-import.js). It stays while the page waits for Notion, whose own card would say the same a second time. */
+.after-import { margin-bottom: var(--sp-4); }
+.after-import > p { margin: 0 0 var(--sp-3); }
+.view.notion-locked > .after-import.card { display: block !important; }
+.view.notion-locked:has(> .after-import [data-row="notion"]) > .notion-gate-host { display: none; }
 /* Add a job board (pages/employers-board.js): the ask under a board that cannot be read. */
 .board-ask { display: grid; justify-items: start; gap: var(--sp-2); margin-top: var(--sp-3); }
 .board-ask p { margin: 0; }

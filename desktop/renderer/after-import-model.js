@@ -1,0 +1,22 @@
+// Focus → "Your data is back": what is left to reconnect after a backup was imported (lib/after-import.js). Pure; drawn by pages/after-import.js. Guard: test/unit/renderer/after-import.test.js.
+// Why (owner, 30 Dec 2026, asking why Gmail and Notion were not connected after the import): sign-ins never travel in a backup, and the app only said so where each one was missing.
+// Only what the person used is listed. The Built-in AI is left out: its key comes back by itself (#5450).
+import {autoConfirmed} from './apply-settings-model.js';
+
+/**
+ * -> the ids left, in the order they are needed: 'ai', 'notion', 'cv', 'gmail', 'telegram', 'mode' (Full automation), 'times' (Apply for me). [] without an import, or once all is done.
+ * `gmail`: connected, true, false or null (not known yet: not listed). `aiWorks`: the chosen AI can run, the Built-in AI included. `notion`: true, false, or null when the data is not kept there.
+ */
+export function leftToReconnect({settings = {}, secrets = {}, hasCv = false, aiWorks = false, notion = null, gmail = null} = {}) {
+  const list = settings.afterImport;
+  if (!list) return [];
+  return [
+    !aiWorks && 'ai',
+    notion === false && 'notion',
+    !hasCv && notion !== false && 'cv',   // a CV kept in Notion comes back with it
+    gmail === false && !!settings.lastMailOkAt && 'gmail',
+    !!settings.telegramChatId && !secrets.TELEGRAM_BOT_TOKEN && 'telegram',
+    !!list.mode && !autoConfirmed(settings) && 'mode',
+    !!list.times && !(Number(settings.schedule?.apply) > 0) && 'times',
+  ].filter(Boolean);
+}
