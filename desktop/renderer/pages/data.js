@@ -24,7 +24,7 @@ async function showBackup() {
 }
 
 // A new folder gets a backup at once, so the person sees one there; the usual folder waits for its week.
-async function chooseBackupFolder(usual) {
+export async function chooseBackupFolder(usual) {
   const result = await window.pilot.backupChoose({usual});
   if (result?.ok) { await showBackup(); if (!usual) $('backup-now').click(); }
   else if (!result?.cancelled) message('data-message', result?.why ? t(`pagesBackupPlace.${result.why}`) : result?.error || t('pagesBackupPlace.unwritable'), 'error');

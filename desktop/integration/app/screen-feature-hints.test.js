@@ -54,9 +54,15 @@ before(() => {
     const prep = {aside: !prepShown(), severe: kit.severe('interviews')};
     drawHint('interviews', null);
     prep.back = prepShown();
+    await kit.go('focus');
+    drawHint('focus', {feature: 'backup', local: true, cloud: false});
+    const backupLine = document.querySelector('.view[data-view="focus"] .feature-hint'), backup = {text: backupLine.innerText, above: backupLine.nextElementSibling.className, severe: kit.severe('focus')};
+    backupLine.querySelector('.link').click();
+    backup.gone = !document.querySelector('.view[data-view="focus"] .feature-hint');
+    await kit.go('interviews');
     drawHint('interviews', {feature: 'record', company: 'Lumen Data'});
     document.querySelector('#iv-tab-overview .feature-hint .secondary').click();
-    return {offered, first, otherTab, again, popup, back, languages, batch, prep, focused: document.activeElement.id, recording: document.getElementById('iv-consent').checked};
+    return {offered, first, otherTab, again, popup, back, languages, batch, prep, backup, focused: document.activeElement.id, recording: document.getElementById('iv-consent').checked};
   }});
 });
 
@@ -93,4 +99,11 @@ test('the Prep button steps aside while its hint shows; Record leads to the cons
 
 test('no application was asked for', live, () => {
   assert.deepEqual(screen.log.filter(line => line.includes('a blocked action was called')), []);
+});
+
+test('the line about the backup sits above Focus\'s cards, and Hide takes it away', live, () => {
+  const {backup} = screen.result;
+  assert.match(backup.text, /Keep a backup somewhere else[\s\S]*Hide[\s\S]*Choose a folder/);
+  assert.match(backup.above, /focus-grid/);
+  assert.deepEqual([backup.severe, backup.gone], [[], true]);
 });
