@@ -100,7 +100,7 @@ def _linkedin_rests(env):
 
 
 # Why (#3887, Norway's and Switzerland's rows, 12 Nov 2026): named here, not imported: the retired replay's verdict script (13 Nov 2026) loaded this file on its own (no package), so nothing at import imports a sibling; kept so. src/sources/national.py SERVICES' names, in its order; tests/unit/sources/test_national.py pins the two equal.
-NATIONAL = ('Platsbanken', 'Le Forem', 'arbeidsplassen.no', 'Job-Room')
+NATIONAL = ('Platsbanken', 'Le Forem', 'arbeidsplassen.no', 'Job-Room', 'Actiris')
 
 
 ROWS = (

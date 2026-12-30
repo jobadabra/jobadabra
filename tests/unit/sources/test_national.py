@@ -19,9 +19,10 @@ ROOT = Path(__file__).resolve().parents[3]
 ANSWER = json.loads((ROOT / 'tests' / 'fixtures' / 'sources' / 'platsbanken-stockholm.json').read_text())
 FOREM = json.loads((ROOT / 'tests' / 'fixtures' / 'sources' / 'forem-brussels.json').read_text())
 NAV = json.loads((ROOT / 'tests' / 'fixtures' / 'sources' / 'national-site-oslo.json').read_text())
-SWEDEN, BELGIUM, NORWAY, SWITZERLAND = national.SERVICES
+SWEDEN, BELGIUM, NORWAY, SWITZERLAND, ACTIRIS = national.SERVICES
+ACTIRIS_ANSWER = json.loads((ROOT / 'tests' / 'fixtures' / 'sources' / 'actiris-brussels.json').read_text())
 JOBROOM = json.loads((ROOT / 'tests' / 'fixtures' / 'sources' / 'jobroom-zurich.json').read_text())
-RECORDED = {'Platsbanken': (ANSWER, 'Stockholm'), 'Le Forem': (FOREM, 'Brussels'), 'arbeidsplassen.no': (NAV, 'Oslo'), 'Job-Room': (JOBROOM, 'Zurich')}   # each service's recorded answer and the place it was asked for: a new row adds its own
+RECORDED = {'Platsbanken': (ANSWER, 'Stockholm'), 'Le Forem': (FOREM, 'Brussels'), 'arbeidsplassen.no': (NAV, 'Oslo'), 'Job-Room': (JOBROOM, 'Zurich'), 'Actiris': (ACTIRIS_ANSWER, 'Brussels')}   # each service's recorded answer and the place it was asked for: a new row adds its own
 MAP = {'stockholm': {'kind': 'city', 'cc': 'SE', 'lat': 59.33, 'lon': 18.07, 'r': 30}, 'sweden': {'kind': 'country', 'cc': 'SE', 'lat': 0, 'lon': 0, 'r': 0},
        'lyon': {'kind': 'city', 'cc': 'FR', 'lat': 45.76, 'lon': 4.84, 'r': 30}, 'brussels': {'kind': 'city', 'cc': 'BE', 'lat': 50.85, 'lon': 4.35, 'r': 30},
        'oslo': {'kind': 'city', 'cc': 'NO', 'lat': 59.91, 'lon': 10.75, 'r': 30}, 'norway': {'kind': 'country', 'cc': 'NO', 'lat': 0, 'lon': 0, 'r': 0},

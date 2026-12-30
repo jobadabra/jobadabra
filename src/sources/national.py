@@ -1,4 +1,4 @@
-"""National public employment services, one row per country (Sweden's Arbetsförmedlingen, Belgium's Le Forem, Norway's NAV, Switzerland's Job-Room): where small local employers post.
+"""National and regional public employment services, one row each (Sweden's Arbetsförmedlingen, Belgium's Le Forem and Actiris, Norway's NAV, Switzerland's Job-Room): where small local employers post.
 Owner, 12 Nov 2026, asked via AskUserQuestion by sa ("Shall I add these national services to Find jobs' source list as our own sources, reading their
 official open feeds where they exist?"): "Yes, add them (Recommended)". Why: in 30 fictional profiles (GTM 6 re-measure, EURES off) EURES's jobs and ours
 overlapped in 0; Stockholm · Customer Support Agent: 8 right jobs found, 45 in Sweden's public feed. This reader is not EURES and never waits for it.
@@ -13,6 +13,7 @@ retried, a 429 waits as the site asks); a failure ends the read, keeping what wa
 site with the install's index token (_site_get); without it, the read asks nothing and says nothing. Each job keeps its posting date and its own address at the service.
 Read by: src/sources/reader_rows.py (one row per service, in the free job APIs' lane). Tests: tests/unit/sources/test_national.py.
 """
+import html
 import http.client
 import json
 import re
@@ -39,7 +40,7 @@ class Service:
     """One country's public employment service. url(word, place, offset) -> the search page for a role word in one place entry (geo: kind, lat, lon, r) or the whole
     country (place None); rows(answer) -> (jobs as listed, the answer's total); size: rows a page holds (a shorter page is the last); get(url) -> the parsed
     answer, for a service read through our site with the install's token (None: the plain public fetch, aggregators._get); it answers OFF when the service is
-    off for this install, which ends the read without a word.
+    off for this install, which ends the read without a word. placed False: the search takes no place, so each word is asked once however many places there are.
     Why (12 Nov 2026, fw via sa): a country whose feed needs a key the app never holds is read through our site, never with a key in the app."""
     name: str
     country: str
@@ -47,6 +48,7 @@ class Service:
     rows: Callable
     size: int
     get: Callable = None
+    placed: bool = True
 
 
 def _sweden_url(word, place, offset):
@@ -175,7 +177,7 @@ def _switzerland_url(word, place, offset):
 
 
 class Refused(OSError):
-    """Job-Room said 401 or 403: the read fails as "source failed" and the source stays off (_jobroom_refused)."""
+    """A service said 401 or 403: the read fails as "source failed" and the source stays off (_refuse)."""
 
 
 def _jobroom_refused():
@@ -184,35 +186,46 @@ def _jobroom_refused():
     return DATA / 'jobroom_refused.json'
 
 
-def _jobroom_refuse(error):
-    """Keep Job-Room's 401 or 403 in _jobroom_refused(), say it in one line of the run's log, and raise it as Refused."""
-    kept = _jobroom_refused()
+def _actiris_refused():
+    """Where Actiris's refusal is kept, as Job-Room's."""
+    from ..paths import DATA
+    return DATA / 'actiris_refused.json'
+
+
+def _refuse(name, owner, kept, error):
+    """Keep a service's 401 or 403 in `kept`, say it in one line of the run's log, and raise it as Refused."""
     try:
         kept.parent.mkdir(parents=True, exist_ok=True)
         kept.write_text(json.dumps({'status': error.code, 'at': time.strftime('%Y-%m-%d %H:%M:%S')}) + '\n')
     except OSError:
         pass   # the read still fails now; the next run asks once more and is refused again
-    print(f'Job-Room: refused ({error.code}); not asked again on this install until permission is asked from SECO and {kept.name} is removed', flush=True)
-    raise Refused(f'Job-Room refused ({error.code})') from error
+    print(f'{name}: refused ({error.code}); not asked again on this install until permission is asked from {owner} and {kept.name} is removed', flush=True)
+    raise Refused(f'{name} refused ({error.code})') from error
+
+
+def _asked_once_refused(request, name, owner, kept):
+    """(answer, headers) of one request to an address its service has not offered for reuse, at the site's pace; a 401 or 403 ends the source for good (_refuse).
+    Why (12 Nov 2026, owner, asked via AskUserQuestion by sa: "Read it now"; typed: "Let's try to read. ONly if we'll get 401 or 403, we'll ask for permission";
+    #3920, Gitar; Actiris the same, owner, 30 Dec 2026: "Yes, like Job-Room"): never asked again, not even once after a fast burst, and kept across runs until the
+    owner has asked the service; the refused read fails as "source failed", never as 0 jobs."""
+    from . import host_pace
+    try:
+        with host_pace.open(request, 20, burst=False) as response:
+            return json.load(response), response.headers
+    except urllib.error.HTTPError as error:
+        if error.code in host_pace.REFUSED:
+            _refuse(name, owner, kept, error)
+        raise
 
 
 def _jobroom_get(request):
-    """{'rows': the page's ads, 'total': all that match} for one Job-Room page, at the site's pace (host_pace), or OFF once Job-Room has refused this install.
-    Why (12 Nov 2026, owner, asked via AskUserQuestion by sa: "Read it now"; typed: "Let's try to read. ONly if we'll get 401 or 403, we'll ask for permission";
-    #3920, Gitar): the address is undocumented and SECO has not offered it for reuse, so a 401 or 403 ends the source for good: it is never asked again, not even
-    once after a fast burst, and is kept across runs (_jobroom_refused) until the owner has asked SECO; the refused read fails as "source failed", never as 0 jobs.
-    Only the title, employer, place, date and link of an ad are kept, never its text. An answer that is not a list of ads is the read's failure. With no
-    x-total-count header a full page reads as "more may follow" (the next page is asked) and a short one as the last."""
-    from . import host_pace
+    """{'rows': the page's ads, 'total': all that match} for one Job-Room page, or OFF once Job-Room has refused this install. Only the title, employer, place, date
+    and link of an ad are kept, never its text. An answer that is not a list of ads is the read's failure. With no x-total-count header a full page reads as
+    "more may follow" (the next page is asked) and a short one as the last."""
     if _jobroom_refused().exists():
         return OFF
-    try:
-        with host_pace.open(request, 20, burst=False) as response:
-            rows, total = json.load(response), response.headers.get('x-total-count')
-    except urllib.error.HTTPError as error:
-        if error.code in host_pace.REFUSED:
-            _jobroom_refuse(error)
-        raise
+    rows, headers = _asked_once_refused(request, 'Job-Room', 'SECO', _jobroom_refused())
+    total = headers.get('x-total-count')
     if not isinstance(rows, list):
         raise ValueError('Job-Room answered something other than a list of ads')
     if str(total).isdigit():
@@ -239,11 +252,63 @@ def _switzerland_rows(answer):
     return jobs, int(answer.get('total') or 0)
 
 
+ACTIRIS = 'https://www.actiris.brussels'
+ACTIRIS_SEARCH = ACTIRIS + '/api/Offer/GetAllOffers'   # what its public offers page itself asks (a POST with a JSON body; no key, no login, no cookie): undocumented, not offered for reuse
+ACTIRIS_AD = ACTIRIS + '/fr/citoyens/detail-offre-d-emploi/'   # an offer's own page: the only address an Actiris row may carry
+_BRUSSELS = range(1000, 1300)   # Belgian postcodes of the Brussels-Capital Region
+
+
+def _actiris_url(word, place, offset):
+    """Actiris, the Brussels public employment service: its offers (agencies', employers' and the Flemish and Walloon services') all over Belgium, newest first.
+    The search takes postcodes, not a point, so it is asked without a place and the place check judges each offer's commune as every reader's.
+    Why (#3835, 30 Dec 2026): the board reader asked an offer's own page with the role word and read 0 jobs, while this search gave 72 carpenter offers."""
+    from . import ats
+    body = {'pageOption': {'page': offset // PAGE + 1, 'from': 0, 'pageSize': PAGE},
+            'offreFilter': {'texte': word, 'regimesTravail': [], 'dateDerniereModification': None, 'langue': None, 'codesPostal': [], 'codesContrat': [], 'keywordSearchType': 'Partout'}}
+    return urllib.request.Request(ACTIRIS_SEARCH, data=json.dumps(body).encode(), method='POST',
+                                  headers={'User-Agent': ats.USER_AGENT, 'Content-Type': 'application/json', 'Accept': 'application/json'})
+
+
+def _actiris_get(request):
+    """One page of Actiris's offers as answered, or OFF once Actiris has refused this install. An answer with no list of offers is the read's failure."""
+    if _actiris_refused().exists():
+        return OFF
+    answer, _ = _asked_once_refused(request, 'Actiris', 'Actiris', _actiris_refused())
+    if not (isinstance(answer, dict) and isinstance(answer.get('offers'), list)):
+        raise ValueError('Actiris answered something other than a list of offers')
+    return answer
+
+
+def _actiris_rows(answer):
+    """The offers of one page as jobs: title, employer, commune, date and the offer's own page; no posting text (the search sends none). An offer outside Belgium,
+    with no title or an odd id is dropped. A Brussels-Region postcode says "Brussels" beside its commune, so "Anderlecht" needs no AI call to be in Brussels.
+    Why (#3835): 13 of 15 Le Forem offers that named only a commune waited for a place answer the search never got."""
+    from . import aggregators
+    jobs = []
+    for offer in answer.get('offers') or []:
+        offer = offer or {}
+        reference, kind = str(offer.get('reference') or ''), str(offer.get('typeOffer') or '')
+        title = html.unescape(str(offer.get('titreFr') or offer.get('titreNl') or '')).strip()
+        if not (reference.isalnum() and kind.isalnum() and title and offer.get('codePays') == 'BE'):
+            continue
+        commune = html.unescape(str(offer.get('communeFr') or offer.get('communeNl') or '')).strip()
+        code = str(offer.get('codePostal') or '')
+        if code.isdigit() and int(code) in _BRUSSELS:
+            commune = 'Brussels' if not commune or commune.casefold() in ('bruxelles', 'brussel') else f'{commune}, Brussels'
+        employer = offer.get('employer') or {}
+        about = ' · '.join(str(offer[key]) for key in ('typeContratLibelle', 'dureeContratLibelle') if offer.get(key))
+        jobs.append(aggregators._job('actiris', reference, title[:300], str(employer.get('nomFr') or employer.get('nomNl') or '')[:200], _where((commune or code)[:80], 'BE'),
+                                     f'{ACTIRIS_AD}?reference={reference}&type={kind}', str(offer.get('dateModification') or offer.get('dateCreation') or '')[:10], about))
+    total = answer.get('total')
+    return jobs, total if isinstance(total, int) and total >= 0 else 0
+
+
 SERVICES = (
     Service('Platsbanken', 'SE', _sweden_url, _sweden_rows, PAGE),
     Service('Le Forem', 'BE', _belgium_url, _belgium_rows, PAGE),
     Service('arbeidsplassen.no', 'NO', _norway_url, _norway_rows, PAGE, get=_site_get),
     Service('Job-Room', 'CH', _switzerland_url, _switzerland_rows, PAGE, get=_jobroom_get),
+    Service('Actiris', 'BE', _actiris_url, _actiris_rows, PAGE, get=_actiris_get, placed=False),
 )
 
 
@@ -282,6 +347,7 @@ def read(service, search, get=None, client=None):
     words = eures._words(search)   # the one reading of a public search's role words (EURES's)
     if not areas or not words:
         return []
+    areas = areas if service.placed else [None]
     stop, jobs, seen = _stop_at(), [], set()
     try:
         for place in areas:

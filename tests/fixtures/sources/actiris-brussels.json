@@ -1,0 +1,12 @@
+{
+ "_recorded": "POST www.actiris.brussels/api/Offer/GetAllOffers {texte: menuisier}, 30 Dec 2026: its shape kept, offers, employers and ids made up (a public repo)",
+ "total": 6,
+ "offers": [
+  {"reference": "9000001", "typeOffer": "Hrxml", "codePays": "BE", "codePostal": "1070", "communeFr": "Anderlecht", "communeNl": "Anderlecht", "employer": null, "titreFr": "Menuisier d&#39;int&#233;rieur H/F/X", "titreNl": "", "typeContratLibelle": "Interim", "dureeContratLibelle": "", "dateCreation": "2026-12-28T00:00:00+01:00", "dateModification": "2026-12-30T00:00:00+01:00"},
+  {"reference": "9000002", "typeOffer": "DirectOnline", "codePays": "BE", "codePostal": "1000", "communeFr": "", "communeNl": "", "employer": {"nomFr": "Example Wood A", "nomNl": ""}, "titreFr": "", "titreNl": "Schrijnwerker", "typeContratLibelle": "", "dureeContratLibelle": "", "dateCreation": "2026-12-02T00:00:00+01:00", "dateModification": null},
+  {"reference": "9000003", "typeOffer": "Select", "codePays": "BE", "codePostal": "8800", "communeFr": "Roeselare", "communeNl": "Roeselare", "employer": null, "titreFr": "Menuisier H/F/X", "titreNl": "", "typeContratLibelle": "Interim", "dureeContratLibelle": "", "dateCreation": "2026-12-20T00:00:00+01:00", "dateModification": "2026-12-20T00:00:00+01:00"},
+  {"reference": "9000004", "typeOffer": "Hrxml", "codePays": "BE", "codePostal": "3560", "communeFr": "", "communeNl": "", "employer": null, "titreFr": "Menuisier en atelier H/F/X", "titreNl": "", "typeContratLibelle": "", "dureeContratLibelle": "", "dateCreation": "2026-12-20T00:00:00+01:00", "dateModification": "2026-12-20T00:00:00+01:00"},
+  {"reference": "9000005", "typeOffer": "Hrxml", "codePays": "FR", "codePostal": "59000", "communeFr": "Lille", "communeNl": "", "employer": null, "titreFr": "Menuisier", "titreNl": "", "typeContratLibelle": "", "dureeContratLibelle": "", "dateCreation": "2026-12-20T00:00:00+01:00", "dateModification": "2026-12-20T00:00:00+01:00"},
+  {"reference": "x&y=1", "typeOffer": "Hrxml", "codePays": "BE", "codePostal": "1000", "communeFr": "Bruxelles", "communeNl": "Brussel", "employer": null, "titreFr": "Menuisier", "titreNl": "", "typeContratLibelle": "", "dureeContratLibelle": "", "dateCreation": "2026-12-20T00:00:00+01:00", "dateModification": "2026-12-20T00:00:00+01:00"}
+ ]
+}
