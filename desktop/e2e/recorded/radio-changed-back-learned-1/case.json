@@ -1,0 +1,37 @@
+{
+ "origin": "hand-cut",
+ "shape": "a two-step form that replaces its step in place; step 1 asks one question as radios, which the person changes and changes back before Next",
+ "why": "#5434: each radio kept its own last state, and the one that loses its choice fires no event, so A, then B, then A again was learned as B.",
+ "control": {"build": "0.9.978", "failed": "the person ended on Two weeks and the panel reported Three months (replay on main's extension)"},
+ "sample": "hand-made shape; no applicant data",
+ "pages": [
+  {
+   "url": "https://radio-learned.example.test/apply",
+   "file": "form.html"
+  }
+ ],
+ "ai": {
+  "/extension/page-kind": {"ok": true, "kind": "form", "role": "form", "by": "ai", "confidence": 0.95, "rung": 2},
+  "/extension/answer": {"ok": true, "eligible": true, "answers": []}
+ },
+ "start": "panel",
+ "expect": {
+  "valueIs": ["#first|Test"],
+  "seconds": 45
+ },
+ "then": {
+  "do": [
+   {"click": "input[value=\"Two weeks\"]"},
+   {"click": "input[value=\"One month\"]"},
+   {"click": "input[value=\"Three months\"]"},
+   {"click": "input[value=\"Two weeks\"]"},
+   {"click": "#next"},
+   {"click": "role=button[name=\"Submit application\"]"}
+  ],
+  "expect": {
+   "told": ["\"value\":\"Two weeks\",\"kind\":\"option\""],
+   "notTold": ["\"value\":\"Three months\",\"kind\":\"option\""],
+   "seconds": 45
+  }
+ }
+}
