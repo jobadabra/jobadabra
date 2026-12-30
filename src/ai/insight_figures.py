@@ -84,6 +84,7 @@ def _interviews(stats):
 
 
 def figures(market, data):
+    """Every Figure of the insight's statistics (market: insights.market_stats; data: applications and interviews of insights_data.py), those out of nothing left out."""
     every = _jobs(market) + _applications(data.get('applications') or {}) + _interviews(data.get('interviews') or {})
     return [f for f in every if f.total]
 
