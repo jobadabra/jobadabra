@@ -689,7 +689,7 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .ui-logo-openrouter { -webkit-mask-image: url(assets/ai/openrouter.svg); mask-image: url(assets/ai/openrouter.svg); }
 .ui-choice { position: relative; display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-4); text-align: left;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); font: inherit; color: inherit; cursor: pointer; }
-.ui-choice:hover:not(:disabled) { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
+.ui-choice:hover:not(:disabled):not(.is-selected) { border-color: var(--muted); background: var(--surface-2); }   /* the picked card keeps its own border (owner, 30 Dec 2026) */
 .ui-choice.is-selected { border-color: var(--signal-edge); box-shadow: 0 0 0 1px var(--signal-edge); background: var(--signal-soft); }
 .ui-choice.is-disabled { cursor: not-allowed; opacity: .6; }
 .ui-choice-text { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; padding-right: var(--sp-5); }
