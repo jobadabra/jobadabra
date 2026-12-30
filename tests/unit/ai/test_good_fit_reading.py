@@ -20,16 +20,24 @@ PROFILE = 'Fictional SRE in Zurich'
 
 
 class GoodFitReading(unittest.TestCase):
-    def search(self, values, budget=180, limit=100, waiting=60, seconds=100):
+    def search(self, values, budget=180, limit=100, waiting=60, seconds=100, reading=None):
         """One Find jobs run over `waiting` unscored jobs and one scored job per value in `values`; -> (the harness, the scored jobs' ids, the titles read)."""
         run = phases.SearchCharacterization('run_search')
         self.addCleanup(run.doCleanups)
         clock, lock, asked = [1000.0], threading.Lock(), []
-        real_read = enrich.run
+        real_read, real_beside, started = enrich.run, reading or good_fits.read_beside, threading.Event()
+
+        def beside(*args):
+            wait = real_beside(*args)
+            started.set()
+            return wait
 
         def scores(db, candidates, profile, model, maximum, stats, on_scored, only_ids, scope='all'):
-            for reading in [t for t in threading.enumerate() if t.name == 'good-fits']:
-                reading.join(5)   # five jobs are read long before the search's 180 s end; the fake clock must not outrun them (a hang guard)
+            # A real score takes seconds, so the good fits' reading (started right after this scorer) is over long before the search's end; the fake
+            # clock must not outrun it: wait for its start, then its end (hang guards only).
+            started.wait(30)
+            for thread in [t for t in threading.enumerate() if t.name == 'good-fits']:
+                thread.join(30)
             done = 0
             for job in candidates:
                 if only_ids is not None and job['id'] not in only_ids:
@@ -50,7 +58,7 @@ class GoodFitReading(unittest.TestCase):
             asked.append(job['title'])
             return FACTS, USAGE
         for patch in (mock.patch('time.monotonic', lambda: clock[0]), mock.patch.object(engine, 'client', return_value=object()),
-                      mock.patch.object(enrich, 'extract', side_effect=extract)):
+                      mock.patch.object(enrich, 'extract', side_effect=extract), mock.patch.object(good_fits, 'read_beside', beside)):
             patch.start()
             self.addCleanup(patch.stop)
         run.waiting_jobs(len(values) + waiting)
@@ -90,12 +98,17 @@ class GoodFitReading(unittest.TestCase):
         _run, _ids, asked = self.search([90, 90, 90], budget=0, limit=2, waiting=20)
         self.assertEqual(len(asked), 2)
 
+    def second_reading(self, taken):
+        """The titles the second reading asks while the good fits' reading still runs, having said `taken` are its own (None: nothing yet)."""
+        run, _ids, asked = self.search([90, 90, 90], budget=0, limit=10, waiting=20, reading=lambda *a: lambda: (None, [], taken))
+        self.assertEqual([w for w in run.runs[0]['warnings'] if 'enrichment' in w], [])
+        return asked
+
     def test_a_reading_still_running_keeps_its_jobs_from_the_second_one(self):
-        for taken, expected in (({1, 2, 3}, 7), (None, 0)):   # its ids known: the others are read; not listed yet: nothing is
-            with self.subTest(taken=taken), mock.patch.object(good_fits, 'read_beside', lambda *a: lambda: (None, [], taken)):
-                run, _ids, asked = self.search([90, 90, 90], budget=0, limit=10, waiting=20)
-            self.assertEqual(len(asked), expected)
-            self.assertEqual([w for w in run.runs[0]['warnings'] if 'enrichment' in w], [])
+        self.assertEqual(len(self.second_reading({1, 2, 3})), 7)
+
+    def test_nothing_else_is_read_while_the_first_has_not_said_its_jobs(self):
+        self.assertEqual(self.second_reading(None), [])
 
     def assert_paid(self, counts, calls):
         """The run's record holds every call of both readings: the monthly spend (src/ai/budget.py) is summed from it."""
