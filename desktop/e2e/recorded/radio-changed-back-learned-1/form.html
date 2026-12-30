@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Apply | Example Works</title></head>
+<body><h1>Platform Engineer</h1>
+<form id="apply">
+  <div id="step">
+    <label for="first">First name</label><input id="first" name="first_name" required>
+    <fieldset><legend>Notice period</legend>
+      <label><input type="radio" name="notice" value="Two weeks"> Two weeks</label>
+      <label><input type="radio" name="notice" value="One month"> One month</label>
+      <label><input type="radio" name="notice" value="Three months"> Three months</label>
+    </fieldset>
+    <button type="button" id="next">Next</button>
+  </div>
+</form>
+<script>
+  // The step is replaced in place, so the radios are gone from the page when the application is sent.
+  document.getElementById('next').addEventListener('click', () => {
+    document.getElementById('step').innerHTML = '<p>Check your details</p><button type="submit">Submit application</button>';
+  });
+  document.getElementById('apply').addEventListener('submit', event => { event.preventDefault(); document.getElementById('step').innerHTML = '<p>Received</p>'; });
+</script>
+</body></html>
