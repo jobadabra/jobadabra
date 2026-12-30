@@ -176,7 +176,7 @@ class SearchCharacterization(unittest.TestCase):
         self.event('import')
         return self.import_report(db, report)
 
-    def enrich(self, db, model, maximum, stats, only_ids=None):
+    def enrich(self, db, model, maximum, stats, only_ids=None, skip_ids=()):
         self.event('enrich')
         if self.enrich_error:
             raise self.enrich_error

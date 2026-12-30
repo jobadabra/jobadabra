@@ -78,6 +78,41 @@ class GoodFitReading(unittest.TestCase):
         self.assertEqual(facts, {})
         self.assertGreaterEqual(scored, 150)
 
+    def read_twice(self, budget, limit):
+        """A small search (8 jobs, the 3 last in reading order good fits); -> (the good fits' titles, the titles asked in order, the run)."""
+        self.db.execute('DELETE FROM jobs WHERE CAST(substr(url, 22) AS INTEGER) >= 8')
+        self.db.commit()
+        good = enrich.pending_jobs(self.db, 100)[-3:]
+        for job in good:
+            score.save(self.db, job, 'm', {'score': 90, 'reason': 'Fixture'}, PROFILE)
+        time_budget.start(budget)
+        time_budget.score_first()
+        self.read, asked = threading.Event(), []
+        self.read.set()
+
+        def extract(client, model, job):
+            asked.append(job['title'])
+            return FACTS, USAGE
+        run = {'warnings': []}
+        args = Namespace(mode='run', score_max=60, enrich_max=limit, db=Path(self.db.execute('PRAGMA database_list').fetchone()[2]))
+        with mock.patch.object(score, 'score_one', side_effect=self.score_one), mock.patch.object(enrich, 'extract', side_effect=extract), \
+                contextlib.redirect_stdout(io.StringIO()):
+            daily_search_scoring.score_jobs(args, memory.open_store(), self.db, run, lambda: PROFILE, set(), set(), time_budget)
+        return {job['title'] for job in good}, asked, run
+
+    def test_without_a_batch_both_readings_are_counted(self):
+        good, asked, run = self.read_twice(0, 3)   # no time budget: the newest 3 are read first, then the 3 good fits
+        self.assertEqual(len(asked), 6)
+        self.assertLessEqual(good, set(asked))
+        self.assertEqual(run['enrich']['done'], 6)
+
+    def test_the_second_reading_leaves_the_good_fits_to_the_first_though_it_still_runs(self):
+        still_running = lambda *args: (lambda: (None, []))   # the good fits' thread has their ids and has saved nothing yet
+        with mock.patch.object(daily_search_scoring.good_fits, 'read_beside', still_running):
+            good, asked, run = self.read_twice(180, 100)
+        self.assertEqual(len(asked), 5, 'the other five are read')
+        self.assertEqual(set(asked) & good, set(), 'a job is read by one of the two readings, never both')
+
 
 if __name__ == '__main__':
     unittest.main()

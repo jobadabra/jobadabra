@@ -206,9 +206,9 @@ def score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budg
     good_fits_read = read_good_fits(args, db, run, dismissed, time_budget) if args.enrich_max and args.score_max else _nothing
     if args.score_max and read_profile:
         score_candidates(args, stores, db, run, read_profile, hidden, dismissed, batch, batch_started, time_budget)
-    good_fits_read()
+    taken = good_fits_read() or set()
     if args.enrich_max and batch is not None:
-        read_jobs(args, db, run)   # with the time left: the budget sizes it, best places first
+        read_jobs(args, db, run, skip_ids=taken)   # with the time left: the budget sizes it, best places first
     for warning in no_profile(args.score_max, None, read_profile):
         print(f'Warning: {warning}')
         run['warnings'].append(warning)
@@ -216,7 +216,7 @@ def score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budg
 
 def read_good_fits(args, db, run, dismissed, time_budget):
     """Read the best-scoring unread good fits, GOOD_READS a search at most, beside the closing scoring pass (src/ai/good_fits.py); returns the call
-    that waits for them and counts them."""
+    that waits for them, adds their counts to the run's and returns their ids: the good fits' own, for no other reading to take while they may still run."""
     ids = good_fits.unread(db, dismissed)[:min(GOOD_READS, args.enrich_max)]
     if not ids:
         return _nothing
@@ -226,18 +226,21 @@ def read_good_fits(args, db, run, dismissed, time_budget):
         stats, warnings = wait()
         run['warnings'] += warnings
         if stats is not None:
-            run['enrich'] = stats
+            merged = dict(run.get('enrich') or {})   # without a batch, read_jobs has counted already
+            add_stats(merged, stats)
+            run['enrich'] = merged
             run['warnings'] += left_out(stats, 'read by AI')
+        return set(ids)
     return count
 
 
 # Enrich imported descriptions without blocking the digest on AI trouble.
-def read_jobs(args, db, run, only_ids=None):
+def read_jobs(args, db, run, only_ids=None, skip_ids=()):
     # Runs after import so fresh descriptions are included. AI trouble never blocks the digest.
     earlier = run.get('enrich') or {}   # the good fits read before (read_good_fits): one count for the run
     try:
         run['enrich'] = {}
-        print(enrich.run(db, enrich.DEFAULT_MODEL, args.enrich_max, stats=run['enrich'], only_ids=only_ids))
+        print(enrich.run(db, enrich.DEFAULT_MODEL, args.enrich_max, stats=run['enrich'], only_ids=only_ids, skip_ids=skip_ids))
         run['warnings'] += left_out(run['enrich'], 'read by AI')
         add_stats(run['enrich'], earlier)
     except Exception as error:
