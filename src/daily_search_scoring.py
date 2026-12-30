@@ -217,8 +217,8 @@ def score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budg
 
 def read_good_fits(args, run, dismissed, time_budget):
     """At the press: read the best-scoring unread good fits, GOOD_READS a search at most and within its enrich_max, beside the scorer
-    (src/ai/good_fits.py). Returns the call that waits for them, adds their counts to the run's and returns their ids (None while they are not known:
-    the thread still runs, so no other reading starts)."""
+    (src/ai/good_fits.py). Returns the call that waits for them, adds their counts to the run's and returns their ids (None when the reading was
+    stopped before listing them: then no other reading starts)."""
     if args.mode not in ('scheduled', 'run') or not (args.enrich_max and args.score_max):
         return lambda: set()
     wait = good_fits.read_beside(args.db, dismissed, min(GOOD_READS, args.enrich_max), time_budget)
@@ -238,7 +238,7 @@ def read_good_fits(args, run, dismissed, time_budget):
 # Enrich imported descriptions without blocking the digest on AI trouble.
 def read_jobs(args, db, run, only_ids=None, skip_ids=()):
     # Runs after import so fresh descriptions are included. AI trouble never blocks the digest.
-    if skip_ids is None:   # the good fits' reading still runs and has not said which jobs are its own
+    if skip_ids is None:   # the good fits' reading never said which jobs are its own
         return
     earlier = run.get('enrich') or {}   # the good fits read before (read_good_fits): one count for the run
     try:

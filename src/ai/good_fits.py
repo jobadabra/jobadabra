@@ -10,6 +10,9 @@ from . import enrich, score, slots
 from .insights_data import GOOD_FIT
 from ..press import rank, stage
 
+# Waited for the reading even when the run's time is up: with no time left it starts no call and ends at once, and its jobs are still counted.
+GRACE = 2.0
+
 
 def unread(db, dismissed):
     """Ids of the open jobs that are a good fit, not dismissed, and have no posting facts yet, best score first; none when they cannot be listed."""
@@ -26,17 +29,25 @@ def unread(db, dismissed):
 
 def read_beside(path, dismissed, limit, time_budget):
     """Lists and reads the `limit` best unread good fits (1-3 AI calls each) in a thread with its own connection to the jobs file at `path` (a SQLite
-    connection belongs to the thread that opened it). Its calls queue at LATER, behind every score. -> the call that waits for it, to the run's end at
-    most, and returns (the reading's counts, or None while it still runs; its warnings; the ids it took, or None while it has not listed them)."""
-    stats, warnings, took = {}, [], {'ids': None}
+    connection belongs to the thread that opened it). Its calls queue at LATER, behind every score. -> the call that waits for it: always until its
+    jobs are listed (no AI, sqlite's own timeout bounds it), then to the run's end, GRACE seconds at least; it returns (the reading's counts, or None
+    while it still runs; its warnings; the ids it took, or None if it was stopped before listing them)."""
+    stats, warnings, took, listed = {}, [], {'ids': None}, threading.Event()
 
     def work():
+        try:
+            read()
+        finally:
+            listed.set()   # a reading that failed before its list never leaves the search waiting
+
+    def read():
         from .. import store
         with stage.guard('good fits') as caught:
             own = store.connect(path)
             try:
                 own.execute('PRAGMA busy_timeout = 10000')   # the search and its scorer write the same file
                 took['ids'] = set(unread(own, dismissed)[:limit])
+                listed.set()
                 if took['ids']:
                     with slots.priority(slots.LATER):
                         print(enrich.run(own, enrich.DEFAULT_MODEL, limit, stats=stats, only_ids=took['ids']))
@@ -50,7 +61,8 @@ def read_beside(path, dismissed, limit, time_budget):
     thread.start()
 
     def wait():
+        listed.wait()   # without the list the other reading cannot start, and with the time up it would lose the run its count (30 Dec 2026)
         end = time_budget.end()
-        thread.join(None if end is None else max(0.0, end - time_budget.now()))
+        thread.join(None if end is None else max(GRACE, end - time_budget.now()))
         return (None if thread.is_alive() else dict(stats)), warnings, took['ids']
     return wait
