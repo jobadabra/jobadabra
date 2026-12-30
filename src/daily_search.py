@@ -53,18 +53,16 @@ def search(args, stores=None):
     start_sources(args, read_profile)
     hidden, saved, dismissed, stages = application_stages(stores, run)
     sources = starter_sources()
-    report, imported, lane, apis, so_far = {'jobs': [], 'sources': []}, [], None, None, None   # lane: the job boards', apis: the free job APIs' lane (gather_sources), handed over after it
+    report, imported, lane, apis, so_far, good_fits_read = {'jobs': [], 'sources': []}, [], None, None, None, set   # lane: the job boards', apis: the free job APIs' lane (gather_sources), handed over after it; good_fits_read: none on a '➕ Next' page
     with store.connect(args.db) as db:
         # A '➕ Next' page reads the stored list as is: importing would mark new jobs
         # as seen and reorder the list between pages.
-        good_fits_read = lambda: set()   # a '➕ Next' page reads nothing
         if args.mode != 'more':
             try:   # the whole plan of the steps, said at each press start (src/press/plan.py; log only, the engine's order is unchanged)
                 plan.run(db)
             except Exception as error:  # noqa: BLE001
                 print(f'Warning: Find jobs plan not made: {type(error).__name__}: {error}')
-            scored = score_beside(args, stores, db, run, read_profile, hidden, dismissed, time_budget)   # the one scorer, beside the search: the jobs found earlier, then each job as it lands (#3058, ps E2a-1, ts)
-            good_fits_read = read_good_fits(args, run, dismissed, time_budget)   # after the scorer has started: its calls go first
+            scored, good_fits_read = score_beside(args, stores, db, run, read_profile, hidden, dismissed, time_budget), read_good_fits(args, run, dismissed, time_budget)   # the one scorer, beside the search: the jobs found earlier, then each job as it lands (#3058, ps E2a-1, ts); after it, the good fits' reading
             try:
                 feed_list = plan_sources(args, stores, db, sources, run)
                 start_proposal(args, read_profile)   # the employers are named: the boards' AI calls start now, beside the reading
