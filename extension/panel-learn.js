@@ -73,7 +73,12 @@
   };
   // A form that swaps its steps in place takes the answered fields away: what stood in each when the person left it (its change event) is what they answered.
   const left = new Map();
-  document.addEventListener('change', event => { if (typed.has(event.target)) left.set(event.target, entryOf(event.target)); }, true);
+  document.addEventListener('change', event => {
+    const el = event.target;
+    // Why (#5434): the radio that loses its choice fires no event, so what was kept for it is dropped here. Only on this page as it stands: an earlier step's radios may share the name.
+    if (el.type === 'radio' && el.name) for (const other of left.keys()) if (other !== el && other.isConnected && other.name === el.name && other.form === el.form) left.delete(other);
+    if (typed.has(el)) left.set(el, entryOf(el));
+  }, true);
   const learned = () => {
     const out = new Map();
     for (const el of typed) { const entry = el.isConnected ? entryOf(el) : left.get(el); if (entry) out.set(entry.label.toLowerCase(), entry); }
