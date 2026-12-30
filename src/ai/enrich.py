@@ -293,7 +293,29 @@ def load(db):
     return {job_id: data for job_id, data in found.items() if not misshapen(data)}   # a row saved before the check: not read yet, and asked again (pending_jobs)
 
 
-def run(db, model, max_jobs, client=None, workers=5, stats=None, only_ids=None):
+def _picked(db, max_jobs, only_ids, skip_ids):
+    """-> (the jobs waiting to be read, the batch read now)."""
+    from .. import time_budget as budget
+    if only_ids is not None:   # the refresh's batch, read and then scored end to end (src/daily.py)
+        queue = [job for job in pending_jobs(db, 10_000) if job['id'] in only_ids]
+        return queue, list(queue)
+    queue = [job for job in pending_jobs(db, 10_000) if job['id'] not in skip_ids][:max_jobs]   # skip_ids: another reading of this run has them
+    # A batch this refresh can finish (src/time_budget.py), best places first; when it is done with time left, the next batch, sized from the pace just
+    # measured (7 Oct 2026: a first refresh guessed 12 s a job, read 6 of 10 in 15 s of its 3 min, and left 4 for "the next refresh").
+    jobs = queue[:budget.batch('enrich', len(queue), say=False)]
+    return queue, jobs
+
+
+def _count(stats, waiting, **counts):
+    """Says how many the next refresh reads, and keeps the reading's counts for the run."""
+    from .. import time_budget as budget
+    if waiting:
+        print(budget.left_line('enrich', waiting), flush=True)
+    if stats is not None:
+        stats.update(late=waiting, **counts)
+
+
+def run(db, model, max_jobs, client=None, workers=5, stats=None, only_ids=None, skip_ids=()):
     """Enrich up to max_jobs pending jobs; returns a one-line summary.
 
     API calls run in parallel threads; results are saved from this thread only,
@@ -301,14 +323,7 @@ def run(db, model, max_jobs, client=None, workers=5, stats=None, only_ids=None):
     """
     resume.ran('job facts')   # this process ran the step: its end-of-run count may say 0 (src/press/resume.py)
     from .. import time_budget as budget
-    if only_ids is not None:   # the refresh's batch, read and then scored end to end (src/daily.py)
-        queue = [job for job in pending_jobs(db, 10_000) if job['id'] in only_ids]
-        jobs = list(queue)
-    else:
-        queue = pending_jobs(db, max_jobs)
-        # A batch this refresh can finish (src/time_budget.py), best places first; when it is done with time left, the next batch, sized from the pace just
-        # measured (7 Oct 2026: a first refresh guessed 12 s a job, read 6 of 10 in 15 s of its 3 min, and left 4 for "the next refresh").
-        jobs = queue[:budget.batch('enrich', len(queue), say=False)]
+    queue, jobs = _picked(db, max_jobs, only_ids, skip_ids)
     if not queue:
         return f'0 job(s) to enrich with {model}'
     said = [model]   # the model that answered (cost.answered), for the rows and the summary line
@@ -382,10 +397,7 @@ def run(db, model, max_jobs, client=None, workers=5, stats=None, only_ids=None):
         rest = queue[taken:]
         jobs = rest[:budget.batch('enrich', len(rest), say=False)]
     waiting = late + (0 if stopped else len(queue) - taken)   # time up: said once, how many the next refresh reads
-    if waiting:
-        print(budget.left_line('enrich', waiting), flush=True)
-    if stats is not None:
-        stats.update(pending=taken, done=enriched, failed=failures, late=waiting)
+    _count(stats, waiting, pending=taken, done=enriched, failed=failures)
     return (f'Enriched {enriched} of {taken} job(s) with {said[0]}; {failures} failed; '
             f'tokens in {tokens_in}, out {tokens_out}')
 

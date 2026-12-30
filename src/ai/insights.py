@@ -28,7 +28,7 @@ from statistics import mean
 
 from .. import digest, notify, notification_language, sent, store, notification_cards as cards
 from ..notion.ledger import REPLY
-from . import cost, engine, enrich, score
+from . import cost, engine, enrich, insight_guard, score
 from . import insights_data as data_of
 from . import learning, quality, try_line
 from .writing_rules import RULES as WRITING_RULES
@@ -39,15 +39,16 @@ from .models import MAIN_MODEL
 from ..stores import open_stores
 from ..stores.notion_blocks import to_markdown
 from ..suggestions import door_field
+from .. import paths
 
 
 DEFAULT_MODEL = os.getenv('JOBADABRA_INSIGHT_MODEL', MAIN_MODEL)
 INSIGHTS_DATABASE_ID = os.getenv('NOTION_INSIGHTS_DB', '')  # focus.py and desktop.py still read Notion's insights by it
 SEND_HOUR_UTC = 4
-GOOD_FIT = 60
+GOOD_FIT = data_of.GOOD_FIT
 NEAR_MISS = 45
 # Groups smaller than this are shown to the model but flagged as too small to explain outcomes.
-MIN_GROUP = 10
+MIN_GROUP = data_of.MIN_GROUP
 # Room for the model's thinking plus the whole answer: output_config effort 'medium' makes it think, and thinking
 # is drawn from max_tokens like the answer itself. 3000 cut both insight answers off (stop_reason 'max_tokens') and
 # failed the run; as in prep.py, 8000 fits. The cap costs nothing when unused.
@@ -94,9 +95,11 @@ transcripts. A topic that keeps coming up, or keeps being answered weakly, is wo
 what to practise, or what to add to the CV so it is expected.
 - A technology often required but absent from the profile is either a CV gap (the owner may have \
 it and not show it) or a skill gap. Say which the profile suggests; if unclear, ask them to check.
-- Do not repeat a finding from the recent insights unless the numbers moved clearly; prefer a \
-category that hasn't been covered lately. Findings marked "Not useful" should not come back in \
-that form; build on ones marked "Acting on it" (for example, follow up on their progress).
+- blocked_subjects lists what was already said: never make a finding about one of them, in other words \
+or beside another subject. Choose a different one (prefer a category not covered lately), or set skip=true. \
+Name in "subjects" what the finding is mainly about. Build on findings marked "Acting on it".
+- Copy every percentage and count exactly from the statistics, and say on the same line which jobs it \
+counts ("good-fit jobs" or "eligible jobs").
 - Be direct and specific, like a sharp colleague. No filler, no encouragement, no emojis.
 - Set skip=true only when nothing new and useful can be said; the other fields may then be empty.
 
@@ -147,6 +150,8 @@ def market_stats(db, profile, now):
     good = [j for j in scored if j['fit']['score'] >= GOOD_FIT]
     near = [j for j in scored if NEAR_MISS <= j['fit']['score'] < GOOD_FIT]
     profile_text = profile.lower()
+    today = now.astimezone(data_of.TZ).date()
+    coverage = insight_guard.facts_coverage(jobs, GOOD_FIT, today)
 
     regions = defaultdict(Counter)
     for job in with_facts:
@@ -169,6 +174,7 @@ def market_stats(db, profile, now):
 
     salaried = [j for j in eligible if j['ai']['salary']['stated']]
     return {
+        'facts_coverage': coverage,
         'open_jobs': len(jobs), 'with_ai_facts': len(with_facts), 'eligible': len(eligible),
         'language_blocked': sum(digest.language_blocked(j) for j in with_facts),
         'scored': len(scored), 'good_fit (score>=%d)' % GOOD_FIT: len(good),
@@ -195,13 +201,17 @@ def _log_quality(kind, headline, action, sample_size=None):
         print(f"Technical: {kind} quality: {'; '.join(found)}")
 
 
-def generate(client, model, profile, stats):
-    """(insight dict, usage) from one schema-constrained call."""
+def generate(client, model, profile, stats, subjects=None):
+    """(insight dict, usage) from one schema-constrained call. subjects: what the finding may be about today (insight_guard)."""
+    schema = SCHEMA
+    if subjects:
+        schema = {**SCHEMA, 'required': [*SCHEMA['required'], 'subjects'], 'properties': {**SCHEMA['properties'], 'subjects': {
+            'type': 'array', 'items': {'type': 'string', 'enum': subjects}, 'description': 'What the finding is mainly about'}}}
     response = client.messages.create(
         model=model, max_tokens=MAX_TOKENS,
         system=[{'type': 'text', 'text': SYSTEM.format(min_group=MIN_GROUP) + profile}],
         messages=[{'role': 'user', 'content': 'Statistics as of today (JSON):\n' + json.dumps(stats, ensure_ascii=False)}],
-        output_config=engine.structured(SCHEMA, model),
+        output_config=engine.structured(schema, model),
     )
     if response.stop_reason != 'end_turn':
         raise RuntimeError(f'stopped with {response.stop_reason}')
@@ -223,7 +233,8 @@ def weekly(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, client=
     response = client.messages.create(
         model=model, max_tokens=MAX_TOKENS,
         system=[{'type': 'text', 'text': WEEKLY_SYSTEM.format(min_group=MIN_GROUP) + profile}],
-        messages=[{'role': 'user', 'content': 'Statistics as of today (JSON):\n' + json.dumps(data, ensure_ascii=False)}],
+        messages=[{'role': 'user', 'content': 'Statistics as of today (JSON):\n'
+                   + json.dumps({**data, 'market': insight_guard.for_model(data['market'])}, ensure_ascii=False)}],
         output_config=engine.structured(WEEKLY_SCHEMA, model),
     )
     if response.stop_reason != 'end_turn':
@@ -254,6 +265,41 @@ def weekly(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, client=
     return f"Weekly report sent: {report['headline']} ({usd:.3f} USD)"
 
 
+def _checked(client, model, profile, asked, guard):
+    """-> (insight, group, the usage of each call): one call, and one more when code refuses the answer (a repeat, a number that is not in the
+    statistics); still refused, nothing is sent (skip)."""
+    subjects, usages, content = guard.allowed_subjects(), [], asked
+    for attempt in (1, 2):
+        insight, usage = generate(client, model, profile, content, subjects)
+        usages.append(usage)
+        if insight['skip']:
+            return insight, '', usages
+        refusals, group, bad = guard.check(insight)
+        if not refusals:
+            return insight, group, usages
+        print(f"Technical: insight refused (try {attempt}): {'; '.join(refusals)}")
+        content = {**asked, 'your_last_answer_was_refused': refusals}
+    if guard.droppable(refusals, insight, bad):
+        return {**insight, 'evidence': [line for line in insight['evidence'] if line not in bad]}, group, usages
+    return {**insight, 'skip': True}, '', usages
+
+
+def _tried(today):
+    """Today's insight was already asked for and nothing was new: the day's next runs do not pay to ask again."""
+    try:
+        return json.loads((paths.DATA / TRIED).read_text(encoding='utf-8')).get('day') == today.isoformat()
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def _mark_tried(today):
+    try:
+        paths.DATA.mkdir(parents=True, exist_ok=True)
+        (paths.DATA / TRIED).write_text(json.dumps({'day': today.isoformat()}), encoding='utf-8')
+    except OSError:
+        pass   # asked again by the next run, as before
+
+
 def message(insight):
     """Canonical insight card with immutable authored labels; generated headline, evidence and action remain raw.
     The one look of every Telegram message (owner, 19 Dec 2026, via coordinator 27): the finding in bold with its bullets, "Next step: …" on one line, then one quiet line of confidence and basis."""
@@ -279,7 +325,8 @@ def record(insight, today, model, usd):
     """Today's insight as a store record (💡 Insights: title, date, category, the rest as its fields)."""
     return {'day': today.isoformat(), 'category': insight['category'], 'title': insight['headline'][:200], 'fields': {
         'basis': insight['basis'], 'confidence': insight['confidence'], 'sample_size': insight['sample_size'],
-        'evidence': '\n'.join(insight['evidence']), 'action': insight['action'], 'cost': round(usd, 4), 'model': model}}
+        'evidence': '\n'.join(insight['evidence']), 'action': insight['action'],
+        **({'data': insight['data']} if insight.get('data') else {}), 'cost': round(usd, 4), 'model': model}}
 
 
 def profile_of(stores):
@@ -288,6 +335,7 @@ def profile_of(stores):
 
 
 SENT = 'Insight sent: '
+TRIED = 'insight_tried.json'
 
 
 def category_of(summary):
@@ -305,25 +353,36 @@ def run(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, force=Fals
         return 'Insight: not due'
     if not force and now.weekday() == WEEKLY_DAY:
         return weekly(db, stores, model, send=send, now=now, client=client, stats=stats)
+    if not force and _tried(now.date()):
+        return 'Insight: not due'
     print('Insight: reading your numbers…')
     profile = profile_of(stores)
-    data = {'market': market_stats(db, profile, now), 'applications': data_of.application_stats(stores, now),
+    market = market_stats(db, profile, now)
+    data = {'applications': data_of.application_stats(stores, now),
             'interviews': data_of.interview_stats(stores), 'recent_insights': data_of.recent_insights(stores, now.date()),
             'learning': learning.evidence(stores, now)}
+    since = (now.date() - timedelta(days=insight_guard.NOT_USEFUL_DAYS)).isoformat()
+    guard = insight_guard.Guard(market, data, stores.insights.list(since=since), now.date(), TECH_ALIASES)
+    asked = {'market': insight_guard.for_model(market), **data, **({'blocked_subjects': sorted(guard.blocked)} if guard.blocked else {})}
     if client is None:
         from . import engine
         client = engine.client(action='insight')
     print('Insight: asking the AI for today\'s finding…')
-    insight, usage = generate(client, model, profile, data)
-    insight['issues'] = learning.validate(insight.get('issues') or [], data['learning'])
-    _log_quality('insight', insight['headline'], insight.get('action'), insight.get('sample_size'))
-    cost.add(stats, model, usage)
-    usd = cost.usd(model, usage)
+    insight, group, usages = _checked(client, model, profile, asked, guard)
+    usd = 0.0
+    for usage in usages:
+        cost.add(stats, model, usage)
+        usd += cost.usd(model, usage)
     model = cost.answered(model, usage)   # the Model column and the learning rows name the model that answered
     if stats is not None:
         stats.update(pending=1, done=1)
     if insight['skip']:
+        if not force:
+            _mark_tried(now.date())
         return f'Insight: nothing new today ({usd:.3f} USD)'
+    insight = guard.settle(insight, group)
+    insight['issues'] = learning.validate(insight.get('issues') or [], data['learning'])
+    _log_quality('insight', insight['headline'], insight.get('action'), insight.get('sample_size'))
     row = stores.insights.add(record(insight, now.date(), model, usd))
     learning.publish(stores, insight['issues'], now, model)
     if send:

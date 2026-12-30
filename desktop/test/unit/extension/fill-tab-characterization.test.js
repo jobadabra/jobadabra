@@ -259,3 +259,14 @@ test('a kit\'s knockout answer is asked of the AI, never typed from the kit; wit
   assert.deepEqual(offered(await run({kitAnswers, hasKit: true, useAI: false}, {form})), [[['No', 'kit', 'propose']]]);
   assert.deepEqual(offered(await run({kitAnswers, hasKit: true}, {form, aiError: true})), [[], [['No', 'kit', 'propose']]]);
 });
+
+// The app's reply to a failed ask carries the answers it kept from before (app-core/src/answer-route.js): they are typed as on any restore, and a kit's offer never stands in for one.
+test('the ask fails but carries kept answers: they are filled, the person is still told, and only the rest is left without a decline', async () => {
+  const form = [QUESTION, {field: 'r', label: 'Day rate', type: 'text', required: true}];
+  const app = () => new Response(JSON.stringify({error: 'AI is not set up', answers: [{field: 'q', value: 'Soon', use: 'fill'}], kept_fields: ['q']}), {status: 503});
+  const got = await run({kitAnswers: [{field: 'q', answer: 'Older', question: 'Availability', category: 'fact', declares: 'person'}], hasKit: true}, {form, app});
+  assert.ifError(got.error);
+  assert.ok(got.result.aiError);
+  assert.deepEqual(got.fills.at(-1)[0].map(each => [each.field, each.value]), [['q', 'Soon']]);
+  assert.deepEqual(got.fills.at(-1)[5], ['r']);
+});

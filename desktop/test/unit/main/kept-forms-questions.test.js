@@ -18,7 +18,7 @@ const said = (field, value, use = 'fill') => ({field, value, use, confidence: us
 const FIRST = [said('first', 'Ada'), said('years', '6'), said('notice', '1 month'), said('visa', 'No', 'propose')];   // languages: left out, nothing known
 
 /** One fill through the real route. `ai`: what the AI answers. -> {open: the questions left to the person, asked: the fields the AI was asked, typed: what the page now holds}. */
-async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = '', touched = [], failPart = 0, fields: FORM = FIELDS, permit = null, covered = null, counts = []} = {}) {
+async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = '', touched = [], failPart = 0, fields: FORM = FIELDS, permit = null, covered = null, counts = [], noAI = false, status = 200} = {}) {
   const asked = [], judged = [], readings = [];
   let running = 0, together = 0;
   const reply = said => ({stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1, billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify(said)}]});
@@ -44,14 +44,14 @@ async function fill(kept, ai, {url = TAB, job = JOB, notice = '1 month', more = 
     asked.push(...fields);
     return reply({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [], answers: ai.filter(each => fields.includes(each.field))});
   }}};
-  const env = {EXTENSION_TOKEN: 'fictional', aiClient, PROFILE_TEXT: `Name: Ada\nSurvey answers: as saved\nPython: 6 years\nNotice: ${notice}${more}`, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: {findJob: async () => null},
+  const env = {EXTENSION_TOKEN: 'fictional', ...(noAI ? {} : {aiClient}), PROFILE_TEXT: `Name: Ada\nSurvey answers: as saved\nPython: 6 years\nNotice: ${notice}${more}`, ANSWERS_TEXT: '', KNOWLEDGE_TEXT: '', store: {findJob: async () => null},
     ...(covered ? {askCovered: covered} : {}), onNightAnswers: said => { counts.push(said); }, nightAnswers: (page, fields) => kept.answersFor(page, fields, job), onKeptChecked: (page, checked) => { kept.markChecked(page, checked, job); }, onAsked: (page, what) => { kept.noteAsked(page, what, job); }, ...(permit ? {isPermit: permit} : {})};
   const response = await handleExtension(new Request('http://127.0.0.1/extension/answer', {method: 'POST', headers: {Authorization: 'Bearer fictional', 'content-type': 'application/json'}, body: JSON.stringify({url, fields: FORM})}), env);
   const body = await response.json();
-  assert.equal(response.status, 200, JSON.stringify(body));
-  const typed = Object.fromEntries(body.answers.filter(each => each.use === 'fill' && each.value).map(each => [each.field, each.value]));
+  assert.equal(response.status, status, JSON.stringify(body));
+  const typed = Object.fromEntries((body.answers || []).filter(each => each.use === 'fill' && each.value).map(each => [each.field, each.value]));
   assert.equal('context' in body, false, 'what the answers rest on never leaves the app');
-  return {asked, judged, readings, together, typed, proposed: Object.fromEntries(body.answers.filter(each => each.use === 'propose').map(each => [each.field, each.value])), open: FORM.map(each => each.field).filter(field => !typed[field])};
+  return {error: body.error, asked, judged, readings, together, typed, proposed: Object.fromEntries((body.answers || []).filter(each => each.use === 'propose').map(each => [each.field, each.value])), open: FORM.map(each => each.field).filter(field => !typed[field])};
 }
 // The page as the hidden tab holds it when the app goes away: what was typed, the open questions empty.
 const snapshot = typed => ({url: PAGE, storage: {cookies: [], origins: []}, snapshot: {files: [], fields: FIELDS.map(({field, label}) => ({id: field, name: field, type: 'text', label, value: typed[field] || '', ...(typed[field] === '' ? {emptied: true} : {})}))}});   // '' = the person emptied it (live.mjs `emptied`)
@@ -249,3 +249,17 @@ test('with no saved answer covering it, a question stays open as before', async 
   const {kept} = await filledThenRestarted();
   assert.deepEqual((await fill(kept, FIRST, {covered: createAskCovered(settingsWith([]))})).asked, []);
 });
+
+// 30 Dec 2026, met live after an update: one question never seen before needed the AI, none was set up, and the whole restore was thrown away. The extension then only offered, from the kit,
+// an answer the person's own saved lines had typed before the restart, and the app reported a form that started empty.
+for (const [what, how] of [['no AI is set up', {noAI: true, status: 503}], ['the AI does not answer', {status: 502}]]) {
+  test(`a question never seen before, and ${what}: the kept answers still come back, the new one stays open, and the failure is still said`, async () => {
+    const {kept, first} = await filledThenRestarted();
+    const broken = how.noAI ? FIRST : new Proxy(FIRST, {get: () => () => { throw new Error('the AI is busy'); }});
+    const again = await fill(kept, broken, {...how, fields: [...FIELDS, {field: 'rate', label: 'Day rate', type: 'text'}]});
+    assert.ok(again.error, 'the person is still told the AI did not answer');
+    assert.deepEqual(again.typed, first.typed);
+    assert.deepEqual(again.proposed, {visa: 'No'});
+    assert.ok(again.open.includes('rate'));
+  });
+}

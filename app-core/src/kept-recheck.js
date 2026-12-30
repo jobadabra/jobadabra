@@ -51,11 +51,13 @@ export function whyAskedAgain(known, asked, rechecked = [], isPermit = () => fal
   return why;
 }
 
+/** Everything a restore holds, with no AI: the answers, and the values still waiting for their one reading (one that could be wrong is shown, never typed). */
+export const restoredOf = (kept) => [...kept.answers, ...kept.held.map(suggested)];
 /**
  * The restore as it was before the check, when the check call failed (a limit, a timeout) and only restored answers were asked: every kept answer, no AI
  * (review on #4933: a failed check must not lose a restore that worked with no AI). -> the response body, or null when other questions were asked too.
  */
-export const keptOnly = (kept, asked) => (kept?.held?.length && asked.length === kept.held.length ? { answers: [...kept.answers, ...kept.held.map(suggested)], eligible: true, usd: 0, night: true } : null);
+export const keptOnly = (kept, asked) => (kept?.held?.length && asked.length === kept.held.length ? { answers: restoredOf(kept), eligible: true, usd: 0, night: true } : null);
 
 /**
  * The check's answers settled against what was restored -> {answers (for this page), checked: [{field, label, key, answer}] for env.onKeptChecked}.

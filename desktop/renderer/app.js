@@ -36,7 +36,7 @@ import {init as connections} from './pages/connections.js';
 import {init as actions} from './pages/actions.js';
 import {init as runsTab, showRunsTab} from './pages/runs-tab.js';
 import {init as cvChange} from './pages/cv-change.js';
-import {init as data} from './pages/data.js';
+import {chooseBackupFolder, init as data} from './pages/data.js';
 import {init as startup, toastMessage} from './pages/startup.js';
 import {init as calendar} from './pages/calendar.js';
 import {init as interviews, openDraft} from './pages/interviews.js';
@@ -200,7 +200,7 @@ stateWatch();   // states that cannot be, told to the app's reporter (pages/stat
 await runsPage();
 employers();
 setTimeout(() => void sayBoardNews(toastMessage), 20000);   // a board this person asked for is supported, or can't be: said once (pages/employers-board.js)
-featureHints({filling: fillingNow, openDraft, toast: toastMessage, tour: showTour, addFact: openFact, open: {view: openView, applying: showApplyingTab}});
+featureHints({filling: fillingNow, openDraft, toast: toastMessage, tour: showTour, addFact: openFact, chooseBackup: () => { openView('settings', {section: 'data'}); void chooseBackupFolder(false); }, open: {view: openView, applying: showApplyingTab}});
 tellReady(() => quiet() || applyingNow());   // a newer version: its pop-up, once per version
 
 // For checks and debugging (npm run shot -- --eval, the DevTools console): the window's state, read-only by convention.
