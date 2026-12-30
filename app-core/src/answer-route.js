@@ -3,7 +3,7 @@
 import { lineOf, savedLines } from './declared-facts.js';
 import { settleDemographics } from './demographic-check.js';
 import { filledOf, openOf } from './filled-fields.js';
-import { keptOnly, recheckKept, settleKept, whyAskedAgain } from './kept-recheck.js';
+import { keptOnly, recheckKept, restoredOf, settleKept, whyAskedAgain } from './kept-recheck.js';
 import { factLines, openAgain } from './kept-open.js';
 import { oldKitValues } from './kit-dates.js';
 import { keepDrafts, kitDraftsOf, kitOnly, takeDrafts } from './drafts-beside.js';
@@ -63,10 +63,13 @@ export async function answerRoute(env, body, { answerForm, answerContext, json: 
     return json({ answers: [...(night?.answers || []), ...back], eligible: true, usd: 0, kept_fields: keptFields, drafts_later: { offers, id: keepDrafts(later, ({ said, ms, usd }) => env.onDrafts?.({ said, ms, usd })) } });
   }
   if (night && !fields.length) return json({ answers: [...night.answers, ...back], eligible: true, usd: 0, night: true, kept_fields: keptFields });
+  // A failed ask says so and still carries what the form had kept: the extension fills it as on any restore, and only what needed the AI stays open.
+  // Why (30 Dec 2026, met live after an update): one question never seen before, no AI set up, and the whole restore was dropped; a kept answer about the right to work was then only offered.
+  const failed = (said, status) => { const given = night ? [...restoredOf(night), ...back] : []; return json(given.length ? { ...said, answers: given, kept_fields: [...keptFields, ...night.held.map((a) => a.field)] } : said, status); };
   // The desktop app can answer with the user's own Claude Code (env.aiClient); the Worker needs its key.
   const unasked = !aiClient && still?.anew && withoutNew(night, fields, still.anew);
   if (unasked) return json({ ...unasked, answers: [...unasked.answers, ...back], kept_fields: keptFields });
-  if (!aiClient) return json({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);
+  if (!aiClient) return failed({ error: 'AI is not set up on this Worker (ANTHROPIC_API_KEY)' }, 503);
   try {
     const context = rested || await answerContext(env, body.url);   // read once: the answers and the record of what they rest on (facts) come from the same lines
     const { later, offers, ...done } = await answerForm(env, { beside: body.drafts_later === true, kitDrafts, url: body.url, fields, page_text: body.page_text, test: !!body.test, context, filled: filledOf(body.filled_fields), open: openOf(body.unanswered_fields) }, aiClient);
@@ -82,6 +85,6 @@ export async function answerRoute(env, body, { answerForm, answerContext, json: 
   } catch (error) {
     const only = withoutNew(night, fields, still?.anew), given = only && [...only.answers, ...back];
     if (only) return json({ ...only, answers: given, kept_fields: given.map((a) => a.field) });   // a failed check of restored answers leaves the restore as it was
-    return json(...failure(error));
+    return failed(...failure(error));
   }
 }
