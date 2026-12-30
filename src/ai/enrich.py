@@ -306,6 +306,15 @@ def _picked(db, max_jobs, only_ids, skip_ids):
     return queue, jobs
 
 
+def _count(stats, waiting, **counts):
+    """Says how many the next refresh reads, and keeps the reading's counts for the run."""
+    from .. import time_budget as budget
+    if waiting:
+        print(budget.left_line('enrich', waiting), flush=True)
+    if stats is not None:
+        stats.update(late=waiting, **counts)
+
+
 def run(db, model, max_jobs, client=None, workers=5, stats=None, only_ids=None, skip_ids=()):
     """Enrich up to max_jobs pending jobs; returns a one-line summary.
 
@@ -388,10 +397,7 @@ def run(db, model, max_jobs, client=None, workers=5, stats=None, only_ids=None, 
         rest = queue[taken:]
         jobs = rest[:budget.batch('enrich', len(rest), say=False)]
     waiting = late + (0 if stopped else len(queue) - taken)   # time up: said once, how many the next refresh reads
-    if waiting:
-        print(budget.left_line('enrich', waiting), flush=True)
-    if stats is not None:
-        stats.update(pending=taken, done=enriched, failed=failures, late=waiting)
+    _count(stats, waiting, pending=taken, done=enriched, failed=failures)
     return (f'Enriched {enriched} of {taken} job(s) with {said[0]}; {failures} failed; '
             f'tokens in {tokens_in}, out {tokens_out}')
 
