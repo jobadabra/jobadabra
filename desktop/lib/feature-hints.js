@@ -9,6 +9,8 @@
 // Guard: test/unit/main/feature-hints.test.js.
 import {NEWS} from '../renderer/whats-new-list.js';
 import {askedFacts, stillMissing} from './asked-facts.js';
+import * as backup from './backup.js';
+import {cloudOn} from './cloud-on.js';
 import * as interviews from './interviews.js';
 import * as viewCache from './view-cache.js';
 
@@ -35,6 +37,7 @@ const factsAsked = storage => askedFacts({jobs: jobsOf(storage), verdicts: stora
 /**
  * The list, in the order it is tried. `at`: the place the window asks for; `when({storage, now, ctx, seen, uses, eligible})` -> what the words and the button need, or a falsy value.
  * `many`: one hint for several things (a Profile fact each), so no one use ends it; `eligible(key)` filters the candidates and `when` returns the chosen key.
+ * `once`: not a feature but something to know: shown on one day only, whatever the answer, and never in the Monday report.
  * `weekly`: its moment for the Monday report, which has no open job (else `when` says it).
  * Not here on purpose: what already has its own notice at the right moment (Re-score, Ready to send, Gmail, LinkedIn, Telegram, Always on, the extension).
  */
@@ -54,10 +57,12 @@ export const HINTS = {
   match: {at: 'job', weekly: ({seen}) => seen.panels.length >= PANELS, when: ({storage, ctx, seen}) => seen.panels.length >= PANELS && !!jobsOf(storage).find(job => job.url === ctx.url && !applied(job))?.code && {}},
   import: {at: 'jobs', when: ({storage, seen}) => seen.days.length >= IMPORT_DAYS && jobsOf(storage).some(applied) && {}},
   calendar: {at: 'interviews', when: ({storage, now}) => coming(storage, now, 60).length >= 2 && {}},
+  // Why (owner, 30 Dec 2026, "I approve"): the only backup was on the disk it should outlive, and only Settings said so. Not after the person chose a folder: they know where it goes. `local`: the CV and answers are not in Notion either.
+  backup: {at: 'focus', once: true, when: ({storage, placed, cloud}) => { const {lastBackupAt, backupFolder, store} = storage.settings(); return lastBackupAt && !backupFolder && placed(storage).safe === false && {local: store === 'sqlite', cloud: !!cloud(storage)}; }},
 };
 
 /** One app's hints. `steps` = {isUsed(name), uses(name)} (lib/feature-steps.js); `track` is PostHog's. -> {at, answer, free, take, hinted}; none throws. */
-export function createFeatureHints({storage, steps, track = () => {}, now = () => Date.now(), hints = HINTS, newsIds = NEWS.map(each => each.id)}) {
+export function createFeatureHints({storage, steps, track = () => {}, now = () => Date.now(), hints = HINTS, placed = backup.placed, cloud = cloudOn, newsIds = NEWS.map(each => each.id)}) {
   const kept = quietly(() => JSON.parse(storage.readText(FILE))) || {};
   const state = {days: kept.days || [], day: kept.day || null, shown: {...kept.shown}, panels: kept.panels || [], told: {...kept.told}, toured: kept.toured || [], news: kept.news || null};
   // day: {date, by: 'popup' | 'hint' | 'tour' | 'news', feature?, key?, ids?, done?}; shown: a hint's key -> {times, day}; toured: places; news: the ids already seen, null before the first look
@@ -72,10 +77,10 @@ export function createFeatureHints({storage, steps, track = () => {}, now = () =
   if (!state.news && quietly(() => !storage.settings().setupDone)) { state.news = [...newsIds]; save(); }   // a fresh install: nothing is new to it
   /** Notes that the app is used today (the first days only: the conditions count to IMPORT_DAYS). */
   function noteDay() { if (state.days.length < IMPORT_DAYS && !state.days.includes(today())) { state.days.push(today()); save(); } }
-  const wanted = (name, place, ctx, eligible = mayShow) => hints[name].at === place && (hints[name].many || !steps.isUsed(name)) && quietly(() => hints[name].when({storage, now: now(), ctx, seen: state, uses: steps.uses, eligible})) || null;
+  const wanted = (name, place, ctx, eligible = mayShow) => hints[name].at === place && (hints[name].many || hints[name].once || !steps.isUsed(name)) && quietly(() => hints[name].when({storage, placed, cloud, now: now(), ctx, seen: state, uses: steps.uses, eligible})) || null;
   function mayShow(key) {
     const {times = 0, day = ''} = state.shown[key] || {};
-    return times < MAX_SHOWN && (!day || today() >= dayOf(new Date(`${day}T12:00:00`).getTime() + AGAIN_DAYS * DAY_MS));
+    return times < (Object.hasOwn(hints, key) && hints[key].once ? 1 : MAX_SHOWN) && (!day || today() >= dayOf(new Date(`${day}T12:00:00`).getTime() + AGAIN_DAYS * DAY_MS));
   }
   function at(place, ctx = {}) {
     if (!storage.settings().setupDone) return null;
@@ -144,7 +149,7 @@ export function createFeatureHints({storage, steps, track = () => {}, now = () =
   async function weekly(held) {
     if (!storage.settings().setupDone) return null;
     for (const [name, hint] of Object.entries(hints)) {
-      if (hint.many || steps.isUsed(name) || !mayShow(name)) continue;
+      if (hint.many || hint.once || steps.isUsed(name) || !mayShow(name)) continue;
       if (quietly(() => (hint.weekly || hint.when)({storage, now: now(), ctx: {}, seen: state, uses: steps.uses}))) return {name, env: name};
     }
     const open = factsAsked(storage).filter(each => mayShow(`fact ${each.id}`)), fact = open.length ? stillMissing(open, await held()) : null;

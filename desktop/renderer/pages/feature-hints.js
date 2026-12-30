@@ -15,7 +15,7 @@ import {onSettingsPage} from './open-hooks.js';
 import {createUpdateNotice, updatedToast} from '../updated-toast.js';
 import {newsCard} from './whats-new.js';
 
-const ICONS = {prep: 'file-text', review: 'search', record: 'mic', tailor: 'scissors', batch: 'send', match: 'scale', import: 'link', calendar: 'calendar', fact: 'user'};
+const ICONS = {prep: 'file-text', review: 'search', record: 'mic', tailor: 'scissors', batch: 'send', match: 'scale', import: 'link', calendar: 'calendar', fact: 'user', backup: 'database'};
 const OPENS = new Set(['prep', 'calendar']);   // "Open it": it is there already; the others start something
 /** What the button does. `job`: the open job and the drawer's own doors {job, tailor(), check()}; `draft(id)`: opens a recording. */
 const RUN = {
@@ -28,11 +28,14 @@ const RUN = {
   import: () => $('import-open').click(),
   calendar: () => showIvTab('calendar'),
   fact: (hint, doors) => doors.addFact?.(hint),
+  backup: (_, doors) => doors.chooseBackup?.(),   // Settings' own card, and its folder picker
 };
 const titleOf = hint => t(`pagesFeatureHints.${hint.feature}Title${hint.fact ? `_${hint.fact}` : ''}`, hint);
 const capital = word => word.charAt(0).toLocaleUpperCase() + word.slice(1);   // it starts the line; French or Russian write a language small
-const textOf = hint => (hint.language ? t('pagesFeatureHints.factLanguageText', {...hint, language: capital(languageName(hint.language))}) : t(`pagesFeatureHints.${hint.feature}Text`, hint));
-const label = hint => t(OPENS.has(hint.feature) ? 'pagesFeatureHints.openIt' : hint.feature === 'fact' ? 'pagesFeatureHints.addIt' : 'pagesFeatureHints.tryIt');
+// What has no other copy: with Notion the CV and the answers are there too, so the line must not say they would be gone.
+const backupText = ({local, cloud}) => [local ? 'backupLocalText' : 'backupNotionText', ...(cloud ? ['backupCloudText'] : []), ...(local ? [] : ['backupNotionStays'])].map(key => t(`pagesFeatureHints.${key}`)).join(' ');
+const textOf = hint => (hint.feature === 'backup' ? backupText(hint) : hint.language ? t('pagesFeatureHints.factLanguageText', {...hint, language: capital(languageName(hint.language))}) : t(`pagesFeatureHints.${hint.feature}Text`, hint));
+const label = hint => (hint.feature === 'backup' ? t('pagesBackupPlace.choose') : t(OPENS.has(hint.feature) ? 'pagesFeatureHints.openIt' : hint.feature === 'fact' ? 'pagesFeatureHints.addIt' : 'pagesFeatureHints.tryIt'));
 const ask = request => Promise.resolve(window.pilot.discovery?.(request)).catch(() => null);
 
 /** The line for a hint ({feature, ...what its words need}); `done()` after either button. */
@@ -49,7 +52,7 @@ export function hintLine(hint, doors = {}, done = () => {}) {
   const go = press('secondary', label(hint), 'opened', () => RUN[feature](hint, doors));
   go.dataset.feature = feature;   // feature-signals.js
   const actions = el('div', 'feature-hint-actions');
-  actions.append(press('link', t('pagesFeatureHints.notNow'), 'not-now'), go);
+  actions.append(press('link', t(feature === 'backup' ? 'pagesFeatureHints.hide' : 'pagesFeatureHints.notNow'), 'not-now'), go);
   line.append(icon(ICONS[feature]), words, actions);
   return line;
 }
@@ -63,13 +66,13 @@ export const quiet = () => unseen() || !!document.querySelector('.menu-tour') ||
 export const hintAt = async (place, context = {}) => (quiet() ? null : ask({ask: 'hint', place, ...context}));
 
 // Where the line sits on each page: right before this node. A recording's review is offered on the overview: on Recordings its own "Review & save" is beside it already.
-const SPOTS = {jobs: () => $('jobs-suggestions').nextSibling, interviews: () => $('iv-glance')};
+const SPOTS = {jobs: () => $('jobs-suggestions').nextSibling, interviews: () => $('iv-glance'), focus: () => document.querySelector('.view[data-view="focus"] .focus-grid')};
 /** Draws a page's hint, or takes away the one that no longer holds. */
 export function drawHint(place, hint) {
   if (place === 'job') { open.hint = hint; open.redraw?.(); return; }
   const before = SPOTS[place]();
   before.parentNode.querySelector(':scope > .feature-hint')?.remove();
-  if (hint) SPOTS[place]().before(hintLine(hint, {draft, addFact: doors.addFact}));
+  if (hint) SPOTS[place]().before(hintLine(hint, {draft, addFact: doors.addFact, chooseBackup: doors.chooseBackup}));
 }
 // The place in front of the person: the page's name, or Interviews' open tab (its overview is 'interviews').
 function placeNow() {
@@ -112,7 +115,7 @@ async function backAgain() {
 let turn = 0;
 async function look(place) {
   const mine = ++turn;
-  if (place === 'focus') { await drawNews(); return; }
+  if (place === 'focus') await drawNews();   // what is new goes first: it takes the day, and then no hint is given
   if (await tourAt(place, () => mine === turn)) return;
   const hint = mine === turn ? await hintAt(place) : null;
   if (mine === turn && Object.hasOwn(SPOTS, place)) drawHint(place, hint);
@@ -131,7 +134,7 @@ export async function lookAtJob(job, redraw) {
 /** The opened job's hint as a line for the top of the panel, or nothing: [] or [line]. */
 export const jobHint = (job, doors) => (open.hint && open.url === job.url ? [hintLine(open.hint, doors, () => { open.hint = null; })] : []);
 
-/** Binds the pages once. `filling()`: forms are being filled now; `openDraft(id)`: opens a recording's editor; `rest`: {toast (startup.js toastMessage; importing it here would be a cycle), tour (menu.js showTour), addFact(hint), open: {view, applying}}. */
+/** Binds the pages once. `filling()`: forms are being filled now; `openDraft(id)`: opens a recording's editor; `rest`: {toast (startup.js toastMessage; importing it here would be a cycle), tour (menu.js showTour), addFact(hint), chooseBackup(), open: {view, applying}}. */
 export function init({filling, openDraft, ...rest}) {
   busy = filling; draft = openDraft; doors = rest;
   const now = () => void look(placeNow()).then(() => notice.tell());

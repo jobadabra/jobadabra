@@ -14,15 +14,15 @@ const job = (n, extra = {}) => ({url: `https://jobs.example/${n}`, code: `j${n}`
 const STRONG = [job(1), job(2), job(3)], GAIN = {url: 'https://jobs.example/1', from: 80, to: 88};
 
 // One person's app on its second day of use: its saved lists, what was used, what was sent, and a clock to move.
-function person(t, {languages_asked, jobs = [], focus = [], drafts = [], used = [], uses = {}, day = 1, newsIds = [], setupDone = true} = {}) {
+function person(t, {languages_asked, jobs = [], focus = [], drafts = [], used = [], uses = {}, day = 1, newsIds = [], setupDone = true, settings = {}, placed, cloud} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feature-hints-')), sent = [], me = {languages_asked, jobs, focus, used: new Set(used), now: START, setupDone, sent};
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   for (const draft of drafts) { fs.mkdirSync(path.join(dir, 'interviews', draft.id), {recursive: true}); fs.writeFileSync(path.join(dir, 'interviews', draft.id, 'meta.json'), JSON.stringify(draft)); }
   const lists = {jobs: () => ({jobs: me.jobs, languages_asked: me.languages_asked}), focus: () => ({focus: {items: me.focus}})};
-  const storage = {path: name => path.join(dir, name), settings: () => ({setupDone: me.setupDone}), writeText: (name, text) => fs.writeFileSync(path.join(dir, name), text),
+  const storage = {path: name => path.join(dir, name), settings: () => ({...settings, setupDone: me.setupDone}), writeText: (name, text) => fs.writeFileSync(path.join(dir, name), text),
     readText: name => { const list = lists[path.basename(name, '.json')]; if (name.startsWith('view-cache/')) return list ? JSON.stringify({at: '', workspace: '', result: list()}) : '';
       return fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), 'utf8') : ''; }};
-  const start = () => createFeatureHints({storage, newsIds: me.newsIds || newsIds, now: () => me.now, track: (name, props) => { sent.push({name, props}); return true; }, steps: {isUsed: name => me.used.has(name), uses: name => uses[name] || 0}});
+  const start = () => createFeatureHints({storage, ...(placed && {placed}), ...(cloud && {cloud}), newsIds: me.newsIds || newsIds, now: () => me.now, track: (name, props) => { sent.push({name, props}); return true; }, steps: {isUsed: name => me.used.has(name), uses: name => uses[name] || 0}});
   Object.assign(me, {storage, start, hints: start()});
   for (let i = 0; i < day; i++) { me.hints.at('focus'); me.now += DAY; }
   me.ask = (place, ctx) => me.hints.at(place, ctx)?.feature || null;
@@ -94,7 +94,7 @@ test('only the feature and the answer leave, once each; no job, no company', t =
   const p = person(t, {jobs: STRONG}); p.ask('job', GAIN); p.ask('job', GAIN); p.hints.answer('tailor', 'opened'); p.hints.answer('tailor', 'opened'); p.hints.answer('tailor', 'Müller AG'); p.hints.answer('__proto__', 'opened');
   assert.deepEqual(p.sent, ['shown', 'opened'].map(answer => ({name: 'feature_hint', props: {feature: 'tailor', where: 'app', answer}})));
   for (const {name, props} of p.sent) { assert.ok(EVENTS.includes(name) && USE_SIGNALS.includes(name)); assert.deepEqual(cleanProps(props), props); }
-  assert.ok(Object.keys(HINTS).every(name => name === 'fact' || Object.hasOwn(FEATURES, name)), 'fact names a Profile line, not a feature');
+  assert.ok(Object.keys(HINTS).every(name => name === 'fact' || HINTS[name].once || Object.hasOwn(FEATURES, name)), 'fact names a Profile line, not a feature');
 });
 
 test('a broken disk gives no hint and never throws', () => {
@@ -219,4 +219,31 @@ test('languages postings ask for: the hint and the Monday line name the language
   assert.equal(await me.hints.weekly(async () => [{label: 'Languages', value: 'French'}]), null);
   const hint = me.hints.at('jobs', {held: []});
   assert.deepEqual([hint.fact, hint.count, hint.language, hint.url], ['languages', 3, 'de', '']);
+});
+
+// Why (owner, 30 Dec 2026, "I approve"): the only backup was on the disk it should outlive.
+test('a backup on this computer\'s own disk: said on Focus on one day only, whatever the answer, and not in the Monday report', async t => {
+  const settings = {lastBackupAt: '2026-12-01T10:00:00Z', store: 'sqlite'}, unsafe = {settings, placed: () => ({safe: false}), cloud: () => false};
+  for (const answer of ['not-now', 'opened', '']) {
+    const p = person(t, unsafe);
+    assert.equal(p.ask('jobs'), null, 'on Focus only');
+    assert.deepEqual(p.hints.at('focus'), {feature: 'backup', local: true, cloud: false});
+    assert.equal(p.ask('focus'), 'backup', 'Focus opened again that day');
+    if (answer) { p.hints.answer('backup', answer); assert.equal(p.ask('focus'), null); }
+    for (const days of [1, 7, 60]) { p.now += days * DAY; assert.equal(p.start().at('focus'), null, `${days} days later`); }
+    assert.deepEqual(p.sent.map(({props}) => props.answer), answer ? ['shown', answer] : ['shown']);
+  }
+  assert.equal(await person(t, unsafe).hints.weekly(async () => []), null);
+});
+
+test('no backup line: the first day, no backup yet, a safe place, a folder the person chose, or a place that cannot be read', t => {
+  const settings = {lastBackupAt: '2026-12-01T10:00:00Z'}, placed = () => ({safe: false}), cloud = () => true, ask = state => person(t, {settings, placed, cloud, ...state}).ask('focus');
+  assert.equal(ask({}), 'backup');
+  assert.equal(ask({day: 0}), null);
+  assert.equal(ask({settings: {}}), null);
+  assert.equal(ask({placed: () => ({safe: true})}), null);
+  assert.equal(ask({settings: {...settings, backupFolder: '/Users/a/Desktop'}}), null);
+  assert.equal(ask({placed: () => { throw new Error('disk'); }}), null);
+  assert.equal(ask({newsIds: ['new']}), 'backup', 'what is new is asked first by the window; until then the day is free');
+  const p = person(t, {settings, placed, cloud}); p.start().take(); assert.equal(p.start().at('focus'), null, 'a pop-up took the day');
 });

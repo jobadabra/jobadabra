@@ -37,6 +37,6 @@ test('nothing to name, a failed pick, a slow one, the demo: no line, and the run
 
 test('the engine knows every name the app can pass, and where [Open] goes is a view the app opens', () => {
   const engine = fs.readFileSync(new URL('../../../../src/ai/try_line.py', import.meta.url), 'utf8');
-  for (const [name, hint] of Object.entries(HINTS)) if (!hint.many) assert.match(engine, new RegExp(`'${name}': '(jobs|interviews)'`), name);
+  for (const [name, hint] of Object.entries(HINTS)) if (!hint.many && !hint.once) assert.match(engine, new RegExp(`'${name}': '(jobs|interviews)'`), name);
   for (const {id} of CATALOG) assert.ok(engine.includes(`'${id}'`), id);
 });
