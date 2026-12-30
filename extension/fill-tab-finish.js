@@ -117,11 +117,15 @@ async function finishEligibility({tab, config, cacheKey, summary, force, later},
 }
 
 // The AI could not judge what an older kit holds for the open fields: those answers are offered on the page, never typed.
-// Why (A277, 24 Dec 2026): after a failed ask a voluntary menu is not declined either, with offers or without. The person may have saved an answer to it and only the AI could have said so; a decline clicked now
+// Why (A277, 24 Dec 2026): after a failed ask a voluntary menu is not declined either, with offers or kept answers or without. The person may have saved an answer to it and only the AI could have said so; a decline clicked now
 // would stand in its way on the next fill too. It stays empty, as any question of an ask that failed.
-async function offerUnjudged(run, open) {
-  const offers = [...(run.offers || []).filter(offer => open.some(field => field.field === offer.field)), ...offeredKit(run.kitDrafts)];
-  if (offers.length) await fillExtraAnswers(run, null, offers, open).catch(() => {});
+// The reply of a failed ask still carries the answers kept from before (`kept`, app-core/src/answer-route.js): those are filled first, and no kit offer stands in for one.
+async function fillWithoutAI(run, asked, kept, questions) {
+  const extra = kept?.answers ? run.useRemembered(applicableAnswers(kept, questions, run.contactFields)) : [];
+  const done = new Set((kept?.answers || []).map(answer => answer.field));
+  const open = asked.filter(field => !done.has(field.field));
+  const offers = [...(run.offers || []).filter(offer => open.some(field => field.field === offer.field)), ...offeredKit(run.kitDrafts).filter(offer => !done.has(offer.field))];
+  if (extra.length || offers.length) await fillExtraAnswers(run, null, [...extra, ...offers], open).catch(() => {});
 }
 
 // The questions a pick of this fill opened (a menu's "Other" and the box under it): on the form now, not when it was first read, and never asked. A control the page re-created under a new id is no new question.
@@ -176,6 +180,7 @@ export async function fillLaterAnswers(run) {
   let {ai, aiError} = run;
   const before = run.later;
   if (!(before.length && useAI)) return await fillKitOnly(run) || await fillDrafts(run, ai);   // answers kept from this page's last fill may still wait for their drafts (Fill anyway)
+  let questions = new Map();
   try {
     const form = await readForm(tab).catch(error => {
       if (error.dropped) throw error;
@@ -192,7 +197,7 @@ export async function fillLaterAnswers(run) {
     const later = withKit ? (await openQuestions(tab, form, kitAnswers, me, config)).open : [];
     if (withKit && !later.length) { const held = await fillKitOnly(run); ({ai} = run); return held; }
     if (withKit) debug.sentToClaude = later.map(field => field.field);
-    const questions = withKit ? new Map(later.map(field => [field.field, byField.get(field.field)])) : pendingQuestions(before, form || []);
+    questions = withKit ? new Map(later.map(field => [field.field, byField.get(field.field)])) : pendingQuestions(before, form || []);
     const counted = [...questions.values()].filter(field => field && !field.filled && !field.legal);
     onStep(questionStep(counted, {withKit, known: !!form}));
     ai = answersOrDropped(pendingAI ? await pendingAI : await askAnswers(tab, config, later, true, run.kitDrafts));
@@ -204,7 +209,7 @@ export async function fillLaterAnswers(run) {
     return await fillExtraAnswers(run, ai, extra) || await answerOpened(run, ai, later) || await fillDrafts(run, ai);
   } catch (error) {
     if (error.dropped) debug.errors.push(error.message);   // the tab closed or left the page, so no AI warning
-    else { aiError = plainWhy(error); run.aiErrorDisplay=plainWhyDisplay(error); debug.errors.push(`Claude (after the fill): ${error.message}`); await offerUnjudged(run, before); }
+    else { aiError = plainWhy(error); run.aiErrorDisplay=plainWhyDisplay(error); debug.errors.push(`Claude (after the fill): ${error.message}`); await fillWithoutAI(run, before, error.data, questions); }
   } finally { Object.assign(run, {ai, aiError}); }
 }
 

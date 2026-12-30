@@ -70,7 +70,7 @@ test('answers typed before a restart and only offered after it are a failed Cont
   answersOffered('sqlite', 0);
   assert.deepEqual(sent, []);
   answersOffered('sqlite', 3);
-  assert.deepEqual(ends(), ['continue failed answers-lost 0 ']);
+  assert.deepEqual(ends(), ['continue failed answers-offered 0 ']);   // not "answers-lost", which is told as a form that started empty
 });
 
 test('a Continue on a form a restart is still bringing back ends when it opens, not at the press (21 Dec 2026)', async () => {
