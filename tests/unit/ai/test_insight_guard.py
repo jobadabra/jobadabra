@@ -36,12 +36,14 @@ def market(go_good=6, unread_good=0):
     return jobs, facts, fits
 
 
-def finding(headline, evidence=(), **more):
-    return {'skip': False, 'category': 'Skills', 'headline': headline, 'evidence': list(evidence), 'action': 'Add it to your Profile if you have it.',
+def finding(headline, figures=(), **more):
+    return {'skip': False, 'category': 'Skills', 'headline': headline, 'figures': list(figures), 'evidence': [], 'action': 'Add it to your Profile if you have it.',
             'confidence': 'high', 'basis': 'Market', 'sample_size': 11, **more}
 
 
-GO = finding('Go is in 55% of good-fit jobs and not in your profile', ['Go: 6/11 good-fit jobs (55%)', 'Prometheus: 4/11 good-fit jobs (36%)'])
+GO = finding('Go comes up in most of your good fits and is not in your profile', ['good.tech.go', 'good.tech.prometheus'])
+GO_ALONE = finding('Go comes up in your good fits and is not in your profile', ['good.tech.go'])
+RUST = finding('Rust is wanted by some of your good fits', ['good.tech.rust'])
 
 
 class Client:
@@ -81,11 +83,11 @@ class RepeatTests(Base):
     def test_the_go_and_prometheus_streak_is_sent_once_whatever_the_wording(self):
         self.day(Client(GO))
         rewordings = [
-            finding('Go and Prometheus are missing from your profile', ['Go: 6/11 good-fit jobs (55%)']),
-            finding('Golang is the gap to close this week'),
-            finding('Go and Rust come up often and you list neither'),
-            finding('The most wanted language is not on your CV', category='CV', subjects=['tech:go']),
-            finding('A skill you do not list keeps coming up', ['Go: 6/11 good-fit jobs (55%)'], category='Role focus', subjects=['other']),
+            finding('Go and Prometheus are missing from your profile', ['good.tech.go']),
+            finding('Golang is the gap to close this week', ['good.tech.rust']),
+            finding('Go and Rust come up often and you list neither', ['good.tech.rust']),
+            finding('The most wanted language is not on your CV', ['all.tech.go'], category='CV'),
+            finding('A skill you do not list keeps coming up', ['good.tech.prometheus'], category='Role focus', subjects=['other']),
         ]
         for day, again in enumerate(rewordings, 1):
             client = Client(again)
@@ -101,36 +103,38 @@ class RepeatTests(Base):
 
     def test_the_model_is_told_what_is_taken_and_can_choose_another(self):
         self.day(Client(GO))
-        rust = finding('Rust is in 18% of good-fit jobs', ['Rust: 2/11 good-fit jobs (18%)'])
-        client = Client(GO, rust)
+        client = Client(GO, RUST)
         self.assertIn('Insight sent', self.day(client, 1))
-        content = client.calls[0]['messages'][0]['content']
-        self.assertIn('tech:go', json.loads(content.split('\n', 1)[1])['blocked_subjects'])
+        asked = json.loads(client.calls[0]['messages'][0]['content'].split('\n', 1)[1])
+        self.assertIn('tech:go', asked['blocked_subjects'])
+        self.assertIn('good.tech.rust', asked['figures'])
+        self.assertNotIn('good.tech.go', asked['figures'], 'what was said is not offered again')
         allowed = client.calls[0]['output_config']['format']['schema']['properties']['subjects']['items']['enum']
         self.assertIn('tech:rust', allowed)
         self.assertNotIn('tech:go', allowed)
         self.assertIn('your_last_answer_was_refused', client.calls[1]['messages'][0]['content'])
-        self.assertIn('Rust is in 18%', self.sent[-1])
+        self.assertIn('Rust in good-fit jobs: 2 of 11 (18%)', self.sent[-1])
 
     def test_it_returns_when_the_numbers_clearly_changed_or_after_thirty_days(self):
+        self.day(Client(GO_ALONE))
+        self.assertIn('nothing new', self.day(Client(GO_ALONE), 1, market(go_good=7)), '9 points and 1 job is not a clear change')
+        self.assertIn('Insight sent', self.day(Client(GO_ALONE), 2, market(go_good=10)))
+        self.assertIn('Insight sent', self.day(Client(GO_ALONE), 40, market(go_good=10)))
+
+    def test_go_returning_does_not_bring_back_prometheus_whose_numbers_stood_still(self):
         self.day(Client(GO))
-        a_little = finding('Go is in 64% of good-fit jobs', ['Go: 7/11 good-fit jobs (64%)'])
-        self.assertIn('nothing new', self.day(Client(a_little), 1, market(go_good=7)), '9 points and 1 job is not a clear change')
-        much = finding('Go is now in 91% of good-fit jobs', ['Go: 10/11 good-fit jobs (91%)'])
-        self.assertIn('Insight sent', self.day(Client(much), 2, market(go_good=10)))
-        self.assertIn('Insight sent', self.day(Client(much), 40, market(go_good=10)))
+        self.assertIn('nothing new', self.day(Client(GO), 2, market(go_good=10)))
+        self.assertIn('Insight sent', self.day(Client(GO_ALONE), 3, market(go_good=10)))
 
     def test_not_useful_does_not_come_back_however_the_numbers_move(self):
         self.day(Client(GO))
         [row] = self.rows()
         self.stores.insights.update(row['id'], {'fields': {**row['fields'], 'feedback': 'Not useful'}})
-        much = finding('Go is now in 91% of good-fit jobs', ['Go: 10/11 good-fit jobs (91%)'])
-        self.assertIn('nothing new', self.day(Client(much), 45, market(go_good=10)))
+        self.assertIn('nothing new', self.day(Client(GO), 45, market(go_good=10)))
 
     def test_go_as_a_verb_is_not_the_language(self):
         self.day(Client(GO))
-        other = finding('Rust is in 18% of good-fit jobs', ['Rust: 2/11 good-fit jobs (18%)'], action='Go to Profile and add Rust.')
-        self.assertIn('Insight sent', self.day(Client(other), 1))
+        self.assertIn('Insight sent', self.day(Client({**RUST, 'action': 'Go to Profile and add Rust.'}), 1))
 
     def test_a_day_with_nothing_new_is_asked_once_a_day(self):
         self.day(Client(GO))
@@ -141,70 +145,39 @@ class RepeatTests(Base):
 
 
 class NumberTests(Base):
-    RUST = finding('Go is in 55% of good-fit jobs', ['Go: 6/11 good-fit jobs (55%)', 'Rust appears in 19% of them'])
-
-    def test_19_percent_of_11_is_never_sent(self):
-        client = Client(self.RUST)
-        self.day(client)
-        self.assertEqual(len(client.calls), 2)
+    def test_19_percent_of_11_cannot_be_said(self):
+        typed = {**GO, 'evidence': ['Rust appears in 19% of them', 'It is a common ask']}
+        self.day(Client(typed))
         [row], [text] = self.rows(), self.sent
         self.assertNotIn('19%', text + row['fields']['evidence'])
-        self.assertIn('Go: 6/11', row['fields']['evidence'])
+        self.assertEqual(row['fields']['evidence'].split('\n'),
+                         ['Go in good-fit jobs: 6 of 11 (55%)', 'Prometheus in good-fit jobs: 4 of 11 (36%)', 'It is a common ask'])
         self.assertEqual((row['fields']['sample_size'], row['fields']['confidence']), (11, 'medium'), 'a group of 11 is never "high"')
 
-    def test_a_wrong_headline_number_sends_nothing(self):
-        for wrong in (finding('Rust is in 19% of your best-fit jobs'), finding('Go is in 99% of jobs'), finding('Go is in 55% of 40 good-fit jobs')):
-            self.assertIn('nothing new', self.day(Client(wrong), force=True), wrong['headline'])
+    def test_a_number_in_the_headline_sends_nothing(self):
+        for wrong in ('Rust is in 19% of your best-fit jobs', 'Go is in 99% of jobs', 'Go is in 6 of 40 good-fit jobs', 'Go is in 40 good-fit jobs'):
+            client = Client(finding(wrong, ['good.tech.go']))
+            self.assertIn('nothing new', self.day(client, force=True), wrong)
+            self.assertEqual(len(client.calls), 2)
         self.assertEqual((self.rows(), self.sent), ([], []))
 
-    def test_the_sample_is_the_group_the_figures_count_not_the_models(self):
-        self.day(Client(finding('Rust is in 19% of eligible jobs', ['Rust: 6/31 eligible jobs (19%)'])))
+    def test_an_unknown_or_malformed_id_is_asked_once_more_then_nothing(self):
+        for figures in (['good.tech.cobol'], 'good.tech.go', [1, 2], []):
+            client = Client({**GO, 'figures': figures})
+            self.assertIn('nothing new', self.day(client, force=True), figures)
+            self.assertEqual(len(client.calls), 2)
+        self.assertEqual(self.sent, [])
+
+    def test_the_sample_and_basis_come_from_the_named_figures(self):
+        self.day(Client({**finding('Rust is asked for across eligible jobs', ['all.tech.rust']), 'basis': 'Both', 'sample_size': 999}))
         [row] = self.rows()
-        self.assertEqual((row['fields']['sample_size'], row['fields']['confidence']), (31, 'high'))
+        self.assertEqual((row['fields']['sample_size'], row['fields']['basis'], row['fields']['confidence']), (31, 'Market', 'high'))
 
     def test_a_tiny_group_is_low_confidence(self):
         jobs, facts, fits = market()
-        few = (jobs[:5], facts, fits)
-        self.day(Client(finding('Prometheus is in 80% of good-fit jobs', ['Prometheus: 4/5 good-fit jobs (80%)'])), jobs=few)
+        self.day(Client(finding('Prometheus is wanted', ['good.tech.prometheus'])), jobs=(jobs[:5], facts, fits))
         [row] = self.rows()
         self.assertEqual((row['fields']['sample_size'], row['fields']['confidence']), (5, 'low'))
-
-
-class ApplicationSampleTests(unittest.TestCase):
-    """100 applications, 2 of them through a referral: a finding about those 2 counts 2, not 100."""
-    DATA = {'applications': {'applications': 100, 'interview_rate_of_decided': '10/40 (25%)', 'reply_rate_of_all': '30/100 (30%)',
-                             'by_group': {'Channel': {'Referral': {'interview': 1, 'rejected': 1, 'n': 2},
-                                                      'LinkedIn': {'interview': 9, 'rejected': 29, 'waiting': 60, 'n': 98}}}}}
-
-    def settled(self, headline, evidence, basis='Applications'):
-        guard = insight_guard.Guard({'eligible': 31}, self.DATA, [], NOW.date(), {})
-        insight = finding(headline, evidence, category='Channels', basis=basis)
-        refusals, group, _bad = guard.check(insight)
-        self.assertEqual([r for r in refusals if 'number' in r], [], 'a group\'s own share is a figure from the statistics')
-        saved = guard.settle(insight, group)
-        return saved['sample_size'], saved['confidence']
-
-    def test_a_subgroup_is_counted_by_its_own_denominator(self):
-        for headline, evidence in (('Referrals reach interviews most often', ['Referral: 1/2 (50%)']),
-                                   ('Half of referral applications reach an interview', ['Referral: 50%']),
-                                   ('Referrals work', ['1 of 2 reached an interview'])):
-            self.assertEqual(self.settled(headline, evidence), (2, 'low'), evidence)
-        self.assertEqual(self.settled('Referrals reach interviews most often', ['Referral: 1/2 (50%)'], 'Both'), (2, 'low'))
-
-    def test_a_groups_ratio_must_be_its_own(self):
-        data = {'applications': {'applications': 100, 'by_group': {'Channel': {'Referral': {'interview': 3, 'rejected': 7, 'n': 10},
-                                                                              'LinkedIn': {'interview': 4, 'rejected': 86, 'n': 90}}}}}
-        guard = insight_guard.Guard({'eligible': 31}, data, [], NOW.date(), {})
-        ask = lambda line: guard.check(finding('Referrals reach interviews', [line], category='Channels', basis='Applications'))[0]
-        self.assertEqual(ask('3 of 10 referral applications led to an interview'), [])
-        self.assertEqual(ask('Referral: 30% led to an interview'), [])
-        for wrong in ('4 of 10 referral applications led to an interview', '3 of 90 referral applications led to an interview',
-                      'Referral: 45% led to an interview'):
-            self.assertTrue(ask(wrong), wrong)
-
-    def test_an_overall_share_is_counted_by_the_overall_denominator(self):
-        self.assertEqual(self.settled('A quarter of decided applications reach an interview', ['25% of decided']), (40, 'high'))
-        self.assertEqual(self.settled('Replies are rare', ['Replied: 30/100 (30%)']), (100, 'high'))
 
 
 def share(n, total):
@@ -212,77 +185,94 @@ def share(n, total):
 
 
 class EveryStatisticTests(unittest.TestCase):
-    """Every kind of figure the insight prompt receives is checked against its own count and denominator."""
+    """Every kind of statistic the insight prompt receives has an id, and code writes its label, outcome and numbers."""
     MARKET = {'open_jobs': 200, 'with_ai_facts': 120, 'eligible': 80, 'language_blocked': 30, 'scored': 64, 'good_fit (score>=60)': 25,
               'near_miss (score 45-59)': 16, 'new_last_7_days': 50, 'salary_stated': share(12, 80),
               'by_region': {'Best places': {'open': 90, 'language_blocked': 18, 'eligible': 60, 'good_fit': 21}},
               'seniority_eligible': {'senior': 44}, 'role_family_eligible': {'sre': 36}, 'role_family_good_fit': {'sre': 17},
               'technologies_in_eligible_jobs': [{'tech': 'go', 'jobs': share(24, 80)}],
               'technologies_in_good_fit_jobs': [{'tech': 'go', 'jobs': share(14, 25)}]}
-    DATA = {'applications': {'applications': 70, 'outcomes': {'rejected': 21, 'waiting': 40, 'interview': 9}, 'interview_rate_of_decided': share(9, 30),
-                             'reply_rate_of_all': share(33, 70), 'by_group': {'Channel': {'Referral': {'interview': 3, 'rejected': 7, 'n': 10}}},
+    DATA = {'applications': {'applications': 70, 'applied_last_7_days': 5, 'applied_last_30_days': 20, 'outcomes': {'rejected': 21, 'waiting': 40},
+                             'interview_rate_of_decided': share(9, 30), 'reply_rate_of_all': share(33, 70),
+                             'by_group': {'Channel': {'Referral': {'interview': 1, 'rejected': 7, 'waiting': 1, 'replied': 1, 'n': 10},
+                                                      'unknown': {'interview': 1, 'n': 1}}},
                              'funnel': {'steps': [{'step': 'Applied', 'reached': 70, 'waiting': 40},
-                                                  {'step': 'Screening', 'reached': 14, 'waiting': 2, 'conversion': 0.2, 'decided': 30,
-                                                   'decided_conversion': 14 / 30}]}},
-            'interviews': {'interviews': 5, 'overall': {'positive': 2, 'neutral': 2, 'negative': 1},
-                           'topics_asked': {'Kubernetes': 4, 'system design': 3}, 'topics_answered_weakly': {'Kubernetes': 3},
-                           'rounds': ['2026-09-01 · SRE · positive']},
-            'recent_insights': [{'headline': 'Go is in 97% of jobs, 88/90 (98%)'}], 'learning': []}
-    # (the kind, its basis, a true claim, invented ones)
-    TABLE = [
-        ('technology in good fits', 'Market', 'Go: 14/25 good-fit jobs (56%)', ['Go: 14/80 good-fit jobs', 'Go is in 30% of good-fit jobs']),
-        ('technology in eligible jobs', 'Market', 'Go is in 30% of eligible jobs', ['Go is in 56% of eligible jobs', 'Go: 3/5 eligible jobs']),
-        ('seniority', 'Market', 'Senior: 44 of 80 eligible jobs', ['Senior: 44 of 70 eligible jobs', 'Senior is 30% of eligible jobs']),
-        ('role family', 'Market', 'SRE is 68% of good-fit jobs', ['SRE is 90% of good-fit jobs']),
-        ('region', 'Market', 'Best places: 60 of 90 open jobs are eligible', ['Best places: 60 of 80 open jobs']),
-        ('salary stated', 'Market', 'Salary is stated in 15% of eligible jobs', ['Salary is stated in 40% of eligible jobs']),
-        ('language blocked', 'Market', '30 of 120 jobs need a language you lack (25%)', ['30 of 80 jobs need a language you lack']),
-        ('applications outcome', 'Applications', '21 of 70 applications were rejected', ['21 of 40 applications were rejected', '22 of 70 applications were rejected']),
-        ('interview rate', 'Applications', '30% of decided applications reached an interview', ['56% of decided applications reached an interview']),
-        ('reply rate', 'Applications', 'Replies: 33 of 70 applications (47%)', ['Replies: 33 of 80 applications']),
-        ('application group', 'Applications', 'Referral: 3 of 10 applications reached an interview', ['Referral: 4 of 10 applications reached an interview']),
-        ('funnel step', 'Applications', 'Screening: 14 of 70 applications got there (20%)', ['Screening: 14 of 25 applications got there']),
-        ('interview overall', 'Applications', '2 of 5 interviews went well', ['4 of 5 interviews went well']),
-        ('interview topic asked', 'Applications', 'Kubernetes came up in 4 of 5 interviews', ['Kubernetes came up in 14 of 25 interviews', 'Kubernetes came up in 56% of interviews']),
-        ('interview topic weak', 'Applications', 'Kubernetes was answered weakly in 3 of 5 interviews',
-         ['Kubernetes was answered weakly in 4 of 5 interviews', 'System design was answered weakly in 3 of 5 interviews']),
-        ('interview topic, share', 'Applications', 'Kubernetes: weak answers in 60% of interviews', ['Kubernetes: weak answers in 30% of interviews']),
-        ('a percentage of a number', 'Market', 'Go is in 56% of 25 good-fit jobs', ['Go is in 19% of 11 good-fit jobs', 'Go is in 56% of 11 good-fit jobs']),
-    ]
+                                                  {'step': 'Screening', 'reached': 14, 'waiting': 2, 'decided': 30}]}},
+            'interviews': {'interviews': 5, 'overall': {'positive': 2}, 'topics_asked': {'Kubernetes': 4}, 'topics_answered_weakly': {'Kubernetes': 3}}}
+    # id -> (the line code writes, the sample it counts)
+    TABLE = {
+        'good.tech.go': ('Go in good-fit jobs: 14 of 25 (56%)', 25), 'all.tech.go': ('Go in eligible jobs: 24 of 80 (30%)', 80),
+        'all.seniority.senior': ('Seniority senior among eligible jobs: 44 of 80 (55%)', 80),
+        'all.role.sre': ('Role sre among eligible jobs: 36 of 80 (45%)', 80), 'good.role.sre': ('Role sre among good-fit jobs: 17 of 25 (68%)', 25),
+        'region.best-places.eligible': ('Best places, jobs eligible: 60 of 90 (67%)', 90),
+        'region.best-places.open': ('Jobs in Best places: 90 of 120 (75%)', 120),
+        'jobs.salary': ('Eligible jobs that state a salary: 12 of 80 (15%)', 80), 'jobs.language': ('Jobs needing a language you lack: 30 of 120 (25%)', 120),
+        'jobs.good_fit': ('Scored jobs that are a good fit: 25 of 64 (39%)', 64), 'jobs.new_week': ('Open jobs new in the last 7 days: 50 of 200 (25%)', 200),
+        'jobs.open': ('Open jobs: 200', 200),
+        'app.total': ('Applications sent: 70', 70), 'app.week': ('Applications sent in the last 7 days: 5 of 70 (7%)', 70),
+        'app.month': ('Applications sent in the last 30 days: 20 of 70 (29%)', 70),
+        'app.interview_rate': ('Decided applications that reached an interview: 9 of 30 (30%)', 30),
+        'app.reply_rate': ('Applications that got an answer: 33 of 70 (47%)', 70),
+        'app.outcome.rejected': ('Applications with the outcome rejected: 21 of 70 (30%)', 70),
+        'app.channel.referral.interview': ('Channel Referral, applications that reached an interview: 1 of 10 (10%)', 10),
+        'app.channel.referral.rejected': ('Channel Referral, applications that were rejected: 7 of 10 (70%)', 10),
+        'app.channel.referral.answered': ('Channel Referral, applications that got an answer: 9 of 10 (90%)', 10),
+        'app.channel.referral.rejected.decided': ('Channel Referral, decided applications that were rejected: 7 of 9 (78%)', 9),
+        'funnel.screening.reached': ('Funnel, reached Screening, of the step before: 14 of 70 (20%)', 70),
+        'funnel.screening.decided': ('Funnel, reached Screening, of those decided: 14 of 30 (47%)', 30),
+        'iv.total': ('Interviews reviewed: 5', 5), 'iv.overall.positive': ('Interviews that went positive: 2 of 5 (40%)', 5),
+        'iv.asked.kubernetes': ('Kubernetes came up in interviews: 4 of 5 (80%)', 5),
+        'iv.weak.kubernetes': ('Kubernetes answered weakly, of all interviews: 3 of 5 (60%)', 5),
+        'iv.weak_of_asked.kubernetes': ('Kubernetes answered weakly, of the interviews that asked it: 3 of 4 (75%)', 4),
+    }
 
-    def refusals(self, headline, basis, history=()):
-        guard = insight_guard.Guard(self.MARKET, self.DATA, list(history), NOW.date(), {})
-        return guard.check(finding(headline, category='Process', basis=basis))[0]
+    def guard(self, history=()):
+        return insight_guard.Guard(self.MARKET, self.DATA, list(history), NOW.date(), {})
 
-    def test_a_true_figure_passes_and_an_invented_one_is_refused(self):
-        for kind, basis, true, invented in self.TABLE:
-            with self.subTest(kind=kind, claim=true):
-                self.assertEqual(self.refusals(true, basis), [])
-            for claim in invented:
-                with self.subTest(kind=kind, claim=claim):
-                    self.assertTrue(self.refusals(claim, basis))
+    def test_every_kind_has_an_id_and_code_writes_its_label_and_numbers(self):
+        for key, (line, sample) in self.TABLE.items():
+            with self.subTest(key):
+                answer = finding('A thing worth knowing', [key], category='Process', basis='Applications' if key.startswith(('app', 'iv', 'funnel')) else 'Market')
+                guard = self.guard()
+                self.assertEqual(guard.check(answer), [])
+                saved = guard.settle(answer)
+                self.assertEqual((saved['evidence'], saved['sample_size']), ([line], sample))
+                self.assertEqual(saved['confidence'], 'high' if sample >= 30 else 'medium' if sample >= 10 else 'low')
+                self.assertEqual(saved['basis'], 'Applications' if key.startswith(('app', 'iv', 'funnel')) else 'Market')
 
-    def test_an_earlier_insights_numbers_are_not_statistics(self):
-        self.assertTrue(self.refusals('88/90 postings ask for it', 'Market'))
+    def test_every_catalogue_kind_is_in_the_table_or_one_of_its_shapes(self):
+        shape = lambda key: key.split('.')[0]
+        self.assertEqual({shape(k) for k in self.guard().figures}, {shape(k) for k in self.TABLE})
 
-    def test_the_same_interview_finding_is_not_said_twice(self):
-        said = {'day': '2026-09-28', 'category': 'Process', 'title': 'Kubernetes was answered weakly in 3 of 5 interviews', 'fields': {'action': 'Practise it.'}}
-        self.assertTrue(any('repeat' in r for r in self.refusals('Kubernetes answers stay weak: 3 of 5 interviews', 'Applications', [said])))
+    def test_wrong_numbers_a_wrong_outcome_or_an_unknown_id_are_refused(self):
+        for headline, key in (('Referral: 7 of 10 reached an interview', 'app.channel.referral.rejected'), ('5 of 20 applications were sent', 'app.week'),
+                              ('Referral: 70% reached an interview', 'app.channel.referral.rejected'), ('Kubernetes was weak in 4 of 5', 'iv.weak.kubernetes'),
+                              ('A thing', 'app.channel.referral.ghosted'), ('A thing', 'app.channel.unknown.interview'), ('A thing', 'iv.weak.system-design')):
+            with self.subTest(headline=headline, key=key):
+                self.assertTrue(self.guard().check(finding(headline, [key], basis='Applications')))
 
-    def test_an_interview_findings_sample_is_the_interviews(self):
-        for claim in ('Kubernetes was answered weakly in 3 of 5 interviews', 'Kubernetes: weak answers in 60% of interviews'):
-            guard = insight_guard.Guard(self.MARKET, self.DATA, [], NOW.date(), {})
-            saved = guard.settle(finding(claim, category='Process', basis='Applications'), 'eligible')
-            self.assertEqual((saved['sample_size'], saved['confidence']), (5, 'low'), claim)
+    def test_an_earlier_insights_words_and_the_models_are_not_figures(self):
+        guard = self.guard()
+        saved = guard.settle(finding('Referrals work', ['app.channel.referral.rejected'], basis='Applications',
+                                     evidence=['7 of 10 reached an interview', '97% of jobs', 'Ask for an introduction']))
+        self.assertEqual(saved['evidence'], ['Channel Referral, applications that were rejected: 7 of 10 (70%)', 'Ask for an introduction'])
+
+    def test_the_same_finding_is_not_said_twice_whatever_figure_it_names(self):
+        for key, again in (('app.channel.referral.rejected', 'app.channel.referral.answered'), ('iv.weak.kubernetes', 'iv.asked.kubernetes')):
+            first = self.guard().settle(finding('Worth knowing', [key], category='Process', basis='Applications'))
+            said = {'day': '2026-09-28', 'category': 'Process', 'title': 'Worth knowing', 'fields': {'data': first['data']}}
+            with self.subTest(key):
+                self.assertTrue(any('repeat' in r for r in self.guard([said]).check(finding('In other words', [again], basis='Applications'))))
 
 
 class StaleFactsTests(Base):
     def test_facts_for_few_of_the_good_fits_are_not_todays_market(self):
         client = Client(GO)
         self.assertIn('nothing new', self.day(client, jobs=market(unread_good=30)))
-        stats = json.loads(client.calls[0]['messages'][0]['content'].split('\n', 1)[1])['market']
-        self.assertNotIn('technologies_in_good_fit_jobs', stats)
-        self.assertIn('11 of 41 good-fit jobs', stats['market_note'])
+        asked = json.loads(client.calls[0]['messages'][0]['content'].split('\n', 1)[1])
+        self.assertNotIn('technologies_in_good_fit_jobs', asked['market'])
+        self.assertEqual([k for k in asked['figures'] if '.tech.' in k], [])
+        self.assertIn('11 of 41 good-fit jobs', asked['market']['market_note'])
         self.assertEqual(self.sent, [])
 
 

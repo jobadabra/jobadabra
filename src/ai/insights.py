@@ -64,13 +64,15 @@ TECH_ALIASES = {'k8s': 'kubernetes', 'amazon web services': 'aws', 'gcp': 'googl
 
 SCHEMA = {
     'type': 'object', 'additionalProperties': False,
-    'required': ['skip', 'category', 'headline', 'evidence', 'action', 'confidence', 'basis', 'sample_size'],
+    'required': ['skip', 'category', 'headline', 'figures', 'evidence', 'action', 'confidence', 'basis', 'sample_size'],
     'properties': {
         'skip': {'type': 'boolean', 'description': 'true only when nothing new and useful can be said today'},
         'category': {'type': 'string', 'enum': CATEGORIES},
-        'headline': {'type': 'string', 'description': 'One sentence, max 110 characters, with the key number'},
+        'headline': {'type': 'string', 'description': 'One sentence, max 110 characters, in words only: no numbers, no percentages'},
+        'figures': {'type': 'array', 'items': {'type': 'string'},
+                    'description': '1-3 ids from "figures" in the statistics that show the finding; the app writes their numbers'},
         'evidence': {'type': 'array', 'items': {'type': 'string'},
-                     'description': '2-4 short lines, each with numbers taken from the statistics'},
+                     'description': '0-2 short lines of context in words only, no numbers'},
         'action': {'type': 'string', 'description': 'One concrete next step, max 100 characters, starting with a verb'},
         'confidence': {'type': 'string', 'enum': ['high', 'medium', 'low']},
         'basis': {'type': 'string', 'enum': ['Market', 'Applications', 'Both']},
@@ -86,7 +88,7 @@ insight that could change what they do: which skills to learn or put on the CV, 
 which roles or seniority to target, salary expectations, timing, or how many applications to send.
 
 Rules:
-- Use only numbers that appear in the statistics. Never invent figures, companies or trends.
+- Say only what the statistics show. Never invent figures, companies or trends.
 - Market statistics describe postings. Application statistics describe the owner's results.
 - Do not claim why applications were rejected unless the application group has at least \
 {min_group} applications; below that, state what the market shows and say the sample is small.
@@ -98,8 +100,8 @@ it and not show it) or a skill gap. Say which the profile suggests; if unclear, 
 - blocked_subjects lists what was already said: never make a finding about one of them, in other words \
 or beside another subject. Choose a different one (prefer a category not covered lately), or set skip=true. \
 Name in "subjects" what the finding is mainly about. Build on findings marked "Acting on it".
-- Copy every percentage and count exactly from the statistics, and say on the same line which jobs it \
-counts ("good-fit jobs" or "eligible jobs").
+- Write no numbers or percentages in the headline, action or evidence. Name in "figures" the ids (from "figures" \
+in the statistics) that show the finding; the app writes their labels and numbers under your headline.
 - Be direct and specific, like a sharp colleague. No filler, no encouragement, no emojis.
 - Set skip=true only when nothing new and useful can be said; the other fields may then be empty.
 
@@ -266,22 +268,20 @@ def weekly(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, client=
 
 
 def _checked(client, model, profile, asked, guard):
-    """-> (insight, group, the usage of each call): one call, and one more when code refuses the answer (a repeat, a number that is not in the
-    statistics); still refused, nothing is sent (skip)."""
+    """-> (insight, the usage of each call): one call, and one more when code refuses the answer (a repeat, an unknown id, a figure in the words);
+    still refused, nothing is sent (skip)."""
     subjects, usages, content = guard.allowed_subjects(), [], asked
     for attempt in (1, 2):
         insight, usage = generate(client, model, profile, content, subjects)
         usages.append(usage)
         if insight['skip']:
-            return insight, '', usages
-        refusals, group, bad = guard.check(insight)
+            return insight, usages
+        refusals = guard.check(insight)
         if not refusals:
-            return insight, group, usages
+            return insight, usages
         print(f"Technical: insight refused (try {attempt}): {'; '.join(refusals)}")
         content = {**asked, 'your_last_answer_was_refused': refusals}
-    if guard.droppable(refusals, insight, bad):
-        return {**insight, 'evidence': [line for line in insight['evidence'] if line not in bad]}, group, usages
-    return {**insight, 'skip': True}, '', usages
+    return {**insight, 'skip': True}, usages
 
 
 def _tried(today):
@@ -363,12 +363,13 @@ def run(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, force=Fals
             'learning': learning.evidence(stores, now)}
     since = (now.date() - timedelta(days=insight_guard.NOT_USEFUL_DAYS)).isoformat()
     guard = insight_guard.Guard(market, data, stores.insights.list(since=since), now.date(), TECH_ALIASES)
-    asked = {'market': insight_guard.for_model(market), **data, **({'blocked_subjects': sorted(guard.blocked)} if guard.blocked else {})}
+    asked = {'market': insight_guard.for_model(market), **data, 'figures': guard.prompt_figures(),
+             **({'blocked_subjects': sorted(guard.blocked)} if guard.blocked else {})}
     if client is None:
         from . import engine
         client = engine.client(action='insight')
     print('Insight: asking the AI for today\'s finding…')
-    insight, group, usages = _checked(client, model, profile, asked, guard)
+    insight, usages = _checked(client, model, profile, asked, guard)
     usd = 0.0
     for usage in usages:
         cost.add(stats, model, usage)
@@ -380,7 +381,7 @@ def run(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, force=Fals
         if not force:
             _mark_tried(now.date())
         return f'Insight: nothing new today ({usd:.3f} USD)'
-    insight = guard.settle(insight, group)
+    insight = guard.settle(insight)
     insight['issues'] = learning.validate(insight.get('issues') or [], data['learning'])
     _log_quality('insight', insight['headline'], insight.get('action'), insight.get('sample_size'))
     row = stores.insights.add(record(insight, now.date(), model, usd))
