@@ -17,10 +17,11 @@ import {holdsOtherSite, inputOf} from './input.js';
 import {LIVE_CALLS, LIVE_EVENTS} from './live-calls.js';
 import {boxesNow, inOtherSite, pressAt} from './press-rule.js';
 import {localOnly} from './local-only.js';
+import {tellVia} from './tell.js';
 
 const SIZE = {width: 1440, height: 900};   // a laptop's, as lib/background-browser.js HIDDEN_WINDOW: at a phone's width a real site put its city picker over the form and the fill stopped (23 Dec 2026)
 const folder = folderOf();
-const tell = message => { if (process.connected) process.send(message); };
+const tell = tellVia(process);
 const note = (text, facts) => tell({note: text, facts});
 if (!process.send || !path.isAbsolute(folder)) { app.exit(2); throw new Error('The page browser is started by the app only, with its own folder.'); }   // thrown too: app.exit lets the lines below run, and they delete a folder
 process.on('disconnect', () => app.exit(0));   // the app let go or is gone: this browser never outlives it
