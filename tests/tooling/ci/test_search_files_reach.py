@@ -20,6 +20,7 @@ NOT_SEARCH = {
     'src/ai/budget.py': 'AI spend caps, not a search decision', 'src/ai/cost.py': 'AI cost numbers', 'src/ai/engine.py': 'the AI engine every feature shares',
     'src/ai/decide.py': 'the one way every AI judgment is asked (apply, mail, search): the caller files carry the search change',
     'src/ai/enrich.py': 'AI stage 1 (facts), its prompt is measured by its own case set', 'src/ai/score.py': 'AI stage 2 (fit score), its prompt is measured by its own case set; test_pr_moves keeps it a non-search file',
+    'src/ai/good_fits.py': 'reads posting facts of jobs already scored, for the daily insight: nothing a search finds, keeps, scores or orders changes',
     'src/ai/insights.py': 'Reports text', 'src/ai/interviews.py': 'interview prep', 'src/ai/kit.py': 'application kit',
     'src/budget_tape.py': 'tape of time-budget decisions (a recorder)', 'src/contribute.py': 'tells the pool which pages an install reads (a report)',
     'src/coverage.py': 'the crawl funnel report', 'src/daily_helpers.py': 'jobs-check helpers', 'src/digest.py': 'the digest message', 'src/doctor.py': 'readiness check',

@@ -49,7 +49,7 @@ TABLE = (
     Stage('scoring', 'Scoring', ('src/ai/score.py', 'src/first_jobs.py', 'src/daily_search_scoring.py'), 'kept jobs', 'fit scores',
           ('daily_search_scoring.IN_FLIGHT', 'time_budget.RESERVE.score', 'time_budget.FLOOR', 'time_budget.SHARE.score', 'time_budget.PACE.score'), ('titles',), ('scoring',)),
     Stage('facts', 'Job facts, kits', ('src/ai/enrich.py', 'src/ai/kit.py'), 'scored jobs', 'facts and application kits',
-          ('time_budget.RESERVE.enrich', 'time_budget.SHARE.enrich', 'time_budget.PACE.enrich'), (), ('job facts', 'kits')),
+          ('time_budget.RESERVE.enrich', 'time_budget.SHARE.enrich', 'time_budget.PACE.enrich', 'daily_search_scoring.GOOD_READS'), (), ('job facts', 'kits')),
     Stage('scout', 'Employer finder (scout)', ('src/scout.py',), 'the person\'s search', 'new employers', ('app.SCOUT_SHARE_S', 'app.STOP_MARGIN_S'), (), (), 'scout'),
 )
 BY_ID = {stage.id: stage for stage in TABLE}

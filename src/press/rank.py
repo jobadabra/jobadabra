@@ -94,6 +94,11 @@ def fresh(job):
     return job.get('first_seen_at') or ''
 
 
+def best_fit(score_of):
+    """Minus `score_of(job)`, so the best-scoring job is first: whose posting facts are read first (src/ai/good_fits.py, 30 Dec 2026)."""
+    return lambda job: -score_of(job)
+
+
 def fit_before_neighbour(is_near):
     """0 for a job whose title is the person's own kind of work, 1 for a close neighbour of it (src/ai/title_triage.py near): a search's scores go to the fit ones first,
     since a neighbour is listed only once it is scored (owner, 12 Nov 2026: "Three answers, neighbours wait")."""

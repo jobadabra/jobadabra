@@ -32,7 +32,7 @@ class SqliteRunTests(unittest.TestCase):
         self.assertIn('Insight sent: Skills', summary)
         self.assertIn('SRE with Kubernetes.', client.calls[0]['system'][0]['text'])
         [row] = sqlite.open_store(self.env).insights.list()
-        self.assertEqual((row['category'], row['fields']['confidence'], row['fields']['sample_size']), ('Skills', 'medium', 3))
+        self.assertEqual((row['category'], row['fields']['confidence'], row['fields']['sample_size']), ('Skills', 'low', 3))   # 3 jobs: code caps the model's "medium" (src/ai/insight_guard.py)
         self.assertEqual(row['fields']['evidence'], '\n'.join(INSIGHT['evidence']))
         self.assertEqual(len(row['id']), 32)
         with mock.patch.dict(os.environ, self.env, clear=False), patched():

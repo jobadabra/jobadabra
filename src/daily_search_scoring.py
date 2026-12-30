@@ -1,7 +1,7 @@
 # Search scoring phases: shared timed batches, enrichment and incremental match writes.
 import threading
 
-from .ai import enrich, score, slots
+from .ai import enrich, good_fits, score, slots
 from .press import budget, scorer, stage_times, step_yield
 from .daily_helpers import for_job_matches, left_out, no_profile, none_scored, time_budget_on, to_score
 
@@ -9,6 +9,7 @@ from .daily_helpers import for_job_matches, left_out, no_profile, none_scored, t
 # Score jobs beside the search: the ones that already wait, then every job the search lands, until the run's end.
 BATCH = 4   # jobs a round takes at once: Claude Code's slots (src/ai/providers/claude_code.py PARALLEL); the next round is picked after it, from what has landed since
 IN_FLIGHT = budget.value('daily_search_scoring.IN_FLIGHT')   # score rounds in flight at once, each from the head of the one list (src/press/budget.json)
+GOOD_READS = budget.value('daily_search_scoring.GOOD_READS')   # good fits without posting facts read from the press beside the scorer, each search
 POLL = 2.0  # seconds the scorer waits when no job has landed (the search lands jobs source by source, src/jobs_so_far.py)
 
 
@@ -185,7 +186,7 @@ def _beside(path, stores, work, stop, wait=lambda: None, counts=lambda: None, n=
 
 
 # Read and score jobs in their existing batch order on the run clock.
-def score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budget):
+def score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budget, good_fits_read=lambda: set()):
     stage_times.mark('reading done, scoring what is left')
     # A refresh with a time budget takes one batch end to end (owner, 7 Oct 2026: "a batch should handle it from start to finish"): the new
     # jobs it can read and score in its time, best places first; the rest waits for the next refresh and is not listed until scored.
@@ -200,24 +201,52 @@ def score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budg
             print(f'Warning: no batch for this refresh ({type(error).__name__}): each AI step takes its own')
     # A refresh with a batch scores first, straight from each posting (owner, 7 Oct 2026: reading each job with AI took the whole 3 minutes,
     # twice, and scored nothing); the AI reading (facts such as languages) gets the time left after. Without a batch: reading, then scoring.
+    # The best unread good fits are read from the press (good_fits_read, read_good_fits): neither reading takes a job the other has.
     if args.enrich_max and batch is None:
-        read_jobs(args, db, run)
+        read_jobs(args, db, run, skip_ids=good_fits_read())
+        good_fits_read = lambda: set()
     if args.score_max and read_profile:
         score_candidates(args, stores, db, run, read_profile, hidden, dismissed, batch, batch_started, time_budget)
+    taken = good_fits_read()
     if args.enrich_max and batch is not None:
-        read_jobs(args, db, run)   # with the time left: the budget sizes it, best places first
+        read_jobs(args, db, run, skip_ids=taken)   # with the time left: the budget sizes it, best places first
     for warning in no_profile(args.score_max, None, read_profile):
         print(f'Warning: {warning}')
         run['warnings'].append(warning)
 
 
+def read_good_fits(args, run, dismissed, time_budget):
+    """At the press: read the best-scoring unread good fits, GOOD_READS a search at most and within its enrich_max, beside the scorer
+    (src/ai/good_fits.py). Returns the call that waits for them, adds their counts to the run's and returns their ids (None while they are not known:
+    the thread still runs, so no other reading starts)."""
+    if args.mode not in ('scheduled', 'run') or not (args.enrich_max and args.score_max):
+        return lambda: set()
+    wait = good_fits.read_beside(args.db, dismissed, min(GOOD_READS, args.enrich_max), time_budget)
+
+    def count():
+        stats, warnings, ids = wait()
+        run['warnings'] += warnings
+        if stats:
+            merged = dict(run.get('enrich') or {})
+            add_stats(merged, stats)
+            run['enrich'] = merged
+            run['warnings'] += left_out(stats, 'read by AI')
+        return ids
+    return count
+
+
 # Enrich imported descriptions without blocking the digest on AI trouble.
-def read_jobs(args, db, run, only_ids=None):
+def read_jobs(args, db, run, only_ids=None, skip_ids=()):
     # Runs after import so fresh descriptions are included. AI trouble never blocks the digest.
+    if skip_ids is None:   # the good fits' reading still runs and has not said which jobs are its own
+        return
+    earlier = run.get('enrich') or {}   # the good fits read before (read_good_fits): one count for the run
     try:
         run['enrich'] = {}
-        print(enrich.run(db, enrich.DEFAULT_MODEL, args.enrich_max, stats=run['enrich'], only_ids=only_ids))
+        allowance = max(0, args.enrich_max - len(skip_ids))   # one enrich_max for the run's two readings
+        print(enrich.run(db, enrich.DEFAULT_MODEL, allowance, stats=run['enrich'], only_ids=only_ids, **({'skip_ids': skip_ids} if skip_ids else {})))
         run['warnings'] += left_out(run['enrich'], 'read by AI')
+        add_stats(run['enrich'], earlier)
     except Exception as error:
         print(f'Warning: enrichment skipped: {type(error).__name__}: {error}')
         run['warnings'].append(f'enrichment skipped: {type(error).__name__}')
