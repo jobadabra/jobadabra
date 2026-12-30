@@ -9,23 +9,17 @@ import * as jobLetter from './job-letter.js';
 import * as jobPages from './job-page-handlers.js';
 import * as pipeline from './pipeline.js';
 import * as storeFiles from './store/files.js';
-import fs from 'node:fs';
-import path from 'node:path';
+import {letterPdf, letterRecord} from './prepare-letter.js';
 import {log as appLog} from './log.js';
 import {trackTailoring} from './tailor-flow.js';
-import {writePrivate} from './private-file.js';
 
 export function registerJobLetterHandlers({DEMO, ipcMain, printPdf, shell, storage}) {
   const codeOf = which => (/^https?:/.test(String(which)) ? cvlib.forUrl(storage, String(which))?.job?.code : which);
   // The PDF from the text, the CV's design; kept with the record. `job` {code, title, company, url}.
   async function keep(job, record) {
     const contact = await contactDetails.read(storage).catch(() => ({}));
-    fs.mkdirSync(jobLetter.dir(storage), {recursive: true});
-    const page = path.join(jobLetter.dir(storage), `${String(job.code).replace(/[^a-z0-9]/gi, '')}.html`);
-    writePrivate(page, jobLetter.html(storage, record.text, contact, cvlib.baseCv(storage)));
-    const printed = await printPdf(page);
-    fs.rmSync(page, {force: true});
-    jobLetter.save(storage, job.code, record, printed.pdf);
+    const pdf = await letterPdf(storage, {code: job.code, text: record.text, contact, printPdf});
+    jobLetter.save(storage, job.code, record, pdf);
     // On the job like the tailored CV (any store keeps it there; Notion keeps the CV only). No row yet: it is here only.
     await storeFiles.attachToJob(storage, job.url, jobLetter.pdfPath(storage, job.code), {name: jobLetter.finalName(storage, record)}).catch(error =>
       appLog('cover-letter', 'job letter not kept on the job', {code: job.code, error: error.message}));
@@ -43,14 +37,13 @@ export function registerJobLetterHandlers({DEMO, ipcMain, printPdf, shell, stora
       if (!feedback) kitLetter = (await jobPages.jobPage(storage, job.url).catch(() => null))?.kit?.cover_letter || '';
       const contact = await contactDetails.read(storage).catch(() => ({}));
       flow.step('write');
-      const made = await jobLetter.draft(storage, {job, cv: tailoredCv, kitLetter, feedback, previous,
+      const record = await letterRecord(storage, {job, cv: tailoredCv, kitLetter, feedback, previous,
         name: contact.full_name || [contact.first_name, contact.last_name].filter(Boolean).join(' '),
         apiKey: storage.secret('ANTHROPIC_API_KEY'), client: claudeCode.client(storage)});
       flow.step('print');
-      await keep(job, {job: {code: job.code, title: job.title, company: job.company, url: job.url}, text: made.text, source: made.source, createdAt: new Date().toISOString(),
-        model: made.model, usd: made.usd, tokens: made.tokens, warnings: made.warnings});
-      appLog('cover-letter', `job letter ${made.source === 'kit' ? 'from the kit' : 'drafted'}`, {code: job.code, usd: made.usd, tokens: made.tokens});
-      return {ok: true, usd: made.usd, source: made.source};
+      await keep(job, record);
+      appLog('cover-letter', `job letter ${record.source === 'kit' ? 'from the kit' : 'drafted'}`, {code: job.code, usd: record.usd, tokens: record.tokens});
+      return {ok: true, usd: record.usd, source: record.source};
     } catch (error) {
       flow.why(error);
       appLog('cover-letter', 'job letter not made', {code: job.code, error: String(error.message).slice(0, 120)});
