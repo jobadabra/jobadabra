@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {apply, isFreeKey, migrate, start, stop, FREE_BASE} from '../../../lib/ai-free.js';
+import {apply, isFreeKey, keepKey, migrate, start, stop, FREE_BASE, RETRY_MS} from '../../../lib/ai-free.js';
+import * as reset from '../../../lib/reset.js';
 import {createStorage} from '../../../lib/storage.js';
 import {keyless} from '../../keyless-ai.js';
 import {strictSetSecret} from '../../strict-set-secret.js';
@@ -50,12 +51,12 @@ test('an install that had the $1 credit moves to Free at start-up; one that did 
 });
 
 // 29 Dec 2026 (owner's computer): an import without keys brought a Built-in AI key sealed for another computer; nothing made a new one and the app said "AI is not connected".
+const sealer = computer => ({encrypt: value => `${computer}:${value}`, decrypt: sealed => { if (!sealed.startsWith(`${computer}:`)) throw new Error('cannot decrypt'); return sealed.slice(computer.length + 1); }});
 const imported = (settings, names = ['ANTHROPIC_API_KEY']) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-imported-'));
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(settings));
   fs.writeFileSync(path.join(dir, 'secrets.json'), JSON.stringify(Object.fromEntries(names.map(name => [name, 'other-computer:JPF1.old.tok']))));
-  const crypto = {encrypt: value => `this-computer:${value}`, decrypt: sealed => { if (!sealed.startsWith('this-computer:')) throw new Error('cannot decrypt'); return sealed.slice('this-computer:'.length); }};
-  return createStorage(dir, crypto);
+  return createStorage(dir, sealer('this-computer'));
 };
 
 test('start-up renews the Built-in AI key this computer cannot read (an import without keys)', async () => {
@@ -73,6 +74,68 @@ test('start-up leaves a readable key, another chosen AI and an own-key install a
   for (const st of [readable, imported({aiFree: true, aiEngine: 'cli'}), imported({aiEngine: 'api'})]) assert.deepEqual(await migrate(st, {}, site(seen)), {ok: true, moved: false});
   assert.deepEqual(seen, []);
   assert.equal(readable.secret('ANTHROPIC_API_KEY'), 'JPF1.mine.tok');
+});
+
+// The waits are collected instead of slept: run() fires the oldest one.
+const timers = () => { const waits = [], due = [];
+  return {waits, due, later: (fn, ms) => { waits.push(ms); due.push(fn); }, run: () => due.shift()()}; };
+const offline = async () => { throw new Error('offline'); };
+
+test('offline at start-up: the key is asked for again, further apart each time, and the window is told once when it comes', async () => {
+  const st = imported({aiFree: true, aiEngine: 'api'}), clock = timers();
+  let online = false, told = 0;
+  const fetcher = async (...args) => (online ? site()(...args) : offline());
+  await keepKey(st, {env: {}, fetcher, later: clock.later, renewed: () => { told += 1; }});
+  for (let n = 0; n < RETRY_MS.length; n++) await clock.run();
+  assert.deepEqual(clock.waits, [...RETRY_MS, RETRY_MS.at(-1)]);
+  assert.equal(st.secret('ANTHROPIC_API_KEY'), ''); assert.equal(told, 0);
+  online = true;
+  await clock.run();
+  assert.match(st.secret('ANTHROPIC_API_KEY'), /^JPF1\./);
+  assert.equal(told, 1); assert.equal(clock.due.length, 0);
+});
+
+test('the retry stops when the person picks another AI, and asks nothing more', async () => {
+  const st = imported({aiFree: true, aiEngine: 'api'}), clock = timers(), seen = [];
+  await keepKey(st, {env: {}, fetcher: offline, later: clock.later});
+  st.saveSettings({aiEngine: 'cli'});
+  await clock.run();
+  await keepKey(st, {env: {}, fetcher: site(seen), later: clock.later});
+  assert.equal(clock.due.length, 0); assert.deepEqual(seen, []);
+});
+
+test('an own key saved, or another AI picked, while the website is asked is never overwritten', async () => {
+  for (const meanwhile of [st => { st.setSecret('ANTHROPIC_API_KEY', 'sk-ant-own'); stop(st, {}); }, st => st.saveSettings({aiEngine: 'codex'})]) {
+    const st = imported({aiFree: true, aiEngine: 'api'});
+    const slow = async (...args) => { meanwhile(st); return site()(...args); };
+    assert.equal((await migrate(st, {}, slow)).moved, false);
+    assert.ok(!/^JPF1\./.test(st.secret('ANTHROPIC_API_KEY')));
+  }
+});
+
+test('the value this computer cannot open is put aside, and the own key kept aside stays as it was', async () => {
+  const st = imported({aiFree: true, aiEngine: 'api'}, ['ANTHROPIC_API_KEY', 'ANTHROPIC_OWN_KEY']);
+  const sealed = () => JSON.parse(fs.readFileSync(st.path('secrets.json'), 'utf8'));
+  const before = sealed();
+  await migrate(st, {}, site());
+  assert.equal(sealed().__unopened_ANTHROPIC_API_KEY, before.ANTHROPIC_API_KEY);
+  assert.equal(sealed().ANTHROPIC_OWN_KEY, before.ANTHROPIC_OWN_KEY);
+});
+
+test('a real export without keys, imported on another computer, gets its key at the next start', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-move-'));
+  const old = createStorage(path.join(root, 'old'), sealer('old-computer'));
+  old.saveSettings({aiFree: true, aiEngine: 'api', telemetryId: 'made-up-install'});
+  old.setSecret('ANTHROPIC_API_KEY', 'JPF1.made-up-install.tok');
+  const file = await reset.exportTo(old.dir, path.join(root, 'export.tar.gz'));
+  const dir = path.join(root, 'new');
+  fs.mkdirSync(dir);
+  await reset.stageImport(dir, file);
+  assert.equal(reset.applyPending(dir).imported, true);
+  const st = createStorage(dir, sealer('new-computer'));
+  assert.equal(st.secret('ANTHROPIC_API_KEY'), '');
+  await keepKey(st, {env: {}, fetcher: site(), later: () => assert.fail('no retry: the key came')});
+  assert.equal(st.secret('ANTHROPIC_API_KEY'), 'JPF1.made-up-install.tok123');
 });
 
 test('an install that still has only the old setting goes through Free AI at once (no gap before the move)', () => {

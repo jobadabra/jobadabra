@@ -12,7 +12,7 @@ import {shared} from './shared.js';
 import {$, show} from './core.js';
 import {loadJobs} from './jobs.js';
 import {guardLeave, openView, remembered} from './nav.js';
-import {aiLeaveGuard, bindEngineToast} from './ai-engine.js';
+import {aiLeaveGuard, bindEngineToast, planChanged} from './ai-engine.js';
 import {bindModelToast} from './model-menu.js';
 import {bindDownloadToast} from './office-progress.js';
 import {bindConsentToast} from './cloud-consent.js';
@@ -132,6 +132,12 @@ export async function init() {
     shared.state = await window.pilot.state();
     refreshServices();   // an open Connections page stops saying "Connected" at once
     toastMessage(settingsText('toastKeyRejected'), settingsText('toastKeyRejectedDetail'), {card: 'ai'}, 'bad');
+  });
+  // The app made Built-in AI's key again after the window had read its state (lib/ai-free.js keepKey): the AI rows stop saying it is not connected, quietly.
+  window.pilot.onAiKeyRenewed?.(async () => {
+    shared.state = await window.pilot.state();
+    refreshServices();
+    planChanged();
   });
   // ---------- start ----------
   // Set up: the app. Without Notion (Notion later) it is only trying, so it opens on Jobs; the pages that need Notion show a gate.

@@ -68,16 +68,56 @@ export async function oneRun(storage, env = process.env, fetcher = globalThis.fe
     ANTHROPIC_BASE_URL: (env.JOBADABRA_E2E && env.JOBADABRA_E2E_AI_BASE_URL) || FREE_BASE}};
 }
 
-// At start-up: an install that had the $1 credit (a JP1.… key) gets its Free AI token, silently; so does one on Built-in AI whose key slot is empty here. Never throws.
+// Built-in AI is the person's chosen AI and its key cannot be read here: never saved, or sealed for another computer (an import without keys).
+const keyLost = storage => { const settings = storage.settings(); return !!settings.aiFree && (settings.aiEngine || 'api') === 'api' && !storage.secret('ANTHROPIC_API_KEY'); };
+const creditToMove = storage => { const settings = storage.settings(); return !!settings.aiTrial && !settings.aiFree; };
+
+// The app's own key for the slot again, and nothing else: the AI choice and the person's own key stay as they are.
+// Why (30 Dec 2026): the key is looked for again after the website answered, so a choice or a key saved while we asked is never overwritten.
+async function renew(storage, env, fetcher) {
+  let key = storage.secret(TRIAL_KEY) || '';
+  if (!/^JPF1\./.test(key)) {
+    if (siteOffForUser()) return {ok: false};
+    const install = installId(storage);
+    const token = await installToken(storage, install, 'ai', {base: FREE_BASE.replace(/\/api\/ai$/, ''), fetcher});
+    key = token ? `JPF1.${install}.${token}` : '';
+  }
+  if (!key || !keyLost(storage)) return {ok: false};
+  storage.keepUnopened('ANTHROPIC_API_KEY');   // what this computer cannot open is put aside, never destroyed
+  storage.setSecret('ANTHROPIC_API_KEY', key);
+  apply(storage.settings(), env);
+  return {ok: true};
+}
+
+// At start-up (so also right after an import, which restarts the app): an install that had the $1 credit (a JP1.… key) gets its Free AI token, silently; so does one
+// on Built-in AI whose key slot cannot be read here. Never throws.
 // Why (29 Dec 2026, owner's computer): an import without keys kept "Built-in AI" chosen but its key sealed for another computer, and the app said "AI is not connected"
 // for good. The key is the app's own, not the person's, so the app makes it again. Another chosen AI is never switched (`aiEngine`).
 export async function migrate(storage, env = process.env, fetcher = globalThis.fetch) {
-  const settings = storage.settings();
-  const lost = !!settings.aiFree && (settings.aiEngine || 'api') === 'api' && !storage.secret('ANTHROPIC_API_KEY');
-  if (!lost && (!settings.aiTrial || settings.aiFree)) return {ok: true, moved: false};
-  const result = await start(storage, env, fetcher);
-  appLog('ai', 'Built-in AI asked for', {ok: result.ok, decidedBy: lost ? 'the app: Built-in AI is chosen and its key cannot be read here' : 'the app: the old $1 credit moves over'});
-  return {...result, moved: !!result.ok};
+  try {
+    const lost = keyLost(storage);
+    if (!lost && !creditToMove(storage)) return {ok: true, moved: false};
+    const result = lost ? await renew(storage, env, fetcher) : await start(storage, env, fetcher);
+    appLog('ai', 'Built-in AI asked for', {ok: result.ok, decidedBy: lost ? 'the app: Built-in AI is chosen and its key cannot be read here' : 'the app: the old $1 credit moves over'});
+    return {...result, moved: !!result.ok};
+  } catch (error) {
+    appLog('ai', 'Built-in AI asked for', {ok: false, error: error?.name || 'error'});   // the name only: a message could carry a key
+    return {ok: false, moved: false};
+  }
+}
+
+// The waits between asks while there is no key (offline at start-up); the last one repeats. After a refusal (429) an ask costs no request until the next day (install-token.js).
+export const RETRY_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000, 60 * 60_000];
+
+/** migrate(), asked again until the key is there or is no longer wanted. -> the first try's answer; renewed() is called once, when a key was made (first try or later).
+ * later(fn, ms): the timer, which a test replaces. */
+export async function keepKey(storage, {env = process.env, fetcher = globalThis.fetch, renewed = () => {}, later = (fn, ms) => setTimeout(fn, ms).unref(), attempt = 0} = {}) {
+  const result = await migrate(storage, env, fetcher);
+  if (result.moved) renewed();
+  else if (!result.ok && !siteOffForUser() && (keyLost(storage) || creditToMove(storage))) {
+    later(() => keepKey(storage, {env, fetcher, renewed, later, attempt: attempt + 1}), RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)]);
+  }
+  return result;
 }
 
 // Own key saved: stop using Free AI.

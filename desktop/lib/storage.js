@@ -51,6 +51,11 @@ export function createStorage(dir, crypto) {
       writeJson('secrets.json', all);
       unreadable.delete(name);
     },
+    // A sealed value this computer cannot open, copied beside its name before the app writes over it (lib/ai-free.js renew); the first one kept stays.
+    keepUnopened(name) {
+      const all = readJson('secrets.json', {}), aside = `__unopened_${name}`;   // '__' entries are not secrets: no reader or Keychain move touches them
+      if (all[name] && !all[aside] && !open(name, all[name])) writeJson('secrets.json', {...all, [aside]: all[name]});
+    },
     secret(name) {
       const twin = twinSecret(name);   // a twin's Notion token comes from its environment, never the cloned folder (lib/twin.js)
       if (twin !== null) return twin;
