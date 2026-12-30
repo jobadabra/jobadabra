@@ -14,7 +14,7 @@ const TAIL_BYTES = 256 * 1024;
 const NO_ANSWER = [
   /\bNotion (?:could not be reached|did not answer)\b(?! \(HTTP)/,
   /\bcould not (?:be )?read (?:from )?Notion;/,
-  /\bNotion\b.*\b(?:URLError|NoAnswer|TimeoutError|RemoteDisconnected|ConnectionResetError|ConnectionAbortedError|ConnectionRefusedError|SSLEOFError|IncompleteRead|gaierror)\b/,
+  /\bNotion\b.*\b(?:URLError|NoAnswer|TimeoutError|RemoteDisconnected|ConnectionResetError|ConnectionAbortedError|ConnectionRefusedError|SSLEOFError|IncompleteRead|gaierror)\b/,   // words-ok: the error class names in our own engine's lines, never words of a web page
 ];
 /** Whether one warning line says only that no answer came from Notion (never for a 4xx, a 429, a 5xx or a refused token). */
 export const isDropout = line => NO_ANSWER.some(pattern => pattern.test(String(line)));
