@@ -55,3 +55,18 @@ export function practiceJobs(dir = RECORDED, cases = PRACTICE_CASES) {
 
 /** Every practice job: the recorded shapes, then practice's own cases. -> practiceJobs's list, each with `dir`, the folder its case is read from. */
 export const allPracticeJobs = () => [...practiceJobs().map(job => ({...job, dir: RECORDED})), ...practiceJobs(OWN_CASES_DIR, OWN_CASES).map(job => ({...job, dir: OWN_CASES_DIR}))];
+
+// Why (30 Dec 2026, the owner's practice run of #5420): the jobs had no description, so Full automation refused every one before opening its form ("This job's posting could not be read").
+// The role fits the made-up applicant (demo/draft.json); it is longer than the engine's MIN_ROLE (src/ai/prep.py).
+export const PRACTICE_POSTING = `Practice Co in Zurich looks for a Senior Site Reliability Engineer. This job is made up for practice: no employer reads what is sent.
+
+What you do: keep our web services fast and available, run our Kubernetes clusters, automate releases and infrastructure with Terraform, improve monitoring and alerts, and share the on-call rota with four colleagues. You lead reviews after incidents and help product teams plan for growth.
+
+What you bring: five or more years as a site reliability or platform engineer, good knowledge of Linux, one scripting language such as Python or Go, and clear written English.
+
+What we offer: a permanent full-time position, hybrid work from our Zurich office, and five weeks of holiday.`;
+
+/** Write each practice job to the store as a saved job with a posting the app can read. `addKitJob`: e2e/lib/seed-data.mjs, handed in by the launcher. */
+export async function seedPracticeJobs(ctx, jobs, addKitJob) {
+  for (const {url, title, company} of jobs) await addKitJob(ctx, {title, company, url, kit: null, stage: 'Saved', nextStep: '', location: '', description: PRACTICE_POSTING});
+}

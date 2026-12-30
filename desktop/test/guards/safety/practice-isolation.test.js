@@ -51,6 +51,21 @@ test('every practice job is a recorded form with a submit control on a name only
   for (const job of jobs) assert.equal(reservedHost(new URL(job.url).host), true, job.url);
 });
 
+test('every practice job is saved with a posting long enough for the app to write an application', async () => {
+  const {allPracticeJobs, seedPracticeJobs} = await import('../../../practice/jobs.js');
+  const {addKitJob, DESCRIPTION_SECTION} = await import('../../../e2e/lib/seed-data.mjs');
+  const minimum = Number(fs.readFileSync(path.join(desktop, '..', 'src', 'ai', 'prep.py'), 'utf8').match(/^MIN_ROLE = (\d+)/m)[1]);
+  const jobs = allPracticeJobs(), postings = new Map(), stages = new Set();
+  const data = async (entity, method, given) => {
+    if (method === 'create') { stages.add(given.stage); return {id: given.job.url}; }
+    if (method === 'set_section' && given.name === DESCRIPTION_SECTION) postings.set(given.app_id, given.markdown);
+    return null;
+  };
+  await seedPracticeJobs({store: 'sqlite', data}, jobs, addKitJob);
+  assert.deepEqual([...stages], ['Saved']);
+  for (const job of jobs) assert.ok((postings.get(job.url) || '').length >= minimum, `${job.name}: no posting the app can read`);
+});
+
 test('the practice banner and caught-submission view exist only in the launcher-started dev app: no variable, a packaged app, or a non-e2e app is not a practice run', () => {
   const ledger = path.join(os.tmpdir(), 'x.jsonl');
   assert.equal(practiceLedger({JOBADABRA_E2E: '1', JOBADABRA_PRACTICE_LEDGER: ledger}, false), ledger);

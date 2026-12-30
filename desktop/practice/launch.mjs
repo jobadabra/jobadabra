@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {FOLDER, practiceRefusal} from './gate.js';
-import {allPracticeJobs} from './jobs.js';
+import {allPracticeJobs, seedPracticeJobs} from './jobs.js';
 import {loadCases, startPractice} from './server.js';
 
 const say = text => console.log(`practice: ${text}`);
@@ -65,7 +65,7 @@ async function main() {
   fs.mkdirSync(folder, {recursive: true});
   // The harness reads these when it loads: a visible window (hidden for a start check), no trace, its files inside the practice folder.
   Object.assign(process.env, {E2E_TRACE: '0', E2E_HIDDEN: process.env.PRACTICE_HIDDEN === '1' || process.env.PRACTICE_BEHIND === '1' ? '1' : '0', E2E_ARTIFACTS: path.join(folder, 'artifacts')});   // PRACTICE_HIDDEN=1: a session's own check that it starts, with no window; PRACTICE_BEHIND=1: the window is shown behind the person's, taking no focus
-  const [{launch, initialSettings}, {chromium}, {makeOpenShim}, {storeSettings}, {applicantDraft}, {seedLivePosting}, {storeCall}] = await Promise.all([
+  const [{launch, initialSettings}, {chromium}, {makeOpenShim}, {storeSettings}, {applicantDraft}, {addKitJob}, {storeCall}] = await Promise.all([
     import('../e2e/lib/app.mjs'), import('../e2e/lib/visit-page.mjs'), import('../e2e/lib/extension.mjs'), import('../e2e/lib/store.mjs'), import('../e2e/lib/applicant-seed.mjs'),
     import('../e2e/lib/seed-data.mjs'), import('../e2e/lib/store-call.mjs'),
   ]);
@@ -105,7 +105,7 @@ async function main() {
     return !!status?.authenticated;
   }, applicantDraft());
   const ctx = {data: (entity, method, kwargs) => storeCall({profile: folder, store: 'sqlite'}, entity, method, kwargs)};
-  for (const job of jobs) await seedLivePosting(ctx, {url: job.url, title: job.title, company: job.company});
+  await seedPracticeJobs(ctx, jobs, addKitJob);
   await page.reload();
   const stored = await storeCall({profile: folder, store: 'sqlite'}, 'applications', 'list', {});
   await page.waitForSelector('.view:not([hidden])', {timeout: 30000});
