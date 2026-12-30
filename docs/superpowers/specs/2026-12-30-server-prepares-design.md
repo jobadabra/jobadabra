@@ -17,7 +17,7 @@ A job found while the Mac is off gets a tailored CV, a cover letter and its answ
 | Tailored cover letter | `desktop/lib/job-letter.js`, `job-letter-handlers.js` | tailored CV, kit letter, about-you, contact | `cover-letter/jobs/<code>.{json,pdf}` | No |
 | Print to PDF, read the person's PDF | `desktop/lib/cv-windows.js` | HTML, PDF | PDF, page pictures | No (Electron windows) |
 | Pack the job for the server | `desktop/lib/ready-batch.js`, `cloud-runs.js` | all of the above | encrypted batch | Mac only |
-| Answer the form's fields | `desktop/shared/app-core/extension.js`; server `desktop/ready-fill/night-ai.mjs`, site `api/ready-ai.js` | kit, facts, the real fields | answers | Yes, at fill time |
+| Answer the form's fields | `app-core/src/extension.js`; server `desktop/ready-fill/night-ai.mjs`, site `api/ready-ai.js` | kit, facts, the real fields | answers | Yes, at fill time |
 
 A scheduled run today waits for the Mac for one reason: the tailored CV and letter are made only there (`desktop/lib/scheduled-apply.js`, `prepared`).
 
