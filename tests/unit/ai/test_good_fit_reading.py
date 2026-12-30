@@ -5,11 +5,12 @@ import contextlib
 import io
 import threading
 import unittest
+from argparse import Namespace
 from types import SimpleNamespace
 from unittest import mock
 
-from src import daily_search, store, time_budget
-from src.ai import engine, enrich, good_fits, score
+from src import daily_search, daily_search_scoring, store, time_budget
+from src.ai import cost, engine, enrich, good_fits, score
 from tests.unit.ai import test_daily_search_phases as phases
 
 FACTS = {'technologies': ['Kubernetes'], 'languages': [], 'seniority': {'value': 'senior'}, 'work_mode': {'value': 'hybrid'},
@@ -19,7 +20,7 @@ PROFILE = 'Fictional SRE in Zurich'
 
 
 class GoodFitReading(unittest.TestCase):
-    def search(self, values, budget=180, limit=100, waiting=60):
+    def search(self, values, budget=180, limit=100, waiting=60, seconds=100):
         """One Find jobs run over `waiting` unscored jobs and one scored job per value in `values`; -> (the harness, the scored jobs' ids, the titles read)."""
         run = phases.SearchCharacterization('run_search')
         self.addCleanup(run.doCleanups)
@@ -36,7 +37,7 @@ class GoodFitReading(unittest.TestCase):
                 if time_budget.over('score'):
                     break
                 with lock:
-                    clock[0] += 100   # a slow AI: the jobs the search plans to score take all of its 180 s, as in the owner's logs
+                    clock[0] += seconds   # a slow AI: the jobs the search plans to score take all of its 180 s, as in the owner's logs
                 score.save(db, job, model, {'score': 30, 'reason': 'Fixture'}, profile)
                 done += 1
             stats.update(done=stats.get('done', 0) + done, pending=stats.get('pending', 0) + done)
@@ -94,6 +95,32 @@ class GoodFitReading(unittest.TestCase):
             with self.subTest(taken=taken), mock.patch.object(good_fits, 'read_beside', lambda *a: lambda: (None, [], taken)):
                 run, _ids, asked = self.search([90, 90, 90], budget=0, limit=10, waiting=20)
             self.assertEqual(len(asked), expected)
+            self.assertEqual([w for w in run.runs[0]['warnings'] if 'enrichment' in w], [])
+
+    def assert_paid(self, counts, calls):
+        """The run's record holds every call of both readings: the monthly spend (src/ai/budget.py) is summed from it."""
+        self.assertEqual((counts['done'], counts['api_calls'], counts['tokens_in'], counts['tokens_out']), (calls,) * 4)
+        self.assertAlmostEqual(counts['usd'], calls * cost.usd(enrich.DEFAULT_MODEL, USAGE))
+        self.assertGreater(counts['usd'], 0)
+
+    def both_paid(self, budget):
+        run, _ids, asked = self.search([90, 90, 90], budget=budget, limit=10, waiting=4, seconds=1)   # time left: both readings read
+        self.assertGreater(len(asked), 3, 'both readings read')
+        self.assert_paid(run.runs[0]['enrich'], len(asked))
+
+    def test_the_cost_of_both_readings_is_added_up_without_a_batch(self):
+        self.both_paid(0)
+
+    def test_the_cost_of_both_readings_is_added_up_with_a_batch(self):
+        self.both_paid(180)
+
+    def test_the_good_fits_counted_after_another_reading_add_to_it(self):
+        earlier = {'done': 10, 'api_calls': 10, 'tokens_in': 10, 'tokens_out': 10, 'usd': 10 * cost.usd(enrich.DEFAULT_MODEL, USAGE)}
+        own = {'done': 1, 'api_calls': 1, 'tokens_in': 1, 'tokens_out': 1, 'usd': cost.usd(enrich.DEFAULT_MODEL, USAGE)}
+        run, args = {'warnings': [], 'enrich': dict(earlier)}, Namespace(mode='run', enrich_max=100, score_max=60, db=None)
+        with mock.patch.object(good_fits, 'read_beside', lambda *a: lambda: (own, [], {1})):
+            daily_search_scoring.read_good_fits(args, run, set(), time_budget)()
+        self.assert_paid(run['enrich'], 11)
 
 
 if __name__ == '__main__':
