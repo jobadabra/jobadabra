@@ -50,7 +50,6 @@ export function registerSystemHandlers(ctx) {
   // What lives only on this Mac: the weekly automatic backup (lib/backup.js), or now.
   ipcMain.handle('showFile', (_, file) => { if (typeof file === 'string' && path.isAbsolute(file) && fs.existsSync(file)) shell.showItemInFolder(file); });
   ipcMain.handle('dataCancel', () => dataJob.cancel());
-  const backupsFolder = () => backup.folder(undefined, undefined, {dir: storage.dir});
   ipcMain.handle('backupNow', () => backupNow('button'));
   // Clear my job list (src/clear_jobs.py): the counts first; the clear itself after a backup, and only if the backup was made.
   ipcMain.handle('clearJobsPlan', (_, options) => DEMO ? {ok: true, clear: 84, keep: 12, dismissed: 3} : pipeline.clearJobs(storage, {...options, dryRun: true}).catch(error => ({ok: false, error: error.message})));
@@ -64,7 +63,7 @@ export function registerSystemHandlers(ctx) {
     if (result?.ok) viewCache.jobsCleared(storage);
     return result;
   });
-  ipcMain.handle('showBackups', () => { const dir = backupsFolder(); fs.mkdirSync(dir, {recursive: true}); return shell.openPath(dir); });
+  ipcMain.handle('showBackups', () => { const {dir} = backup.placed(storage); fs.mkdirSync(dir, {recursive: true}); return shell.openPath(dir); });
   const inspectOld = () => DEMO || process.platform !== 'darwin' || process.env.JOBADABRA_USER_DATA
     ? null : olderFolder(app.getPath('appData'), app.getPath('userData'));
   ipcMain.handle('olderFolder', inspectOld);
@@ -79,8 +78,23 @@ export function registerSystemHandlers(ctx) {
     await shell.trashItem(folder);
     return {ok: true};
   });
-  ipcMain.handle('backupStatus', () => ({at: storage.settings().lastBackupAt || null, file: storage.settings().lastBackupFile || null,
-    folder: backupsFolder(), place: backup.place(backupsFolder())}));
+  ipcMain.handle('backupStatus', () => {
+    const {dir, ...now} = backup.placed(storage);
+    return {at: storage.settings().lastBackupAt || null, file: storage.settings().lastBackupFile || null, folder: dir, ...now};
+  });
+  // Another folder for the backups, or the usual one again (`usual`). Backups already made stay where they are. -> {ok} | {ok: false, cancelled} | {ok: false, why}
+  ipcMain.handle('backupChoose', async (_, {usual = false} = {}) => {
+    if (!usual) {
+      const picked = await dialog.showOpenDialog(getWindow(), {properties: ['openDirectory', 'createDirectory']});
+      if (picked.canceled || !picked.filePaths[0]) return {ok: false, cancelled: true};
+      const why = backup.refusal(storage, picked.filePaths[0]);
+      if (why) return {ok: false, why};
+      storage.saveSettings({backupFolder: picked.filePaths[0]});
+    } else storage.saveSettings({backupFolder: ''});
+    const {chosen, safe} = backup.placed(storage);
+    appLog('data', 'backup folder changed', {chosen, safe});   // never the path: it holds the person's name
+    return {ok: true};
+  });
   // Export: one file with this computer's Jobadabra data (keys only when asked: they're in plain text there).
   // notion: also a read-only copy of the whole Notion workspace (notion.json), to keep or move elsewhere.
   handleImportant('exportProfile', 'Exporting your data', async (_, {keys = false, accounts = false} = {}) => {
