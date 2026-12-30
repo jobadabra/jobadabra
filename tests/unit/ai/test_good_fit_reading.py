@@ -39,7 +39,7 @@ class GoodFitReading(unittest.TestCase):
         if not self.read.wait(5):   # a hang guard: the good fits are read beside this pass, so their reading starts before it ends
             self.read.set()
         with self.lock:
-            self.clock[0] += 4   # five calls at once: 20 s a round
+            self.clock[0] += 1   # added per call though five run at once: the search's 165 s of calls end after about 165 of them
         return {'score': 30, 'reason': 'Fixture'}, USAGE
 
     def search(self, good):
@@ -62,21 +62,21 @@ class GoodFitReading(unittest.TestCase):
         with mock.patch.object(score, 'score_one', side_effect=self.score_one), mock.patch.object(enrich, 'extract', side_effect=extract), \
                 contextlib.redirect_stdout(io.StringIO()):
             daily_search_scoring.score_jobs(args, memory.open_store(), self.db, run, lambda: PROFILE, set(), set(), time_budget)
-        return jobs, enrich.load(self.db), run
+        return jobs, enrich.load(self.db), run, len(score.load(self.db)) - len(good)
 
     def test_the_best_unread_good_fits_are_read_though_scoring_takes_all_the_time(self):
         values = [61, 62, 95, 90, 63, 85, 80, 70]
-        jobs, facts, run = self.search(values)
+        jobs, facts, run, scored = self.search(values)
         expected = {job['id'] for job, value in zip(jobs, values) if value >= 70}
         self.assertEqual(set(facts), expected, 'the five best, best first')
         self.assertEqual(run['enrich']['done'], 5)
-        self.assertGreaterEqual(run['score']['done'], 40, 'scoring kept its whole time: 165 s of calls at 4 s each')
+        self.assertGreaterEqual(scored, 150, 'scoring kept its whole time: 165 s of calls at 1 s each')
         self.assertGreater(run['waiting'], 0, 'the backlog of jobs to score outlasted the search: the case that starved the reading')
 
     def test_no_good_fit_waiting_reads_nothing(self):
-        _jobs, facts, run = self.search([])
+        _jobs, facts, _run, scored = self.search([])
         self.assertEqual(facts, {})
-        self.assertGreaterEqual(run['score']['done'], 40)
+        self.assertGreaterEqual(scored, 150)
 
 
 if __name__ == '__main__':
