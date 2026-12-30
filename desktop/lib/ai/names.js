@@ -3,8 +3,8 @@
 // text). The window's twin is renderer/ai-name.js (test/unit/renderer/ai-name.test.js keeps the two equal).
 import '../../i18n/screens-helpers.js';
 import {t} from '../../i18n/index.js';
-import {chosen} from './index.js';
-import {isOn, isFreeKey} from '../ai-free.js';
+import {chosen} from './chosen.js';
+import {isOn, isFreeKey} from './free-key.js';
 
 // Built-in AI is a description, not a brand: it reads in the app's language (owner, 2 Dec 2026: people who don't know English would not know what "built-in" means).
 const builtIn = () => t('helperMore.builtInAi');

@@ -6,7 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import {API, Adapter, AiLimit, requestFrom} from './contract.js';
 import {withoutLimits} from './schema.js';
 import {capNow, heard, keyHeard, keyWorked} from './refusals.js';
-import {isFreeKey} from '../ai-free.js';
+import {isFreeKey} from './free-key.js';
 
 // The one place every ask to the API passes through (create and stream): the schema without maxItems/minItems, which the API refuses in structured
 // output (400). Callers write them to cap their own lists and check the answer themselves; everything else in the params stays as written.

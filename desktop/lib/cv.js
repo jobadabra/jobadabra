@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {isFormOf} from './apply.js';
+import {isFormOf} from './form-address.js';
 import {render} from '../cv/template.js';
 import {osText} from '../renderer/os.js';
 import {jobKeyOf, sameJob} from '../renderer/same-job.js';

@@ -8,14 +8,11 @@ import {siteBase} from './cloud-test.js';
 import {siteOffForUser} from './recipes.js';
 import {installToken} from './install-token.js';
 import {log as appLog} from './log.js';
+import {isFreeKey, isOn} from './ai/free-key.js';
 
 export const FREE_BASE = `${siteBase()}/api/ai`;   // the real site, but in the cloud test (lib/cloud-test.js)
 
-// Our own keys: Free AI's JPF1.… and the founder/friend key (JP1.…) older apps used for the $1 credit.
-export const isFreeKey = key => /^JPF?1\./.test(String(key || ''));
-
-// Settings written by the credit (`aiTrial`) count as Free: those installs move over when the app starts (migrate).
-export const isOn = settings => !!(settings?.aiFree || settings?.aiTrial);
+export {isFreeKey, isOn};
 
 // Point this process's Anthropic SDK at Free AI, or back at Anthropic.
 export function apply(settings, env = process.env) {

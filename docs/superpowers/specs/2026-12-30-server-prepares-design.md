@@ -1,6 +1,6 @@
 # The server prepares an application (step 4 of the server design)
 
-**Status: a proposal. Nothing here is built or switched on, and nothing in it sends an application.** The owner approved the server design and its build order on 30 Dec 2026; this is the groundwork for step 4, "server prepares without sending, compared with the Mac".
+**Status: approved for building, switched off. Nothing in it sends an application.** The owner approved the server design and its build order on 30 Dec 2026; this is the groundwork for step 4, "server prepares without sending, compared with the Mac".
 
 ## Goal
 A job found while the Mac is off gets a tailored CV, a cover letter and its answers on our servers, made by **the same code** the Mac runs, and then waits.
@@ -28,13 +28,13 @@ Measured on 30 Dec 2026: `cv.js`, `job-letter.js`, `cv-inplace-run.js` and `cv-w
 | Blocker | Where | Size of the fix |
 |---|---|---|
 | Electron windows | `cv-windows.js`, `cv-look.js` `probeWindow` | `BrowserWindow` is already passed in: a small adapter over Playwright is enough |
-| The document code pulls in most of the app | `cv.js:16` imports `isFormOf` from `apply.js` (it lives in `form-address.js`); `ai/names.js` imports every engine | Two imports: 714 files become 144 |
+| The document code pulls in most of the app | `cv.js:16` imports `isFormOf` from `apply.js` (it lives in `form-address.js`); `ai/names.js` imports every engine | Done in 1/5: 714 files became 37 |
 | Steps written inside an IPC handler | `kit-handlers.js` `tailorOne` | Move the steps to one function both sides call |
 | About-you, experience, contact are read through the app's store | `about-you.js` `aboutYou`, `experience.js` | The Mac sends them already built (below); `tailor` and `draft` already accept them |
 | Fonts for letters the person's PDF does not hold | `pdf-edit/fonts.js`: installed fonts, then Google Fonts, then a free twin | The server has few fonts, so it may pick another one. Named in the record; the side-by-side check reports it |
-| Word CV | `office.js`: LibreOffice on the Mac | Not in the server images. See decision 3 |
+| Word CV | `office.js`: LibreOffice on the Mac | Not in the server images. See decision 3 below |
 | Keychain, file paths | `storage.secret`, `storage.path` | A small storage object over a temporary folder |
-| The person's own Claude Code, Codex, Antigravity | runs on their computer only | Cannot run on a server. See decision 2 |
+| The person's own Claude Code, Codex, Antigravity | runs on their computer only | Cannot run on a server. See decision 2 below |
 
 No Python rewrite: the kit is already Python and stays Python; the CV and letter are JavaScript and stay JavaScript.
 
@@ -127,18 +127,22 @@ Container time is not measured yet; the first server PR measures it.
 6. One owner per application and one Send (computer or server), and the existing Submit gate, unchanged.
 7. Stop, Cancel and "Delete everything" reach the prepared documents.
 
-## The owner decides
+## The owner decided
 
-| # | Question | Recommended |
+30 Dec 2026, asked via AskUserQuestion: "Yes, start (Recommended)", to these four.
+
+| # | Question | Decision |
 |---|---|---|
 | 1 | Sensitive answers (health, disability, ethnicity, religion, sexual orientation, criminal record) on the server | Only with the person's own separate yes; without it those questions wait |
-| 2 | A person whose AI is their own plan (Claude Code, Codex) | The server waits for the Mac; Free AI only if they choose it |
-| 3 | Word CVs | Wait for the Mac in the first version; add LibreOffice to the image next |
-| 4 | Which jobs the server prepares (it spends the person's AI) | The schedule's own limits: fit 70 or more, at most 3 waiting |
+| 2 | A person whose AI is their own plan (Claude Code, Codex) | The server waits for their Mac |
+| 3 | Word CVs | Wait for the Mac in the first version |
+| 4 | Which jobs the server prepares | Fit 70 or more, at most 3 waiting |
+
+Not decided by this: anything that sends, any switch turned on, real AI spend, real people's data on the server, and new words for the "made on the person's computer" rules.
 
 ## Progress
 
-- [ ] 1/5 Cut the two imports, so the document code stands alone (guard test: no window or app modules in it). Mac behaviour unchanged.
+- [x] 1/5 Cut the links that dragged the app in, so the document code stands alone (714 files to 37; guard `desktop/test/guards/rules/document-code-stands-alone.test.js`). Mac behaviour unchanged. (proof: desktop/test/guards/rules/document-code-stands-alone.test.js)
 - [ ] 2/5 One `prepareDocuments` function, used by the Mac's Tailor; a test runs it under plain Node with a fake AI.
 - [ ] 3/5 The Mac builds `prepare_inputs` (no upload); documents made from it equal the Mac's own.
 - [ ] 4/5 (jobadabra-web, off) Headless window adapter and the `prepare` task; the side-by-side check.

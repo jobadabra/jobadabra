@@ -11,6 +11,7 @@ import {Antigravity} from './antigravity-cli.js';
 import {GeminiApi} from './gemini-api.js';
 import {OpenRouterApi} from './openrouter-api.js';
 import {AI_KEYS} from './keys.js';
+import {chosen} from './chosen.js';
 import {memoFile, withMemo} from './model-memo.js';
 import {anthropicClient} from '../../shared/app-core/ai.js';
 
@@ -28,12 +29,7 @@ export const NAMES = Object.keys(ENGINES);
 // Where settings keep a command-line engine's last check (its file, version, sign-in).
 export const CLI_RECORD = {cli: 'claudeCode', codex: 'codex', antigravity: 'antigravity'};
 
-// The engine for this user: what they chose; an install that had an Anthropic key before the choice existed keeps 'api' (nothing is
-// migrated); nothing chosen and no key: null (the wizard asks). keys: {ANTHROPIC_API_KEY, …} (keysOf) presence or values.
-export function chosen(settings = {}, keys = {}) {
-  if (NAMES.includes(settings.aiEngine)) return settings.aiEngine;
-  return keys.ANTHROPIC_API_KEY ? 'api' : null;
-}
+export {chosen};
 // 'claude' | 'openai' | 'google' | 'openrouter' | null: what the renderer asks (Apply with Claude is offered only for the Claude family).
 export const family = (settings, keys) => ENGINES[chosen(settings, keys)]?.family || null;
 // Can AI steps run: a CLI engine chosen (it says itself when it is missing), or the chosen API engine's key saved.
