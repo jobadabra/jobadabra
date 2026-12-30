@@ -32,6 +32,7 @@ NUMBER = re.compile(r'(?<![\w.,-])\d+(?:,\d{3})*(?![\w%]|[.,]\d|[- ]?(?:day|week
 
 
 def has_figure(text, counts=True):
+    """True when `text` (the model's own words) holds a percentage or "n of m", or, with `counts`, a bare number that is not a duration."""
     return bool(PERCENT.search(text) or FRACTION.search(text) or (counts and NUMBER.search(text)))
 
 
