@@ -44,7 +44,7 @@ def search(args, stores=None):
     read_methods.reset(datetime.now(timezone.utc).isoformat(timespec='seconds'))   # and how its sources are read (src/read_methods.py)
     run = new_cron_run(args.mode)
     if notion_outage.seen():
-        run['warnings'].append('Notion could not be reached during search setup; using saved search settings')
+        run['warnings'].append(f'{notion_outage.said()} during search setup; using saved search settings')
     started = datetime.now(timezone.utc).isoformat(timespec='seconds')   # a job first seen from now on is new (src/source_yield.py)
     spend = check_budget(args, stores, run)
     # Why (owner's PR #27 brief, 2 Dec 2026): keep scoring_plan's existing call shape while attaching Profile fallback warnings to this run report.
@@ -175,7 +175,7 @@ def application_stages(stores, run):
         saved = frozenset(u for u, st in stages.items() if st == 'Saved')
         dismissed = frozenset(u for u, st in stages.items() if st == 'Dismissed')
     except Exception as error:  # A Notion outage shouldn't block the digest.
-        reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
+        reason = notion_outage.said(error) if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
         print(f'Warning: could not read your applications: {reason}')
         run['warnings'].append(f'{"Notion applications" if stores.name == "notion" else "Applications"} unreadable: {reason}')
     return hidden, saved, dismissed, stages
@@ -189,7 +189,7 @@ def plan_sources(args, stores, db, sources, run):
     was_unreachable = notion_outage.seen()
     feed_list = scout.active_sources(db, stores, sources, [] if args.only_visits else downloaded_index())
     if not was_unreachable and notion_outage.seen():
-        run['warnings'].append('Employers & Sources not read: Notion could not be reached')
+        run['warnings'].append(f'Employers & Sources not read: {notion_outage.said()}')
     if args.only_visits:
         feed_list = [source for source in feed_list if source.get('ats') == 'visit']
         print(f'Reading only the {len(feed_list)} page(s) read in Chrome on this Mac')
@@ -472,7 +472,7 @@ def save_matches(args, stores, db, run, report, hidden, dismissed, started):
                 run['matches'] = stores.matches.sync(db, scored, hidden - dismissed, open_urls, dismissed)
                 print(run['matches'])
             if sync:
-                reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(sync.error) else sync.reason
+                reason = notion_outage.said(sync.error) if stores.name == 'notion' and notion_outage.is_unreachable(sync.error) else sync.reason
                 print(f'Warning: Job Matches sync skipped: {reason}')
                 run['warnings'].append(f'Job Matches sync skipped: {reason}')
             else:

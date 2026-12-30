@@ -75,9 +75,10 @@ def profile_source(stores, run=None):
             raise
         text, saved = _profile_copy()
         if text.strip():
-            message = f'Profile from the last copy ({saved or "unknown date"}): Notion could not be reached'
+            message = f'Profile from the last copy ({saved or "unknown date"}): {notion_outage.said(error)}'
         else:
-            message = 'Profile could not be read from Notion; scoring skipped because no last copy is available'
+            code = f' (HTTP {error.code})' if hasattr(error, 'code') else ''
+            message = f'Profile could not be read from Notion{code}; scoring skipped because no last copy is available'
         print(f'Warning: {message}', flush=True)
         if run is not None:
             run.setdefault('warnings', []).append(message)

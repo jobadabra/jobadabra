@@ -2,9 +2,11 @@
 second copy (src/notion/retry.py: statuses × kinds of request; a new page after looking it up by its Job URL)."""
 import io
 import json
+import socket
 import unittest
 import urllib.error
 
+from src import notion_outage
 from src.notion import retry
 from src.notion.client import Tracker
 
@@ -66,6 +68,40 @@ class NotionRetryTest(unittest.TestCase):
             Tracker('t', 'db', opener=opener, sleep=lambda _s: None)._request('POST', 'pages', {'properties': {}})
         self.assertIn('Run id is not a property that exists', str(caught.exception))
 
+
+    def test_a_name_that_did_not_resolve_is_sent_once_more_even_a_write(self):
+        notion_outage.reset_process()
+        self.addCleanup(notion_outage.reset_process)
+        waits, replies = [], [urllib.error.URLError(socket.gaierror(8, 'nodename nor servname provided')), Answer(b'{"ok": true}')]
+
+        def opener(request, timeout):
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        self.assertEqual(Tracker('t', 'db', opener=opener, sleep=waits.append)._request('POST', 'pages', JOB), {'ok': True})
+        self.assertEqual(waits, [retry.LOOKUP_PAUSE_S])
+
+    def test_a_name_that_keeps_failing_fails_after_one_more_try_and_a_refused_connection_at_once(self):
+        notion_outage.reset_process()
+        self.addCleanup(notion_outage.reset_process)
+        waits, sent = [], []
+
+        def failing(reason):
+            def opener(request, timeout):
+                sent.append(reason)
+                raise urllib.error.URLError(reason)
+            return Tracker('t', 'db', opener=opener, sleep=waits.append)
+
+        for _ in range(2):
+            with self.assertRaises(urllib.error.URLError):
+                failing(socket.gaierror(8, 'no name'))._request('PATCH', 'pages/p', {})
+        self.assertEqual((len(sent), waits), (3, [retry.LOOKUP_PAUSE_S]))   # once per outage, not once per request
+        notion_outage.reset_process()
+        with self.assertRaises(urllib.error.URLError):
+            failing(ConnectionRefusedError(61, 'refused'))._request('PATCH', 'pages/p', {})
+        self.assertEqual(len(sent), 4)
 
 
 JOB = {'parent': {'database_id': 'db1'}, 'properties': {'Job URL': {'url': 'https://jobs.test/a'}, 'Job': {'title': []}}}

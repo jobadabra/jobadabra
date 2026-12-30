@@ -13,6 +13,7 @@ from .paths import DATA, write_whole
 TRANSPORT_ERRORS = (urllib.error.URLError, http.client.HTTPException, TimeoutError, ssl.SSLError, ConnectionError, socket.gaierror)
 
 _unreachable = False
+_status = None   # the 5xx Notion answered with, if any failure of this process was one
 
 
 def state_path():
@@ -29,16 +30,25 @@ def is_unreachable(error):
 
 def mark(error):
     """Remember that this process saw Notion unreachable; the scheduled search records the streak after its own writes finish."""
-    global _unreachable
+    global _unreachable, _status
     if is_unreachable(error):
         _unreachable = True
+        if isinstance(error, urllib.error.HTTPError):
+            _status = error.code
     return _unreachable
+
+
+def said(error=None):
+    """The warning words for Notion out of reach: with "(HTTP 5xx)" when Notion answered, without when no answer came. `error` is
+    the failure in hand; without one, what this process has seen. The app tells the two apart by it (desktop/lib/notion-dropout.js)."""
+    code = _status if error is None else error.code if isinstance(error, urllib.error.HTTPError) else None
+    return 'Notion could not be reached' + (f' (HTTP {code})' if code else '')
 
 
 def answered():
     """Clear the process marker and saved outage streak after any successful Notion API response."""
-    global _unreachable
-    _unreachable = False
+    global _unreachable, _status
+    _unreachable, _status = False, None
     with contextlib.suppress(OSError):
         state_path().unlink(missing_ok=True)
 
@@ -50,8 +60,8 @@ def seen():
 
 def reset_process():
     """Clear process-local connectivity before starting a search (used by the search entry point and its tests)."""
-    global _unreachable
-    _unreachable = False
+    global _unreachable, _status
+    _unreachable, _status = False, None
 
 
 def _read():

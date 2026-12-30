@@ -44,6 +44,7 @@ import {noteUpdate} from './just-updated.js';
 import {runFailure, runWarned, sleepBreaks} from './run-failure.js';
 import {nameless, namelessError, namelessTail, notForSentry} from './nameless.js';
 import {aroundWake} from './awake.js';
+import {isDropout, stayingUnreachable} from './notion-dropout.js';
 export {runFailure};   // moved to lib/run-failure.js (fb 4/7, 5 Nov 2026); callers and tests keep this path
 
 export function registerTelemetryHandlers(ctx) {
@@ -119,7 +120,7 @@ export function registerTelemetryHandlers(ctx) {
       tellSearchDone({storage, track}, args, {code, seconds, timedOut, endedByTime});
       const mode = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : /^[a-z_]+$/.test(args[1] || '') ? args[1] : '';
       const job = `${args[0]}${mode ? ` ${mode}` : ''}`;
-      tellWarning(telemetry, {job, seconds}, {code, endedByTime, timedOut, warned, result, slept});
+      tellWarning({telemetry, storage}, {job, seconds}, {code, endedByTime, timedOut, warned, result, slept});
       if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: namelessError(failure.error, errorKind), ...(silent && {error: `NoAnswer (${silent})`}), tail: namelessTail(tail.slice(-5))});
     });
     server.setFormIssueHandler(fields => {
@@ -160,10 +161,17 @@ function tellSearchDone({storage, track}, args, ended) {
 }
 
 /** One `run_warning` with a run's first warning and how many it had (lib/run-failure.js runWarned), none when it had no warning; names in it are masked (lib/nameless.js). `about`: {job, seconds}; `ended`: how the run ended.
- *  A run that finished, or that its time limit ended, but said something went wrong (the AI not answering, Notion refusing a write) is not a crash and used to be invisible. */
-function tellWarning(telemetry, about, ended) {
+ *  A run that finished, or that its time limit ended, but said something went wrong (the AI not answering, Notion refusing a write) is not a crash and used to be invisible.
+ *  Lines that only say Notion gave no answer are left out until it stays unreachable (lib/notion-dropout.js); with nothing else to tell, the report is marked `dropout` (never sent to Sentry). */
+export function tellWarning({telemetry, storage}, about, ended) {
   const warnings = runWarned(ended);
-  if (warnings.length) telemetry.record('run_warning', {...about, warning: nameless(warnings[0]), count: warnings.length, ...(ended.slept && sleepBreaks(warnings) ? {aroundSleep: true} : {})});
+  if (!warnings.length) return;
+  const rest = warnings.filter(line => !isDropout(line)), dropped = rest.length < warnings.length;
+  const lasting = dropped && !ended.slept && stayingUnreachable(storage);   // a run the sleep cut is no evidence either way
+  const told = dropped && !lasting && rest.length ? rest : warnings;
+  telemetry.record('run_warning', {...about, warning: nameless(told[0]), count: told.length, ...(dropped && !lasting && !rest.length ? {dropout: true} : {}),
+    // Why (29 Dec 2026, Sentry APP-77): a lid closed mid-run; the engine's plain words name no error class, so sleepBreaks alone missed it.
+    ...(ended.slept && told.every(line => isDropout(line) || sleepBreaks([line])) ? {aroundSleep: true} : {})});
 }
 
 /** Starts the marks of which features are never used, and why; kept without reports too, for the hints (lib/feature-hints.js). Nothing is told unless Technical reports are on; none in the demo. */

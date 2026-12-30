@@ -128,7 +128,7 @@ def begin(stores, run):
         row = stores.cron_runs.begin(run['mode'], where(), _fields(run, final=False))
     except Exception as error:  # noqa: BLE001 - the run goes on without its row
         offline = stores.name == 'notion' and notion_outage.is_unreachable(error)
-        reason = 'Notion could not be reached' if offline else type(error).__name__
+        reason = notion_outage.said(error) if offline else type(error).__name__
         run.setdefault('warnings', []).append(f'Run history row not opened: {reason}')
         print(f'Warning: run history row not opened: {reason}')
         return None
@@ -155,7 +155,7 @@ def _heartbeat(run):
                 _open['stores'].cron_runs.touch(_open['id'], {'duration_s': round(time.time() - began)})
             except Exception as error:  # noqa: BLE001 - best effort, like progress
                 if _open['stores'].name == 'notion' and notion_outage.is_unreachable(error):
-                    warning = 'Run history heartbeat skipped: Notion could not be reached'
+                    warning = f'Run history heartbeat skipped: {notion_outage.said(error)}'
                     if warning not in run.setdefault('warnings', []):
                         run['warnings'].append(warning)
     threading.Thread(target=beat, name='run-row-heartbeat', daemon=True).start()
@@ -174,7 +174,7 @@ def _progress(line):
         _open['stores'].cron_runs.progress(_open['id'], line)
     except Exception as error:  # noqa: BLE001 - progress is best effort
         if _open['stores'].name == 'notion' and notion_outage.is_unreachable(error):
-            warning = 'Run history progress skipped: Notion could not be reached'
+            warning = f'Run history progress skipped: {notion_outage.said(error)}'
             if warning not in _open['run'].setdefault('warnings', []):
                 _open['run']['warnings'].append(warning)
 
@@ -252,9 +252,9 @@ def log_run(stores, run, failed=False):
         return stores.link_or_ref('cron_runs', row_id) if row_id != 'failed-write' else None
     except Exception as error:  # noqa: BLE001
         offline = stores.name == 'notion' and notion_outage.is_unreachable(error)
-        run.setdefault('warnings', []).append(f'Run history update skipped: {type(error).__name__}')
+        reason = notion_outage.said(error) if offline else f'{type(error).__name__}: {error}'
+        run.setdefault('warnings', []).append(f'Run history update skipped: {reason if offline else type(error).__name__}')
         run_result.publish(run, failed=failed)
-        reason = 'Notion could not be reached' if offline else f'{type(error).__name__}: {error}'
         print(f'Warning: run not logged to the run history: {reason}')
         return None
 
