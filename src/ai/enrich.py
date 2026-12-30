@@ -293,6 +293,19 @@ def load(db):
     return {job_id: data for job_id, data in found.items() if not misshapen(data)}   # a row saved before the check: not read yet, and asked again (pending_jobs)
 
 
+def _picked(db, max_jobs, only_ids, skip_ids):
+    """-> (the jobs waiting to be read, the batch read now)."""
+    from .. import time_budget as budget
+    if only_ids is not None:   # the refresh's batch, read and then scored end to end (src/daily.py)
+        queue = [job for job in pending_jobs(db, 10_000) if job['id'] in only_ids]
+        return queue, list(queue)
+    queue = [job for job in pending_jobs(db, 10_000) if job['id'] not in skip_ids][:max_jobs]   # skip_ids: another reading of this run has them
+    # A batch this refresh can finish (src/time_budget.py), best places first; when it is done with time left, the next batch, sized from the pace just
+    # measured (7 Oct 2026: a first refresh guessed 12 s a job, read 6 of 10 in 15 s of its 3 min, and left 4 for "the next refresh").
+    jobs = queue[:budget.batch('enrich', len(queue), say=False)]
+    return queue, jobs
+
+
 def run(db, model, max_jobs, client=None, workers=5, stats=None, only_ids=None, skip_ids=()):
     """Enrich up to max_jobs pending jobs; returns a one-line summary.
 
@@ -301,14 +314,7 @@ def run(db, model, max_jobs, client=None, workers=5, stats=None, only_ids=None, 
     """
     resume.ran('job facts')   # this process ran the step: its end-of-run count may say 0 (src/press/resume.py)
     from .. import time_budget as budget
-    if only_ids is not None:   # the refresh's batch, read and then scored end to end (src/daily.py)
-        queue = [job for job in pending_jobs(db, 10_000) if job['id'] in only_ids]
-        jobs = list(queue)
-    else:
-        queue = [job for job in pending_jobs(db, 10_000) if job['id'] not in skip_ids][:max_jobs]   # skip_ids: another reading of this run has them
-        # A batch this refresh can finish (src/time_budget.py), best places first; when it is done with time left, the next batch, sized from the pace just
-        # measured (7 Oct 2026: a first refresh guessed 12 s a job, read 6 of 10 in 15 s of its 3 min, and left 4 for "the next refresh").
-        jobs = queue[:budget.batch('enrich', len(queue), say=False)]
+    queue, jobs = _picked(db, max_jobs, only_ids, skip_ids)
     if not queue:
         return f'0 job(s) to enrich with {model}'
     said = [model]   # the model that answered (cost.answered), for the rows and the summary line
