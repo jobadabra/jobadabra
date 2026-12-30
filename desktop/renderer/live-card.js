@@ -181,7 +181,8 @@ const askingClosed = (closed, background, {asks, open = 0, left = asks}) => ({..
   note: closedWords(background, open ? 'pagesPipeline.asksNoteClosedOpen' : 'pagesPipeline.asksNoteClosed')});
 /** The card for a session's state, before liveCard words its pill: a gone page, questions to ask, or the page as it stands. */
 /** The card of a form whose site check is still open before any Send (A166): the check first, the questions left listed under it (`names`). */
-const checkOnForm = (card, auto, asks, takes) => ({...card, kind: 'check', live: true, title: t('helperFlow.checkAfterSendTitle'), tone: 'warn', frame: 'warn',
+// Why (30 Dec 2026, JOBADABRA-APP-7B): a `full` card means "nothing left, only Send"; with a check standing that is not so, and its Send hint is gone, so the mark goes too.
+const checkOnForm = ({full, ...card}, auto, asks, takes) => ({...card, kind: 'check', live: true, title: t('helperFlow.checkAfterSendTitle'), tone: 'warn', frame: 'warn',
   note: t(auto ? 'helperFlow.checkOnFormNoteAuto' : 'helperFlow.checkOnFormNote'), input: true, submit: null, marks: false, ...(asks ? {names: asks, ...(takes ? {answers: true} : {})} : {})});
 /** A card that only gains the questions the form still asks, or null. */
 function namedCard(card, background, asks, options) {

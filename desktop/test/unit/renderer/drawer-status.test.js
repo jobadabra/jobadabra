@@ -158,3 +158,12 @@ test('an answer nobody could check: the ready form names it, and Send is the per
   const status = of({mode: 'fill', state: 'ready_for_review', readyToSendAt: AT, uncheckedAnswer: 'How long is your notice period?'});
   assert.deepEqual([status.kind, status.text], ['ready', 'We could not check this answer: “How long is your notice period?”. Read it, then press Send.']);
 });
+
+// 30 Dec 2026 (JOBADABRA-APP-7B/7C, the owner's app 0.9.117): a filled form that also had the site's check crashed the drawer ("reading 'hint'").
+test('a full form with the site\'s check still open says to solve the check, and nothing says it is ready to send', () => {
+  const background = {mode: 'fill', state: 'needs_user_handoff', reason: 'manual_submit_required'};
+  const card = liveCard(background, {left: [], fields: 8, filled: 8}, {check: true});
+  assert.equal(card.kind, 'check'); assert.equal(card.full, undefined);
+  const status = drawerStatus({background, card, facts: {fields: 8, filled: 8}});
+  assert.deepEqual([status.kind, status.title, status.text], ['yours', card.title, card.note]);
+});
