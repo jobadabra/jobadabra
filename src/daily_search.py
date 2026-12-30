@@ -25,7 +25,7 @@ from .daily_helpers import (STALE_DAYS, crawl_counts, downloaded_index, for_job_
 
 from . import time_budget
 from .press import plan, resume, scorer, stage, stage_times, step_yield
-from .daily_search_scoring import score_jobs, score_beside
+from .daily_search_scoring import score_jobs, score_beside, read_good_fits
 from .daily_search_reporting import finish_search, scheduled_updates
 
 
@@ -57,12 +57,14 @@ def search(args, stores=None):
     with store.connect(args.db) as db:
         # A '➕ Next' page reads the stored list as is: importing would mark new jobs
         # as seen and reorder the list between pages.
+        good_fits_read = lambda: set()   # a '➕ Next' page reads nothing
         if args.mode != 'more':
             try:   # the whole plan of the steps, said at each press start (src/press/plan.py; log only, the engine's order is unchanged)
                 plan.run(db)
             except Exception as error:  # noqa: BLE001
                 print(f'Warning: Find jobs plan not made: {type(error).__name__}: {error}')
             scored = score_beside(args, stores, db, run, read_profile, hidden, dismissed, time_budget)   # the one scorer, beside the search: the jobs found earlier, then each job as it lands (#3058, ps E2a-1, ts)
+            good_fits_read = read_good_fits(args, run, dismissed, time_budget)   # after the scorer has started: its calls go first
             try:
                 feed_list = plan_sources(args, stores, db, sources, run)
                 start_proposal(args, read_profile)   # the employers are named: the boards' AI calls start now, beside the reading
@@ -81,7 +83,7 @@ def search(args, stores=None):
             close_sources(args, db, feed_list, run)
         imported = filter_jobs(args, db, imported)
         backfill_descriptions(db)
-        score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budget)
+        score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budget, good_fits_read)
         keep_counts(run)   # with its scores
         keep_late_apis(apis, so_far, wait=True)
         keep_late_boards(lane, so_far, wait=True)   # the last of the boards' groups before the run's matches are saved (lanes 4a), waited for to the run's end

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from src import paths
-from src.ai import insights
+from src.ai import insight_guard, insights
 from src.stores import memory
 
 NOW = datetime(2026, 9, 29, 5, 0, tzinfo=timezone.utc)   # a Tuesday: no weekly report
@@ -168,6 +168,43 @@ class NumberTests(Base):
         self.day(Client(finding('Prometheus is in 80% of good-fit jobs', ['Prometheus: 4/5 good-fit jobs (80%)'])), jobs=few)
         [row] = self.rows()
         self.assertEqual((row['fields']['sample_size'], row['fields']['confidence']), (5, 'low'))
+
+
+class ApplicationSampleTests(unittest.TestCase):
+    """100 applications, 2 of them through a referral: a finding about those 2 counts 2, not 100."""
+    DATA = {'applications': {'applications': 100, 'interview_rate_of_decided': '10/40 (25%)', 'reply_rate_of_all': '30/100 (30%)',
+                             'by_group': {'Channel': {'Referral': {'interview': 1, 'rejected': 1, 'n': 2},
+                                                      'LinkedIn': {'interview': 9, 'rejected': 29, 'waiting': 60, 'n': 98}}}}}
+
+    def settled(self, headline, evidence, basis='Applications'):
+        guard = insight_guard.Guard({'eligible': 31}, self.DATA, [], NOW.date(), {})
+        insight = finding(headline, evidence, category='Channels', basis=basis)
+        refusals, group, _bad = guard.check(insight)
+        self.assertEqual([r for r in refusals if 'number' in r], [], 'a group\'s own share is a figure from the statistics')
+        saved = guard.settle(insight, group)
+        return saved['sample_size'], saved['confidence']
+
+    def test_a_subgroup_is_counted_by_its_own_denominator(self):
+        for headline, evidence in (('Referrals reach interviews most often', ['Referral: 1/2 (50%)']),
+                                   ('Half of referral applications reach an interview', ['Referral: 50%']),
+                                   ('Referrals work', ['1 of 2 reached an interview'])):
+            self.assertEqual(self.settled(headline, evidence), (2, 'low'), evidence)
+        self.assertEqual(self.settled('Referrals reach interviews most often', ['Referral: 1/2 (50%)'], 'Both'), (2, 'low'))
+
+    def test_a_groups_ratio_must_be_its_own(self):
+        data = {'applications': {'applications': 100, 'by_group': {'Channel': {'Referral': {'interview': 3, 'rejected': 7, 'n': 10},
+                                                                              'LinkedIn': {'interview': 4, 'rejected': 86, 'n': 90}}}}}
+        guard = insight_guard.Guard({'eligible': 31}, data, [], NOW.date(), {})
+        ask = lambda line: guard.check(finding('Referrals reach interviews', [line], category='Channels', basis='Applications'))[0]
+        self.assertEqual(ask('3 of 10 referral applications led to an interview'), [])
+        self.assertEqual(ask('Referral: 30% led to an interview'), [])
+        for wrong in ('4 of 10 referral applications led to an interview', '3 of 90 referral applications led to an interview',
+                      'Referral: 45% led to an interview'):
+            self.assertTrue(ask(wrong), wrong)
+
+    def test_an_overall_share_is_counted_by_the_overall_denominator(self):
+        self.assertEqual(self.settled('A quarter of decided applications reach an interview', ['25% of decided']), (40, 'high'))
+        self.assertEqual(self.settled('Replies are rare', ['Replied: 30/100 (30%)']), (100, 'high'))
 
 
 class StaleFactsTests(Base):

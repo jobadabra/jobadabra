@@ -66,7 +66,11 @@ class Guard:
         self.tables = {group: {row['tech']: _pair(row['jobs']) for row in market.get(key, [])}
                        for group, key in (('good', 'technologies_in_good_fit_jobs'), ('eligible', 'technologies_in_eligible_jobs'))}
         self.totals = {'good': next((v for k, v in market.items() if k.startswith('good_fit')), 0), 'eligible': market.get('eligible', 0)}
-        self.apps = (data.get('applications') or {}).get('applications', 0)
+        applications = data.get('applications') or {}
+        self.apps = applications.get('applications', 0)
+        self.overall = [(n, t) for key in ('interview_rate_of_decided', 'reply_rate_of_all') for n, t, _p in SHARE.findall(str(applications.get(key)))]
+        self.overall = [(int(n), int(t)) for n, t in self.overall]
+        self.app_groups = _app_groups(applications.get('by_group') or {})
         past = [r for r in history if is_finding(r) and r.get('category') != WEEKLY]
         self.names = {*self.tables['good'], *self.tables['eligible'], *aliases.values()}
         self.names |= {s[5:] for r in past for s in _stored(r).get('subjects', []) if s.startswith('tech:')}
@@ -92,7 +96,21 @@ class Guard:
                               (market.get('role_family_good_fit', {}), self.totals['good']),
                               ({r: c.get('open', 0) for r, c in market.get('by_region', {}).items()}, market.get('with_ai_facts', 0))):
             shares |= {(n, total, round(100 * n / total)) for n in counts.values() if total}
+        shares |= {(n, t, round(100 * n / t)) for _value, _size, counted in self.app_groups for n, t in counted}
         self.numbers, self.shares = numbers, shares
+
+    def _applications_behind(self, lines):
+        """The smallest denominator behind the application figures in `lines`: a group they name, a fraction they state, or the share a percentage matches."""
+        text = ' '.join(lines)
+        percents = {round(float(p)) for p in PERCENT.findall(text)}
+        matching = lambda pairs: [t for n, t in pairs if t and round(100 * n / t) in percents]
+        sizes = [int(t) for _n, t in FRACTION.findall(text)]
+        for value, size, counted in self.app_groups:
+            if value.lower() not in ('yes', 'no', 'unknown') and re.search(rf'(?<!\w){re.escape(value)}s?(?!\w)', text, re.I):
+                sizes.append(min(matching(counted), default=size))
+        if not sizes:
+            sizes = matching(self.overall) or matching([(n, t) for _value, _size, counted in self.app_groups for n, t in counted if n])
+        return min(sizes, default=self.apps)
 
     def _remember(self, record, today):
         stored, fields = _stored(record), record.get('fields') or {}
@@ -210,11 +228,23 @@ class Guard:
         """The finding as it is saved and sent: the sample from the statistics, confidence capped by it, and what the next days compare against."""
         subjects = self.subjects(insight)
         market = self.totals[group] or self.totals['eligible']
-        size = {'Applications': self.apps, 'Both': min(market, self.apps) if self.apps else market}.get(insight.get('basis'), market)
+        behind = self._applications_behind([insight.get('headline') or '', *(insight.get('evidence') or [])])
+        size = {'Applications': behind, 'Both': min(market, behind) if self.apps else market}.get(insight.get('basis'), market)
         cap = 2 if size >= HIGH_GROUP else 1 if size >= MIN_GROUP else 0
         given = insight.get('confidence') if insight.get('confidence') in CONFIDENCE else 'low'
         return {**insight, 'sample_size': size, 'confidence': CONFIDENCE[min(CONFIDENCE.index(given), cap)],
                 'data': json.dumps({'subjects': subjects, 'figures': {s: f for s in subjects if (f := self.figures(s))}})}
+
+
+def _app_groups(by_group):
+    """[(value, its applications, {(count, out of)})] per application group: the shares a finding may quote, out of the group or out of its decided ones."""
+    groups = []
+    for rows in by_group.values():
+        for value, row in rows.items():
+            size, decided = row.get('n', 0), row.get('n', 0) - row.get('waiting', 0)
+            counts = [row.get('interview', 0), row.get('rejected', 0), sum(row.get(k, 0) for k in ('interview', 'rejected', 'replied'))]
+            groups.append((str(value), size, {(count, total) for count in counts for total in (size, decided) if total}))
+    return groups
 
 
 def _pair(share):
