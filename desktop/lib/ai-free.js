@@ -69,22 +69,29 @@ export async function oneRun(storage, env = process.env, fetcher = globalThis.fe
 }
 
 // Built-in AI is the person's chosen AI and its key cannot be read here: never saved, or sealed for another computer (an import without keys).
-const keyLost = storage => { const settings = storage.settings(); return !!settings.aiFree && (settings.aiEngine || 'api') === 'api' && !storage.secret('ANTHROPIC_API_KEY'); };
-const creditToMove = storage => { const settings = storage.settings(); return !!settings.aiTrial && !settings.aiFree; };
+const chosen = settings => (settings.aiEngine || 'api') === 'api';
+const keyLost = storage => !!storage.settings().aiFree && chosen(storage.settings()) && !storage.secret('ANTHROPIC_API_KEY');
+// An install that had the $1 credit, with no other AI picked and no key of the person's own in the slot.
+const creditToMove = storage => { const settings = storage.settings(), slot = storage.secret('ANTHROPIC_API_KEY') || '';
+  return !!settings.aiTrial && !settings.aiFree && chosen(settings) && (!slot || isFreeKey(slot)); };
+// What the app may do by itself, asked afresh each time: a choice made meanwhile ends it.
+const wanted = storage => keyLost(storage) || creditToMove(storage);
 
-// The app's own key for the slot again, and nothing else: the AI choice and the person's own key stay as they are.
-// Why (30 Dec 2026): the key is looked for again after the website answered, so a choice or a key saved while we asked is never overwritten.
+// The app's own key into the slot, for a start nobody pressed (a press goes through start()). The person's own key stays as it is.
+// Why (30 Dec 2026, Codex on #5450): whether it is still wanted is asked after the website answered and right before anything is saved, so another AI picked
+// or a key entered while we asked wins. The credit's move used start(), which saved Built-in AI over a choice made since the app started.
 async function renew(storage, env, fetcher) {
-  let key = storage.secret(TRIAL_KEY) || '';
-  if (!/^JPF1\./.test(key)) {
+  let key = [storage.secret('ANTHROPIC_API_KEY'), storage.secret(TRIAL_KEY)].find(each => /^JPF1\./.test(each || ''));
+  if (!key) {
     if (siteOffForUser()) return {ok: false};
     const install = installId(storage);
     const token = await installToken(storage, install, 'ai', {base: FREE_BASE.replace(/\/api\/ai$/, ''), fetcher});
     key = token ? `JPF1.${install}.${token}` : '';
   }
-  if (!key || !keyLost(storage)) return {ok: false};
+  if (!key || !wanted(storage)) return {ok: false};
   storage.keepUnopened('ANTHROPIC_API_KEY');   // what this computer cannot open is put aside, never destroyed
   storage.setSecret('ANTHROPIC_API_KEY', key);
+  if (storage.settings().aiTrial) storage.saveSettings({aiFree: true, aiTrial: false, aiEngine: 'api'});   // the credit's setting becomes Free AI's
   apply(storage.settings(), env);
   return {ok: true};
 }
@@ -95,11 +102,10 @@ async function renew(storage, env, fetcher) {
 // for good. The key is the app's own, not the person's, so the app makes it again. Another chosen AI is never switched (`aiEngine`).
 export async function migrate(storage, env = process.env, fetcher = globalThis.fetch) {
   try {
-    const lost = keyLost(storage);
-    if (!lost && !creditToMove(storage)) return {ok: true, moved: false};
-    const result = lost ? await renew(storage, env, fetcher) : await start(storage, env, fetcher);
+    if (!wanted(storage)) return {ok: true, moved: false};
+    const lost = keyLost(storage), result = await renew(storage, env, fetcher);
     appLog('ai', 'Built-in AI asked for', {ok: result.ok, decidedBy: lost ? 'the app: Built-in AI is chosen and its key cannot be read here' : 'the app: the old $1 credit moves over'});
-    return {...result, moved: !!result.ok};
+    return {...result, moved: result.ok};
   } catch (error) {
     appLog('ai', 'Built-in AI asked for', {ok: false, error: error?.name || 'error'});   // the name only: a message could carry a key
     return {ok: false, moved: false};
@@ -114,7 +120,7 @@ export const RETRY_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000, 60 * 60_0
 export async function keepKey(storage, {env = process.env, fetcher = globalThis.fetch, renewed = () => {}, later = (fn, ms) => setTimeout(fn, ms).unref(), attempt = 0} = {}) {
   const result = await migrate(storage, env, fetcher);
   if (result.moved) renewed();
-  else if (!result.ok && !siteOffForUser() && (keyLost(storage) || creditToMove(storage))) {
+  else if (!result.ok && !siteOffForUser() && wanted(storage)) {   // another AI or an own key since: no further try
     later(() => keepKey(storage, {env, fetcher, renewed, later, attempt: attempt + 1}), RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)]);
   }
   return result;

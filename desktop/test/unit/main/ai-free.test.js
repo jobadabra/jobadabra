@@ -12,7 +12,7 @@ import {strictSetSecret} from '../../strict-set-secret.js';
 
 const storage = (settings = {}) => { let s = settings; const secrets = {};
   return {settings: () => s, saveSettings: p => { s = {...s, ...p}; }, setSecret: strictSetSecret((n, v) => { secrets[n] = v; }), secret: n => secrets[n], secrets,
-    readText: () => '', writeText: () => {}, dir: '/tmp/none'}; };
+    keepUnopened: () => {}, readText: () => '', writeText: () => {}, dir: '/tmp/none'}; };
 const site = (seen = []) => async (url, init) => { seen.push({url, body: JSON.parse(init.body)}); return Response.json({ok: true, token: 'tok123'}); };
 
 test('start: no key or account; mints the install token, keeps JPF1.<install>.<token> and points the SDKs at the website', async () => {
@@ -112,6 +112,36 @@ test('an own key saved, or another AI picked, while the website is asked is neve
     assert.ok(!/^JPF1\./.test(st.secret('ANTHROPIC_API_KEY')));
   }
 });
+
+// Codex on #5450: the choice made after start-up wins, on both of the app's own paths (a key lost in an import, and the old $1 credit).
+const PATHS = {
+  'a key lost in an import': () => imported({aiFree: true, aiEngine: 'api'}),
+  'the old $1 credit': () => { const st = imported({aiTrial: true, aiEngine: 'api'}, []); st.setSecret('ANTHROPIC_API_KEY', 'JP1.old.key'); return st; },
+};
+const CHOICES = {
+  'another AI picked': st => st.saveSettings({aiEngine: 'cli'}),
+  // As setup-handlers.js setSecret: the key is saved, then Free AI is left.
+  'an own key entered': st => { st.setSecret('ANTHROPIC_API_KEY', 'sk-ant-own'); stop(st, {}); },
+};
+const kept = st => ({engine: st.settings().aiEngine, free: !!st.settings().aiFree, key: st.secret('ANTHROPIC_API_KEY')});
+for (const [path_, build] of Object.entries(PATHS)) for (const [what, choose] of Object.entries(CHOICES)) {
+  test(`${path_}, offline at start-up, then ${what}: back online, their choice stays and nothing is asked`, async () => {
+    const st = build(), clock = timers(), seen = [];
+    let online = false;
+    await keepKey(st, {env: {}, fetcher: async (...args) => (online ? site(seen)(...args) : offline()), later: clock.later});
+    assert.equal(clock.due.length, 1, 'positive control: a further try is waiting');
+    choose(st); const theirs = kept(st);
+    online = true;
+    await clock.run();
+    assert.deepEqual(kept(st), theirs); assert.deepEqual(seen, []); assert.equal(clock.due.length, 0);
+  });
+  test(`${path_}: ${what} while the website is asked wins, and no further try is set`, async () => {
+    const st = build(), clock = timers();
+    let theirs;
+    await keepKey(st, {env: {}, fetcher: async (...args) => { choose(st); theirs = kept(st); return site()(...args); }, later: clock.later, renewed: () => assert.fail('nothing was changed')});
+    assert.deepEqual(kept(st), theirs); assert.equal(clock.due.length, 0);
+  });
+}
 
 test('the value this computer cannot open is put aside, and the own key kept aside stays as it was', async () => {
   const st = imported({aiFree: true, aiEngine: 'api'}, ['ANTHROPIC_API_KEY', 'ANTHROPIC_OWN_KEY']);
