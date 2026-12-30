@@ -207,6 +207,75 @@ class ApplicationSampleTests(unittest.TestCase):
         self.assertEqual(self.settled('Replies are rare', ['Replied: 30/100 (30%)']), (100, 'high'))
 
 
+def share(n, total):
+    return f'{n}/{total} ({round(100 * n / total)}%)'
+
+
+class EveryStatisticTests(unittest.TestCase):
+    """Every kind of figure the insight prompt receives is checked against its own count and denominator."""
+    MARKET = {'open_jobs': 200, 'with_ai_facts': 120, 'eligible': 80, 'language_blocked': 30, 'scored': 64, 'good_fit (score>=60)': 25,
+              'near_miss (score 45-59)': 16, 'new_last_7_days': 50, 'salary_stated': share(12, 80),
+              'by_region': {'Best places': {'open': 90, 'language_blocked': 18, 'eligible': 60, 'good_fit': 21}},
+              'seniority_eligible': {'senior': 44}, 'role_family_eligible': {'sre': 36}, 'role_family_good_fit': {'sre': 17},
+              'technologies_in_eligible_jobs': [{'tech': 'go', 'jobs': share(24, 80)}],
+              'technologies_in_good_fit_jobs': [{'tech': 'go', 'jobs': share(14, 25)}]}
+    DATA = {'applications': {'applications': 70, 'outcomes': {'rejected': 21, 'waiting': 40, 'interview': 9}, 'interview_rate_of_decided': share(9, 30),
+                             'reply_rate_of_all': share(33, 70), 'by_group': {'Channel': {'Referral': {'interview': 3, 'rejected': 7, 'n': 10}}},
+                             'funnel': {'steps': [{'step': 'Applied', 'reached': 70, 'waiting': 40},
+                                                  {'step': 'Screening', 'reached': 14, 'waiting': 2, 'conversion': 0.2, 'decided': 30,
+                                                   'decided_conversion': 14 / 30}]}},
+            'interviews': {'interviews': 5, 'overall': {'positive': 2, 'neutral': 2, 'negative': 1},
+                           'topics_asked': {'Kubernetes': 4, 'system design': 3}, 'topics_answered_weakly': {'Kubernetes': 3},
+                           'rounds': ['2026-09-01 · SRE · positive']},
+            'recent_insights': [{'headline': 'Go is in 97% of jobs, 88/90 (98%)'}], 'learning': []}
+    # (the kind, its basis, a true claim, invented ones)
+    TABLE = [
+        ('technology in good fits', 'Market', 'Go: 14/25 good-fit jobs (56%)', ['Go: 14/80 good-fit jobs', 'Go is in 30% of good-fit jobs']),
+        ('technology in eligible jobs', 'Market', 'Go is in 30% of eligible jobs', ['Go is in 56% of eligible jobs', 'Go: 3/5 eligible jobs']),
+        ('seniority', 'Market', 'Senior: 44 of 80 eligible jobs', ['Senior: 44 of 70 eligible jobs', 'Senior is 30% of eligible jobs']),
+        ('role family', 'Market', 'SRE is 68% of good-fit jobs', ['SRE is 90% of good-fit jobs']),
+        ('region', 'Market', 'Best places: 60 of 90 open jobs are eligible', ['Best places: 60 of 80 open jobs']),
+        ('salary stated', 'Market', 'Salary is stated in 15% of eligible jobs', ['Salary is stated in 40% of eligible jobs']),
+        ('language blocked', 'Market', '30 of 120 jobs need a language you lack (25%)', ['30 of 80 jobs need a language you lack']),
+        ('applications outcome', 'Applications', '21 of 70 applications were rejected', ['21 of 40 applications were rejected', '22 of 70 applications were rejected']),
+        ('interview rate', 'Applications', '30% of decided applications reached an interview', ['56% of decided applications reached an interview']),
+        ('reply rate', 'Applications', 'Replies: 33 of 70 applications (47%)', ['Replies: 33 of 80 applications']),
+        ('application group', 'Applications', 'Referral: 3 of 10 applications reached an interview', ['Referral: 4 of 10 applications reached an interview']),
+        ('funnel step', 'Applications', 'Screening: 14 of 70 applications got there (20%)', ['Screening: 14 of 25 applications got there']),
+        ('interview overall', 'Applications', '2 of 5 interviews went well', ['4 of 5 interviews went well']),
+        ('interview topic asked', 'Applications', 'Kubernetes came up in 4 of 5 interviews', ['Kubernetes came up in 14 of 25 interviews', 'Kubernetes came up in 56% of interviews']),
+        ('interview topic weak', 'Applications', 'Kubernetes was answered weakly in 3 of 5 interviews',
+         ['Kubernetes was answered weakly in 4 of 5 interviews', 'System design was answered weakly in 3 of 5 interviews']),
+        ('interview topic, share', 'Applications', 'Kubernetes: weak answers in 60% of interviews', ['Kubernetes: weak answers in 30% of interviews']),
+        ('a percentage of a number', 'Market', 'Go is in 56% of 25 good-fit jobs', ['Go is in 19% of 11 good-fit jobs', 'Go is in 56% of 11 good-fit jobs']),
+    ]
+
+    def refusals(self, headline, basis, history=()):
+        guard = insight_guard.Guard(self.MARKET, self.DATA, list(history), NOW.date(), {})
+        return guard.check(finding(headline, category='Process', basis=basis))[0]
+
+    def test_a_true_figure_passes_and_an_invented_one_is_refused(self):
+        for kind, basis, true, invented in self.TABLE:
+            with self.subTest(kind=kind, claim=true):
+                self.assertEqual(self.refusals(true, basis), [])
+            for claim in invented:
+                with self.subTest(kind=kind, claim=claim):
+                    self.assertTrue(self.refusals(claim, basis))
+
+    def test_an_earlier_insights_numbers_are_not_statistics(self):
+        self.assertTrue(self.refusals('88/90 postings ask for it', 'Market'))
+
+    def test_the_same_interview_finding_is_not_said_twice(self):
+        said = {'day': '2026-09-28', 'category': 'Process', 'title': 'Kubernetes was answered weakly in 3 of 5 interviews', 'fields': {'action': 'Practise it.'}}
+        self.assertTrue(any('repeat' in r for r in self.refusals('Kubernetes answers stay weak: 3 of 5 interviews', 'Applications', [said])))
+
+    def test_an_interview_findings_sample_is_the_interviews(self):
+        for claim in ('Kubernetes was answered weakly in 3 of 5 interviews', 'Kubernetes: weak answers in 60% of interviews'):
+            guard = insight_guard.Guard(self.MARKET, self.DATA, [], NOW.date(), {})
+            saved = guard.settle(finding(claim, category='Process', basis='Applications'), 'eligible')
+            self.assertEqual((saved['sample_size'], saved['confidence']), (5, 'low'), claim)
+
+
 class StaleFactsTests(Base):
     def test_facts_for_few_of_the_good_fits_are_not_todays_market(self):
         client = Client(GO)

@@ -12,6 +12,7 @@ from datetime import timedelta
 import json
 import re
 
+from .insight_figures import ELIGIBLE_WORDS, FRACTION, GOOD_WORDS, PERCENT, SHARE, behind, figures, named, of_a_number_ok, source_of
 from .insights_data import CATEGORIES, MIN_GROUP, WEEKLY, is_finding
 
 REPEAT_DAYS, NOT_USEFUL_DAYS = 30, 180
@@ -21,11 +22,6 @@ TOPICS = ('salary', 'language-requirements', 'reply-rate', 'interview-practice',
           'application-channel', 'cover-letter', 'follow-up', 'fit-score', 'other')
 CONFIDENCE = ('low', 'medium', 'high')
 
-GOOD_WORDS = re.compile(r'\b(?:good|best|strong|top)[- ](?:fit|match)', re.I)
-ELIGIBLE_WORDS = re.compile(r'\beligible\b|\ball (?:open )?(?:jobs|postings)\b', re.I)
-SHARE = re.compile(r'(\d+)/(\d+) \((\d+)%\)')
-PERCENT = re.compile(r'(\d+(?:\.\d+)?)\s?(?:%|per ?cent\b)')
-FRACTION = re.compile(r'(?<![\w.])(\d+)\s*(?:/|\bout of\b|\bof\b)\s*(?:your |the )?(\d+)(?![\w%]|\.\d)')
 NUMBER = re.compile(r'(?<![\w.,-])(\d+(?:,\d{3})*)(?![\w%]|[.,]\d|[- ]?(?:day|week|month|year|hour|minute)s?\b)')
 
 
@@ -66,58 +62,46 @@ class Guard:
         self.tables = {group: {row['tech']: _pair(row['jobs']) for row in market.get(key, [])}
                        for group, key in (('good', 'technologies_in_good_fit_jobs'), ('eligible', 'technologies_in_eligible_jobs'))}
         self.totals = {'good': next((v for k, v in market.items() if k.startswith('good_fit')), 0), 'eligible': market.get('eligible', 0)}
-        applications = data.get('applications') or {}
-        self.apps = applications.get('applications', 0)
-        self.overall = [(n, t) for key in ('interview_rate_of_decided', 'reply_rate_of_all') for n, t, _p in SHARE.findall(str(applications.get(key)))]
-        self.overall = [(int(n), int(t)) for n, t in self.overall]
-        self.app_groups = _app_groups(applications.get('by_group') or {})
+        self.apps = (data.get('applications') or {}).get('applications', 0)
+        interviews = data.get('interviews') or {}
+        self.interviews = interviews.get('interviews', 0)
+        self.interview_topics = {t.lower() for key in ('topics_asked', 'topics_answered_weakly') for t in interviews.get(key, {})}
+        self.every = figures(market, data)
+        self.group_sizes = {str(value).lower(): row.get('n', 0) for rows in (data.get('applications') or {}).get('by_group', {}).values()
+                            for value, row in rows.items() if str(value).lower() not in ('yes', 'no', 'unknown')}
         past = [r for r in history if is_finding(r) and r.get('category') != WEEKLY]
         self.names = {*self.tables['good'], *self.tables['eligible'], *aliases.values()}
         self.names |= {s[5:] for r in past for s in _stored(r).get('subjects', []) if s.startswith('tech:')}
         self.topics = {f'region:{r.lower()}' for r in market.get('by_region', {})}
         self.topics |= {f'seniority:{v}' for v in market.get('seniority_eligible', {})}
         self.topics |= {f'role:{v}' for v in market.get('role_family_eligible', {}) if v}
-        self.topics |= set(TOPICS)
+        self.topics |= set(TOPICS) | {f'topic:{t}' for t in self.interview_topics}
         self.blocked = {}   # subject -> (why, its record)
         self.legacy = {}    # category -> why: an older record that names no subject
         for record in sorted(past, key=lambda r: r.get('day') or ''):
             self._remember(record, today)
-        numbers, shares = set(), set()
-        for leaf in _walk({'market': market, **data}):
+        self.numbers = set()
+        for leaf in _walk({'market': market, **{k: v for k, v in data.items() if k != 'recent_insights'}}):   # an earlier insight's words are not statistics
             if isinstance(leaf, str):
-                shares |= {(int(n), int(t), int(p)) for n, t, p in SHARE.findall(leaf)}
-                numbers |= {int(x) for x in re.findall(r'\d+', leaf)}
+                self.numbers |= {int(x) for x in re.findall(r'\d+', leaf)}
             elif isinstance(leaf, (int, float)) and not isinstance(leaf, bool):
-                numbers.add(round(leaf))
-                if isinstance(leaf, float) and 0 <= leaf <= 1:
-                    shares.add((None, None, round(100 * leaf)))
-        for counts, total in ((market.get('seniority_eligible', {}), self.totals['eligible']),
-                              (market.get('role_family_eligible', {}), self.totals['eligible']),
-                              (market.get('role_family_good_fit', {}), self.totals['good']),
-                              ({r: c.get('open', 0) for r, c in market.get('by_region', {}).items()}, market.get('with_ai_facts', 0))):
-            shares |= {(n, total, round(100 * n / total)) for n in counts.values() if total}
-        shares |= {(n, t, round(100 * n / t)) for _value, _size, counted in self.app_groups for n, t in counted}
-        self.numbers, self.shares = numbers, shares
+                self.numbers.add(round(leaf))
 
-    def _applications_behind(self, lines):
-        """The smallest denominator behind the application figures in `lines`: a group they name, a fraction they state, or the share a percentage matches."""
-        text = ' '.join(lines)
-        percents = {round(float(p)) for p in PERCENT.findall(text)}
-        matching = lambda pairs: [t for n, t in pairs if t and round(100 * n / t) in percents]
-        sizes = [int(t) for _n, t in FRACTION.findall(text)]
-        for value, size, counted in self.app_groups:
-            if value.lower() not in ('yes', 'no', 'unknown') and re.search(rf'(?<!\w){re.escape(value)}s?(?!\w)', text, re.I):
-                sizes.append(min(matching(counted), default=size))
-        if not sizes:
-            sizes = matching(self.overall) or matching([(n, t) for _value, _size, counted in self.app_groups for n, t in counted if n])
-        return min(sizes, default=self.apps)
+    def _applications_behind(self, lines, source):
+        """The smallest denominator behind the application or interview figures in `lines`: what a figure they quote is out of, or a group they name."""
+        sizes = []
+        for line in lines:   # a stated "n of m" is its own denominator, checked already
+            sizes += [int(t) for _n, t in FRACTION.findall(line)] or behind(line, source_of(line) or source, self.every, lines[0]) or []
+        sizes += [self.group_sizes[g] for line in lines if not PERCENT.search(line) and not FRACTION.search(line) for g in named(line, self.group_sizes)]
+        return min(sizes, default=self.interviews if source == 'interviews' else self.apps)
 
     def _remember(self, record, today):
         stored, fields = _stored(record), record.get('fields') or {}
         day, unwanted = record.get('day') or '', fields.get('feedback') == 'Not useful'
         if day < (today - timedelta(days=NOT_USEFUL_DAYS if unwanted else REPEAT_DAYS)).isoformat():
             return
-        subjects = stored.get('subjects') or ['tech:' + t for t in techs_in(f"{record.get('title')} {fields.get('action') or ''}", self.aliases, self.names)]
+        said = f"{record.get('title')} {fields.get('action') or ''}"
+        subjects = stored.get('subjects') or ['tech:' + t for t in techs_in(said, self.aliases, self.names)] + [f'topic:{t}' for t in named(said, self.interview_topics)]
         if not subjects and record.get('category') in CATEGORIES:
             self.legacy[record['category']] = f'already sent on {day}'
         for subject in subjects:
@@ -151,7 +135,8 @@ class Guard:
         """The finding's main subjects: the technologies its headline and action name, what it declared, and (naming neither) those of its evidence."""
         declared = [s for s in insight.get('subjects') or [] if s in self.topics or (s.startswith('tech:') and s[5:] in self.names)]
         main = techs_in(f"{insight.get('headline')} \n {insight.get('action')}", self.aliases, self.names)
-        found = {f'tech:{t}' for t in main} | set(declared) - {'other'}
+        said = f"{insight.get('headline')} \n {insight.get('action')}"
+        found = {f'tech:{t}' for t in main} | {f'topic:{t}' for t in named(said, self.interview_topics)} | set(declared) - {'other'}
         if not found:
             found = {f'tech:{t}' for line in insight.get('evidence') or [] for t in techs_in(line, self.aliases, self.names)}
         return sorted(found)
@@ -167,31 +152,37 @@ class Guard:
             return f'a {category} finding was {self.legacy[category]}'
         return ''
 
-    def _line_ok(self, line, headline_techs, group):
-        """True when every percentage, "n of m" and count in `line` is in the statistics, for the technologies it names, in the jobs it names (else `group`)."""
-        named = techs_in(line, self.aliases, self.names)
-        labelled = 'good' if GOOD_WORDS.search(line) else 'eligible' if ELIGIBLE_WORDS.search(line) else None
-        if not named and labelled:
-            named = headline_techs
-        percents = [round(float(p)) for p in PERCENT.findall(line)]
-        fractions = [(int(n), int(t)) for n, t in FRACTION.findall(line)]
-        if named and (percents or fractions):
-            table = self.tables[labelled or group]
-            pairs = [table.get(t) for t in named]
-            for values, fits in ((percents, lambda v, pair: pair and pair[1] and v == round(100 * pair[0] / pair[1])),
-                                 (fractions, lambda v, pair: pair and v == tuple(pair))):
-                if len(values) == len(pairs):   # "Go and Prometheus in 53% and 19%": in the order named
-                    if not all(fits(v, pair) for v, pair in zip(values, pairs)):
-                        return False
-                elif not all(any(fits(v, pair) for pair in pairs) for v in values):
-                    return False
-        else:
-            if not set(percents) <= {p for _n, _t, p in self.shares}:
-                return False
-            if not set(fractions) <= {(n, t) for n, t, _p in self.shares if t}:
-                return False
+    def _source(self, line, headline_source, basis):
+        """'jobs', 'applications', 'interviews' or '': the line's own words, else the headline's; else an application finding's interview topic or group."""
+        own = source_of(line) or headline_source
+        if own or basis != 'Applications':
+            return own
+        return 'interviews' if named(line, self.interview_topics) else 'applications' if named(line, self.group_sizes) else ''
+
+    def _line_ok(self, line, headline, group, source):
+        """True when every percentage, "n of m" and count in `line` is in the statistics of `source`, about what it names, in the jobs it names (else `group`)."""
         rest = FRACTION.sub(' ', PERCENT.sub(' ', line))
-        return all(int(x.replace(',', '')) in self.numbers for x in NUMBER.findall(rest))
+        if not all(int(x.replace(',', '')) in self.numbers for x in NUMBER.findall(rest)) or not of_a_number_ok(line, source, self.every):
+            return False
+        techs = techs_in(line, self.aliases, self.names)
+        labelled = 'good' if GOOD_WORDS.search(line) else 'eligible' if ELIGIBLE_WORDS.search(line) else None
+        if not techs and labelled:
+            techs = techs_in(headline, self.aliases, self.names)
+        if source in ('applications', 'interviews') or not techs or not (PERCENT.search(line) or FRACTION.search(line)):
+            return behind(line, source, self.every, headline) is not None
+        return self._technologies_ok(line, techs, self.tables[labelled or group])
+
+    def _technologies_ok(self, line, techs, table):
+        """True when the line's figures are those of the technologies it names, in the job postings."""
+        pairs = [table.get(t) for t in techs]
+        for values, fits in (([round(float(p)) for p in PERCENT.findall(line)], lambda v, pair: pair and pair[1] and v == round(100 * pair[0] / pair[1])),
+                             ([(int(n), int(t)) for n, t in FRACTION.findall(line)], lambda v, pair: pair and v == tuple(pair))):
+            if len(values) == len(pairs):   # "Go and Prometheus in 53% and 19%": in the order named
+                if not all(fits(v, pair) for v, pair in zip(values, pairs)):
+                    return False
+            elif not all(any(fits(v, pair) for pair in pairs) for v in values):
+                return False
+        return True
 
     def check(self, insight):
         """-> (refusals, group, bad evidence lines): why the finding may not be sent as it is (empty: it may), and the jobs its figures count."""
@@ -202,18 +193,21 @@ class Guard:
         if self.stale and insight.get('basis') != 'Applications':
             refusals.append('the posting facts are out of date: no finding about what postings ask for')
         headline = insight.get('headline') or ''
-        techs = techs_in(headline, self.aliases, self.names)
         lines = [headline, *(insight.get('evidence') or [])]
         # One group for the whole finding: the one its own words name; naming none or both, the one with the fewest lines that do not match.
         named = {group for group, words in (('good', GOOD_WORDS), ('eligible', ELIGIBLE_WORDS)) if any(words.search(line) for line in lines)}
         candidates = list(named) if len(named) == 1 else ['good', 'eligible'] if self.totals['good'] else ['eligible', 'good']
-        tried = [([line for line in lines if not self._line_ok(line, techs, group)], group) for group in candidates]
+        basis = insight.get('basis')
+        source = self._source(headline, '', basis)
+        of = lambda line: self._source(line, source, basis)
+        tried = [([line for line in lines if not self._line_ok(line, headline, group, of(line))], group) for group in candidates]
         wrong, group = min(tried, key=lambda pair: len(pair[0]))
         if GOOD_WORDS.search(headline):
             group = 'good'
         if headline in wrong:
             refusals.append(f'a number in the headline is not in the statistics: "{headline}"')
-        if not self._line_ok(insight.get('action') or '', techs, group) and PERCENT.search(insight.get('action') or ''):
+        action = insight.get('action') or ''
+        if PERCENT.search(action) and not self._line_ok(action, headline, group, of(action)):
             refusals.append('a number in the action is not in the statistics')
         bad = [line for line in wrong if line != headline]
         if bad:
@@ -228,23 +222,13 @@ class Guard:
         """The finding as it is saved and sent: the sample from the statistics, confidence capped by it, and what the next days compare against."""
         subjects = self.subjects(insight)
         market = self.totals[group] or self.totals['eligible']
-        behind = self._applications_behind([insight.get('headline') or '', *(insight.get('evidence') or [])])
-        size = {'Applications': behind, 'Both': min(market, behind) if self.apps else market}.get(insight.get('basis'), market)
+        lines = [insight.get('headline') or '', *(insight.get('evidence') or [])]
+        own = self._applications_behind(lines, self._source(lines[0], '', insight.get('basis')))
+        size = {'Applications': own, 'Both': min(market, own) if self.apps else market}.get(insight.get('basis'), market)
         cap = 2 if size >= HIGH_GROUP else 1 if size >= MIN_GROUP else 0
         given = insight.get('confidence') if insight.get('confidence') in CONFIDENCE else 'low'
         return {**insight, 'sample_size': size, 'confidence': CONFIDENCE[min(CONFIDENCE.index(given), cap)],
                 'data': json.dumps({'subjects': subjects, 'figures': {s: f for s in subjects if (f := self.figures(s))}})}
-
-
-def _app_groups(by_group):
-    """[(value, its applications, {(count, out of)})] per application group: the shares a finding may quote, out of the group or out of its decided ones."""
-    groups = []
-    for rows in by_group.values():
-        for value, row in rows.items():
-            size, decided = row.get('n', 0), row.get('n', 0) - row.get('waiting', 0)
-            counts = [row.get('interview', 0), row.get('rejected', 0), sum(row.get(k, 0) for k in ('interview', 'rejected', 'replied'))]
-            groups.append((str(value), size, {(count, total) for count in counts for total in (size, decided) if total}))
-    return groups
 
 
 def _pair(share):
