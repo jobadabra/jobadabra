@@ -286,7 +286,7 @@ def _actiris_rows(answer):
     from . import aggregators
     jobs = []
     for offer in answer.get('offers') or []:
-        offer = offer or {}
+        offer = offer if isinstance(offer, dict) else {}
         reference, kind = str(offer.get('reference') or ''), str(offer.get('typeOffer') or '')
         title = html.unescape(str(offer.get('titreFr') or offer.get('titreNl') or '')).strip()
         if not (reference.isalnum() and kind.isalnum() and title and offer.get('codePays') == 'BE'):
@@ -295,9 +295,10 @@ def _actiris_rows(answer):
         code = str(offer.get('codePostal') or '')
         if code.isdigit() and int(code) in _BRUSSELS:
             commune = 'Brussels' if not commune or commune.casefold() in ('bruxelles', 'brussel') else f'{commune}, Brussels'
-        employer = offer.get('employer') or {}
+        employer = offer.get('employer')   # empty on the public search's answers seen; a name or {nomFr, nomNl} when not
+        employer = employer.get('nomFr') or employer.get('nomNl') if isinstance(employer, dict) else employer if isinstance(employer, str) else ''
         about = ' · '.join(str(offer[key]) for key in ('typeContratLibelle', 'dureeContratLibelle') if offer.get(key))
-        jobs.append(aggregators._job('actiris', reference, title[:300], str(employer.get('nomFr') or employer.get('nomNl') or '')[:200], _where((commune or code)[:80], 'BE'),
+        jobs.append(aggregators._job('actiris', reference, title[:300], str(employer or '')[:200], _where((commune or code)[:80], 'BE'),
                                      f'{ACTIRIS_AD}?reference={reference}&type={kind}', str(offer.get('dateModification') or offer.get('dateCreation') or '')[:10], about))
     total = answer.get('total')
     return jobs, total if isinstance(total, int) and total >= 0 else 0

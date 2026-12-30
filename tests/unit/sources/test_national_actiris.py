@@ -53,6 +53,11 @@ class ActirisTest(Placed):
             'an offer abroad or with an odd id is dropped; a Brussels-Region postcode says Brussels, so no AI call is needed to place it')
         self.assertEqual(jobs[0]['url'], 'https://www.actiris.brussels/fr/citoyens/detail-offre-d-emploi/?reference=9000001&type=Hrxml')
 
+    def test_an_employer_or_offer_of_another_shape_never_ends_the_read(self):
+        offer = RECORDED['offers'][0]
+        rows = ACTIRIS.rows({'total': 4, 'offers': [{**offer, 'employer': 'Example Wood B'}, {**offer, 'employer': ['x']}, 'x', None]})[0]
+        self.assertEqual([job['company'] for job in rows], ['Example Wood B', 'Unknown employer'])
+
     def test_two_places_in_belgium_ask_no_more_than_one(self):
         feed = Feed()
         with mock.patch.object(national, 'places', return_value=[{'lat': 1, 'lon': 1, 'r': 5}, {'lat': 2, 'lon': 2, 'r': 5}]):
