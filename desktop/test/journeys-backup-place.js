@@ -1,10 +1,10 @@
 // The weekly backup and a lost computer, as the person meets it (lib/backup.js placed and run). Real files in temporary folders; loaded by unit/main/journeys.test.js.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
 import {test} from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {unpack} from '../lib/archive.js';
 import * as backup from '../lib/backup.js';
 import {createStorage} from '../lib/storage.js';
 
@@ -36,7 +36,7 @@ test('journey: no iCloud: the app says the backup is lost with the Mac; on a cho
   fs.rmSync(mac, {recursive: true});   // the Mac is lost
   const [file] = fs.readdirSync(kept), out = path.join(root, 'new-mac');
   fs.mkdirSync(out);
-  execFileSync('tar', ['-xzf', path.join(kept, file), '-C', out]);
+  await unpack(path.join(kept, file), out);
   const found = fs.readdirSync(out, {recursive: true}).find(each => String(each).endsWith('answers-kept.txt'));
   assert.equal(fs.readFileSync(path.join(out, String(found)), 'utf8'), 'my answers');
 });

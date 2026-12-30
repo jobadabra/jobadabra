@@ -17,7 +17,7 @@ const draw = status => {
 test('on this computer\'s own disk: amber, why, and Choose a folder', () => {
   const {pill, box, asked} = draw({safe: false});
   assert.match(pill.className, /tone-warn/);
-  assert.equal(pill.textContent, 'On this Mac only');
+  assert.match(pill.textContent, /^On this (Mac|PC) only$/);   // the app says PC on Windows
   assert.match(box.textContent, /your backup is lost too.*in Documents/s);
   assert.deepEqual(asked, [false]);
 });

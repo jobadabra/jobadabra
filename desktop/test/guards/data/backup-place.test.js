@@ -70,3 +70,16 @@ test('the folder picker: a good folder is kept, a cancel and a refused one chang
   assert.deepEqual(await pick(null, {usual: true}), [{ok: true}, '']);
   assert.equal(typeof (await handlers.backupStatus()).safe, 'boolean');
 });
+
+test('backups from before folders could be chosen stay on the list through a folder change, and are cleaned once back there', async () => {
+  const storage = createStorage(temp('place-old'), {encrypt: v => v, decrypt: v => v}), first = temp('old-first'), next = temp('old-next'), day = n => new Date(Date.UTC(2026, 0, n, 9, 30));
+  storage.saveSettings({setupDone: true, store: 'sqlite'});
+  for (let n = 1; n <= 4; n++) await backup.run(storage, {target: first, now: day(n)});
+  const {names} = JSON.parse(storage.readText(backup.MADE_FILE));
+  storage.writeText(backup.MADE_FILE, JSON.stringify({names, told: false}));   // as the version before wrote it
+  for (let n = 5; n <= 9; n++) await backup.run(storage, {target: next, now: day(n)});
+  assert.deepEqual(names.filter(each => !JSON.parse(storage.readText(backup.MADE_FILE)).names.includes(each)), []);
+  await backup.run(storage, {target: first, now: day(10)});
+  assert.equal(fs.readdirSync(first).length, backup.KEEP);
+  assert.equal(fs.existsSync(`${first}/${names[0]}`), false);
+});

@@ -79,7 +79,8 @@ export function due(settings, now = Date.now()) {
 function prune(storage, target, name, {remove, log}) {
   const made = (() => { try { return JSON.parse(storage.readText(MADE_FILE)); } catch { return {}; } })();
   const names = [...(made.names || []).filter(each => each !== name), name].sort(), at = {...made.at, [name]: target};
-  const here = names.filter(each => (at[each] || target) === target);   // the last KEEP of each folder: a new folder's first backups remove none of the old one's
+  // A name without a folder is from before folders could be chosen: it is this folder's only when the file is here, else it stays on the list for its own.
+  const here = names.filter(each => (at[each] ? at[each] === target : fs.existsSync(path.join(target, each))));   // the last KEEP of each folder: a new folder's first backups remove none of the old one's
   const removed = [], old = here.slice(0, Math.max(0, here.length - KEEP));
   let refused = '';
   for (const each of old) try { remove(path.join(target, each)); removed.push(each); } catch (error) { refused = error.code || 'error'; }   // the code only: the message holds the person's path
