@@ -257,7 +257,7 @@ def _switzerland_rows(answer):
 
 
 ACTIRIS = 'https://www.actiris.brussels'
-ACTIRIS_SEARCH = ACTIRIS + '/api/Offer/GetAllOffers'   # what its public offers page itself asks (a POST with a JSON body; no key, no login, no cookie): undocumented, not offered for reuse
+ACTIRIS_SEARCH = 'https://www.actiris.brussels/api/Offer/GetAllOffers'   # its host written with it (not a route of our site); what its public offers page itself asks (a POST with a JSON body; no key, no login, no cookie): undocumented, not offered for reuse
 ACTIRIS_AD = ACTIRIS + '/fr/citoyens/detail-offre-d-emploi/'   # an offer's own page: the only address an Actiris row may carry
 _BRUSSELS = range(1000, 1300)   # Belgian postcodes of the Brussels-Capital Region
 
