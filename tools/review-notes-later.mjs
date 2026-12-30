@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Lists the low Claude review notes still open on merged PRs, for the one PR that fixes them all. Usage: GITHUB_REPOSITORY=o/r node tools/review-notes-later.mjs [since PR, default 5207]
+// Lists the low Claude and Codex (P3) review notes still open on merged PRs, for the one PR that fixes them all. Usage: GITHUB_REPOSITORY=o/r node tools/review-notes-later.mjs [since PR, default 5207]
 // Why (owner, 22 Dec 2026, "Yes, collect them (Recommended)"): low notes no longer hold a PR; GitHub is the only list, no second store. A low finding with no inline thread (outside the diff, or "For later":
 //   5 of 29 in the 40 PRs before this) is read from the review's text; once fixed, comment `<!-- notes-later-done -->` with the fixing PR on its PR, and it is no longer listed.
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {openThreads, ourReviews, severityOf} from './claude-review.mjs';
+import {codexText, isCodexLow} from './codex-label.mjs';
 
 const GH_RETRY = fileURLToPath(new URL('./gh_retry.py', import.meta.url));
 const gh = (...args) => execFileSync('python3', [GH_RETRY, ...args], {encoding: 'utf8', maxBuffer: 32 * 1024 * 1024});
@@ -19,6 +20,11 @@ export function notesOf(pr) {
     const first = t.comments.nodes[0];
     return {id: first.url, pr: pr.number, path: t.path, line: t.line ?? t.originalLine ?? null, title: first.body.split('\n')[0].replace(/^⚪ \*\*low\*\*: /u, ''), body: first.body, url: first.url, thread: t.id || ''};
   });
+  // Codex's P3 threads are collected the same way (owner, 30 Dec 2026).
+  open.push(...threads.filter(t => t && !t.isResolved && isCodexLow(t)).map(t => {
+    const first = t.comments.nodes[0], text = codexText(first.body);
+    return {id: first.url, pr: pr.number, path: t.path, line: t.line ?? t.originalLine ?? null, title: text.slice(0, 120), body: text, url: first.url, thread: t.id || ''};
+  }));
   // Only the repository's own people and its own workflow can mark them done: the repository is public.
   const done = c => (['OWNER', 'MEMBER', 'COLLABORATOR'].includes(c.authorAssociation) || c.author?.login === 'github-actions') && c.body.includes('<!-- notes-later-done -->');
   if ((pr.comments?.nodes || []).some(done)) return open;

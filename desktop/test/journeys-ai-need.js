@@ -8,6 +8,7 @@ import * as aiFree from '../lib/ai-free.js';
 import {aiNeed, keepPrevious} from '../lib/ai-needed.js';
 import {facts, readiness} from '../lib/plan-readiness.js';
 import {createStorage} from '../lib/storage.js';
+import * as reset from '../lib/reset.js';
 
 test('scenario: on Built-in AI the API key card is clicked, then Apply: the press answers "the Claude API key is missing" with Built-in AI to go back to; going back needs no sign-in', async () => {
   const storage = createStorage(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-need-')), 'x'), {encrypt: v => v, decrypt: v => v});
@@ -16,6 +17,20 @@ test('scenario: on Built-in AI the API key card is clicked, then Apply: the pres
   keepPrevious(storage, 'api'); aiFree.leave(storage, {}); storage.saveSettings({aiEngine: 'api'});   // the card's click (lib/setup-handlers.js setAiEngine)
   assert.deepEqual([aiNeed(storage).needsAi, aiNeed(storage).reason, aiNeed(storage).previous], [true, 'the Claude API key is missing', 'free']);
   assert.equal((await aiFree.start(storage, {})).ok, true, 'Switch back: the kept token, no website call');
+  assert.equal(aiNeed(storage), null);
+});
+
+// Met live, 30 Dec 2026: an export without keys, imported on a new computer. Built-in AI stayed chosen, its key could not be opened there, and the app said no AI was connected until Built-in AI was pressed again.
+test('scenario: on Built-in AI, export without keys, import on another computer, start: Apply asks for no AI, the key is back by itself', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-need-'));
+  const sealer = who => ({encrypt: v => `${who}:${v}`, decrypt: v => { if (!v.startsWith(`${who}:`)) throw new Error('sealed for another computer'); return v.slice(who.length + 1); }});
+  const old = createStorage(path.join(root, 'old'), sealer('old'));
+  old.saveSettings({aiFree: true, aiEngine: 'api', telemetryId: 'made-up-install'}); old.setSecret('ANTHROPIC_API_KEY', 'JPF1.made-up-install.tok');
+  const file = await reset.exportTo(old.dir, path.join(root, 'export.tar.gz')), dir = path.join(root, 'new');
+  fs.mkdirSync(dir); await reset.stageImport(dir, file); reset.applyPending(dir);
+  const storage = createStorage(dir, sealer('new'));
+  assert.equal(aiNeed(storage)?.reason, 'no AI is chosen', 'what the person met, with Built-in AI chosen');
+  await aiFree.keepKey(storage, {env: {}, fetcher: async () => ({ok: true, json: async () => ({token: 'tok2'})}), later: () => assert.fail('the key came')});
   assert.equal(aiNeed(storage), null);
 });
 
