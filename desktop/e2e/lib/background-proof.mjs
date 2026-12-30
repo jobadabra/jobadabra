@@ -363,9 +363,10 @@ export async function proveBotCheck(ctx, {form, mode, seed, until}) {
     if (card.submit.length !== 0) throw new Error(`the card shows a Submit application on a bot check: ${JSON.stringify(card.submit)}`);
     // Why (owner, 24 Dec 2026, new browser 3/4): opening the card moves the job to Jobadabra's own browser; here the setup is fixed, so the move must happen: the card said
     // "Moving this form…" meanwhile, then the job is one copy there (opened_in_window, the hidden copy closed) and the card says what happens after the check. The move's own state is
-    // waited on; when it is not "shown" the failure also says the app's own lines about it (lib/own-browser-jobs.js; 30 Dec 2026: the card is told '' for a move that did not start). Less filled and a 4th job are their own tests (integration/app/own-browser-move.test.js, test/unit/main/own-browser-jobs.test.js).
-    const moved = await until('the move to Jobadabra\'s own browser never settled', async () => { const held = await backgroundOf(page, form.url); return held?.ownBrowser && held.ownBrowser !== 'moving' ? held : null; }, 60000)
-      .catch(error => { throw new Error(`${error.message} | ${moveSaid(ctx.profile)}`); });
+    // waited on under the step's own hang cap, which covers the app's limits for a move (MOVE_MS); when it is not "shown" the failure also says the app's own lines about it (lib/own-browser-jobs.js; 30 Dec 2026: the card is told '' for a move that did not start). Less filled and a 4th job are their own tests (integration/app/own-browser-move.test.js, test/unit/main/own-browser-jobs.test.js).
+    const settled = held => !!held?.ownBrowser && held.ownBrowser !== 'moving';
+    const {value: moved} = await pollUntil(() => backgroundOf(page, form.url), settled, {capMs: stepTimeLeft(), log: () => {}});
+    if (!settled(moved)) throw new Error(`the move to Jobadabra's own browser never settled (last read: ${JSON.stringify(moved)}) | ${moveSaid(ctx.profile)}`);
     if (moved.ownBrowser !== 'shown') throw new Error(`the job did not move to Jobadabra's own browser: ${moved.ownBrowser} (reason ${moved.reason}) | ${moveSaid(ctx.profile)}`);
     if (moved.reason !== 'opened_in_window') throw new Error(`the moved job is not marked open in Jobadabra's browser: ${moved.reason}`);
     const there = await until('the card never said what happens after the check', async () => { const read = await readCard(); return /After the check, use the page's own Submit/.test(read.hint) ? read : null; }, 15000)

@@ -2,7 +2,7 @@
 // The live view takes any CDP-shaped session (ready-fill/live.mjs): the own copy's address is `own-browser:<session>`, opened here; every other address goes to the hidden Chrome as before.
 import path from 'node:path';
 import {createOwnBrowserJobs, filledCount} from './own-browser-jobs.js';
-import {createPageBrowser} from './page-browser/index.js';
+import {ANSWER_MS, START_MS, createPageBrowser} from './page-browser/index.js';
 import {reportProblem} from './problem-report.js';
 import {keepForJob} from './ready-handoff.js';
 
@@ -11,6 +11,8 @@ const PREFIX = 'own-browser:';
 const NOT_MOVED = new Set(['not-opened', 'refused-move', 'less', 'refused']);
 const SWEEP_MS = 30000;   // a sent or cancelled job's copy gives its place up
 const LOOK_MS = 1500, STILL_LOOKS = 6, FILL_MS = 120000;   // once the fill has ended, 6 unchanged looks (9 s) are its last word; 2 min is a hang guard, not a speed limit
+// The longest a move may take by the app's own hang guards: the browser's start, the page's opening, the fill, its last read. A test that waits for a move allows at least this.
+export const MOVE_MS = 2 * START_MS + FILL_MS + ANSWER_MS;
 // The states the extension writes on the page when its fill is over (extension/fill-flow.js writeState, stop.js). No mark, or "running": it has not ended.
 const FILL_ENDED = new Set(['done', 'error', 'account', 'no-form', 'stopped']);
 const FILL_STATE = `(() => { try { return JSON.parse(document.documentElement.dataset.jobpilottoFill).state; } catch { return ''; } })()`;

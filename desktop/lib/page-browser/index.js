@@ -9,7 +9,8 @@ import {copyWithAbilities} from './extension.js';
 import {guarded} from '../real-world.js';
 import {ROOT} from '../root.js';
 
-const START_MS = 60000, ANSWER_MS = 30000, END_MS = 5000;   // hang guards, not speed limits: it starts in about 1 s, and took over 20 s on a Mac with 90-190 programs waiting for the processor (23 Dec 2026)
+export const START_MS = 60000, ANSWER_MS = 30000;
+const END_MS = 5000;   // hang guards, not speed limits: it starts in about 1 s, and took over 20 s on a Mac with 90-190 programs waiting for the processor (23 Dec 2026)
 // What the second process gets of this one's environment: the system's own names, never a key or a setting of the app.
 // Never ELECTRON_DISABLE_SANDBOX: this process holds a website, and without the sandbox the engine does not load our worker's channel either (measured on macOS and Linux, 23 Dec 2026).
 const KEPT = ['PATH', 'HOME', 'USER', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR', 'TEMP', 'TMP', 'SystemRoot', 'SystemDrive', 'windir', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR',

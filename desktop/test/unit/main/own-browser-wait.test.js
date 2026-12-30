@@ -1,8 +1,9 @@
 // The wait for the own copy's fill (lib/own-browser-wiring.js waitFilled) on a fake clock: a slow computer or site is not a fill that stood still.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {test} from 'node:test';
 import {filledCount} from '../../../lib/own-browser-jobs.js';
-import {waitFilled} from '../../../lib/own-browser-wiring.js';
+import {MOVE_MS, waitFilled} from '../../../lib/own-browser-wiring.js';
 
 const held = n => ({snapshot: {fields: Array.from({length: n}, (_, i) => ({id: `f${i}`, label: `Question ${i}`, value: `answer ${i}`}))}});
 
@@ -36,4 +37,12 @@ test('a fill that never starts ends at the hang guard', async () => {
   const read = await run(3, [[0, 0, '']]);
   assert.equal(read.got, 0);
   assert.ok(read.seconds >= 120 && read.seconds < 125, `${read.seconds} s`);
+});
+
+// Guard: release — without it a step's hang cap can be shorter than a move the app still allows, and a beta goes red on a slow Mac for a move that would have happened (30 Dec 2026).
+test('the e2e steps that wait for a move allow the app\'s own limits for it', () => {
+  const caps = JSON.parse(fs.readFileSync(new URL('../../../e2e/hang-caps.json', import.meta.url), 'utf8')).apply.steps;
+  const cap = head => Object.entries(caps).find(([name]) => name.startsWith(head))[1].seconds * 1000;
+  for (const head of ['Background automation hands a bot check', 'Full automation hands a bot check']) assert.ok(cap(head) >= 180000 + MOVE_MS, `${head}: ${cap(head)} ms`);   // 180 s: the step's own hand-off wait before the move
+  assert.ok(cap('the app quits on a form stopped at a bot check') >= 2 * MOVE_MS, 'the restart step moves the form twice');
 });

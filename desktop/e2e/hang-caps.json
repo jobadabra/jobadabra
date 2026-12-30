@@ -356,12 +356,12 @@
         "reason": "Preserved inline cap; see provenance."
       },
       "Background automation hands a bot check": {
-        "seconds": 240,
-        "reason": "Preserved inline cap; see provenance."
+        "seconds": 540,
+        "reason": "The hand-off (180) and then a move to the own browser at the app's own limits (MOVE_MS, 270 s since 30 Dec 2026: a slow Mac), with room for the card. A hang guard only; the step still ends in shown."
       },
       "Full automation hands a bot check": {
-        "seconds": 240,
-        "reason": "Preserved inline cap; see provenance."
+        "seconds": 540,
+        "reason": "The hand-off (180) and then a move to the own browser at the app's own limits (MOVE_MS, 270 s since 30 Dec 2026: a slow Mac), with room for the card. A hang guard only; the step still ends in shown."
       },
       "Background automation fills several queued jobs": {
         "seconds": 450,
