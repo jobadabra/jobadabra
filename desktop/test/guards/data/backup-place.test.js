@@ -75,7 +75,7 @@ test('backups from before folders could be chosen stay on the list through a fol
   const storage = createStorage(temp('place-old'), {encrypt: v => v, decrypt: v => v}), first = temp('old-first'), next = temp('old-next'), day = n => new Date(Date.UTC(2026, 0, n, 9, 30));
   storage.saveSettings({setupDone: true, store: 'sqlite'});
   for (let n = 1; n <= 4; n++) await backup.run(storage, {target: first, now: day(n)});
-  const {names} = JSON.parse(storage.readText(backup.MADE_FILE));
+  const names = fs.readdirSync(first).sort();
   storage.writeText(backup.MADE_FILE, JSON.stringify({names, told: false}));   // as the version before wrote it
   for (let n = 5; n <= 9; n++) await backup.run(storage, {target: next, now: day(n)});
   assert.deepEqual(names.filter(each => !JSON.parse(storage.readText(backup.MADE_FILE)).names.includes(each)), []);
@@ -88,4 +88,14 @@ test('backups from before folders could be chosen stay on the list through a fol
 test('under the test runner a chosen folder is refused like the usual one', () => {
   const chosen = temp('place-real'), storage = {dir: '/data/app', settings: () => ({backupFolder: chosen})};
   assert.throws(() => backup.placed(storage, {env: {NODE_TEST_CONTEXT: 'child-v8'}, argv: []}), /a test reached the real backup folder/);
+});
+
+// Why (Codex review, 30 Dec 2026): "Back up now", then another folder in the same minute: both files have one name, and the first was forgotten.
+test('two folders backed up in the same minute: each file is known by its folder too', async () => {
+  const storage = createStorage(temp('place-minute'), {encrypt: v => v, decrypt: v => v}), first = temp('minute-first'), next = temp('minute-next'), day = n => new Date(Date.UTC(2026, 0, n, 9, 30));
+  storage.saveSettings({setupDone: true, store: 'sqlite'});
+  await backup.run(storage, {target: first, now: day(1)});
+  await backup.run(storage, {target: next, now: day(1)});
+  for (let n = 2; n <= 5; n++) await backup.run(storage, {target: first, now: day(n)});
+  assert.deepEqual([fs.readdirSync(first).length, fs.readdirSync(next).length], [backup.KEEP, 1]);
 });

@@ -16,7 +16,7 @@ const PREFIX = 'Job Pilotto backup ';   // existing backups keep this name (how 
 
 const REAL_NAME = 'Job Pilotto Backups';
 export const TEST_FOLDER = 'test-backups';   // inside the data folder of a run that is not a person's own install; never exported (lib/reset.js LEFT_OUT)
-export const MADE_FILE = 'backups-made.json';   // {names, at, told}: the backups this install wrote and not yet removed, and the folder of each. A file, not a setting: a clone and an export carry the settings to another install, which must not remove these
+export const MADE_FILE = 'backups-made.json';   // {files, names, told}: the backups this install wrote and not yet removed, by path (`names`: older ones, whose folder was not kept). A file, not a setting: a clone and an export carry the settings to another install, which must not remove these
 
 // Why (13 Dec 2026, owner's Mac): the twin, practice and cloud-test apps backed up made-up people into the owner's iCloud folder, where pruning could have pushed out the real ones; only a run with two e2e variables was kept out.
 /** True only for the app a person uses on their own data folder: not a test, twin, demo ("Look around" too), smoke or CI run, and no data folder named from outside. */
@@ -75,18 +75,18 @@ export function due(settings, now = Date.now()) {
   return !settings.lastBackupAt || now - Date.parse(settings.lastBackupAt) >= EVERY_MS;
 }
 
-/** Removes this install's older backups by the names it kept (never by listing the folder: macOS may refuse that, and it holds other computers' backups too). -> the names removed. */
-function prune(storage, target, name, {remove, log}) {
+/** Removes this install's older backups in this folder by the paths it kept (never by listing the folder: macOS may refuse that, and it holds other computers' backups too). -> the names removed. */
+function prune(storage, written, {remove, log}) {
   const made = (() => { try { return JSON.parse(storage.readText(MADE_FILE)); } catch { return {}; } })();
-  const names = [...(made.names || []).filter(each => each !== name), name].sort(), at = {...made.at, [name]: target};
-  // A name without a folder is from before folders could be chosen: it is this folder's only when the file is here, else it stays on the list for its own.
-  const here = names.filter(each => (at[each] ? at[each] === target : fs.existsSync(path.join(target, each))));   // the last KEEP of each folder: a new folder's first backups remove none of the old one's
+  const target = path.dirname(written), files = new Set([...(made.files || []), written]), names = [];
+  // A name alone is from before folders could be chosen: it is this folder's only when the file is here, else it stays on the list for its own.
+  for (const each of made.names || []) if (fs.existsSync(path.join(target, each))) files.add(path.join(target, each)); else names.push(each);
+  const here = [...files].filter(file => path.dirname(file) === target).sort();   // the last KEEP of each folder: a new folder's first backups remove none of the old one's
   const removed = [], old = here.slice(0, Math.max(0, here.length - KEEP));
   let refused = '';
-  for (const each of old) try { remove(path.join(target, each)); removed.push(each); } catch (error) { refused = error.code || 'error'; }   // the code only: the message holds the person's path
+  for (const file of old) try { remove(file); files.delete(file); removed.push(path.basename(file)); } catch (error) { refused = error.code || 'error'; }   // the code only: the message holds the person's path
   if (refused && !made.told) log('data', 'old backups stay: this computer does not let the app remove them', {left: old.length - removed.length, error: refused});
-  const left = names.filter(each => !removed.includes(each));
-  const list = JSON.stringify({names: left, at: Object.fromEntries(left.filter(each => at[each]).map(each => [each, at[each]])), told: !!refused});   // told goes back to false once removing works: a later refusal is a new problem
+  const list = JSON.stringify({names, files: [...files], told: !!refused});   // told goes back to false once removing works: a later refusal is a new problem
   try { storage.writeText(MADE_FILE, list); } catch (error) { log('data', 'the list of backups was not saved', {error: error.code || 'error'}); }   // the backup itself is there
   return removed;
 }
@@ -98,5 +98,5 @@ export async function run(storage, {target = placed(storage).dir, version = '', 
   const name = `${PREFIX}${now.toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}.tar.gz`, file = path.join(target, name);
   await reset.exportTo(storage.dir, file, {version, onProgress, signal}, now);
   storage.saveSettings({lastBackupAt: now.toISOString(), lastBackupFile: file});
-  return {file, removed: prune(storage, target, name, {remove, log})};
+  return {file, removed: prune(storage, file, {remove, log})};
 }
