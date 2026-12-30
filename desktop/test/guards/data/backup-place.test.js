@@ -83,3 +83,9 @@ test('backups from before folders could be chosen stay on the list through a fol
   assert.equal(fs.readdirSync(first).length, backup.KEEP);
   assert.equal(fs.existsSync(`${first}/${names[0]}`), false);
 });
+
+// Why (Codex review, 30 Dec 2026): a test with a copy of a person's settings would have written to, and pruned, the folder that person chose.
+test('under the test runner a chosen folder is refused like the usual one', () => {
+  const chosen = temp('place-real'), storage = {dir: '/data/app', settings: () => ({backupFolder: chosen})};
+  assert.throws(() => backup.placed(storage, {env: {NODE_TEST_CONTEXT: 'child-v8'}, argv: []}), /a test reached the real backup folder/);
+});

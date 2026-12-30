@@ -57,10 +57,10 @@ const diskOf = dir => { for (let at = dir; ; at = path.dirname(at)) { try { retu
  * Invariant: only a person's own install writes to a chosen folder; any other run keeps to `folder`, and has nothing of a person's to warn about.
  */
 export function placed(storage, {home = os.homedir(), exists = fs.existsSync, usable = writable, disk = diskOf, env = process.env, platform = process.platform, argv = process.argv} = {}) {
-  const usual = () => folder(home, exists, {env, platform, argv, dir: storage.dir});
-  if (!isPersonal(env, argv)) { const dir = usual(); return {dir, place: place(dir), chosen: false, missing: false, safe: true}; }
+  const usual = folder(home, exists, {env, platform, argv, dir: storage.dir});   // asked first, always: it refuses a test, also one whose settings name a chosen folder
+  if (!isPersonal(env, argv)) return {dir: usual, place: place(usual), chosen: false, missing: false, safe: true};
   const wanted = storage.settings().backupFolder || '', chosen = !!wanted && usable(wanted);
-  const dir = chosen ? path.join(wanted, REAL_NAME) : usual(), here = disk(home), there = disk(dir);
+  const dir = chosen ? path.join(wanted, REAL_NAME) : usual, here = disk(home), there = disk(dir);
   return {dir, place: chosen ? path.basename(wanted) || wanted : place(dir), chosen, missing: !!wanted && !chosen, safe: SYNCED.test(dir) || (here !== null && there !== null && here !== there)};
 }
 
