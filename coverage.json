@@ -1,11 +1,5 @@
 [
  {
-  "seed": 20261204,
-  "pairs": [
-   "start → Settings: Experience sources: Add another CV version"
-  ]
- },
- {
   "seed": 20261205,
   "pairs": [
    "Jobs: Jobs filter: Applying → Strategy: Tune my strategy"
@@ -34,6 +28,10 @@
  },
  {
   "seed": 20261210,
+  "pairs": []
+ },
+ {
+  "seed": 20261230,
   "pairs": []
  }
 ]
