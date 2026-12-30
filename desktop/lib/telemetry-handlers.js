@@ -164,14 +164,14 @@ function tellSearchDone({storage, track}, args, ended) {
  *  A run that finished, or that its time limit ended, but said something went wrong (the AI not answering, Notion refusing a write) is not a crash and used to be invisible.
  *  Lines that only say Notion gave no answer are left out until it stays unreachable (lib/notion-dropout.js); with nothing else to tell, the report is marked `dropout` (never sent to Sentry). */
 export function tellWarning({telemetry, storage}, about, ended) {
-  const warnings = runWarned(ended);
-  if (!warnings.length) return;
-  const rest = warnings.filter(line => !isDropout(line)), dropped = rest.length < warnings.length;
+  const said = runWarned(ended);
+  if (!said.length) return;
+  const rest = said.filter(line => !isDropout(line)), dropped = rest.length < said.length;
   const lasting = dropped && !ended.slept && stayingUnreachable(storage);   // a run the sleep cut is no evidence either way
-  const told = dropped && !lasting && rest.length ? rest : warnings;
-  telemetry.record('run_warning', {...about, warning: nameless(told[0]), count: told.length, ...(dropped && !lasting && !rest.length ? {dropout: true} : {}),
+  const warnings = dropped && !lasting && rest.length ? rest : said;   // what this report tells
+  telemetry.record('run_warning', {...about, warning: nameless(warnings[0]), count: warnings.length, ...(dropped && !lasting && !rest.length ? {dropout: true} : {}),
     // Why (29 Dec 2026, Sentry APP-77): a lid closed mid-run; the engine's plain words name no error class, so sleepBreaks alone missed it.
-    ...(ended.slept && told.every(line => isDropout(line) || sleepBreaks([line])) ? {aroundSleep: true} : {})});
+    ...(ended.slept && warnings.every(line => isDropout(line) || sleepBreaks([line])) ? {aroundSleep: true} : {})});
 }
 
 /** Starts the marks of which features are never used, and why; kept without reports too, for the hints (lib/feature-hints.js). Nothing is told unless Technical reports are on; none in the demo. */
