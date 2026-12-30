@@ -10,6 +10,7 @@ import {openNotionConnect} from './notion-connect.js';
 import {shared} from './shared.js';
 import {MOVE_WORDS, movedText} from '../store-move-text.js';
 import {toastMessage} from './startup.js';
+import {drawBackupPlace} from '../backup-place.js';
 import {startProgress} from './data-progress.js';
 import {whileBusy} from '../busy-dialog.js';
 
@@ -19,6 +20,14 @@ async function showBackup() {
   const where = `${status.place} → Jobadabra Backups`;
   $('backup-last').textContent = status.at ? displayDate(new Date(status.at), {dateStyle: 'medium', timeStyle: 'short'}) : t('pagesCommon.noneYet');
   $('backup-where').textContent = where.replace(' → ', ' / ');
+  drawBackupPlace({pill: $('backup-on'), box: $('backup-place')}, status, chooseBackupFolder);
+}
+
+// A new folder gets a backup at once, so the person sees one there; the usual folder waits for its week.
+async function chooseBackupFolder(usual) {
+  const result = await window.pilot.backupChoose({usual});
+  if (result?.ok) { await showBackup(); if (!usual) $('backup-now').click(); }
+  else if (!result?.cancelled) message('data-message', result?.why ? t(`pagesBackupPlace.${result.why}`) : result?.error || t('pagesBackupPlace.unwritable'), 'error');
 }
 
 // "Exported ✓ <file name>" with Show in Finder: the folder path has the person's name in it, so only the name is written.

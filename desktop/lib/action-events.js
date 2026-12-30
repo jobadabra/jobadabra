@@ -34,7 +34,7 @@ export const ACTIONS = Object.freeze({
   setAiEngine: 'ai_engine_set', startFreeAi: 'free_ai_started', setAiFallback: 'ai_fallback_set', setOpenRouterModel: 'openrouter_model_set',
   extensionInstall: 'extension_install', moveToNotion: 'moved_to_notion', keepOnThisMac: 'kept_on_mac',
   // Plan and the app
-  planCheckout: 'plan_checkout', planRedeem: 'plan_redeemed', licenseSet: 'license_set', proWaitlistJoin: 'pro_waitlist', backupNow: 'backup_made',
+  planCheckout: 'plan_checkout', planRedeem: 'plan_redeemed', licenseSet: 'license_set', proWaitlistJoin: 'pro_waitlist', backupNow: 'backup_made', backupChoose: 'backup_folder_set',
   setLocale: 'language_set', setTheme: 'theme_set', setTextSize: 'text_size_set', betaSet: 'beta_set', updateInstall: 'update_install', sendTesterBug: 'tester_bug_sent',
 });
 

@@ -495,6 +495,7 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .fact-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
 .fact-row > div { display: flex; flex-direction: column; gap: var(--sp-1); }
 .fact-row > div + div { padding-left: var(--sp-5); border-left: 1px solid var(--line); }
+#backup-place .alert-actions { margin-top: var(--sp-3); }   /* the way to another backup folder (renderer/backup-place.js) */
 .choice-card.is-wide { grid-column: 1 / -1; }
 .choice-card { display: flex; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-md); }
 .choice-card p { margin: var(--sp-1) 0 var(--sp-3); }
