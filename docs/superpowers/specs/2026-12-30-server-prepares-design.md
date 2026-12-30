@@ -61,7 +61,7 @@ No Python rewrite: the kit is already Python and stays Python; the CV and letter
 `prepare_inputs` is derived on the Mac so the server never parses the texts a second time. The about-you bundles already leave out salary and sensitive answers for letters and CVs (`about-you.js` `READERS`).
 
 ### Outputs, per job
-The same shapes as the Mac's: application record, kit section, tailored CV PDF and letter PDF with their records, plus `prepared {state: ready | waits | skipped, reason, by, inputsVersion, madeAt}`. Every record carries `rev` and `by`: a server write names the rev it started from, is refused whole if the record moved, and leaves alone anything the person wrote (`source: you`). `prepared` is a new application field.
+The same shapes as the Mac's: application record, kit section, tailored CV PDF and letter PDF with their records, plus `prepared {state: ready | waits | skipped, reason, by, inputsVersion, madeAt}`. Every record carries `rev` and `writer`: a server write names the rev it started from, is refused whole if the record moved, and leaves alone anything the person wrote (`source: you`). `prepared` is a new application field.
 
 ## The same as the Mac: how it is shown
 
