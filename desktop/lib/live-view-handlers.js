@@ -31,6 +31,9 @@ export async function readHandoff(address, openCdp = openCdpSession, options) {
   try { return await (await liveModule()).handoffOf(cdp, options); } finally { await cdp.detach().catch(() => {}); }
 }
 
+/** The hand-off of a page over a session already open (the app's own browser's copy, own-browser-wiring.js): live.mjs handoffOf. */
+export const handoffOver = async cdp => (await liveModule()).handoffOf(cdp);
+
 /** Read only the editable fields for a recovery checkpoint, over a short session independent of the preview. */
 export const readFormEdit = address => readHandoff(address, undefined, {edits: true});
 
@@ -111,7 +114,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   ipcMain.handle('livePage', async (_, session) => {
     if (DEMO) return {open: false, demo: true, error: 'The demo app has no hidden browser.'};
     if (there?.has(String(session || ''))) return {open: null, held: await there.look(String(session))};
-    const address = await page(String(session || '')).catch(() => undefined);
+    const address = await page(String(session || ''), {probe: true}).catch(() => undefined);
     const at = savedAt(String(session || ''));
     const result = address === undefined ? {open: null} : address ? {open: true} : {open: false, error: CLOSED};
     return at === null ? result : {...result, savedAt: at};
@@ -128,7 +131,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
   // One opening of the view, the person's or (`again`) one that comes back by itself after its connection closed (live-back.js): the same open `mine`, for the same window.
   async function show(id, mine, say, {keepPlace = false, again = false} = {}) {
     const dropped = {ok: false, error: 'The live page was closed before it opened.'};
-    const address = await page(id).catch(() => undefined);
+    const address = await page(id, {opening: true}).catch(() => undefined);
     if (stale(id, mine)) return dropped;
     if (address === undefined) return {ok: false, error: 'Jobadabra\'s browser did not answer. Press Watch live to ask again.'};
     if (!address) return {ok: false, closed: true, error: CLOSED};

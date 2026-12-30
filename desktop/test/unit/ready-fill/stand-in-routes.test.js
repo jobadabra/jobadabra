@@ -1,6 +1,7 @@
 // Every route the extension can call is answered by our server's stand-in, or listed with why it is not (ready-fill/unanswered-routes.mjs).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import {test} from 'node:test';
 import {createStandIn} from '../../../ready-fill/stand-in.mjs';
 import {UNANSWERED} from '../../../ready-fill/unanswered-routes.mjs';
@@ -20,4 +21,17 @@ test('a fill on our server answers every route the extension can call, or says w
     assert.deepEqual(unanswered.filter(route => !UNANSWERED[route]), [], 'answer these in the stand-in, or list each in unanswered-routes.mjs with why');
     assert.deepEqual(Object.keys(UNANSWERED).filter(route => !unanswered.includes(route)), [], 'listed as unanswered, yet answered or no longer called: remove it from the list');
   } finally { await standIn.close(); }
+});
+
+// Why (CI run 52753552512, Linux): a page browser that outlived the stand-in sent a call on its open connection after close(); the closed server had no address and the throw failed an unrelated test.
+test('a call still arriving when the stand-in closes is answered, not a crash', async () => {
+  const standIn = await createStandIn({contact: {}, facts: {}, jobs: []}, {log: () => {}, routes: {'/extension/log': () => ({})}});
+  const sending = http.request({host: '127.0.0.1', port: standIn.port, method: 'POST', path: '/extension/log'});
+  const answered = new Promise((resolve, reject) => { sending.on('response', reply => { reply.resume(); resolve(reply.statusCode); }); sending.on('error', reject); });
+  await new Promise(resolve => sending.write('{', resolve));
+  await new Promise(resolve => setTimeout(resolve, 100));   // the server has the request's head: close() leaves that connection to finish
+  const closed = standIn.close();
+  sending.end('}');
+  assert.equal(await answered, 200);
+  await closed;
 });

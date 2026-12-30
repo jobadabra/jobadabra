@@ -73,3 +73,23 @@ test('caughtFor returns only the job\'s own submissions, newest first, and survi
     assert.deepEqual(caughtFor(path.join(dir, 'missing.jsonl'), 'https://jobs.example.com/a'), []);
   } finally { fs.rmSync(dir, {recursive: true, force: true}); }
 });
+
+test('Jobadabra\'s own browser takes the practice host map only in the launcher-started dev app, and then reaches the practice server and no other address', async () => {
+  const {practiceSwitches, command} = await import('../../../lib/page-browser/index.js');
+  const {hostRulesFor} = await import('../../../practice/server.js');
+  const {allPracticeJobs, OWN_CASES} = await import('../../../practice/jobs.js');
+  const rule = `--host-resolver-rules=${hostRulesFor(['jobs.practice-check.example'], 4443)}`, args = JSON.stringify([rule, '--ignore-certificate-errors', '--proxy-server=evil.test:1', '--remote-debugging-port=9']);
+  assert.deepEqual(practiceSwitches({env: {JOBADABRA_E2E: '1', JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: args}, packaged: false}), [rule, '--ignore-certificate-errors'], 'only the host map and the test certificate, never a proxy or a port');
+  assert.deepEqual(practiceSwitches({env: {JOBADABRA_E2E: '1', JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: args}, packaged: true}), [], 'a packaged app ignores it');
+  assert.deepEqual(practiceSwitches({env: {JOBADABRA_E2E_BACKGROUND_BROWSER_ARGS: args}, packaged: false}), [], 'not the e2e-mode app the launcher starts');
+  assert.match(rule, /MAP \* ~NOTFOUND , EXCLUDE 127\.0\.0\.1 , EXCLUDE localhost$/, 'every other name fails to resolve');
+  assert.equal(command({execPath: 'e', packaged: true, desktop: 'd', folder: 'f', switches: []})[1].some(arg => arg.startsWith('--host-resolver')), false);
+  // The practice check job: made up, on reserved names only, its check a plain box of practice's own (no provider's name or script).
+  const own = allPracticeJobs().filter(job => OWN_CASES.some(([name]) => name === job.name));
+  assert.equal(own.length, 1);
+  const dir = path.join(desktop, 'practice', 'cases', 'practice-check'), item = JSON.parse(fs.readFileSync(path.join(dir, 'case.json'), 'utf8'));
+  for (const page of item.pages) assert.equal(reservedHost(new URL(page.url).host), true, page.url);
+  const html = item.pages.map(page => fs.readFileSync(path.join(dir, page.file), 'utf8')).join('\n');
+  assert.doesNotMatch(html, /<script[^>]+src=|recaptcha|hcaptcha|turnstile|cloudflare|google|arkose|funcaptcha/i, 'no provider\'s name or script');
+  assert.match(html, /Practice check/);
+});

@@ -8,10 +8,12 @@
 import {HIDDEN_NEED, autoFormOf, backgroundOf, closeHiddenBrowser, evaluateOn, hiddenTargets, kitSeeder, linkRuntime, openSessionCard, sessionOf, skipJob, withBotCheckJudge} from './background-proof.mjs';
 import {hangOf, moveAppWaitClock, pollOwnedBackground, startJob, waitOn} from './apply-hold.mjs';
 import {FORMS} from './forms.mjs';
+import {appLogLines} from './app-log.mjs';
 import {POSTING} from './apply-fixtures.mjs';
 import {messages as nextStepPage} from '../../i18n/catalogs/pages/next-step.js';
+import {messages as flowWords} from '../../i18n/catalogs/helpers/en-flow.js';
 
-const stepWords = nextStepPage.en;
+const stepWords = {...nextStepPage.en, solveThere: flowWords.solveBotYourself};
 
 /** Reads the job's background state into `seen.state`, so a timeout says what was last seen; a failed read says which call failed. */
 const stateReader = (ctx, url, seen) => async () => {
@@ -43,7 +45,8 @@ async function reopenedAtReady(ctx, url, seen) {
 
 /** The hidden page whose address holds `marker`, and the answers it shows ({name: value}). */
 const hiddenPage = async (ctx, marker) => (await hiddenTargets(ctx.profile).catch(() => [])).find(item => item.type === 'page' && item.url.includes(marker));
-const answersOn = async (ctx, marker) => JSON.parse(await evaluateOn((await hiddenPage(ctx, marker)).webSocketDebuggerUrl, "JSON.stringify(Object.fromEntries([...document.querySelectorAll('input:not([type=file]):not([type=hidden]),textarea,select')].map(item => [item.name || item.id, item.type === 'checkbox' ? item.checked : item.value])))", {strict: true}));
+const ANSWERS = "JSON.stringify(Object.fromEntries([...document.querySelectorAll('input:not([type=file]):not([type=hidden]),textarea,select')].map(item => [item.name || item.id, item.type === 'checkbox' ? item.checked : item.value])))";
+const answersOn = async (ctx, marker) => JSON.parse(await evaluateOn((await hiddenPage(ctx, marker)).webSocketDebuggerUrl, ANSWERS, {strict: true}));
 
 /**
  * The app starts again and the person presses Continue at once, while the start is itself bringing the form back: the same application, the same answers, still one.
@@ -102,45 +105,58 @@ export async function runRestartSteps(ctx, {urls}) {
   }, {safety: true, needs, hangError: hangOf(ctx, waiting)});
 
   // Owner, 24 Dec 2026 (A136 changed, asked with choices: "Yes, once by itself"; before, coordinator 27, 20 Dec: nothing visits a site that asked "are you human?" with nobody there): after a restart the app fills such a
-  // form again once, in Background, from its kept answers; the check that stands again is the person's, a later start opens nothing, and their press brings the form back with its answers. The check is never ticked by the app.
+  // form again once, in Background, from its kept answers; the check that stands again is the person's, and a later start opens nothing. The check is never ticked by the app.
+  // Why (owner, 30 Dec 2026, asked by the coordinator: "move it, as the PR does now"): a form refilled by itself that stops at the check moves to Jobadabra's own browser when its panel is opened; so there is no
+  // Continue on it afterwards: the person opens the panel and solves the check there. Every read is of a settled state (the move's own, the start's look ended): run 52506752240 read while the job was moving.
   const checkForm = autoFormOf(FORMS.submitter, '?check=restart'), check = {what: '', state: ''};
-  await ctx.run('the app quits on a form stopped at a bot check: after it starts again the app fills it once by itself to the check, a second start opens nothing, Continue brings the same form back with its answers, and nothing is sent', async () => {
+  await ctx.run('the app quits on a form stopped at a bot check: after it starts again the app fills it once by itself to the check and, its panel open, moves it to Jobadabra\'s browser; a second start opens nothing by itself, the panel brings the same form back there with its answers, and nothing is sent', async () => {
     const unlinked = linkRuntime(ctx.profile);
     if (unlinked) throw new Error(unlinked);
     const atCheck = stateReader(ctx, checkForm.url, check), stopped = record => /^captcha_/.test(record?.reason || '');
-    const page = () => hiddenPage(ctx, 'check=restart'), answers = () => answersOn(ctx, 'check=restart');
+    const lines = pattern => appLogLines(ctx.profile).filter(line => pattern.test(line));
+    const refills = () => lines(/filled again once by itself/).length, pressedAgain = () => lines(/filled again by the person/).length;
+    const handedInFill = () => lines(/handed to the person .*"mode":"fill","reason":"captcha_/).length;
+    const opened = () => lines(/reopened after interruption|filled again once by itself|a job at a check in Jobadabra's browser/).length;
     try {
-      const posted = ctx.forms.posts.length;
+      const posted = ctx.forms.posts.length, refilledBefore = refills(), pressedBefore = pressedAgain(), handedBefore = handedInFill();
       await startJob(ctx, {form: checkForm, seed, mode: 'auto', waitMin: 0, canned: withBotCheckJudge(ctx.proxy.canned(), 'Submit Application')});
       check.what = 'the hidden browser never handed the bot check to the person';
       await waitOn(ctx, check, atCheck, stopped);
-      const before = await answers(), session = await sessionOf(ctx.page, checkForm.url);
+      const before = await answersOn(ctx, 'check=restart'), session = await sessionOf(ctx.page, checkForm.url);
       if (!Object.values(before).some(value => value && value !== true)) throw new Error(`the form at the check holds no answer to bring back: ${JSON.stringify(before)}`);
+      /** The job is one copy, in Jobadabra's browser, holding the answers it had at the check, the check unticked, nothing sent. Read once the copy is shown. */
+      const onlyThere = async when => {
+        check.what = `${when}: the form was not shown in Jobadabra's browser`;
+        await waitOn(ctx, check, () => ctx.app.evaluate((_, id) => !!globalThis.__jpOwnBrowser?.shown(id), session), Boolean);
+        const copies = await ctx.app.evaluate(() => globalThis.__jpOwnBrowser.openIds()), hidden = await hiddenPage(ctx, 'check=restart');
+        if (copies.join() !== session || hidden) throw new Error(`${when}: the job has not exactly one live copy (own browser: ${JSON.stringify(copies)}, hidden page: ${hidden?.url || 'none'})`);
+        const held = JSON.parse(await ctx.app.evaluate(async (_, [id, expression]) => (await globalThis.__jpOwnBrowser.cdpOf(id).send('Runtime.evaluate', {expression, returnByValue: true})).result.value, [session, ANSWERS]));
+        if (JSON.stringify(held) !== JSON.stringify(before)) throw new Error(`${when}: the form in Jobadabra's browser does not hold the same answers: ${JSON.stringify({before, held})}`);
+        if (held.robot !== false) throw new Error(`${when}: the check was ticked by the app`);
+        const record = await atCheck();
+        if (record?.reason !== 'opened_in_window' || record.mode !== 'fill' || record.pressed || await sessionOf(ctx.page, checkForm.url) !== session) throw new Error(`${when}: not the same form, in Background, open in Jobadabra's browser: ${JSON.stringify(record)}`);
+        if (ctx.forms.posts.length !== posted) throw new Error(`${when}: the form was posted ${ctx.forms.posts.length - posted} time(s)`);
+        const card = () => ctx.page.evaluate(() => { const img = document.querySelector('.live-img'); return {picture: !!img?.complete && img.naturalWidth > 0, hint: document.querySelector('#ss-question .status-band .status-text')?.innerText || ''}; });
+        check.what = `${when}: the panel did not show the check's page with what to do there`;
+        await waitOn(ctx, check, card, read => read.picture && read.hint.startsWith(stepWords.solveThere));
+      };
       await ctx.relaunch();
       // The drawer is open on it while the app refills (24 Dec 2026, #5408's red: the drawer's own look for the check made the form the person's, review_requested, and ended the refill).
       await openSessionCard(ctx.page, checkForm);
-      check.what = 'after the start the form at the check was not filled again to its check by itself';
-      await waitOn(ctx, check, atCheck, record => stopped(record) && record.restored && !record.pressed);
-      // The same open drawer then shows the check's own page by itself, with no press (about 0.3 s after the hand-over on this Mac).
-      check.what = 'the open drawer did not show the check\'s page after the refill stopped at it';
-      await waitOn(ctx, check, () => ctx.page.evaluate(() => { const img = document.querySelector('.live-img'); return !!img?.complete && img.naturalWidth > 0; }), Boolean);
-      const refilled = await answers();
-      if (JSON.stringify(refilled) !== JSON.stringify(before)) throw new Error(`the form filled again by itself does not hold the same answers: ${JSON.stringify({before, refilled})}`);
-      if (check.state.mode !== 'fill' || refilled.robot !== false || ctx.forms.posts.length !== posted) throw new Error(`the one refill was not a Background fill that stops at the check: ${JSON.stringify({state: check.state, robot: refilled.robot, posts: ctx.forms.posts.length - posted})}`);
+      check.what = 'after the start the form at the check was not filled again and moved';
+      const moved = await waitOn(ctx, check, atCheck, record => record?.restored && record.ownBrowser && record.ownBrowser !== 'moving');
+      if (moved.ownBrowser !== 'shown') throw new Error(`the refilled form did not move to Jobadabra's browser: ${moved.ownBrowser} (reason ${moved.reason})`);
+      if (refills() - refilledBefore !== 1 || handedInFill() - handedBefore !== 1) throw new Error(`the app did not fill the form once by itself up to the check (refills: ${refills() - refilledBefore})`);
+      await onlyThere('after the refill');
+      const soFar = opened(), looked = lines(/forms from the last run looked at/).length;
       await ctx.relaunch();   // a second start: the one try is used up
-      await openSessionCard(ctx.page, checkForm);
-      const word = stepWords.buttonContinue, again = ctx.page.getByRole('dialog').getByRole('button', {name: word, exact: true});
-      check.what = `the form at the check offered no ${word} after the second start`;
-      await waitOn(ctx, check, () => again.isVisible().catch(() => false), Boolean);
-      if (!stopped(await atCheck()) || await page()) throw new Error(`after the second start the form at the check was opened with nobody there: ${JSON.stringify(check.state)}`);
-      await again.click();
-      check.what = 'the pressed form never came back to its check';
-      await waitOn(ctx, check, atCheck, record => stopped(record) && record.restored && record.pressed);
-      const after = await answers();
-      if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error(`the reopened form does not hold the same answers: ${JSON.stringify({before, after})}`);
-      if (check.state.mode !== 'fill' || await sessionOf(ctx.page, checkForm.url) !== session) throw new Error(`the reopened form is not the same one in Background: ${JSON.stringify(check.state)}`);
-      if (after.robot !== false) throw new Error('the check was ticked by the app');
-      if (ctx.forms.posts.length !== posted) throw new Error(`the form was posted ${ctx.forms.posts.length - posted} time(s)`);
+      check.what = 'the second start never ended its look at the forms the last run left';
+      await waitOn(ctx, check, () => lines(/forms from the last run looked at/).length, count => count > looked);
+      const atStart = {opened: opened() - soFar, copies: await ctx.app.evaluate(() => globalThis.__jpOwnBrowser.openIds()), hidden: (await hiddenPage(ctx, 'check=restart'))?.url || '', reason: (await atCheck())?.reason};
+      if (atStart.opened || atStart.copies.length || atStart.hidden || atStart.reason !== 'opened_in_window') throw new Error(`the second start opened the form with nobody there: ${JSON.stringify(atStart)}`);
+      await openSessionCard(ctx.page, checkForm);   // the person's own act: what Continue was for a form that stayed in the hidden browser
+      await onlyThere('after the second start, its panel opened');
+      if (refills() - refilledBefore !== 1 || pressedAgain() !== pressedBefore) throw new Error(`the form was filled again more than the once: ${refills() - refilledBefore} by itself, ${pressedAgain() - pressedBefore} by a press`);
     } finally { await skipJob(ctx.page, checkForm); await closeHiddenBrowser(ctx.profile); }
   }, {safety: true, needs, hangError: hangOf(ctx, check)});
 }

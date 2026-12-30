@@ -105,6 +105,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     if (answers[route] || HEARD.includes(route) || missed.has(route)) return;
     missed.add(route); log('route not answered', {route, why: UNANSWERED[route] || 'no reason listed'});
   }
+  let port = 0;
   const server = http.createServer((request, response) => {
     if (request.method === 'OPTIONS') { response.writeHead(204, HEADERS); response.end(); return; }
     let body = '';
@@ -125,14 +126,15 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       if (route === '/extension/event' && parsed?.type === 'stuck' && parsed.url) stuck.set(key(parsed.url), {why: String(parsed.why || ''), needs: String(parsed.needs || '')}), trail('dead end', {why: String(parsed.why || '').slice(0, 20), job: jobOf(parsed.url)?.id || ''});   // the fill's own dead end: its reason and the fixed sentence, no page text
       if (route === '/extension/review' && parsed?.url) roles.set(key(parsed.url), String(parsed.role || ''));
       report(route);
-      const found = answers[route] ? await answers[route](server.address().port, url, parsed) : {};
+      const found = answers[route] ? await answers[route](port, url, parsed) : {};
       if (route === '/extension/page-kind' && found?.role) ended = found.role;
       response.writeHead(found?.httpStatus || 200, HEADERS); response.end(JSON.stringify(found));
     });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  port = server.address().port;   // kept: a call still arriving after close() is answered too, and a closed server has no address
   return {
-    port: server.address().port, asked,
+    port, asked,
     // What the fill reported for a job: filled count, required left, the page's role. null until the extension posted its record.
     outcome: url => { const list = passes.get(key(url)); return list?.length ? {filled: list.reduce((sum, pass) => sum + pass.fields, 0), left: list.at(-1).unfilled, open: list.at(-1).open, role: roles.get(key(url)) || '', usd: list.reduce((sum, pass) => sum + pass.usd, 0)} : null; },
     started: url => started.get(key(url)) || 0,

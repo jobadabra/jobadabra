@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Practice check</title></head>
+<body style="margin:0;font:15px system-ui">
+<button id="box" type="button" style="width:296px;height:74px;border:2px dashed #888;background:#f6f6f6;cursor:pointer">☐ Practice check: press me</button>
+<script>
+// A made-up check: a person's press (a real event) passes it; nothing else does.
+document.getElementById('box').addEventListener('click', event => { if (!event.isTrusted) return; event.currentTarget.textContent = '☑ Practice check passed'; parent.postMessage('practice-check-passed', 'https://jobs.practice-check.example'); });
+</script>
+</body></html>

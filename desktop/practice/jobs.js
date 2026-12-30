@@ -21,6 +21,11 @@ export const PRACTICE_CASES = [
   ['consent-control-shapes-1', 'Consent as a menu or a combobox'],
 ];
 
+// Practice's own cases, kept here and not in the recorded pool (e2e/recorded): made-up pages for a step no recorded page shows.
+export const OWN_CASES_DIR = path.join(import.meta.dirname, 'cases');
+// Why (24 Dec 2026, new browser 3/4): a form that stops at a made-up check, so the move to Jobadabra's own browser can be tried end to end with nothing real.
+export const OWN_CASES = [['practice-check', 'A form behind a practice check']];
+
 // Why (7 Nov 2026, pj 2/4): only names the IANA reserves can never be an employer. The hidden browser cannot reach a real host (the host rule), but the app's engine fetches job pages
 // by itself, outside that browser, and a vendor's real name (jobs.lever.co) would reach the real site. So a practice job lives on example.com/.org/.net, *.example, *.test or *.invalid.
 /** True for a host name the IANA keeps for examples and tests: it can never be a real employer's. */
@@ -47,3 +52,6 @@ export function practiceJobs(dir = RECORDED, cases = PRACTICE_CASES) {
     return {name, title: `Practice · ${label}`, company: 'Practice Co', location: 'Zurich, Switzerland', url: item.pages[0].url};
   });
 }
+
+/** Every practice job: the recorded shapes, then practice's own cases. -> practiceJobs's list, each with `dir`, the folder its case is read from. */
+export const allPracticeJobs = () => [...practiceJobs().map(job => ({...job, dir: RECORDED})), ...practiceJobs(OWN_CASES_DIR, OWN_CASES).map(job => ({...job, dir: OWN_CASES_DIR}))];
