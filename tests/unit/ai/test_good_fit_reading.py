@@ -4,6 +4,7 @@ fictional jobs."""
 import contextlib
 import io
 import threading
+import time
 import unittest
 from argparse import Namespace
 from types import SimpleNamespace
@@ -20,7 +21,7 @@ PROFILE = 'Fictional SRE in Zurich'
 
 
 class GoodFitReading(unittest.TestCase):
-    def search(self, values, budget=180, limit=100, waiting=60, seconds=100, reading=None):
+    def search(self, values, budget=180, limit=100, waiting=60, seconds=100, reading=None, spent=0, scorer_waits=True):
         """One Find jobs run over `waiting` unscored jobs and one scored job per value in `values`; -> (the harness, the scored jobs' ids, the titles read)."""
         run = phases.SearchCharacterization('run_search')
         self.addCleanup(run.doCleanups)
@@ -36,7 +37,7 @@ class GoodFitReading(unittest.TestCase):
             # A real score takes seconds, so the good fits' reading (started right after this scorer) is over long before the search's end; the fake
             # clock must not outrun it: wait for its start, then its end (hang guards only).
             started.wait(30)
-            for thread in [t for t in threading.enumerate() if t.name == 'good-fits']:
+            for thread in [t for t in threading.enumerate() if t.name == 'good-fits' and scorer_waits]:
                 thread.join(30)
             done = 0
             for job in candidates:
@@ -67,7 +68,7 @@ class GoodFitReading(unittest.TestCase):
             score.save(run.db, job, 'm', {'score': value, 'reason': 'Fixture'}, PROFILE)
             ids.append(job['id'])
         run.jobs = []
-        time_budget.start(budget)
+        time_budget.start(budget, now=clock[0] - spent)   # spent: seconds of the budget gone before the search
         time_budget.score_first()
         run.args.score_max, run.args.enrich_max = 60, limit
         with contextlib.redirect_stdout(io.StringIO()):
@@ -109,6 +110,17 @@ class GoodFitReading(unittest.TestCase):
 
     def test_nothing_else_is_read_while_the_first_has_not_said_its_jobs(self):
         self.assertEqual(self.second_reading(None), [])
+
+    def test_with_the_time_up_the_waiting_jobs_are_counted_however_late_the_good_fits_are_listed(self):
+        real = good_fits.unread
+
+        def late(*args):
+            time.sleep(0.3)   # the reading's thread is behind: the search reaches its count first (CI, 30 Dec 2026)
+            return real(*args)
+        with mock.patch.object(good_fits, 'unread', late), mock.patch.object(good_fits, 'GRACE', 30):   # a hang guard, not a pace
+            run, _ids, asked = self.search([90, 90, 90], limit=10, waiting=20, spent=181, scorer_waits=False)
+        self.assertEqual(asked, [], 'no time: no call')
+        self.assertEqual((run.runs[0]['enrich']['late'], run.runs[0]['enrich']['done']), (10, 0), 'the run\'s 10, each said once')
 
     def assert_paid(self, counts, calls):
         """The run's record holds every call of both readings: the monthly spend (src/ai/budget.py) is summed from it."""
