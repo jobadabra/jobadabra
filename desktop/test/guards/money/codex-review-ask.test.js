@@ -65,3 +65,21 @@ test('two runs from two quick pushes ask once: only the run whose push is still 
   assert.equal(ask('o/r', '1', run, HEAD), true, 'the newer push\'s run asks');
   assert.equal(posts.length, 1);
 });
+
+// Why (30 Dec 2026, owner: "isn't codex being triggered automatically on PR creation?"): #5453 and #5455 sat at "Codex: not reviewed". askFor said yes, then ask() read the commit of a review that did not
+// exist yet and threw, and the step's continue-on-error hid it. The test above asked only askFor.
+test('a new draft Codex has never seen is asked, once', async () => {
+  const {ask: askCodex} = await import('../../../../tools/codex-label.mjs');
+  const comments = [];
+  const run = (...args) => {
+    if (args.includes('-f')) { comments.push({user: {login: 'github-actions[bot]'}, created_at: PUSHED, body: args.at(-1).replace(/^body=/, '')}); return '{}'; }
+    const path = args[1];
+    if (/\/pulls\/\d+$/.test(path)) return JSON.stringify(pull({draft: true}));
+    if (path.includes('/comments')) return JSON.stringify([comments]);
+    if (path.includes('/check-suites')) return JSON.stringify({check_suites: [{created_at: PUSHED}]});
+    return JSON.stringify({commit: {committer: {date: PUSHED}}});
+  };
+  assert.equal(askCodex('o/r', '1', run, HEAD), true);
+  assert.equal(askCodex('o/r', '1', run, HEAD), false, 'a rerun of the same opening');
+  assert.deepEqual(comments.map(c => c.body), [ASK(HEAD)]);
+});

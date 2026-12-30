@@ -145,7 +145,7 @@ export function ask(repo, pr, run = gh, pushed = '') {
   const pushedAt = pushTimeOf(suites, JSON.parse(run('api', base + '/commits/' + sha)).commit?.committer?.date);
   if (!askFor(pull, comments, pushedAt)) { console.log('#' + pr, 'no Codex ask'); return false; }
   // The same own change as a clean reviewed commit: that review carries over, and no allowance is spent.
-  const reviewed = reviewOf(comments).commit_sha, clean = ['no findings', 'resolved'].includes(stateOf(comments, reviewed)) || said(comments, laterMark(reviewed));
+  const reviewed = reviewOf(comments)?.commit_sha, clean = ['no findings', 'resolved'].includes(stateOf(comments, reviewed)) || said(comments, laterMark(reviewed));
   const diff = clean ? compareOwn(run, repo, pull.base?.ref || 'main', reviewed, sha) : null;
   if (diff && !diff.changed.length) {
     run('api', base + '/issues/' + pr + '/comments', '-f', `body=Codex's review of \`${reviewed.slice(0, 7)}\` carries over to \`${sha.slice(0, 7)}\`: the PR's own change is the same.\n\n${carriedMark(sha, reviewed)}`);
