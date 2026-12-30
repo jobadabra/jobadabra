@@ -5,7 +5,7 @@
 // Why (31 Oct 2026, owner, a8): move the app's test clock past the cut-off wait and read its handoff decision; the step's hang cap is the only real clock.
 // Job: wait on state
 /* global document, window */
-import {HIDDEN_NEED, autoFormOf, backgroundOf, closeHiddenBrowser, evaluateOn, hiddenTargets, kitSeeder, linkRuntime, openSessionCard, sessionOf, skipJob, withBotCheckJudge} from './background-proof.mjs';
+import {HIDDEN_NEED, autoFormOf, backgroundOf, closeHiddenBrowser, evaluateOn, hiddenTargets, kitSeeder, linkRuntime, moveSaid, openSessionCard, sessionOf, skipJob, withBotCheckJudge} from './background-proof.mjs';
 import {hangOf, moveAppWaitClock, pollOwnedBackground, startJob, waitOn} from './apply-hold.mjs';
 import {FORMS} from './forms.mjs';
 import {appLogLines} from './app-log.mjs';
@@ -144,8 +144,9 @@ export async function runRestartSteps(ctx, {urls}) {
       // The drawer is open on it while the app refills (24 Dec 2026, #5408's red: the drawer's own look for the check made the form the person's, review_requested, and ended the refill).
       await openSessionCard(ctx.page, checkForm);
       check.what = 'after the start the form at the check was not filled again and moved';
-      const moved = await waitOn(ctx, check, atCheck, record => record?.restored && record.ownBrowser && record.ownBrowser !== 'moving');
-      if (moved.ownBrowser !== 'shown') throw new Error(`the refilled form did not move to Jobadabra's browser: ${moved.ownBrowser} (reason ${moved.reason})`);
+      const moved = await waitOn(ctx, check, atCheck, record => record?.restored && record.ownBrowser && record.ownBrowser !== 'moving')
+        .catch(error => { throw new Error(`${error.message} | ${moveSaid(ctx.profile)}`); });
+      if (moved.ownBrowser !== 'shown') throw new Error(`the refilled form did not move to Jobadabra's browser: ${moved.ownBrowser} (reason ${moved.reason}) | ${moveSaid(ctx.profile)}`);
       if (refills() - refilledBefore !== 1 || handedInFill() - handedBefore !== 1) throw new Error(`the app did not fill the form once by itself up to the check (refills: ${refills() - refilledBefore})`);
       await onlyThere('after the refill');
       const soFar = opened(), looked = lines(/forms from the last run looked at/).length;
