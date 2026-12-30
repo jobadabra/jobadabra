@@ -86,8 +86,8 @@ class FakeTracker:
         return {'id': '4c79aec0-91df-4dcc-8a88-27cd4d43a5ef', 'url': 'https://notion.test/weekly'}
 
 
-INSIGHT = {'skip': False, 'category': 'Skills', 'headline': 'Prometheus is in 3/3 of your eligible jobs & not on your CV',
-           'evidence': ['Prometheus: 3/3 eligible jobs (100%)', 'Kubernetes: 2/3 (67%)'],
+INSIGHT = {'skip': False, 'category': 'Skills', 'headline': 'Prometheus is in every eligible job & not on your CV',
+           'figures': ['all.tech.prometheus', 'all.tech.kubernetes'], 'evidence': [],
            'action': 'Add Prometheus work to the CV if you have it; otherwise a 2-week project.',
            'confidence': 'medium', 'basis': 'Market', 'sample_size': 3}
 
@@ -228,7 +228,7 @@ class RunTests(unittest.TestCase):
         self.assertAlmostEqual(props['Cost (USD)']['number'], 0.016)  # 6000 in x $2 + 400 out x $10
         self.assertEqual((stats['done'], round(stats['usd'], 3)), (1, 0.016))
         payload = json.loads(client.calls[0]['messages'][0]['content'].split('\n', 1)[1])
-        self.assertEqual(set(payload), {'market', 'applications', 'interviews', 'recent_insights', 'learning'})
+        self.assertEqual(set(payload), {'market', 'applications', 'interviews', 'recent_insights', 'learning', 'figures'})
         self.assertIn(PROFILE, client.calls[0]['system'][0]['text'])
 
     def test_the_daily_email_gets_two_lines_never_the_numbers_or_the_confidence(self):
