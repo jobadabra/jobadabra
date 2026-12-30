@@ -149,6 +149,21 @@ class NotionOfflineTests(unittest.TestCase):
             self.assertFalse(field_redraft.refresh_quietly())
         self.assertFalse(notion_outage.seen())
 
+    def test_a_5xx_answer_is_said_apart_from_no_answer(self):
+        # Why (30 Dec 2026): the app holds back a run whose only trouble is no answer, so an HTTP failure must not read like one.
+        refused = urllib.error.HTTPError('https://api.notion.com/v1/pages', 503, 'unavailable', None, None)
+        self.assertEqual(notion_outage.said(urllib.error.URLError('offline')), 'Notion could not be reached')
+        self.assertEqual(notion_outage.said(refused), 'Notion could not be reached (HTTP 503)')
+        notion_outage.mark(refused)
+        self.assertEqual(notion_outage.said(), 'Notion could not be reached (HTTP 503)')
+        stores = SimpleNamespace(name='notion', matches=SimpleNamespace(sync=mock.Mock(side_effect=refused)))
+        run = {'warnings': []}
+        with mock.patch.object(daily_search, 'for_job_matches', return_value=[]), \
+                mock.patch.object(daily_search.store, 'digest_jobs', return_value=[]), \
+                mock.patch.object(daily_search.source_yield, 'run'), mock.patch.object(daily_search.step_yield, 'run'):
+            daily_search.save_matches(SimpleNamespace(mode='scheduled', auto_kit_max=0), stores, object(), run, {}, frozenset(), frozenset(), 'start')
+        self.assertEqual(run['warnings'], ['Job Matches sync skipped: Notion could not be reached (HTTP 503)'])
+
     def test_job_matches_write_failure_is_a_warning_and_does_not_stop_the_search(self):
         stores = SimpleNamespace(name='notion', matches=SimpleNamespace(sync=mock.Mock(side_effect=urllib.error.URLError('offline'))))
         args = SimpleNamespace(mode='scheduled', auto_kit_max=0)

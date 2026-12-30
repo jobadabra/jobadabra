@@ -18,7 +18,7 @@ def scheduled_updates(args, stores, run, open_urls, datetime):
         try:
             print(ledger_store.sync(stores))
         except Exception as error:
-            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
+            reason = notion_outage.said(error) if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
             print(f'Warning: ledger sync skipped: {reason}')
             run['warnings'].append(f'ledger sync skipped: {reason}')
         # Saved / Kit ready jobs whose posting was taken down (their board confirms it) → Closed, named in the report.
@@ -26,14 +26,14 @@ def scheduled_updates(args, stores, run, open_urls, datetime):
             summary, run['gone_titles'] = ledger_store.close_gone(stores, open_urls)
             print(summary)
         except Exception as error:
-            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
+            reason = notion_outage.said(error) if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
             print(f'Warning: taken-down check skipped: {reason}')
             run['warnings'].append(f'taken-down check skipped: {reason}')
         # A recorded interview whose application still says Interview scheduled (saved before the app moved it on).
         try:
             print(interviews.sweep(stores=stores))
         except Exception as error:
-            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else type(error).__name__
+            reason = notion_outage.said(error) if stores.name == 'notion' and notion_outage.is_unreachable(error) else type(error).__name__
             print(f'Warning: interview sweep skipped: {reason}')
             run['warnings'].append(f'interview sweep skipped: {reason}')
     if args.mode == 'scheduled' and stores.name == 'notion' and not features.disabled('notion'):
@@ -42,7 +42,7 @@ def scheduled_updates(args, stores, run, open_urls, datetime):
             funnel.write(stores, funnel.funnel(funnel.reached(stores)),
                          datetime.now(timezone.utc).strftime('%d %b %H:%M UTC'))
         except Exception as error:
-            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
+            reason = notion_outage.said(error) if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
             print(f'Warning: funnel update skipped: {reason}')
             run['warnings'].append(f'funnel update skipped: {reason}')
 

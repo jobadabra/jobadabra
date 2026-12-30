@@ -11,6 +11,7 @@ updated: 2026-12-21
 - The repo is public and the AI reads text strangers wrote: the AI's code runs only in the no-network box (`tools/feedback-ai-sandbox.sh`), tokens stay in the driver, PR text and diff are leak-scanned (`leaks()`, `prText()` in `tools/fixer/leaks.mjs`).
 - Walls: allowed and denied paths, at most 8 files and 60 KB; a refused change is final, never patched up afterwards.
 - Proof: the changed tests must fail on a clean checkout and pass with the change (`proof()`); a fix without a test is not opened.
+- A run that only got no answer from Notion is a Sentry error once it lasts (3 runs over an hour, `desktop/lib/notion-dropout.js`); any HTTP answer is one at once.
 - Severity is what the person feels: high blocks the journey, medium confuses or needs a workaround, low is barely noticeable; a wording change is low. Enforced in `desktop/e2e/lib/severity.mjs`.
 - The Sentry fixer takes only real, fresh, non-one-off issues without an open PR (`tools/sentry-fixer/lib.mjs`); end-to-end runs never count.
 - Every AI step here runs through the broker on the owner's plan, never an API key ([ai hub](ai.md)).

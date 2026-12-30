@@ -168,7 +168,7 @@ class Tracker:
                     if made:
                         return made
             except Exception as error:
-                if retry.ask_again(error, method, path, last=attempt == self.RETRIES):
+                if retry.ask_again(error, method, path, last=attempt == self.RETRIES, sleep=self.sleep):
                     continue
                 raise
 

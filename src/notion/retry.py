@@ -7,13 +7,17 @@ tests/unit/notion/test_notion_retry.py tests every cell).
 - Cloudflare's 520/522/524 (the answer was lost; never retried before): a read, a query, a search, a property update or archive is sent
   again; a new page only after that Job URL lookup; appended blocks, a page with no Job URL and anything else fail as before.
 - No answer in time, or the connection dropped (ask_again): a read is asked once more, then it is "Notion did not answer"; a write fails as before, it may have been done.
+- The name api.notion.com did not resolve: nothing left this computer, so any request is sent once more after LOOKUP_PAUSE_S, once per outage.
 9 Oct 2026: a 520 on POST pages stopped a Move to Notion (mac-e4 chose the 502-504 cells: keep today's retries, add the lookup).
 """
+import socket
+
 from .. import notion_outage, slow_read
 
 BUSY = {429}
 DOWN = {502, 503, 504}
 EDGE = {520, 522, 524}
+LOOKUP_PAUSE_S = 2
 # LOOKUP: a new page with a Job URL is looked up first; with none, LOOKUP fails and LOOKUP_OR_RETRY sends it again as before.
 RETRY, LOOKUP, LOOKUP_OR_RETRY, FAIL = 'retry', 'look up, else fail', 'look up, else retry', 'fail'
 # Kinds of request: 'safe' (sending it twice changes nothing), 'create' (POST pages), 'append' (PATCH blocks/…/children), 'other'.
@@ -47,11 +51,18 @@ def reads(method, path):
     return method == 'GET' or (method == 'POST' and kind(method, path) == 'safe')
 
 
-def ask_again(error, method, path, last=False):
+def ask_again(error, method, path, last=False, sleep=None):
     """For a request that failed without an HTTP answer: True to ask once more, False to raise it; a read that stayed silent raises slow_read.NoAnswer.
-    While Notion is already unreachable in this run the wait is not doubled, so an outage costs one extra wait, not one per read."""
+    While Notion is already unreachable in this run the wait is not doubled, so an outage costs one extra wait, not one per read.
+    `sleep` (seconds) is the caller's pause, used before a request whose name did not resolve is sent again."""
     already = notion_outage.seen()
     notion_outage.mark(error)
+    # Why (30 Dec 2026, Sentry APP-77 to 79): a lookup that fails for a moment skipped writes; unsent, so sending it again cannot make a copy.
+    if isinstance(getattr(error, 'reason', error), socket.gaierror):
+        if already or last or sleep is None:
+            return False
+        sleep(LOOKUP_PAUSE_S)
+        return True
     if not (slow_read.unanswered(error) and reads(method, path)):
         return False
     if already or last:

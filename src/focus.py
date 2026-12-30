@@ -459,7 +459,8 @@ def main(argv=None):
         from . import notion_outage
         if stores.name != 'notion' or not notion_outage.is_unreachable(error):
             raise
-        print('Warning: Focus could not read Notion; reminder skipped.')
+        code = f' (HTTP {error.code})' if hasattr(error, 'code') else ''
+        print(f'Warning: Focus could not read Notion{code}; reminder skipped.')
         return 0
     if args.command == 'remind':
         text = reminder(focus)

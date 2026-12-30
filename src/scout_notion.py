@@ -37,7 +37,7 @@ def active_sources(db, stores=None, static=(), index=()):
                 sources.setdefault((system, slug), {'company': name, 'ats': system, 'slug': slug})
         except Exception as error:  # the store unreachable (Notion down): crawl what we know locally.
             from . import notion_outage
-            reason = 'Notion could not be reached' if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
+            reason = notion_outage.said(error) if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
             print(f'Warning: Employers & Sources not read: {reason}')
     return list(sources.values())
 
