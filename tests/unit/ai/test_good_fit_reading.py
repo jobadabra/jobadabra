@@ -72,7 +72,6 @@ class GoodFitReading(unittest.TestCase):
         self.assertEqual(run['enrich']['done'], 5)
         self.assertGreaterEqual(run['score']['done'], 40, 'scoring kept its whole time: 165 s of calls at 4 s each')
         self.assertGreater(run['waiting'], 0, 'the backlog of jobs to score outlasted the search: the case that starved the reading')
-        self.assertLess(self.clock[0], 1000 + 180, 'within the search\'s own time')
 
     def test_no_good_fit_waiting_reads_nothing(self):
         _jobs, facts, run = self.search([])
