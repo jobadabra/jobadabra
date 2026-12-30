@@ -1,7 +1,11 @@
 // Free AI on the app side (lib/ai-free.js): the install's own token becomes the Anthropic key, the SDKs follow our website, an own key leaves it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {apply, isFreeKey, migrate, start, stop, FREE_BASE} from '../../../lib/ai-free.js';
+import {createStorage} from '../../../lib/storage.js';
 import {keyless} from '../../keyless-ai.js';
 import {strictSetSecret} from '../../strict-set-secret.js';
 
@@ -43,6 +47,32 @@ test('an install that had the $1 credit moves to Free at start-up; one that did 
   const plain = storage({aiEngine: 'api'});
   assert.deepEqual(await migrate(plain, {}, site()), {ok: true, moved: false});
   assert.equal(plain.secrets.ANTHROPIC_API_KEY, undefined);
+});
+
+// 29 Dec 2026 (owner's computer): an import without keys brought a Built-in AI key sealed for another computer; nothing made a new one and the app said "AI is not connected".
+const imported = (settings, names = ['ANTHROPIC_API_KEY']) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-imported-'));
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(settings));
+  fs.writeFileSync(path.join(dir, 'secrets.json'), JSON.stringify(Object.fromEntries(names.map(name => [name, 'other-computer:JPF1.old.tok']))));
+  const crypto = {encrypt: value => `this-computer:${value}`, decrypt: sealed => { if (!sealed.startsWith('this-computer:')) throw new Error('cannot decrypt'); return sealed.slice('this-computer:'.length); }};
+  return createStorage(dir, crypto);
+};
+
+test('start-up renews the Built-in AI key this computer cannot read (an import without keys)', async () => {
+  const env = {}, seen = [], st = imported({aiFree: true, aiEngine: 'api'}, ['ANTHROPIC_API_KEY', 'JOBADABRA_TRIAL_KEY']);
+  assert.equal(st.secret('ANTHROPIC_API_KEY'), '');
+  assert.deepEqual(await migrate(st, env, site(seen)), {ok: true, moved: true});
+  assert.equal(seen.length, 1);
+  assert.match(st.secret('ANTHROPIC_API_KEY'), /^JPF1\..+\.tok123$/);
+  assert.equal(env.ANTHROPIC_BASE_URL, FREE_BASE);
+});
+
+test('start-up leaves a readable key, another chosen AI and an own-key install alone', async () => {
+  const seen = [];
+  const readable = imported({aiFree: true, aiEngine: 'api'}); readable.setSecret('ANTHROPIC_API_KEY', 'JPF1.mine.tok');
+  for (const st of [readable, imported({aiFree: true, aiEngine: 'cli'}), imported({aiEngine: 'api'})]) assert.deepEqual(await migrate(st, {}, site(seen)), {ok: true, moved: false});
+  assert.deepEqual(seen, []);
+  assert.equal(readable.secret('ANTHROPIC_API_KEY'), 'JPF1.mine.tok');
 });
 
 test('an install that still has only the old setting goes through Free AI at once (no gap before the move)', () => {

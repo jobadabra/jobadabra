@@ -68,12 +68,15 @@ export async function oneRun(storage, env = process.env, fetcher = globalThis.fe
     ANTHROPIC_BASE_URL: (env.JOBADABRA_E2E && env.JOBADABRA_E2E_AI_BASE_URL) || FREE_BASE}};
 }
 
-// At start-up: an install that had the $1 credit (a JP1.… key) gets its Free AI token, silently. Never throws.
+// At start-up: an install that had the $1 credit (a JP1.… key) gets its Free AI token, silently; so does one on Built-in AI whose key slot is empty here. Never throws.
+// Why (29 Dec 2026, owner's computer): an import without keys kept "Built-in AI" chosen but its key sealed for another computer, and the app said "AI is not connected"
+// for good. The key is the app's own, not the person's, so the app makes it again. Another chosen AI is never switched (`aiEngine`).
 export async function migrate(storage, env = process.env, fetcher = globalThis.fetch) {
   const settings = storage.settings();
-  if (!settings.aiTrial || settings.aiFree) return {ok: true, moved: false};
+  const lost = !!settings.aiFree && (settings.aiEngine || 'api') === 'api' && !storage.secret('ANTHROPIC_API_KEY');
+  if (!lost && (!settings.aiTrial || settings.aiFree)) return {ok: true, moved: false};
   const result = await start(storage, env, fetcher);
-  appLog('ai', 'Built-in AI asked for', {ok: result.ok, decidedBy: 'the app: the old $1 credit moves over'});
+  appLog('ai', 'Built-in AI asked for', {ok: result.ok, decidedBy: lost ? 'the app: Built-in AI is chosen and its key cannot be read here' : 'the app: the old $1 credit moves over'});
   return {...result, moved: !!result.ok};
 }
 
