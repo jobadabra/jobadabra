@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {gate, priorLines, reviewPayload} from '../../../../tools/claude-review.mjs';
-import {ask, carriedMark, lateNotes, wantedLabel} from '../../../../tools/codex-label.mjs';
+import {ask, carriedMark, lowNotes, wantedLabel} from '../../../../tools/codex-label.mjs';
+import {notesOf} from '../../../../tools/review-notes-later.mjs';
 import {compareOwn, unchangedSince} from '../../../../tools/review-carry.mjs';
 
 const OLD = 'a'.repeat(40), HEAD = 'b'.repeat(40);
@@ -129,15 +130,15 @@ test('Codex: the carried marker counts only from the workflow\'s own account', (
   assert.equal(wantedLabel([summary(OLD), mark('stranger')], HEAD), 'Codex: not re-reviewed');
 });
 
-test('Codex: only a P3 from a later review on unchanged code is set aside; a P2 holds', () => {
-  const thread = (badge, at) => ({id: 't', isResolved: false, path: 'a.js', originalLine: 11, comments: {nodes: [{author: {login: 'chatgpt-codex-connector'}, body: `![${badge} Badge](u) note`, pullRequestReview: {commit: {oid: at}}}]}});
-  const told = (...threads) => lateNotes('o/r', '7', 'main', (...args) => args[1] === 'graphql'
-    ? JSON.stringify({data: {repository: {pullRequest: {reviews: {nodes: [OLD, HEAD].map(oid => ({author: {login: 'chatgpt-codex-connector'}, commit: {oid}}))}, reviewThreads: {nodes: threads}}}}})
-    : JSON.stringify({files: [file('a.js', OWN)]})).length;
+test('Codex: a P3 is set aside and collected for later; a P2 holds, also beside a P3', () => {
+  const thread = (badge, at) => ({id: 't', isResolved: false, path: 'a.js', originalLine: 11, comments: {nodes: [{url: 'u/' + badge, author: {login: 'chatgpt-codex-connector'}, body: `**<sub><sub>![${badge} Badge](u)</sub></sub>  A note**`, pullRequestReview: {commit: {oid: at}}}]}});
+  const told = (...threads) => lowNotes('o/r', '7', () => JSON.stringify({data: {repository: {pullRequest: {reviewThreads: {nodes: threads}}}}})).length;
   assert.equal(told(thread('P3', HEAD)), 1);
+  assert.equal(told(thread('P3', OLD)), 1, 'the first review\'s P3 too (owner, 30 Dec 2026)');
   assert.equal(told(thread('P2', HEAD)), 0);
-  assert.equal(told(thread('P3', OLD)), 0, 'the first review\'s note holds');
   assert.equal(told(thread('P3', HEAD), thread('P2', HEAD)), 0);
+  const listed = notesOf({number: 7, url: 'p', reviewThreads: {nodes: [thread('P3', HEAD), thread('P2', HEAD), {...thread('P3', OLD), isResolved: true}]}});
+  assert.deepEqual(listed.map(n => [n.url, n.title, n.thread]), [['u/P3', 'A note', 't']]);
 });
 
 test('both shared workflows check out the module their scripts import', () => {

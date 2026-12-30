@@ -56,6 +56,7 @@ on:
       - 'tools/claude-review.mjs'   # desktop/test/guards/money/review-carry.test.js
       - 'tools/notes-fix.mjs'   # desktop/test/tooling/ci/notes-fix.test.js
       - 'tools/review-carry.mjs'   # desktop/test/guards/money/review-carry.test.js
+      - 'tools/review-notes-later.mjs'   # desktop/test/guards/money/review-carry.test.js
       - 'docs/about-you-readers.json'   # the same test checks the file is not stale
       - 'tools/rename-inventory.mjs'   # desktop/test/unit/main/rename-guard.test.js runs it with --check
       - 'tools/rename-map.json'   # the map it reads

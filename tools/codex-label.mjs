@@ -1,16 +1,16 @@
 // Keep a single Codex label per PR using only the GitHub connector's code-review summary.
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {compareOwn, unchangedSince} from './review-carry.mjs';
+import {compareOwn} from './review-carry.mjs';
 
 const colors = {
   'not reviewed': 'cfd3d7', 'not re-reviewed': 'cfd3d7', reviewing: '0969da',
   'no findings': '238636', findings: 'e36209', resolved: '1f883d', failed: 'b60205', unknown: 'cfd3d7',
 };
 
-/** Our own marker comments, read only from the workflow's account: a clean review carried to a head whose own change is the same, and a reviewed head whose only open notes are late low ones. */
+/** Our own marker comments, read only from the workflow's account: a clean review carried to a head whose own change is the same, and a reviewed head whose only open notes are low ones. */
 export const carriedMark = (head, from) => `<!-- codex-carried: ${head} from=${from} -->`;
-/** The marker of a reviewed head whose only open Codex notes are late low ones. */
+/** The marker of a reviewed head whose only open Codex notes are low ones. */
 export const laterMark = head => `<!-- codex-later: ${head} -->`;
 const said = (comments, mark) => comments.some(c => c.user?.login === 'github-actions[bot]' && (c.body || '').includes(mark));
 
@@ -67,40 +67,33 @@ export function askFor(pull, comments, pushedAt) {
 }
 
 const THREADS = `query($owner: String!, $name: String!, $pr: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
-  reviews(first: 100) { nodes { author { login } commit { oid } } }
-  reviewThreads(last: 100) { nodes { id isResolved path originalLine comments(first: 1) { nodes { author { login } body pullRequestReview { commit { oid } } } } } } } } }`;
+  reviewThreads(last: 100) { nodes { isResolved path originalLine comments(first: 1) { nodes { author { login } body } } } } } } }`;
 const CODEX = 'chatgpt-codex-connector';   // the same account as BOT, as GraphQL names it
 
+/** True for a review thread Codex opened as P3, its low: `thread` as GraphQL lists it. */
+export const isCodexLow = thread => thread?.comments?.nodes?.[0]?.author?.login === CODEX && /!\[P3 Badge\]/.test(thread.comments.nodes[0].body || '');
+/** A Codex note's text without its badge and markup, on one line. */
+export const codexText = body => String(body || '').replace(/<[^>]+>|!\[[^\]]*\]\([^)]*\)|\*\*/g, '').replace(/\s+/g, ' ').trim();
+
 /**
- * The open Codex threads when every one of them is a late low note: a P3, from a review after the PR's first, about code unchanged since the review before it; else [].
- * Why (owner, 21 Dec 2026, asked by the coordinator: "Don't hold"; "Codex: P3 = low, P2 and up = holding"). Any doubt is [], so it holds.
+ * The open Codex threads when every one of them is a P3; else [].
+ * Why (owner, 30 Dec 2026: "Can we implement same thing as for claude, resolving the small notes later on ?", then "yes" to every Codex P3): it holds no PR and is fixed later, as a low Claude note is.
+ * P2 and up holds (owner, 21 Dec 2026). It replaces the 21 Dec limit to later reviews about unchanged code. Any doubt is [], so it holds.
  */
-export function lateNotes(repo, pr, base, run) {
+export function lowNotes(repo, pr, run) {
   try {
     const [owner, name] = repo.split('/');
     const data = JSON.parse(run('api', 'graphql', '-f', `query=${THREADS}`, '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `pr=${pr}`)).data.repository.pullRequest;
-    const heads = [...new Set(data.reviews.nodes.filter(r => r.author?.login === CODEX).map(r => r.commit?.oid))];
     const open = data.reviewThreads.nodes.filter(t => !t.isResolved && t.comments.nodes[0]?.author?.login === CODEX);
-    const diffs = new Map();
-    const late = t => {
-      const first = t.comments.nodes[0], at = first.pullRequestReview?.commit?.oid, i = heads.indexOf(at);
-      if (!/!\[P3 Badge\]/.test(first.body) || i < 1) return false;
-      if (!diffs.has(at)) diffs.set(at, compareOwn(run, repo, base, heads[i - 1], at));
-      return unchangedSince(diffs.get(at), t.path, t.originalLine);
-    };
-    return open.length && open.every(late) ? open : [];
-  } catch (error) { console.error(`codex-label: late notes not told, so they hold: ${error.message}`); return []; }
+    return open.length && open.every(isCodexLow) ? open : [];
+  } catch (error) { console.error(`codex-label: low notes not told, so they hold: ${error.message}`); return []; }
 }
 
-/** Lists late low notes "For later" once per head and resolves their threads where the token may (the marker alone keeps them from holding). */
+/** Lists the low notes "For later" once per head. Their threads stay open: tools/review-notes-later.mjs collects them from there; the marker keeps them from holding. */
 function setAside(repo, pr, head, threads, comments, run) {
   if (said(comments, laterMark(head))) return;
-  const lines = threads.map(t => `- \`${t.path}:${t.originalLine}\` ${String(t.comments.nodes[0].body).replace(/<[^>]+>|!\[[^\]]*\]\([^)]*\)|\*\*/g, '').replace(/\s+/g, ' ').trim()}`);
-  run('api', `repos/${repo}/issues/${pr}/comments`, '-f', `body=**For later** (new low Codex notes about code unchanged since its last review; nothing to do before the merge):\n\n${lines.join('\n')}\n\n${laterMark(head)}`);
-  for (const t of threads) {
-    try { run('api', 'graphql', '-f', 'query=mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { id } } }', '-F', `id=${t.id}`); }
-    catch (error) { console.error(`codex-label: thread not resolved: ${error.message}`); }
-  }
+  const lines = threads.map(t => `- \`${t.path}:${t.originalLine}\` ${codexText(t.comments.nodes[0].body)}`);
+  run('api', `repos/${repo}/issues/${pr}/comments`, '-f', `body=**For later** (low Codex notes; nothing to do before the merge):\n\n${lines.join('\n')}\n\n${laterMark(head)}`);
 }
 
 const retry = fileURLToPath(new URL('./gh_retry.py', import.meta.url));
@@ -120,8 +113,8 @@ export function sync(repo, pr, run = gh) {
     if (pull.state !== 'open') return;
     const comments = JSON.parse(run('api', issue + '/comments?per_page=100', '--paginate', '--slurp')).flat();
     let wanted = wantedLabel(comments, pull.head.sha);
-    const late = wanted === 'Codex: findings' && reviewOf(comments)?.commit_sha === pull.head.sha ? lateNotes(repo, pr, pull.base.ref, run) : [];
-    if (late.length) { setAside(repo, pr, pull.head.sha, late, comments, run); wanted = 'Codex: resolved'; }
+    const low = wanted === 'Codex: findings' && reviewOf(comments)?.commit_sha === pull.head.sha ? lowNotes(repo, pr, run) : [];
+    if (low.length) { setAside(repo, pr, pull.head.sha, low, comments, run); wanted = 'Codex: resolved'; }
     const have = pull.labels.map(l => l.name).filter(n => n.startsWith('Codex: '));
     console.log('#' + pr, wanted);
     if (have.length === 1 && have[0] === wanted) return;
