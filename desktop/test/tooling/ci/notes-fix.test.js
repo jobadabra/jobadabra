@@ -86,6 +86,7 @@ test('after the merge each note is answered in its thread and resolved; a left o
   const calls = view => { const made = []; settle('o/r', 9, (...args) => { if (args[1] === 'view') return JSON.stringify(view); made.push(args.join(' ')); return '{}'; }); return made; };
   const made = calls(pr);
   assert.equal(made.filter(c => c.includes('t=T1')).length, 2);
+  assert.deepEqual(made.filter(c => c.startsWith('--repeatable ')).map(c => /resolveReviewThread/.test(c)), [true], 'only resolving is harmless to repeat: a reply tried twice is posted twice');
   assert.ok(!made.some(c => c.includes('t=T3')));
   assert.ok(made.some(c => c.startsWith('pr comment 2') && c.includes('notes-later-done')));
   assert.deepEqual(calls({...pr, isCrossRepository: true}), []);
