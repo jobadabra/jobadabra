@@ -48,17 +48,9 @@ export function readDraft(repo, pull, api = json) {
     mergeable: full.mergeable_state, verdict: verdict?.state || 'pending', reviews};
 }
 
-/** One flip. A refused one is a warning that names the PR, never a red sweep: the PR stays a draft and the next tick tries again. `run`: execFileSync, or a test's stand-in. */
-export function markReady(repo, pull, env, run = execFileSync, out = console.log) {
-  try {
-    run('gh', ['pr', 'ready', String(pull.number), '-R', repo], {stdio: 'inherit', env});
-    out(`${repo} #${pull.number}: READY on ${pull.head.sha.slice(0, 7)}, marked ready (its watcher did not)`);
-  } catch (error) { out(`::warning::${repo} #${pull.number}: ready by the rule, but GitHub refused to mark it ready: ${String(error.message || error).split('\n')[0]}`); }
-}
-
 /** Marks every READY draft ready in each repo of `repos`. Reads use GH_TOKEN (the repos are public); the flip uses GH_FLIP_TOKEN, the CI app's token, since GitHub refuses
- *  markPullRequestReadyForReview to the Actions token ("Resource not accessible by integration", run 51588698334, 24 Dec 2026). A refused read is listed with its repo, the others still go and the
- *  exit code is then 1, so the sweep's job turns red. A refused flip only warns (markReady). */
+ *  markPullRequestReadyForReview to the Actions token ("Resource not accessible by integration", run 51588698334, 24 Dec 2026). A refused flip or read is listed with its repo and the
+ *  others still go; the exit code is then 1, so the sweep's job turns red. */
 function sweep(repos = (process.env.SWEEP_REPOS || process.env.GITHUB_REPOSITORY || '').split(/[\s,]+/).filter(Boolean)) {
   let failed = 0;
   const flip = process.env.GH_FLIP_TOKEN ? {...process.env, GH_TOKEN: process.env.GH_FLIP_TOKEN} : process.env;
@@ -69,7 +61,8 @@ function sweep(repos = (process.env.SWEEP_REPOS || process.env.GITHUB_REPOSITORY
       try {
         const hold = holdOf(readDraft(repo, pull));
         if (hold) { console.log(`${repo} #${pull.number}: stays a draft (${hold})`); continue; }
-        markReady(repo, pull, flip);
+        execFileSync('gh', ['pr', 'ready', String(pull.number), '-R', repo], {stdio: 'inherit', env: flip});
+        console.log(`${repo} #${pull.number}: READY on ${pull.head.sha.slice(0, 7)}, marked ready (its watcher did not)`);
       } catch (error) { failed += 1; console.log(`::error::${repo} #${pull.number}: the sweep failed: ${String(error.message || error).split('\n')[0]}`); }
     }
   }
