@@ -198,8 +198,8 @@ const pickKind = found => { if (!found.choice) return ''; if (found.catchAll) re
 // when its words know none of them), in any language: lib/option-pick.js, kept per meaning and set of buttons. Labels only, never a value.
 export async function pickChoice(storage, body, {client} = {}) {
   if (body?.consent === true && storage.settings().acceptConsents === false) return {ok: true, choice: ''};
-  // Up to 60 choices, as many as the page sends (a long menu's first page: the answer may sit past the 20th).
-  const options = (Array.isArray(body?.options) ? body.options : []).map(text => String(text).replace(/\s+/g, ' ').trim().slice(0, 120)).filter(Boolean).slice(0, 60);
+  // Up to 300 choices, as many as the page sends: no country list is longer (31 Dec 2026: cut at 60, a country past the letter D was never among them).
+  const options = (Array.isArray(body?.options) ? body.options : []).map(text => String(text).replace(/\s+/g, ' ').trim().slice(0, 120)).filter(Boolean).slice(0, 300);
   const value = String(body?.value || '').slice(0, 80), label = String(body?.label || '').slice(0, 80);
   const searchable = body?.searchable === true, tried = (Array.isArray(body?.tried) ? body.tried : []).map(text => String(text).slice(0, 80)).slice(0, 3);   // a search box, and what was typed in it (lib/option-pick.js)
   if ((!options.length && !searchable) || !value) return {ok: true, choice: ''};

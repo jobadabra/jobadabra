@@ -125,7 +125,7 @@
   const traceChoices = (row, rowOf) => {
     // The form's own choices (never a value): the app keeps the question's kind (desktop/lib/question-formats.js). A menu's placeholder (an option with an empty value) is not a choice.
     const menu = (el => (el?.tagName === 'SELECT' ? el : null))(D.byId(row.field) || D.one(`select[name="${CSS.escape(row.field)}"]`));
-    const choices = (menu ? Array.from(menu.options).filter(o => o.value !== '').map(o => o.text.replace(/\s+/g, ' ').trim()) : rowOf[row.field]?.options || row.options || []).filter(Boolean).slice(0, 60).map(option => String(option).slice(0, 120));
+    const choices = (menu ? Array.from(menu.options).filter(o => o.value !== '').map(o => o.text.replace(/\s+/g, ' ').trim()) : rowOf[row.field]?.options || row.options || []).filter(Boolean).slice(0, 300).map(option => String(option).slice(0, 120));
     return choices;
   };
 
