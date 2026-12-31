@@ -43,6 +43,15 @@ export async function consentState(storage, options = {}) {
   return {open: true, agreed: agreed(storage)};
 }
 
+/** The copy on our servers, for Settings: a yes to older words counts too, since what it allowed may still be stored. An unconfirmed take-back is told to the site again first.
+ *  -> {at, owed}: `at` = since when ('' for none), `owed` = taken back here, not confirmed there. No answer: what this computer knows. null while switched off. */
+export async function held(storage, options = {}) {
+  if (!usable()) return null;
+  await repeatWithdrawn(storage, options);
+  const got = await hosted.call(storage, ROUTE, options), {yes, owed} = kept(storage);
+  return {at: (got.ok ? got.store?.agreedAt : yes?.at) || '', owed: !!owed};
+}
+
 /** Whether the site takes the yes now, in these words (asks it; false when switched off or it does not answer). */
 export const open = async (storage, options) => (await consentState(storage, options)).open;
 
@@ -59,5 +68,7 @@ export async function give(storage, options = {}) {
 export async function withdraw(storage, options = {}) {
   if (!usable()) return {ok: false, error: 'not available'};
   keep(storage, {yes: null, owed: Date.now()});
+  // The site keeps each phone's "Allow" inside the copy, so it goes too: with a new yes each phone is asked again (store-ask.js), or it would stay shut out unasked.
+  if (storage.settings().storeAsked) storage.saveSettings({storeAsked: {...storage.settings().storeAsked, phones: []}});
   return {ok: await repeatWithdrawn(storage, options)};
 }

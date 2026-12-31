@@ -14,7 +14,7 @@ import stat
 import sys
 from pathlib import Path
 
-from . import base, job_page, open_stores
+from . import base, job_page, open_stores, sqlite_id
 
 ENTITIES = ('applications', 'events', 'matches', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs',
             'texts')
@@ -60,7 +60,8 @@ def server_copy(stores):
     read = {name: [{**row, 'url_key': base.url_key(row.get('url'))} for row in getattr(stores, name).list()]
             for name in ('applications', 'matches')}
     # Which store this was read from (its kind, and the database ids where it has them): the upload never deletes there what another store simply does not hold.
-    read['store'] = ':'.join([stores.name, *(str(getattr(getattr(stores, name), 'database_id', '') or '') for name in read)])
+    local = [sqlite_id.database_id(stores.applications.db)] if stores.name == 'sqlite' else []
+    read['store'] = ':'.join([stores.name, *local, *(str(getattr(getattr(stores, name), 'database_id', '') or '') for name in read if not local)])
     return read
 
 

@@ -135,6 +135,17 @@ test('another store never deletes what it does not hold', on(async () => {
   assert.equal(site.requests.flat().filter(op => op.delete).length, 0);
 }));
 
+test('a lost database replaced by an empty one, filled day by day, deletes nothing old', on(async () => {
+  const site = server(), mac = computer(), day = 24 * 60 * 60_000, found = [];
+  await pushStore(mac, {tables: {...tables(...many(30)), store: 'sqlite:one'}, post: site.post, now: () => 0});
+  for (let at = 1; at <= 10; at++) {
+    found.push(job(`new${at}`));
+    await pushStore(mac, {tables: {...tables(...found), store: 'sqlite:two'}, post: site.post, now: () => at * day});
+  }
+  assert.equal(site.requests.flat().filter(op => op.delete).length, 0);
+  assert.equal(site.records.size, 40);
+}));
+
 test('most of a table gone waits a week; a clean-up of a few does not wait', on(async () => {
   const site = server(), mac = computer(), week = 7 * 24 * 60 * 60_000;
   await pushStore(mac, {tables: tables(...many(30)), post: site.post, now: () => 0});

@@ -25,6 +25,9 @@ import {sending} from './quit-always-on.js';
 import {heldThere} from './restore.js';
 import {registerRestoreHandlers} from './restore-handlers.js';
 
+// The demo shows Settings → "On our servers" only while the server store is switched on for this run.
+const demoHeld = () => (storeConsent.storeOn() ? {at: '2026-12-28T10:00:00Z', owed: false} : null);
+
 /**
  * Registers the hosted Always on IPC. Takes main's shared services (`powerMonitor` only for the wake check of the dialog moments); returns nothing. At start it notes a missed check and
  * starts the inbox pull; a handler that fails answers {ok: false, error}. Data: settings.hostedSearch and the site's /api/hosted routes (lib/hosted-search.js).
@@ -86,6 +89,8 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     if (done.ok) storeRun?.run();   // the first upload starts at once; the window does not wait for it
     return done;
   });
+  ipcMain.handle('storeConsentHeld', async () => (DEMO ? demoHeld() : storeConsent.held(storage)));
+  ipcMain.handle('storeConsentWithdraw', async () => (DEMO ? {ok: true} : storeConsent.withdraw(storage)));
   ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : erased(() => hosted.turnOff(storage))));
   ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; await forgetPhones().catch(() => {}); return erased(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
   ipcMain.handle('hostedPush', async () => (DEMO || !hosted.state(storage).on ? {ok: true} : hosted.pushConfig(storage)));

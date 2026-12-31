@@ -76,7 +76,7 @@ export function changesOf(records, sent, read, {forget = false} = {}) {
   for (const [key, held] of Object.entries(sent)) {
     const [table] = key.split('/');
     if (records.has(key) || !read.has(table) || key === META) continue;   // the header is no list row
-    if (held.gone || !held.rev || (forget && table !== 'lists')) { delete sent[key]; continue; }
+    if (held.gone || !held.rev || (forget && Object.hasOwn(FIELDS, table))) { delete sent[key]; continue; }
     found.push({key, data: null, op: {opId: crypto.randomUUID(), table, id: held.id || key.slice(table.length + 1), base: held.rev, delete: true, ...(held.urlKey ? {urlKey: held.urlKey} : {})}});
   }
   return found;
