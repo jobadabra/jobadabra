@@ -41,6 +41,7 @@ export async function ensureKey(storage, {fetcher} = {}) {
 export const state = storage => ({on: false, skipped: false, email: '', ...storage.settings().hostedSearch});
 const save = (storage, patch) => storage.saveSettings({hostedSearch: {...state(storage), ...patch}});
 
+export const NO_ANSWER = 'Could not reach Jobadabra just now. Check your connection.';
 export const UNAVAILABLE = 'Always on is not available just now.';   // the line when the site gave no reason of its own (lib/ready-site.js tells them apart)
 const NO_KEY = 'Always on needs a regular install with its key.';
 export const TWIN_NO_WRITE = 'The live-test twin never changes Always on on our servers.';
@@ -65,8 +66,9 @@ export async function call(storage, route, {method = 'GET', body, fetcher = glob
     let {response, json} = await send();
     // The site takes this only from a registered computer: registered now (lib/device-proof.js), and asked once more.
     if (response.status === 403 && json.code === 'register' && await registerDevice(storage, {fetcher, again: true}) === 'registered') ({response, json} = await send());
-    return response.ok ? {ok: true, ...json} : {ok: false, status: response.status, error: json.error || UNAVAILABLE, ...(typeof json.code === 'string' ? {code: json.code} : {}), ...(json.sent && typeof json.sent === 'object' ? {sent: json.sent} : {})};
-  } catch { return {ok: false, error: 'Could not reach Jobadabra just now. Check your connection.'}; }
+    return response.ok ? {ok: true, ...json} : {ok: false, status: response.status, error: json.error || UNAVAILABLE, ...(typeof json.code === 'string' ? {code: json.code} : {}), ...(json.sent && typeof json.sent === 'object' ? {sent: json.sent} : {}),
+      ...(Array.isArray(json.installs) ? {installs: json.installs, full: json.full === true} : {}), ...(Number.isFinite(json.left) ? {left: json.left} : {})};   // a restore's code (lib/restore.js)
+  } catch { return {ok: false, error: NO_ANSWER}; }
 }
 
 // Whether our servers take a schedule yet: the site answers 404 while Always on is switched off there (HOSTED_ALWAYS_ON). Only a real HTTP answer counts and is remembered (10 minutes, per key);

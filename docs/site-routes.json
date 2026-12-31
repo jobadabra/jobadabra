@@ -97,6 +97,22 @@
    "kind": "app"
   },
   {
+   "path": "/api/hosted/restore",
+   "kind": "app"
+  },
+  {
+   "path": "/api/hosted/restore/start",
+   "kind": "app"
+  },
+  {
+   "path": "/api/hosted/restore/take",
+   "kind": "app"
+  },
+  {
+   "path": "/api/hosted/restore/verify",
+   "kind": "app"
+  },
+  {
    "path": "/api/hosted/result",
    "kind": "app"
   },

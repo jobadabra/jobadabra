@@ -90,3 +90,33 @@ test('the window: hostedState says the key can be fetched, hostedKey fetches it 
   const after = await handlers.hostedState();
   assert.deepEqual([after.canRun, after.canGetKey], [true, false]);
 });
+
+test('the window: another computer of the account has Always on, so the press asks before anything is sent; only "Replace it" goes on', async () => {
+  const st = store(), handlers = {}, writes = [];
+  st.saveSettings({hostedSearch: {on: false}});
+  globalThis.fetch = async (url, init = {}) => {
+    const {pathname} = new URL(url), method = init.method || 'GET';
+    if (pathname === '/api/install-token') return Response.json({token: 'tok', ok: true});
+    if (method !== 'GET' && pathname.startsWith('/api/hosted/')) writes.push(`${method} ${pathname}`);
+    return pathname === '/api/hosted/schedule' && method === 'GET' ? Response.json({ok: true, schedule: {state: 'on'}}) : Response.json({ok: true});
+  };
+  registerHostedHandlers({DEMO: false, dialog: {}, getWindow: () => null, ipcMain: {handle: (name, run) => { handlers[name] = run; }}, powerMonitor: null, storage: st, toWindow: () => {}});
+  assert.deepEqual(await handlers.hostedOn(null, {email: 'alex@example.com'}), {ok: false, stored: true});
+  assert.deepEqual([writes, state(st).on], [[], false]);
+  assert.equal((await handlers.hostedOn(null, {email: 'alex@example.com', replace: true})).stored, undefined);
+});
+
+test('the window: when the site does not say whether a copy is there, nothing is sent and the press says why', async () => {
+  const st = store(), handlers = {}, writes = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const {pathname} = new URL(url);
+    if (pathname === '/api/install-token') return Response.json({token: 'tok', ok: true});
+    if (init.method && init.method !== 'GET' && pathname.startsWith('/api/hosted/')) writes.push(pathname);
+    return pathname === '/api/hosted/schedule' && !writes.length ? Response.json({}, {status: 503}) : Response.json({ok: true});
+  };
+  registerHostedHandlers({DEMO: false, dialog: {}, getWindow: () => null, ipcMain: {handle: (name, run) => { handlers[name] = run; }}, powerMonitor: null, storage: st, toWindow: () => {}});
+  const said = await handlers.hostedOn(null, {email: 'alex@example.com'});
+  assert.equal(said.ok, false);
+  assert.match(said.error, /Check your connection/);
+  assert.deepEqual([writes, state(st).on], [[], false]);
+});

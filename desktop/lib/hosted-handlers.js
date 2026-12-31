@@ -20,6 +20,9 @@ import {cloudRunsOf} from './cloud-runs.js';
 import {eraseKeepingResults} from './cloud-runs-wire.js';
 import * as consent from './cloud-consent-site.js';
 import {cloudYes} from './cloud-consent.js';
+import {sending} from './quit-always-on.js';
+import {heldThere} from './restore.js';
+import {registerRestoreHandlers} from './restore-handlers.js';
 
 /**
  * Registers the hosted Always on IPC. Takes main's shared services (`powerMonitor` only for the wake check of the dialog moments); returns nothing. At start it notes a missed check and
@@ -53,8 +56,13 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     if (DEMO) return {ok: true};
     // The question about the data comes first (lib/cloud-consent-site.js): the window asks and calls again with the version the person agreed to.
     const key = await hosted.ensureKey(storage), {version: asks, copy} = key.ok ? await consent.askFirst(storage) : {version: 0, copy: false};
+    // Another computer of this person has Always on: turning it on here would write over that copy, so the window asks first ("Restore it, or replace it?").
+    const held = given?.replace !== true && await heldThere(storage);
+    if (held) return {ok: false, stored: true};
+    if (held === null) return {ok: false, error: displayText({}, hosted.NO_ANSWER)};   // not known whether a copy would be written over: nothing is sent
     if (asks && given?.agreed !== asks) return {ok: false, needsConsent: asks, copy};
     const was = mail.modeOf(storage);
+    sending(storage);
     const done = await turnOnShared(storage, given || {});   // the Notifications address (#1711); one typed in the setup step becomes it
     if (done.ok && asks) { const kept = await consent.answer(storage, true, {copy: copy && given.agreedCopy === true}); if (!kept.ok) appLog('cloud', 'the yes was not kept: asked again at the next start', {status: kept.status || 0}); }
     if (done.ok && was !== 'always') mail.alwaysOnTurnedOn(storage).catch(() => {});   // every mail switch turns on (lib/mail-choices.js); never holds the setup up
@@ -69,6 +77,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     const done = said.startsWith('copy-') ? await consent.answerCopy(storage, said === 'copy-yes') : said.startsWith('yes') ? await consent.answer(storage, true, {copy: said === 'yes-copy'}) : await erased(() => consent.answer(storage, false));
     return done.error ? {...done, error: displayText(done, done.error)} : {ok: true, unchecked: done.unchecked || 0};
   });
+  registerRestoreHandlers({DEMO, engine, ipcMain, storage, toWindow});
   ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : erased(() => hosted.turnOff(storage))));
   ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; await forgetPhones().catch(() => {}); return erased(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
   ipcMain.handle('hostedPush', async () => (DEMO || !hosted.state(storage).on ? {ok: true} : hosted.pushConfig(storage)));

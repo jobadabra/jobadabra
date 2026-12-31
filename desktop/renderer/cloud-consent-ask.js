@@ -6,9 +6,19 @@ import {refusedWords} from './schedule-line.js';
 
 const openQuestion = async given => (await import('./pages/always-on-protect.js')).askCloudConsent(given);
 
-/** -> what window.pilot.hostedOn answers, or {ok: false, cancelled: true} when the person said no: Always on stays off, and that is no error. */
-export async function turnOnAsked(given = {}, {pilot = window.pilot, ask = openQuestion} = {}) {
+// "Restore it, or replace it?" lives in pages/restore.js, which leads to pages that lead back here: app.js hands it over at start, so the two files do not import each other. Not handed over: nothing is replaced.
+let openStored = null;
+/** Sets the window's question about a stored copy: async () -> 'restore' | 'replace' | 'cancel'. */
+export const askStoredWith = ask => { openStored = ask; };
+
+/** -> what window.pilot.hostedOn answers, or {ok: false, cancelled: true} when the person said no: Always on stays off, and that is no error.
+ *  `askStored`: our servers hold a copy from another computer, and turning on here would write over it, so the person chooses first (pages/restore.js); null: nobody can be asked now, and it stays off with the reason. */
+export async function turnOnAsked(given = {}, {pilot = window.pilot, ask = openQuestion, askStored = openStored} = {}) {
   const first = await pilot.hostedOn(given);
+  if (first?.stored) {
+    if (!askStored) return {ok: false, status: 409, error: t('pagesRestore.storedLater')};
+    return await askStored() === 'replace' ? turnOnAsked({...given, replace: true}, {pilot, ask, askStored}) : {ok: false, cancelled: true};
+  }
   if (!first?.needsConsent) return first;
   const said = await ask({copy: first.copy === true});   // 'copy': they read and agreed to the 7 more days too; a yes given without those words never counts for them
   return said ? pilot.hostedOn({...given, agreed: first.needsConsent, ...(said === 'copy' ? {agreedCopy: true} : {})}) : {ok: false, cancelled: true};

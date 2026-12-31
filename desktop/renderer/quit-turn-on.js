@@ -18,7 +18,7 @@ export async function turnOn({pilot, email = '', say, ask, limit = LIMIT_MS, lat
       return done;
     });
   }};
-  const done = await turnOnAsked(email ? {email} : {}, {pilot: limited, ...(ask ? {ask} : {})});
+  const done = await turnOnAsked(email ? {email} : {}, {pilot: limited, askStored: null, ...(ask ? {ask} : {})});
   return outcome(done, {pilot, say});
 }
 

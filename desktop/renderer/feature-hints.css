@@ -24,3 +24,17 @@
 .board-ask { display: grid; justify-items: start; gap: var(--sp-2); margin-top: var(--sp-3); }
 .board-ask p { margin: 0; }
 .board-offer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
+/* "Restore from Always on" (pages/restore.js): what was found, one line under the other, and the computers of a full account; and its notice on Focus. */
+.restore-list { list-style: none; margin: var(--sp-4) 0 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); }
+.restore-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
+.restore-row + .restore-row { border-top: 1px solid var(--line); }
+.restore-words { flex: 1; min-width: 0; display: grid; }
+.restore-which { display: grid; gap: var(--sp-3); margin-top: var(--sp-4); }
+.restore-which .check-row { margin: 0; }
+.restore-which .check-row > span { display: grid; }
+.restore-dialog .step-field { margin-top: var(--sp-4); }
+.restore-dialog .restore-hint { margin: var(--sp-3) 0 0; }
+.restore-dialog[data-step="working"] { padding-bottom: var(--sp-6); }
+.restore-dialog[data-step="working"] .spinner { margin-top: var(--sp-4); }
+.restore-notice { margin-bottom: var(--sp-4); }
+.restore-notice > p { margin: 0 0 var(--sp-3); }

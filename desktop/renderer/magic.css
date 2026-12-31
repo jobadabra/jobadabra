@@ -52,6 +52,7 @@
 .magic-mini button.secondary { background: var(--teal-soft); border-color: var(--teal-line); color: var(--ink); font-weight: 600; }   /* more visible than a plain secondary, quieter than Start */
 .magic-mini button.secondary:hover { border-color: var(--teal); }
 .magic-mini p { margin: var(--sp-1) 0 0; }
+.magic-mini .actions { flex-wrap: wrap; justify-content: flex-start; margin: 0; }   /* two buttons (restore, import): one under the other when a language's words are long */
 @media (prefers-reduced-motion: reduce) {
   .magic-twinkle, .magic-spark { animation: none; display: none; }
   .magic, .magic .ui-tile { transition: none; }

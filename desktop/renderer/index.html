@@ -107,8 +107,9 @@
       <div class="magic-side">
         <section class="card magic-mini"><div><b data-i18n="screenWelcome.exploring">Just exploring?</b><p class="muted small" data-i18n="screenWelcome.demoIntro">See the app with a fictional candidate and jobs. Nothing of yours is used or sent.</p></div>
           <button class="secondary" data-look-around="welcome" data-i18n="screenWelcome.lookAround">Look around first (demo data)</button></section>
-        <section class="card magic-mini"><div><b data-i18n="screenWelcome.usedBefore">Used Jobadabra before?</b><p class="muted small" data-i18n="screenWelcome.restoreIntro">Bring back your data from this or another computer. The app restarts.</p></div>
-          <button class="secondary" id="welcome-import" data-import data-i18n="screenWelcome.importExport">Import an export…</button></section>
+        <section class="card magic-mini"><div><b data-i18n="screenWelcome.usedBefore">Used Jobadabra before?</b><p class="muted small" id="welcome-restore-intro" data-i18n="screenWelcome.restoreIntro">Bring back your data from this or another computer. The app restarts.</p></div>
+          <div class="actions"><button class="secondary" id="welcome-restore" type="button" data-i18n="screenWelcome.restoreAlwaysOn" hidden>Restore from Always on</button>
+            <button class="secondary" id="welcome-import" data-import data-i18n="screenWelcome.importExport">Import an export…</button></div></section>
       </div>
       <section class="card step-card welcome-privacy">
         <div class="panel-top"><div class="summary-head"><i data-icon="flag"></i><h3 data-i18n="screenWelcome.trace">Keep a trace of each form fill</h3></div>
