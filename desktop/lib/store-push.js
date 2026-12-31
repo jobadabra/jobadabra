@@ -41,7 +41,7 @@ const picked = (names, row) => Object.fromEntries(names.filter(name => row[name]
 /**
  * The records as they would be sent: {"table/id": {table, id, urlKey, data}}. `tables`: {applications, matches}, each row with its `url_key`
  * (the app's one normalised link); a row without one is left here. Two rows of one link are one record, the first. `lists`: {focus, applying}
- * rows, each with its own `id` (one without is left here), of which only LIST_FIELDS and the order are taken. An Applying row carries `url`; its `urlKey`
+ * rows, each with its own `id` (one without is left here), of which only LIST_FIELDS and the order are taken. An Applying row carries `url`, and `lists.links` that url's `url_key`; its `urlKey`
  * is that job's record's, by which the site joins them, and a row whose job is in no table is left here; undefined when they were not read.
  */
 export function recordsOf(tables = {}, lists) {
@@ -55,8 +55,9 @@ export function recordsOf(tables = {}, lists) {
     }
   }
   const keys = new Map(Object.keys(FIELDS).flatMap(table => tables[table] || []).filter(row => row.url && row.url_key).map(row => [row.url, row.url_key]));
+  const known = new Set([...records.values()].map(record => record.urlKey));
   for (const [name, fields] of lists ? Object.entries(LIST_FIELDS) : []) {
-    const own = name === 'applying' ? (lists[name] || []).map(row => ({...row, urlKey: keys.get(row.url)})).filter(row => row.urlKey) : lists[name] || [];
+    const own = name === 'applying' ? (lists[name] || []).map(row => ({...row, urlKey: lists.links?.[row.url] ?? keys.get(row.url)})).filter(row => known.has(row.urlKey)) : lists[name] || [];
     own.filter(row => row.id).forEach((row, order) => records.set(`lists/${name}:${row.id}`, {table: 'lists', id: `${name}:${row.id}`, data: {...picked(fields, row), order}}));
   }
   return records;

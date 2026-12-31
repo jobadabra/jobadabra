@@ -6,7 +6,7 @@ import {log as appLog} from './log.js';
 import {shownApplying, shownSteps} from './phone-lists.js';
 import * as storeConsent from './store-consent.js';
 import {pushStore} from './store-push.js';
-import {readTables} from './store-push-read.js';
+import {readLinks, readTables} from './store-push-read.js';
 
 export const FIRST_MS = 60_000, AWAKE_MS = 30_000, EVERY_MS = 15 * 60_000, SOON_MS = 45_000, UNTRUSTED_MS = 6 * 60 * 60_000;
 
@@ -28,7 +28,7 @@ export function storeLists(copy, focus = [], applying = []) {
  * -> {run(), changed(name, value), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'many gone' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
  * `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
 export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
-  const use = {agreed: storeConsent.agreed, readTables, pushStore, ...parts};
+  const use = {agreed: storeConsent.agreed, readLinks, readTables, pushStore, ...parts};
   let running = null, waitUntil = 0;
   const kept = () => ({stopped: storage.settings().storeStopped || null, copiedAt: storage.settings().storeCopiedAt || null});
   const say = patch => { const was = kept(); if (Object.entries(patch).some(([key, value]) => was[key] !== value)) storage.saveSettings({...('stopped' in patch ? {storeStopped: patch.stopped} : {}), ...('copiedAt' in patch ? {storeCopiedAt: patch.copiedAt} : {})}); };
@@ -39,7 +39,10 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     if (!use.agreed(storage)) { say({stopped: null, copiedAt: null}); return null; }
     const tables = await use.readTables(storage).catch(() => undefined);   // not read: the jobs are left as they are
     const shown = tables && await lists?.().catch(() => null);   // without the jobs no row could name its job: the lists wait
-    const pushed = await use.pushStore(storage, {tables, ...(shown ? {lists: storeLists(shown.copy, shown.focus, shown.applying), made: shown.copy.made, language: shown.copy.language} : {})});
+    let cut = shown ? storeLists(shown.copy, shown.focus, shown.applying) : null;
+    // A row's link may be spelled another way than its job's: without the keys the lists wait, or such rows would look gone and be taken off the phone.
+    const links = cut && await use.readLinks(storage, cut.applying.map(row => row.url).filter(Boolean)).catch(() => null);
+    const pushed = await use.pushStore(storage, {tables, ...(links ? {lists: {...cut, links}, made: shown.copy.made, language: shown.copy.language} : {})});
     if (pushed.ok) {
       // Also when there was nothing to send; never when the jobs could not be read: nothing current was copied then.
       say({stopped: pushed.held || null, ...(tables ? {copiedAt: new Date(now()).toISOString()} : {})});

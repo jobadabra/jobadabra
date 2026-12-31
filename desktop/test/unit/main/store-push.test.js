@@ -201,6 +201,15 @@ test("a quiet day still moves the header's date, once it is an hour old, and onl
   assert.equal(made(), at(12));
 }));
 
+test('an Applying row whose link is spelled another way than its job stays on the phone', on(async () => {
+  const site = server(), mac = computer(), url = job('a').url;
+  const lists = spelled => ({focus: [], applying: [{id: 'a', step: 'ready', url: spelled}], links: {[spelled]: url}});   // job('a') has url_key == url
+  await pushStore(mac, {tables: tables(job('a')), lists: lists(url), made: 'T1', post: site.post});
+  assert.ok(site.records.has('lists/applying:a'));
+  for (const spelled of [`${url}/`, `${url}?utm_source=mail`]) await pushStore(mac, {tables: tables(job('a')), lists: lists(spelled), made: 'T2', post: site.post});
+  assert.ok(site.records.has('lists/applying:a'));
+}));
+
 test('lists:meta only after the first upload finished, with the locked copy\'s date, and again when any list changed', on(async () => {
   const site = server(), mac = computer();
   const lists = {focus: [{id: 'f1', title: 'Call'}], applying: []};

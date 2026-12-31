@@ -115,3 +115,17 @@ test('a change made while a push runs is sent after it, never beside it', async 
   release(); await first; await settle();
   assert.deepEqual([pushes, most], [2, 1]);
 });
+
+test('the lists go only with the link keys of their rows: without them nothing is taken off the phone', async () => {
+  const storage = {settings: () => ({}), saveSettings: () => {}}, got = [];
+  const rows = [{id: 'a', step: 'ready', url: 'https://x.example/1?utm_source=a'}];
+  const lists = async () => ({copy: {focus: [], applying: [{id: 'a', step: 'ready'}], made: '2026-12-31T10:00:00.000Z', language: 'en'}, focus: [], applying: rows.map(row => ({...row, section: 'ready'}))});
+  let answer = async (_, urls) => Object.fromEntries(urls.map(url => [url, 'key']));
+  const parts = {agreed: () => true, readTables: async () => ({applications: [], matches: []}), readLinks: (...args) => answer(...args), pushStore: async (_, what) => { got.push(what.lists && Object.values(what.lists.links)); return {ok: true}; }};
+  const run = createStoreRun(storage, {env: ON, log: () => {}, parts, lists});
+  await run.run();
+  answer = async () => { throw new Error('engine'); };
+  await run.run();
+  assert.equal(got[1], undefined);
+  assert.ok(got[0]);
+});
