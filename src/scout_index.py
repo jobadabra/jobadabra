@@ -128,7 +128,10 @@ def published_line(count, failed, feeds_out):
     # Why (12 Nov 2026, jobadabra-lab #87): the gap #87 is about (an employer with open jobs and no kinds judged) had no line; kind counts by country only stood in for it.
     lines.append(f"Open jobs, no mix: {sum(1 for f in feeds_out if scout_carry.needs_mix(f))} of {len(feeds_out)} feeds")
     for system, n in by_system.most_common():
-        kind, same = Counter(re.sub(r'\d+', 'N', str(f.get('error') or ''))[:80] for f in failed if f['ats'] == system).most_common(1)[0]
+        kinds = Counter(re.sub(r'\d+', 'N', str(f.get('error') or ''))[:80] for f in failed if f['ats'] == system).most_common(2)
+        # Why (31 Dec 2026): with no kind under the share below, 32 to 56 feeds a run failed and the log never said how.
+        lines.append(f"Scout: {system} did not answer, most often: " + '; '.join(f'{same}x {kind or "no error text"}' for kind, same in kinds))
+        kind, same = kinds[0]
         if same >= BROKEN_MIN and same >= BROKEN_SHARE * (n + listed[system]):
             lines.append(f'::warning::Scout: the {system} reader looks broken: {same} of its {n + listed[system]} feeds failed with "{kind}"')
     return '\n'.join(lines)
