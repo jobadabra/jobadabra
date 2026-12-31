@@ -148,6 +148,13 @@ def fetch_boards(base_url, key, get=None):
         return []
 
 
+def _feed_reader(fetch, central):
+    """The feed reader of a pass: in the central run, without descriptions while their one reader, the skills list, is empty."""
+    if central and fetch is ats.fetch and not scout_core._SEARCH.get('quality_stack_keywords'):
+        return ats.fetch_undescribed
+    return fetch
+
+
 def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contributions=(), boards=(), swiss_titles=None, deadline=None, carry=False):
     """Every feed we know (starter list + what this scout found), fetched once: [{company, ats, slug, tier, quality,
     jobs, checked}]. A feed that doesn't answer is left out (it comes back when it does); returns (feeds, failed)."""
@@ -166,8 +173,7 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
         if key not in known and key[0] in ats.FETCHERS and installs >= (OWN_MIN_INSTALLS if own_only else MIN_INSTALLS) and c.get('company'):
             known[key] = {'company': str(c['company'])[:120], 'tier': 'Standard'}
 
-    if carry and fetch is ats.fetch and not scout_core._SEARCH.get('quality_stack_keywords'):   # the central run's descriptions have one reader: the skills list
-        fetch = ats.fetch_undescribed
+    fetch = _feed_reader(fetch, carry)
 
     def check(item):
         (system, slug), meta = item

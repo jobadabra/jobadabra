@@ -76,6 +76,7 @@ def _job(id, title, location, url, date_posted='', description='', remote=False,
 
 
 def greenhouse(slug, text=plain):
+    """Greenhouse's public feed of one company's open jobs; `text` turns a description's markup into its text. Raises on network or format errors."""
     data = _json(f'https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true')
     return [_job(j['id'], j['title'], (j.get('location') or {}).get('name', ''), j['absolute_url'],
                  j.get('first_published') or j.get('updated_at', ''), text(j.get('content')),
@@ -154,12 +155,14 @@ def workable(slug):
 
 
 def recruitee(slug, text=plain):
+    """Recruitee's public feed of one company's open jobs; `text` turns a description's markup into its text. Raises on network or format errors."""
     data = _json(f'https://{slug}.recruitee.com/api/offers/')
     return [_job(j['id'], j.get('title'), j.get('location', ''), j.get('careers_url'), j.get('published_at', ''),
                  text(j.get('description')), j.get('remote')) for j in data.get('offers', [])]
 
 
 def personio(slug, text=plain):
+    """Personio's public feed of one company's open jobs; `text` turns a description's markup into its text. Raises on network or format errors."""
     root = ET.fromstring(_get(f'https://{slug}.jobs.personio.de/xml'))
     jobs = []
     for p in root.findall('position'):
