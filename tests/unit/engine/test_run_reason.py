@@ -133,7 +133,7 @@ class PostedReason(unittest.TestCase):
         return calls, search
 
     def test_a_profile_that_cannot_be_scored_fails_before_the_search_starts(self):
-        # The app leaves sensitive lines out of what it sends (desktop/lib/profile-screen.js): all of them can be, or all but the headings.
+        # What the app sends can be empty, or only the template's headings.
         for profile in (' ', '# Alex\n\n## Memberships\n', '# Alex\n## Health\n- \n'):
             with self.subTest(profile=profile):
                 calls, search = self.ran_with(profile)
