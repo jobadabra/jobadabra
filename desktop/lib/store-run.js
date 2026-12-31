@@ -46,6 +46,7 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     if (pushed.ok) {
       // Also when there was nothing to send; never when the jobs could not be read: nothing current was copied then.
       say({stopped: pushed.held || null, ...(tables ? {copiedAt: new Date(now()).toISOString()} : {})});
+      if (pushed.differs) log('the copy kept its own value for some rows', {rows: pushed.differs});
       if (pushed.held) log('deletes held back: most of a table is gone here', {reason: pushed.held});
     }
     else {
