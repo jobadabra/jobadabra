@@ -18,15 +18,24 @@ const REFUSALS = ['no consent', 'not trusted', 'taken'];   // the site's own wor
 export const FIELDS = {
   applications: ['url', 'title', 'company', 'location', 'work_mode', 'stage', 'fit', 'next_step', 'next_interview', 'applied_on', 'via', 'origin', 'source', 'contract', 'ats', 'posted', 'tier',
     'seniority', 'created_at', 'updated_at'],
-  matches: ['url', 'title', 'company', 'location', 'work_mode', 'fit', 'reason', 'fit_detail', 'status', 'first_seen', 'tier', 'seniority', 'languages', 'salary', 'technologies', 'role_family',
+  matches: ['url', 'title', 'company', 'location', 'work_mode', 'fit', 'fit_detail', 'status', 'first_seen', 'tier', 'seniority', 'languages', 'salary', 'technologies', 'role_family',
     'workload', 'remote_scope', 'contract', 'deadline', 'posted', 'found_via', 'apply_route', 'last_update'],
 };
+// Of why a job scored, only the numbers leave: `reason`, `strengths`, `gaps` and `evidence` are written from the Profile and the CV and can quote them, and neither is part of the copy yet.
+const PARTS = ['role_fit', 'location', 'compensation', 'growth', 'risk'];   // as src/stores/matches_sync.py names them
+const plain = value => ['string', 'number', 'boolean'].includes(typeof value);
+/** A value as it may leave: nothing nested goes whole, so a key added inside a record stays here until it is named. */
+function clean(name, value) {
+  if (name === 'fit_detail') return {parts: Object.fromEntries(PARTS.filter(part => typeof value.parts?.[part] === 'number').map(part => [part, value.parts[part]]))};
+  if (Array.isArray(value)) return value.filter(plain);
+  return plain(value) ? value : undefined;
+}
 /** What a list row may carry, also picked by name: a Focus step as lib/phone-lists.js cuts it, and only an application's place in Applying (the rest is in its own record). */
 export const LIST_FIELDS = {focus: ['kind', 'title', 'company', 'line', 'due', 'tone', 'button', 'link', 'job'], applying: ['urlKey', 'step', 'section', 'mark', 'form']};
 const META = 'lists/lists:meta';
 const stable = value => (Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, stable(value[k])])) : value);
 const same = (a, b) => JSON.stringify(stable(a ?? '')) === JSON.stringify(stable(b ?? ''));
-const picked = (names, row) => Object.fromEntries(names.filter(name => row[name] !== undefined && row[name] !== null).map(name => [name, row[name]]));
+const picked = (names, row) => Object.fromEntries(names.filter(name => row[name] !== undefined && row[name] !== null).map(name => [name, clean(name, row[name])]).filter(([, value]) => value !== undefined));
 
 /**
  * The records as they would be sent: {"table/id": {table, id, urlKey, data}}. `tables`: {applications, matches}, each row with its `url_key`

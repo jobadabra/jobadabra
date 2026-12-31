@@ -60,6 +60,16 @@ test('only the named fields leave: never notes, letters, answers, contacts or wh
   assert.ok(site.requests.length && !JSON.stringify(site.requests).includes('SECRET'));
 }));
 
+test("only numbers of why a job scored leave, and no unknown nested key of any field", on(async () => {
+  const fit_detail = {strengths: 'CV-SENTENCE', gaps: 'CV-SENTENCE', parts: {role_fit: 80, growth: null, new_part: 'CV-SENTENCE'}, evidence: {requirements: [{evidence: 'CV-SENTENCE'}]}, other: 'CV-SENTENCE'};
+  const row = {id: 'm1', url: 'https://example.com/1', url_key: 'https://example.com/1', title: 'Nurse', reason: 'CV-SENTENCE', fit_detail, salary: {note: 'CV-SENTENCE'}, languages: ['German +', {note: 'CV-SENTENCE'}], technologies: 'Excel'};
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: {applications: [], matches: [row]}, post: site.post});
+  const {set} = site.requests[0][0];
+  assert.deepEqual([set.fit_detail, set.languages, set.technologies, 'salary' in set], [{parts: {role_fit: 80}}, ['German +'], 'Excel', false]);
+  assert.doesNotMatch(JSON.stringify([site.requests, mac.files]), /CV-SENTENCE/);
+}));
+
 test('a private answer, or one not yet judged, is never in a push: not from an application, a match, a list item or prepare_inputs', on(async () => {
   const site = server(), mac = computer();
   const held = {answers: 'PRIVATE', answers_captured: 'PRIVATE', questions: [{q: 'Religion?', a: 'PRIVATE'}], prepare_inputs: {answers: {Health: 'PRIVATE'}, private: null}, profile: 'PRIVATE', settings: {prepare_inputs: 'PRIVATE'}};
