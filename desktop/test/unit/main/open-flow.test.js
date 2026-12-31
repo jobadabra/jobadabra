@@ -30,6 +30,12 @@ test('a Continue that starts empty although there were answers is a failure; wit
   assert.deepEqual(ends(), ['continue failed answers-lost 0 press', 'continue ok fresh 0 open']);
 });
 
+test('a form filled again with no saved copy says so to the person; with a copy, or with no answers before, it says nothing', async () => {
+  const flow = make({});
+  const said = async (had, noCopy) => (await flow.continued('sqlite', () => had, async () => ({ok: true, how: 'fresh', sessions: ['s1']}), () => noCopy)).answersLost === true;
+  assert.deepEqual([await said(true, true), await said(true, false), await said(false, true)], [true, false, false]);
+});
+
 test('each refusal says its own code: a right one is the person\'s turn, a browser or a store that did not answer is a failure', async () => {
   const cases = [[{code: 'BACKGROUND_BROWSER_MISSING'}, 'handoff', 'no-browser'], [{code: 'no-room'}, 'handoff', 'no-room'], [{code: 'sent-unsure', error: 'Acme said no'}, 'handoff', 'sent-unsure'], [{code: 'linkedin-paused'}, 'handoff', 'linkedin-paused'],
     [{outcomes: [{status: 'busy'}]}, 'handoff', 'held'], [{outcomes: [{status: 'ineligible'}]}, 'handoff', 'not-eligible'], [{busy: true}, 'failed', 'browser-silent'], [{code: 'not-read'}, 'failed', 'not-read'], [{code: 'no-session'}, 'failed', 'no-session'],
