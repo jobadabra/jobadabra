@@ -3,8 +3,9 @@
 // and the session's "what Claude needs". Guarded by test/guards/rules/question-lists.test.js and test/unit/main/question-queues.test.js.
 import {wholeOf} from '../renderer/full-question.js';
 import {createHash} from 'node:crypto';
-import {classify, CONSENT_RULE_AT} from './question-reuse.js';
+import {classify, CONSENT_RULE_AT, SENSITIVE_RULE_AT} from './question-reuse.js';
 import {keyOf, looksLikeFieldId} from '../renderer/question-filter.js';
+import {log} from './log.js';
 
 const MAX = 600;
 const VERSION = 9;   // 2: covered_by also by deduction (a saved permit settles "need sponsorship?"), with the saved answer it came from; 3: a topic (seen twice); 4: a fact of Your details
@@ -58,11 +59,36 @@ export async function ensure(storage, labels, {answered: answersNow = null, fact
   const keyFor = new Map(fresh.map(label => [wholeOf(full, label), label]));
   const found = await classify({labels: [...keyFor.keys()], answered, facts, company, host, apiKey: ai.apiKey, client: ai.client});
   const next = {...cached(storage)};
-  for (const [whole, verdict] of found) { const label = keyFor.get(whole) ?? whole; next[keyOf(label)] = {...next[keyOf(label)], ...verdict, v: VERSION, sig: factsNow ? sig : 'not read', answers: answersAt, question: label, asked: next[keyOf(label)]?.asked || 0, at: new Date().toISOString().slice(0, 10)}; }
+  for (const [whole, verdict] of found) { const label = keyFor.get(whole) ?? whole; next[keyOf(label)] = {...next[keyOf(label)], ...verdict, v: VERSION, sensitiveRule: SENSITIVE_RULE_AT, sig: factsNow ? sig : 'not read', answers: answersAt, question: label, asked: next[keyOf(label)]?.asked || 0, at: new Date().toISOString().slice(0, 10)}; }
   const keys = Object.keys(next);
   for (const key of keys.slice(0, Math.max(0, keys.length - MAX))) delete next[key];
   storage.saveSettings({questionVerdicts: next});
   return {verdicts: next, usage: found.usage || null, failed: found.failed || null};   // failed: the first group the AI could not answer; its questions stay unjudged
+}
+
+/** Whether an answer counts as sensitive for our servers: judged sensitive, not judged, or judged before today's list of sensitive details. */
+export const sensitiveForStore = entry => entry?.sensitive !== false || entry.sensitiveRule !== SENSITIVE_RULE_AT;
+
+/**
+ * Judges once more the answers kept as "not sensitive" under an older list, and changes only that flag and its stamp. Why (owner, 31 Dec 2026): only for a person who agrees
+ * to store their data on our servers, so the step that records that yes is the one caller; until it succeeds sensitiveForStore holds them back. -> {checked, left}
+ */
+export async function recheckSensitive(storage, {ai = {}} = {}) {
+  const due = Object.entries(cached(storage)).filter(([, entry]) => entry.question && entry.sensitive === false && entry.sensitiveRule !== SENSITIVE_RULE_AT);
+  if (!due.length || !(ai.client || ai.apiKey)) return {checked: 0, left: due.length};
+  let found;
+  try { found = await classify({labels: due.map(([, entry]) => entry.question), apiKey: ai.apiKey, client: ai.client}); }
+  catch (error) { log('questions', 'sensitive recheck not done', {left: due.length, error: String(error.message).slice(0, 120)}); return {checked: 0, left: due.length}; }
+  const next = {...cached(storage)};
+  let checked = 0;
+  for (const [key, entry] of due) {
+    const verdict = found.get(entry.question);
+    if (!verdict || !next[key]) continue;
+    next[key] = {...next[key], sensitive: verdict.sensitive, sensitiveRule: SENSITIVE_RULE_AT};
+    checked++;
+  }
+  storage.saveSettings({questionVerdicts: next});
+  return {checked, left: due.length - checked};
 }
 
 // The questions the standard answers already answer ([{question, answer}]): what "covered" is judged against.
