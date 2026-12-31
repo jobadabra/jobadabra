@@ -6,7 +6,9 @@ for the open threads until the deadline and then exits without them, but it coun
 (concurrent/futures/thread.py _python_exit) still joined it (lanes 2/5 counts it: src/run_exit.py holding). Every place that leaves background work running when the search ends is one case of the
 same class, so one loop plays them all: each child process starts the product's own work with a stand-in call that never returns by itself, ends
 its search as the product does, then ends the way the engine does (run_exit.finish) and must exit. Real time is fair here (a real process exit) but
-kept far from both sides: the deadline is 2 s, the call never returns, and the bound is 15 s after it."""
+kept far from both sides: the deadline is 2 s, the call never returns, and the bound is 15 s after it.
+The 2 s start only once the call is in flight. Why (31 Dec 2026): they ran from the child's first line, so on a loaded Mac (load 35) its setup used them up, the
+product rightly started no call, and the positive control failed."""
 import os
 import shutil
 import subprocess
@@ -19,7 +21,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[3]
-DEADLINE_S = 2   # the children's search clock (time_budget.start)
+DEADLINE_S = 2   # what is left of the children's search clock once their call is in flight
+SETUP_S = 600   # the clock while a child sets up and enters its call: never runs out on a slow computer
 EXIT_BOUND_S = 15   # after the deadline: a child that ends as the engine does exits at it; one held by a call is held for ever
 GUARD_S = 60   # how long the children may take to say their search ended (imports): a hang guard only, never the verdict
 
@@ -36,11 +39,12 @@ def blocking(*args, **kwargs):
     ENTERED.set()
     NEVER.wait()
 
-time_budget.start({deadline})
+time_budget.start({setup})
 '''
 
 ENDING = '''
 assert ENTERED.wait(60), 'positive control: the stand-in call was never entered'
+time_budget.start({deadline})   # the search's clock from here: a slow setup is not a short search
 print('IN FLIGHT', flush=True)
 {end}
 print('SEARCH ENDED', flush=True)
@@ -121,7 +125,7 @@ threading.Thread(target=opener, daemon=True).start()
 
 
 def _child(start, end):
-    return textwrap.dedent(PRELUDE).format(root=str(ROOT), deadline=DEADLINE_S) + textwrap.dedent(start) + textwrap.dedent(ENDING).format(end=end)
+    return textwrap.dedent(PRELUDE).format(root=str(ROOT), setup=SETUP_S) + textwrap.dedent(start) + textwrap.dedent(ENDING).format(end=end, deadline=DEADLINE_S)
 
 
 class PressEndsTest(unittest.TestCase):
@@ -140,7 +144,8 @@ class PressEndsTest(unittest.TestCase):
             said = {name: logs[name].read_text() for name in children}
             unreached = [f'{name}\n{text[-2000:]}' for name, text in said.items() if 'SEARCH ENDED' not in text]
             self.assertEqual(unreached, [], 'positive control: each child reached its search end with the call in flight')
-            _poll(children, lambda: all(child.poll() is not None for child in children.values()), began + DEADLINE_S + EXIT_BOUND_S)
+            # Every child's deadline is at most DEADLINE_S from now (each set it before it said its search ended), so each has its EXIT_BOUND_S after it.
+            _poll(children, lambda: all(child.poll() is not None for child in children.values()), time.monotonic() + DEADLINE_S + EXIT_BOUND_S)
             held = sorted(name for name, child in children.items() if child.poll() is None)
             self.assertEqual(held, [], f'the process still runs {EXIT_BOUND_S} s after its deadline: a call in flight holds it (#3740)')
         finally:
