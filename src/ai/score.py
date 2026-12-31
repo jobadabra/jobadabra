@@ -488,6 +488,7 @@ def run(db, candidates, profile, model, max_jobs, client=None, workers=5, stats=
             stats['cascade'] = {'first_pass': len(jobs), 'escalated': len(escalate)}
     else:
         batch(jobs, model)
+    late[0] += calls.late   # asked in time, their slot came after it
     if late[0]:
         print(budget.left_line('score', late[0]), flush=True)
     budget.record('score', budget.now() - began, scored, calls.lost)
