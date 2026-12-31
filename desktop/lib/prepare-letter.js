@@ -6,6 +6,9 @@ import * as cvlib from './cv.js';
 import * as jobLetter from './job-letter.js';
 import {writePrivate} from './private-file.js';
 
+/** The name a letter is signed with, from the contact details. */
+export const signerName = contact => contact.full_name || [contact.first_name, contact.last_name].filter(Boolean).join(' ');
+
 /** The cover letter's record for one job: the kit's letter, else drafted from the tailored CV. about: the About you bundle, read by the drafting when null. */
 export async function letterRecord(storage, {job, cv, kitLetter = '', about = null, feedback = '', previous = '', name = '', apiKey, client}) {
   const made = await jobLetter.draft(storage, {job, cv, kitLetter, about, feedback, previous, name, apiKey, client});

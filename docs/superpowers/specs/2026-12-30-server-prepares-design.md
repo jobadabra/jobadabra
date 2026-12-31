@@ -144,7 +144,7 @@ Not decided by this: anything that sends, any switch turned on, real AI spend, r
 
 - [x] 1/5 Cut the links that dragged the app in, so the document code stands alone (714 files to 37; guard `desktop/test/guards/rules/document-code-stands-alone.test.js`). Mac behaviour unchanged. (proof: desktop/test/guards/rules/document-code-stands-alone.test.js)
 - [x] 2/5 The CV and letter steps live in `desktop/lib/prepare-cv.js` and `prepare-letter.js`, used by the Mac's Tailor; a test runs them under plain Node with a stand-in AI and printer. (proof: desktop/test/unit/cv/prepare-documents.test.js)
-- [ ] 3/5 The Mac builds `prepare_inputs` (no upload); documents made from it equal the Mac's own.
+- [x] 3/5 The Mac can build `prepare_inputs` (`desktop/lib/prepare-inputs.js`; nothing calls it or uploads it yet); documents made from it in an empty folder equal the Mac's own. (proof: desktop/test/unit/cv/prepare-inputs.test.js)
 - [ ] 4/5 (jobadabra-web, off) Headless window adapter and the `prepare` task; the side-by-side check.
 - [ ] 5/5 (off) The kit in the hosted run, from the same inputs.
 

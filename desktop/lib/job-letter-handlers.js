@@ -9,7 +9,7 @@ import * as jobLetter from './job-letter.js';
 import * as jobPages from './job-page-handlers.js';
 import * as pipeline from './pipeline.js';
 import * as storeFiles from './store/files.js';
-import {letterPdf, letterRecord} from './prepare-letter.js';
+import {letterPdf, letterRecord, signerName} from './prepare-letter.js';
 import {log as appLog} from './log.js';
 import {trackTailoring} from './tailor-flow.js';
 
@@ -38,7 +38,7 @@ export function registerJobLetterHandlers({DEMO, ipcMain, printPdf, shell, stora
       const contact = await contactDetails.read(storage).catch(() => ({}));
       flow.step('write');
       const record = await letterRecord(storage, {job, cv: tailoredCv, kitLetter, feedback, previous,
-        name: contact.full_name || [contact.first_name, contact.last_name].filter(Boolean).join(' '),
+        name: signerName(contact),
         apiKey: storage.secret('ANTHROPIC_API_KEY'), client: claudeCode.client(storage)});
       flow.step('print');
       await keep(job, record);
