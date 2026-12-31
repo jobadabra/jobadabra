@@ -3,7 +3,6 @@
 // (fromRow) or a store record (fromRecord: src/stores CRON_RUN_FIELDS). Pure: no store, no Notion calls. Moved out of
 // run-history.js so the store adapters (lib/store/*) and Recent activity share it. Guarded by test/unit/main/run-history.test.js, store-runs.test.js.
 import {CRASH_LINE} from './crash-line.js';
-import {LOST_WORDS} from './run-ending.js';
 
 export const KIND = {scheduled: 'search', run: 'search', first: 'search', today: 'today', mail: 'mail', scout: 'scout', insight: 'insight',
   weekly: 'weekly', kits: 'kits', tailor: 'tailor', visits: 'visits', prepare: 'prepare', interview: 'interview', add: 'add', rejection: 'rejection', prep: 'prep', import: 'import', score: 'today',
@@ -43,6 +42,8 @@ export function telegramOf(said) {
 // lib/run-history.js closeQuiet() closes this Mac's marked rows on the next start, so the store says what the activity list already showed. `heardAt`: its last sign of life.
 const quietMark = (status, seen, now) => (status === 'Running' && now - seen >= LOST_MS ? {quiet: true, heardAt: new Date(seen).toISOString()} : {});
 
+/** What closeQuiet() writes on a row nobody saw end (lib/run-history.js); `seenEnd` rows never keep it on screen. */
+export const LOST_WORDS = 'Stopped without finishing: nothing was heard from it after';
 // A run nobody saw end (quiet now, or closed as such by closeQuiet): the window says it did not finish, not that something failed here.
 const lostMark = (quiet, summary) => (quiet.quiet || String(summary).startsWith(LOST_WORDS) ? {...quiet, lost: true} : quiet);
 

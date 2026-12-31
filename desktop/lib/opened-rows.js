@@ -10,4 +10,5 @@ const keyOf = link => String(link || '').replace(/-/g, '').toLowerCase();
 export function noteOpened(storage, link) {
   try { storage.writeText(OPENED_FILE, JSON.stringify([keyOf(link), ...read(storage).filter(one => one !== keyOf(link))].slice(0, KEPT))); } catch { /* see above */ }
 }
+/** Whether `link`'s row was noted on this computer -> boolean; false too when the list is missing or cannot be read (nothing is closed then). */
 export const openedHere = (storage, link) => read(storage).includes(keyOf(link));
