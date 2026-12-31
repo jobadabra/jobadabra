@@ -73,9 +73,10 @@ export async function consentState(storage, options = {}) {
   const got = await hosted.call(storage, ROUTE, options);
   const theirs = (got.ok && got[KIND]) || {};
   if (theirs.open !== true || theirs.version !== WORDS_VERSION || closedNow(storage)) return closed();
-  if (theirs.version === kept(storage).yes?.version && (theirs.agreedAt || '') !== kept(storage).yes.at) forgetCopied(storage);   // deleted, and perhaps agreed to again, on another computer
+  if (theirs.version === kept(storage).yes?.version && (theirs.agreedAt || '') !== kept(storage).yes.at) { forgetPhones(storage); forgetCopied(storage); }   // deleted, and perhaps agreed to again, on another computer
   // Not agreed, yet with a date: a yes to older words, whose copy is still there.
   keep(storage, {yes: theirs.agreed === true || theirs.agreedAt ? {version: theirs.agreed === true ? WORDS_VERSION : 0, at: theirs.agreedAt || ''} : null});   // the site's record is the truth, also after a restore
+  if (!kept(storage).yes) forgetPhones(storage);   // no copy at all; a yes to older words keeps the copy, and each phone's Allow in it
   return {open: true, agreed: agreed(storage)};
 }
 
