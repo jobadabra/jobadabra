@@ -24,7 +24,7 @@ export const fixerCard = (reason, {source, ref, pr, repo}) => card({level: reaso
 
 /**
  * The follow loop. `io`: {pr() -> the PR (REST), lines() -> async iterable of ship-watch's log lines, failedLog(check, head) -> text, items() -> {items, answeredAt, gitarOpen, owner},
- * say(text) posts the stop/ready comment once, label() sets the Gitar "working" label, telegram(text), out(key, value), writeRound(obj), setStop() stops the watcher}. -> the action taken.
+ * say(text) posts the stop/ready comment once, label() sets the "working" label, telegram(text), out(key, value), writeRound(obj), setStop() stops the watcher}. -> the action taken.
  * Why (4 Nov 2026, owner: "a max timeout of 1h"; "resolving all the checks, all the PR comments"): every exit says why, once, on the PR.
  */
 export async function runFollow({pr, round, deadline, lastKey = '', source, ref, io, now = Date.now}) {
@@ -95,7 +95,7 @@ export function realIo({pr, repo, env, deadline}) {
     setStop: () => child?.kill(),
     out: (key, value) => out && fs.appendFileSync(out, `${key}=${String(value).replace(/[\r\n]/g, ' ').slice(0, 200)}\n`),
     writeRound: data => { fs.mkdirSync(path.join(env.RUNNER_TEMP, 'round'), {recursive: true}); fs.writeFileSync(path.join(env.RUNNER_TEMP, 'round/round.json'), JSON.stringify(data)); },
-    label: () => { try { execFileSync('node', [path.join(import.meta.dirname, '../gitar-label.mjs'), 'working', pr], {env, stdio: 'ignore', timeout: 60000}); } catch { /* the label is a courtesy: a round does not wait for it */ } },
+    label: () => { try { execFileSync('node', [path.join(import.meta.dirname, '../pr-labels.mjs'), 'working', pr], {env, stdio: 'ignore', timeout: 60000}); } catch { /* the label is a courtesy: a round does not wait for it */ } },
     failedLog: async (check, head) => {
       const run = (api(`repos/${repo}/commits/${head}/check-runs?per_page=100`)?.check_runs || []).find(one => one.name === check && one.conclusion === 'failure');
       const job = /\/job\/(\d+)/.exec(run?.details_url || '')?.[1];

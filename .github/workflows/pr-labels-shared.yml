@@ -1,39 +1,22 @@
 name: CI · PR labels (reusable)
-# The ONE workflow that sets a PR's two labels in every repo of the org (owner, 13 Nov 2026, asked via AskUserQuestion: "One shared workflow (Recommended)": "All 3 repos call the same workflow from
-# jobadabra, so copies can't drift. When Gitar's check ends, it relabels that repo's open PRs. The label follows the verdict within seconds."). A repo's pr-labels.yml is only the caller: the
-# `on:` block, the run name and the permissions (templates/org-repo/pr-labels.yml, identical in jobadabra, jobadabra-web, jobadabra-lab and jobadabra-benchmarks; the weekly org check reports a drift).
+# The ONE workflow that sets a PR's labels in every repo of the org (owner, 13 Nov 2026, asked via AskUserQuestion: "One shared workflow (Recommended)": "All 3 repos call the same workflow from
+# jobadabra, so copies can't drift"). A repo's pr-labels.yml is only the caller: the `on:` block, the run name and the permissions (templates/org-repo/pr-labels.yml, identical in jobadabra, jobadabra-web,
+# jobadabra-lab and jobadabra-benchmarks; the weekly org check reports a drift).
 # Called with `uses: jobadabra/jobadabra/.github/workflows/pr-labels-shared.yml@main` (pr-body-check.yml is the same pattern); github.event is the CALLER's event. The scripts are read from this repo's main, never from a PR.
-#
-# Design (13 Nov 2026, gl4; owner, asked via AskUserQuestion: "Simplify to one signal (Recommended)"; after "the PR got approved by gitar, but PR lable never changed" and 10 fix PRs in 10 days, the symptom came back on #4031): the label reads
-#   ONE signal, Gitar's check run on the head commit (none | running | completed). Their ONE owner is tools/gitar-label.mjs wantedLabels(), a pure function of that run, the verdict of Gitar's newest "Code Review" comment
-#   and the gray mark; its header holds the state table (running = reviewing; completed = the verdict Gitar wrote at or after the run started; no run = the last verdict "· not re-reviewed", or "not started"). The events that run it:
-#     a PR push, open or reopen ............. the head has no run yet: <last verdict> · not re-reviewed / not started   pull_request_target
-#     a Gitar comment (an ask, a verdict) ..... re-read: the head's run decides                                       issue_comment
-#     a Gitar review ........................ re-read: the head's run decides                                         pull_request_review
-#     Gitar's check starting or ending ...... reviewing (running) / the verdict, even one that only EDITED its comment   check_run  <- the event that was missing
-#   Gitar was cancelled (31 Dec 2026): no new run or verdict comes; a label an old verdict left is only history (tools/ship-watch.sh no longer reads it).
-#     a push to main ........................ "Merge conflict" on every open PR, and every Gitar label                push
-#     the Worker's ten-minute tick (jobadabra only) a safety net, no longer the way a verdict arrives               workflow_dispatch
-# Why (13 Nov 2026, jobadabra-benchmarks #38 and jobadabra #4000: approved by Gitar, the label stayed "reviewing"): Gitar closes a finding, or approves, by only EDITING its comment, and an edit starts no event.
-#   Its check run ENDS 0-2 s after that edit (12 of 12 heads in jobadabra's last 14 PRs, measured 13 Nov 2026: check completed_at minus the comment's updated_at, 0 to 2 s). So the check is the one event an
-#   edit-only verdict always comes with, and `completed` reads it already written. 7 Nov (#3513) dropped the trigger and relied on a push to main and the tick; the copies in the other repos had no tick and a
-#   drifted copy of the trigger (no PR number), so nothing ever corrected them.
-# Why check_run is back and is not what #3513 and 30 Oct 2026 removed: (1) it is only Gitar's check (`app.slug` contains "gitar", the rule the script reads a Gitar run by; the real slug is "gitar-bot", read from 14 heads' check runs on 13 Nov 2026); GitHub does not start a workflow for a check run an Actions job made, so the event is Gitar's
-#   own, two per review (created + completed; 14 reviews in jobadabra's last 100 minutes on 13 Nov), not the 151 an hour the comment EDITS made on 30 Oct (#2516, REST budget); (2) it labels the PRs whose head IS that commit (one REST call, tools/gitar-label.mjs
-#   `head <sha>`), not every open PR; (3) the run is a check_run run on main: it draws no row on a PR (5 Nov 2026, #3176); (4) a label is written only when it differs.
-# Why (4 Nov 2026, a8): a Gitar review still draws a second row, since pull_request_review runs on the PR's head. A new comment can't replace it: 47 of 145 reviews came with none.
-# Scripts and cases: tools/conflict-label.mjs, tools/gitar-label.mjs, tests/tooling/ci/test_gitar_label_states.py; their gh calls go through tools/gh_retry.py (one retry on GitHub's 500/502/503/504).
+# Labels: merge conflict (tools/conflict-label.mjs), "Codex: …" (tools/codex-label.mjs), "Claude: …" (tools/claude-label.mjs) and the end of "Working on PR comments" at a push (tools/pr-labels.mjs).
+#   gh calls go through tools/gh_retry.py (one retry on GitHub's 500/502/503/504).
+# Gitar was cancelled (31 Dec 2026): its labels are no longer set. The callers still listen for its events (check_run, pull_request_review); the job below skips them, so the four repos need no change.
 on:
   workflow_call:
 
 permissions:
   contents: read
-  checks: read   # the head's first check suite gives its push time (tools/gitar-label.mjs)
+  checks: read   # the head's first check suite gives its push time (tools/pr-labels.mjs)
   pull-requests: write
-  issues: write   # creating a missing label (tools/gitar-label.mjs addLabel)
+  issues: write   # creating a missing label (tools/pr-labels.mjs addLabel)
 
 # Why (30 Oct 2026): on main the newest push's run decides and reads every open PR anyway. Every other run is its own group, never
-# cancelled: a cancelled run is drawn as a failed check in the PR list (#2400, web #299). Runs needing a live sync re-read the verdict, head and labels after every write (converge in tools/gitar-label.mjs).
+# cancelled: a cancelled run is drawn as a failed check in the PR list (#2400, web #299). Each run reads the live head and labels.
 concurrency:
   group: pr-labels-${{ github.event_name == 'push' && 'main' || github.event_name == 'workflow_dispatch' && 'tick' || github.run_id }}   # a tick never cancels a push's run (own group name); both sync every open PR and write only what differs
   cancel-in-progress: true
@@ -45,9 +28,7 @@ jobs:
       github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'pull_request_target' ||
-      (github.event_name == 'pull_request_review' && github.event.review.user.login == 'gitar-bot[bot]') ||
-      (github.event_name == 'issue_comment' && github.event.issue.pull_request && (github.event.comment.user.login == 'chatgpt-codex-connector[bot]' || (github.event.action == 'created' && github.event.comment.user.login == 'gitar-bot[bot]'))) ||
-      (github.event_name == 'check_run' && contains(github.event.check_run.app.slug, 'gitar'))
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.user.login == 'chatgpt-codex-connector[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 15   # a hang guard: the two steps took 267 s at the very worst, queue included, in the last 30 runs of each
     steps:
@@ -57,7 +38,7 @@ jobs:
           ref: main
           sparse-checkout: |
             tools/conflict-label.mjs
-            tools/gitar-label.mjs
+            tools/pr-labels.mjs
             tools/codex-label.mjs
             tools/claude-label.mjs
             tools/claude-review.mjs
@@ -71,13 +52,6 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}   # empty on a push to main: every open PR
         run: node tools/conflict-label.mjs
-      - name: Set the label of the PR Gitar's check ran on
-        if: ${{ !cancelled() && github.event_name == 'check_run' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          SHA: ${{ github.event.check_run.head_sha }}   # the check's own payload lists its PRs on 3 of 40 checks (5 Nov 2026): the commit's open PRs are read instead
-        run: node tools/gitar-label.mjs head "$SHA"
       # Why (13 Nov 2026, cr 2a; owner: "replace Gitar with Claude Code review"): a push moves the head past the reviewed one, so "Claude: approved" becomes "· not re-reviewed" here; the review job writes the verdict itself
       #   (a review posted with the Actions token starts no event). jobadabra only until the callers of the other repos land (cr PR 3). TODO(AI): drop the repository test then (13 Nov 2026).
       - name: Set the Claude label of the PR
@@ -116,10 +90,10 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number || github.event.issue.number || 'all' }}
         run: node tools/codex-label.mjs "$PR"
-      - name: Set the label from Gitar's verdict
-        if: ${{ !cancelled() && github.event_name != 'check_run' && github.event.comment.user.login != 'chatgpt-codex-connector[bot]' }}
+      - name: End the "Working on PR comments" mark of an earlier push
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request_target') }}
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number || github.event.issue.number || 'all' }}   # a push to main and the tick have none: every open PR
-        run: node tools/gitar-label.mjs "$PR"
+          PR: ${{ github.event.pull_request.number || 'all' }}   # a push to main and the tick have none: every open PR that carries the mark
+        run: node tools/pr-labels.mjs pushed "$PR"
