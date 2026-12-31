@@ -9,7 +9,7 @@
   window.__jobadabraFillLoaded = true;
   const D = window.__jobadabraDeep || {all: s => [...document.querySelectorAll(s)], one: s => document.querySelector(s), byId: id => document.getElementById(id)};   // also inside open shadow roots (page/deep-dom.js)
   const {LEGAL, clean, norm, once, sleep, visible, labelOf, questionOf, radioOps, putBackBoxes, tickConsents, fillConsentChoices, markAttention,
-    describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armUnpicked, armDemographics, phoneCountryFirst, armPhoneCountry, armProfileMenus,
+    describePlan, planContact, planPlain, markContact, rearmLostText, fillAnswerChoices, armUnpicked, armDemographics, phoneCountryFirst, armPhoneCountry, confirmPhoneCountry, armProfileMenus,
     buildTrace, nameOf, markReviewAnswers} = window.__jobadabraFillKit;
 
   const letterBoxes = () => Array.from(D.all('textarea')).filter(el => visible(el) && window.__jobadabraUpload.fileKind(`${el.id} ${el.name} ${labelOf(el)}`, window.__jobadabraAliases || []) === 'cover_letter');
@@ -247,6 +247,7 @@
     if (coverLetter && !held && !theirs.has(letterBoxes()[0]?.id || letterBoxes()[0]?.name) && await fillCoverLetter(coverLetter, letterIn)) filled += 1;
     if (resume?.keptBoxes && await gate()) filled += putBackBoxes(resume.keptBoxes);
     await sleep(300);
+    confirmPhoneCountry();   // a country the site picked from the number is ours before the report reads the menu, not "not taken" (31 Dec 2026)
     const after = auditFields(form, rowOf);
     addUnreadQuestions(after, form, uploads, given);
     const armedFields = addOpenTasks(after, resumeAttached, answers, rowOf, resume, todo);
