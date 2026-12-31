@@ -7,6 +7,7 @@ import {test} from 'node:test';
 import {ensureTrialKey} from '../../../lib/ai-free.js';
 import * as archive from '../../../lib/archive.js';
 import * as backup from '../../../lib/backup.js';
+import {cloudYes} from '../../../lib/cloud-consent.js';
 import * as hosted from '../../../lib/hosted-search.js';
 import {OWN_FILE, PHONES_FILE, ownInstall} from '../../../lib/own-install.js';
 import * as reset from '../../../lib/reset.js';
@@ -331,4 +332,22 @@ test('the iPhones this computer allowed stay through an import; a list it cannot
   again.writeText(PHONES_FILE, again.seal(list('back')));
   const kept = await packed(again, base);
   assert.equal(phones((await bring(emptied(again, 'old'), kept, {who: 'old'})).next), 'back', 'after a reset, with its number');
+});
+
+// Coordinator's question on #5547 (31 Dec 2026): the file's yes counted on a computer whose person never gave it, so an application would have left it; and it wrote over a no our site had not confirmed.
+test('a yes to our servers never comes with another computer\'s file, and this computer\'s own yes or no stays', async () => {
+  const base = root(), old = used(path.join(base, 'old')), yes = {version: 1, at: '2026-12-01T10:00:00Z'}, no = {version: 1, no: '2026-12-30T10:00:00Z', owed: true};
+  old.saveSettings({cloudConsent: yes, heldCopy: {version: 1, answer: 'yes'}, phoneTelegram: {agreed: 1}});
+  const file = await packed(old, base);
+  for (const [name, mine] of [['never asked', {}], ['said no, not confirmed yet', {cloudConsent: no}], ['said yes', {cloudConsent: {...yes, at: '2026-12-20T10:00:00Z'}, heldCopy: {version: 1, answer: 'no'}}]]) {
+    const here = used(path.join(base, name.replaceAll(/\W/g, '-')), {who: 'mine', number: NEW, email: 'me@example.com'});
+    here.saveSettings(mine);
+    const {next, whose, settings} = await bring(here, file, {who: 'mine'});
+    assert.deepEqual([whose, settings.cloudConsent, settings.heldCopy, settings.phoneTelegram], ['own', mine.cloudConsent, mine.heldCopy, undefined], name);
+    assert.equal(cloudYes(next), name === 'said yes', name);
+  }
+  const again = used(path.join(base, 'same'));
+  again.saveSettings({cloudConsent: no});
+  const back = await bring(again, file, {who: 'old'});
+  assert.deepEqual([back.whose, back.settings.cloudConsent, back.settings.heldCopy], ['same', no, undefined], 'the same computer, as before');
 });

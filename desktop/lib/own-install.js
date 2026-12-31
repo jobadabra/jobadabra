@@ -81,7 +81,7 @@ function replace(storage, own) {
   const settings = storage.settings(), theirs = settings.hostedSearch, mine = own?.answers?.hostedSearch;
   const none = Object.fromEntries([...TIED, ...ADDRESS.filter(name => name !== 'emailConsent')].map(name => [name, undefined]));   // undefined: left out of the file. The yes to e-mail is the person's: it stays unless this computer has its own answer
   const stopped = !!theirs?.on && !mine?.on && !mine?.deleteOwed;
-  storage.saveSettings({...none, phoneTelegram: own?.answers?.phoneTelegram, ...own?.settings, ...licenseOf(settings, own?.licenseKey),
+  storage.saveSettings({...none, ...Object.fromEntries(ANSWERS.filter(name => name !== 'hostedSearch').map(name => [name, own?.answers?.[name]])), ...own?.settings,   // a yes to our servers was given for one computer, and our site keeps it for that number: the file's never counts here ...licenseOf(settings, own?.licenseKey),
     ...(theirs || mine ? {hostedSearch: {...theirs, on: false, deleteOwed: false, deletedAt: '', after: 0, copiedAt: '', hoursHeld: 0, ask: undefined, ...mine, email: mine?.email || theirs?.email || ''}} : {}),
     ...(stopped && settings.afterImport ? {afterImport: {...settings.afterImport, always: true}} : {})});
   for (const name of SECRETS) { storage.keepUnopened(name); storage.setSecret(name, own?.secrets[name] || ''); }   // one this computer cannot open would never be made again (lib/device-proof.js made)

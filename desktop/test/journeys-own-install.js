@@ -77,3 +77,28 @@ test('scenario: the same, and the person deletes before our site answered: that 
     assert.equal(kept.hostedSearch.deleteOwed, true);
   }
 });
+
+// Why (31 Dec 2026, Coordinator's reading of #5547): the file's yes to our servers counted on a computer whose person never gave it there, so a CV would have left it; and it wrote over a no our site had not confirmed.
+test('scenario: a file with a yes to our servers opened on another computer: with no answer there it is asked, its own no stays and is told', async t => {
+  const {createStorage} = await import('../lib/storage.js'), {ownInstall} = await import('../lib/own-install.js'), reset = await import('../lib/reset.js');
+  const {cloudYes} = await import('../lib/cloud-consent.js'), {askFirst, repeatNo} = await import('../lib/cloud-consent-site.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-yes-')), yes = {version: 1, at: '2026-12-01T10:00:00Z'}, no = {version: 1, no: '2026-12-30T10:00:00Z', owed: true};
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const plain = {encrypt: value => Buffer.from(value).toString('base64'), decrypt: value => Buffer.from(value, 'base64').toString()};
+  const first = createStorage(path.join(root, 'first'), plain), file = path.join(root, 'export.tar.gz');
+  first.saveSettings({setupDone: true, telemetryId: 'first-number', cloudConsent: yes, heldCopy: {version: 1, answer: 'yes'}});
+  await reset.exportTo(first.dir, file, {realSeal: false});
+  for (const [name, mine, asks, tells] of [['never-asked', undefined, 1, []], ['said-no', no, 1, ['DELETE /api/ready/consent']], ['said-yes', yes, 0, []]]) {
+    const here = createStorage(path.join(root, name), plain), calls = [];
+    here.saveSettings({telemetryId: `${name}-number`, ...(mine ? {cloudConsent: mine} : {})});
+    here.setSecret('JOBADABRA_TRIAL_KEY', `JPF1.${name}-number.${'a'.repeat(32)}`);
+    await reset.stageImport(here.dir, file, {own: ownInstall(here)});
+    assert.equal(reset.applyPending(here.dir).imported, true);
+    const next = createStorage(here.dir, plain), site = {fetcher: async (url, {method = 'GET'} = {}) => { calls.push(`${method} ${new URL(url).pathname}`); return Response.json({ok: true, open: true, version: 1}); }};
+    reset.adoptImported(next);
+    assert.deepEqual([next.settings().telemetryId, next.settings().setupDone, cloudYes(next), next.settings().heldCopy], [`${name}-number`, true, name === 'said-yes', undefined], name);
+    assert.equal((await askFirst(next, site)).version, asks, `${name}: the question before Always on turns on`);
+    await repeatNo(next, site);
+    assert.deepEqual(calls.filter(call => !call.startsWith('GET')), tells, name);
+  }
+});
