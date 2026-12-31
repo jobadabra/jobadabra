@@ -17,3 +17,9 @@ export async function askPhoneCopy(id, {pilot = window.pilot, ask = askConsent} 
   if (!await pilot.storeConsentOpen() || await ask(PHONE_COPY_WORDS) !== true) return false;
   return (await pilot.phoneStoreAccess(id, true).catch(() => null))?.ok === true ? true : 'failed';
 }
+
+/** The same question from inside an open dialog (the list of phones): that one is closed first, since the consent window opens over none (consent-ask.js), and `reopen` brings it back. */
+export async function askPhoneCopyFrom(dialog, id, reopen, options) {
+  dialog.close();
+  try { return await askPhoneCopy(id, options); } finally { await reopen(); }
+}

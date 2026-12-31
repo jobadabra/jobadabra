@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
-const {askPhoneCopy, askStore} = await import('../../../renderer/store-consent-ask.js');
+const {askPhoneCopy, askPhoneCopyFrom, askStore} = await import('../../../renderer/store-consent-ask.js');
 const {PHONE_COPY_WORDS, STORE_WORDS} = await import('../../../renderer/store-consent-words.js');
 
 function rig({open = true, said = true, kept = true} = {}) {
@@ -44,4 +44,14 @@ test('a phone is given the copy only by its Allow press, for that phone; nothing
     assert.deepEqual(asked, allowed);
     if (allowed.length) assert.deepEqual(w.shown, [PHONE_COPY_WORDS]);
   }
+});
+
+test('from the list of phones, the list closes before the question opens and comes back after it', async () => {
+  const did = [];
+  let open = true;
+  const dialog = {close: () => { open = false; did.push('list closed'); }};
+  const pilot = {storeConsentOpen: async () => true, phoneStoreAccess: async () => { did.push('allowed'); return {ok: true}; }};
+  const ask = async () => { if (open) return null; did.push('asked'); return true; };   // consent-ask.js: nothing opens over an open dialog
+  assert.equal(await askPhoneCopyFrom(dialog, 'p1', async () => { open = true; did.push('list back'); }, {pilot, ask}), true);
+  assert.deepEqual(did, ['list closed', 'asked', 'allowed', 'list back']);
 });
