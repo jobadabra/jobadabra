@@ -57,6 +57,11 @@ export const open = async (storage, kind, options) => (await consentState(storag
 /** The person said yes to the words on screen. -> {ok: true} once the site kept it, else {ok: false, error}: then nothing counts here. */
 export async function give(storage, kind, options = {}) {
   if (!usable() || !WORDS[kind]) return {ok: false, error: 'not available'};
+  // A take-back of the store still on its way takes both at the site: a yes to the sensitive details given now would be undone there, so it waits.
+  if (kind === 'sensitive' && kept(storage).owed.store) {
+    await repeatWithdrawn(storage, options);
+    if (kept(storage).owed.store) return {ok: false, error: 'not available'};
+  }
   const sent = await hosted.call(storage, ROUTE, {...options, method: 'PUT', body: {kind, version: WORDS[kind]}});
   if (!sent.ok) return {ok: false, error: sent.error};
   keep(storage, {yes: {...kept(storage).yes, [kind]: {version: WORDS[kind], at: sent.agreedAt || ''}}, owed: without(kept(storage).owed, [kind])});
@@ -66,6 +71,7 @@ export async function give(storage, kind, options = {}) {
 /** Taken back: gone here at once, then told to the site (again later when it does not answer). -> {ok: true} when the site confirmed. */
 export async function withdraw(storage, kind, options = {}) {
   if (!usable() || !WORDS[kind]) return {ok: false, error: 'not available'};
-  keep(storage, {yes: without(kept(storage).yes, both(kind)), owed: {...kept(storage).owed, [kind]: Date.now()}});
+  const asked = Date.now();   // every kind it takes back is owed: else the site's record would bring the other one back on the next read
+  keep(storage, {yes: without(kept(storage).yes, both(kind)), owed: {...kept(storage).owed, ...Object.fromEntries(both(kind).map(name => [name, asked]))}});
   return {ok: await repeatWithdrawn(storage, options)};
 }

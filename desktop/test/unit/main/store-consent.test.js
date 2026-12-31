@@ -76,3 +76,20 @@ test('the site\'s record is read back: a yes it holds counts here (another compu
   answers.GET = site();
   assert.deepEqual((await consentState(storage, options)).store, {open: true, agreed: false});
 });
+
+test('a take-back of the store the site has not confirmed stays a take-back of both, whatever a later read says', async () => {
+  const {storage, calls, options, answers} = rig();
+  await give(storage, 'store', options);
+  await give(storage, 'sensitive', options);
+  answers.DELETE = 'offline';
+  await withdraw(storage, 'store', options);
+  answers.GET = site({store: {open: true, version: 1, agreed: true, agreedAt: AT}, sensitive: {open: true, version: 2, agreed: true, agreedAt: AT}});   // the site never heard it
+  await consentState(storage, options);
+  assert.equal(agreed(storage, 'sensitive'), false);
+  const puts = () => calls.filter(call => call.startsWith('PUT')).length, before = puts();
+  assert.equal((await give(storage, 'sensitive', options)).ok, false, 'a new yes waits: the take-back still on its way would undo it at the site');
+  assert.equal(puts(), before);
+  answers.DELETE = {ok: true};
+  assert.equal((await give(storage, 'sensitive', options)).ok, true, 'told first, then the new yes');
+  assert.equal(agreed(storage, 'sensitive'), true);
+});
