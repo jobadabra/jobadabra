@@ -84,12 +84,10 @@ async function notePhone(page, tab) {
   const stands = await page(() => window.__jobadabraPhoneCheck?.());
   if (stands) decide('fill', 'the phone and its country read back', {tab, ...stands}).catch(() => {});
 }
-async function clickCombosNow(tabId) {
-  let lastStep = null, steps = 0, stalled = 0;   // stalled: ms this pass lost to menus that never answered, never more than one whole menu's limit
-  // Each menu gets its own tools: the work still running behind a menu that was given up stops at its next step, and the menus after it are still picked.
-  const toolsFor = () => {
-  const run = {over: false};
-  const bound = (label, fn) => (...args) => { if (run.over) return Promise.reject(new Error('given up')); steps += 1; const at = Date.now(); lastStep = {label, at, done: 0}; const mine = lastStep; return within(STEP_MS[label], label, () => fn(...args)).finally(() => { mine.done = Date.now(); if (Date.now() - at > 1500) decide('fill', 'a dropdown step was slow', {step: label, ms: Date.now() - at}).catch(() => {}); }); };
+/** One menu's page, click, type and AI-pick tools, each step with its deadline; `run.over` stops whatever is still running behind a menu that was given up. */
+function comboTools(tabId, clock) {
+  const run = {over: false}, target = {tabId};
+  const bound = (label, fn) => (...args) => { if (run.over) return Promise.reject(new Error('given up')); clock.steps += 1; const at = Date.now(); clock.last = {label, at, done: 0}; const mine = clock.last; return within(STEP_MS[label], label, () => fn(...args)).finally(() => { mine.done = Date.now(); if (Date.now() - at > 1500) decide('fill', 'a dropdown step was slow', {step: label, ms: Date.now() - at}).catch(() => {}); }); };
   const page = bound('page', (func, args = []) => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func, args})
     .then(([r]) => r?.result));
   const mouse = bound('mouse', (type, x, y) => chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent',
@@ -108,9 +106,13 @@ async function clickCombosNow(tabId) {
     return chosenOf(reply, searchable);
   });
   return {run, page, click, type, choose};
-  };
+}
+async function clickCombosNow(tabId) {
+  const clock = {last: null, steps: 0};
+  let stalled = 0;   // stalled: ms this pass lost to menus that never answered, never more than one whole menu's limit
+  // Each menu gets its own tools: the work still running behind a menu that was given up stops at its next step, and the menus after it are still picked.
   const target = {tabId}, results = [];
-  let tools = toolsFor();
+  let tools = comboTools(tabId, clock);
   if (!(await tools.page(() => window.__jobadabraArmedCount?.() || 0))) return results;
   await within(STEP_MS.attach, 'attach', () => attachDebugger(tabId));
   const skip = [];   // the ids of the menus passed over in this pass (page/fill-menus.js __jobadabraNextCombo): never a count, a disarmed one shifted the rest
@@ -128,10 +130,10 @@ async function clickCombosNow(tabId) {
         run.over = true;
         stalled += Date.now() - started;
         giveUp(tabId, spot.label);
-        decide('fill', 'a dropdown did not settle: given up', {step: error instanceof StepTimeout ? error.step : 'error', ms: error.ms ?? 0, field: spot.label.slice(0, 60), steps, last: lastStep?.label || '', lastAgo: lastStep ? Date.now() - lastStep.at : 0, lastDone: !!lastStep?.done, marks: marks.slice(-14).join(' ')}).catch(() => {});
+        decide('fill', 'a dropdown did not settle: given up', {step: error instanceof StepTimeout ? error.step : 'error', ms: error.ms ?? 0, field: spot.label.slice(0, 60), steps: clock.steps, last: clock.last?.label || '', lastAgo: clock.last ? Date.now() - clock.last.at : 0, lastDone: !!clock.last?.done, marks: marks.slice(-14).join(' ')}).catch(() => {});
         results.push({label: spot.label, picked: false, matched: null, ms: Date.now() - started, gaveUp: true, opened: null, found: null, selectedAfter: null, trusted: null});
         skip.push(spot.id);
-        tools = toolsFor();
+        tools = comboTools(tabId, clock);
         if (stalled >= STEP_MS.combo) break;
         await clearLists(tools.page, tools.click, tabId).catch(() => {});
         continue;
