@@ -130,7 +130,7 @@ def sync(matches, scored_jobs, applied_urls=frozenset(), open_urls=None, dismiss
         wanted = record(job, 'Applied' if key in applied else 'Open')
         row = rows.get(key)
         # Why (31 Dec 2026): a match found closed on its board (src/ledger_store.py close_gone) stayed in the job file as open for up to 7 days, and the next search reopened it.
-        if row and row.get('status') == 'Closed' and (job.get('last_seen_at') or '') <= (row.get('last_update') or ''):
+        if row and row.get('status') == 'Closed' and wanted['status'] != 'Applied' and (job.get('last_seen_at') or '') <= (row.get('last_update') or ''):
             continue
         if row and _same(row, {k: v for k, v in wanted.items() if k not in ('url', 'first_seen', 'scored')}):
             continue

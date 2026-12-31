@@ -54,6 +54,9 @@ class FoundViaTests(unittest.TestCase):
         stores.matches.set_status(url, 'Closed')   # its board no longer lists it (src/ledger_store.py close_gone)
         matches_sync.sync(stores.matches, [job])   # still in the job file, not seen since
         self.assertEqual(stores.matches.get(url)['status'], 'Closed')
+        matches_sync.sync(stores.matches, [job], applied_urls={url})   # applied to all the same: that is said
+        self.assertEqual(stores.matches.get(url)['status'], 'Applied')
+        stores.matches.set_status(url, 'Closed')
         matches_sync.sync(stores.matches, [{**job, 'last_seen_at': '2999-01-01T00:00:00+00:00'}])
         self.assertEqual(stores.matches.get(url)['status'], 'Open')
 
