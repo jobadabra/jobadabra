@@ -55,6 +55,11 @@
    "kind": "app"
   },
   {
+   "path": "/api/app/phone/store",
+   "kind": "app",
+   "methods": ["PUT"]
+  },
+  {
    "path": "/api/attribution",
    "kind": "app"
   },
