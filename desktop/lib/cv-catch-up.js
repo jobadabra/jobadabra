@@ -31,9 +31,9 @@ function hasDocument(storage, url, files) {
 /** Adds the job's missing tailored CV. `files`: what the job was just seen to hold. -> true when the list should be read again. Never throws. */
 export function addMissingCv(storage, appId, url, files, {call = engine.call} = {}) {
   const made = appId && url && !notionGate.notionInUse(storage) ? recordFor(storage, url) : null;
-  if (!made || hasHadCv(storage, made.job)) return Promise.resolve(false);
+  if (!made || hasHadCv(cvlib.pdfPath(storage, made.job.code))) return Promise.resolve(false);
   if (hasDocument(storage, url, files)) {
-    if (files.some(file => file.name.startsWith('CV · '))) noteHadCv(storage, made.job);   // only ours: after the person's own file goes, the job still gets its tailored CV
+    if (files.some(file => file.name.startsWith('CV · '))) noteHadCv(cvlib.pdfPath(storage, made.job.code));   // only ours: after the person's own file goes, the job still gets its tailored CV
     return Promise.resolve(false);
   }
   if (!running.has(appId)) {
@@ -41,7 +41,7 @@ export function addMissingCv(storage, appId, url, files, {call = engine.call} = 
       const record = recordFor(storage, url);
       if (!record || hasDocument(storage, url, await jobFiles(storage, appId, {call}))) return true;   // added since `files` was read: read them again
       const added = await attachToJob(storage, url, cvlib.pdfPath(storage, record.job.code), {name: jobCvName(record.job), call});
-      if (added) noteHadCv(storage, record.job);
+      if (added) noteHadCv(cvlib.pdfPath(storage, record.job.code));
       if (added) appLog('cv', 'a tailored CV the job did not have was added to it', {code: record.job.code});
       return added;
     })().catch(error => { appLog('cv', 'the missing tailored CV was not added to the job', {error: error.message}); return false; })
