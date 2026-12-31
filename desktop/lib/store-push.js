@@ -127,16 +127,19 @@ function batches(pending) {
   return out;
 }
 
+// A value the copy took, or kept its own for: what it did not take stays written on the record until the person changes that field again.
+function taken(held, op, result, data) {
+  const kept = [...(held?.kept || []).filter(field => !(field in op.set)), ...(result.kept || [])];
+  return {rev: result.rev, id: result.id || op.id, urlKey: op.urlKey, data, ...(kept.length ? {kept} : {})};
+}
+
 // What one answer changes in the record of what the site holds. -> false when the same op must be sent again.
 function settle(state, {key, data, op}, result) {
   if (!result || result.status === 'busy') return false;
   const held = state.sent[key], urlKey = op.urlKey;
   if (op.delete) {
     if (result.status === 'ok' || result.why === 'newer' || result.why === 'sent') delete state.sent[key];
-  } else if (result.status === 'ok') {
-    const kept = [...(held?.kept || []).filter(field => !(field in op.set)), ...(result.kept || [])];
-    state.sent[key] = {rev: result.rev, id: result.id || op.id, urlKey, data, ...(kept.length ? {kept} : {})};
-  }
+  } else if (result.status === 'ok') state.sent[key] = taken(held, op, result, data);
   else if (result.status === 'gone') state.sent[key] = {gone: true};
   else if (result.status === 'taken') state.sent[key] = {rev: result.rev, id: result.id, urlKey, data: {}};   // another record holds this link: the next round sends ours onto it
   else if (result.status === 'invalid' || result.why === 'sent') state.sent[key] = {...held, id: held?.id || op.id, urlKey, data};   // never taken as it is: not asked again until it changes
@@ -154,6 +157,12 @@ function load(storage, yes) {
 /** This computer's own way to the route: {ok, results} or {ok: false, status, error}. */
 export const sitePost = (storage, options) => ops => call(storage, ROUTE, {...options, method: 'POST', body: {ops}});
 
+// Only what the copy really took counts as sent.
+function count(counts, op, result) {
+  if (op.delete && result.why === 'newer') counts.refused++;
+  else if (!result.kept?.length) counts.sent++;
+}
+
 async function send(storage, state, post, counts) {
   const save = () => storage.writeText(STATE_FILE, JSON.stringify(state));
   for (const batch of batches(state.pending)) {
@@ -169,8 +178,7 @@ async function send(storage, state, post, counts) {
       const result = results.get(item.op.opId);
       if (!settle(state, item, result)) continue;
       done.add(item.op.opId);
-      if (item.op.delete && result.why === 'newer') counts.refused++;
-      else if (!result.kept?.length) counts.sent++;
+      count(counts, item.op, result);
     }
     state.pending = state.pending.filter(item => !done.has(item.op.opId));
     save();
