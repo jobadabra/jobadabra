@@ -200,6 +200,7 @@ const reload = createListReload({
 for (const name of ['visibilitychange', 'page-opened']) document.addEventListener(name, () => reload.shown());
 // Why (#2759, as strategy.js's saved copy): a saved list older than a Profile rebuild would bring "Your Profile is empty" back for the seconds before the fresh read; only the fresh read says it.
 const withoutProfileVerdict = ({profile_empty, ...rest}) => rest;
+/** Draws the list and its counts from `read`, what the engine answered (window.pilot.jobs, or the saved copy at start), with a closed posting listed as Closed; a new takedown is told once. */
 export function showJobsData(read) {
   const data = {...read, jobs: (read.jobs || []).map(listedAsClosed)};
   jobsState.lastJobsData = data;
