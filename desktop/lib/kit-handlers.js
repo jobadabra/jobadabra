@@ -7,6 +7,7 @@ import {kitChanged} from './shown-list.js';
 import * as apply from './apply.js';
 import * as atUpload from './cv-import-at-upload.js';
 import * as claudeCode from './claude-code.js';
+import {jobCvName} from './cv-job-name.js';
 import * as cvlib from './cv.js';
 import {tailoredCv as tailoredCvOf} from './prepare-cv.js';
 import {tailorFacts} from './tailor-facts.js';
@@ -156,7 +157,7 @@ export function registerKitHandlers(ctx) {
       // Notion too, on the job's Applications row (the PDF isn't only on this Mac); no row yet -> said below.
       // With the data on this Mac (lib/store) the PDF is kept here only, and nothing is said about Notion.
       const notionStore = notionGate.notionInUse(storage);
-      const fileName = `CV · ${job.company} · ${job.title}.pdf`.replace(/[/\\:]/g, '-');
+      const fileName = jobCvName(job);
       let inNotion = false, lost = false;
       if (notionStore) try {
         inNotion = await files.tailoredToApplication(storage.secret('NOTION_TOKEN'), storage.settings().notionIds?.NOTION_APPLICATIONS_DB,
