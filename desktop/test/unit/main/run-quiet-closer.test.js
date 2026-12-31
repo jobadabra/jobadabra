@@ -2,6 +2,8 @@
 // Running in the store for good; the app only READ it as lost after 30 minutes. The scenario: the app starts, and this Mac's Running rows that went quiet are closed as Failed,
 // said in words; a live run, a finished run and a GitHub run are left alone.
 import assert from 'node:assert/strict';
+import {pageKey} from '../../../lib/opened-rows.js';
+import fs from 'node:fs';
 import {test} from 'node:test';
 import * as runHistory from '../../../lib/run-history.js';
 import {fromRecord, fromRow, LOST_MS} from '../../../lib/run-rows.js';
@@ -15,7 +17,9 @@ const at = minutesAgo => new Date(now - minutesAgo * MINUTE).toISOString();
 const page = (id, {status = 'Running', started = 120, edited = 90, trigger = 'Mac schedule'} = {}) => ({id, url: `https://app.notion.com/p/${id}`, created_time: at(started), last_edited_time: at(edited),
   properties: {Started: {date: {start: at(started)}}, Mode: {select: {name: 'run'}}, Status: {select: {name: status}}, Trigger: {select: {name: trigger}}, Summary: {rich_text: []}}});
 
-const play = async pages => {
+const HERE = pages => JSON.stringify(pages.map(each => pageKey(each.url)));   // lib/opened-rows.js: these rows were opened on this computer
+
+const play = async (pages, opened = pages) => {
   const calls = [];
   const fetcher = async (url, init) => {
     const route = String(url).replace('https://api.notion.com/v1/', '');
@@ -23,7 +27,7 @@ const play = async pages => {
     if (init.method === 'POST') return json({results: pages});
     return json(pages.find(each => route.endsWith(each.id)) || {properties: {}});
   };
-  const storage = {secret: () => 'token', settings: () => ({notionIds: {NOTION_CRON_RUNS_DB: 'db'}})};
+  const storage = {secret: () => 'token', settings: () => ({notionIds: {NOTION_CRON_RUNS_DB: 'db'}}), readText: () => HERE(opened)};
   const closed = await runHistory.closeQuiet(storage, {fetcher});
   return {closed, patched: calls.filter(call => call[0] === 'PATCH')};
 };
@@ -51,6 +55,32 @@ test('a live run, a finished run, a run just inside the limit and a GitHub run a
   assert.equal(closed.length, 1);
 });
 
+test('another computer\'s quiet run is left alone, and the window says it did not finish, not that it failed here', async () => {
+  const {failureHead, failedOutcome, noResultHead} = await import('../../../renderer/run-status.js');
+  const theirs = page('9'.repeat(32));
+  const {closed, patched} = await play([theirs], []);
+  assert.deepEqual([closed.length, patched.length], [0, 0], 'not opened on this computer: nothing is written');
+  const closedRow = {...page('8'.repeat(32), {status: 'Failed'})};
+  closedRow.properties.Summary = {rich_text: [{plain_text: 'Stopped without finishing: nothing was heard from it after 31/12/2026, 12:08.'}]};
+  for (const run of [fromRow(theirs, now), fromRow(closedRow, now)]) {
+    assert.equal(run.lost, true);
+    const head = failureHead(run, 'Application preparation');
+    assert.deepEqual([head.problem, head.unexpected, head.title], ['lost', undefined, 'Application preparation didn’t finish']);
+    assert.equal(noResultHead(run, {name: 'Application preparation'}).tone, 'warn');
+    assert.equal(failedOutcome(run), null);
+  }
+});
+
+test('a row is this computer\'s once the engine opened it here, and an import forgets it', async () => {
+  const {noteOpened, openedHere, OPENED_FILE} = await import('../../../lib/opened-rows.js');
+  const files = {}, storage = {readText: name => files[name], writeText: (name, text) => { files[name] = text; }};
+  noteOpened(storage, `https://app.notion.com/p/${'7'.repeat(32)}`);
+  assert.equal(openedHere(storage, `https://app.notion.com/p/${'7'.repeat(32)}`), true);
+  assert.equal(openedHere(storage, `https://app.notion.com/p/${'6'.repeat(32)}`), false);
+  assert.equal(openedHere(storage, `https://www.notion.so/Jobs-check-3-new-jobs-${'7'.repeat(32)}?pvs=4`), true, 'the same page under another host, title and query');
+  assert.match(fs.readFileSync(new URL('../../../lib/reset.js', import.meta.url), 'utf8'), new RegExp('rmSync\\(path\\.join\\(staged, OPENED_FILE\\)'), OPENED_FILE);
+});
+
 test('the app\'s two readers agree on what is quiet: a Notion row and a store record both say so', () => {
   const row = fromRow(page('a'.repeat(32)), now);
   assert.equal(row.quiet, true, 'a Notion row');
@@ -68,7 +98,7 @@ test('the app does it on every start, even when no job was queued at the quit', 
     return init.method === 'POST' ? json({results: pages}) : json(pages.find(each => route.endsWith(each.id)) || {properties: {}});
   };
   try {
-    const storage = {secret: () => 'token', settings: () => ({notionIds: {NOTION_CRON_RUNS_DB: 'db'}})};
+    const storage = {secret: () => 'token', settings: () => ({notionIds: {NOTION_CRON_RUNS_DB: 'db'}}), readText: () => HERE(pages)};
     const {resumeQueue} = createAppReminders({FOCUS_HOURS: [], Notification: class {}, dialog: {}, log: () => {}, notify: () => {}, skippedLoops: new Set(), getStorage: () => storage, targets: {}, toWindow: () => {}, getWindow: () => null});
     await resumeQueue([]);   // a start with an empty queue: the old code returned here
     assert.deepEqual(calls.filter(call => call[0] === 'PATCH').map(call => call[1].slice(-32)), ['a'.repeat(32)], 'the quiet row is closed, the live one is not');

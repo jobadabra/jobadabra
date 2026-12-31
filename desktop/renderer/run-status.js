@@ -204,6 +204,11 @@ export function failureHead(run, name = '') {
     return {problem: 'stopped', quiet: true, short: t('helperState.stoppedYou'), title: t('helperState.youStoppedTitle', {name: name || t('helperState.runTask')}),
       summary: t('helperState.youStoppedSummary'), fix: {label: t('helperState.runAgain'), rerun: true}};
   }
+  // Nobody saw it end: its computer slept or was closed (it may be another of the person's computers). Not an error here.
+  if (run.lost) {
+    return {problem: 'lost', quiet: true, short: t('helperState.lost'), title: t('helperState.lostTitle', {name: name || t('helperState.runTask')}),
+      summary: t('helperState.lostSummary'), fix: {label: t('helperState.runAgain'), rerun: true}};
+  }
   const problem = String(run.problem || '').trim();
   if (run.off && !problem) return notConnectedHead(run);   // #1661: Gmail not connected is not "stopped unexpectedly"
   // No reason recognised: say it stopped unexpectedly, offer to run it again and the log (the owner's fix #7, 6 Oct 2026: "Had problems" over a raw log).
@@ -226,7 +231,7 @@ export function failureHead(run, name = '') {
 // `tone`: the box's colour by cause (an interrupted run is not an error; a run with nothing saved is neither a success nor a failure); `pill`: the card header's pill for it.
 export function noResultHead(run, kind) {
   const failed = failureHead(run, kind.name);
-  if (failed) return {...failed, tone: failed.problem === 'interrupted' || notChecked(run) ? 'warn' : 'bad'};
+  if (failed) return {...failed, tone: ['interrupted', 'lost'].includes(failed.problem) || notChecked(run) ? 'warn' : 'bad'};
   return {tone: 'info', pill: [t('helperState.noResult'), 'neutral'], title: t('helperState.finishedName', {name: kind.name}), short: t('helperState.noResultSaved'),
     summary: t('helperState.resultNotSaved'), fix: {label: t('helperState.readAgain'), retry: true}};
 }
@@ -235,7 +240,7 @@ export function noResultHead(run, kind) {
 // What a failed run says about itself when no reason was recognised (#301, 5 Oct 2026: a Jobs check that was Failed read "1 new job", like a success, because the result a Notion row
 // carries won). It says it failed first, and keeps what the run did report.
 export function failedOutcome(run) {
-  if (!run || run.live || run.waiting || run.skipped || (run.ok && !run.off)) return null;
+  if (!run || run.live || run.waiting || run.skipped || run.lost || (run.ok && !run.off)) return null;
   const said = String(run.result || '').trim();
   return said ? t('helperState.outcomeProblems', {result: said}) : null;
 }
