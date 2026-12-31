@@ -58,3 +58,22 @@ test('the orphan watchdog does not count sleep as running or as quiet', () => {
   const later = {...run(1), elapsed: 70 * 60};
   assert.deepEqual(stale([later], seen, 60_000, ORPHAN, 59 * 60_000), []);
 });
+
+// Why (31 Dec 2026, telemetry): a Windows computer asleep for 342 of 344 minutes, no suspend event. On waking, the silence watchdog's timer ran before the heartbeat's,
+// so the sleep was not counted yet: the scheduled search was stopped for "no output for 125 min" and told as abandoned, with under 2 minutes awake.
+test('a watchdog that reads the clock before the heartbeat ticks after a sleep still leaves the sleep out', () => {
+  resetSleepForTests();
+  noteTick(1_000_000);
+  const lastOutput = awakeNow(1_000_000);
+  const woke = 1_000_000 + 125 * 60_000;
+  assert.equal(awakeNow(woke) - lastOutput, 5000, 'only one tick of it was awake time');
+  noteTick(woke);   // the heartbeat's own tick, coming second, counts nothing again
+  assert.equal(sleptMs(woke), 125 * 60_000 - 5000);
+  resetSleepForTests();
+});
+
+test('with no heartbeat (a test, a CLI) the awake clock is the wall clock', () => {
+  resetSleepForTests();
+  assert.equal(awakeNow(1_000_000), 1_000_000);
+  assert.equal(awakeNow(9_000_000), 9_000_000);
+});
