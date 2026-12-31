@@ -179,7 +179,7 @@ export function renderJobs() {
     role.append(titleLine);
     // Why (2026-10-30, owner; 18 Dec 2026, QA report item 13; A55, 21 Dec 2026): a job with an application at work shows that application's own mark, as in Applying (newer evidence than any check); else what its last read says.
     // Why-changed: every row had this slot, N/A for a job with nothing to apply to — owner, 23 Dec 2026, on the picture of the new rows, the N/A named: "yes". Nothing to say draws nothing.
-    const mark = (work || parts.triage) && triageChip(job, {work});
+    const mark = (work || parts.triage || job.closedByCheck) && triageChip(job, {work});   // why it is closed: the page may have been read wrong
     if (mark) role.append(mark);
     // Always: no reason keeps its line, so every row is the same height; Why (2 Nov 2026, owner: "for the content we're missing, we should add N/A"): an empty line read as a hole.
     role.append(Object.assign(el('div', 'reason', job.reason || NA), job.reason ? {title: job.reason} : {className: 'reason is-na'}));
@@ -404,7 +404,7 @@ export function renderJobs() {
         renderJobs();
       }});
     if (!verify && reopenable(job.stage)) menu.push({icon: 'undo', label: t('pagesJobs.reopen'), run: setStatus('applied'), title: t('pagesDynamicJobs.m237', {"storeName": storeName()})});
-    if (!verify && job.status !== 'dismissed') menu.push({icon: 'close', label: t('pagesCommon.dismiss'), run: setStatus('dismissed'), title: t('pagesJobsHelp.notInterested'), danger: true});
+    if (!verify && (job.closedByCheck || job.status !== 'dismissed')) menu.push({icon: 'close', label: t('pagesCommon.dismiss'), run: setStatus('dismissed'), title: t('pagesJobsHelp.notInterested'), danger: true});
     // A dismissed job can go for good (owner, 7 Oct 2026): its Notion pages to the trash (30 days there), and no search brings it back.
     else if (!verify) menu.push({icon: 'trash', label: t('pagesCommon.delete'), danger: true, title: byStore(t('pagesJobsFinal.deleteNotion'), t('pagesJobsFinal.deleteForever')),
       run: async () => {
@@ -453,10 +453,11 @@ export function renderJobs() {
   paintPickBar(renderJobs, toastMessage);   // the picked jobs' bar (pages/jobs-pick.js)
   // The engine sends the best rows only (src/desktop.py jobs): say how many are left out and offer them, never a silent cut (7 Oct 2026: 200 of 1,335).
   const notLoaded = Math.max(0, (jobsState.lastJobsData?.total ?? 0) - shared.allJobs.length);
-  $('jobs-count').textContent = listBarText({split: newOfTotal({filter, statFilter: jobsState.statFilter, text, shown: rows.length, data: jobsState.lastJobsData}), statLabel, shown: rows.length, all: shared.allJobs.length,
+  const closedOnly = filter === 'view:closed' && !jobsState.statFilter && !text;   // its own count: the open list's numbers and "Show more" say nothing here
+  $('jobs-count').textContent = closedOnly ? t('pagesDynamicJobs.closedCount', {closed: rows.length}) : listBarText({split: newOfTotal({filter, statFilter: jobsState.statFilter, text, shown: rows.length, data: jobsState.lastJobsData}), statLabel, shown: rows.length, all: shared.allJobs.length,
     total: jobCounts(jobsState.lastJobsData).total, parts: notLoaded ? matchSplit(jobsState.lastJobsData, shared.allJobs) : null}) +
-    (jobsState.lastJobsData?.filtered ? t('pagesShortJobs.m207', {filtered: jobsState.lastJobsData.filtered.toLocaleString()}) : '');   // the jobs your filters hide (owner, 8 Dec 2026: "'7 hidden' belongs in the list bar")
-  show($('jobs-more'), notLoaded > 0);
+    (jobsState.lastJobsData?.filtered && !closedOnly ? t('pagesShortJobs.m207', {filtered: jobsState.lastJobsData.filtered.toLocaleString()}) : '');   // the jobs your filters hide (owner, 8 Dec 2026: "'7 hidden' belongs in the list bar")
+  show($('jobs-more'), notLoaded > 0 && !closedOnly);
   $('jobs-more').textContent = t('pagesShortJobs.m196', {"value1": Math.min(notLoaded, MORE)});
   show($('jobs-filter'), !!statLabel);
   $('jobs-filter-text').textContent = statLabel ? t('pagesShortJobs.m197', {"statLabel": statLabel}) : '';
