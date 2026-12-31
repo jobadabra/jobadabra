@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
 import {WORDS_VERSION, agreed, consentState, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
+import {due as askDue, shown} from '../../../lib/store-ask.js';
 
 const AT = '2026-12-31T10:00:00.000Z';
 beforeEach(() => { process.env.JOBADABRA_SERVER_STORE = '1'; });
@@ -89,4 +90,14 @@ test('what Settings shows: the site\'s own date, also of a yes to older words; w
   assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'told again, and confirmed');
   delete process.env.JOBADABRA_SERVER_STORE;
   assert.equal(await held(storage, options), null);
+});
+
+test('taken back, then agreed again: each phone is asked again, for the site deleted its "Allow" with the copy; the copy\'s own question is not', async () => {
+  const {storage, options} = rig({DELETE: {ok: true}}), due = () => askDue(storage, [{id: 'p1'}], {state: async () => ({open: true, agreed: agreed(storage)})});
+  await give(storage, options);
+  shown(storage, {question: 'copy'}); shown(storage, {question: 'phone', id: 'p1'});
+  assert.equal(await due(), null);
+  assert.deepEqual([await withdraw(storage, options), await due()], [{ok: true}, null]);
+  await give(storage, options);
+  assert.deepEqual(await due(), {question: 'phone', id: 'p1'});
 });
