@@ -9,8 +9,8 @@ const {STORE_WORDS} = await import('../../../renderer/store-consent-words.js');
 
 function rig({open = true, said = true, kept = true} = {}) {
   const shown = [];
-  let given = 0;
-  return {shown, given: () => given, pilot: {storeConsentOpen: async () => open, storeConsentGive: async () => { given += 1; return {ok: kept}; }}, ask: async words => { shown.push(words); return said; }};
+  let given = 0, told = 0;
+  return {shown, given: () => given, told: () => told, announce: () => { told += 1; }, pilot: {storeConsentOpen: async () => open, storeConsentGive: async () => { given += 1; return {ok: kept}; }}, ask: async words => { shown.push(words); return said; }};
 }
 
 test('closed: no window, nothing recorded', async () => {
@@ -27,9 +27,11 @@ test('only the yes button records a yes; a no and a closed window record nothing
   }
   const w = rig();
   assert.equal(await askStore(w), true);
-  assert.deepEqual([w.shown, w.given()], [[STORE_WORDS], 1]);
+  assert.deepEqual([w.shown, w.given(), w.told()], [[STORE_WORDS], 1, 1]);
 });
 
-test('true only once the site kept it', async () => {
-  assert.equal(await askStore(rig({kept: false})), false);
+test('true only once the site kept it, and only then is the window told', async () => {
+  const w = rig({kept: false});
+  assert.equal(await askStore(w), false);
+  assert.equal(w.told(), 0);
 });
