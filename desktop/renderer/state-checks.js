@@ -18,7 +18,7 @@ export const CHECKS = {
   // The ones that are judged elsewhere: lib/state-checks.js (main process: a Send the page refused, a form with answers that nothing kept) and the press that refused a question (pages/state-watch.js answerRefused).
   'send-refused': ['form-open', 'refused', 'spam'],
   // Three presses in a row in one live view never reached the page (lib/press-log.js; A226: 25 of 25 refused and nobody was told).
-  'live-clicks-dropped': ['page-scrolled', 'page-unread', 'picture-unsettled', 'picture-moved', 'no-view'],
+  'live-clicks-dropped': ['page-scrolled', 'page-changed', 'page-unread', 'picture-unsettled', 'picture-moved', 'no-view'],
   // The review of a filled form could not read a required answer (lib/review-answers.js): the code is the field's shape.
   'review-unread': ['menu-input', 'menu-button', 'menu-box', 'file'],
   'kept-missing': ['unread', 'not-saved'],
