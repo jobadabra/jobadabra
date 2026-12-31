@@ -10,6 +10,9 @@ from datetime import datetime, timedelta
 from . import role_kinds, scout_overrun
 
 CARRY_DAYS = 7   # a feed not verified for this long leaves the index until it answers again
+# Why (31 Dec 2026): 2,609 feeds had not been read for over CARRY_DAYS, out of the index, and waited their turn like the rest (a request the pace gate never sent had
+# counted as asking until that day, so they looked lately asked). 400 a job system: one run read 480 greenhouse feeds with none of them told to slow down.
+STALE_FIRST = 400
 NEW_EVERY = 4    # one read in this many goes to a feed never tried, so new finds are read without taking the run from the feeds due for a check
 
 
@@ -42,6 +45,7 @@ def order(db, items, today=None):
     Why (11 Nov 2026, sk 1/4): the order was by last read only and `keep` stamps a read with no AI answer as
     verified, so a feed read after the run's cap was used went to the back with no mix, while the calls went to feeds that already had one (2,768 of 7,447 feeds, a third of
     the employers with jobs in a person's places, had none). A no-mix feed already read today waits: the first sweep of thousands of them must not keep the others past CARRY_DAYS.
+    Ahead of all of these: a feed whose kept read is older than CARRY_DAYS and that was not asked today, the oldest first, STALE_FIRST of one job system at most.
     Why (29 Dec 2026): "never verified" came first, so about 1,500 feeds that never answer (workable and workday asked us to slow down) led every run, about 600 good feeds
     a run were re-verified, the 17-18 Dec reads expired together and every publish was refused (13,267 feeds frozen from 24 Dec)."""
     ensure(db)
@@ -61,7 +65,22 @@ def order(db, items, today=None):
     while new or due:
         out += new[:1] + due[:NEW_EVERY - 1]
         del new[:1], due[:NEW_EVERY - 1]
-    return out
+    return _stale_first(out, seen, tried, today)
+
+
+def _stale_first(items, seen, tried, today):
+    """`items` with the feeds that fell out of the index moved to the front (order). A feed that never answered has no kept read, so it keeps its place."""
+    cutoff = (datetime.fromisoformat(today) - timedelta(days=CARRY_DAYS)).date().isoformat()
+    stale = sorted((item for item in items if item[0] in seen and seen[item[0]][0] < cutoff and tried.get(item[0], ('', False))[0] < today),
+                   key=lambda item: seen[item[0]][0])
+    taken, first = Counter(), []
+    for item in stale:
+        system = item[0][0]
+        if taken[system] < STALE_FIRST:
+            taken[system] += 1
+            first.append(item)
+    ahead = {item[0] for item in first}
+    return first + [item for item in items if item[0] not in ahead]
 
 
 def keep(db, entries, at):
