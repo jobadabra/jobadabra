@@ -1,5 +1,6 @@
 // A tailored CV's place on its job: the name it is kept under, and the note that the job has had it, so a removed one stays removed.
 import fs from 'node:fs';
+import {writePrivate} from './private-file.js';
 
 /** The name (the store makes it safe for the file system, src/stores/sqlite_rows.py file_name). */
 export const jobCvName = job => `CV · ${job.company} · ${job.title}.pdf`.replace(/[/\\:]/g, '-');
@@ -16,7 +17,6 @@ export function noteHadCv(pdfFile) {
   try {
     const record = read(pdfFile);
     if (!record || record.onJob) return;
-    fs.writeFileSync(`${recordFile(pdfFile)}.part`, JSON.stringify({...record, onJob: true}, null, 2) + '\n', {mode: 0o600});
-    fs.renameSync(`${recordFile(pdfFile)}.part`, recordFile(pdfFile));
+    writePrivate(recordFile(pdfFile), JSON.stringify({...record, onJob: true}, null, 2) + '\n');
   } catch { /* the next open may add the CV once more */ }
 }
