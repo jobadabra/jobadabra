@@ -4,8 +4,8 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
-const {askStore} = await import('../../../renderer/store-consent-ask.js');
-const {STORE_WORDS} = await import('../../../renderer/store-consent-words.js');
+const {askPhoneCopy, askStore} = await import('../../../renderer/store-consent-ask.js');
+const {PHONE_COPY_WORDS, STORE_WORDS} = await import('../../../renderer/store-consent-words.js');
 
 function rig({open = true, said = true, kept = true} = {}) {
   const shown = [];
@@ -34,4 +34,14 @@ test('true only once the site kept it, and only then is the window told', async 
   const w = rig({kept: false});
   assert.equal(await askStore(w), false);
   assert.equal(w.told(), 0);
+});
+
+test('a phone is given the copy only by its Allow press, for that phone; nothing is shown while the site takes no yes', async () => {
+  for (const [given, allowed] of [[{open: false}, []], [{said: false}, []], [{said: null}, []], [{}, [['p1', true]]]]) {
+    const w = rig(given), asked = [];
+    w.pilot.phoneStoreAccess = async (...args) => { asked.push(args); return {ok: true}; };
+    assert.equal(await askPhoneCopy('p1', w), allowed.length === 1);
+    assert.deepEqual(asked, allowed);
+    if (allowed.length) assert.deepEqual(w.shown, [PHONE_COPY_WORDS]);
+  }
 });

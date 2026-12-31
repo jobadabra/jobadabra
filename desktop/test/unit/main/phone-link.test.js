@@ -25,9 +25,12 @@ function phoneSide(w) {
   };
   return {keyOf, pressOf};
 }
+// The one route the world's site below does not know: who may read the account's copy.
+const storeToo = (w, call) => async (storage, route, options) => (route.endsWith('/store') ? (w.allowedStore = options.body, {ok: true}) : call(storage, route, options));
+
 function world() {
   const w = {now: 1_800_000_000_000, down: false, files: new Map(), phones: [], copy: null, calls: [], link: '', twin: false, lists: JOBS, key: true};
-  const storage = {readText: name => w.files.get(name) || '', writeText: (name, text) => w.files.set(name, text), seal: text => Buffer.from(text).toString('base64'), unseal: text => { if (w.broken) throw new Error('cannot open'); return Buffer.from(text, 'base64').toString(); }};
+  const storage = {readText: name => w.files.get(name) || '', writeText: (name, text) => w.files.set(name, text), seal: text => Buffer.from(text).toString('base64'), unseal: text => { if (w.broken) throw new Error('cannot open'); return Buffer.from(text, 'base64').toString(); }, settings: () => w.settings || {}};
   const call = async (_, route, {method, body}) => {
     const path = route.replace('/api/app/phone/', ''); w.calls.push(`${method} ${path.split('?')[0]}`);
     if (w.down) return {ok: false, error: 'offline', ...(w.down === 404 ? {status: 404} : {})};
@@ -42,7 +45,7 @@ function world() {
     return {ok: true};
   };
   Object.assign(w, {presses: [], acts: [], changes: 0, says: 'done'});
-  w.app = createPhoneLink({storage, act: async (what, job) => { w.acts.push([what, job]); return w.says; }, changed: () => { w.changes += 1; }, lists: async () => w.lists, call, now: () => w.now, twin: () => w.twin, hasKey: () => w.key});
+  w.app = createPhoneLink({storage, act: async (what, job) => { w.acts.push([what, job]); return w.says; }, changed: () => { w.changes += 1; }, lists: async () => w.lists, call: storeToo(w, call), now: () => w.now, twin: () => w.twin, hasKey: () => w.key});
   /** A phone reads the code and asks. */
   w.scans = (text, id = `phone-${w.phones.length + 1}-${w.calls.length}`) => { const secret = text.split('.')[1], agree = createECDH('prime256v1'), signer = generateKeyPairSync('ec', {namedCurve: 'P-256'}), jwk = signer.publicKey.export({format: 'jwk'}), shown = Buffer.concat([agree.generateKeys(), Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url'), randomBytes(32)]);
     const one = {id, model: 'iPhone17,3', secret, agree, signer: signer.privateKey, shown, pledge: hash('jobadabra pledge 1', shown).toString('base64'), hello: null, keys: null, allowed: null}; w.phones.push(one); return one; };
@@ -165,4 +168,21 @@ test('a press on its way when the copy\'s key changed still counts', async () =>
   await w.app.disconnect(two.id); w.presses = [press]; await w.app.sync();
   assert.deepEqual(w.acts, [['save', 'a']]);
   const late = w.pressOf(one, 'save', 'b'); await w.app.disconnect(one.id); w.presses = [late]; await w.app.sync(); assert.equal(w.acts.length, 1, 'a phone that is out presses nothing');
+});
+
+test('the account copy is given to one phone of this computer, by one press, only with the yes; taking it back needs no yes', async () => {
+  const w = world(), one = await w.connects();
+  assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'off'});
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try {
+    assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'no consent'});
+    assert.equal(w.allowedStore, undefined);
+    w.settings = {storeConsent: {yes: {version: 2, at: 'now'}}};
+    assert.deepEqual(await w.app.storeAccess('another phone', true), {ok: false, error: 'not this computer'});
+    assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: true});
+    assert.deepEqual(w.allowedStore, {id: one.id, allow: true});
+    w.settings = {};
+    assert.deepEqual(await w.app.storeAccess(one.id, false), {ok: true});
+    assert.deepEqual(w.allowedStore, {id: one.id, allow: false});
+  } finally { delete process.env.JOBADABRA_SERVER_STORE; }
 });
