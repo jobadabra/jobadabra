@@ -3,6 +3,7 @@
 // Guarded by: test/unit/main/pipeline-run.test.js, test/unit/cv/model-override.test.js, test/unit/main/e2e-isolation.test.js, test/unit/main/demo.test.js, test/unit/main/pool-share.test.js.
 // Split out of pipeline.js (a pure move); pipeline.js re-exports everything.
 import * as claudeCode from './claude-code.js';
+import {useFoundBinaries} from './ai/engine-binaries.js';
 import {AI_KEYS} from './ai/keys.js';
 import * as poolShare from './pool-share.js';
 import * as aiFree from './ai-free.js';
@@ -153,6 +154,7 @@ export function pipelineEnv(storage, parent = process.env) {
   }
   // The AI engine the user chose (lib/claude-code.js): their own Claude Code or Codex on this Mac, or an API key (Anthropic or OpenAI).
   Object.assign(env, claudeCode.pipelineVariables(settings, !!env.ANTHROPIC_API_KEY, !!env.OPENAI_API_KEY, env));
+  useFoundBinaries(env, parent);
   if (claudeCode.aiReadyWith(settings, env)) {
     env.JOBADABRA_ENRICH_MODEL = MODELS.enrich;
     env.JOBADABRA_SCORE_MODEL = MODELS.score;
