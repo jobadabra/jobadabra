@@ -20,6 +20,14 @@ test('a run the AI cut off is owed its scores; a finished one and one the person
   assert.equal(storage.settings().aiOwed, null);
 });
 
+test('a new search cut off has its own tries; a scoring run cut off goes on with the kept ones', () => {
+  const storage = store({aiOwed: {max: 5, send: false, tries: MAX_TRIES, expired: true}});
+  settleOwed(storage, cut, {max: 3});
+  assert.equal(storage.settings().aiOwed.tries, MAX_TRIES);
+  settleOwed(storage, cut, {max: 57, search: true});
+  assert.deepEqual(storage.settings().aiOwed, {max: 57, send: false, tries: 0, expired: false});
+});
+
 test('nothing starts while the AI is paused; it starts once the mark is gone, with the limits the run had', () => {
   const now = Date.now(), owed = {max: 57, send: false, tries: 0, expired: false};
   assert.equal(owedNow({aiOwed: owed, aiPaused: paused(now)}, {now}), null);

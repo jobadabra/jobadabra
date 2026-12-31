@@ -62,7 +62,7 @@ export function refresh(storage, onLine, mode = 'run', trigger = 'you', {note = 
   return tracked(storage, 'search', trigger, onLine, (tee, signal) => { health.begin(); return searchOnce(storage, line => { seen(line); tee(line); }, mode, trigger, {employers, signal, note}); }, {mode}, searchSummary(storage, (run, scored) => queueOf(run, scored) > 0), {note})
     .then(done => {
       const max = done?.run ? queueOf(done.run, Number(done.run.scored) || 0) : 0;
-      settleOwed(storage, done?.run, {max: SCORE_CEILING - (Number(done?.run?.scored) || 0), send});   // cut off by the AI: owed, made when it is back (lib/ai-owed.js)
+      settleOwed(storage, done?.run, {max: SCORE_CEILING - (Number(done?.run?.scored) || 0), send, search: true});   // cut off by the AI: owed, made when it is back (lib/ai-owed.js)
       const queue = max ? scoreQueue(storage, onLine, trigger, {max, send}).catch(() => null) : null;
       void health.end(done?.run, queue);
       void runAfterSearch(done, queue);   // a stopped search starts nothing after it
