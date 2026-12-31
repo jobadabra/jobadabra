@@ -194,7 +194,9 @@ def run(site, token, folder, search=None):
     status, matches, reason = 'failed', [], '' if configured else 'no search settings were pushed for this person'
     late = False   # stopped at its time limit
     profile = folder / 'config' / 'profile.md'
-    if configured and profile.exists() and not profile.read_text().strip():   # nothing can be scored, so nothing would reach the person: no crawl is paid for
+    from .ai.score import unfilled   # here: the start check answers without loading the AI steps
+    # Why (31 Dec 2026): a Profile left with only headings was searched for in full, then scoring paused and no job got a score. The scorer's own rule decides now: nothing can be scored, so no crawl is paid for.
+    if configured and profile.exists() and unfilled(profile.read_text()):
         configured, reason = False, 'no profile was sent for this person, so no job could be scored'
     if configured:
         try:
