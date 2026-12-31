@@ -1,6 +1,7 @@
-// The sensitive details the owner listed (31 Dec 2026) are named to the AI that marks a question sensitive, and an answer judged before they were named stays off our servers
-// until it is judged again. Guard: privacy — without it an answer about religion, politics or a union could be sent to the store as ordinary.
+// The sensitive details the owner listed (31 Dec 2026): an answer judged before that list stays off our servers until it is judged again, and the replayed cases hold each detail.
+// Guard: privacy — without it an answer about religion, politics or a union could be sent to the store as ordinary.
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,11 +34,23 @@ const before = () => ({[keyOf('Notice period')]: old('Notice period'), [keyOf('U
 const forStore = async storage => JSON.stringify((await aboutFor(storage, 'cv_tailor', {forStore: true})).parts.learned);
 const onThisComputer = async storage => JSON.stringify((await aboutFor(storage, 'cv_tailor')).parts.learned);
 
-test('the instruction that marks a question sensitive names every category', async () => {
-  const asked = [];
-  await ensure({settings: () => ({}), saveSettings: () => {}}, ['Anything'], {ai: ai(() => ({sensitive: false}), asked)});
-  for (const words of ['health', 'disability', 'ethnicity', 'race', 'religion', 'philosophical beliefs', 'sexual orientation', 'sex life', 'political opinions', 'trade-union membership', 'criminal record', 'genetic', 'biometric'])
-    assert.match(asked[0].system, new RegExp(words, 'i'), words);
+// The instruction does not name each detail (lib/question-reuse.js says why), so the case set holds one of each: a change to the instruction is replayed against them.
+test('the replayed cases hold a sensitive question for every listed detail', () => {
+  const cases = JSON.parse(fs.readFileSync(new URL('../../fixtures/question-reuse-cases.json', import.meta.url), 'utf8')).cases;
+  const labels = cases.filter(each => each.sensitive === true).map(each => each.label).join(' | ');
+  for (const words of ['health|disabil|pregnan', 'ethnic|race|eeo', 'religion|konfession', 'philosophical', 'lgbtq|sexual orientation', 'sex life', 'politic', 'union|syndicat', 'criminal|convict', 'genetic', 'biometric'])
+    assert.match(labels, new RegExp(words, 'i'), words);
+});
+
+// The instruction is pinned to the wording that was measured (31 Dec 2026, two replays of the cases above on Haiku: every listed detail flagged, 0 of 18 missed; naming them in
+// the instruction judged worse). A change to it turns this red: replay the cases before and after, then pin the new fingerprint with the numbers.
+const MEASURED = 'dbdc538d181e2d28';
+const fingerprint = line => crypto.createHash('sha256').update(`${line}\n`).digest('hex').slice(0, 16);
+test('the instruction that marks a question sensitive is the measured one', async t => {
+  const asked = [], storage = await person(t, {});
+  await ensure(storage, ['Union member'], {ai: ai(() => ({sensitive: true}), asked)});
+  const line = asked[0].system.split('\n').find(each => each.startsWith('And sensitive: true'));
+  assert.equal(fingerprint(line), MEASURED, 'the wording changed: replay test/fixtures/question-reuse-cases.json before shipping it');
 });
 
 test('an answer judged before stays off the servers, and on this computer as it was', async t => {
