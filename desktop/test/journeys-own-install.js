@@ -1,7 +1,6 @@
 // Journey: a lost computer, its weekly backup opened on a new one (31 Dec 2026): the backup holds none of the old computer's own keys, the new one gets its own AI key, and Focus says Always on has to be turned on again (lib/own-install.js).
 // Why the key matters: the site gives a number its key once, so a new computer that went on under the old number without its key would have no Built-in AI. Loaded by unit/main/journeys.test.js.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +8,7 @@ import {test} from 'node:test';
 
 test('scenario: the weekly backup of a lost computer opened on a new one: it is its own computer, with an AI key, and says what to turn on', async t => {
   const {createStorage} = await import('../lib/storage.js'), {ensureTrialKey} = await import('../lib/ai-free.js'), {ownInstall} = await import('../lib/own-install.js');
-  const reset = await import('../lib/reset.js'), backup = await import('../lib/backup.js'), {leftToReconnect} = await import('../renderer/after-import-model.js');
+  const archive = await import('../lib/archive.js'), reset = await import('../lib/reset.js'), backup = await import('../lib/backup.js'), {leftToReconnect} = await import('../renderer/after-import-model.js');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-lost-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   const sealed = who => ({encrypt: value => Buffer.from(`${who}:${value}`).toString('base64'),
@@ -25,7 +24,10 @@ test('scenario: the weekly backup of a lost computer opened on a new one: it is 
   await ensureTrialKey(lost, fetcher);
   assert.equal(lost.secret('JOBADABRA_TRIAL_KEY'), 'JPF1.lost-number.key-of-lost-number');
   const {file} = await backup.run(lost, {target: path.join(root, 'backups'), log: () => {}});
-  assert.ok(!execFileSync('tar', ['-xzOf', file], {encoding: 'utf8'}).includes('key-of-lost-number'), 'the backup holds no key of the lost computer');
+  const opened = path.join(root, 'opened');
+  fs.mkdirSync(opened);
+  await archive.unpack(file, opened);
+  for (const name of fs.readdirSync(opened, {recursive: true}).filter(name => fs.statSync(path.join(opened, name)).isFile())) assert.ok(!fs.readFileSync(path.join(opened, name), 'utf8').includes('key-of-lost-number'), `${name} holds a key of the lost computer`);
 
   const fresh = createStorage(path.join(root, 'fresh'), sealed('fresh'));
   fresh.saveSettings({telemetryId: 'fresh-number'});
