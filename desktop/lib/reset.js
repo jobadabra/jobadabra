@@ -15,7 +15,7 @@ import {LEGACY_NAME} from './app-identity.js';
 import {OPENED_FILE} from './opened-rows.js';
 import {importedSettings} from './after-import.js';
 import {log as appLog} from './log.js';
-import {OWN_FILE, settleInstall, withoutOwnKeys} from './own-install.js';
+import {OWN_FILE, PHONES_FILE, settleInstall, withoutOwnKeys} from './own-install.js';
 
 const MARKER = 'reset-pending.json';
 export const KEYS_FILE = 'keys.json';  // an export's keys, in plain text (only when the user asked for them)
@@ -56,7 +56,7 @@ export function exportName({name = '', role = '', at = new Date()} = {}) {
 // What goes into an export changed, in a folder of its own ({dir, names}, or null for nothing): the live files are never touched.
 // The settings without this computer's own keys, unless the person ticked theirs; ones that cannot be read go in as none, as the app reads them (lib/storage.js).
 // Where the seal is worth nothing (`realSeal` false), a kept form goes without its site's sign-in; the files that are nothing but sealed stay out whole (SEALED_FILES).
-const SEALED_FILES = ['secrets.json', 'phone-link.sealed'], FORMS = 'kept-forms';
+const SEALED_FILES = ['secrets.json', PHONES_FILE], FORMS = 'kept-forms';
 function changedCopies(dir, {keys, sealed, realSeal}) {
   const has = name => fs.existsSync(path.join(dir, name)), names = [...(!keys && has('settings.json') ? ['settings.json'] : []), ...(!realSeal && has(FORMS) ? [FORMS] : [])];
   if (!names.length) return null;
@@ -244,10 +244,11 @@ export const unsettled = storage => fs.existsSync(storage.path(OWN_FILE));
 
 /** The first start after an import, before anything asks the site: the keys it brings, or this computer still has, then whose install number is used (lib/own-install.js). */
 export function adoptImported(storage, options = {}) {
+  const keys = fs.existsSync(path.join(storage.dir, KEYS_FILE)), opened = Object.values(storage.secretsPresent()).some(Boolean);   // before this computer's own backups add theirs
   const kept = adoptBackupKeys(storage);
   if (kept) appLog('data', 'import: keys taken from this computer\'s backup of the same Profile', {from: path.basename(kept.from), names: kept.names});
   adoptKeys(storage);
-  const decidedBy = settleInstall(storage, options);
+  const decidedBy = settleInstall(storage, {keys, opened, ...options});
   fs.rmSync(path.join(storage.dir, OWN_FILE), {force: true});
   appLog('data', 'import: whose install number is used', {decidedBy});
   return decidedBy;

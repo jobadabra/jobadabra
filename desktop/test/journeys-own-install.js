@@ -40,3 +40,40 @@ test('scenario: the weekly backup of a lost computer opened on a new one: it is 
   assert.equal(next.settings().setupDone, true, 'the person\'s own data is back');
   assert.ok(leftToReconnect({settings: next.settings(), hasCv: true, aiWorks: true}).includes('always'));
 });
+
+// Why (31 Dec 2026, second reading of #5547): a backup made while a delete was owed brought it back, and the next start deleted today's server data unasked.
+test('scenario: reset, then a backup from before Always on was turned on again: while our site is silent nothing is said, sent or deleted; its answer decides', async t => {
+  const {registerHostedHandlers} = await import('../lib/hosted-handlers.js'), {settle} = await import('../lib/phone-telegram.js'), {offerNow} = await import('../lib/quit-always-on.js'), {model} = await import('../renderer/hosted-words.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ask-')), handles = new Map(), calls = [], told = [], settled = async () => { for (let n = 0; n < 40; n++) await new Promise(done => setImmediate(done)); };
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const kept = {hostedSearch: {on: false, deleteOwed: false, email: 'alex@example.com', ask: {owed: true}}, phoneTelegram: {agreed: 1}};   // as settleInstall leaves it
+  const storage = {dir, path: (...parts) => path.join(dir, ...parts), settings: () => structuredClone(kept), saveSettings: patch => Object.assign(kept, structuredClone(patch)), secret: name => (name === 'JOBADABRA_TRIAL_KEY' ? `JPF1.back-0001.${'a'.repeat(32)}` : ''), setSecret: () => {}, secretsPresent: () => ({}), readText: () => '', writeText: () => {}};
+  let silent = true;
+  t.mock.method(globalThis, 'fetch', async (url, {method = 'GET'} = {}) => {
+    calls.push(`${method} ${new URL(url).pathname}`);
+    if (silent) throw new Error('offline');
+    return Response.json({ok: true, schedule: {state: 'on'}, matches: []});
+  });
+  registerHostedHandlers({DEMO: false, dialog: {}, getWindow: () => null, ipcMain: {handle: (name, run) => handles.set(name, run)}, powerMonitor: null, storage, toWindow: name => told.push(name)});
+  const now = await handles.get('hostedState')({}), card = model(now, null, new Date(), now.shared);
+  await settle(storage);
+  assert.deepEqual([now.unsure, now.available, card.pill, card.button, card.off, card.line], [true, false, null, null, false, 'Could not reach Jobadabra. Check your connection and try again.']);
+  assert.deepEqual([await handles.get('hostedMoment')({}), (await offerNow(storage)).kind, calls.filter(call => !call.startsWith('GET'))], [null, '', []], 'nothing offered, sent or deleted');
+  silent = false;
+  const then = await handles.get('hostedState')({});
+  await settled();
+  assert.deepEqual([then.unsure, then.on, kept.hostedSearch.deleteOwed, told.includes('hostedArrived'), calls.some(call => call.startsWith('DELETE'))], [undefined, true, false, true, false]);
+});
+
+test('scenario: the same, and the person deletes before our site answered: that delete is theirs, and stays owed until it is done', async () => {
+  const {askAfterImport, deleteData, turnOff} = await import('../lib/hosted-search.js');
+  for (const press of [turnOff, deleteData]) {
+    const kept = {hostedSearch: {on: false, email: 'alex@example.com', ask: {owed: false}}}, calls = [];
+    const storage = {settings: () => structuredClone(kept), saveSettings: patch => Object.assign(kept, structuredClone(patch)), secret: name => (name === 'JOBADABRA_TRIAL_KEY' ? `JPF1.back-0001.${'a'.repeat(32)}` : '')};
+    const down = {fetcher: async (url, {method}) => { calls.push(method); return Response.json({ok: false, error: 'later'}, {status: 503}); }};
+    assert.equal((await press(storage, down)).ok, false);
+    assert.deepEqual([calls, kept.hostedSearch.deleteOwed], [['DELETE'], true]);
+    assert.equal(await askAfterImport(storage, {fetcher: async () => assert.fail('nothing left to ask')}), true);
+    assert.equal(kept.hostedSearch.deleteOwed, true);
+  }
+});

@@ -1,21 +1,26 @@
 // What belongs to this one computer at our site: its install number, the keys the site gave that number, and the secret it made for itself (lib/device-secret.js).
 // An export without keys and the weekly backup leave the keys out (exportTo in lib/reset.js), and an import never makes a computer into another one:
-//  - the file still has the number's key (made with keys, by an older version, or opened where it was made, whose sealed keys open): the number stays, as before. For that the export carries the site's keys once more,
+//  - the file brings the number's key and secret in a way that opens (made with keys, or opened where it was made, whose sealed keys open): the number stays, as before. A key that merely stands in an older file's settings
+//    proves nothing: that file's secret opens only on the computer that made it, and our site refuses the number without it. For that the export carries the site's keys once more,
 //    sealed and naming the machine (SEALED): an own-AI person's key is in the settings only, and after a reset nothing else could bring it back (review of #5547, 31 Dec 2026);
 //  - the same computer: it keeps its number, and what the file left out is put back;
+//    What our servers do for that number may have changed since the file was made: its Always on answer is set aside and our site is asked first (lib/hosted-search.js askAfterImport);
 //  - another computer: it keeps ITS number and keys, and joins the account with a mailed code like any new one. Always on is then off here, and Focus says so (renderer/after-import-model.js).
 // Why the number cannot stay without its key: the site gives a number its AI key once (jobadabra-web shared/first-key.js), so the computer would have no Built-in AI and no Always on for good.
 // Invariants: the running app hands this computer's own over in OWN_FILE (plain, readable by this user only: on Windows what sealed it does not outlive the swap), read once at the next start and deleted, never exported.
 // Guard: test/guards/data/own-install.test.js.
+import fs from 'node:fs';
 import {REPO_KEY, TRIAL_KEY} from './ai-free.js';
 import {DEVICE_SECRET} from './device-secret.js';
 import {machineId} from './store-writer.js';
 
-export const OWN_FILE = 'own-install.json', SEALED = 'siteTokensSealed';
+export const OWN_FILE = 'own-install.json', PHONES_FILE = 'phone-link.sealed', SEALED = 'siteTokensSealed';   // PHONES_FILE: lib/phone-link.js, the iPhones this computer allowed
 const TOKENS = ['siteTokens', 'siteTokenWait', 'reportToken', 'recipesToken'];
 const TIED = ['telemetryId', ...TOKENS, 'deviceProof', 'plan', 'trialServer'];   // what the site gave, or said about, one number
 // The address our site keeps for that number. Left as it was, the app would take it for saved and never send it, so a new computer got no code and no mail (lib/notify-channel.js save).
 const ADDRESS = ['notifyEmail', 'notifyEmailAt', 'notifyJoin', 'emailConsent'];
+// What this computer last said about what our servers do for it. On the same computer a file's older answer never wins: Always on would look off while it runs, or a delete long done would be asked again.
+const ANSWERS = ['hostedSearch', 'phoneTelegram', 'cloudConsent', 'heldCopy'];
 const SECRETS = [TRIAL_KEY, REPO_KEY, DEVICE_SECRET], SLOT = 'ANTHROPIC_API_KEY';
 const pick = (from, names) => Object.fromEntries(names.filter(name => from[name] !== undefined).map(name => [name, from[name]]));
 const keyFor = (key, install) => String(key || '').startsWith(`JPF1.${install}.`);
@@ -30,51 +35,71 @@ export function sealOwnKeys(storage, {machine = machineId} = {}) {
   try { return storage.seal(JSON.stringify({machine: here, install: settings.telemetryId, tokens: pick(settings, TOKENS)})); } catch { return ''; }
 }
 
-// Takes the sealed keys back where they were sealed, and drops them from the settings. Both must hold: the seal opens, and it names this machine (a seal without a keyring opens on any Linux computer).
+// Takes the sealed keys back where they were sealed (-> whether it did), and drops them from the settings. Both must hold: the seal opens, and it names this machine (a seal without a keyring opens on any Linux computer).
 function unsealOwnKeys(storage, machine) {
   const settings = storage.settings(), sealed = settings[SEALED];
-  if (!sealed) return;
+  if (!sealed) return false;
   let kept = null;
   try { kept = JSON.parse(storage.unseal(sealed)); } catch { /* sealed on another computer */ }
   const ours = !!kept?.machine && kept.machine === machine() && kept.install === settings.telemetryId;
   storage.saveSettings({[SEALED]: undefined, ...(ours ? pick(kept.tokens, TOKENS.filter(name => settings[name] === undefined)) : {})});
+  return ours;
 }
 
-/** What this computer takes through an import: {settings, licenseKey, hostedSearch, secrets}. Read while the app runs, so its secrets can be opened. */
+// The iPhones this computer allowed, for its next start: opened, since on Windows what sealed them does not outlive the swap; as they are when they cannot be opened now.
+function phonesOf(storage) {
+  const sealed = storage.readText(PHONES_FILE);
+  if (!sealed) return null;
+  try { return {text: storage.unseal(sealed)}; } catch { return {sealed}; }
+}
+
+// A list of phones belongs to one number and opens on one computer: this computer's own stays, one that came with its number stays where it opens, any other would block the phone screen for good (lib/phone-link.js read).
+function keepPhones(storage, own, whose) {
+  const mine = whose === 'file' ? null : own?.phones, came = whose === 'file' && phonesOf(storage);
+  if (mine) storage.writeText(PHONES_FILE, mine.sealed || storage.seal(mine.text));
+  else if (!came?.text) fs.rmSync(storage.path(PHONES_FILE), {force: true});
+}
+
+/** What this computer takes through an import: {settings, answers, licenseKey, phones, secrets}. Read while the app runs, so its secrets can be opened. */
 export function ownInstall(storage) {
   const settings = storage.settings(), secrets = pick(Object.fromEntries(SECRETS.map(name => [name, storage.secret(name) || undefined])), SECRETS), slot = storage.secret(SLOT);
   if (!secrets[TRIAL_KEY] && /^JPF1\./.test(slot || '')) secrets[TRIAL_KEY] = slot;
-  return {settings: pick(settings, [...TIED, ...ADDRESS]), licenseKey: settings.license?.key || '', hostedSearch: settings.hostedSearch || null, secrets};
+  return {settings: pick(settings, [...TIED, ...ADDRESS]), answers: pick(settings, ANSWERS), licenseKey: settings.license?.key || '', phones: phonesOf(storage), secrets};
 }
 
 const licenseOf = (settings, key) => (key && !settings.license?.key ? {license: {...settings.license, key}} : {});
 
-// The same computer: only what the file left out is put back.
+// The same computer: what the file left out is put back, and its own answers win whole, also where it has none.
 function complete(storage, own) {
   const settings = storage.settings();
-  storage.saveSettings({...pick(own.settings, TIED.filter(name => settings[name] === undefined)), ...licenseOf(settings, own.licenseKey), ...(own.hostedSearch?.deleteOwed ? {hostedSearch: own.hostedSearch} : {})});   // a delete our site has not confirmed is still told (lib/hosted-handlers.js)
+  storage.saveSettings({...pick(own.settings, TIED.filter(name => settings[name] === undefined)), ...licenseOf(settings, own.licenseKey), ...Object.fromEntries(ANSWERS.map(name => [name, own.answers?.[name]]))});   // undefined: left out of the file
   for (const [name, value] of Object.entries(own.secrets)) if (!storage.secret(name)) { storage.keepUnopened(name); storage.setSecret(name, value); }
 }
 
 // Another computer: everything tied to the file's number goes, this computer's own takes its place (nothing yet on a new one: it gets a number like any new computer).
 function replace(storage, own) {
-  const settings = storage.settings(), theirs = settings.hostedSearch, mine = own?.hostedSearch;
+  const settings = storage.settings(), theirs = settings.hostedSearch, mine = own?.answers?.hostedSearch;
   const none = Object.fromEntries([...TIED, ...ADDRESS.filter(name => name !== 'emailConsent')].map(name => [name, undefined]));   // undefined: left out of the file. The yes to e-mail is the person's: it stays unless this computer has its own answer
   const stopped = !!theirs?.on && !mine?.on && !mine?.deleteOwed;
-  storage.saveSettings({...none, ...own?.settings, ...licenseOf(settings, own?.licenseKey),
-    ...(theirs || mine ? {hostedSearch: {...theirs, on: false, deleteOwed: false, deletedAt: '', after: 0, copiedAt: '', hoursHeld: 0, ...mine, email: mine?.email || theirs?.email || ''}} : {}),
+  storage.saveSettings({...none, phoneTelegram: own?.answers?.phoneTelegram, ...own?.settings, ...licenseOf(settings, own?.licenseKey),
+    ...(theirs || mine ? {hostedSearch: {...theirs, on: false, deleteOwed: false, deletedAt: '', after: 0, copiedAt: '', hoursHeld: 0, ask: undefined, ...mine, email: mine?.email || theirs?.email || ''}} : {}),
     ...(stopped && settings.afterImport ? {afterImport: {...settings.afterImport, always: true}} : {})});
   for (const name of SECRETS) { storage.keepUnopened(name); storage.setSecret(name, own?.secrets[name] || ''); }   // one this computer cannot open would never be made again (lib/device-proof.js made)
 }
 
-/** At the first start after an import, before anything asks the site and after the file's own keys were taken in. -> 'file' (its number came with its key), 'same' (this computer's own file) or 'own' (this computer stays itself). */
-export function settleInstall(storage, {machine = machineId} = {}) {
-  unsealOwnKeys(storage, machine);
+/** At the first start after an import, before anything asks the site and after the file's own keys were taken in. `keys`: they came in plain, the person ticked that; `opened`: a secret sealed in the file opened here. -> 'file' (its number came with its key), 'same' (this computer's own file) or 'own' (this computer stays itself). */
+export function settleInstall(storage, {machine = machineId, keys = false, opened = false} = {}) {
+  const ours = unsealOwnKeys(storage, machine), real = storage.sealIsReal();
   let own = null;
   try { own = JSON.parse(storage.readText(OWN_FILE)); } catch { /* none was handed over */ }
   const settings = storage.settings(), number = settings.telemetryId || '', kept = settings.siteTokens?.ai;
   const same = !!number && own?.settings?.telemetryId === number;
-  const brought = !!number && ((kept?.install === number && !!kept.value) || [TRIAL_KEY, SLOT].some(name => keyFor(storage.secret(name), number)));
-  if (same) complete(storage, own); else if (!brought) replace(storage, own);
-  return same ? 'same' : brought ? 'file' : 'own';
+  const inSettings = kept?.install === number && !!kept.value && (ours || keys || (real && opened)), inSecrets = (keys || real) && [TRIAL_KEY, SLOT].some(name => keyFor(storage.secret(name), number));
+  const shut = !storage.secret(DEVICE_SECRET) && storage.unreadableSecrets().includes(DEVICE_SECRET);   // the number is registered with a secret this computer does not have
+  const whose = same ? 'same' : number && !shut && (inSettings || inSecrets) ? 'file' : 'own';
+  if (whose === 'same') complete(storage, own);
+  else if (whose === 'own') replace(storage, own);
+  else storage.saveSettings({hostedSearch: {...settings.hostedSearch, on: false, deleteOwed: false, ask: {owed: !!settings.hostedSearch?.deleteOwed}}});
+  keepPhones(storage, own, whose);
+  return whose;
 }

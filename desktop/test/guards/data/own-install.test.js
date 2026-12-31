@@ -7,7 +7,8 @@ import {test} from 'node:test';
 import {ensureTrialKey} from '../../../lib/ai-free.js';
 import * as archive from '../../../lib/archive.js';
 import * as backup from '../../../lib/backup.js';
-import {OWN_FILE, ownInstall} from '../../../lib/own-install.js';
+import * as hosted from '../../../lib/hosted-search.js';
+import {OWN_FILE, PHONES_FILE, ownInstall} from '../../../lib/own-install.js';
 import * as reset from '../../../lib/reset.js';
 import {createStorage, safeStorageCrypto} from '../../../lib/storage.js';
 import {installToken} from '../../../lib/install-token.js';
@@ -116,23 +117,24 @@ test('reset, then the export comes back: on a Mac the sealed keys open and the n
     const done = await bring(empty, file, {who});
     assert.deepEqual([done.whose, done.settings.telemetryId], [whose, number], who);
     assert.equal(done.next.secret('DEVICE_SECRET'), whose === 'file' ? PROOF : '');
-    assert.equal(done.settings.hostedSearch.on, whose === 'file', 'on only where the site still knows this computer');
+    assert.deepEqual([done.settings.hostedSearch.on, done.settings.hostedSearch.ask], [false, whose === 'file' ? {owed: false} : undefined], 'where the site still knows this computer it is asked');
   }
 });
 
-test('a file with keys, and an old file that still has them, work on another computer as before', async () => {
+// Second reading of #5547 (31 Dec 2026): the old file's key stands open in its settings, but its secret opens only where it was made. Taken for the first computer, a second one would be refused by our site.
+test('on another computer a file with keys brings its number; an old file without them does not, whatever stands in its settings', async () => {
   const base = root(), old = used(path.join(base, 'old'));
   const keys = {JOBADABRA_TRIAL_KEY: old.secret('JOBADABRA_TRIAL_KEY'), DEVICE_SECRET: PROOF};
   const withKeys = await packed(old, base, {keys});
   const before = path.join(base, 'before.tar.gz');   // as an older version packed it: the settings as they are
   fs.writeFileSync(path.join(old.dir, 'manifest.json'), JSON.stringify({app: 'Jobadabra'}));
   await archive.pack(old.dir, before, {names: ['manifest.json', 'settings.json', 'secrets.json']});
-  for (const [file, secret] of [[withKeys, PROOF], [before, '']]) {
+  for (const [file, came] of [[withKeys, true], [before, false]]) {
     const fresh = createStorage(path.join(fs.mkdtempSync(path.join(base, 'new-')), 'data'), sealer('new'));
     fresh.saveSettings({telemetryId: NEW});
     const {next, whose, settings} = await bring(fresh, file, {who: 'new'});
-    assert.deepEqual([whose, settings.telemetryId, settings.siteTokens.ai.value, settings.hostedSearch.on], ['file', OLD, `${OLD}-ai`, true]);
-    assert.equal(next.secret('DEVICE_SECRET'), secret);
+    assert.deepEqual([whose, settings.telemetryId, settings.siteTokens?.ai.value, settings.deviceProof?.install, next.secret('DEVICE_SECRET')], came ? ['file', OLD, `${OLD}-ai`, OLD, PROOF] : ['own', NEW, undefined, undefined, '']);
+    assert.deepEqual(next.unreadableSecrets(), [], 'a secret of its own can be made');
   }
 });
 
@@ -202,7 +204,7 @@ test('on their own AI, reset, then the backup on the same Mac: the number comes 
   const empty = createStorage(storage.dir, sealer('old'));
   empty.saveSettings({telemetryId: NEW});
   const {next, whose, settings} = await bring(empty, file, {who: 'old'});
-  assert.deepEqual([whose, settings.telemetryId, next.secret('DEVICE_SECRET'), settings.hostedSearch.on, settings.siteTokensSealed], ['file', OLD, PROOF, true, undefined]);
+  assert.deepEqual([whose, settings.telemetryId, next.secret('DEVICE_SECRET'), settings.hostedSearch.ask, settings.siteTokensSealed], ['file', OLD, PROOF, {owed: false}, undefined]);
   assert.equal(await installToken(next, OLD, 'ai', {base: 'https://site.test', fetcher: async () => assert.fail('the site gives it once')}), `${OLD}-ai`);
 });
 test('the same file never makes a second computer the first: not where the seal stays shut, and not where it opens on another machine', async () => {
@@ -269,4 +271,64 @@ test('a real seal keeps its files in the export, and what each system answers is
   assert.deepEqual([real('darwin', null), real('win32', null), real('linux', 'gnome_libsecret'), real('linux', 'kwallet6')], [true, true, true, true]);
   assert.deepEqual([real('linux', 'basic_text'), real('linux', 'unknown'), real('linux', null), real('linux', 'gnome_libsecret', false), real('darwin', null, false)], [false, false, false, false, false]);
   assert.equal(createStorage(path.join(base, 'odd'), {encrypt: value => value, decrypt: value => value}).sealIsReal(), false, 'a storage that does not say counts as no');
+});
+
+// Second reading of #5547 (31 Dec 2026), 1 to 3.
+/** The export as a version before this change packed it: the settings and the sealed files as they are. */
+const oldFile = async (storage, base) => {
+  const file = path.join(base, `old-version-${path.basename(storage.dir)}.tar.gz`);
+  fs.writeFileSync(path.join(storage.dir, 'manifest.json'), JSON.stringify({app: 'Jobadabra'}));
+  await archive.pack(storage.dir, file, {names: ['manifest.json', ...reset.exported(storage.dir).filter(name => name !== 'manifest.json')]});
+  return file;
+};
+const emptied = (storage, who) => { reset.request(storage.dir); reset.applyPending(storage.dir); const empty = createStorage(storage.dir, sealer(who)); empty.saveSettings({telemetryId: NEW}); return empty; };
+test('an old file on their own AI, after a reset on the computer that made it, still brings the number: its secret opens there', async () => {
+  const base = root(), storage = ownAi(path.join(base, 'data')), file = await oldFile(storage, base);
+  const {next, whose, settings} = await bring(emptied(storage, 'old'), file, {who: 'old'});
+  assert.deepEqual([whose, settings.telemetryId, settings.siteTokens.ai.value, next.secret('DEVICE_SECRET')], ['file', OLD, `${OLD}-ai`, PROOF]);
+});
+
+test('on the same computer its own answers win whole: what runs at our servers stays on, and a delete long done is not asked again', async () => {
+  const on = {on: true, email: 'someone@example.com', after: 90}, yes = {agreed: 1}, base = root();
+  for (const [name, inFile_, now] of [['turned on since', {}, {hostedSearch: on, phoneTelegram: yes, cloudConsent: {version: 1}}], ['deleted, then on again', {hostedSearch: {on: false, deleteOwed: true}, phoneTelegram: {owed: true}}, {hostedSearch: on, phoneTelegram: yes}],
+    ['nothing here now', {hostedSearch: on, phoneTelegram: yes, cloudConsent: {version: 1}, heldCopy: {answer: 'yes'}}, {}]]) {
+    const storage = used(path.join(base, name.replaceAll(' ', '-')), {email: ''});
+    storage.saveSettings(inFile_);
+    const file = await packed(storage, base), none = {hostedSearch: undefined, phoneTelegram: undefined, cloudConsent: undefined, heldCopy: undefined};
+    storage.saveSettings({...none, ...now});
+    const {whose, settings} = await bring(storage, file, {who: 'old'});
+    assert.equal(whose, 'same');
+    assert.deepEqual(Object.fromEntries(Object.keys(none).map(key => [key, settings[key]])), {...none, ...now}, name);
+  }
+});
+
+test('after a reset the file\'s Always on answer is only a question: nothing is on or owed until our site said so', async () => {
+  for (const [name, then, site, now] of [['turned on since', {on: false}, {state: 'on'}, [true, false]], ['paused', {on: true}, {state: 'paused'}, [true, false]], ['turned off since', {on: true, copiedAt: 'T'}, {state: 'off'}, [false, false]],
+    ['a delete owed then, on again since', {on: false, deleteOwed: true}, {state: 'on'}, [true, false]], ['a delete owed, still off', {on: false, deleteOwed: true}, null, [false, true]]]) {
+    const base = root(), storage = used(path.join(base, 'data')), calls = [];
+    storage.saveSettings({hostedSearch: {...then, email: 'someone@example.com'}});
+    const file = await packed(storage, base), {next, whose} = await bring(emptied(storage, 'old'), file, {who: 'old'});
+    assert.deepEqual([whose, hosted.state(next).on, hosted.state(next).deleteOwed], ['file', false, false], name);
+    assert.equal(await hosted.askAfterImport(next, {fetcher: async () => { throw new Error('offline'); }}), false);
+    assert.ok(hosted.state(next).ask, 'no answer: still a question');
+    assert.equal(await hosted.askAfterImport(next, {fetcher: async (url, {method}) => { calls.push(`${method} ${new URL(url).pathname}`); return Response.json({ok: true, schedule: site}); }}), true);
+    assert.deepEqual([hosted.state(next).on, hosted.state(next).deleteOwed, hosted.state(next).ask, calls], [...now, undefined, ['GET /api/hosted/schedule']], name);
+  }
+});
+
+test('the iPhones this computer allowed stay through an import; a list it cannot open never comes in, and one that came with its number stays', async () => {
+  const base = root(), list = who => JSON.stringify({phones: [{id: who}]}), phones = next => { const text = next.readText(PHONES_FILE); return text ? JSON.parse(next.unseal(text)).phones[0].id : ''; };
+  const theirs = used(path.join(base, 'old'));
+  theirs.writeText(PHONES_FILE, theirs.seal(list('theirs')));
+  const file = await packed(theirs, base), mine = used(path.join(base, 'mine'), {who: 'mine', number: NEW});
+  mine.writeText(PHONES_FILE, mine.seal(list('mine')));
+  assert.equal(phones((await bring(mine, file, {who: 'mine'})).next), 'mine', 'another computer\'s file');
+  const fresh = createStorage(path.join(base, 'new'), sealer('new'));
+  assert.equal(fs.existsSync((await bring(fresh, file, {who: 'new'})).next.path(PHONES_FILE)), false, 'a new computer: none, so one can be connected');
+  theirs.writeText(PHONES_FILE, theirs.seal(list('since')));
+  assert.equal(phones((await bring(theirs, file, {who: 'windows, sealed anew'})).next), 'since', 'the same computer: today\'s list, also where the seal changed');
+  const again = used(path.join(base, 'again'));
+  again.writeText(PHONES_FILE, again.seal(list('back')));
+  const kept = await packed(again, base);
+  assert.equal(phones((await bring(emptied(again, 'old'), kept, {who: 'old'})).next), 'back', 'after a reset, with its number');
 });

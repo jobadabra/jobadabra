@@ -74,13 +74,13 @@ export function mountCard() {
 
 // One state of the card (model from renderer/hosted-words.js), also what the screenshots draw for every state.
 export function draw(view, email = '') {
-  $('hosted-pill').replaceChildren(pill(view.pill[0], view.pill[1], {dot: true}));
+  $('hosted-pill').replaceChildren(...(view.pill ? [pill(view.pill[0], view.pill[1], {dot: true})] : []));
   $('hosted-status').textContent = view.line;
   $('hosted-turn-on').textContent = view.button === 'email' ? t('pagesPlans.addEmail') : t('pagesPlans.turnOnAlways');
   show($('hosted-turn-on'), view.button === 'on' || view.button === 'email');
   show($('hosted-resume'), view.button === 'resume');
   show($('hosted-get-pro'), view.button === 'pro');
-  show($('hosted-change-email'), !!email && view.button !== 'email');
+  show($('hosted-change-email'), !!email && view.button !== 'email' && view.state !== 'unsure');
   show($('hosted-turn-off'), view.off); show($('hosted-download'), view.download); show($('hosted-delete'), !!view.erase);
   $('hosted-held').textContent = view.held || ''; show($('hosted-held'), !!view.held);
 }
