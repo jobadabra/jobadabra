@@ -51,7 +51,7 @@ export async function eraseKeepingResults(storage, runs, erase, auto = cloudAuto
   await auto?.takeBack();
   await runs?.beforeDelete();
   const done = await erase();
-  if (!done.ok || !runs) return done;
+  if ((!done.ok && !done.partly) || !runs) return done;
   const {sent = {}, ...rest} = storage.settings().cloudAuto || {};
   storage.saveSettings({cloudAuto: {...rest, sent: {}, started: false}});
   return {...done, unchecked: await runs.afterDelete(sent) || 0};

@@ -103,7 +103,7 @@ test('a site that does not confirm "everything" never gets the app to say "delet
   for (const press of [turnOff, deleteData]) {
   const st = store({hostedSearch: {on: true, email: 'a@example.com'}});
   const done = await press(st, {fetcher: site({'DELETE /api/hosted/data': {ok: true, receipt: {objects: 2}}, 'PUT /api/hosted/schedule': {ok: true}}).fetcher});
-  assert.deepEqual(done, {ok: false, error: NOT_ALL_DELETED});
+  assert.deepEqual(done, {ok: false, error: NOT_ALL_DELETED, partly: true});
   assert.deepEqual([state(st).on, state(st).deleteOwed, state(st).deletedAt || ''], [false, true, '']);
   }
 });

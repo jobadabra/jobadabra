@@ -172,7 +172,7 @@ async function erase(storage, options) {
   save(storage, {on: false, skipped: true, after: 0, copiedAt: '', hoursHeld: 0, ...(gone.everything === true || gone.status === 401 ? {deletedAt: new Date().toISOString()} : {})});
   storage.saveSettings({cloudConsent: null, heldCopy: null});   // the yes goes with the data (lib/cloud-consent.js): turning it on again asks again
   // A site from before `everything` answers ok without it: what it deleted stands, but it never said the store is gone, so neither do we.
-  if (gone.everything !== true && gone.status !== 401) { owe(); return {ok: false, error: NOT_ALL_DELETED}; }
+  if (gone.everything !== true && gone.status !== 401) { owe(); return {ok: false, error: NOT_ALL_DELETED, partly: true}; }   // partly: what it holds for the app is gone, so the app's own follow-ups still run
   save(storage, {deleteOwed: false});
   return {ok: true, receipt: gone.receipt || null};
 }
