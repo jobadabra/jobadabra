@@ -7,7 +7,7 @@ export const messages = {
   "deviceOnlyGoogle": "Gmail și Calendar",
   "deviceOnlyGoogleLine": "Pentru siguranța ta, autentificarea ta Google nu părăsește niciodată acest computer: deocamdată, mailul și calendarul sunt verificate doar aici, cât Jobadabra e deschis.",
   "alwaysOnGmail": "Citește-ți Gmailul",
-  "alwaysOnGmailLine": "Mailurile tale despre joburi sunt citite pe serverele noastre prin Truto cât acest computer e oprit. Se păstrează doar ce înseamnă fiecare e-mail (jobul, ce s-a întâmplat), niciodată e-mailul.",
+  "alwaysOnGmailLine": "Mailurile tale despre joburi sunt citite pe serverele noastre prin Truto cât acest computer e oprit și sunt înțelese de AI-ul nostru încorporat (Cloudflare Workers AI). Se păstrează doar despre ce e fiecare e-mail (expeditorul, subiectul, jobul, ce s-a întâmplat), niciodată textul e-mailului.",
   "alwaysOnGmailSwitch": "Citește-ți Gmailul pe serverele noastre",
   "standardAutomation": "Automatizare standard",
   "bestQuality": "Cea mai bună calitate",

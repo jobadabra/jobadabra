@@ -7,7 +7,7 @@ export const messages = {
   "deviceOnlyGoogle": "Gmail & Kalender",
   "deviceOnlyGoogleLine": "Zu deiner Sicherheit verlässt deine Google-Anmeldung diesen Computer nie. Mail und Kalender werden vorerst nur hier geprüft, solange Jobadabra offen ist.",
   "alwaysOnGmail": "Dein Gmail lesen",
-  "alwaysOnGmailLine": "Deine Job-Mails werden über Truto auf unseren Servern gelesen, während dieser Computer aus ist. Behalten wird nur, was jede E-Mail bedeutet (der Job, was passiert ist), nie die E-Mail.",
+  "alwaysOnGmailLine": "Deine Job-Mails werden über Truto auf unseren Servern gelesen, während dieser Computer aus ist, und von unserer eingebauten KI (Cloudflare Workers AI) ausgewertet. Behalten wird nur, worum es in jeder E-Mail geht (Absender, Betreff, der Job, was passiert ist), nie der Text der E-Mail.",
   "alwaysOnGmailSwitch": "Dein Gmail auf unseren Servern lesen",
   "standardAutomation": "Standardautomatik",
   "bestQuality": "Beste Qualität",
