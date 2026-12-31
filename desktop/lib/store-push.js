@@ -195,11 +195,7 @@ async function run(storage, {tables, lists, made, language = 'en', now = Date.no
   if (!storeConsent.agreed(storage)) return refused('no consent');
   const state = load(storage, storage.settings().storeConsent?.yes?.at || ''), counts = {sent: 0, refused: 0};
   const stop = reason => ({ok: false, reason, sent: counts.sent});
-  if (tables?.store && state.store !== tables.store) {
-    // Another store than the one this record was made from: what it lacks was not deleted by the person, so it is forgotten here and stays there. Matched by its link, a job both hold is one record.
-    if (state.store) { state.moved = true; state.braked = {}; state.pending = state.pending.filter(item => !item.op.delete || item.op.table === 'lists'); }
-    state.store = tables.store;
-  }
+  follow(state, tables?.store);
   // What was on its way when we last stopped goes first, with the same opIds.
   let failed = await send(storage, state, post, counts);
   if (failed) return stop(failed);
@@ -226,6 +222,12 @@ async function run(storage, {tables, lists, made, language = 'en', now = Date.no
 }
 
 const running = new WeakMap();
+// Another store than the one this record was made from: what it lacks was not deleted by the person, so it is forgotten here and stays there. Matched by its link, a job both hold is one record.
+function follow(state, store) {
+  if (!store || state.store === store) return;
+  if (state.store) { state.moved = true; state.braked = {}; state.pending = state.pending.filter(item => !item.op.delete || item.op.table === 'lists'); }
+  state.store = store;
+}
 /**
  * Sends what changed since the last time. `tables`: recordsOf's (a table left out is not touched); `lists`, `made`, `language`: the phone's lists
  * and the locked copy's own date; `post(ops)`: the route; `ask()`: lib/store-consent.js consentState. -> {ok, sent, held?: 'many gone'} or {ok: false, reason: 'no consent' | 'not trusted' | 'taken' | 'offline' | 'busy', sent}. One push at a time:
