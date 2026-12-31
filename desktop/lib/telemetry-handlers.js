@@ -119,7 +119,8 @@ export function registerTelemetryHandlers(ctx) {
         telemetry.countRun(code === 0 || code === pipeline.JOB_STOPPED);  // the health line's runsOk / runsFailed (release check evidence)
       tellSearchDone({storage, track}, args, {code, seconds, timedOut, endedByTime});
       const mode = args.includes('--mode') ? args[args.indexOf('--mode') + 1] : /^[a-z_]+$/.test(args[1] || '') ? args[1] : '';
-      const job = `${args[0]}${mode ? ` ${mode}` : ''}`;
+      const operation = args[0] === 'src.stores' && mode === 'call' ? ` ${args[2]}.${args[3]}` : '';   // our own method names, never their arguments
+      const job = `${args[0]}${mode ? ` ${mode}` : ''}${operation}`;
       tellWarning({telemetry, storage}, {job, seconds}, {code, endedByTime, timedOut, warned, result, slept});
       if (failure) telemetry.record('run_failed', {job, code, seconds, ...failure, error: namelessError(failure.error, errorKind), ...(silent && {error: `NoAnswer (${silent})`}), tail: namelessTail(tail.slice(-5))});
     });

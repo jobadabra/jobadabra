@@ -117,6 +117,15 @@ export function registerKitHandlers(ctx) {
   // Why (14 Dec 2026, Flow health: a Tailor CV cut off by "app-closed"): the quit question did not know of it, so a quit lost the CV without a word. A quiet one belongs to work that has its own line there.
   const tailorCv = (code, name = 'this job', options = {}) => (options.quiet ? tracked(code, name, options) : critical.during('Tailoring your CV', () => tracked(code, name, options)));
   const finish = (job, name) => finishJob(job, {kept: () => cvlib.load(storage, job.code)?.cv, posting: () => pipeline.posting(storage, job.code), letter: makeJobLetter, both: () => tailorCv(job.code, name, {show: false, quiet: true})});   // the schedule's
+  const keepOnJob = async (job, code, fileName) => {
+    const kept = await storeFiles.attachToJob(storage, job.url, cvlib.pdfPath(storage, code), {name: fileName});
+    appLog('cv', kept ? 'tailored CV kept on the job' : 'tailored CV not on a job yet', {code});
+  };
+  // Why (31 Dec 2026, Sentry APP-7M): "ready" was said while the job had not got the CV. Said as it is, with one more try of the file already on this computer.
+  const notKept = (job, code, name, fileName) => notify(t('kitNotice.cvNotKeptTitle'), t('kitNotice.cvNotKeptBody', {name}), {view: 'jobs', job: code}, 'warn',
+    {popup: {name: 'cv-not-kept', yes: t('kitNotice.tryAgain'), no: t('kitNotice.later'), run: () => keepOnJob(job, code, fileName)
+      .then(() => notify(t('kitNotice.cvKeptTitle'), name, {view: 'jobs', job: code}, 'good'))
+      .catch(error => { appLog('cv', 'tailored CV not kept on the job', {code, error: error.message}); notKept(job, code, name, fileName); })}});
   // Tailored CV for one job: base CV (imported from the CV PDF the first time) + the posting -> Claude ->
   // checked -> PDF. A fixed-page design that overflows gets one second try with that feedback.
   // clean-code-ok: Why (12 Dec 2026): the function is as complex as before (52); only its head changed, to take the person's request (lib/tailor-feedback.js); splitting it is its own refactor.
@@ -148,17 +157,17 @@ export function registerKitHandlers(ctx) {
       // With the data on this Mac (lib/store) the PDF is kept here only, and nothing is said about Notion.
       const notionStore = notionGate.notionInUse(storage);
       const fileName = `CV · ${job.company} · ${job.title}.pdf`.replace(/[/\\:]/g, '-');
-      let inNotion = false, kept = false;
+      let inNotion = false, lost = false;
       if (notionStore) try {
         inNotion = await files.tailoredToApplication(storage.secret('NOTION_TOKEN'), storage.settings().notionIds?.NOTION_APPLICATIONS_DB,
           job.url, cvlib.pdfPath(storage, code), fileName);
       } catch (error) { console.error(`Tailored CV not saved to Notion: ${error.message}`); }
       // Any other store keeps it on the job itself (lib/store/files.js attachToJob), so the job page lists it and a move to Notion carries it.
       else try {
-        kept = await storeFiles.attachToJob(storage, job.url, cvlib.pdfPath(storage, code), {name: fileName});
-        appLog('cv', kept ? 'tailored CV kept on the job' : 'tailored CV not on a job yet', {code});
-      } catch (error) { appLog('cv', 'tailored CV not kept on the job', {code, error: error.message}); }
-      if (!quiet) notify(t('kitNotice.cvReadyTitle'), t('kitNotice.cvReadyBody',{name,
+        await keepOnJob(job, code, fileName);
+      } catch (error) { lost = true; appLog('cv', 'tailored CV not kept on the job', {code, error: error.message}); }
+      if (!quiet && lost) notKept(job, code, name, fileName);
+      else if (!quiet) notify(t('kitNotice.cvReadyTitle'), t('kitNotice.cvReadyBody',{name,
         changes:t('kitNotice.changesCount',{count:record.changes.length}),warnings:record.warnings.length ? t('kitNotice.warningsSuffix',{count:record.warnings.length}) : '',
         letter:letter.ok ? t('kitNotice.letterMade') : t('kitNotice.letterFailed',{reason:String(letter.error || '').slice(0,80)}),
         location:!notionStore ? '' : inNotion ? t('kitNotice.savedNotion') : localCvNote()}), {view: 'jobs', job: code}, 'good');   // about Notion

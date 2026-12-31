@@ -26,7 +26,7 @@ const modules={
   'experience.js':{withExtras:(_storage,base)=>base,knownText:()=> 'Canonical facts'},
   'files.js':{tailoredToApplication:async(...args)=>{root().calls.push(['fake-notion',...args]);return root().inNotion;}},
   'github.js':{syncDatabase:forbidden('cloud')},
-  'store/files.js':{attachToJob:async(...args)=>{root().calls.push(['fake-store',...args]);return true;}},
+  'store/files.js':{attachToJob:async(...args)=>{root().calls.push(['fake-store',...args]);if(root().attachError)throw Error(root().attachError);return true;}},
   'notion-gate.js':{notionInUse:()=>root().notion},
   'feature-steps.js':{featureUsed:record('feature-used')},
   'ai-needed.js':{aiNeed:()=>null},   // the AI switch's question (lib/ai-needed.js): these tests read the words a quiet run prints
@@ -261,4 +261,16 @@ test('Tailor CV reports how it ended to Flow health: done, its step and reason w
   await p.tailorCv('J1', 'SRE · Acme');
   // The rig has no PDF reader, so its good tailoring came from the template: the ok end says why (lib/flow-health.js tailor notes, 17 Dec 2026).
   assert.deepEqual(ends, [['you', 'ok', 'print', 'template-no-reader'], ['batch', 'failed', 'write', 'failed'], ['you', 'handoff', 'cv', 'no-cv'], ['you', 'failed', 'posting', 'no-posting']]);
+});
+// Why (31 Dec 2026, Sentry APP-7M): the CV could not be attached on Windows, and the notice still said "ready".
+test('a CV the job did not get is not called ready: the notice says so, and Try again attaches the same file',async t=>{
+  const p=rig(t,{attachError:'OSError'});
+  await p.tailorCv('J1','Fictional',{show:false});
+  assert.equal(p.state.notes.length,1);
+  const [title,body,aim,tone,{popup}]=p.state.notes[0];
+  assert.deepEqual([title,aim,tone,popup.yes],[noticeText('kitNotice.cvNotKeptTitle'),{view:'jobs',job:'J1'},'warn',noticeText('kitNotice.tryAgain')]);
+  assert.ok(body.includes('Fictional'));
+  p.state.attachError='';popup.run();await new Promise(done=>setImmediate(done));
+  assert.equal(p.state.notes.at(-1)[0],noticeText('kitNotice.cvKeptTitle'));
+  assert.deepEqual(p.state.calls.filter(call=>call[0]==='fake-store').map(call=>call.at(-1).name).length,2);
 });

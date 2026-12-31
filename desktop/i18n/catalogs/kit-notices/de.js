@@ -15,6 +15,11 @@ export const messages = {
   "savedNotion": " Bei der Stelle gespeichert.",
   "onlyMac": " Nur auf diesem Mac: Speichere die Stelle (☆), um es bei der Stelle zu behalten.",
   "onlyPC": " Nur auf diesem PC: Speichere die Stelle (☆), um es bei der Stelle zu behalten.",
+  "cvNotKeptTitle": "Lebenslauf fertig, aber nicht bei der Stelle",
+  "cvNotKeptBody": "{name}: Der angepasste Lebenslauf ist auf diesem Computer gespeichert, konnte aber nicht zur Stelle hinzugefügt werden.",
+  "tryAgain": "Erneut versuchen",
+  "later": "Später",
+  "cvKeptTitle": "Lebenslauf zur Stelle hinzugefügt ✓",
   "cvFailedTitle": "Lebenslauf nicht angepasst",
   "changesCount": {
     "one": "{count} Änderung",

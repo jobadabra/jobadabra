@@ -15,6 +15,11 @@ export const messages = {
   "savedNotion": " Păstrat la job.",
   "onlyMac": " Doar pe acest Mac: salvează jobul (☆) pentru a-l păstra la job.",
   "onlyPC": " Doar pe acest PC: salvează jobul (☆) pentru a-l păstra la job.",
+  "cvNotKeptTitle": "CV gata, dar neadăugat la job",
+  "cvNotKeptBody": "{name}: CV-ul adaptat este salvat pe acest computer, dar nu a putut fi adăugat la job.",
+  "tryAgain": "Încearcă din nou",
+  "later": "Mai târziu",
+  "cvKeptTitle": "CV adăugat la job ✓",
   "cvFailedTitle": "CV neadaptat",
   "changesCount": {
     "one": "{count} modificare",

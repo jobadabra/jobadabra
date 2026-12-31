@@ -218,7 +218,7 @@ class Applications(_Table):
     def attach(self, app_id, name, data, content_type):
         """Keeps the bytes under data/files/<app_id>/<name> and returns that path (no FILES capability)."""
         self._get(app_id)
-        path = self._folder(app_id) / (Path(name).name or 'file')
+        path = self._folder(app_id) / sqlite_rows.file_name(Path(name).name)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(bytes(data))
         with self.db:
