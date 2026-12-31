@@ -90,7 +90,7 @@ report_comments() {  # <view json>; sets $waiting: the owner's and others' items
     fi
   done <<<"$rows"
 }
-waited=0; red=""; green=""; conflict=""; ready=""; waiting=0; held=""; flipfail=""; claude_on=true; cv_at=""; codex_failed=""
+waited=0; red=""; green=""; conflict=""; ready=""; waiting=0; held=""; flipfail=""; claude_on=true; cv_at=""
 while :; do
   view="$(pr_view "$repo" "$n" full)" || view=""
   state="$(jq -r '.state // empty' <<<"$view" 2>/dev/null)"
@@ -150,9 +150,10 @@ while :; do
       GITHUB_REPOSITORY="$repo" CLAUDE_REVIEW_ENABLED=true ${SHIP_WATCH_CLAUDE_LABEL:-node "$here/claude-label.mjs"} "$n" >/dev/null 2>&1 || true
     fi
     approved='(.labels // []) as $l | (.headRefOid // "") as $head | (if $on then (($l | any(test("^Claude: approved( · [0-9]+ small notes? later)?$"))) and ([.reviews[]? | select(((.author.login // "") | sub("\\[bot\\]$"; "") | IN("jobadabra-review", "github-actions")) and (.body | test("<!-- claude-review sha=[0-9a-f]{40}")))] | sort_by(.submittedAt) | last | ((.body | test("claude-review sha=" + $head)) and (.body | test("^\\*\\*Claude review: ✅ Approve\\*\\*"))))) else true end) and ($l | index("Working on PR comments") | not)'
-    # Why (20 Dec 2026, owner: "all the PRs should have no findings from Claude or Codex. Everything should be fixed for the PR to be considered ready"; 21 Dec 2026, "Don't hold": except a late low note): a PR that carries a "Codex: …" label (tools/codex-label.mjs)
-    #   is READY only on "Codex: no findings" or "Codex: resolved", and only when Codex's own state comment says the same of THIS head: the label can lag a push or a second review. The comment is parsed as
-    #   tools/codex-label.mjs stateOf does. A failed review holds it too, said once per failure: the owner decides.
+    # Why (31 Dec 2026, the owner, told to the coordinating session: the "Ready for review" click has no value and is only an extra manual step): only a finished Codex review with open findings holds a PR.
+    #   A review that failed, is missing or still runs never does, with no end date (Codex's limit stayed used up past the old one, so every green, approved PR stayed a draft).
+    #   Its open findings are read from its label "Codex: findings" and from its state comment on THIS head (the label can lag); the comment is parsed as tools/codex-label.mjs stateOf does.
+    #   Guard: tests/tooling/ci/test_ship_watch_ready_clean.py.
     # Why (21 Dec 2026, tools/review-carry.mjs): the workflow's own marker comments count too: a clean review carried to this head, and a review whose only open notes are late low ones.
     codex_said="$(jq -r '(.headRefOid // "") as $head | def from($who): ((.author.login // "") | sub("\\[bot\\]$"; "")) == $who;
         ([.comments[]? | select(from("github-actions")) | .body // ""]) as $ours
@@ -160,17 +161,9 @@ while :; do
       | (try (capture("<!-- codex-review-state:v1 (?<state>.+?) -->").state | fromjson | .code_review) catch null) // {}
       | . as $r | (.commit_sha != $head and ($ours | any(contains("<!-- codex-carried: \($head) from=\($r.commit_sha) -->")))) as $carried
       | ($ours | any(contains("<!-- codex-later: \($r.commit_sha) -->"))) as $later
-      | if .commit_sha != $head and ($carried | not) then "" elif .status == "failed" then "failed" elif .status == "completed" and ($later or (.has_unresolved_findings != true and (.has_any_findings == false or (.has_any_findings == true and .has_unresolved_findings == false)))) then "clear" elif .status == "completed" and .has_unresolved_findings == true then "open" else "" end' <<<"$view" 2>/dev/null)" || codex_said=""
-    # Why (24 Dec 2026, owner, 22 Dec: "until 27 Dec 2026 READY needs only green checks and Claude", Codex's limit is used up; coordinator 27, after web #854 stayed a draft on "CODEX FAILED"):
-    #   until CODEX_OUT_UNTIL only a finished Codex review with open findings holds a PR; failed, not reviewed, not re-reviewed and reviewing do not. After it, the full rule above again.
-    #   The clock is SHIP_WATCH_NOW when set (tests), else the UTC time; ISO times in UTC compare as text. Guard: tests/tooling/ci/test_ship_watch_ready_clean.py.
-    codex_out=false; [ "${SHIP_WATCH_NOW:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" \< "${CODEX_OUT_UNTIL:-2026-12-26T22:00:00Z}" ] && codex_out=true   # clock: relative to a fixed end date the owner set
-    codex='(.labels // []) as $l | ($l | map(select(startswith("Codex: ")))) as $c | $c == [] or ($out and ($c | index("Codex: findings") | not) and $said != "open") or ($said == "clear" and ($c == ["Codex: no findings"] or $c == ["Codex: resolved"]))'
-    if [ "$codex_said" != failed ] || [ "$codex_out" = true ]; then codex_failed=""   # until CODEX_OUT_UNTIL a failed review holds nothing, so nothing to tell
-    elif [ -n "$green" ] && [ "$codex_failed" != "$head" ]; then
-      codex_failed="$head"; say "CODEX FAILED #$n ${head:0:7} (Codex did not finish its review of this head, perhaps its limit is used up; the PR is held: tell the owner, the owner decides)"
-    fi
-    ok=""; if [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] && jq -e --arg said "$codex_said" --argjson out "$codex_out" "$codex" <<<"$view" >/dev/null 2>&1 \
+      | if .commit_sha != $head and ($carried | not) then "" elif .status == "completed" and ($later or (.has_unresolved_findings != true and (.has_any_findings == false or (.has_any_findings == true and .has_unresolved_findings == false)))) then "clear" elif .status == "completed" and .has_unresolved_findings == true then "open" else "" end' <<<"$view" 2>/dev/null)" || codex_said=""
+    codex='((.labels // []) | index("Codex: findings") | not) and $said != "open"'
+    ok=""; if [ -n "$green" ] && [ -z "$conflict" ] && [ "${waiting:-0}" = 0 ] && jq -e --arg said "$codex_said" "$codex" <<<"$view" >/dev/null 2>&1 \
       && jq -e --argjson on "$claude_on" "(.mergeState == \"clean\" or .mergeState == \"has_hooks\" or (.isDraft == true and .mergeState == \"draft\")) and $approved" <<<"$view" >/dev/null 2>&1; then ok=1; fi
     # Why (24 Dec 2026, coordinator 27, after #5409 and phone #10 stayed drafts: "the watcher asks the newest main for the verdict, not its own old copy, so a rule change reaches running watchers"):
     #   a watcher lives up to 48 h on the copy it started with. When its own rule holds a green, conflict-free PR, it asks origin/main's tools/draft-ready.mjs (`hold`), at most every
