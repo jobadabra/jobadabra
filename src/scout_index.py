@@ -180,6 +180,7 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
 
     fetch = _feed_reader(fetch, carry)
 
+    @scout_timing.read_feed
     def check(item):
         (system, slug), meta = item
         if deadline is not None and time.monotonic() > deadline:
