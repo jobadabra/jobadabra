@@ -32,6 +32,9 @@ app.setPath('userData', path.join(folder, 'profile'));
 app.dock?.hide();
 app.commandLine.appendSwitch('disable-site-isolation-trials');
 app.commandLine.appendSwitch('disable-features', 'IsolateOrigins,site-per-process');
+// Why (31 Dec 2026, GitHub Macs: 8 of 8 failed opens): the extension's worker has no window, so the engine ran its renderer at macOS background priority (4 beside 46), and on a busy 3-core Mac its
+// registration took 3 to 60 s and more; the open then gave up and the job did not move. The hidden Chrome is started with the same switch (lib/background-browser.js). No change to what a site sees.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.on('window-all-closed', () => {});
 
 let page = null, worker = null, settings = null, workerReady = null, live = null;

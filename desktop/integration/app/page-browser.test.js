@@ -1,6 +1,7 @@
 // Guard: safety — the page browser (lib/page-browser/, not wired yet): our real extension fills a practice form in a second process of the app that has no control connection and nothing of the person's,
 // and code never presses where another site's frame is (every robot check is one). A made-up person; the practice pages are this test's own; nothing presses Submit.
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,9 @@ import {createPageBrowser} from '../../lib/page-browser/index.js';
 import {createStandIn} from '../../ready-fill/stand-in.mjs';
 import {needsElectron} from '../../test/needs-electron.js';
 import {PDF, PERSON, own, practiceExtension, practiceSite, until} from './page-browser-site.js';
+
+/** macOS: the priorities of the page browser's renderers (the page's and the extension worker's). Background priority is 4; a foreground process is well above 20. */
+const rendererPriorities = pid => execFileSync('ps', ['-axo', 'ppid=,pri=,command=']).toString().split('\n').filter(line => Number(line.trim().split(/\s+/)[0]) === pid && line.includes('--type=renderer')).map(line => Number(line.trim().split(/\s+/)[1]));
 
 for (const [name, frame] of [['practice', false], ['with-frame', true]]) {
   test(frame ? 'code presses nothing while another site\'s frame is on the page' : 'our extension fills a form in the page browser, menus and CV included', needsElectron, async () => {
@@ -34,6 +38,8 @@ for (const [name, frame] of [['practice', false], ['with-frame', true]]) {
       assert.ok(now.profile.startsWith(fs.realpathSync(folder)) || now.profile.startsWith(folder), now.profile);
       assert.deepEqual(now.environment.filter(each => /JOBADABRA|ANTHROPIC|TOKEN|KEY/i.test(each)), []);
       assert.notEqual(opened.pid, process.pid);
+      // Why (31 Dec 2026, GitHub Macs): at background priority the extension worker's registration took 3 to 60 s and more, and a job at a check did not move.
+      if (process.platform === 'darwin') { const priorities = rendererPriorities(opened.pid); assert.ok(priorities.length >= 2 && priorities.every(each => each > 20), `a renderer of the page browser runs at background priority: ${priorities}`); }
       await assert.rejects(browser.open({url, port: standIn.port, token: 'night'}), /already holds a page/);
       const pid = opened.pid;
       assert.equal(await browser.close(), true);
