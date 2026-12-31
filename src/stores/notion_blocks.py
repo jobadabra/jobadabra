@@ -193,7 +193,8 @@ def to_markdown(blocks, children=None):
             lines = [f'{TOGGLE}{text}']
         elif kind == 'quote':
             first, *rest = text.split('\n')
-            lines = [f"> {'\\' if first.startswith('[!') else ''}{first}", *(f'> {line}' for line in rest)]
+            escape = '\\' if first.startswith('[!') else ''   # outside the f-string: a backslash in its braces needs Python 3.12
+            lines = [f"> {escape}{first}", *(f'> {line}' for line in rest)]
         elif kind == 'divider':
             lines = ['---']
         elif kind == 'table':
