@@ -7,7 +7,7 @@ export const messages = {
   "deviceOnlyGoogle": "Gmail et Agenda",
   "deviceOnlyGoogleLine": "Pour ta sécurité, ta connexion Google ne quitte jamais cet ordinateur : pour l’instant, ton courrier et ton agenda sont vérifiés seulement ici, quand Jobadabra est ouvert.",
   "alwaysOnGmail": "Lire ton Gmail",
-  "alwaysOnGmailLine": "Tes e-mails de candidature sont lus sur nos serveurs via Truto quand cet ordinateur est éteint. Seul le sens de chaque e-mail est gardé (l’offre, ce qui s’est passé), jamais l’e-mail.",
+  "alwaysOnGmailLine": "Tes e-mails de candidature sont lus sur nos serveurs via Truto quand cet ordinateur est éteint, et compris par notre IA intégrée (Cloudflare Workers AI). Nous gardons seulement de quoi parle chaque e-mail (expéditeur, objet, l’offre, ce qui s’est passé), jamais son texte.",
   "alwaysOnGmailSwitch": "Lire ton Gmail sur nos serveurs",
   "standardAutomation": "Automatisation standard",
   "bestQuality": "Meilleure qualité",
