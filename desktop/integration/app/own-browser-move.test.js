@@ -13,6 +13,8 @@ import {createPageBrowser} from '../../lib/page-browser/index.js';
 import {keepForJob, take} from '../../lib/ready-handoff.js';
 import {sessionTabUrl} from '../../lib/session-tab.js';
 import {createStandIn} from '../../ready-fill/stand-in.mjs';
+import {CLOSE_MS, at, capOf, clocked} from '../../e2e/lib/test-clock.mjs';
+import {pollUntil} from '../../e2e/lib/wait-on-state.mjs';
 import {needsElectron} from '../../test/needs-electron.js';
 import {PDF, PERSON, own, practiceExtension, practiceSite} from './page-browser-site.js';
 
@@ -21,6 +23,8 @@ const hiddenWith = n => ({url: 'http://127.0.0.1:1/form', snapshot: {fields: Arr
 
 // The hidden tab's hand-off as live.mjs reads it: its page's own address, with the session's fill mark, and its filled fields.
 const hiddenOn = url => ({url: sessionTabUrl(url, 'practice'), snapshot: {fields: ['first_name', 'last_name', 'email'].map(id => ({id, type: 'text', label: id, value: `kept ${id}`})), files: []}});
+
+const TEST_MS = 90_000, options = {...needsElectron, timeout: TEST_MS + CLOSE_MS + 5000};   // the clock ends a hung test with its stage named; node's own timeout is the backstop
 
 /** One move of the practice job held at a check, the hidden tab holding `hidden` fields (or, `handoff`: its real hand-off, kept as the app keeps it and asked for by the own copy). -> what happened, in order, and what the site saw. */
 async function moveWith(hidden, {handoff, judgeMs = 0} = {}) {
@@ -38,7 +42,11 @@ async function moveWith(hidden, {handoff, judgeMs = 0} = {}) {
   try {
     const answered = await jobs.start({id: 'practice', url});
     // Why (31 Dec 2026, CI run of #5494): the page reports its values every 200 ms, so the report read at once could be from before the fill (name and e-mail empty on a filled copy).
-    for (const until = Date.now() + 5000; answered.state === 'shown' && !(site.seen.state?.first && site.seen.state?.email) && Date.now() < until;) await new Promise(resolve => setTimeout(resolve, 100));
+    if (answered.state === 'shown') {
+      at('the page reports the filled values');
+      const {value} = await pollUntil(() => site.seen.state, state => Boolean(state?.first && state?.email), {capMs: capOf(TEST_MS), tickMs: 100, what: 'the page reporting name and e-mail'});
+      assert.ok(value?.first && value?.email, `the page never reported the filled name and e-mail: ${JSON.stringify(value)}`);
+    }
     return {answered, said, seen: {...site.seen}, shown: jobs.shown('practice'), cdp: jobs.cdpOf('practice'), refused: jobs.shown('practice') ? (await browsers[0].state()).refused : [], notes,
       readAgain: () => handoffOver(jobs.cdpOf('practice')), end: () => jobs.end('practice')};
   } finally {
@@ -48,7 +56,7 @@ async function moveWith(hidden, {handoff, judgeMs = 0} = {}) {
   }
 }
 
-test('a job held at a check moves as one copy: filled there beside the check, handed over, then shown', needsElectron, async () => {
+test('a job held at a check moves as one copy: filled there beside the check, handed over, then shown', options, clocked(TEST_MS, async () => {
   const moved = await moveWith(3);
   try {
     const why = `${JSON.stringify([moved.answered, moved.said, moved.seen])}\n${moved.notes.slice(-25).join('\n')}`;
@@ -68,35 +76,35 @@ test('a job held at a check moves as one copy: filled there beside the check, ha
     assert.deepEqual(values(after), values(before));
     assert.ok(filledCount(after) >= 3);
   } finally { await moved.end(); }
-});
+}));
 
-// Why (CI run 52464282434, 29 Dec 2026): the hidden tab's hand-off names the page it was on, most often the very address the own copy opens. The extension "moved" the tab there, which is no load
+// Why (CI run 52464282434, 29 Dec 2026): (the test runs on the measured clock, so a hang names its stage) the hidden tab's hand-off names the page it was on, most often the very address the own copy opens. The extension "moved" the tab there, which is no load
 // for an address with a fill mark, so no fill ever began and the move ended "less: want 3, got 0".
-test('a hand-off that names the address the own copy already shows still fills it', needsElectron, async () => {
+test('a hand-off that names the address the own copy already shows still fills it', options, clocked(TEST_MS, async () => {
   const moved = await moveWith(0, {handoff: hiddenOn});
   try {
     const why = `${JSON.stringify([moved.answered, moved.said, moved.seen])}\n${moved.notes.slice(-25).join('\n')}`;
     assert.equal(moved.answered.state, 'shown', why);
     assert.equal(moved.seen.sent, 0);
   } finally { await moved.end(); }
-});
+}));
 
-// Why (beta of 30 Dec 2026, run 52770276216): on slow Macs the move ended "less". Nothing is filled until the page has loaded and the AI has said what it is (a first visit: 5-25 s),
+// Why (beta of 30 Dec 2026, run 52770276216): (the test runs on the measured clock, so a hang names its stage) on slow Macs the move ended "less". Nothing is filled until the page has loaded and the AI has said what it is (a first visit: 5-25 s),
 // and 9 s of that read as a fill that stood still.
-test('a page that is slow to be judged still moves: the wait is for the fill, not for a clock', needsElectron, async () => {
+test('a page that is slow to be judged still moves: the wait is for the fill, not for a clock', options, clocked(TEST_MS, async () => {
   const moved = await moveWith(3, {judgeMs: 15000});
   try {
     const why = `${JSON.stringify([moved.answered, moved.said, moved.seen])}\n${moved.notes.slice(-25).join('\n')}`;
     assert.equal(moved.answered.state, 'shown', why);
     assert.equal(moved.seen.sent, 0);
   } finally { await moved.end(); }
-});
+}));
 
-test('a copy that holds less than the hidden tab is never shown and the job is not handed over', needsElectron, async () => {
+test('a copy that holds less than the hidden tab is never shown and the job is not handed over', options, clocked(TEST_MS, async () => {
   const moved = await moveWith(40);
   const why = JSON.stringify([moved.answered, moved.said]);
   assert.equal(moved.answered.state, 'less', why);
   assert.ok(!moved.said.some(line => line.startsWith('hand over')), why);
   assert.equal(moved.shown, false);
   assert.equal(moved.seen.sent, 0);
-});
+}));
