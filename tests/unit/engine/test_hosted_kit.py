@@ -82,6 +82,26 @@ class HostedKit(unittest.TestCase):
             self.assertEqual('JOBADABRA_ANSWERS_FILE' in env, expected)
             self.assertEqual(command[-4:] == ['--auto-kit-max', '3', '--auto-kit-min-score', '70'], expected)
 
+    def test_a_kit_drafted_on_our_servers_holds_no_answer_to_a_private_question(self):
+        reply = {'eligible': True, 'eligibility_note': '', 'cover_letter': 'Hello.', 'highlights': [], 'check_before_sending': [], 'permit_asks': [], 'answers': [
+            dict(field=name, question=name, answer='Yes', needs_review=False, category=category, declares='none', start_date='', fact='', source='', **({} if private is None else {'private': private}))
+            for name, category, private in (('notice', 'normal', False), ('gender', 'demographic', False), ('health', 'knockout', True), ('unsaid', 'normal', None))]}
+        client = mock.Mock()
+        client.messages.create.return_value = mock.Mock(stop_reason='end_turn', content=[mock.Mock(type='text', text=json.dumps(reply))], usage=None)
+        job = {'title': 'Nurse', 'company': 'Acme', 'url': 'https://jobs.example/1', 'description': 'Care for people.'}
+        env, _ = (hosted_kit.take(self.folder, GIVEN), hosted_kit.of(self.folder))[1]
+        with mock.patch.dict(os.environ, env):
+            drafted, _ = kit.draft(client, 'claude-haiku-4-5', job, 'profile', 'answers', [])
+        self.assertEqual({item['field']: item['answer'] for item in drafted['answers']}, {'notice': 'Yes', 'gender': '', 'health': '', 'unsaid': ''})
+        self.assertNotIn('private', drafted['answers'][0])
+        self.assertIn('private', json.dumps(client.messages.create.call_args.kwargs['output_config']))
+        with mock.patch.dict(os.environ, {'JOBADABRA_ANSWERS_FILE': ''}):   # on the person's computer nothing changes
+            reply['answers'] = [{k: v for k, v in item.items() if k != 'private'} for item in reply['answers']]
+            client.messages.create.return_value.content[0].text = json.dumps(reply)
+            local, _ = kit.draft(client, 'claude-haiku-4-5', job, 'profile', 'answers', [])
+        self.assertEqual({item['answer'] for item in local['answers']}, {'Yes'})
+        self.assertNotIn('private', json.dumps(client.messages.create.call_args.kwargs['output_config']))
+
 
 if __name__ == '__main__':
     unittest.main()

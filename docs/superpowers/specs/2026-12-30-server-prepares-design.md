@@ -151,4 +151,6 @@ Not decided by this: anything that sends, any switch turned on, real AI spend, r
 
 Left open by 5/5, before the site may send the block: it must hold only screened answers (item 8 above); "at most 3 waiting" is kept per run only; the drafted kit stays in the server's state and is not yet returned to the Mac.
 
+Private questions (owner, 31 Dec 2026, relayed by the Coordinator session): answers to them are never stored on our servers, so a kit drafted here has each of them empty (`src/ai/kit_private.py`; proof: tests/unit/engine/test_hosted_kit.py). The standard answers the site would send must hold none either.
+
 Later, not in this plan: matching required questions on the server (`triage-match.js` needs the store), Word CVs, other engines' keys.

@@ -20,7 +20,7 @@ import urllib.request
 
 from .. import paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
 from .. import work_answer
-from . import cost, engine, kit_origins
+from . import cost, engine, kit_origins, kit_private
 from ..stores import base, rules
 from ..stores.notion_blocks import to_markdown
 from .models import MAIN_MODEL
@@ -250,19 +250,20 @@ def draft(client, model, job, profile, answers, questions, cv=''):
         model=model,
         max_tokens=8000,
         # Profile + standard answers are the same for every job: cached across kits.
-        system=[{'type': 'text', 'text': SYSTEM + profile + '\n\nStandard answers:\n' + answers + (f'\n\nCV:\n{cv}' if cv else ''),
+        system=[{'type': 'text', 'text': kit_private.system(SYSTEM) + profile + '\n\nStandard answers:\n' + answers + (f'\n\nCV:\n{cv}' if cv else ''),
                  'cache_control': {'type': 'ephemeral'}}],
         messages=[{'role': 'user', 'content': (
             f"Title: {job['title']}\nCompany: {job['company']}\nLocation: {job.get('location') or ''}\n{work_answer.places_line()}"
             f"URL: {job['url']}\nToday: {datetime.now(timezone.utc).date().isoformat()}\nAnalysis so far: {json.dumps(context, ensure_ascii=False)}\n\n"
             f"Application form questions:\n{_question_text(questions)}\n\nPosting:\n{job.get('description') or ''}")}],
-        output_config=engine.structured(SCHEMA, model),
+        output_config=engine.structured(kit_private.schema(SCHEMA), model),
     )
     response = client.messages.create(**params)
     if response.stop_reason != 'end_turn':
         raise RuntimeError(f'stopped with {response.stop_reason}')
     kit = json.loads(next(block.text for block in response.content if block.type == 'text'))
     options = {q['field']: q['options'] for q in questions}
+    kit_private.blank(kit)   # on our servers: before anything reads or saves an answer
     origins = kit_origins.take(kit)   # before anything else reads the kit
     work_answer.settle(kit, options)   # permit and sponsorship answers come from the person's table, never the draft (owner, 21 Dec 2026)
     for item in kit['answers']:
