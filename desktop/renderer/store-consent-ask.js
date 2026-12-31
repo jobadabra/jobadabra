@@ -1,9 +1,9 @@
-// The server-store questions (the account's copy; letting one phone read it), asked in the shared consent window (consent-ask.js) and recorded through storeConsentOpen/storeConsentGive (lib/store-consent.js). Nothing is shown while the site takes no
+// The server-store questions (the account's copy; letting one phone read it), asked in the shared consent window (consent-ask.js) and recorded through storeConsentOpen/storeConsentGive (lib/store-consent.js). They are opened by store-ask-once.js, and the first also by "Keep a copy" in Settings (pages/store-kept.js). Nothing is shown while the site takes no
 // yes (the store is off for everyone), and closing the window is no answer: nothing is recorded. Guard: test/unit/renderer/store-consent-ask.test.js.
 import {askConsent} from './consent-ask.js';
 import {PHONE_COPY_WORDS, STORE_WORDS} from './store-consent-words.js';
 
-/** Asks once. -> true only when they said yes and our site kept it; then it dispatches 'store-consent-changed', for a Settings card to redraw on (none listens yet). */
+/** Asks once. -> true only when they said yes and our site kept it; then it dispatches 'store-consent-changed', on which that card is read again. */
 export async function askStore({pilot = window.pilot, ask = askConsent, announce = () => window.dispatchEvent(new Event('store-consent-changed'))} = {}) {
   if (!await pilot.storeConsentOpen()) return false;
   if (await ask(STORE_WORDS) !== true) return false;

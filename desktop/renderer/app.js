@@ -37,6 +37,7 @@ import {init as actions} from './pages/actions.js';
 import {init as runsTab, showRunsTab} from './pages/runs-tab.js';
 import {init as cvChange} from './pages/cv-change.js';
 import {chooseBackupFolder, init as data} from './pages/data.js';
+import {init as storeKept} from './pages/store-kept.js';
 import {init as startup, toastMessage} from './pages/startup.js';
 import {bindStoreToast} from './store-ask-once.js';
 import {init as calendar} from './pages/calendar.js';
@@ -168,6 +169,7 @@ practiceInit(document.getElementById('practice-banner'));
 await whyStop();
 await cvChange();
 await data();
+storeKept();   // what the person agreed to keep on our servers (pages/store-kept.js): hidden for everyone while the server store is off
 await startup();
 needsBrowser();
 ownBrowserCard();

@@ -5,7 +5,7 @@ let known = new Set();
 
 // Marks the jobs (a fresh list from the store) with the codes known so far.
 export function markReady(jobs) {
-  for (const job of jobs || []) job.ready = !!job.code && known.has(job.code);
+  for (const job of jobs || []) job.ready = !!job.code && known.has(job.code) && job.stage !== 'Closed';   // nothing to submit on a closed posting
 }
 
 // Asks the app which forms are ready; calls `changed` when the set is not the one the list was marked with.
