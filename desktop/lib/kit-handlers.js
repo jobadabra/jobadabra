@@ -7,7 +7,7 @@ import {kitChanged} from './shown-list.js';
 import * as apply from './apply.js';
 import * as atUpload from './cv-import-at-upload.js';
 import * as claudeCode from './claude-code.js';
-import {jobCvName} from './cv-job-name.js';
+import {jobCvName, noteHadCv} from './cv-job-name.js';
 import * as cvlib from './cv.js';
 import {tailoredCv as tailoredCvOf} from './prepare-cv.js';
 import {tailorFacts} from './tailor-facts.js';
@@ -120,6 +120,7 @@ export function registerKitHandlers(ctx) {
   const finish = (job, name) => finishJob(job, {kept: () => cvlib.load(storage, job.code)?.cv, posting: () => pipeline.posting(storage, job.code), letter: makeJobLetter, both: () => tailorCv(job.code, name, {show: false, quiet: true})});   // the schedule's
   const keepOnJob = async (job, code, fileName) => {
     const kept = await storeFiles.attachToJob(storage, job.url, cvlib.pdfPath(storage, code), {name: fileName});
+    if (kept) noteHadCv(storage, {code, url: job.url});
     appLog('cv', kept ? 'tailored CV kept on the job' : 'tailored CV not on a job yet', {code});
   };
   // Why (31 Dec 2026, Sentry APP-7M): "ready" was said while the job had not got the CV. Said as it is, with one more try of the file already on this computer.

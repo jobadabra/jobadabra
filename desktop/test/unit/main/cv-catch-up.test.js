@@ -88,3 +88,15 @@ test('two readers of one job at once add it once', async t => {
   assert.deepEqual(await Promise.all([r.add(), r.add()]), [true, true]);
   assert.equal(r.attached.length, 1);
 });
+
+test('a CV removed from the job stays removed: added once, or seen there once, is enough', async t => {
+  const added = rig(t);
+  added.tailored('J1');
+  await added.add();
+  assert.equal(await addMissingCv(added.storage, 'app-1', URL_, [], {call: async () => assert.fail('nothing is read or written')}), false);
+  const seen = rig(t, [file('CV · Acme · Dev - Remote.pdf', 'application/pdf')]);
+  seen.tailored('J1');
+  await seen.add();
+  assert.equal(await addMissingCv(seen.storage, 'app-1', URL_, [], {call: async () => assert.fail('nothing is read or written')}), false);
+  assert.equal(seen.attached.length, 0);
+});
