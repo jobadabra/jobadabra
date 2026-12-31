@@ -36,6 +36,7 @@ class StoreCliTests(unittest.TestCase):
         code, answer = self.run_cli('call', 'server_copy', 'read', stores=stores)
         self.assertEqual((code, [row['url_key'] for row in answer['result']['applications']], answer['result']['matches']),
                          (0, ['https://x.example/1'], []))
+        self.assertEqual(answer['result']['store'], 'memory::')   # which store it was read from
 
     def test_moves_bytes_private_and_unknown_methods_are_refused(self):
         for entity, method in (('applications', 'put'), ('applications', 'attach'),

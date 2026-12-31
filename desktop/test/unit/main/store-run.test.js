@@ -70,5 +70,11 @@ test('when the copy was last up to date: kept after a round that ended well, wit
   const failed = rig({answer: {ok: false, reason: 'not trusted'}});
   await failed.run.run();
   assert.deepEqual(failed.run.state(), {stopped: 'not trusted', copiedAt: null});
+  const second = rig({answer: {ok: false, reason: 'taken'}});   // another computer's copy
+  await second.run.run();
+  assert.deepEqual(second.run.state(), {stopped: 'taken', copiedAt: null});
+  const held = rig({answer: {ok: true, sent: 1, held: 'many gone'}});   // the rest went, the deletes wait
+  await held.run.run();
+  assert.deepEqual(held.run.state(), {stopped: 'many gone', copiedAt: new Date(held.clock.at).toISOString()});
   assert.deepEqual(rig({agreed: false}).run.state(), {stopped: null, copiedAt: null});
 });

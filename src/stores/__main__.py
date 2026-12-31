@@ -57,8 +57,11 @@ def attach_file(stores, kwargs, env=None):
 def server_copy(stores):
     """{'applications': [...], 'matches': [...]}: every record with its `url_key` (base.url_key, the one normalised link), for the copy on our servers
     (desktop/lib/store-push.js picks what leaves). Raises when a table cannot be read, so it is never taken for empty."""
-    return {name: [{**row, 'url_key': base.url_key(row.get('url'))} for row in getattr(stores, name).list()]
+    read = {name: [{**row, 'url_key': base.url_key(row.get('url'))} for row in getattr(stores, name).list()]
             for name in ('applications', 'matches')}
+    # Which store this was read from (its kind, and the database ids where it has them): the upload never deletes there what another store simply does not hold.
+    read['store'] = ':'.join([stores.name, *(str(getattr(getattr(stores, name), 'database_id', '') or '') for name in read)])
+    return read
 
 
 def call(stores, entity, method, kwargs):

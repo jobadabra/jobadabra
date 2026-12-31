@@ -108,6 +108,43 @@ test('offline, and an answer lost on the way, send the same opIds again and noth
   assert.equal(site.records.get('applications/a').rev, 1);
 }));
 
+test('a refusal by the site is handed on by its name, anything else reads as offline', on(async () => {
+  for (const [error, reason] of [['not trusted', 'not trusted'], ['taken', 'taken'], ['moved', 'offline']]) {
+    const storage = computer(), post = async () => ({ok: false, status: 409, error});
+    assert.equal((await pushStore(storage, {tables: tables(job('a')), post})).reason, reason);
+  }
+}));
+
+const many = count => Array.from({length: count}, (_, i) => job(`j${i}`));
+
+test('a store that comes back empty deletes nothing there, however long it lasts', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: tables(job('a'), job('b')), post: site.post, now: () => 0});
+  for (const at of [1, 30 * 24 * 60 * 60_000]) {
+    assert.deepEqual(await pushStore(mac, {tables: tables(), post: site.post, now: () => at}), {ok: true, sent: 0, held: 'many gone'});
+  }
+  assert.equal(site.records.size, 2);
+}));
+
+test('another store never deletes what it does not hold', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: {...tables(job('a'), job('b')), store: 'notion:1'}, post: site.post});
+  await pushStore(mac, {tables: {...tables(job('c')), store: 'sqlite'}, post: site.post});
+  await pushStore(mac, {tables: {...tables(job('c')), store: 'sqlite'}, post: site.post});
+  assert.deepEqual([...site.records.keys()].sort(), ['applications/a', 'applications/b', 'applications/c']);
+  assert.equal(site.requests.flat().filter(op => op.delete).length, 0);
+}));
+
+test('most of a table gone waits a week; a clean-up of a few does not wait', on(async () => {
+  const site = server(), mac = computer(), week = 7 * 24 * 60 * 60_000;
+  await pushStore(mac, {tables: tables(...many(30)), post: site.post, now: () => 0});
+  assert.deepEqual(await pushStore(mac, {tables: tables(...many(29)), post: site.post, now: () => 1}), {ok: true, sent: 1});
+  assert.equal((await pushStore(mac, {tables: tables(...many(5)), post: site.post, now: () => 2})).held, 'many gone');
+  assert.equal(site.records.size, 29);
+  assert.deepEqual(await pushStore(mac, {tables: tables(...many(5)), post: site.post, now: () => 2 + week}), {ok: true, sent: 24});
+  assert.equal(site.records.size, 5);
+}));
+
 test('busy is sent again with the same opId', on(async () => {
   const mac = computer(), seen = [];
   const busy = async ops => { seen.push(...ops); return {ok: true, results: ops.map(op => ({opId: op.opId, status: 'busy'}))}; };

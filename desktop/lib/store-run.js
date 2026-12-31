@@ -25,7 +25,7 @@ export function storeLists(copy, focus = [], applying = []) {
 }
 
 /**
- * -> {run(), start({powerMonitor}), state() -> {stopped: 'not trusted' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
+ * -> {run(), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'many gone' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
  * `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
 export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
   const use = {agreed: storeConsent.agreed, readTables, pushStore, ...parts};
@@ -40,9 +40,12 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     const tables = await use.readTables(storage).catch(() => undefined);   // not read: the jobs are left as they are
     const shown = tables && await lists?.().catch(() => null);   // without the jobs no row could name its job: the lists wait
     const pushed = await use.pushStore(storage, {tables, ...(shown ? {lists: storeLists(shown.copy, shown.focus, shown.applying), made: shown.copy.made, language: shown.copy.language} : {})});
-    if (pushed.ok) say({stopped: null, copiedAt: new Date(now()).toISOString()});   // also when there was nothing to send
+    if (pushed.ok) {
+      say({stopped: pushed.held || null, copiedAt: new Date(now()).toISOString()});   // also when there was nothing to send
+      if (pushed.held) log('deletes held back: most of a table is gone here', {reason: pushed.held});
+    }
     else {
-      if (pushed.reason === 'not trusted') { waitUntil = now() + UNTRUSTED_MS; say({stopped: pushed.reason}); }
+      if (['not trusted', 'taken'].includes(pushed.reason)) { waitUntil = now() + UNTRUSTED_MS; say({stopped: pushed.reason}); }
       log('the copy was not brought up to date', {reason: pushed.reason});
     }
     return pushed;
