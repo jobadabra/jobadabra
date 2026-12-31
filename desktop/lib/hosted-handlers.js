@@ -19,6 +19,7 @@ import {isTwin} from './twin.js';
 import {cloudRunsOf} from './cloud-runs.js';
 import {eraseKeepingResults} from './cloud-runs-wire.js';
 import * as consent from './cloud-consent-site.js';
+import * as storeConsent from './store-consent.js';
 import {cloudYes} from './cloud-consent.js';
 import {sending} from './quit-always-on.js';
 import {heldThere} from './restore.js';
@@ -78,6 +79,9 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     return done.error ? {...done, error: displayText(done, done.error)} : {ok: true, unchecked: done.unchecked || 0};
   });
   registerRestoreHandlers({DEMO, engine, ipcMain, storage, toWindow});
+  // The yes to the account's copy on our servers and to sensitive details there (lib/store-consent.js): off until the server store ships; the demo has neither.
+  ipcMain.handle('storeConsentOpen', async (_, kind) => !DEMO && storeConsent.open(storage, String(kind)));
+  ipcMain.handle('storeConsentGive', async (_, kind) => (DEMO ? {ok: false} : storeConsent.give(storage, String(kind))));
   ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : erased(() => hosted.turnOff(storage))));
   ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; await forgetPhones().catch(() => {}); return erased(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
   ipcMain.handle('hostedPush', async () => (DEMO || !hosted.state(storage).on ? {ok: true} : hosted.pushConfig(storage)));
