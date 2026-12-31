@@ -107,3 +107,9 @@ test('a site that does not confirm "everything" never gets the app to say "delet
   assert.deepEqual([state(st).on, state(st).deleteOwed, state(st).deletedAt || ''], [false, true, '']);
   }
 });
+
+test('an owed delete with no install key left is dropped, so it does not hold the pushes back for good', async () => {
+  const st = store({hostedSearch: {on: true, deleteOwed: true}}, '');
+  assert.deepEqual(await deleteData(st, {fetcher: site({}).fetcher}), {ok: true, nothing: true});
+  assert.equal(state(st).deleteOwed, false);
+});

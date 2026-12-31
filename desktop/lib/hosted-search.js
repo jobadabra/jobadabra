@@ -158,7 +158,10 @@ export async function turnOff(storage, options = {}) {
 // 'Always on'"): our servers are asked even when this Mac thinks nothing is there (an earlier install, a delete that failed). 401 = no account there: nothing held.
 // -> {ok, receipt?, nothing?, error?}
 export async function deleteData(storage, options = {}) {
-  if (!keyOf(storage) && !options.key) return {ok: true, nothing: true};   // no install key: this Mac never sent anything
+  if (!keyOf(storage) && !options.key) {   // no install key: this Mac never sent anything, or can no longer ask for it; an owed delete would otherwise hold the pushes back for good
+    if (state(storage).deleteOwed) save(storage, {deleteOwed: false});
+    return {ok: true, nothing: true};
+  }
   return erase(storage, options);
 }
 // Turning Always on off and "Delete server data" are one delete (the store design: both delete everything stored). "Deleted" only when our site confirms `everything`, its
