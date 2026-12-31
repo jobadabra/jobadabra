@@ -204,3 +204,12 @@ test('a failed pick is logged with its reason and without the form\'s text', asy
   assert.match(logged[0][1], /menu choice not picked: \$\.choice: /);
   assert.ok(!/Secret|Madam/.test(JSON.stringify(logged)));
 });
+
+// Why (31 Dec 2026, three employers' forms in a measured server run): "I have read the Candidates Privacy Policy." with "Yes" as its only option was judged not to be an agreement, and the required box stayed empty.
+test("a lone affirmative under an acknowledgement is that agreement; a lone option under a factual question still is not", async () => {
+  const sent = [], client = {messages: {create: async request => { sent.push(request); return {stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify({choice: 'Yes', agreement: true})}]}; }}};
+  const ask = {label: 'I have read the Candidates Privacy Policy.', value: 'Yes', options: ['Yes'], consent: true};
+  assert.equal((await pickOption(memory(), ask, {client})).choice, 'Yes');
+  assert.match(sent[0].system, /itself the acknowledgement or acceptance of a notice or policy[^.]*its one affirmative option[^.]*is that agreement/);
+  assert.match(sent[0].system, /single option under a factual question is no evidence of agreement/i);
+});
