@@ -67,7 +67,7 @@ class FileNamesTests(unittest.TestCase):
             names, _ = self.make(platform, built)
             self.assertFalse({n for n in names if n.startswith('Job-Pilotto-')}, f'no Job-Pilotto-* copy is made ({platform})')
         # The failed-Windows fallback copies an older release's installer: it uploads that file only under the Jobadabra name.
-        uploads = [line for line in (ROOT / '.github/workflows/desktop.yml').read_text().splitlines() if 'gh release upload' in line]
+        uploads = [line for name in ('.github/workflows/desktop.yml', 'tools/release-publish.sh') for line in (ROOT / name).read_text().splitlines() if 'gh release upload' in line]
         self.assertTrue(uploads)
         for line in uploads:
             self.assertNotIn('previous/*', line, 'the fallback would upload a Job-Pilotto-* file as is')

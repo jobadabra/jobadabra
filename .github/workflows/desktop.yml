@@ -488,7 +488,7 @@ jobs:
           # Why (31 Oct 2026, a8; beta 41226261602): with the installation budget spent gh printed "release not found"; a limit now says so, with its reset time.
           gh release upload "desktop-v${VERSION}" "${files[@]}" || { python "$GITHUB_WORKSPACE/tools/github_limit.py" explain "gh release upload"; exit 1; }
           GH_REPO="$GITHUB_REPOSITORY" "$tools_dir/release-file-names.sh" check mac "desktop-v${VERSION}"
-          gh release edit "desktop-v${VERSION}" --draft=false --prerelease
+          "$tools_dir/release-publish.sh" publish "desktop-v${VERSION}"
       - if: always() && hashFiles('.github/actions/gh-ledger/action.yml') != ''
         uses: ./.github/actions/gh-ledger
         with:
@@ -617,7 +617,7 @@ jobs:
           # Why (31 Oct 2026, a8; beta 41226261602): with the installation budget spent gh printed "release not found"; a limit now says so, with its reset time.
           gh release upload "desktop-v${VERSION}" "${files[@]}" || { python "$GITHUB_WORKSPACE/tools/github_limit.py" explain "gh release upload"; exit 1; }
           GH_REPO="$GITHUB_REPOSITORY" "$tools_dir/release-file-names.sh" check windows "desktop-v${VERSION}"
-          gh release edit "desktop-v${VERSION}" --draft=false --prerelease
+          "$tools_dir/release-publish.sh" publish "desktop-v${VERSION}"
       # Build · Windows failed: the release carries the last working Windows installer, so the Windows download link of a release that becomes stable keeps working until a
       # Windows build passes again. It is never approved for Windows (E2E · Windows needs this build to pass). A step, not a job: no box of its own in the graph.
       - name: Build failed, so carry over the last working Windows installer
@@ -626,17 +626,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          prev=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
-            -q '[.[] | select(.draft | not) | select(.tag_name != "desktop-v'"$VERSION"'") | select(any(.assets[]; .name == "Job-Pilotto-windows-x64.exe" or .name == "Jobadabra-windows-x64.exe"))][0].tag_name')
-          if [ -n "$prev" ]; then
-            # whichever generic name that release has (a release before 25 Oct 2026 has only Job-Pilotto-*), uploaded only as Jobadabra-* (owner, 31 Oct 2026: "We want only Jobadabra")
-            gh release download "$prev" --repo "$GITHUB_REPOSITORY" -p Jobadabra-windows-x64.exe -p Job-Pilotto-windows-x64.exe -D previous
-            [ -f previous/Jobadabra-windows-x64.exe ] || mv previous/Job-Pilotto-windows-x64.exe previous/Jobadabra-windows-x64.exe
-            gh release upload "desktop-v${VERSION}" --repo "$GITHUB_REPOSITORY" previous/Jobadabra-windows-x64.exe --clobber
-            echo "::warning::Windows build failed; desktop-v${VERSION} carries the Windows installer from ${prev}."
-          else
-            echo "::warning::Windows build failed and no earlier release has a Windows installer."
-          fi
+          "$GITHUB_WORKSPACE/tools/release-publish.sh" carry-windows "$VERSION"
       - if: always() && hashFiles('.github/actions/gh-ledger/action.yml') != ''
         uses: ./.github/actions/gh-ledger
         with:

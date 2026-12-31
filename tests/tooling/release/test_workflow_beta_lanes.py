@@ -33,7 +33,8 @@ class FailedLane(unittest.TestCase):
 
 class RateLimitIsSaid(unittest.TestCase):
     def test_both_release_uploads_say_a_spent_budget(self):
-        uploads = re.findall(r'^ +gh release upload .*$', TEXT, re.M)
+        carry = (Path(__file__).resolve().parents[3] / 'tools/release-publish.sh').read_text()
+        uploads = re.findall(r'^ +gh release upload .*$', TEXT, re.M) + [line for line in carry.splitlines() if 'gh release upload' in line and '--clobber' in line]
         self.assertEqual(len(uploads), 3)   # Mac, Windows, and the last working Windows installer carried forward
         carried = [line for line in uploads if '--clobber' in line]
         for line in uploads:
