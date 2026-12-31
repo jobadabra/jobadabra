@@ -4,9 +4,12 @@ import {slot as pops} from './popup-slot.js';
 import {askPhoneCopy, askStore} from './store-consent-ask.js';
 import {PHONE_FAILED_WORDS} from './store-consent-words.js';
 
+let toast = () => {};
+/** The app's own pop-up (pages/startup.js toastMessage), handed in by app.js: importing it here would close an import cycle. */
+export const bindStoreToast = show => { toast = show; };
 /** `on`: whether Always on is on. `pressed`: the person just turned it on, so the question follows their press (not held back by the one pop-up a day). */
 export async function offerStore(on, {pressed = false, pilot = window.pilot, slot = pops, busy = () => !!document.querySelector('dialog[open]'), copy = askStore, phone = askPhoneCopy,
-  say = async () => { const {toastMessage} = await import('./pages/startup.js'); toastMessage({...PHONE_FAILED_WORDS, target: {view: 'settings', section: 'connections'}, tone: 'warn'}); }} = {}) {
+  say = async () => toast({...PHONE_FAILED_WORDS, target: {view: 'settings', section: 'connections'}, tone: 'warn'})} = {}) {
   const next = on ? await pilot.storeAskDue().catch(() => null) : null;
   if (!next) return;
   const show = async question => {
