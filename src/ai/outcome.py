@@ -8,6 +8,8 @@ import threading
 
 # The keys of AiLimit.why; desktop/renderer/ai-stop.js has words for each (the test reads both).
 REASONS = ('limit', 'freeLimit', 'credits', 'refused', 'signedOut', 'missing', 'silent', 'tooOld', 'unusable', 'builtIn')
+# Calls that failed with no cause of their own (a server error, no network), with none answered: from this many the run says its AI did not answer.
+FAILED_STOP = 3
 
 
 def _unusable(error):
@@ -31,6 +33,8 @@ class Outcome:
         """Tests only: one process is one run."""
         self.calls, self.stop = {}, {}
         self.useless = {}   # engine -> answers that could not be used: the reason when none of a short run's answers could (one insight, one added job)
+        # Why (31 Dec 2026, AI-stop walkthrough): every call answered 500, no pop-up, no line, and the app said "Nothing new".
+        self.failed = {}   # engine -> calls that failed with no cause of their own
 
     def answered(self, engine):
         """One call answered. A later answer ends a stop (a pause that was over, the person's own fallback), except answers that could not be used: another step's good one does not mend the step that stopped."""
@@ -40,22 +44,26 @@ class Outcome:
                 self.stop = {}
 
     def stopped(self, engine, error):
-        """An AI limit or a cause that ends the step, from the error itself (AiLimit.why, or an API's own spend limit); any other error says nothing here."""
+        """An AI limit or a cause that ends the step, from the error itself (AiLimit.why, or an API's own spend limit); any other error is only counted."""
         reason = getattr(error, 'why', '') or _spend(error)
         with self.lock:
             if reason:
                 self.stop = {'engine': engine, 'reason': reason}
             elif _unusable(error):
                 self.useless[engine] = self.useless.get(engine, 0) + 1
+            else:
+                self.failed[engine] = self.failed.get(engine, 0) + 1
 
     def now(self):
         """{engine, answered, stopped} of this run so far; None when no AI was asked."""
         with self.lock:
-            asked = self.calls or self.useless
+            down = not (self.calls or self.useless) and sum(self.failed.values()) >= FAILED_STOP
+            asked = self.calls or self.useless or (self.failed if down else {})
             if not (asked or self.stop):
                 return None
             engine = self.stop.get('engine') or max(asked, key=asked.get)
-            return {'engine': engine, 'answered': sum(self.calls.values()), 'stopped': self.stop.get('reason') or ('' if self.calls else 'unusable')}
+            return {'engine': engine, 'answered': sum(self.calls.values()),
+                    'stopped': self.stop.get('reason') or ('' if self.calls else 'silent' if down else 'unusable')}
 
 
 RUN = Outcome()   # this process's run: every engine command is one process
