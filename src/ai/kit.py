@@ -13,13 +13,14 @@ from datetime import datetime, timezone
 from html import escape
 import json
 import os
+from pathlib import Path
 import re
 import urllib.error
 import urllib.request
 
 from .. import paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
 from .. import work_answer
-from . import cost, engine, kit_origins
+from . import cost, engine, kit_origins, kit_private
 from ..stores import base, rules
 from ..stores.notion_blocks import to_markdown
 from .models import MAIN_MODEL
@@ -249,19 +250,20 @@ def draft(client, model, job, profile, answers, questions, cv=''):
         model=model,
         max_tokens=8000,
         # Profile + standard answers are the same for every job: cached across kits.
-        system=[{'type': 'text', 'text': SYSTEM + profile + '\n\nStandard answers:\n' + answers + (f'\n\nCV:\n{cv}' if cv else ''),
+        system=[{'type': 'text', 'text': kit_private.system(SYSTEM) + profile + '\n\nStandard answers:\n' + answers + (f'\n\nCV:\n{cv}' if cv else ''),
                  'cache_control': {'type': 'ephemeral'}}],
         messages=[{'role': 'user', 'content': (
             f"Title: {job['title']}\nCompany: {job['company']}\nLocation: {job.get('location') or ''}\n{work_answer.places_line()}"
             f"URL: {job['url']}\nToday: {datetime.now(timezone.utc).date().isoformat()}\nAnalysis so far: {json.dumps(context, ensure_ascii=False)}\n\n"
             f"Application form questions:\n{_question_text(questions)}\n\nPosting:\n{job.get('description') or ''}")}],
-        output_config=engine.structured(SCHEMA, model),
+        output_config=engine.structured(kit_private.schema(SCHEMA), model),
     )
     response = client.messages.create(**params)
     if response.stop_reason != 'end_turn':
         raise RuntimeError(f'stopped with {response.stop_reason}')
     kit = json.loads(next(block.text for block in response.content if block.type == 'text'))
     options = {q['field']: q['options'] for q in questions}
+    kit_private.blank(kit)   # on our servers: before anything reads or saves an answer
     origins = kit_origins.take(kit)   # before anything else reads the kit
     work_answer.settle(kit, options)   # permit and sponsorship answers come from the person's table, never the draft (owner, 21 Dec 2026)
     for item in kit['answers']:
@@ -308,7 +310,8 @@ def standard_answers(stores):
     """The standard answers from the active store, with the cover letter style beside the letter (with_style). Why (PR B1, owner
     28 Oct 2026 "Retire now, no replay"): 🧠 Form knowledge is no longer appended; what you typed on a form is a line of the standard
     answers (desktop/lib/learned.js)."""
-    return with_style(stores.texts.get('answers'))
+    path = os.getenv('JOBADABRA_ANSWERS_FILE', '')   # a hosted run's inputs (src/hosted_kit.py): read, never stored
+    return with_style(Path(path).read_text(encoding='utf-8') if path else stores.texts.get('answers'))
 
 
 def kit_markdown(job, kit, questions, model):
@@ -340,7 +343,8 @@ def pending_for_auto(db, candidates, min_score, max_jobs):
     """Best-scored eligible jobs with no auto-kit yet, highest score first."""
     db.executescript(AUTO_TABLE)
     done = {row['job_id'] for row in db.execute('SELECT job_id FROM auto_kits')}
-    scored = [j for j in candidates if j['id'] not in done and (j.get('fit') or {}).get('score', 0) >= min_score]
+    hosted = os.getenv('JOBADABRA_ANSWERS_FILE')   # LinkedIn stays on the person's computer: no kit for it on our servers
+    scored = [j for j in candidates if j['id'] not in done and (j.get('fit') or {}).get('score', 0) >= min_score and not (hosted and re.search(r'//([\w-]+\.)*linkedin\.com/', j.get('url') or ''))]
     return sorted(scored, key=lambda j: j['fit']['score'], reverse=True)[:max_jobs]
 
 

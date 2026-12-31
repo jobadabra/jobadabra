@@ -160,6 +160,11 @@
       "cases": ["desktop/test/fixtures/question-reuse-cases.json"],
       "prompts": {"desktop/lib/question-reuse.js": ["INSTRUCTIONS"]}
     },
+    "kit-private": {
+      "about": "a kit drafted on our servers holds no answer to a private form question (src/ai/kit_private.py): the flag is asked only there, a flagged, demographic or unjudged answer is blanked. Fake client, $0; the Mac's request is unchanged",
+      "cases": ["tests/unit/engine/test_hosted_kit.py"],
+      "prompts": {"src/ai/kit_private.py": ["RULE"]}
+    },
     "kit": {
       "live": false,
       "about": "an application kit's letter and answers (src/ai/kit.py draft): answers that rest on a main-CV or Experience bank bullet (owner's case, About you D1b, 28 Oct 2026), no claim nothing states, the letter never recaps the CV's numbers or names a salary. Replayed before/after on the Claude plan (tools/kit-cases.py, $0)",
