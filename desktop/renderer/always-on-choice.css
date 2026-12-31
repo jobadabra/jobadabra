@@ -40,3 +40,15 @@
 /* The Settings → Notifications card borrowed by the Test pop-up: no box inside the dialog's own box (owner, 5 Nov 2026). */
 .aon-notify-dialog .setting.panel { border: 0; box-shadow: none; background: none; padding: 0; margin: 0; }
 .aon-notify-dialog .panel-lead { display: none; }
+
+/* A question about what our servers may keep (consent-ask.js): the lines it is about in a box of their own, then the words in short blocks. */
+.consent-ask { width: min(600px, 94vw); }
+.consent-ask[open] { display: flex; flex-direction: column; overflow: hidden; }
+.consent-ask form { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.consent-ask .dialog-foot { flex: none; }
+.consent-body { min-height: 0; overflow-y: auto; display: grid; gap: var(--sp-3); margin-top: var(--sp-4); }
+.consent-body > p { margin: 0; }
+.consent-body > p + p { border-top: 1px solid var(--line); padding-top: var(--sp-3); }
+.consent-lines { list-style: none; margin: 0 0 var(--sp-1); padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); max-height: 220px; overflow-y: auto; }
+.consent-lines li { padding: var(--sp-2) var(--sp-4); overflow-wrap: anywhere; }
+.consent-lines li + li { border-top: 1px solid var(--line); }
