@@ -171,6 +171,7 @@ export function theirTurn(jobs, items, turns = {}) {
 const STATUS = {unreviewed: [t('helperFlow.new'), 'info'], saved: [t('helpers.savedPlain'), 'signal'], applied: [t('helpers.stageApplied'), 'good'], dismissed: [t('helpers.stageDismissed'), 'neutral']};
 const STAGE_TONE = {Rejected: 'bad', Withdrawn: 'neutral', 'No response': 'neutral', Offer: 'good'};
 export function statusPill(job) {
+  if (job.stage === 'Closed') return {label: stageText('Closed'), tone: 'neutral'};   // the posting is gone: not "Dismissed", which only the person does
   if (job.ready && job.status !== 'applied') return {label: READY_LABEL, tone: 'good'};   // filled on the server, waiting for your Submit (pages/jobs-ready.js)
   if (job.stage === 'Rejected' && ['Asked for feedback', 'Received feedback'].includes(job.feedback_status)) {
     return {label: `${stageText('Rejected')} · ${t(job.feedback_status === 'Received feedback' ? 'helperFlow.receivedFeedback' : 'helperFlow.askedFeedback')}`, tone: job.feedback_status === 'Received feedback' ? 'info' : 'warn'};

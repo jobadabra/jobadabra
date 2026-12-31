@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {listedAsClosed} from '../../../renderer/open-to-apply.js';
-import {jobCounts, matchSplit, toReview, byFilter} from '../../../renderer/jobs-view.js';
+import {jobCounts, matchSplit, toReview, byFilter, statusPill} from '../../../renderer/jobs-view.js';
 import {columnOf} from '../../../renderer/jobs-board-rules.js';
 
 const gone = {unreadable: true, why: 'posting_gone'};
@@ -11,6 +11,7 @@ const row = (url, over = {}) => ({url, status: 'unreviewed', stage: '', fit: 82,
 test('a new or saved job found closed is listed as Closed and leaves New, All matches and the counts', () => {
   const jobs = [row('a'), row('b', {check: gone}), row('c', {status: 'saved', stage: 'Saved', check: gone})].map(listedAsClosed);
   assert.deepEqual(jobs.map(columnOf), ['', 'Closed', 'Closed']);
+  assert.equal(statusPill(jobs[1]).label, 'Closed');
   assert.equal(toReview(jobs), 1);
   assert.equal(byFilter(jobs, 'all').length, 1);
   assert.equal(jobCounts({jobs}).total, 1);
