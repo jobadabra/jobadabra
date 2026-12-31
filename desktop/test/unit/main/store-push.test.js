@@ -1,0 +1,223 @@
+// The push to the account's copy on our servers (lib/store-push.js), against a fake server that keeps the route's rules: only with the yes, only the named fields,
+// only what changed, the same opId again after being offline, deletes, and two computers.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {WORDS_VERSION} from '../../../lib/store-consent.js';
+import {phoneLists} from '../../../lib/phone-lists.js';
+import {LIST_FIELDS, OPS_MAX, pushStore as push, recordsOf, STATE_FILE} from '../../../lib/store-push.js';
+
+// The site's answer about the yes, as it stands on this computer unless a test says otherwise.
+const pushStore = (storage, options) => push(storage, {ask: async () => ({open: true}), ...options});
+
+// Applies ops the way shared/store/sync.js does: a repeated opId does nothing again, a field is merged when the server still holds `was`.
+function server() {
+  const records = new Map(), ops = new Map(), requests = [];
+  let rev = 0;
+  const key = op => `${op.table}/${op.table === 'matches' ? op.urlKey : op.id}`;
+  const apply = op => {
+    if (ops.has(op.opId)) return ops.get(op.opId);
+    const held = records.get(key(op));
+    let result;
+    if (op.delete) {
+      if (held && held.rev !== op.base) result = {status: 'refused', why: 'newer'};
+      else { records.delete(key(op)); result = {status: 'ok', rev: ++rev}; }
+    } else if (!held && op.base > 0) result = {status: 'gone'};
+    else {
+      const data = op.table === 'lists' ? {} : {...held?.data};
+      for (const [field, value] of Object.entries(op.set)) if (!held || op.table === 'lists' || held.rev === op.base || data[field] === op.was?.[field]) data[field] = value;
+      records.set(key(op), {rev: ++rev, data});
+      result = {status: 'ok', rev, id: op.id};
+    }
+    ops.set(op.opId, result);
+    return result;
+  };
+  const post = async batch => { requests.push(batch); return {ok: true, results: batch.map(op => ({opId: op.opId, ...apply(op)}))}; };
+  return {records, requests, post, apply};
+}
+
+const computer = (yes = '2026-12-31T10:00:00Z') => {
+  const files = {}, settings = yes ? {storeConsent: {yes: {version: WORDS_VERSION, at: yes}}} : {};
+  return {files, settings: () => settings, saveSettings: change => Object.assign(settings, change), readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }};
+};
+const on = fn => async () => {
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try { await fn(); } finally { delete process.env.JOBADABRA_SERVER_STORE; }
+};
+const job = (id, more = {}) => ({id, url: `https://jobs.example/${id}`, url_key: `https://jobs.example/${id}`, title: 'Nurse', stage: 'Saved', ...more});
+const tables = (...applications) => ({applications, matches: []});
+
+test('nothing leaves without the switch and the stored yes', async () => {
+  const site = server();
+  assert.deepEqual(await pushStore(computer(), {tables: tables(job('a')), post: site.post}), {ok: false, reason: 'no consent', sent: 0});
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try { assert.equal((await pushStore(computer(null), {tables: tables(job('a')), post: site.post})).reason, 'no consent'); } finally { delete process.env.JOBADABRA_SERVER_STORE; }
+  assert.equal(site.requests.length, 0);
+});
+
+test('only the named fields leave: never notes, letters, answers, contacts or what was said', on(async () => {
+  const site = server();
+  await pushStore(computer(), {tables: tables(job('a', {notes: 'SECRET', cover_letter: 'SECRET', answers_captured: 'SECRET', questions: 'SECRET', contact: 'SECRET', employer_feedback: 'SECRET', kit_inputs: 'SECRET'})), post: site.post});
+  assert.ok(site.requests.length && !JSON.stringify(site.requests).includes('SECRET'));
+}));
+
+test("only numbers of why a job scored leave, and no unknown nested key of any field", on(async () => {
+  const fit_detail = {strengths: 'CV-SENTENCE', gaps: 'CV-SENTENCE', parts: {role_fit: 80, growth: null, new_part: 'CV-SENTENCE'}, evidence: {requirements: [{evidence: 'CV-SENTENCE'}]}, other: 'CV-SENTENCE'};
+  const row = {id: 'm1', url: 'https://example.com/1', url_key: 'https://example.com/1', title: 'Nurse', reason: 'CV-SENTENCE', fit_detail, salary: {note: 'CV-SENTENCE'}, languages: ['German +', {note: 'CV-SENTENCE'}], technologies: 'Excel'};
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: {applications: [], matches: [row]}, post: site.post});
+  const {set} = site.requests[0][0];
+  assert.deepEqual([set.fit_detail, set.languages, set.technologies, 'salary' in set], [{parts: {role_fit: 80}}, ['German +'], 'Excel', false]);
+  assert.doesNotMatch(JSON.stringify([site.requests, mac.files]), /CV-SENTENCE/);
+}));
+
+test('a private answer, or one not yet judged, is never in a push: not from an application, a match, a list item or prepare_inputs', on(async () => {
+  const site = server(), mac = computer();
+  const held = {answers: 'PRIVATE', answers_captured: 'PRIVATE', questions: [{q: 'Religion?', a: 'PRIVATE'}], prepare_inputs: {answers: {Health: 'PRIVATE'}, private: null}, profile: 'PRIVATE', settings: {prepare_inputs: 'PRIVATE'}};
+  const item = {id: 'a', title: 'Nurse', ...held};
+  await pushStore(mac, {tables: {applications: [job('a', held)], matches: [{id: 'm', url: 'https://jobs.example/m', url_key: 'https://jobs.example/m', title: 'Nurse', ...held}], ...held}, lists: {focus: [item], applying: [item]}, made: 'T1', post: site.post});
+  const ops = site.requests.flat();
+  assert.ok(ops.length && !JSON.stringify(ops).includes('PRIVATE'), JSON.stringify(ops));
+  assert.deepEqual([...new Set(ops.map(op => op.table))].sort(), ['applications', 'lists', 'matches'], 'no texts and no settings table is sent at all');
+}));
+
+test('a list row carries only what the phone copy does (lib/phone-lists.js), and one without an id is left here', on(async () => {
+  const {focus, applying} = phoneLists({focus: [{headline: 'Call', place: 'up_next'}], applying: [{id: 'a', stage: 'ready'}], now: Date.parse('2026-12-31T10:00:00Z')});
+  assert.deepEqual(LIST_FIELDS.focus, Object.keys(focus[0]));
+  assert.ok(LIST_FIELDS.applying.every(name => name === 'urlKey' || name in applying[0]));   // urlKey is the job's, found by the row's link
+  // The contract's own example (the site's server-store design): the row carries the link key its job's record is sent with.
+  const jobs = {matches: [{id: 'm3', url: 'https://jobs.example/3', url_key: 'jobs.example/3', title: 'Role 3', company: 'Example'}]};
+  const records = recordsOf(jobs, {focus: [...focus, {...focus[0], id: 'f1'}], applying: [{...applying[0], url: 'https://jobs.example/3'}, {...applying[0], id: 'nowhere', url: 'https://jobs.example/none'}]});
+  assert.deepEqual([...records.keys()], ['matches/m3', 'lists/focus:f1', 'lists/applying:a']);
+  assert.deepEqual(records.get('lists/applying:a').data, {urlKey: records.get('matches/m3').urlKey, step: 'ready', section: '', mark: '', form: '', order: 0});
+}));
+
+test('a second push sends nothing; a change sends only that field; a job gone here is deleted there', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: tables(job('a'), job('b')), post: site.post});
+  assert.deepEqual(await pushStore(mac, {tables: tables(job('a'), job('b')), post: site.post}), {ok: true, sent: 0});
+  await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), post: site.post});
+  const [changed, gone] = site.requests.at(-1);
+  assert.deepEqual([changed.set, changed.was, gone.delete, gone.id], [{stage: 'Applied'}, {stage: 'Saved'}, true, 'b']);
+  assert.deepEqual([...site.records.keys()], ['applications/a']);
+}));
+
+test('a table that could not be read deletes nothing', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: tables(job('a')), post: site.post});
+  assert.equal((await pushStore(mac, {tables: {matches: []}, post: site.post})).sent, 0);
+  assert.equal(site.records.size, 1);
+}));
+
+test('offline, and an answer lost on the way, send the same opIds again and nothing happens twice', on(async () => {
+  const site = server(), mac = computer();
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: async () => { throw new Error('no network'); }})).reason, 'offline');
+  const lost = await pushStore(mac, {tables: tables(job('a')), post: async ops => { await site.post(ops); return {ok: false, error: 'no answer'}; }});
+  assert.equal(lost.reason, 'offline');
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post})).ok, true);
+  assert.equal(site.requests[0][0].opId, site.requests[1][0].opId);
+  assert.equal(site.records.get('applications/a').rev, 1);
+}));
+
+test('a refusal by the site is handed on by its name, anything else reads as offline', on(async () => {
+  for (const [error, reason] of [['not trusted', 'not trusted'], ['taken', 'taken'], ['moved', 'offline']]) {
+    const storage = computer(), post = async () => ({ok: false, status: 409, error});
+    assert.equal((await pushStore(storage, {tables: tables(job('a')), post})).reason, reason);
+  }
+}));
+
+const many = count => Array.from({length: count}, (_, i) => job(`j${i}`));
+
+test('a store that comes back empty deletes nothing there, however long it lasts', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: tables(job('a'), job('b')), post: site.post, now: () => 0});
+  for (const at of [1, 30 * 24 * 60 * 60_000]) {
+    assert.deepEqual(await pushStore(mac, {tables: tables(), post: site.post, now: () => at}), {ok: true, sent: 0, held: 'many gone'});
+  }
+  assert.equal(site.records.size, 2);
+}));
+
+test('another store never deletes what it does not hold', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: {...tables(job('a'), job('b')), store: 'notion:1'}, post: site.post});
+  await pushStore(mac, {tables: {...tables(job('c')), store: 'sqlite'}, post: site.post});
+  await pushStore(mac, {tables: {...tables(job('c')), store: 'sqlite'}, post: site.post});
+  assert.deepEqual([...site.records.keys()].sort(), ['applications/a', 'applications/b', 'applications/c']);
+  assert.equal(site.requests.flat().filter(op => op.delete).length, 0);
+}));
+
+test('a lost database replaced by an empty one, filled day by day, deletes nothing old', on(async () => {
+  const site = server(), mac = computer(), day = 24 * 60 * 60_000, found = [];
+  await pushStore(mac, {tables: {...tables(...many(30)), store: 'sqlite:one'}, post: site.post, now: () => 0});
+  for (let at = 1; at <= 10; at++) {
+    found.push(job(`new${at}`));
+    await pushStore(mac, {tables: {...tables(...found), store: 'sqlite:two'}, post: site.post, now: () => at * day});
+  }
+  assert.equal(site.requests.flat().filter(op => op.delete).length, 0);
+  assert.equal(site.records.size, 40);
+}));
+
+test('most of a table gone waits a week; a clean-up of a few does not wait', on(async () => {
+  const site = server(), mac = computer(), week = 7 * 24 * 60 * 60_000;
+  await pushStore(mac, {tables: tables(...many(30)), post: site.post, now: () => 0});
+  assert.deepEqual(await pushStore(mac, {tables: tables(...many(29)), post: site.post, now: () => 1}), {ok: true, sent: 1});
+  assert.equal((await pushStore(mac, {tables: tables(...many(5)), post: site.post, now: () => 2})).held, 'many gone');
+  assert.equal(site.records.size, 29);
+  assert.deepEqual(await pushStore(mac, {tables: tables(...many(5)), post: site.post, now: () => 2 + week}), {ok: true, sent: 24});
+  assert.equal(site.records.size, 5);
+}));
+
+test('busy is sent again with the same opId', on(async () => {
+  const mac = computer(), seen = [];
+  const busy = async ops => { seen.push(...ops); return {ok: true, results: ops.map(op => ({opId: op.opId, status: 'busy'}))}; };
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: busy})).reason, 'busy');
+  await pushStore(mac, {tables: tables(job('a')), post: busy});
+  assert.equal(seen[0].opId, seen[1].opId);
+}));
+
+test('two computers: each merges its own field, and neither undoes the other', on(async () => {
+  const site = server(), mac = computer(), pc = computer();
+  await pushStore(mac, {tables: tables(job('a')), post: site.post});
+  await pushStore(pc, {tables: tables(job('a')), post: site.post});
+  await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), post: site.post});
+  await pushStore(pc, {tables: tables(job('a', {title: 'Senior nurse'})), post: site.post});
+  assert.deepEqual([site.records.get('applications/a').data.stage, site.records.get('applications/a').data.title], ['Applied', 'Senior nurse']);
+}));
+
+test('many records go in requests of at most 200', on(async () => {
+  const site = server();
+  await pushStore(computer(), {tables: tables(...Array.from({length: OPS_MAX + 5}, (_, i) => job(`j${i}`))), post: site.post});
+  assert.deepEqual(site.requests.map(batch => batch.length), [OPS_MAX, 5]);
+}));
+
+test('lists:meta only after the first upload finished, with the locked copy\'s date, and again when any list changed', on(async () => {
+  const site = server(), mac = computer();
+  const lists = {focus: [{id: 'f1', title: 'Call'}], applying: []};
+  await pushStore(mac, {tables: {matches: []}, lists, made: 'T1', post: site.post});
+  assert.ok(!site.records.has('lists/lists:meta'), 'applications were not read yet');
+  await pushStore(mac, {tables: tables(job('a')), lists, made: 'T2', post: site.post});
+  assert.equal(site.records.get('lists/lists:meta').data.made, 'T2');
+  await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), lists, made: 'T3', post: site.post});
+  assert.equal(site.records.get('lists/lists:meta').data.made, 'T2', 'no list changed');
+  await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), lists: {...lists, applying: [{id: 'a', step: 'ready', url: job('a').url}]}, made: 'T4', post: site.post});
+  assert.equal(site.records.get('lists/lists:meta').data.made, 'T4');
+}));
+
+test('a new yes after a withdrawal sends everything again', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: tables(job('a')), post: site.post});
+  mac.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: 'later'}}});
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post})).sent, 1);
+  assert.equal(JSON.parse(mac.files[STATE_FILE]).yes, 'later');
+}));
+
+test('a yes withdrawn and given again from another computer sends everything again; no answer sends nothing', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: tables(job('a')), post: site.post});
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post, ask: async () => ({open: false})})).reason, 'offline');
+  site.records.clear();
+  const again = async () => { mac.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: 'elsewhere'}}}); return {open: true}; };
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post, ask: again})).sent, 1);
+  assert.equal(site.records.size, 1);
+  const gone = async () => { mac.saveSettings({storeConsent: {yes: null}}); return {open: true}; };
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post, ask: gone})).reason, 'no consent');
+}));
