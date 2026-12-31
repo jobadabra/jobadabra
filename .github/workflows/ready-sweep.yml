@@ -1,9 +1,11 @@
 # Marks READY drafts ready in the four repos of the org: the fallback for a session whose tools/ship-watch.sh died (tools/draft-ready.mjs holds the rule).
 # Why (24 Dec 2026, owner via coordinator 27: "whatever isn't a draft is ready for you to merge"; 27: "the ONE sweep job in jobadabra (push + tick on main, trusted code only)"):
 #   one job on main's own code. GitHub refuses markPullRequestReadyForReview to the Actions token (run 51588698334), so the flip uses the CI app's token, minted here for
-#   the four repos with pull-requests: write and nothing more; reads use the Actions token (the repos are public). No caller or secret in the other repos, nothing for a PR's code.
+#   the four repos with pull-requests: write and contents: write; reads use the Actions token (the repos are public). No caller or secret in the other repos, nothing for a PR's code.
 #   The four were public on 25 Dec 2026 (checked: repos/jobadabra/<repo> .visibility); one that turns private fails its reads here, red with its name, and then needs read permissions on this token.
-#   A refused read or flip is red with the repo's name. "DONT MERGE", a red or unapproved head never flips (holdOf; guard desktop/test/guards/release/draft-ready.test.js).
+#   A refused read is red with the repo's name; a refused flip is a warning that names the PR, and the others still go.
+# Why (31 Dec 2026, run 52937675724): with pull-requests: write alone GitHub refused the flip on web #909. GitHub documents no right for that call; contents: write is what others report it needs.
+#   "DONT MERGE", a red or unapproved head never flips (holdOf; guard desktop/test/guards/release/draft-ready.test.js).
 name: READY sweep
 run-name: "${{ github.event_name == 'schedule' && 'READY sweep · every 5 min' || github.event_name == 'push' && 'READY sweep after a push to main' || 'READY sweep · by hand' }}"
 on:
@@ -34,7 +36,7 @@ jobs:
             tools/draft-ready.mjs
             tools/gh_retry.py
           sparse-checkout-cone-mode: false
-      - name: The CI app's token for the four repos (pull requests only)
+      - name: The CI app's token for the four repos (pull requests and contents)
         id: app
         uses: actions/create-github-app-token@v3
         with:
@@ -43,6 +45,7 @@ jobs:
           owner: jobadabra
           repositories: jobadabra,jobadabra-web,jobadabra-phone,jobadabra-lab
           permission-pull-requests: write
+          permission-contents: write   # GitHub refused the ready flip without it (31 Dec 2026)
       - name: Mark READY drafts ready
         env:
           GH_TOKEN: ${{ github.token }}

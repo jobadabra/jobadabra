@@ -2,7 +2,7 @@
 // Why (24 Dec 2026, owner via coordinator 27: "whatever isn't a draft is ready for you to merge"): a wrong flip shows the owner a PR as mergeable.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {holdOf, readDraft} from '../../../../tools/draft-ready.mjs';
+import {holdOf, markReady, readDraft} from '../../../../tools/draft-ready.mjs';
 
 const head = 'a'.repeat(40);
 const approval = {login: 'jobadabra-review[bot]', body: `**Claude review: ✅ Approve**\n<!-- claude-review sha=${head} -->`, submittedAt: '2026-12-24T10:00:00Z'};
@@ -61,11 +61,17 @@ test('the label and sweep workflows check out every script they run (the sweep f
   }
 });
 
-test('the one sweep flips with the CI app\'s token for exactly the four repos and pull requests only, never on a PR\'s code', async () => {
+test('the one sweep flips with the CI app\'s token for exactly the four repos, pull requests and contents only, never on a PR\'s code', async () => {
   const {readFileSync} = await import('node:fs');
   const flow = readFileSync(new URL('../../../../.github/workflows/ready-sweep.yml', import.meta.url), 'utf8');
   assert.ok(!/pull_request/.test(flow.split('\npermissions:')[0]), 'no PR trigger: only main\'s own code holds the key');
   assert.match(flow, /repositories: jobadabra,jobadabra-web,jobadabra-phone,jobadabra-lab\n/);
-  assert.deepEqual([...flow.matchAll(/permission-([\w-]+):/g)].map(found => found[1]), ['pull-requests']);
+  assert.deepEqual([...flow.matchAll(/permission-([\w-]+):/g)].map(found => found[1]), ['pull-requests', 'contents']);
   assert.match(flow, /GH_FLIP_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);
+});
+
+test('a refused flip warns with the PR\'s name and does not throw, so the sweep goes on', () => {
+  const said = [];
+  markReady('o/r', {number: 7, head: {sha: head}}, {}, () => { throw new Error('Resource not accessible by integration\nmore'); }, line => said.push(line));
+  assert.deepEqual(said, ['::warning::o/r #7: ready by the rule, but GitHub refused to mark it ready: Resource not accessible by integration']);
 });
