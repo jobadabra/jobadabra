@@ -123,3 +123,9 @@ test('a drafted answer about who the person is never types itself', () => {
   const kit = { answers: [{ field: 'g', question: 'Gender', answer: 'Man', category: 'demographic' }, { field: 'q', question: 'Why us?', answer: 'Because', category: 'normal' }] };
   assert.deepEqual(kitForForm(kit, Date.parse('2026-12-23')).answers.map((a) => a.field), ['q']);
 });
+
+test('the second reading is told every private topic counts as who the person is', () => {
+  const list = DEMOGRAPHIC_INSTRUCTIONS.split('\n').find(line => line.startsWith('- personal:'));
+  for (const topic of ['health', 'disability', 'ethnicity', 'religion', 'philosophical beliefs', 'sexual orientation', 'sex life', 'political opinions', 'trade-union membership', 'criminal record', 'genetic', 'biometric'])
+    assert.ok(list.includes(topic), topic);
+});
