@@ -15,6 +15,11 @@ export const messages = {
   "savedNotion": " Kept with the job.",
   "onlyMac": " On this Mac only: save the job (☆) to keep it with the job.",
   "onlyPC": " On this PC only: save the job (☆) to keep it with the job.",
+  "cvNotKeptTitle": "CV ready, but not added to the job",
+  "cvNotKeptBody": "{name}: the tailored CV is saved on this computer, but it could not be added to the job.",
+  "tryAgain": "Try again",
+  "later": "Later",
+  "cvKeptTitle": "CV added to the job ✓",
   "cvFailedTitle": "CV not tailored",
   "changesCount": {
     "one": "{count} change",

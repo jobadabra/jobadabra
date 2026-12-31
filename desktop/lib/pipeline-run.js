@@ -88,8 +88,14 @@ export const stoppedReason = timedOut => `Stopped by Jobadabra: ${timedOut}. The
 // `logArgs`: what the logs and the run-end listeners see instead of `args` (a store call's arguments are the person's data). `privateOutput`:
 // stdout is the caller's alone, never written to engine.log, onLine, the tail or a report (a store call's answer is the person's records;
 // logs say identities, never content). stderr is still logged: it is the engine's own words.
-// The type of a private run's failure ("OperationalError" of {"error": "OperationalError: …"}, "NoAnswer" of Notion's "NoAnswer: Notion did not answer", Sentry 6Z); its message may hold the person's data, so only the type is kept.
-export const errorKindOf = stdout => /^"?([A-Za-z_][\w.]*(?:Error|Exception|Exit)\b|[A-Z][a-z]+(?:[A-Z][a-z]+)+(?=:))/.exec(String((() => { try { return JSON.parse(String(stdout).trim().split('\n').pop()).error; } catch { return ''; } })() || ''))?.[1] || '';   // words-ok: matches a Python exception type name in our own engine's error, not page text
+// The type of a private run's failure ("OperationalError" of {"error": "OperationalError: …"}, "NoAnswer" of Notion's "NoAnswer: Notion did not answer", Sentry 6Z); its message may hold the person's data, so only the type is kept,
+// and the system's error number when it has one ("OSError errno 22": Sentry APP-7M gave a bare "OSError").
+export const errorKindOf = stdout => {
+  const text = String((() => { try { return JSON.parse(String(stdout).trim().split('\n').pop()).error; } catch { return ''; } })() || '');
+  const kind = /^"?([A-Za-z_][\w.]*(?:Error|Exception|Exit)\b|[A-Z][a-z]+(?:[A-Z][a-z]+)+(?=:))/.exec(text)?.[1] || '';   // words-ok: matches a Python exception type name in our own engine's error, not page text
+  const number = /^\w+: \[(Errno|WinError) (\d+)\]/.exec(text);   // words-ok: Python's own form of a system error
+  return kind && number ? `${kind} ${number[1].toLowerCase()} ${number[2]}` : kind;
+};
 
 /** Runs `python -m <args>` (see runNow) and tells lib/engine-runs-in-flight.js about it, so a store move can wait for the runs already running. */
 export const run = (...call) => inFlight.track(runNow(...call).then(done => { if (!isDemo()) notePausedSafely(call[0], done.result?.ai, appLog); return done; }), {bounded: isWatched(call[1][0])});

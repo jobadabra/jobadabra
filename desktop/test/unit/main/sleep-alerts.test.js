@@ -15,6 +15,7 @@ const NO_ANSWER = '{"error": "NoAnswer: Notion did not answer"}';
 
 test('the store\'s own reason is the error line, never "exit 1, no error line"', () => {
   assert.equal(errorKindOf(NO_ANSWER), 'NoAnswer');
+  assert.equal(errorKindOf(JSON.stringify({error: "OSError: [Errno 22] Invalid argument: 'C:/Users/Ada/Acme.pdf'"})), 'OSError errno 22', 'the number, never the path');
   assert.equal(errorKindOf('{"error": "OperationalError: database is locked"}'), 'OperationalError', 'as before');
   assert.equal(errorKindOf('{"error": "a sentence that names Acme: no class"}'), '', 'only a class name, never the message');
   const failure = runFailure({code: 1, timedOut: '', tail: [], errorKind: errorKindOf(NO_ANSWER)});

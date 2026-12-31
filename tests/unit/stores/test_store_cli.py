@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from src.stores import __main__ as cli
-from src.stores import memory, sqlite
+from src.stores import memory, sqlite, sqlite_rows
 
 
 class StoreCliTests(unittest.TestCase):
@@ -47,6 +47,21 @@ class StoreCliTests(unittest.TestCase):
             [shot] = answer['result']
             self.assertEqual((shot['name'], shot['content_type'], shot['size'], shot['too_large']), ('reply.png', 'image/png', 10, False))
             self.assertEqual(base64.b64decode(shot['data']), b'\x89PNG-bytes')
+
+    def test_a_file_named_after_a_job_title_is_written_under_a_name_windows_takes(self):
+        """Sentry APP-7M: "CV · Acme · Dev | Remote?.pdf" raised OSError on Windows, and the job did not keep the CV."""
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        stores = sqlite.open_store({'JOBADABRA_DATA_DIR': str(folder)})
+        app = stores.applications.create({'url': 'https://x.example/bad-name', 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        for name in ('CV · Acme · Dev | Remote? "EU" <m-w-d>*\t.pdf', 'CV · ' + 'Senior Engineer ' * 30 + '.pdf'):
+            stores.applications.attach(app['id'], name, b'%PDF', 'application/pdf')
+        names = [name for name, _, _ in stores.applications.files(app['id'])]
+        self.assertEqual(len(names), 2)
+        self.assertEqual([sqlite_rows.file_name(n) for n in ('con', 'NUL.pdf', 'Com1.txt', 'note. ', '', 'Console.pdf')], ['_con', '_NUL.pdf', '_Com1.txt', 'note', 'file', 'Console.pdf'])
+        for name in names:
+            self.assertFalse(set(name) & set('<>:"/\\|?*\t'), name)
+            self.assertTrue(name.startswith('CV · ') and name.endswith('.pdf') and len(name) <= 120, name)
 
     def test_a_file_the_app_made_is_attached_from_its_folder_only(self):
         """The desktop keeps a tailored CV on the job (lib/store/files.js attachToJob): the bytes come from a file in the app's folder."""
