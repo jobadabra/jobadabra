@@ -39,10 +39,10 @@ test('a choice and a search box are kept under their question, and found again w
 // Why (31 Dec 2026): a measured run judges its forms from this snapshot, and it did not say which fields the page requires.
 test('the snapshot says which fields the page requires, and says nothing on the others', async () => {
   const tab = await browser.newPage();
-  await tab.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: '<!doctype html><form><label>Name <input id="n" required></label><label>Note <input id="o"></label><fieldset role="radiogroup" aria-required="true"><legend>Remote?</legend><label><input type="radio" name="r" id="y"> Yes</label><label><input type="radio" name="r" id="no"> No</label></fieldset></form>'}));
+  await tab.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: '<!doctype html><form><label>Name <input id="n" required></label><label>Note <input id="o"></label><label>City * <input id="s"></label><label>Phone <input id="k" class="field required"></label><fieldset role="radiogroup" aria-required="true"><legend>Remote?</legend><label><input type="radio" name="r" id="y"> Yes</label><label><input type="radio" name="r" id="no"> No</label></fieldset></form>'}));
   await tab.goto('https://jobs.example.com/apply');
   for (const file of PAGE_FILES) await tab.addScriptTag({content: fs.readFileSync(new URL(`../../../extension/${file}`, import.meta.url), 'utf8')});
   const {snapshot} = await handoffOf(await tab.context().newCDPSession(tab));
   await tab.close();
-  assert.deepEqual(snapshot.fields.filter(each => each.id).map(each => [each.id, each.required === true]), [['n', true], ['o', false], ['y', true], ['no', true]]);
+  assert.deepEqual(snapshot.fields.filter(each => each.id).map(each => [each.id, each.required === true]), [['n', true], ['o', false], ['s', true], ['k', true], ['y', true], ['no', true]]);
 });
