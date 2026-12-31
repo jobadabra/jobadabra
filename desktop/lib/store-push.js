@@ -18,15 +18,17 @@ export const FIELDS = {
   matches: ['url', 'title', 'company', 'location', 'work_mode', 'fit', 'reason', 'fit_detail', 'status', 'first_seen', 'tier', 'seniority', 'languages', 'salary', 'technologies', 'role_family',
     'workload', 'remote_scope', 'contract', 'deadline', 'posted', 'found_via', 'apply_route', 'last_update'],
 };
-const LISTS = ['focus', 'applying'], META = 'lists/lists:meta';
+/** What a list row may carry, also picked by name: a Focus step as lib/phone-lists.js cuts it, and only an application's place in Applying (the rest is in its own record). */
+export const LIST_FIELDS = {focus: ['kind', 'title', 'company', 'line', 'due', 'tone', 'button', 'link', 'job'], applying: ['step', 'section', 'mark', 'form']};
+const META = 'lists/lists:meta';
 const stable = value => (Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, stable(value[k])])) : value);
 const same = (a, b) => JSON.stringify(stable(a ?? '')) === JSON.stringify(stable(b ?? ''));
-const picked = (table, row) => Object.fromEntries(FIELDS[table].filter(name => row[name] !== undefined && row[name] !== null).map(name => [name, row[name]]));
+const picked = (names, row) => Object.fromEntries(names.filter(name => row[name] !== undefined && row[name] !== null).map(name => [name, row[name]]));
 
 /**
  * The records as they would be sent: {"table/id": {table, id, urlKey, data}}. `tables`: {applications, matches}, each row with its `url_key`
  * (the app's one normalised link); a row without one is left here. Two rows of one link are one record, the first. `lists`: {focus, applying}
- * rows with an `id` and the approved fields, or undefined when they were not read.
+ * rows, each with its own `id` (one without is left here), of which only LIST_FIELDS and the order are taken; undefined when they were not read.
  */
 export function recordsOf(tables = {}, lists) {
   const records = new Map();
@@ -35,11 +37,11 @@ export function recordsOf(tables = {}, lists) {
     for (const row of tables[table] || []) {
       if (!row.id || !row.url_key || links.has(row.url_key)) continue;
       links.add(row.url_key);
-      records.set(`${table}/${row.id}`, {table, id: String(row.id), urlKey: row.url_key, data: picked(table, row)});
+      records.set(`${table}/${row.id}`, {table, id: String(row.id), urlKey: row.url_key, data: picked(FIELDS[table], row)});
     }
   }
-  for (const name of lists ? LISTS : []) {
-    (lists[name] || []).forEach(({id, ...fields}, order) => records.set(`lists/${name}:${id}`, {table: 'lists', id: `${name}:${id}`, data: {...fields, order}}));
+  for (const [name, fields] of lists ? Object.entries(LIST_FIELDS) : []) {
+    (lists[name] || []).filter(row => row.id).forEach((row, order) => records.set(`lists/${name}:${row.id}`, {table: 'lists', id: `${name}:${row.id}`, data: {...picked(fields, row), order}}));
   }
   return records;
 }
@@ -111,7 +113,7 @@ export const sitePost = (storage, options) => ops => call(storage, ROUTE, {...op
 async function send(storage, state, post, counts) {
   const save = () => storage.writeText(STATE_FILE, JSON.stringify(state));
   for (const batch of batches(state.pending)) {
-    if (!storeConsent.agreed(storage, 'store')) return 'no consent';   // taken back while we were sending
+    if (!storeConsent.agreed(storage)) return 'no consent';   // taken back while we were sending
     save();   // the opIds are on disk before they leave
     let answer;
     try { answer = await post(batch.map(item => item.op)); } catch { answer = null; }
@@ -128,12 +130,12 @@ async function send(storage, state, post, counts) {
 
 async function run(storage, {tables, lists, made, language = 'en', post = sitePost(storage), ask = () => storeConsent.consentState(storage)}) {
   const refused = reason => ({ok: false, reason, sent: 0});
-  if (!storeConsent.agreed(storage, 'store')) return refused('no consent');
+  if (!storeConsent.agreed(storage)) return refused('no consent');
   // Asked first: another computer may have withdrawn (which deletes the copy) and agreed again. The site's own date of the yes then differs, and everything is sent anew.
   const site = await ask().catch(() => null);
-  if (!site?.store?.open) return refused('offline');
-  if (!storeConsent.agreed(storage, 'store')) return refused('no consent');
-  const state = load(storage, storage.settings().storeConsent?.yes?.store?.at || ''), counts = {sent: 0};
+  if (!site?.open) return refused('offline');
+  if (!storeConsent.agreed(storage)) return refused('no consent');
+  const state = load(storage, storage.settings().storeConsent?.yes?.at || ''), counts = {sent: 0};
   const stop = reason => ({ok: false, reason, sent: counts.sent});
   // What was on its way when we last stopped goes first, with the same opIds.
   let failed = await send(storage, state, post, counts);
