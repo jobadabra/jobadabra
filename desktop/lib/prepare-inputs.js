@@ -1,4 +1,4 @@
-// The facts our servers need to prepare an application while this computer is off (settings.prepare_inputs), built from the same readers the Mac's own steps use.
+// The facts our servers need to prepare an application while this computer is off (the server store's "prepare_inputs"), built from the same readers the Mac's own steps use.
 // Nothing here uploads or keeps them, and no API key is in them. Spec: docs/superpowers/specs/2026-12-30-server-prepares-design.md.
 import {engineBundle} from './about-you.js';
 import {chosen, keysOf} from './ai/index.js';
