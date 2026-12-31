@@ -2,7 +2,7 @@
 // Why (24 Dec 2026, owner, asked via coordinator 27: "New pull requests open as a draft and turn into normal ones only when everything is green and Claude has approved. So whatever isn't a draft is
 //   ready for you to merge" → "Yes, all three (Recommended)"; 27: "A session whose watcher has died: its PR would stay a draft although it is ready, and the owner would never see it"): the label
 //   sweep (.github/workflows/ready-sweep.yml: one job on main's code, a push to main and every 5 minutes, for the four repos) runs this; `hold <n>` answers tools/ship-watch.sh. It mirrors ship-watch.sh's READY, stricter where a read is missing: "All checks passed" green on the head,
-//   no conflict, Claude's newest review approves THIS head with no notes to fix, Codex no findings or resolved (or no Codex label), never the AI fixer's draft or a DONT MERGE title.
+//   no conflict, Claude's newest review approves THIS head with no notes to fix, no open Codex finding (a Codex review that failed, is missing or runs holds nothing), never the AI fixer's draft or a DONT MERGE title.
 // Guard: desktop/test/guards/release/draft-ready.test.js.
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -12,11 +12,9 @@ const REVIEWERS = ['jobadabra-review', 'github-actions'];
 const CLAUDE_OK = /^Claude: approved( · [0-9]+ small notes? later)?$/;
 
 /** The reason a draft stays a draft, or '' when it may be marked ready. `pr`: {draft, title, labels: [names], headRef, head, user, mergeable, verdict, reviews: [{login, body, submittedAt}]}. */
-// Until this time only a finished Codex review with open findings holds a draft (owner, 22 Dec 2026: "until 27 Dec 2026 READY needs only green checks and Claude"); the same end as tools/ship-watch.sh.
-export const CODEX_OUT_UNTIL = process.env.CODEX_OUT_UNTIL || '2026-12-26T22:00:00Z';
-
-/** `now`: an ISO time in UTC (the sweep's clock; tests pass one). */
-export function holdOf(pr, now = new Date().toISOString()) {
+// Why (31 Dec 2026, the owner, told to the coordinating session: the "Ready for review" click has no value and is only an extra manual step): Codex's limit stayed used up past the end date that had excused it, so every
+//   green, approved PR stayed a draft. Only a finished Codex review with open findings holds; failed, missing and still running never do. The same rule as tools/ship-watch.sh.
+export function holdOf(pr) {
   const labels = pr.labels || [];
   const claude = labels.filter(name => name.startsWith('Claude: '));
   const codex = labels.filter(name => name.startsWith('Codex: '));
@@ -29,8 +27,7 @@ export function holdOf(pr, now = new Date().toISOString()) {
   if (pr.mergeable !== 'clean' && pr.mergeable !== 'draft' && pr.mergeable !== 'has_hooks') return `merge state ${pr.mergeable || 'unknown'}`;
   if (!(claude.length === 1 && CLAUDE_OK.test(claude[0]))) return 'Claude has not approved';
   if (!newest || !(newest.body || '').includes(`claude-review sha=${pr.head}`) || !/^\*\*Claude review: ✅ Approve\*\*/.test(newest.body || '')) return 'Claude\'s newest review is not an approval of this head';
-  const codexOut = now < CODEX_OUT_UNTIL;
-  if (codexOut ? codex.includes('Codex: findings') : codex.length && !(codex.length === 1 && ['Codex: no findings', 'Codex: resolved'].includes(codex[0]))) return `Codex: ${codex.join(', ')}`;
+  if (codex.includes('Codex: findings')) return 'Codex: findings';
   if (labels.includes('Working on PR comments')) return 'a session is working on its comments';
   return '';
 }
