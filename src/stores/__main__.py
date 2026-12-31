@@ -14,7 +14,7 @@ import stat
 import sys
 from pathlib import Path
 
-from . import base, job_page, open_stores
+from . import base, job_page, open_stores, sqlite_id
 
 ENTITIES = ('applications', 'events', 'matches', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs',
             'texts')
@@ -54,7 +54,20 @@ def attach_file(stores, kwargs, env=None):
                                       str(kwargs.get('content_type') or 'application/octet-stream'))
 
 
+def server_copy(stores):
+    """{'applications': [...], 'matches': [...]}: every record with its `url_key` (base.url_key, the one normalised link), for the copy on our servers
+    (desktop/lib/store-push.js picks what leaves). Raises when a table cannot be read, so it is never taken for empty."""
+    read = {name: [{**row, 'url_key': base.url_key(row.get('url'))} for row in getattr(stores, name).list()]
+            for name in ('applications', 'matches')}
+    # Which store this was read from (its kind, and the database ids where it has them): the upload never deletes there what another store simply does not hold.
+    local = [sqlite_id.database_id(stores.applications.db)] if stores.name == 'sqlite' else []
+    read['store'] = ':'.join([stores.name, *local, *(str(getattr(getattr(stores, name), 'database_id', '') or '') for name in read if not local)])
+    return read
+
+
 def call(stores, entity, method, kwargs):
+    if (entity, method) == ('server_copy', 'read') and not kwargs:
+        return server_copy(stores)
     if (entity, method) == ('applications', 'attach') and 'path' in kwargs and set(kwargs) <= {'app_id', 'name', 'content_type', 'path'}:
         return attach_file(stores, kwargs)
     if (entity, method) == ('job_page', 'read') and set(kwargs) == {'app_id'}:
