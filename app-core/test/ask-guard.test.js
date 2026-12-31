@@ -85,3 +85,23 @@ test('class: every route a call asks with a tab is guarded or exempt, and api() 
   assert.deepEqual(unclassified, [], 'a new ask with a tab: name its route in GUARDED_ROUTES (an AI answer applied to a page) or EXEMPT_ROUTES (read-gen.js)');
   assert.match(fs.readFileSync(path.join(root, 'flow.js'), 'utf8'), /const once = \(\) => guarded\(tabId, path, init, \(\) => apiCall\(config, path, init, retry, trace\)/);
 });
+
+// 31 Dec 2026, night run 52862491349: at a dead end the digest is asked in shadow ("nothing acts": ladder/fallback.js), and its confident "no job page" answer was kept as the page's judgment.
+// A read of the same page then in flight got it instead of its own "account", and the tab was sent back to the posting, away from the sign-up page the person had been asked to finish.
+test('a shadow question is only logged: it never replaces the answer of a read in flight, and it keeps its own', () => {
+  forgetJudgments(1);
+  const read = startAsk(1, '/extension/page-kind', body({}), '', 1000);
+  const shadow = startAsk(1, '/extension/page-kind', {...body({digest: true}), shadow: true}, '', 1100);
+  assert.equal(landAsk(shadow, kind('posting', 1), PAGE, 1500).answer.kind, 'posting', 'the shadow question logs its own answer');
+  const landed = landAsk(read, kind('account-form', 0.95), PAGE, 1600);
+  assert.equal(landed.dropped, '');
+  assert.equal(landed.answer.kind, 'account-form');
+  const later = startAsk(1, '/extension/page-kind', {...body({digest: true}), shadow: true}, '', 1700);
+  assert.equal(landAsk(later, kind('posting', 1), PAGE, 1800).answer.kind, 'posting', 'a read that landed first does not stand in for the shadow answer either');
+  assert.equal(landAsk(later, kind('posting', 1), 'https://jobs.example/other', 1900).dropped, 'moved', 'a tab that left the page still drops it');
+});
+
+test('the dead-end question marks its ask as a shadow one', () => {
+  const flow = fs.readFileSync(new URL('../../extension/fill-flow.js', import.meta.url), 'utf8');
+  assert.match(flow, /apiFor\(tab\.id, config, '\/extension\/page-kind', \{method: 'POST', \.\.\.\(shadow \? \{shadow\} : \{\}\),/);
+});
