@@ -1,7 +1,7 @@
 // Guard: privacy — nothing counts as agreed to the server store unless the site kept that yes for the words this app shows; off for everyone until the store ships (lib/store-consent.js).
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
-import {WORDS_VERSION, agreed, consentState, give, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
+import {WORDS_VERSION, agreed, consentState, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
 
 const AT = '2026-12-31T10:00:00.000Z';
 beforeEach(() => { process.env.JOBADABRA_SERVER_STORE = '1'; });
@@ -74,4 +74,19 @@ test('the site\'s record is read back: a yes it holds counts here (another compu
   assert.deepEqual(await consentState(storage, options), {open: true, agreed: true});
   answers.GET = site();
   assert.deepEqual(await consentState(storage, options), {open: true, agreed: false});
+});
+
+test('what Settings shows: the site\'s own date, also of a yes to older words; without an answer what this computer knows; an unconfirmed take-back until the site confirms', async () => {
+  const {storage, options, answers} = rig({GET: site({open: false, version: 0, agreed: false, agreedAt: AT})});
+  assert.deepEqual(await held(storage, options), {at: AT, owed: false});
+  await give(storage, options);
+  answers.GET = 'offline';
+  assert.deepEqual(await held(storage, options), {at: AT, owed: false});
+  answers.DELETE = {status: 503, error: 'later'};
+  assert.equal((await withdraw(storage, options)).ok, false);
+  assert.deepEqual(await held(storage, options), {at: '', owed: true});
+  answers.DELETE = {ok: true};
+  assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'told again, and confirmed');
+  delete process.env.JOBADABRA_SERVER_STORE;
+  assert.equal(await held(storage, options), null);
 });
