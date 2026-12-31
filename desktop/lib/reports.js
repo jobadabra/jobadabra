@@ -18,7 +18,7 @@ export function reportToken(storage) {
 export const ENDPOINT = process.env.JOBADABRA_REPORT_URL || 'https://www.jobadabra.top/report/fill-failure';
 // The menu reasons are extension/menu-reason.js MENU_REASONS (what the pick observed) and the older fixed one; test/unit/main/menu-reason-copies.test.js keeps them equal.
 export const MECHANICAL = ['dropdown not clicked', 'dropdown clicked, but its menu did not open', 'dropdown clicked, but no option matched',
-  'dropdown option clicked, but not selected', 'dropdown selected, but the reader cannot see it', 'dropdown clicked, but it selected another choice', 'dropdown that opens only on a real click',
+  'dropdown option clicked, but not selected', 'dropdown selected, but the reader cannot see it', 'dropdown clicked, but it selected another choice', 'dropdown given up on, it did not answer', 'dropdown that opens only on a real click',
   'answer given, but the field did not take it', 'question text not found on the page',
   'question on the page not read',
   // Why (18 Dec 2026, coordinator 27 after the owner's Grafana and GitLab forms): a box the site emptied after every try was never reported, so the cases were seen only on the owner's Mac.

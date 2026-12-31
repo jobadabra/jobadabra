@@ -10,6 +10,7 @@ export const MENU_REASONS = [
   {text: 'dropdown option clicked, but not selected', cause: 'menu_not_selected'},   // the field is still empty after the pick
   {text: 'dropdown selected, but the reader cannot see it', cause: 'menu_not_read'},  // the widget holds it; our reader does not see it
   {text: 'dropdown clicked, but it selected another choice', cause: 'menu_other_choice'},   // the pick took, and the page shows a choice that is not the answer's
+  {text: 'dropdown given up on, it did not answer', cause: 'menu_given_up'},        // a step of its pick never answered; a later pass does not wait on it again
 ];
 // A reason the fill's end writes for any control (not only a menu) once its attempt log is spent (trace-settle.js GAVE_UP): counted apart, never reported as a failure.
 export const SETTLE_REASONS = [{text: 'the site did not keep it after its tries', cause: 'not_kept_after_tries'}];
@@ -18,6 +19,7 @@ export const OLD_MENU_REASON = 'dropdown that opens only on a real click';   // 
 // combo: one result of clickCombos -> the reason text for a menu that was not picked. null fields mean "not observed".
 export function menuReason(combo) {
   const words = cause => MENU_REASONS.find(item => item.cause === cause).text;
+  if (combo.gaveUp) return words('menu_given_up');
   if (combo.selectedAfter === true) return words('menu_not_read');
   if (combo.found === true) return words('menu_not_selected');
   if (combo.opened === false) return words('menu_not_opened');

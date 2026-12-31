@@ -12,7 +12,7 @@ import {keyOf} from '../renderer/question-filter.js';
 const ADDED = ['learned_gained', 'learned_widened', 'learned_conflict', 'asks_added'], ONCE = ['learned_matched', 'asks_again', 'asks_source_had'];   // summed over a form's refills; the most one fill said
 const MOST = 300, KEEP_DAYS = 60, DAY = 24 * 60 * 60 * 1000;
 const NOT_ABOUT = new Set(['legal', 'demographic', 'written']), ABOUT = new Set(['contact', 'knockout', 'normal', 'preference', 'office_commitment']);
-const CLICKED = new Set(['not_taken', 'menu_not_clicked', 'menu_not_opened', 'menu_not_selected', 'menu_not_read', 'menu_other_choice', 'not_kept_after_tries', 'real_click', 'no_option', 'unread']);
+const CLICKED = new Set(['not_taken', 'menu_not_clicked', 'menu_not_opened', 'menu_not_selected', 'menu_not_read', 'menu_other_choice', 'menu_given_up', 'not_kept_after_tries', 'real_click', 'no_option', 'unread']);
 const idOf = url => createHash('sha256').update(addressKey(url)).digest('hex').slice(0, 16);
 
 // 'about' the person, 'out' (a consent, a private trait, their own words, one job's, a file) or '' when nobody judged it. The kept verdict first, then the fill's own category.
