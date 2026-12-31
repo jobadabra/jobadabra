@@ -4,8 +4,7 @@
 import {log as appLog} from './log.js';
 
 const TIME_UP = "Ended at the search's 3 minutes: what it had not reached waits for the next search.";   // src/notion/cron_runs.py TIME_UP_WORDS: the engine's own words for the same end
-/** What closeQuiet() writes on a row nobody saw end; `seenEnd` rows never keep it on screen (lib/run-history.js merge). */
-export const LOST_WORDS = 'Stopped without finishing: nothing was heard from it after';
+export {LOST_WORDS} from './run-rows.js';   // beside the readers that look for it (a display file imports no other kind)
 /** When a failed close is tried again, after the failure (ms); the next start of the app is the last try (closeQuiet). A test sets its own. */
 export const CLOSE = {againMs: [30000, 120000, 600000]};
 
