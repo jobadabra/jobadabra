@@ -98,5 +98,5 @@ test('the window keeps what it raised by itself and every failure, never an answ
   assert.equal(worthKeeping({notice: false, tone: 'good'}), false);
   assert.equal(worthKeeping({notice: true, tone: 'bad', kept: true}), false);
   const maker = fs.readFileSync(new URL('../../../renderer/pages/startup.js', import.meta.url), 'utf8').split('export function toastMessage')[1].split('\nexport ')[0];
-  assert.ok(maker.indexOf('keepNotice(') > 0 && maker.indexOf('keepNotice(') < maker.indexOf("$('toasts').children"), 'kept before a newer toast can replace it');
+  assert.ok(maker.indexOf('keepNotice(') > 0 && maker.indexOf('keepNotice(') < maker.indexOf('toastsBox().children'), 'kept before a newer toast can replace it');
 });
