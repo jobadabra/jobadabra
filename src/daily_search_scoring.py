@@ -203,7 +203,7 @@ def score_jobs(args, stores, db, run, read_profile, hidden, dismissed, time_budg
     # twice, and scored nothing); the AI reading (facts such as languages) gets the time left after. Without a batch: reading, then scoring.
     # The best unread good fits are read from the press (good_fits_read, read_good_fits): neither reading takes a job the other has.
     if args.enrich_max and batch is None:
-        read_jobs(args, db, run, skip_ids=good_fits_read() or set())
+        read_jobs(args, db, run, skip_ids=good_fits_read())
         good_fits_read = lambda: set()
     if args.score_max and read_profile:
         score_candidates(args, stores, db, run, read_profile, hidden, dismissed, batch, batch_started, time_budget)
