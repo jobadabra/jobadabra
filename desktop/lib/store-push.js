@@ -19,7 +19,7 @@ export const FIELDS = {
     'workload', 'remote_scope', 'contract', 'deadline', 'posted', 'found_via', 'apply_route', 'last_update'],
 };
 /** What a list row may carry, also picked by name: a Focus step as lib/phone-lists.js cuts it, and only an application's place in Applying (the rest is in its own record). */
-export const LIST_FIELDS = {focus: ['kind', 'title', 'company', 'line', 'due', 'tone', 'button', 'link', 'job'], applying: ['step', 'section', 'mark', 'form']};
+export const LIST_FIELDS = {focus: ['kind', 'title', 'company', 'line', 'due', 'tone', 'button', 'link', 'job'], applying: ['urlKey', 'step', 'section', 'mark', 'form']};
 const META = 'lists/lists:meta';
 const stable = value => (Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, stable(value[k])])) : value);
 const same = (a, b) => JSON.stringify(stable(a ?? '')) === JSON.stringify(stable(b ?? ''));
@@ -28,7 +28,8 @@ const picked = (names, row) => Object.fromEntries(names.filter(name => row[name]
 /**
  * The records as they would be sent: {"table/id": {table, id, urlKey, data}}. `tables`: {applications, matches}, each row with its `url_key`
  * (the app's one normalised link); a row without one is left here. Two rows of one link are one record, the first. `lists`: {focus, applying}
- * rows, each with its own `id` (one without is left here), of which only LIST_FIELDS and the order are taken; undefined when they were not read.
+ * rows, each with its own `id` (one without is left here), of which only LIST_FIELDS and the order are taken. An Applying row carries `url`; its `urlKey`
+ * is that job's record's, by which the site joins them, and a row whose job is in no table is left here; undefined when they were not read.
  */
 export function recordsOf(tables = {}, lists) {
   const records = new Map();
@@ -40,8 +41,10 @@ export function recordsOf(tables = {}, lists) {
       records.set(`${table}/${row.id}`, {table, id: String(row.id), urlKey: row.url_key, data: picked(FIELDS[table], row)});
     }
   }
+  const keys = new Map(Object.keys(FIELDS).flatMap(table => tables[table] || []).filter(row => row.url && row.url_key).map(row => [row.url, row.url_key]));
   for (const [name, fields] of lists ? Object.entries(LIST_FIELDS) : []) {
-    (lists[name] || []).filter(row => row.id).forEach((row, order) => records.set(`lists/${name}:${row.id}`, {table: 'lists', id: `${name}:${row.id}`, data: {...picked(fields, row), order}}));
+    const own = name === 'applying' ? (lists[name] || []).map(row => ({...row, urlKey: keys.get(row.url)})).filter(row => row.urlKey) : lists[name] || [];
+    own.filter(row => row.id).forEach((row, order) => records.set(`lists/${name}:${row.id}`, {table: 'lists', id: `${name}:${row.id}`, data: {...picked(fields, row), order}}));
   }
   return records;
 }

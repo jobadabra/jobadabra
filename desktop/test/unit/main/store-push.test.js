@@ -73,10 +73,12 @@ test('a private answer, or one not yet judged, is never in a push: not from an a
 test('a list row carries only what the phone copy does (lib/phone-lists.js), and one without an id is left here', on(async () => {
   const {focus, applying} = phoneLists({focus: [{headline: 'Call', place: 'up_next'}], applying: [{id: 'a', stage: 'ready'}], now: Date.parse('2026-12-31T10:00:00Z')});
   assert.deepEqual(LIST_FIELDS.focus, Object.keys(focus[0]));
-  assert.ok(LIST_FIELDS.applying.every(name => name in applying[0]));
-  const records = recordsOf({}, {focus: [...focus, {...focus[0], id: 'f1'}], applying});
-  assert.deepEqual([...records.keys()], ['lists/focus:f1', 'lists/applying:a']);
-  assert.deepEqual(records.get('lists/applying:a').data, {step: 'ready', section: '', mark: '', form: '', order: 0});
+  assert.ok(LIST_FIELDS.applying.every(name => name === 'urlKey' || name in applying[0]));   // urlKey is the job's, found by the row's link
+  // The contract's own example (the site's server-store design): the row carries the link key its job's record is sent with.
+  const jobs = {matches: [{id: 'm3', url: 'https://jobs.example/3', url_key: 'jobs.example/3', title: 'Role 3', company: 'Example'}]};
+  const records = recordsOf(jobs, {focus: [...focus, {...focus[0], id: 'f1'}], applying: [{...applying[0], url: 'https://jobs.example/3'}, {...applying[0], id: 'nowhere', url: 'https://jobs.example/none'}]});
+  assert.deepEqual([...records.keys()], ['matches/m3', 'lists/focus:f1', 'lists/applying:a']);
+  assert.deepEqual(records.get('lists/applying:a').data, {urlKey: records.get('matches/m3').urlKey, step: 'ready', section: '', mark: '', form: '', order: 0});
 }));
 
 test('a second push sends nothing; a change sends only that field; a job gone here is deleted there', on(async () => {
@@ -138,7 +140,7 @@ test('lists:meta only after the first upload finished, with the locked copy\'s d
   assert.equal(site.records.get('lists/lists:meta').data.made, 'T2');
   await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), lists, made: 'T3', post: site.post});
   assert.equal(site.records.get('lists/lists:meta').data.made, 'T2', 'no list changed');
-  await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), lists: {...lists, applying: [{id: 'a', step: 'ready'}]}, made: 'T4', post: site.post});
+  await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), lists: {...lists, applying: [{id: 'a', step: 'ready', url: job('a').url}]}, made: 'T4', post: site.post});
   assert.equal(site.records.get('lists/lists:meta').data.made, 'T4');
 }));
 
