@@ -7,12 +7,13 @@ import {checkReason, createCheckReport, FAILED_EVERY_MS, LOGGED_EVERY_MS} from '
 import {check} from '../../../lib/updater.js';
 
 function rig({online = true, enabled = true} = {}) {
+  const reports = {on: enabled};
   const sent = [], lines = [], settings = {}, clock = {at: 1e12};
   const storage = {settings: () => settings, saveSettings: patch => { Object.assign(settings, patch); }, readText: () => '', writeText: () => {}};
-  startFlowHealth({storage, version: '0.9.119', record: (kind, fields) => sent.push(fields), track: () => {}, enabled: () => enabled, now: () => clock.at});
+  startFlowHealth({storage, version: '0.9.119', record: (kind, fields) => sent.push(fields), track: () => {}, enabled: () => reports.on, now: () => clock.at});
   const report = createCheckReport({storage, log: (_, line) => lines.push(line), route: 'windows', online: async () => online, now: () => clock.at});
   const ends = () => sent.filter(fields => fields.act === 'end').map(({flow, outcome, reason}) => ({flow, outcome, reason}));
-  return {report, ends, sent, lines, settings, clock};
+  return {report, ends, sent, lines, settings, clock, reports};
 }
 const failure = (code, message = 'x') => Object.assign(new Error(message), {cause: {code}});
 
@@ -57,6 +58,17 @@ test('with Technical reports off nothing leaves; the log still says it', async t
   report.found('0.9.121');
   await report.failed('no-installer');
   assert.deepEqual([sent, lines.length], [[], 1]);
+});
+
+test('what was not sent is not marked as told: it is reported once reports are on', async t => {
+  t.after(() => startFlowHealth(null));
+  const {report, ends, reports} = rig({enabled: false});
+  report.found('0.9.121');
+  await report.failed('no-installer');
+  reports.on = true;
+  report.found('0.9.121');
+  await report.failed('no-installer');
+  assert.deepEqual(ends().map(({outcome, reason}) => [outcome, reason]), [['ok', 'offered'], ['failed', 'no-installer']]);
 });
 
 test('the reason of an error', () => {
