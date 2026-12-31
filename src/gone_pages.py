@@ -1,13 +1,14 @@
 """Matches on an employer's own page, where there is no board list to ask: the job's page answering 404 or 410 on two days closes the match.
 
 Why (31 Dec 2026, a user, ref 41297806fac0650d): their example was a job on the employer's own careers site whose page answered 410. Only those two
-answers count: a redirect, a refusal, a sign-in page, a timeout or any other error says nothing. What was asked is kept in data/gone_pages.json."""
-import json
+answers count: a redirect, a refusal, a sign-in page, a timeout or any other error says nothing. What was asked is kept in the jobs database (table gone_pages): that file is what
+Always on carries from one run to the next."""
 import urllib.error
 import urllib.request
 from datetime import date
+from urllib.parse import urlsplit
 
-from .paths import DATA
+from . import paths, store
 from .sources import ats, describe
 from .stores import base
 
@@ -52,31 +53,47 @@ def _due(rows, state, today):
     return [row for _, row in sorted((pair for pair in ranked if pair[0] is not None), key=lambda pair: pair[0])][:PAGES]
 
 
+def _kept(db):
+    """What earlier runs asked: {url: {'asked': day, 'gone': day or None}}."""
+    db.execute('CREATE TABLE IF NOT EXISTS gone_pages (url TEXT PRIMARY KEY, asked TEXT NOT NULL, gone TEXT)')
+    return {url: {'asked': asked, 'gone': gone} for url, asked, gone in db.execute('SELECT url, asked, gone FROM gone_pages')}
+
+
+def _keep(db, state):
+    db.execute('DELETE FROM gone_pages')
+    db.executemany('INSERT INTO gone_pages (url, asked, gone) VALUES (?, ?, ?)', [(url, seen['asked'], seen['gone']) for url, seen in state.items()])
+    db.commit()
+
+
 def close(stores, dry_run=False, today=None, ask=answers_gone):
-    """Open matches nobody saved or applied to, on their own pages: status Closed once the page answered gone on two different days. Returns how many."""
-    today, path = today or date.today(), DATA / 'gone_pages.json'
-    try:
-        state = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        state = {}
+    """Open matches nobody saved or applied to, on their own pages: status Closed once the page answered gone on two different days. Returns how many.
+    A site that gives no clear answer is not asked again in this run."""
+    today = today or date.today()
     stages = stores.applications.stages()
     rows = [{**row, 'url': url} for row in stores.matches.list('Open')
             if (url := (row.get('url') or '').strip()) and not stages.get(base.url_key(url))]
-    state = {url: seen for url, seen in state.items() if url in {row['url'] for row in rows}}
-    closed = 0
-    for row in _due([row for row in rows if _askable(row['url'])], state, today):
-        url = row['url']
-        if dry_run:
-            continue
-        gone, before = ask(url), state.get(url, {}).get('gone')
-        if gone and before:
-            print(f'Posting page gone twice, match closed: {url} · {row.get("title") or url}')
-            stores.matches.set_status(url, 'Closed')
-            state.pop(url, None)
-            closed += 1
-        else:
-            state[url] = {'asked': today.isoformat(), 'gone': today.isoformat() if gone else (before if gone is None else None)}
-    if not dry_run:
-        DATA.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(state), encoding='utf-8')
-    return closed
+    if dry_run or not rows:
+        return 0
+    db = store.connect(paths.jobs_db())
+    try:
+        here = {row['url'] for row in rows}
+        state = {url: seen for url, seen in _kept(db).items() if url in here}
+        closed, silent = 0, set()
+        for row in _due([row for row in rows if _askable(row['url'])], state, today):
+            url, host = row['url'], urlsplit(row['url']).hostname
+            if host in silent:
+                continue
+            gone, before = ask(url), state.get(url, {}).get('gone')
+            if gone is None:
+                silent.add(host)
+            if gone and before:
+                print(f'Posting page gone twice, match closed: {url} · {row.get("title") or url}')
+                stores.matches.set_status(url, 'Closed')
+                state.pop(url, None)
+                closed += 1
+            else:
+                state[url] = {'asked': today.isoformat(), 'gone': today.isoformat() if gone else (before if gone is None else None)}
+        _keep(db, state)
+        return closed
+    finally:
+        db.close()

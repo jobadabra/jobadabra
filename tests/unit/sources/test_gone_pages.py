@@ -24,7 +24,7 @@ class GonePagesTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        patch = mock.patch.object(gone_pages, 'DATA', Path(folder.name))
+        patch = mock.patch.object(gone_pages.paths, 'jobs_db', return_value=Path(folder.name) / 'jobs.sqlite')
         patch.start()
         self.addCleanup(patch.stop)
         self.stores = memory.open_store()
@@ -63,6 +63,12 @@ class GonePagesTests(unittest.TestCase):
         self.stores.applications.create({'url': f'https://careers.example/jobs/{gone_pages.PAGES + 2}', 'title': 'SRE'}, 'Saved')
         asked = self.run_on(0, False)[1]
         self.assertEqual(asked, [f'https://careers.example/jobs/{number}' for number in range(gone_pages.PAGES + 1, 1, -1)])
+
+    def test_a_site_with_no_clear_answer_is_not_asked_again_in_the_run(self):
+        for number in range(3):
+            self.match(f'https://careers.example/jobs/{number}', fit=90 - number)
+        self.match('https://other.example/jobs/9', fit=10)
+        self.assertEqual(self.run_on(0, None)[1], ['https://careers.example/jobs/0', 'https://other.example/jobs/9'])
 
     def test_only_404_and_410_say_gone_a_redirect_a_refusal_and_an_outage_say_nothing(self):
         with mock.patch.object(gone_pages.describe, 'keep_refusal') as kept:
