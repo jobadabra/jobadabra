@@ -12,6 +12,11 @@
    "kind": "app"
   },
   {
+   "path": "/api/store/consent",
+   "kind": "app",
+   "methods": ["GET", "PUT", "DELETE"]
+  },
+  {
    "path": "/api/account/language",
    "kind": "app",
    "methods": ["PUT"]
