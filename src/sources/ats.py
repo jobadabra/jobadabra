@@ -5,11 +5,13 @@ Every fetcher returns a list of dicts with: id, title, location, url, date_poste
 description (plain text, may be ''), remote (bool), salary (str, may be '').
 Only documented public endpoints are used; they need no login.
 """
+import contextlib
 import functools
 import html
 import json
 import os
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -69,6 +71,26 @@ def plain(markup):
     return posting_text.html_to_text(markup, DESCRIPTION_LIMIT)
 
 
+_unread = threading.local()
+
+
+def description(markup):
+    """A listed job's description as text (plain); '' on a thread inside without_descriptions."""
+    return '' if getattr(_unread, 'on', False) else plain(markup)
+
+
+@contextlib.contextmanager
+def without_descriptions(on=True):
+    """This thread's feed reads leave descriptions out when `on`. Why (30 Dec 2026): turning each job's HTML into text was most of the central scout's CPU per feed,
+    and its index reads none while no skill word is searched for in them; its run ran out of time with thousands of feeds unread."""
+    before = getattr(_unread, 'on', False)
+    _unread.on = on
+    try:
+        yield
+    finally:
+        _unread.on = before
+
+
 def _job(id, title, location, url, date_posted='', description='', remote=False, salary=''):
     return {'id': str(id), 'title': posting_text.label(title), 'location': posting_text.label(location),
             'url': url, 'date_posted': date_posted or '', 'description': description or '',
@@ -78,7 +100,7 @@ def _job(id, title, location, url, date_posted='', description='', remote=False,
 def greenhouse(slug):
     data = _json(f'https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true')
     return [_job(j['id'], j['title'], (j.get('location') or {}).get('name', ''), j['absolute_url'],
-                 j.get('first_published') or j.get('updated_at', ''), plain(j.get('content')),
+                 j.get('first_published') or j.get('updated_at', ''), description(j.get('content')),
                  'remote' in ((j.get('location') or {}).get('name', '')).lower())
             for j in data['jobs']]
 
@@ -156,7 +178,7 @@ def workable(slug):
 def recruitee(slug):
     data = _json(f'https://{slug}.recruitee.com/api/offers/')
     return [_job(j['id'], j.get('title'), j.get('location', ''), j.get('careers_url'), j.get('published_at', ''),
-                 plain(j.get('description')), j.get('remote')) for j in data.get('offers', [])]
+                 description(j.get('description')), j.get('remote')) for j in data.get('offers', [])]
 
 
 def personio(slug):
@@ -164,10 +186,10 @@ def personio(slug):
     jobs = []
     for p in root.findall('position'):
         offices = [p.findtext('office') or ''] + [o.text or '' for o in p.findall('additionalOffices/office')]
-        description = ' '.join(plain(d.findtext('value')) for d in p.findall('jobDescriptions/jobDescription'))
+        text = ' '.join(description(d.findtext('value')) for d in p.findall('jobDescriptions/jobDescription'))
         jobs.append(_job(p.findtext('id'), p.findtext('name'), '; '.join(o for o in offices if o),
                          f"https://{slug}.jobs.personio.de/job/{p.findtext('id')}", p.findtext('createdAt') or '',
-                         description[:DESCRIPTION_LIMIT], 'remote' in ' '.join(offices).lower()))
+                         text[:DESCRIPTION_LIMIT], 'remote' in ' '.join(offices).lower()))
     return jobs
 
 
@@ -193,7 +215,7 @@ def teamtailor(slug):
         remote = (item.findtext('remoteStatus') or '').lower() in ('fully', 'hybrid')
         link = item.findtext('link') or ''
         jobs.append(_job(item.findtext('guid') or link, item.findtext('title'), '; '.join(places) or ('Remote' if remote else ''), link,
-                         item.findtext('pubDate') or '', plain(item.findtext('description')), remote))
+                         item.findtext('pubDate') or '', description(item.findtext('description')), remote))
     return jobs
 
 

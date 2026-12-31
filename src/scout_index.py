@@ -14,7 +14,7 @@ from collections import Counter
 from . import read_methods
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime, timedelta
-from . import geo, pool_tags, regions, scout_carry, scout_kind_counts, scout_timing, scout_title_seed
+from . import geo, pool_tags, regions, scout_carry, scout_core, scout_kind_counts, scout_timing, scout_title_seed
 from .notion import cron_runs
 from .sources import ats, careers, feeds
 from .scout_core import OUTCOMES, ensure_tables, _get_text, clean_name, key_for, now
@@ -166,12 +166,15 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
         if key not in known and key[0] in ats.FETCHERS and installs >= (OWN_MIN_INSTALLS if own_only else MIN_INSTALLS) and c.get('company'):
             known[key] = {'company': str(c['company'])[:120], 'tier': 'Standard'}
 
+    bare = carry and not scout_core._SEARCH.get('quality_stack_keywords')   # the central run's descriptions have one reader: the skills list
+
     def check(item):
         (system, slug), meta = item
         if deadline is not None and time.monotonic() > deadline:
             return {'skipped': True, 'ats': system, 'slug': slug}
         try:
-            jobs = fetch(system, slug)
+            with ats.without_descriptions(bare):
+                jobs = fetch(system, slug)
             if swiss_titles is not None:   # for the market coverage: the titles of this feed's jobs in Swiss places
                 swiss_titles.extend(j['title'] for j in jobs if SWISS.search(j.get('location') or ''))
             score, _ = quality(jobs)

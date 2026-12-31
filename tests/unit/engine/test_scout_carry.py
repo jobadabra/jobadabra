@@ -9,8 +9,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from src import geo, role_kinds, scout, scout_carry, scout_kind_counts, store as job_store
+from src import geo, role_kinds, scout, scout_carry, scout_core, scout_kind_counts, store as job_store
 from src.ai import decide
+from src.sources import ats
 
 
 OLD = '2026-01-01'   # a read from before role_kinds.SINCE
@@ -49,6 +50,22 @@ class CarryTest(unittest.TestCase):
         scout.build_index(self.db, self.starter[:3], lambda s, slug: job(), today='2026-10-01', carry=True)
         feeds, _ = scout.build_index(self.db, self.starter[:3], lambda s, slug: job(), today='2026-10-20', carry=True, deadline=time.monotonic() - 1)
         self.assertEqual(feeds, [])
+
+    def test_the_central_pass_reads_no_descriptions_while_no_skill_word_is_searched_in_them(self):
+        # 30 Dec 2026: turning every description into text was most of the pass's CPU, and nothing in the index reads it while the skills list is empty.
+        payload = {'jobs': [{'id': 1, 'title': 'Engineer', 'location': {'name': 'Zurich'}, 'absolute_url': 'u', 'content': '<p>Kubernetes</p>'}]}
+        starter = [{'company': 'Co', 'ats': 'greenhouse', 'slug': 'co'}]
+        read = []
+
+        def fetch(system, slug):
+            read.extend(ats.fetch(system, slug))
+            return read[-1:]
+        with mock.patch.object(ats, '_json', lambda url: payload), contextlib.redirect_stdout(io.StringIO()):
+            for words, carry, want in (([], True, ''), (['kubernetes'], True, 'Kubernetes'), ([], False, 'Kubernetes')):
+                with mock.patch.dict(scout_core._SEARCH, {'quality_stack_keywords': words}):
+                    scout.build_index(self.db, starter, fetch, today='2026-10-20', carry=carry)
+                self.assertEqual(read[-1]['description'], want, (words, carry))
+            self.assertEqual(ats.fetch('greenhouse', 'co')[0]['description'], 'Kubernetes')   # nothing stays switched off on this thread
 
     def test_without_carry_nothing_is_kept(self):
         scout.build_index(self.db, self.starter[:3], lambda s, slug: job(), today='2026-10-20')
