@@ -37,6 +37,17 @@ export function openOf({trace, debug} = {}) {
     return {label: words(row.label, 300), kind, options: kind === 'choice' ? offered : []};
   });
 }
+// Why each of those was left, for our site's counts: codes only, "<why>:<kind>" (jobadabra-web api/ready-gaps.js), never a question's words, an answer or an employer. Read from the fill's own reason
+// sentences (extension/page/fill-report.js); the test reads them from that file, so a new one does not become "other" unseen.
+const WHY = [['upload: no file', 'no_file'], ['no place to attach', 'no_file'], ['no CV in the app', 'no_file'], ['password:', 'password'], ['legal/consent', 'consent'], ['written:', 'written'], ['demographic:', 'sensitive'], ['the AI gave no answer', 'no_ai_answer'],
+  ['question on the page not read', 'not_read'], ['question text not found', 'not_read'], ['answered no:', 'answered_no'], ['proposed for you', 'needs_confirm'], ['dropdown that opens only', 'real_click'], ['your answer differs', 'rows_differ'],
+  ['a detail of yours not saved', 'no_saved_detail'], ['no answer in the kit', 'no_saved_answer'], ['answer given, but', 'not_taken']];   // words-ok: the extension's own reason sentences, not page knowledge
+/** -> ['<why>:<kind>', …], one for each required field a fill left empty (at most 12), also one whose question was not read; [] without a record. */
+export function gapsOf({trace, debug} = {}) {
+  const read = new Map((Array.isArray(debug?.form) ? debug.form : []).map(field => [field?.label, field]));
+  return (Array.isArray(trace) ? trace : []).filter(row => row?.required && row.outcome !== 'filled').slice(0, MOST_OPEN)
+    .map(row => `${WHY.find(([start]) => String(row.reason || '').startsWith(start))?.[1] || 'other'}:${kindOf(String(row.type || read.get(row.label)?.type || ''), read.get(row.label)?.options || [])}`);
+}
 const HEARD = ['/extension/event', '/extension/review'];   // read for what they report; nothing to answer
 
 /**
@@ -117,7 +128,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       let parsed = null;
       try { parsed = body ? JSON.parse(body) : null; } catch { /* not JSON */ }
       if (route === '/extension/run' && parsed?.url) {   // the fill's own record: counts, and the texts of the questions left empty. An update (`update` set) restates the last pass; a new record is a new pass.
-        const list = passes.get(key(parsed.url)) || [], pass = {fields: Number(parsed.fields) || 0, unfilled: Number(parsed.unfilled) || 0, usd: Number(parsed.usd) || 0, open: openOf(parsed)};
+        const list = passes.get(key(parsed.url)) || [], pass = {fields: Number(parsed.fields) || 0, unfilled: Number(parsed.unfilled) || 0, usd: Number(parsed.usd) || 0, open: openOf(parsed), gaps: gapsOf(parsed)};
         if (parsed.update && list.length) list[list.length - 1] = {...pass, usd: list[list.length - 1].usd}; else list.push(pass);
         passes.set(key(parsed.url), list);
         trail('fill record', {job: jobOf(parsed.url)?.id || '', filled: pass.fields, left: pass.unfilled, as: shapeOf(parsed.url), at: shapeOf(parsed.pageUrl)});
@@ -136,7 +147,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
   return {
     port, asked,
     // What the fill reported for a job: filled count, required left, the page's role. null until the extension posted its record.
-    outcome: url => { const list = passes.get(key(url)); return list?.length ? {filled: list.reduce((sum, pass) => sum + pass.fields, 0), left: list.at(-1).unfilled, open: list.at(-1).open, role: roles.get(key(url)) || '', usd: list.reduce((sum, pass) => sum + pass.usd, 0)} : null; },
+    outcome: url => { const list = passes.get(key(url)); return list?.length ? {filled: list.reduce((sum, pass) => sum + pass.fields, 0), left: list.at(-1).unfilled, open: list.at(-1).open, ...(list.at(-1).gaps.length && {gaps: list.at(-1).gaps}), role: roles.get(key(url)) || '', usd: list.reduce((sum, pass) => sum + pass.usd, 0)} : null; },
     started: url => started.get(key(url)) || 0,
     role: url => roles.get(key(url)) || '',
     endedOn: () => ended,   // what the AI called the last page it judged since the reset (forms fill one at a time)
