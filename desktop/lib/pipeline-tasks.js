@@ -6,6 +6,7 @@ import {osText} from '../i18n/platform.js';
 import {awakeSinceWake, sleptMs} from './awake.js';
 import {searchDonePatch} from './search-retry.js';
 import {engineOf, familyOfEngine} from './ai/names.js';
+import {settleOwed} from './ai-owed.js';
 import {deliveryProblem, mailProblem as mailProblemFrom} from './run-result.js';
 
 import {nextTry, taken} from './ai-retry.js';
@@ -61,6 +62,7 @@ export function refresh(storage, onLine, mode = 'run', trigger = 'you', {note = 
   return tracked(storage, 'search', trigger, onLine, (tee, signal) => { health.begin(); return searchOnce(storage, line => { seen(line); tee(line); }, mode, trigger, {employers, signal, note}); }, {mode}, searchSummary(storage, (run, scored) => queueOf(run, scored) > 0), {note})
     .then(done => {
       const max = done?.run ? queueOf(done.run, Number(done.run.scored) || 0) : 0;
+      settleOwed(storage, done?.run, {max: SCORE_CEILING - (Number(done?.run?.scored) || 0), send});   // cut off by the AI: owed, made when it is back (lib/ai-owed.js)
       const queue = max ? scoreQueue(storage, onLine, trigger, {max, send}).catch(() => null) : null;
       void health.end(done?.run, queue);
       void runAfterSearch(done, queue);   // a stopped search starts nothing after it
@@ -101,7 +103,8 @@ export function scoreQueue(storage, onLine, trigger = 'you', {max = SCORE_CEILIN
       const {code, result} = await run(storage, scoreQueueArgs(storage, max, {send}), tee, {...triggerEnv(trigger), ...aiEnv});
       return {ok: code === 0, result};
     } finally { tee(SCORE_QUEUE_END); }
-  }, null, () => ({scoreQueue: true}), {note: SCORE_QUEUE_NOTE, key: 'score'});
+  }, null, () => ({scoreQueue: true}), {note: SCORE_QUEUE_NOTE, key: 'score'})
+    .then(done => { settleOwed(storage, done?.run, {max: max - (Number(done?.run?.scored) || 0), send}); return done; });
 }
 /**
  * The Re-score run (Jobs call to action, Strategy's notice): new scores for the jobs that already have an old one, and nothing else: no job boards, no
