@@ -7,6 +7,7 @@ answered. Per system, never per domain: the lab's log is public and a careers pa
 import contextlib
 import threading
 
+from .ai import slots
 from .sources import host_pace
 
 _thread = threading.local()   # the job system of this worker's current feed, and whether it got a turn
@@ -22,7 +23,7 @@ def _row():
 @contextlib.contextmanager
 def watching():
     """While the block runs, remember for each worker whether the gate let a request through and count what was answered; the gate's own functions are back on exit."""
-    gate, told = host_pace.turn, host_pace.answer
+    gate, told, carry = host_pace.turn, host_pace.answer, slots.carry
     _systems.clear()
 
     def turn(url):
@@ -43,11 +44,24 @@ def watching():
                 row[1] += 1
         return slow
 
-    host_pace.turn, host_pace.answer = turn, answer
+    def carried(fn, *args, **kwargs):
+        """slots.carry, taking the job system along: the Umantis and careers-page readers open their job pages in threads of their own."""
+        system, run = getattr(_thread, 'system', None), carry(fn, *args, **kwargs)
+
+        def inside(*a, **k):
+            before = getattr(_thread, 'system', None)
+            _thread.system = system
+            try:
+                return run(*a, **k)
+            finally:
+                _thread.system = before
+        return inside
+
+    host_pace.turn, host_pace.answer, slots.carry = turn, answer, carried
     try:
         yield
     finally:
-        host_pace.turn, host_pace.answer = gate, told
+        host_pace.turn, host_pace.answer, slots.carry = gate, told, carry
 
 
 def start(system):
