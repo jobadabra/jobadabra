@@ -17,7 +17,10 @@ export function checkReason(error) {
   return 'server';
 }
 
-const electronOnline = async () => { try { return (await import('electron')).net?.isOnline?.() !== false; } catch { return true; } };
+// Only inside the app: under plain node, importing 'electron' downloads its binary, which turned on window tests mid-run on Windows CI (#5553).
+const electronOnline = async () => {
+  try { return !process.versions.electron || (await import('electron')).net?.isOnline?.() !== false; } catch { return true; }
+};
 
 /** -> {found(version), failed(errorOrReason)}; neither ever throws. `online()`: false when the computer has no network. */
 export function createCheckReport({storage, log, route, online = electronOnline, now = Date.now}) {
