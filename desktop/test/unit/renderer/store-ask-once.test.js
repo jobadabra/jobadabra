@@ -11,7 +11,7 @@ function rig({dues = [{question: 'copy'}], said = true, busy = false} = {}) {
   let offered = null;
   const given = {
     pilot: {storeAskDue: async () => dues.shift() || null, storeAskShown: async question => { did.push(`shown ${question.question}`); }},
-    slot: {offer: offer => { offered = offer; }}, busy: () => busy,
+    slot: {offer: offer => { offered = offer; }, follow: offer => { offered = {...offer, followed: true}; }}, busy: () => busy,
     copy: async () => { did.push('copy window'); return said; }, phone: async id => { did.push(`phone window ${id}`); },
   };
   return {did, given, open: async () => { const shown = offered ? await offered.open() : null; await new Promise(done => setTimeout(done, 0)); return shown; }, offered: () => offered};
@@ -38,5 +38,13 @@ test('the copy, and after a yes the phone; after a no, nothing more', async () =
     await offerStore(true, w.given);
     await w.open();
     assert.deepEqual(w.did, did);
+  }
+});
+
+test('right after the person turns Always on on it follows their press; at start it waits for the slot', async () => {
+  for (const pressed of [true, false]) {
+    const w = rig();
+    await offerStore(true, {...w.given, pressed});
+    assert.equal(!!w.offered().followed, pressed);
   }
 });

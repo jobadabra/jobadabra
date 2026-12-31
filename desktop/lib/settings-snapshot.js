@@ -103,7 +103,7 @@ export const SKIP = {
   // Not settings: the scan reads `settings.json` in a comment or a string.
   fileNames: ['js', 'json', 'mjs'],
   // The yes to a copy on our servers: the account's own record on the site says it; kept here only so the app knows without asking.
-  storeConsent: ['storeConsent', 'storeAsked'],
+  storeConsent: ['storeConsent', 'storeAsked', 'storeStopped', 'storeId'],
   // The demo, tests and dev builds only.
   demoAndTests: ['anthropicKeyTest', 'claudeReadyTest', 'demoBrowser', 'demoDetailsReview', 'demoExtensionUpdate', 'demoFacts', 'demoLearnedSources', 'demoLetterSetup', 'demoLinkOff', 'demoLinkSilent', 'demoPaused',
     'demoListMeanings', 'demoNotLearned', 'demoOlder', 'demoSetAside', 'demoTriageMatch', 'demoTriageReads', 'demoWhich', 'test', 'testChannel', 'testMode'],
