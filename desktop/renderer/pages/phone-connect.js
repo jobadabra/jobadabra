@@ -6,7 +6,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, tile} from '../components.js';
 import {view} from '../phone-view.js';
-import {askPhoneCopy} from '../store-consent-ask.js';
+import {askPhoneCopyFrom} from '../store-consent-ask.js';
 import {$} from './core.js';
 
 const WORDS_VERSION = 1, LOOK_MS = 1600, words = (key, values) => t(`pagesPhone.${key}`, values);
@@ -77,7 +77,7 @@ async function letIn(id, allow) {
 function readsButton(phone) {
   const press = button(words(phone.reads ? 'readsTurnOff' : 'readsTurnOn'), 'secondary', async () => {
     press.disabled = true;
-    const done = phone.reads ? (await window.pilot.phoneStoreAccess(phone.id, false).catch(() => null))?.ok === true : await askPhoneCopy(phone.id);
+    const done = phone.reads ? (await window.pilot.phoneStoreAccess(phone.id, false).catch(() => null))?.ok === true : await askPhoneCopyFrom($('phone-dialog'), phone.id, openPhones);
     await refreshPhones().catch(() => {});
     showPhones(done === 'failed' || (phone.reads && !done) ? words('readsFail') : '');
   });
