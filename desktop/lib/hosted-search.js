@@ -17,6 +17,7 @@ import {notionInUse} from './notion-gate.js';
 import {log as appLog} from './log.js';
 import {pageText} from './notion-read.js';   // Notion-only: the Profile our servers search with, when Notion is the store (the store's index imports this file back, through the mail choices)
 import {isTwin} from './twin.js';
+import {writerHeaders} from './store-writer.js';
 
 const BASE = FREE_BASE.replace(/\/api\/ai$/, '');
 const EVERY = 10 * 60 * 1000;
@@ -50,9 +51,11 @@ export const TWIN_NO_WRITE = 'The live-test twin never changes Always on on our 
 // profile and schedule to our servers (13:03Z). On Always on's routes it only reads, and may press Test (the owner's own press: "use twin", 14 Nov 2026);
 // config, schedule and data writes are refused before any request. Ready to send's routes stay as they were (the owner's yes of 17 Oct, docs/live-test.md).
 const ALWAYS_ON = /^\/api\/hosted\//;   // every Always on route, written as a pattern so a new write route is covered too
+// The account's copy takes writes from one computer: these routes also say which one this is (lib/store-writer.js).
+const WRITES_THE_COPY = /^\/api\/(store\/(?!consent)|app\/phone\/store$|hosted\/restore\/verify$)/;
 const twinMayNot = (route, method) => isTwin() && method !== 'GET' && ALWAYS_ON.test(route) && route !== '/api/hosted/test';
 /** One call to the site with the install key. -> {ok, ...answer} or {ok: false, status?, error}. Invariant: a twin sends no Always on write but Test. */
-export async function call(storage, route, {method = 'GET', body, fetcher = globalThis.fetch, key: given, headers = {}} = {}) {
+export async function call(storage, route, {method = 'GET', body, fetcher = globalThis.fetch, key: given, headers = {}, machine} = {}) {
   const key = given || keyOf(storage);   // `key`: one minted for an install that runs on its own engine (lib/ready-site.js)
   if (!key || !isFreeKey(key) || siteOffForUser()) return {ok: false, error: NO_KEY};
   if (twinMayNot(route, method)) return {ok: false, error: TWIN_NO_WRITE};
@@ -60,7 +63,7 @@ export async function call(storage, route, {method = 'GET', body, fetcher = glob
   if (testNo) return {ok: false, error: testNo};
   try {
     const send = async () => {
-      const response = await fetcher(`${BASE}${route}`, {method, headers: {...siteHeaders(storage, key), 'Content-Type': 'application/json', ...headers}, ...(body ? {body: JSON.stringify(body)} : {})});
+      const response = await fetcher(`${BASE}${route}`, {method, headers: {...siteHeaders(storage, key), ...(WRITES_THE_COPY.test(route) ? writerHeaders(storage, {machine}) : {}), 'Content-Type': 'application/json', ...headers}, ...(body ? {body: JSON.stringify(body)} : {})});
       const text = await response.text();
       return {response, json: (() => { try { return JSON.parse(text); } catch { return {}; } })()};
     };

@@ -1,0 +1,89 @@
+// Guard: privacy — the copy on our servers is sent only with the switch and the yes, never by the demo; every row the phone shows arrives in it (lib/store-run.js).
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {phoneLists} from '../../../lib/phone-lists.js';
+import {leftOut, recordsOf} from '../../../lib/store-push.js';
+import {createStoreRun, EVERY_MS, FIRST_MS, stepId, storeLists, UNTRUSTED_MS} from '../../../lib/store-run.js';
+
+const ON = {JOBADABRA_SERVER_STORE: '1'};
+function rig({env = ON, demo = false, agreed = true, answer = {ok: true}} = {}) {
+  const did = [], clock = {at: 1_000_000}, mine = {};
+  const storage = {settings: () => mine, saveSettings: patch => Object.assign(mine, patch)};
+  const parts = {agreed: () => agreed, readTables: async () => { did.push('tables'); return {applications: [], matches: []}; }, pushStore: async () => { did.push('push'); return answer; }};
+  const run = createStoreRun(storage, {env, demo, now: () => clock.at, log: () => {}, parts, lists: async () => { did.push('lists'); return null; }});
+  return {did, clock, run};
+}
+
+test('without the switch, without the yes, or in the demo, nothing is read or sent', async () => {
+  for (const given of [{env: {}}, {agreed: false}, {demo: true}]) {
+    const w = rig(given);
+    await w.run.run();
+    assert.deepEqual(w.did, [], JSON.stringify(given));
+  }
+});
+
+test('a minute after the start, then every quarter of an hour; nothing with the switch off', async t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'setInterval']});
+  const on = rig(), off = rig({env: {}});
+  on.run.start();
+  off.run.start();
+  t.mock.timers.tick(FIRST_MS);
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual([on.did, off.did], [['tables', 'lists', 'push'], []]);
+  t.mock.timers.tick(EVERY_MS);
+  await new Promise(done => setImmediate(done));
+  assert.equal(on.did.filter(one => one === 'push').length, 2);
+});
+
+test('a computer the site does not trust yet waits for hours', async () => {
+  const w = rig({answer: {ok: false, reason: 'not trusted'}});
+  await w.run.run();
+  w.clock.at += EVERY_MS;
+  await w.run.run();
+  assert.equal(w.did.filter(one => one === 'push').length, 1);
+  w.clock.at += UNTRUSTED_MS;
+  await w.run.run();
+  assert.equal(w.did.filter(one => one === 'push').length, 2);
+});
+
+test('every row the phone shows arrives in the copy, each Applying row with its job\'s key, also after a re-sort', () => {
+  const focus = [{kind: 'reply', headline: 'Reply to Ann', place: 'up_next', page_id: 'p1'}, {kind: 'follow_up', headline: 'Follow up', place: 'up_next', job_url: 'https://jobs.example/1'},
+    {kind: 'follow_up', headline: 'Follow up again', place: 'up_next', job_url: 'https://jobs.example/1'}, {kind: 'offer', headline: 'Answer the offer', place: 'up_next'}];
+  const applying = [{id: 'a1', url: 'https://jobs.example/1', stage: 'ready'}, {id: 'old', url: 'https://jobs.example/old', stage: 'sent', sentAt: '2026-01-01'}, {id: 'a2', url: 'https://jobs.example/2', stage: 'needs'}];
+  const arrived = rows => {
+    const copy = phoneLists({focus: rows, applying, now: Date.parse('2026-12-31T10:00:00Z')});
+    const lists = storeLists(copy, rows, applying), jobs = {applications: [1, 2].map(n => ({id: `r${n}`, url: `https://jobs.example/${n}`, url_key: `jobs.example/${n}`}))};
+    const records = recordsOf(jobs, lists);
+    assert.equal(leftOut(records, lists), 0);
+    assert.deepEqual(['a1', 'a2'].map(id => records.get(`lists/applying:${id}`).data.urlKey), ['jobs.example/1', 'jobs.example/2']);
+    for (const name of ['focus', 'applying']) assert.equal([...records.keys()].filter(key => key.startsWith(`lists/${name}:`)).length, copy[name].length, name);
+    return [...records.keys()].sort();
+  };
+  assert.deepEqual(arrived(focus), arrived([focus[3], focus[1], focus[0], focus[2]]));
+  assert.equal(stepId(focus[0]), stepId({...focus[0], headline: 'Reply to Ann today'}));
+});
+
+test('when the copy was last up to date: kept after a round that ended well, with nothing to send too; gone without the yes', async () => {
+  const w = rig();
+  await w.run.run();
+  assert.deepEqual(w.run.state(), {stopped: null, copiedAt: new Date(w.clock.at).toISOString()});
+  const failed = rig({answer: {ok: false, reason: 'not trusted'}});
+  await failed.run.run();
+  assert.deepEqual(failed.run.state(), {stopped: 'not trusted', copiedAt: null});
+  const second = rig({answer: {ok: false, reason: 'taken'}});   // another computer's copy
+  await second.run.run();
+  assert.deepEqual(second.run.state(), {stopped: 'taken', copiedAt: null});
+  const held = rig({answer: {ok: true, sent: 1, held: 'many gone'}});   // the rest went, the deletes wait
+  await held.run.run();
+  assert.deepEqual(held.run.state(), {stopped: 'many gone', copiedAt: new Date(held.clock.at).toISOString()});
+  assert.deepEqual(rig({agreed: false}).run.state(), {stopped: null, copiedAt: null});
+});
+
+test('jobs that could not be read do not move the date the copy was last up to date', async () => {
+  const mine = {storeCopiedAt: '2026-12-30T10:00:00.000Z'};
+  const storage = {settings: () => mine, saveSettings: patch => Object.assign(mine, patch)};
+  const parts = {agreed: () => true, readTables: async () => { throw new Error('busy'); }, pushStore: async () => ({ok: true, sent: 0})};
+  const run = createStoreRun(storage, {env: ON, log: () => {}, parts, lists: async () => null});
+  await run.run();
+  assert.equal(run.state().copiedAt, '2026-12-30T10:00:00.000Z');
+});

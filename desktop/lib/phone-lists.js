@@ -18,14 +18,18 @@ const application = row => ({id: text(row.id, 60), role: text(row.title), compan
 /** The jobs that go in: open ones, saved first, then the newest and strongest, at most LIMITS.jobs. */
 export const chosenJobs = jobs => jobs.filter(row => row.code && OPEN.includes(row.status)).sort((a, b) => (b.status === 'saved') - (a.status === 'saved') || day(b.first_seen_at).localeCompare(day(a.first_seen_at)) || (b.fit ?? -1) - (a.fit ?? -1)).slice(0, LIMITS.jobs);
 
+/** The Focus steps that are shown, in the order they go in. */
+export const shownSteps = focus => focus.filter(item => item.done !== true && item.place === 'up_next' && item.headline).slice(0, LIMITS.focus);
+/** The Applying rows that are shown, in the order they go in. A Sent row with no day is not shown: nothing says it is from this week. */
+export const shownApplying = (applying, now = Date.now()) => applying.filter(row => STAGES.includes(row.stage) && (row.stage !== 'sent' || now - Date.parse(row.sentAt) <= LIMITS.sentDays * DAY)).slice(0, LIMITS.applying);
+
 /**
  * The lists for the copy. `jobs`, `focus`: the last good reads (lib/view-cache.js). `applying`: the rows as Applying's own window drew them (stage, section, line), so the phone never says another thing about an application than this computer.
  * `about`: a job's code -> its posting's text. A job already applied to, dismissed or closed is not in Jobs; its application is in Applying.
  */
 export function phoneLists({jobs = [], focus = [], applying = [], about = {}, language = 'en', now = Date.now()}) {
-  const recent = row => row.stage !== 'sent' || now - Date.parse(row.sentAt) <= LIMITS.sentDays * DAY;   // a Sent row with no day is not shown: nothing says it is from this week
   return {version: 1, made: new Date(now).toISOString(), language: text(language, 10),
-    focus: focus.filter(item => item.done !== true && item.place === 'up_next' && item.headline).slice(0, LIMITS.focus).map(step),
+    focus: shownSteps(focus).map(step),
     jobs: chosenJobs(jobs).map(row => job(row, about[row.code])),
-    applying: applying.filter(row => STAGES.includes(row.stage) && recent(row)).slice(0, LIMITS.applying).map(application)};
+    applying: shownApplying(applying, now).map(application)};
 }
