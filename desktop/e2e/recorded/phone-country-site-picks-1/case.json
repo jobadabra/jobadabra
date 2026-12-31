@@ -1,0 +1,59 @@
+{
+ "shape": "one Phone label over a country button and the number box; the page picks the country by itself from the typed number",
+ "origin": "hand-cut",
+ "why": "jobadabra-lab #148/#149, seen on the current build 31 Dec 2026: the country was right on the page and the fill's report listed it as left, \"answer given, but the field did not take it\"",
+ "control": {
+  "build": "0.9.981",
+  "failed": "Phone: Switzerland +41 was traced as left"
+ },
+ "sample": "the phone group of a hosted application form (made small; names and values made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/phone-picks/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "phone-country",
+     "value": "Switzerland +41"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "valueHas": [
+   "#phone|795550123"
+  ],
+  "traced": [
+   "Phone: Switzerland +41:filled",
+   "Phone:filled"
+  ],
+  "notTold": [
+   "pressed the submit"
+  ],
+  "seconds": 40
+ },
+ "start": "panel",
+ "contact": {
+  "phoneParts": [
+   "+41",
+   "79",
+   "555",
+   "01",
+   "23"
+  ]
+ }
+}
