@@ -27,7 +27,7 @@ function phoneSide(w) {
 }
 function world() {
   const w = {now: 1_800_000_000_000, down: false, files: new Map(), phones: [], copy: null, calls: [], link: '', twin: false, lists: JOBS, key: true};
-  const storage = {readText: name => w.files.get(name) || '', writeText: (name, text) => w.files.set(name, text), seal: text => Buffer.from(text).toString('base64'), unseal: text => { if (w.broken) throw new Error('cannot open'); return Buffer.from(text, 'base64').toString(); }};
+  const storage = {readText: name => w.files.get(name) || '', writeText: (name, text) => w.files.set(name, text), seal: text => Buffer.from(text).toString('base64'), unseal: text => { if (w.broken) throw new Error('cannot open'); return Buffer.from(text, 'base64').toString(); }, settings: () => w.settings || {}};
   const call = async (_, route, {method, body}) => {
     const path = route.replace('/api/app/phone/', ''); w.calls.push(`${method} ${path.split('?')[0]}`);
     if (w.down) return {ok: false, error: 'offline', ...(w.down === 404 ? {status: 404} : {})};
@@ -36,6 +36,7 @@ function world() {
     if (method === 'DELETE') { w.phones = w.phones.filter(one => one.id !== path.split('id=')[1]); return {ok: true}; }
     if (path === 'copy') { if (w.copy && body.n <= w.copy.n) return {ok: false, status: 409, error: 'older', n: w.copy.n}; w.copy = body; for (const one of w.phones) if (body.locks[one.id]) Object.assign(one, {lock: body.locks[one.id], key: body.key, later: true}); return {ok: true}; }
     if (path === 'presses') return waiting(w, method, body);
+    if (path === 'store') { w.allowedStore = body; return {ok: true}; }
     if (method === 'GET') return {ok: true, phones: w.phones.map(({id, model, pledge, hello, keys, allowed}) => ({id, model, pledge, hello, keys, allowed}))};
     const one = w.phones.find(phone => phone.id === body.id);
     if (body.hello) one.hello = body.hello; else Object.assign(one, {lock: body.lock, key: body.key, allowed: 'now'});
@@ -165,4 +166,21 @@ test('a press on its way when the copy\'s key changed still counts', async () =>
   await w.app.disconnect(two.id); w.presses = [press]; await w.app.sync();
   assert.deepEqual(w.acts, [['save', 'a']]);
   const late = w.pressOf(one, 'save', 'b'); await w.app.disconnect(one.id); w.presses = [late]; await w.app.sync(); assert.equal(w.acts.length, 1, 'a phone that is out presses nothing');
+});
+
+test('the account copy is given to one phone of this computer, by one press, only with the yes; taking it back needs no yes', async () => {
+  const w = world(), one = await w.connects();
+  assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'off'});
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try {
+    assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'no consent'});
+    assert.equal(w.allowedStore, undefined);
+    w.settings = {storeConsent: {yes: {store: {version: 1, at: 'now'}}}};
+    assert.deepEqual(await w.app.storeAccess('another phone', true), {ok: false, error: 'not this computer'});
+    assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: true});
+    assert.deepEqual(w.allowedStore, {id: one.id, allow: true});
+    w.settings = {};
+    assert.deepEqual(await w.app.storeAccess(one.id, false), {ok: true});
+    assert.deepEqual(w.allowedStore, {id: one.id, allow: false});
+  } finally { delete process.env.JOBADABRA_SERVER_STORE; }
 });
