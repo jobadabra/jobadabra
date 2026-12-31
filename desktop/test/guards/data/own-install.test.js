@@ -351,3 +351,14 @@ test('a yes to our servers never comes with another computer\'s file, and this c
   const back = await bring(again, file, {who: 'old'});
   assert.deepEqual([back.whose, back.settings.cloudConsent, back.settings.heldCopy], ['same', no, undefined], 'the same computer, as before');
 });
+
+// Coordinator's reading of d2df7a38b (31 Dec 2026): a comment had swallowed the line that puts the key back, and no test noticed.
+test('another computer\'s file without a Pro key leaves this computer\'s Pro key where it is; one that brings a key is taken, as before', async () => {
+  for (const [name, theirs, kept] of [['none in the file', undefined, 'JP1.mine.key'], ['one in the file', {key: 'JP1.file.key'}, 'JP1.file.key']]) {
+    const base = root(), old = used(path.join(base, 'old')), here = used(path.join(base, 'here'), {who: 'mine', number: NEW, email: 'me@example.com'});
+    old.saveSettings({license: theirs});
+    here.saveSettings({license: {key: 'JP1.mine.key'}});
+    const {whose, settings} = await bring(here, await packed(old, base), {who: 'mine'});
+    assert.deepEqual([whose, settings.license?.key], ['own', kept], name);
+  }
+});

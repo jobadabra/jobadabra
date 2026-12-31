@@ -90,13 +90,14 @@ test('scenario: a file with a yes to our servers opened on another computer: wit
   await reset.exportTo(first.dir, file, {realSeal: false});
   for (const [name, mine, asks, tells] of [['never-asked', undefined, 1, []], ['said-no', no, 1, ['DELETE /api/ready/consent']], ['said-yes', yes, 0, []]]) {
     const here = createStorage(path.join(root, name), plain), calls = [];
-    here.saveSettings({telemetryId: `${name}-number`, ...(mine ? {cloudConsent: mine} : {})});
+    here.saveSettings({telemetryId: `${name}-number`, license: {key: `JP1.${name}.key`}, ...(mine ? {cloudConsent: mine} : {})});
     here.setSecret('JOBADABRA_TRIAL_KEY', `JPF1.${name}-number.${'a'.repeat(32)}`);
     await reset.stageImport(here.dir, file, {own: ownInstall(here)});
     assert.equal(reset.applyPending(here.dir).imported, true);
     const next = createStorage(here.dir, plain), site = {fetcher: async (url, {method = 'GET'} = {}) => { calls.push(`${method} ${new URL(url).pathname}`); return Response.json({ok: true, open: true, version: 1}); }};
     reset.adoptImported(next);
     assert.deepEqual([next.settings().telemetryId, next.settings().setupDone, cloudYes(next), next.settings().heldCopy], [`${name}-number`, true, name === 'said-yes', undefined], name);
+    assert.equal(next.settings().license?.key, `JP1.${name}.key`, 'a paid computer stays paid: the file brings no Pro key');
     assert.equal((await askFirst(next, site)).version, asks, `${name}: the question before Always on turns on`);
     await repeatNo(next, site);
     assert.deepEqual(calls.filter(call => !call.startsWith('GET')), tells, name);
