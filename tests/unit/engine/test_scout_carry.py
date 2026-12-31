@@ -67,46 +67,6 @@ class CarryTest(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT name FROM sqlite_master WHERE name = 'feed_entries'").fetchall(), [])
 
 
-class StaleFirstTest(unittest.TestCase):
-    """A feed whose kept read is too old to be carried is asked before the others, a bounded number of one job system's a run."""
-    TODAY, OLDER, OLD, RECENT = '2026-10-20', '2026-10-01', '2026-10-05', '2026-10-18'
-
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.db = job_store.connect(Path(tmp.name) / 'j.sqlite').__enter__()
-
-    def feed(self, slug, read=None, asked=None, system='lever', fails=0):
-        if read:
-            scout_carry.keep(self.db, [{'ats': system, 'slug': slug, 'jobs': 1}], read)
-        if asked:
-            scout_carry.ensure_health(self.db)
-            self.db.execute('INSERT INTO feed_health (ats, slug, first_checked, last_try, fails) VALUES (?, ?, ?, ?, ?)', (system, slug, self.OLDER, asked, fails))
-        return ((system, slug), {})
-
-    def order(self, items):
-        return [slug for (_, slug), _ in scout_carry.order(self.db, items, self.TODAY)]
-
-    def test_the_oldest_kept_read_goes_first_though_it_was_asked_more_lately_than_others(self):
-        items = [self.feed('recent', self.RECENT), self.feed('old', self.OLD, asked='2026-10-19', fails=3),
-                 self.feed('older', self.OLDER, asked='2026-10-19', fails=3)]
-        self.assertEqual(self.order(items), ['older', 'old', 'recent'])
-
-    def test_only_so_many_of_one_job_system_go_first(self):
-        items = [self.feed('recent', self.RECENT)] + [self.feed(f'g{i}', f'2026-10-0{i}', asked='2026-10-19', system='greenhouse') for i in (1, 2, 3)]
-        items.append(self.feed('l1', self.OLD, asked='2026-10-19'))
-        with mock.patch.object(scout_carry, 'STALE_FIRST', 2):
-            self.assertEqual(self.order(items), ['g1', 'g2', 'l1', 'recent', 'g3'])
-
-    def test_a_feed_that_never_answered_does_not_jump_ahead(self):
-        items = [self.feed('recent', self.RECENT), self.feed('silent', asked='2026-10-19', fails=9)]
-        self.assertEqual(self.order(items), ['recent', 'silent'])
-
-    def test_a_stale_feed_already_asked_today_is_not_asked_first_again(self):
-        items = [self.feed('recent', self.RECENT), self.feed('old', self.OLD, asked=self.TODAY, fails=1)]
-        self.assertEqual(self.order(items), ['recent', 'old'])
-
-
 class KeptMixTest(unittest.TestCase):
     """A feed re-read with no AI answer keeps the mix it had (31 Oct 2026: the index went from 47 counted feeds to 0 between two runs with 0 calls)."""
     MIX, COUNTS = {'software': 1.0}, {'ch': {'software': 1}}

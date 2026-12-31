@@ -45,7 +45,7 @@ def order(db, items, today=None):
     Why (11 Nov 2026, sk 1/4): the order was by last read only and `keep` stamps a read with no AI answer as
     verified, so a feed read after the run's cap was used went to the back with no mix, while the calls went to feeds that already had one (2,768 of 7,447 feeds, a third of
     the employers with jobs in a person's places, had none). A no-mix feed already read today waits: the first sweep of thousands of them must not keep the others past CARRY_DAYS.
-    Ahead of all of these: a feed whose kept read is older than CARRY_DAYS and that was not asked today, the oldest first, STALE_FIRST of one job system at most.
+    Right behind the no-mix ones: the feeds that fell out of the index (_fell_out), the oldest kept read first.
     Why (29 Dec 2026): "never verified" came first, so about 1,500 feeds that never answer (workable and workday asked us to slow down) led every run, about 600 good feeds
     a run were re-verified, the 17-18 Dec reads expired together and every publish was refused (13,267 feeds frozen from 24 Dec)."""
     ensure(db)
@@ -55,32 +55,35 @@ def order(db, items, today=None):
     tried = {(r[0], r[1]): (r[2] or r[3] or r[4], bool(r[5]))
              for r in db.execute('SELECT ats, slug, last_try, last_ok, first_checked, fails FROM feed_health')}
 
+    fell_out = _fell_out(items, seen, tried, today)
+
     def key(item):
         at, unjudged = seen.get(item[0], ('', False))
         asked, failed = tried.get(item[0], ('', False))
-        return (not (unjudged and not failed and at < today), max(at, asked), failed)
+        if unjudged and not failed and at < today:
+            return (0, max(at, asked), failed)
+        return (1, at, failed) if item[0] in fell_out else (2, max(at, asked), failed)
     new = [item for item in items if item[0] not in seen and item[0] not in tried]
     due = sorted((item for item in items if item[0] in seen or item[0] in tried), key=key)
     out = []
     while new or due:
         out += new[:1] + due[:NEW_EVERY - 1]
         del new[:1], due[:NEW_EVERY - 1]
-    return _stale_first(out, seen, tried, today)
+    return out
 
 
-def _stale_first(items, seen, tried, today):
-    """`items` with the feeds that fell out of the index moved to the front (order). A feed that never answered has no kept read, so it keeps its place."""
+def _fell_out(items, seen, tried, today):
+    """The feeds whose kept read is older than CARRY_DAYS and that were not asked today, the oldest first, STALE_FIRST of one job system at most. A feed that never
+    answered has no kept read, so it is never one."""
     cutoff = (datetime.fromisoformat(today) - timedelta(days=CARRY_DAYS)).date().isoformat()
-    stale = sorted((item for item in items if item[0] in seen and seen[item[0]][0] < cutoff and tried.get(item[0], ('', False))[0] < today),
-                   key=lambda item: seen[item[0]][0])
-    taken, first = Counter(), []
-    for item in stale:
-        system = item[0][0]
-        if taken[system] < STALE_FIRST:
-            taken[system] += 1
-            first.append(item)
-    ahead = {item[0] for item in first}
-    return first + [item for item in items if item[0] not in ahead]
+    stale = sorted((item[0] for item in items if item[0] in seen and seen[item[0]][0] < cutoff and tried.get(item[0], ('', False))[0] < today),
+                   key=lambda feed: seen[feed][0])
+    taken, out = Counter(), set()
+    for feed in stale:
+        if taken[feed[0]] < STALE_FIRST:
+            taken[feed[0]] += 1
+            out.add(feed)
+    return out
 
 
 def keep(db, entries, at):
