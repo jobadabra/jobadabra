@@ -2,8 +2,8 @@
 import {CRASH_LINE} from './crash-line.js';
 /** The engine's exit code for one job it stopped on purpose, its reason the last ⚠️ line (src/ai/kit.py JOB_STOPPED): not a failed run. */
 export const JOB_STOPPED = 3;
-// Why (7 Nov 2026, Sentry 4Z, 4Y): a job that died on a failed name lookup or an unreachable network was reported as a failed run for every user who went offline. The error line is the engine's own exception text; the words (Linux, macOS, getaddrinfo) count only after their [Errno n], so a job title or message that merely contains them is still a failure.
-const OFFLINE = /\[(?:Errno|WinError) (?:10050|10051|10065|11001|11002|11003|11004)\]|\[Errno -?\d+\] (?:getaddrinfo failed|Name or service not known|Temporary failure in name resolution|nodename nor servname provided|Network is unreachable|Network is down|No route to host)/i;   // the words and codes mirror src/offline.py CODES: change both together
+// Why (7 Nov 2026, Sentry 4Z, 4Y; 31 Dec 2026): a job that died on a failed name lookup or an unreachable network was reported as a failed run for every user who went offline. The error line is the engine's own exception text; the system's words (Linux, macOS, getaddrinfo) count only after their [Errno n], and an AI program, which gives no [Errno n], only in its own "API Error: Can't reach the API server … (CODE)" line (31 Dec 2026: a kit cut off by a sleep was told as broken). So a job title or message that merely contains such words is still a failure.
+const OFFLINE = /\[(?:Errno|WinError) (?:10050|10051|10065|11001|11002|11003|11004)\]|\[Errno -?\d+\] (?:getaddrinfo failed|Name or service not known|Temporary failure in name resolution|nodename nor servname provided|Network is unreachable|Network is down|No route to host)|API Error: Can't reach the API server\b.*\((?:ENOTFOUND|EAI_AGAIN|ENETUNREACH|ENETDOWN|EHOSTUNREACH)\)/i;   // the errno words and codes mirror src/offline.py CODES: change both together. The last is the AI program's own words (31 Dec 2026)
 const ZERO_COUNT = /\b0 (?:failed|skipped)\b/gi;   // "0 failed" is a count, not an error line (src/warning_lines.py ZERO, the same rule)
 // What a run that did not end with 0 reports as failed, or null for a run the person or the app ended on purpose.
 // Design (se, 4 Nov 2026; the 20 Oct fix came back as Sentry APP-4X, 3D and 7 Windows ones): a run ends in one of four ways, and only two of them are failures.
@@ -46,6 +46,9 @@ const SLEEPS_BREAK = /\b(?:NoAnswer|[\w.]*(?:Connection\w*Error|Timeout\w*|URLEr
 
 /** Whether every one of these error or warning lines is what a sleep breaks: a connection that ended or an answer that never came. False for no line. */
 export const sleepBreaks = lines => lines.length > 0 && lines.every(line => SLEEPS_BREAK.test(String(line)));
+
+/** Whether these lines of a run end in "no internet" (OFFLINE). */
+export const offlineRun = tail => OFFLINE.test(errorLineOf(tail));
 
 /** The `run_failed` report of a run that did not end with 0, or null when it was not a failure. Takes {code (exit code or null), timedOut (the watchdog's reason or ''), stopped (the app ended it on purpose), tail (its last log lines), errorKind (a private run's error type)}; returns {error, timedOut?, cutOff}. Its data comes from lib/pipeline-run.js's close handler. Never throws. */
 export function runFailure({code, timedOut, stopped = false, tail = [], errorKind = '', slept = false}) {

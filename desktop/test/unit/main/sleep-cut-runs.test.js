@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {networkAgain} from '../../../lib/network-up.js';
 import {createReadiness} from '../../../lib/apply-readiness.js';
 import {awakeAgain, resetSleepForTests, watchSleep, WAKE_SETTLE_MS} from '../../../lib/awake.js';
 import {trackKit} from '../../../lib/everyday-flows.js';
@@ -40,6 +41,30 @@ test('a kit draft: cut off by a sleep is "slept", the same error awake and our o
   t.after(() => startFlowHealth(null));
   for (const [lines, slept] of [[KIT, true], [KIT, false], [['KeyError: \'score\''], true]]) await trackKit('batch', async tell => { tell(1, lines, null, slept); });
   assert.deepEqual(said, ['handoff slept', 'failed failed', 'failed failed']);
+});
+
+test('a kit whose AI could not reach its server is the person\'s network, not a broken kit; any other crash of the program awake still is', async t => {
+  const said = [];
+  startFlowHealth({storage: {writeText() {}, readText: () => ''}, version: '1.0.0', track() {}, setTimer: () => 1, clearTimer() {}, record: (_, item) => { if (item.act === 'end') said.push(`${item.outcome} ${item.reason}`); }});
+  t.after(() => startFlowHealth(null));
+  const cli = what => [`src.ai.providers.cli_base.CliError: Claude Code failed: ${what}`];
+  for (const lines of [cli("API Error: Can't reach the API server \u2014 check your internet or DNS (ENOTFOUND)"), cli("API Error: Can't reach the API server (EAI_AGAIN)"), cli('API Error: 500 Internal server error'), cli('the answer named ENOTFOUND')]) {
+    await trackKit('batch', async tell => { tell(1, lines, null, false); });
+  }
+  assert.deepEqual(said, ['handoff offline', 'handoff offline', 'failed failed', 'failed failed']);
+});
+
+test('after a sleep the draft waits for the network too, for at most half an hour, and Stop ends the wait', async () => {
+  let now = 0, looks = 0;
+  const wait = async ms => { now += ms; }, clock = () => now;
+  await networkAgain(() => false, {up: async () => (looks += 1) === 4, wait, clock});
+  assert.equal(looks, 4);
+  now = 0;
+  await networkAgain(() => false, {up: async () => false, wait, clock});
+  assert.equal(now, 30 * 60_000);
+  looks = 0;
+  await networkAgain(() => looks > 1, {up: async () => { looks += 1; return false; }, wait, clock});
+  assert.equal(looks, 2);
 });
 
 const JOB = {url: 'https://jobs.example.test/a', code: 'ab12', title: 'SRE', kit: false, posted_at: '2026-12-01'};

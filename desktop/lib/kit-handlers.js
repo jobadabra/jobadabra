@@ -26,7 +26,7 @@ import {trackTailoring} from './tailor-flow.js';
 import {templateNote} from './cv-template-note.js';
 import * as critical from './critical.js';
 import {trackKit} from './everyday-flows.js';
-import {runFailure} from './run-failure.js';
+import {errorLineOf, offlineRun, runFailure} from './run-failure.js';
 import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
 
 const NEEDS_AI = 'Choose your AI in Settings → Connections → AI first.';
@@ -43,8 +43,10 @@ const displayError = (quiet,key,canonical) => quiet ? canonical : t(key);
 const localCvNote = () => t(process.platform === 'win32' ? 'kitNotice.onlyPC' : 'kitNotice.onlyMac');
 
 // The answer of a draft the computer's sleep cut off (lib/run-failure.js aroundSleep), which its caller makes once more (`again`); null for any other ending.
-const cutBySleep = (again, exit, lines, slept) => (again && exit !== 0 && runFailure({code: exit, tail: lines, slept})?.aroundSleep
-  ? {ok: false, ineligible: '', slept: true, error: lines.filter(Boolean).at(-1) || ''} : null);
+const cutBySleep = (again, exit, lines, slept) => (again && exit !== 0 && (runFailure({code: exit, tail: lines, slept})?.aroundSleep || (slept && offlineRun(lines)))
+  ? {ok: false, ineligible: '', slept: true, error: reasonOf(lines)} : null);
+// Why (31 Dec 2026): the last line was a warning about the run history, and it was recorded as why the draft failed. The line that says what failed, without its class name; else the last line.
+const reasonOf = lines => errorLineOf(lines).replace(/^(?:[\w.]+\.)?[A-Z]\w*(?:Error|Exception):\s*/, '') || lines.filter(Boolean).at(-1) || '';
 
 /** Why the engine stopped a job, in words: a stopped run's last ⚠️ line (src/daily_modes.py prepare_mode); '' for a crash or a run that worked. */
 export function stoppedWith(exit, lines) {
@@ -104,9 +106,9 @@ export function registerKitHandlers(ctx) {
     const ineligible = notEligibleIn(lines);
     if (quiet) {
       if (exit === 0) track('kit_prepared', {});
-      return {ok: exit === 0, ineligible: ineligible || '', ...(exit !== 0 ? {error: lines.filter(Boolean).slice(-1)[0] || 'Application kit could not be prepared.'} : {})};
+      return {ok: exit === 0, ineligible: ineligible || '', ...(exit !== 0 ? {error: reasonOf(lines) || 'Application kit could not be prepared.'} : {})};
     }  // Why (7 Nov 2026, #3424): Apply needs eligibility and preparation errors to report each drafted job accurately.
-    if (exit !== 0) notify(t('kitNotice.prepareFailedTitle'), t('kitNotice.nameReason',{name,reason:lines.filter(Boolean).slice(-1)[0] || t('kitNotice.unexpected')}), {view: 'jobs', job: code}, 'bad');
+    if (exit !== 0) notify(t('kitNotice.prepareFailedTitle'), t('kitNotice.nameReason',{name,reason:reasonOf(lines) || t('kitNotice.unexpected')}), {view: 'jobs', job: code}, 'bad');
     else notify(t('kitNotice.preparedTitle'), ineligible ? t('kitNotice.preparedIneligible',{name,reason:ineligible.trim()}) : t('kitNotice.preparedBody',{name}), {view: 'jobs', job: code}, 'good');
     if (exit === 0) track('kit_prepared', {});
     return {ok: exit === 0, ineligible: ineligible || ''};

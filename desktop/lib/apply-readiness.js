@@ -5,6 +5,7 @@
 // simple form whose questions were never matched are never stored (not judged = not read on a guess); the latter waits with its questions in lib/pending-match.js and is matched again by the app.
 // Why (7 Nov 2026, owner: "we should combine all of these 3 steps into one. One step does all 3 of them" · "I think it stays stable for the whole period of the job posting being active" · "the store" decides where it is kept).
 import {awakeAgain} from './awake.js';
+import {networkAgain} from './network-up.js';
 import * as engine from './store/engine.js';
 import {KEEP_MS as WAIT_MS, createPendingMatch} from './pending-match.js';
 import {compareReads, matchReads} from './triage-match.js';
@@ -47,13 +48,16 @@ const sameMatch = (a, b) => JSON.stringify(matchContent(a)) === JSON.stringify(m
 // Whether an Applications record already holds a drafted kit: the rule of src/desktop_jobs.py has_kit (its stage, or the Next step a draft writes, src/ai/kit.py next_step).
 const kitIn = record => record?.stage === 'Kit ready' || /^(?:📝 Kit ready|⛔ Not eligible: )/u.test(record?.next_step || '');
 
+// After a sleep the computer is not enough: the network can stay away for many minutes more (31 Dec 2026: 14 minutes).
+const backOnline = async stop => { await awakeAgain(stop); await networkAgain(stop); };
+
 /**
  * Builds the step. `prepareKit(code, name, {notices, again})` drafts a kit ({ok, error?, slept?}; `notices`: which of its notices show; `again`: a draft the computer's sleep cut off, `slept`, is made once more after `settled(stop)`); `readForm(job)` reads the form in the hidden browser (the L1 read, null when nothing was read);
  * `cannotRead()` says why no form can be read now ('noBrowser' | 'busy') or '' (lib/background-apply-controller.js);
  * `underWay(job)`: whether an application of it is under way or sent (lib/under-way.js);
  * `match(asked)` is the one question match of a check; `call` is the store call (lib/store/engine.js); `onStep({url, step})` tells the window a step started ('drafting' before a kit draft); `onStored(url, read)` hears every check that was stored, also a form that waited and has its match now.
  */
-export function createReadiness({storage, prepareKit, settled = awakeAgain, readForm, match = asked => matchReads(storage, asked), compare = asked => compareReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, lift = async () => false, onStep = () => {}, onStored = () => {}, cannotRead = () => '', underWay = async () => false}) {
+export function createReadiness({storage, prepareKit, settled = backOnline, readForm, match = asked => matchReads(storage, asked), compare = asked => compareReads(storage, asked), call = engine.call, clock = () => new Date(), log = () => {}, lift = async () => false, onStep = () => {}, onStored = () => {}, cannotRead = () => '', underWay = async () => false}) {
   let cancels = 0;   // counts Stops, so a check that was drafting a kit can tell one arrived before it opens the browser
   let asking = 0, askedAt = 0;   // the person's own checks and drafts: at work now, and when the last one ended
   let matching = 0;   // matches at work: the app's own retry waits for them
@@ -191,7 +195,7 @@ export function createReadiness({storage, prepareKit, settled = awakeAgain, read
     try { return await run; } finally { if (atWork.get(url) === done) atWork.delete(url); }
   }
 
-  // One kit. Why (24 Dec 2026, the owner's Mac on battery): a draft the computer's sleep cut off is no failure; it is made once more when the computer is awake, unless Stop came first.
+  // One kit. Why (24 Dec 2026, the owner's Mac on battery): a draft the computer's sleep cut off is no failure; it is made once more when the computer is awake and online again, unless Stop came first.
   async function draft(job, notices, stopped) {
     const make = again => prepareKit(job.code, job.title || 'this job', {notices, again}).catch(error => ({ok: false, error: String(error?.message || error)}));
     const first = await make(true);

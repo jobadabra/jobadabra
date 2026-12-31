@@ -75,6 +75,20 @@ test('a draft the computer\'s sleep cut off is handed back to be made again, wit
   const awake=rig(t,{exit:1,slept:false,lines});
   assert.equal((await awake.prepareKitFor('J1','Example',{again:true})).slept,undefined);assert.equal(awake.state.notes.length,1);
 });
+// What a draft's engine printed when the Mac woke with no network (our own Mac, 31 Dec 2026): told as "Application kit is broken", not made again, and recorded as the last warning.
+const NO_NET=['Traceback (most recent call last):',"src.ai.providers.cli_base.CliError: Claude Code failed: API Error: Can't reach the API server \u2014 check your internet or DNS (ENOTFOUND)",'success',
+  'Warning: run not logged to the run history: Notion could not be reached'];
+test('a draft that could not reach the AI server after a sleep is made again; its reason is the error, not the last warning',async t=>{
+  const cut=rig(t,{exit:1,slept:true,lines:NO_NET});
+  assert.equal((await cut.prepareKitFor('J1','Example',{again:true,quiet:true,silent:true})).slept,true);
+  const last=await cut.prepareKitFor('J1','Example',{quiet:true,silent:true});
+  assert.match(last.error,/^Claude Code failed: API Error: Can't reach the API server/);
+  const awake=rig(t,{exit:1,slept:false,lines:NO_NET});
+  const said=await awake.prepareKitFor('J1','Example',{again:true,quiet:true,silent:true});
+  assert.deepEqual([said.slept,said.ok],[undefined,false],'awake and offline: said at once');
+  await awake.prepareKitFor('J1','Example');
+  assert.match(String(awake.state.notes.at(-1)),/Can't reach the API server/);
+});
 test('real prepare callback uses selected language and preserves non-English personal names',async t=>{
   const p=rig(t);setLocale('ru');const name='工程師 · Müller {count} <keep>';
   const result=await p.prepareKitFor('J1',name);
