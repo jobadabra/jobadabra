@@ -10,6 +10,8 @@ export const running = ({hostedOn = false, cloudRepo = ''} = {}) => (hostedOn &&
 
 /** `running` from the window's shared state: the one answer the choice card and Run mode give. */
 export const runningNow = ({hosted, state} = {}) => running({hostedOn: !!hosted?.on, cloudRepo: state?.settings?.cloud?.repo || ''});
+/** After an import, until our site answered whether it runs (lib/hosted-search.js askAfterImport): neither On nor Off is said, unless the person's own GitHub runs it. */
+export const unknown = ({hosted, state} = {}) => !!hosted?.unsure && !state?.settings?.cloud?.repo;
 
 /**
  * What a press on Run mode does, `wants` being 'cloud' (Always on) or 'local' (While app is open): '' = already so, 'ours' = open our servers' card, 'off' = turn GitHub off here.

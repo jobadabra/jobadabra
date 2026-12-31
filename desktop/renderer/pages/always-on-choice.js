@@ -11,7 +11,7 @@ import {beforeOpen} from './open-hooks.js';
 import {setWay} from './always-on-test.js';
 import {openProtect} from './always-on-protect.js';
 import {NOTE as PRIVACY, LINK as PRIVACY_LINK} from '../always-on-protect-words.js';
-import {NAME, LEAD, choices, oursPickable, pill as statePill, runningNow, startWay, notice} from '../always-on-choice-words.js';
+import {NAME, LEAD, choices, oursPickable, pill as statePill, runningNow, startWay, notice, unknown} from '../always-on-choice-words.js';
 
 const CARDS = {ours: 'setting-hosted', own: 'setting-cloud'};
 let picked = '', lastNow;
@@ -85,7 +85,7 @@ export function draw() {
   const now = nowRunning();
   if (!picked || (picked === 'ours' && !oursReachable())) picked = startWay({now, open: siteOpen() && canRun()});
   if (now !== lastNow) { if (now && now !== 'both') picked = now; lastNow = now; }   // the view follows what starts running
-  $('aon-choice-pill').replaceChildren(pill(...statePill(now, shared.hosted?.schedule?.state === 'paused'), {dot: true}));
+  $('aon-choice-pill').replaceChildren(...(unknown(shared) ? [] : [pill(...statePill(now, shared.hosted?.schedule?.state === 'paused'), {dot: true})]));
   $('aon-choices').replaceChildren(choiceCards(choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now}), {selected: picked, onPick: choose, label: NAME}));
   $('aon-choice-note').textContent = notice({now, picked});
   show($('aon-choice-note'), !!notice({now, picked}));
