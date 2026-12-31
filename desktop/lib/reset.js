@@ -54,16 +54,21 @@ export function exportName({name = '', role = '', at = new Date()} = {}) {
 // One .tar.gz file (tar is on macOS and Windows 10+): a manifest, the items, and keys.json if asked for.
 // Async since 21 Oct 2026 (lib/archive.js): tar runs beside the app, which keeps answering; onProgress({done, total}), signal cancels.
 // The settings as an export without keys holds them, in a folder of their own: the live file is never touched. Settings that cannot be read go in as none, as the app reads them (lib/storage.js).
-function settingsAside(dir) {
+function settingsAside(dir, sealed) {
   if (!fs.existsSync(path.join(dir, 'settings.json'))) return null;
   let settings = {};
   try { settings = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); } catch {}
   const aside = fs.mkdtempSync(path.join(os.tmpdir(), 'jobadabra-export-'));
-  writePrivate(path.join(aside, 'settings.json'), JSON.stringify(withoutOwnKeys(settings || {}), null, 2) + '\n');
+  writePrivate(path.join(aside, 'settings.json'), JSON.stringify(withoutOwnKeys(settings || {}, sealed), null, 2) + '\n');
   return aside;
 }
 
-export async function exportTo(dir, file, {keys = null, accounts = null, version = '', onProgress, signal} = {}, now = new Date()) {
+/**
+ * Packs the data folder `dir` into the .tar.gz `file` (Settings → Export, and the weekly backup of lib/backup.js) -> `file`. `keys`: the secrets in plain, only when the person ticked it; without them the settings go
+ * without this computer's own keys, and `sealed` (lib/own-install.js sealOwnKeys) goes in their place. `accounts`: the saved site sign-ins, `version`: the app's, for the manifest.
+ * A failure or a stop (`signal`) throws, and what was made for it here is removed.
+ */
+export async function exportTo(dir, file, {keys = null, sealed = '', accounts = null, version = '', onProgress, signal} = {}, now = new Date()) {
   // Why (2026-10-28, red main after #2339): the start-up move drops profile.md and answers.md once the store has them; a pack running under it met "tar failed (2)" or an archive without them (lib/startup-move.js).
   await startupMove.settled();
   const extra = [];
@@ -77,7 +82,7 @@ export async function exportTo(dir, file, {keys = null, accounts = null, version
   try {   // inside: a tracker that cannot be copied fails the export and still takes the keys file away (Claude review on #4958)
     snapshots = tracker.take(dir);   // the tracker's and the jobs file's (both run in WAL)
     const skip = [...LEFT_OUT_INSIDE, ...tracker.liveFiles(snapshots)];
-    aside = keys ? null : settingsAside(dir);   // without keys: this computer's own stay here (lib/own-install.js)
+    aside = keys ? null : settingsAside(dir, sealed);   // without keys: this computer's own stay here (lib/own-install.js)
     const names = [...exported(dir), ...extra].filter(name => !aside || name !== 'settings.json');
     await archive.pack(dir, file, {names, more: aside ? {dir: aside, names: ['settings.json']} : null, excludes: skip, onProgress, signal});
   } finally {
@@ -230,11 +235,11 @@ export function adoptKeys(storage) {
 export const unsettled = storage => fs.existsSync(storage.path(OWN_FILE));
 
 /** The first start after an import, before anything asks the site: the keys it brings, or this computer still has, then whose install number is used (lib/own-install.js). */
-export function adoptImported(storage) {
+export function adoptImported(storage, options = {}) {
   const kept = adoptBackupKeys(storage);
   if (kept) appLog('data', 'import: keys taken from this computer\'s backup of the same Profile', {from: path.basename(kept.from), names: kept.names});
   adoptKeys(storage);
-  const decidedBy = settleInstall(storage);
+  const decidedBy = settleInstall(storage, options);
   fs.rmSync(path.join(storage.dir, OWN_FILE), {force: true});
   appLog('data', 'import: whose install number is used', {decidedBy});
   return decidedBy;

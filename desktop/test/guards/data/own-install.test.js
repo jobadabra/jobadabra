@@ -10,6 +10,10 @@ import * as backup from '../../../lib/backup.js';
 import {OWN_FILE, ownInstall} from '../../../lib/own-install.js';
 import * as reset from '../../../lib/reset.js';
 import {createStorage} from '../../../lib/storage.js';
+import {installToken} from '../../../lib/install-token.js';
+import {channelsOf} from '../../../lib/notify-channel.js';
+import {saveOrJoin} from '../../../lib/email-join.js';
+import {offerCard} from '../../../renderer/notify-words.js';
 import {writerHeaders} from '../../../lib/store-writer.js';
 
 const sealer = who => ({encrypt: value => Buffer.from(`${who}:${value}`).toString('base64'),
@@ -29,11 +33,11 @@ function used(dir, {who = 'old', number = OLD, email = 'someone@example.com', pr
 const packed = async (storage, base, options) => { const file = path.join(base, 'export.tar.gz'); await reset.exportTo(storage.dir, file, options); return file; };
 const inFile = async (file, base) => { const into = fs.mkdtempSync(path.join(base, 'look-')); await archive.unpack(file, into); return into; };
 /** The import as the app does it: staged while it runs, swapped and settled at the next start. `who`: what seals this computer's keys then. */
-async function bring(storage, file, {who, own = ownInstall(storage)} = {}) {
+async function bring(storage, file, {who, own = ownInstall(storage), machine} = {}) {
   await reset.stageImport(storage.dir, file, {own});
   reset.applyPending(storage.dir);
   const next = createStorage(storage.dir, sealer(who));
-  const whose = reset.adoptImported(next);
+  const whose = reset.adoptImported(next, machine ? {machine} : {});
   assert.ok(!fs.existsSync(path.join(next.dir, OWN_FILE)));
   return {next, whose, settings: next.settings()};
 }
@@ -165,4 +169,68 @@ test('the app ends on the way: before the import was asked for, the next start r
   const stop = new AbortController();
   await assert.rejects(reset.stageImport(storage.dir, file, {own: ownInstall(next), signal: stop.signal, onProgress: () => stop.abort()}));
   assert.ok(!fs.existsSync(handed));
+});
+
+// Review of #5547 (31 Dec 2026), 1 of 3: Always on turned off here, our site has not confirmed the delete, then a file is opened. Dropped, the data would stay on our servers with nobody told.
+test('a delete our site still owes stays owed, whoever\'s file is opened, and this computer\'s own Always on answers win', async () => {
+  const base = root(), theirs = await packed(used(path.join(base, 'old')), base), owed = {on: false, skipped: true, email: 'me@example.com', after: 0, deleteOwed: true};
+  const mine = used(path.join(base, 'mine'), {who: 'mine', number: NEW});
+  mine.saveSettings({hostedSearch: owed});
+  const other = await bring(mine, theirs, {who: 'mine'});
+  assert.deepEqual([other.whose, other.settings.hostedSearch.deleteOwed, other.settings.hostedSearch.on, other.settings.hostedSearch.email, other.settings.afterImport.always], ['own', true, false, 'me@example.com', undefined]);
+
+  const same = used(path.join(base, 'same')), before = await packed(same, base);   // made while it was still on
+  same.saveSettings({hostedSearch: owed});
+  const back = await bring(same, before, {who: 'old'});
+  assert.deepEqual([back.whose, back.settings.hostedSearch.deleteOwed, back.settings.hostedSearch.on], ['same', true, false]);
+});
+
+// 2 of 3: a person on their own AI has the site's key in the settings only. The site gives it once, so the number must come back with it, or not at all.
+const ownAi = dir => {
+  const storage = used(dir);
+  storage.setSecret('JOBADABRA_TRIAL_KEY', '');
+  storage.setSecret('ANTHROPIC_API_KEY', 'sk-ant-made-up');
+  return storage;
+};
+const weekly = async (storage, base) => (await backup.run(storage, {target: path.join(base, 'backups'), log: () => {}})).file;
+test('on their own AI, reset, then the backup on the same Mac: the number comes back with its key and secret', async () => {
+  const base = root(), storage = ownAi(path.join(base, 'data')), file = await weekly(storage, base);
+  const text = fs.readFileSync(path.join(await inFile(file, base), 'settings.json'), 'utf8');
+  assert.ok(!text.includes(`${OLD}-ai`), 'not readable in the file');
+  reset.request(storage.dir);
+  reset.applyPending(storage.dir);
+  const empty = createStorage(storage.dir, sealer('old'));
+  empty.saveSettings({telemetryId: NEW});
+  const {next, whose, settings} = await bring(empty, file, {who: 'old'});
+  assert.deepEqual([whose, settings.telemetryId, next.secret('DEVICE_SECRET'), settings.hostedSearch.on, settings.siteTokensSealed], ['file', OLD, PROOF, true, undefined]);
+  assert.equal(await installToken(next, OLD, 'ai', {base: 'https://site.test', fetcher: async () => assert.fail('the site gives it once')}), `${OLD}-ai`);
+});
+test('the same file never makes a second computer the first: not where the seal stays shut, and not where it opens on another machine', async () => {
+  const base = root(), file = await weekly(ownAi(path.join(base, 'old')), base);
+  for (const [who, machine] of [['new', undefined], ['old', () => 'ANOTHER-MACHINE'], ['old', () => '']]) {
+    const fresh = createStorage(path.join(fs.mkdtempSync(path.join(base, 'new-')), 'data'), sealer(who));
+    fresh.saveSettings({telemetryId: NEW});
+    const {next, whose, settings} = await bring(fresh, file, {who, machine});
+    assert.deepEqual([whose, settings.telemetryId, settings.siteTokens, settings.siteTokensSealed, next.secret('DEVICE_SECRET')], ['own', NEW, undefined, undefined, '']);
+  }
+});
+
+// 3 of 3: our site keeps the address for the old number. Kept here, the app took it for saved: typing it again sent nothing, so no code and no mail ever came.
+test('told by e-mail, on a new computer: Focus says it, and the same address typed again asks our site, which mails the code', async () => {
+  const base = root(), old = used(path.join(base, 'old')), address = 'someone@example.com';
+  old.saveSettings({notifyEmail: address, notifyEmailAt: 'T', notifyBy: ['email', 'app'], emailConsent: {at: 'T', wording: 'w'}});
+  const fresh = createStorage(path.join(base, 'new'), sealer('new'));
+  fresh.saveSettings({telemetryId: NEW});
+  const {next, settings} = await bring(fresh, await packed(old, base), {who: 'new'});
+  assert.deepEqual([settings.notifyEmail, settings.emailConsent.at, settings.notifyBy, channelsOf(next)], [undefined, 'T', ['email', 'app'], ['app']]);
+  assert.equal(offerCard({reached: true, by: channelsOf(next), email: ''}).state, 'none');
+  next.setSecret('JOBADABRA_TRIAL_KEY', `JPF1.${NEW}.fresh`);
+  const asked = [], site = async (url, {method}) => { asked.push(`${method} ${new URL(url).pathname}`); return Response.json(asked.length === 1 ? {ok: false, error: 'taken'} : {ok: true}); };
+  assert.equal((await saveOrJoin(next, {by: ['email', 'app'], email: address}, site)).join, address);
+  assert.deepEqual(asked, ['PUT /api/account/email', 'POST /api/account/email/join']);
+
+  const mine = used(path.join(base, 'mine'), {who: 'mine', number: NEW});
+  mine.saveSettings({notifyEmail: 'me@example.com', emailConsent: null});
+  const kept = (await bring(mine, await packed(old, base), {who: 'mine'})).settings;
+  assert.deepEqual([kept.notifyEmail, kept.emailConsent], ['me@example.com', null], 'a computer in use keeps its own address and answer');
 });

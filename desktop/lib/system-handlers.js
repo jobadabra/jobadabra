@@ -6,7 +6,7 @@ import {olderFolder, LEGACY_NAME} from './app-identity.js';
 import * as backup from './backup.js';
 import * as contactDetails from './contact.js';
 import * as pipeline from './pipeline.js';
-import {ownInstall} from './own-install.js';
+import {ownInstall, sealOwnKeys} from './own-install.js';
 import * as reset from './reset.js';
 import * as viewCache from './view-cache.js';
 import * as profileAccounts from './profile-accounts.js';   // job-site accounts per profile: exported when ticked, removed at a reset
@@ -111,7 +111,7 @@ export function registerSystemHandlers(ctx) {
     // This Mac's data only: Notion data stays in Notion, with Notion's own history, Duplicate, Export and Move (owner, 8 Oct 2026).
     try {
       const siteAccounts = accounts ? profileAccounts.exportable() : null;   // only this profile's, only when ticked
-      await dataJob.run('export', options => reset.exportTo(storage.dir, picked.filePath, {keys: secrets, accounts: siteAccounts, version: about.label, ...options}));
+      await dataJob.run('export', options => reset.exportTo(storage.dir, picked.filePath, {keys: secrets, sealed: secrets ? '' : sealOwnKeys(storage), accounts: siteAccounts, version: about.label, ...options}));
       appLog('data', 'exported', {keys: !!secrets, accounts: siteAccounts ? Object.keys(siteAccounts).length : false});
       return {ok: true, file: picked.filePath};
     } catch (error) {
