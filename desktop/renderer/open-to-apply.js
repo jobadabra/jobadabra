@@ -32,9 +32,9 @@ export const closedPosting = job => postingGone(job?.check || rowCheck(job));
 
 /**
  * The row as the Jobs list shows it: a new or saved job whose check found its posting closed reads as Closed (the "Closed" view), anything else is the row itself. Nothing is stored, so a later check that
- * finds the form brings it back. Never an application under way or sent. Why (30 Dec 2026, a user, ref 41297806fac0650d): jobs labelled "Not open any more" still read "New" at the top of the matches.
+ * finds the form brings it back. Never an application under way or sent. Its status stays the person's own: only they dismiss a job. Why (30 Dec 2026, a user, ref 41297806fac0650d): jobs labelled "Not open any more" still read "New" at the top of the matches.
  */
-export const listedAsClosed = job => (openToApply(job) && job.stage !== 'Applying' && closedPosting(job) ? {...job, status: 'dismissed', stage: 'Closed', closedByCheck: true} : job);
+export const listedAsClosed = job => (openToApply(job) && job.stage !== 'Applying' && closedPosting(job) ? {...job, stage: 'Closed', closedByCheck: true} : job);
 
 /** openToApply, not a closed posting, and not marked not eligible unless the person allowed those. Why (2026-11-07, owner): the shared setting may include a kit's explicit ineligible verdict; unknown eligibility stays distinct. */
 export const startable = (job, {allowIneligible = false} = {}) => openToApply(job) && !closedPosting(job) && (!job.ineligible || allowIneligible);

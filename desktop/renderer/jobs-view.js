@@ -89,7 +89,7 @@ export const openMatches = jobs => matchesOnly(jobs).filter(job => job.stage !==
 export function inStatus(job, filter) {
   if (filter === 'all' || filter === 'everything') return true;
   if (filter === 'inbound') return isInbound(job);
-  return job.status === (filter === 'open' ? 'unreviewed' : filter);
+  return filter === 'open' ? job.status === 'unreviewed' && job.stage !== 'Closed' : job.status === filter;
 }
 export const inboundCount = jobs => jobs.filter(isInbound).length;
 // The four counters above the list (df 2/2, owner 13 Nov 2026: "only 4 cards"): Total matches and Applied ARE menu lists ('all', 'applied'), so their number is the menu's own
@@ -308,7 +308,7 @@ export const prepareState = (job, tracker = preparing) => {
 // batch Apply that found it gone). Said in a pop-up, so a job you were looking at doesn't vanish without a word.
 export function takenDown(before, after) {
   const was = new Map((before || []).filter(job => ['Saved', 'Kit ready'].includes(job.stage)).map(job => [job.url, job]));
-  return (after || []).filter(job => job.stage === 'Closed' && was.has(job.url));
+  return (after || []).filter(job => job.stage === 'Closed' && !job.closedByCheck && was.has(job.url));   // closed by its own check: its row already said so
 }
 
 /** Commands from the controls actually available in the Jobs toolbar. */
