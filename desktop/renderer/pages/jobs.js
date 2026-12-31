@@ -60,6 +60,7 @@ import {browserPress, leaveBrowser, needBrowser} from './browser-progress.js';
 import {plainError} from '../run-warnings.js';
 import {isOutdated} from '../errors.js';
 import {showOutdatedJobs} from './jobs-outdated.js';
+import {listedAsClosed} from '../open-to-apply.js';
 
 // Every write that changes a job's stage or status ends in jobsChanged(row, patch): that row at once, then the list read again from the store
 // (renderer/job-writes.js: a read older than the write is never painted). The other reads of the list go through writes.read for the same reason.
@@ -199,7 +200,9 @@ const reload = createListReload({
 for (const name of ['visibilitychange', 'page-opened']) document.addEventListener(name, () => reload.shown());
 // Why (#2759, as strategy.js's saved copy): a saved list older than a Profile rebuild would bring "Your Profile is empty" back for the seconds before the fresh read; only the fresh read says it.
 const withoutProfileVerdict = ({profile_empty, ...rest}) => rest;
-export function showJobsData(data) {
+/** Draws the list and its counts from `read`, what the engine answered (window.pilot.jobs, or the saved copy at start), with a closed posting listed as Closed; a new takedown is told once. */
+export function showJobsData(read) {
+  const data = {...read, jobs: (read.jobs || []).map(listedAsClosed)};
   jobsState.lastJobsData = data;
   renderFindCard();   // its count decides "empty" (no jobs yet)
   keepStored(data.jobs);   // each row's stored apply check, so a restart keeps "Needs you" and "Account needed" (lib/jobs-handlers.js)

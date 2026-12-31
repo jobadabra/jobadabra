@@ -79,8 +79,9 @@ export const inProcess = jobs => ({screening: jobs.filter(job => SCREENING.has(j
 export const matchesOnly = jobs => jobs.filter(job => !isInbound(job));
 // The matches still to decide on: an applied job is an application (the Applied counters and menu list it), so Total
 // matches, High fit, New this week, Companies and All matches leave it out.
-// Why (owner, 18 Dec 2026: "8 jobs stuck in Applying", hidden from All matches): a job still Applying was not sent; it stays a match (with its "Was it sent?" or Open) until it is.
-export const openMatches = jobs => matchesOnly(jobs).filter(job => job.status !== 'applied' || job.stage === 'Applying');
+// Why (owner, 18 Dec 2026: "8 jobs stuck in Applying", hidden from All matches): a job still Applying was not sent, so it stays a match (with its "Was it sent?" or Open) until it is sent or its posting is found closed.
+// Why (30 Dec 2026, a user): a closed posting is nothing to decide on; it leaves All matches and the counts, and stays under "Closed".
+export const openMatches = jobs => matchesOnly(jobs).filter(job => job.stage !== 'Closed' && (job.status !== 'applied' || job.stage === 'Applying'));
 // The list's "Show" menu: New matches (value open), Saved, Applied, Dismissed = job matches with that status; All
 // matches (value all) = every job match, whatever its status; Inbound = every opportunity that found you, whatever
 // its stage (they are not matches, so no match list shows them); Everything (value everything) = the two sets together,
@@ -88,7 +89,7 @@ export const openMatches = jobs => matchesOnly(jobs).filter(job => job.status !=
 export function inStatus(job, filter) {
   if (filter === 'all' || filter === 'everything') return true;
   if (filter === 'inbound') return isInbound(job);
-  return job.status === (filter === 'open' ? 'unreviewed' : filter);
+  return filter === 'open' ? job.status === 'unreviewed' && job.stage !== 'Closed' : job.status === filter;
 }
 export const inboundCount = jobs => jobs.filter(isInbound).length;
 // The four counters above the list (df 2/2, owner 13 Nov 2026: "only 4 cards"): Total matches and Applied ARE menu lists ('all', 'applied'), so their number is the menu's own
@@ -170,6 +171,7 @@ export function theirTurn(jobs, items, turns = {}) {
 const STATUS = {unreviewed: [t('helperFlow.new'), 'info'], saved: [t('helpers.savedPlain'), 'signal'], applied: [t('helpers.stageApplied'), 'good'], dismissed: [t('helpers.stageDismissed'), 'neutral']};
 const STAGE_TONE = {Rejected: 'bad', Withdrawn: 'neutral', 'No response': 'neutral', Offer: 'good'};
 export function statusPill(job) {
+  if (job.stage === 'Closed') return {label: stageText('Closed'), tone: 'neutral'};   // the posting is gone: not "Dismissed", which only the person does
   if (job.ready && job.status !== 'applied') return {label: READY_LABEL, tone: 'good'};   // filled on the server, waiting for your Submit (pages/jobs-ready.js)
   if (job.stage === 'Rejected' && ['Asked for feedback', 'Received feedback'].includes(job.feedback_status)) {
     return {label: `${stageText('Rejected')} · ${t(job.feedback_status === 'Received feedback' ? 'helperFlow.receivedFeedback' : 'helperFlow.askedFeedback')}`, tone: job.feedback_status === 'Received feedback' ? 'info' : 'warn'};
@@ -306,7 +308,7 @@ export const prepareState = (job, tracker = preparing) => {
 // batch Apply that found it gone). Said in a pop-up, so a job you were looking at doesn't vanish without a word.
 export function takenDown(before, after) {
   const was = new Map((before || []).filter(job => ['Saved', 'Kit ready'].includes(job.stage)).map(job => [job.url, job]));
-  return (after || []).filter(job => job.stage === 'Closed' && was.has(job.url));
+  return (after || []).filter(job => job.stage === 'Closed' && !job.closedByCheck && was.has(job.url));   // closed by its own check: its row already said so
 }
 
 /** Commands from the controls actually available in the Jobs toolbar. */

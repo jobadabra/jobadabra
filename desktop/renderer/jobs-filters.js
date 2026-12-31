@@ -13,7 +13,7 @@ export const DEFAULT_FILTERS = ['all'];
 // Saved and Dismissed live on both the old menu (a status) and the chips (a stage): one option each. A job counts when either says so
 // (columnOf folds the status into the stage), so neither old list loses a job.
 const STATUS_OPTIONS = [
-  {id: 'open', label: t('helperFlow.newMatches'), title: t('helperFlow.undecidedJobs'), test: job => !isInbound(job) && job.status === 'unreviewed'},
+  {id: 'open', label: t('helperFlow.newMatches'), title: t('helperFlow.undecidedJobs'), test: job => !isInbound(job) && job.status === 'unreviewed' && job.stage !== 'Closed'},
   // Plan 3/3, the Jobs check (owner, 19 Dec 2026): the jobs Full automation can take now. The rule is ready-groups.js readyGroups' `auto` group, handed in as `ctx.ready` (pages/jobs-auto-ready.js).
   {id: 'ready', label: t('helperFlow.readyAuto'), title: t('helperFlow.readyAutoTitle'), test: (job, _now, ctx) => !!ctx?.ready?.has(job.url)},
   {id: 'applied', label: t('helpers.stageApplied'), title: t('helperFlow.appliedMatches'), test: isSent},   // Why (df 2/2, owner 13 Nov 2026: "Sent only"): the same rule as the Applied card (jobs-view.js isSent)
