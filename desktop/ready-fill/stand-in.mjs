@@ -32,7 +32,7 @@ export function shapeOf(address) {
 export function openOf({trace, debug} = {}) {
   const read = new Map((Array.isArray(debug?.form) ? debug.form : []).map(field => [field?.label, field]));
   return (Array.isArray(trace) ? trace : []).filter(row => row?.required && row.outcome !== 'filled' && words(row.label, 1)).slice(0, MOST_OPEN).map(row => {
-    const field = read.get(row.label), offered = (Array.isArray(field?.options) ? field.options : []).map(each => words(typeof each === 'object' ? each?.label ?? each?.text : each, 60)).filter(Boolean).slice(0, 60);
+    const field = read.get(row.label), offered = (Array.isArray(field?.options) ? field.options : []).map(each => words(typeof each === 'object' ? each?.label ?? each?.text : each, 150)).filter(Boolean).slice(0, 300);
     const kind = kindOf(String(row.type || field?.type || ''), offered);
     return {label: words(row.label, 300), kind, options: kind === 'choice' ? offered : []};
   });

@@ -145,7 +145,7 @@ export function accountSketch() {
     type: el.type, label: clean(nameOf(el), 80), match: matchOf(el), ...ladderOf(el), ...optionOf(el),
     required: !!el.required || el.getAttribute('aria-required') === 'true' || !!(window.__jobadabraRequired?.untied?.(el) && window.__jobadabraRequired.marked(el)),
     at: (box => `${Math.max(0, Math.min(100, Math.round(100 * (box.left + box.width / 2) / innerWidth)))},${Math.max(0, Math.min(100, Math.round(100 * (box.top + box.height / 2) / innerHeight)))}`)((shown(el) ? el : window.__jobadabraReadBack.shownSlot(el)).getBoundingClientRect()),   // where it is on screen (% of the window): the closer look matches the picture to the control
-    ...(el.tagName === 'SELECT' ? {options: [...el.options].map(item => clean(item.text, 40)).filter(Boolean).slice(0, 40)} : {}),
+    ...(el.tagName === 'SELECT' ? {options: [...el.options].map(item => clean(item.text, 40)).filter(Boolean).slice(0, 300)} : {}),
     state: el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? 'checked' : 'unchecked') : (given(el) ? 'filled' : 'empty'), ...besideOf(el.type === 'file' && window.__jobadabraReadBack?.besideFile(el))}));   // an upload slot: the file it shows (read-back.js), not only the input's own list
   // What the page asks that its inputs do not say (page/asked-fields.js). Why (13 Dec 2026, measured): an answered "No" and an unanswered Yes/No pair read the same, and an upload field that
   // dropped its input once the file was in was missing, so the form judge rightly doubted finished forms. A pair's one inner box keeps its place (the number above), any other row goes last.
