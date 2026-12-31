@@ -1,0 +1,127 @@
+// The push to the account's copy on our servers (lib/store-push.js), against a fake server that keeps the route's rules: only with the yes, only the named fields,
+// only what changed, the same opId again after being offline, deletes, and two computers.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {OPS_MAX, pushStore, STATE_FILE} from '../../../lib/store-push.js';
+
+// Applies ops the way shared/store/sync.js does: a repeated opId does nothing again, a field is merged when the server still holds `was`.
+function server() {
+  const records = new Map(), ops = new Map(), requests = [];
+  let rev = 0;
+  const key = op => `${op.table}/${op.table === 'matches' ? op.urlKey : op.id}`;
+  const apply = op => {
+    if (ops.has(op.opId)) return ops.get(op.opId);
+    const held = records.get(key(op));
+    let result;
+    if (op.delete) {
+      if (held && held.rev !== op.base) result = {status: 'refused', why: 'newer'};
+      else { records.delete(key(op)); result = {status: 'ok', rev: ++rev}; }
+    } else if (!held && op.base > 0) result = {status: 'gone'};
+    else {
+      const data = op.table === 'lists' ? {} : {...held?.data};
+      for (const [field, value] of Object.entries(op.set)) if (!held || op.table === 'lists' || held.rev === op.base || data[field] === op.was?.[field]) data[field] = value;
+      records.set(key(op), {rev: ++rev, data});
+      result = {status: 'ok', rev, id: op.id};
+    }
+    ops.set(op.opId, result);
+    return result;
+  };
+  const post = async batch => { requests.push(batch); return {ok: true, results: batch.map(op => ({opId: op.opId, ...apply(op)}))}; };
+  return {records, requests, post, apply};
+}
+
+const computer = (yes = '2026-12-31T10:00:00Z') => {
+  const files = {}, settings = yes ? {storeConsent: {yes: {store: {version: 1, at: yes}}}} : {};
+  return {files, settings: () => settings, saveSettings: change => Object.assign(settings, change), readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }};
+};
+const on = fn => async () => {
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try { await fn(); } finally { delete process.env.JOBADABRA_SERVER_STORE; }
+};
+const job = (id, more = {}) => ({id, url: `https://jobs.example/${id}`, url_key: `https://jobs.example/${id}`, title: 'Nurse', stage: 'Saved', ...more});
+const tables = (...applications) => ({applications, matches: []});
+
+test('nothing leaves without the switch and the stored yes', async () => {
+  const site = server();
+  assert.deepEqual(await pushStore(computer(), {tables: tables(job('a')), post: site.post}), {ok: false, reason: 'no consent', sent: 0});
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try { assert.equal((await pushStore(computer(null), {tables: tables(job('a')), post: site.post})).reason, 'no consent'); } finally { delete process.env.JOBADABRA_SERVER_STORE; }
+  assert.equal(site.requests.length, 0);
+});
+
+test('only the named fields leave: never notes, letters, answers, contacts or what was said', on(async () => {
+  const site = server();
+  await pushStore(computer(), {tables: tables(job('a', {notes: 'SECRET', cover_letter: 'SECRET', answers_captured: 'SECRET', questions: 'SECRET', contact: 'SECRET', employer_feedback: 'SECRET', kit_inputs: 'SECRET'})), post: site.post});
+  assert.ok(site.requests.length && !JSON.stringify(site.requests).includes('SECRET'));
+}));
+
+test('a second push sends nothing; a change sends only that field; a job gone here is deleted there', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: tables(job('a'), job('b')), post: site.post});
+  assert.deepEqual(await pushStore(mac, {tables: tables(job('a'), job('b')), post: site.post}), {ok: true, sent: 0});
+  await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), post: site.post});
+  const [changed, gone] = site.requests.at(-1);
+  assert.deepEqual([changed.set, changed.was, gone.delete, gone.id], [{stage: 'Applied'}, {stage: 'Saved'}, true, 'b']);
+  assert.deepEqual([...site.records.keys()], ['applications/a']);
+}));
+
+test('a table that could not be read deletes nothing', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: tables(job('a')), post: site.post});
+  assert.equal((await pushStore(mac, {tables: {matches: []}, post: site.post})).sent, 0);
+  assert.equal(site.records.size, 1);
+}));
+
+test('offline, and an answer lost on the way, send the same opIds again and nothing happens twice', on(async () => {
+  const site = server(), mac = computer();
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: async () => { throw new Error('no network'); }})).reason, 'offline');
+  const lost = await pushStore(mac, {tables: tables(job('a')), post: async ops => { await site.post(ops); return {ok: false, error: 'no answer'}; }});
+  assert.equal(lost.reason, 'offline');
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post})).ok, true);
+  assert.equal(site.requests[0][0].opId, site.requests[1][0].opId);
+  assert.equal(site.records.get('applications/a').rev, 1);
+}));
+
+test('busy is sent again with the same opId', on(async () => {
+  const mac = computer(), seen = [];
+  const busy = async ops => { seen.push(...ops); return {ok: true, results: ops.map(op => ({opId: op.opId, status: 'busy'}))}; };
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: busy})).reason, 'busy');
+  await pushStore(mac, {tables: tables(job('a')), post: busy});
+  assert.equal(seen[0].opId, seen[1].opId);
+}));
+
+test('two computers: each merges its own field, and neither undoes the other', on(async () => {
+  const site = server(), mac = computer(), pc = computer();
+  await pushStore(mac, {tables: tables(job('a')), post: site.post});
+  await pushStore(pc, {tables: tables(job('a')), post: site.post});
+  await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), post: site.post});
+  await pushStore(pc, {tables: tables(job('a', {title: 'Senior nurse'})), post: site.post});
+  assert.deepEqual([site.records.get('applications/a').data.stage, site.records.get('applications/a').data.title], ['Applied', 'Senior nurse']);
+}));
+
+test('many records go in requests of at most 200', on(async () => {
+  const site = server();
+  await pushStore(computer(), {tables: tables(...Array.from({length: OPS_MAX + 5}, (_, i) => job(`j${i}`))), post: site.post});
+  assert.deepEqual(site.requests.map(batch => batch.length), [OPS_MAX, 5]);
+}));
+
+test('lists:meta only after the first upload finished, with the locked copy\'s date, and again when any list changed', on(async () => {
+  const site = server(), mac = computer();
+  const lists = {focus: [{id: 'f1', title: 'Call'}], applying: []};
+  await pushStore(mac, {tables: {matches: []}, lists, made: 'T1', post: site.post});
+  assert.ok(!site.records.has('lists/lists:meta'), 'applications were not read yet');
+  await pushStore(mac, {tables: tables(job('a')), lists, made: 'T2', post: site.post});
+  assert.equal(site.records.get('lists/lists:meta').data.made, 'T2');
+  await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), lists, made: 'T3', post: site.post});
+  assert.equal(site.records.get('lists/lists:meta').data.made, 'T2', 'no list changed');
+  await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), lists: {...lists, applying: [{id: 'a', step: 'ready'}]}, made: 'T4', post: site.post});
+  assert.equal(site.records.get('lists/lists:meta').data.made, 'T4');
+}));
+
+test('a new yes after a withdrawal sends everything again', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: tables(job('a')), post: site.post});
+  mac.saveSettings({storeConsent: {yes: {store: {version: 1, at: 'later'}}}});
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post})).sent, 1);
+  assert.equal(JSON.parse(mac.files[STATE_FILE]).yes, 'later');
+}));

@@ -1,0 +1,164 @@
+// Sends this computer's jobs, applications and the phone's lists to the account's copy on our servers: only what changed, again after being offline (off).
+// Contract: jobadabra-web docs/superpowers/specs/2026-12-30-server-store-design.md, "What the computer must push".
+// Invariants: nothing is sent without the stored yes (lib/store-consent.js); only the fields named in FIELDS leave (never CV, letters, answers, Profile, notes, messages);
+// a change keeps its opId until the site has answered it, so a repeat does nothing twice; a table that was not read is never taken for emptied; `lists:meta` only after the first upload finished.
+// Nothing calls pushStore yet. Guard: test/unit/main/store-push.test.js.
+import crypto from 'node:crypto';
+import {call} from './hosted-search.js';
+import * as storeConsent from './store-consent.js';
+
+export const STATE_FILE = 'store-push.json';
+export const OPS_MAX = 200, BYTES_MAX = 3_500_000;   // the route takes 200 changes and 4 MB a request
+export const ROUTE = '/api/store/sync';
+
+/** What leaves, picked by name: a new field of a record stays on this computer until somebody adds it here and to the test. */
+export const FIELDS = {
+  applications: ['url', 'title', 'company', 'location', 'work_mode', 'stage', 'fit', 'next_step', 'next_interview', 'applied_on', 'via', 'origin', 'source', 'contract', 'ats', 'posted', 'tier',
+    'seniority', 'created_at', 'updated_at'],
+  matches: ['url', 'title', 'company', 'location', 'work_mode', 'fit', 'reason', 'fit_detail', 'status', 'first_seen', 'tier', 'seniority', 'languages', 'salary', 'technologies', 'role_family',
+    'workload', 'remote_scope', 'contract', 'deadline', 'posted', 'found_via', 'apply_route', 'last_update'],
+};
+const LISTS = ['focus', 'applying'], META = 'lists/lists:meta';
+const stable = value => (Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, stable(value[k])])) : value);
+const same = (a, b) => JSON.stringify(stable(a ?? '')) === JSON.stringify(stable(b ?? ''));
+const picked = (table, row) => Object.fromEntries(FIELDS[table].filter(name => row[name] !== undefined && row[name] !== null).map(name => [name, row[name]]));
+
+/**
+ * The records as they would be sent: {"table/id": {table, id, urlKey, data}}. `tables`: {applications, matches}, each row with its `url_key`
+ * (the app's one normalised link); a row without one is left here. Two rows of one link are one record, the first. `lists`: {focus, applying}
+ * rows with an `id` and the approved fields, or undefined when they were not read.
+ */
+export function recordsOf(tables = {}, lists) {
+  const records = new Map();
+  for (const table of Object.keys(FIELDS)) {
+    const links = new Set();
+    for (const row of tables[table] || []) {
+      if (!row.id || !row.url_key || links.has(row.url_key)) continue;
+      links.add(row.url_key);
+      records.set(`${table}/${row.id}`, {table, id: String(row.id), urlKey: row.url_key, data: picked(table, row)});
+    }
+  }
+  for (const name of lists ? LISTS : []) {
+    (lists[name] || []).forEach(({id, ...fields}, order) => records.set(`lists/${name}:${id}`, {table: 'lists', id: `${name}:${id}`, data: {...fields, order}}));
+  }
+  return records;
+}
+
+// One change for a record that differs from what the site last took, or null. A list record is replaced whole; another sends the changed fields and what they were.
+function changeOf(record, held) {
+  if (held?.gone) return null;   // deleted on the server by someone: not brought back
+  if (held && same(held.data, record.data) && held.urlKey === record.urlKey) return null;
+  const before = held?.data || {};
+  const names = record.table === 'lists' || !held ? Object.keys(record.data) : [...new Set([...Object.keys(record.data), ...Object.keys(before)])].filter(name => !same(record.data[name], before[name]));
+  const set = Object.fromEntries(names.map(name => [name, record.data[name] ?? '']));
+  const was = record.table === 'lists' ? {} : Object.fromEntries(names.filter(name => Object.hasOwn(before, name)).map(name => [name, before[name]]));
+  return {table: record.table, id: held?.id || record.id, base: held?.rev || 0, set, ...(Object.keys(was).length ? {was} : {}), ...(record.urlKey ? {urlKey: record.urlKey} : {})};
+}
+
+/** The changes to send, each with its own new opId: [{key, data, op}]. Only tables that were read (`read`, a set of names) can have deletes. */
+export function changesOf(records, sent, read) {
+  const found = [];
+  for (const [key, record] of records) {
+    const op = changeOf(record, sent[key]);
+    if (op) found.push({key, data: record.data, op: {opId: crypto.randomUUID(), ...op}});
+  }
+  for (const [key, held] of Object.entries(sent)) {
+    const [table] = key.split('/');
+    if (records.has(key) || !read.has(table) || key === META) continue;   // the header is no list row
+    if (held.gone || !held.rev) { delete sent[key]; continue; }
+    found.push({key, data: null, op: {opId: crypto.randomUUID(), table, id: held.id || key.slice(table.length + 1), base: held.rev, delete: true, ...(held.urlKey ? {urlKey: held.urlKey} : {})}});
+  }
+  return found;
+}
+
+function batches(pending) {
+  const out = [];
+  let batch = [], bytes = 0;
+  for (const item of pending) {
+    const size = Buffer.byteLength(JSON.stringify(item.op));
+    if (batch.length && (batch.length >= OPS_MAX || bytes + size > BYTES_MAX)) { out.push(batch); batch = []; bytes = 0; }
+    batch.push(item);
+    bytes += size;
+  }
+  if (batch.length) out.push(batch);
+  return out;
+}
+
+// What one answer changes in the record of what the site holds. -> false when the same op must be sent again.
+function settle(state, {key, data, op}, result) {
+  if (!result || result.status === 'busy') return false;
+  const held = state.sent[key], urlKey = op.urlKey;
+  if (op.delete) {
+    if (result.status === 'ok' || result.why === 'newer' || result.why === 'sent') delete state.sent[key];
+  } else if (result.status === 'ok') state.sent[key] = {rev: result.rev, id: result.id || op.id, urlKey, data};
+  else if (result.status === 'gone') state.sent[key] = {gone: true};
+  else if (result.status === 'taken') state.sent[key] = {rev: result.rev, id: result.id, urlKey, data: {}};   // another record holds this link: the next round sends ours onto it
+  else if (result.status === 'invalid' || result.why === 'sent') state.sent[key] = {...held, id: held?.id || op.id, urlKey, data};   // never taken as it is: not asked again until it changes
+  // any other refusal (the lists not open there yet, a text not checked) stays unsent and is built again next time
+  if (result.status === 'ok' && op.table === 'lists' && key !== META) state.metaDue = true;
+  return true;
+}
+
+function load(storage, yes) {
+  let state = null;
+  try { state = JSON.parse(storage.readText(STATE_FILE)); } catch { /* none yet */ }
+  return state?.yes === yes ? state : {yes, first: false, metaDue: true, sent: {}, pending: []};   // another yes (given again after a withdrawal): the copy may be gone, send everything
+}
+
+/** This computer's own way to the route: {ok, results} or {ok: false, status, error}. */
+export const sitePost = (storage, options) => ops => call(storage, ROUTE, {...options, method: 'POST', body: {ops}});
+
+async function send(storage, state, post, counts) {
+  const save = () => storage.writeText(STATE_FILE, JSON.stringify(state));
+  for (const batch of batches(state.pending)) {
+    if (!storeConsent.agreed(storage, 'store')) return 'no consent';   // taken back while we were sending
+    save();   // the opIds are on disk before they leave
+    let answer;
+    try { answer = await post(batch.map(item => item.op)); } catch { answer = null; }
+    if (!answer?.ok) return answer?.error === 'no consent' ? 'no consent' : 'offline';
+    const results = new Map((answer.results || []).map(result => [result.opId, result]));
+    if ([...results.values()].some(result => result.why === 'no consent')) return 'no consent';
+    const done = new Set();
+    for (const item of batch) if (settle(state, item, results.get(item.op.opId))) { done.add(item.op.opId); counts.sent++; }
+    state.pending = state.pending.filter(item => !done.has(item.op.opId));
+    save();
+  }
+  return state.pending.length ? 'busy' : null;
+}
+
+async function run(storage, {tables, lists, made, language = 'en', post = sitePost(storage)}) {
+  if (!storeConsent.agreed(storage, 'store')) return {ok: false, reason: 'no consent', sent: 0};
+  const state = load(storage, storage.settings().storeConsent?.yes?.store?.at || ''), counts = {sent: 0};
+  const stop = reason => ({ok: false, reason, sent: counts.sent});
+  // What was on its way when we last stopped goes first, with the same opIds.
+  let failed = await send(storage, state, post, counts);
+  if (failed) return stop(failed);
+  const read = new Set([...Object.keys(FIELDS).filter(table => Array.isArray(tables?.[table])), ...(lists ? ['lists'] : [])]);
+  state.pending = changesOf(recordsOf(tables, lists), state.sent, read);
+  failed = await send(storage, state, post, counts);
+  if (failed) return stop(failed);
+  if (Object.keys(FIELDS).every(table => read.has(table))) state.first = true;
+  // The header the phone reads the date from: after the first upload, and whenever any list changed, with the locked copy's own `made`.
+  if (state.first && state.metaDue && lists && made) {
+    const held = state.sent[META];
+    state.pending = [{key: META, data: {made, language, version: 1}, op: {opId: crypto.randomUUID(), table: 'lists', id: 'lists:meta', base: held?.rev || 0, set: {made, language, version: 1}}}];
+    state.metaDue = false;
+    failed = await send(storage, state, post, counts);
+    if (failed || !state.sent[META]) state.metaDue = true;
+    if (failed) { storage.writeText(STATE_FILE, JSON.stringify(state)); return stop(failed); }
+  }
+  storage.writeText(STATE_FILE, JSON.stringify(state));
+  return {ok: true, sent: counts.sent};
+}
+
+const running = new WeakMap();
+/**
+ * Sends what changed since the last time. `tables`: recordsOf's (a table left out is not touched); `lists`, `made`, `language`: the phone's lists
+ * and the locked copy's own date; `post(ops)`: the route. -> {ok, sent} or {ok: false, reason: 'no consent' | 'offline' | 'busy', sent}. One push at a time:
+ * a call made while one runs waits for it and then runs.
+ */
+export function pushStore(storage, options = {}) {
+  const next = (running.get(storage) || Promise.resolve()).catch(() => {}).then(() => run(storage, options));
+  running.set(storage, next);
+  return next;
+}

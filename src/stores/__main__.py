@@ -54,7 +54,16 @@ def attach_file(stores, kwargs, env=None):
                                       str(kwargs.get('content_type') or 'application/octet-stream'))
 
 
+def server_copy(stores):
+    """{'applications': [...], 'matches': [...]}: every record with its `url_key` (base.url_key, the one normalised link), for the copy on our servers
+    (desktop/lib/store-push.js picks what leaves). Raises when a table cannot be read, so it is never taken for empty."""
+    return {name: [{**row, 'url_key': base.url_key(row.get('url'))} for row in getattr(stores, name).list()]
+            for name in ('applications', 'matches')}
+
+
 def call(stores, entity, method, kwargs):
+    if (entity, method) == ('server_copy', 'read') and not kwargs:
+        return server_copy(stores)
     if (entity, method) == ('applications', 'attach') and 'path' in kwargs and set(kwargs) <= {'app_id', 'name', 'content_type', 'path'}:
         return attach_file(stores, kwargs)
     if (entity, method) == ('job_page', 'read') and set(kwargs) == {'app_id'}:

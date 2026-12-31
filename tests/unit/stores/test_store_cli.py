@@ -29,6 +29,14 @@ class StoreCliTests(unittest.TestCase):
         code, answer = self.run_cli('call', 'applications', 'stages', stores=stores)
         self.assertEqual(answer['result'], {'https://x.example/1': 'Saved'})
 
+    def test_the_server_copys_read_gives_every_record_its_one_normalised_link(self):
+        stores = memory.open_store()
+        self.run_cli('call', 'applications', 'set_stage',
+                     json.dumps({'job': {'url': 'HTTPS://X.example/1/?utm_source=a'}, 'stage': 'Saved'}), stores=stores)
+        code, answer = self.run_cli('call', 'server_copy', 'read', stores=stores)
+        self.assertEqual((code, [row['url_key'] for row in answer['result']['applications']], answer['result']['matches']),
+                         (0, ['https://x.example/1'], []))
+
     def test_moves_bytes_private_and_unknown_methods_are_refused(self):
         for entity, method in (('applications', 'put'), ('applications', 'attach'),
                                ('applications', '_get'), ('applications', 'rows'), ('nosuch', 'list')):
