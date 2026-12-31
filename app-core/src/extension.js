@@ -26,7 +26,7 @@ import { answerRoute, promptMark } from './answer-route.js';
 import { PERMIT_ASKS_SCHEMA, PERMIT_RULE, applyPermits, searchText } from './work-answer.js';
 import { filledBlock } from './filled-fields.js';   // what the form already answers: context (A157)
 import { withWholeQuestions } from './same-question.js';
-import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js';
+import { DECLARES_RULE, DECLARES_SCHEMA, heldKinds, savedLines, settleDeclared, holdUnjudged } from './declared-facts.js'; import { originsOf } from './answer-origin.js';
 import { pointersBlock } from './saved-pointers.js';
 import { settled as settledAnswer, settleKnockouts } from './knockout-check.js';
 import { WRITTEN_RULE, reviewAnswer, draftWritten, writtenKinds } from './written-answer.js'; import { asksSomething, claimsOf } from './drafts-beside.js';
@@ -324,7 +324,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
     // Which kind each empty answer got, by field id (a legal one is kept as a kind; any other empty one is dropped): 11 Oct 2026, an attestation came back
     // empty and the log could not say whether as legal or normal. Ids and category words only, never a value.
     emptyKinds: all.filter((a) => known.has(a.field) && a.value === '').map((a) => `${String(a.field).slice(0, 60)}:${String(a.category || '').slice(0, 12)}`).slice(0, 10),
-    profileChars: String(profile || '').length,
+    profileChars: String(profile || '').length, origins: originsOf(all, { fields, lines, mine, kit }),
     declared: { checked: declared.asked || 0, held: declared.held || 0, ...(declared.homes?.length ? { homes: declared.homes } : {}), ...(declared.holds?.length ? { holds: declared.holds } : {}) }, ...(follow.said.length ? { follow_ups: follow.said.slice(0, 20) } : {}), ...(knockouts.counts ? { knockouts: knockouts.counts } : {}), ...(permits.counts ? { permits: permits.counts } : {}), ...(who.said?.length ? { demographics: who.said.slice(0, 20) } : {}), ...(claims.said.length ? { drafts: claims.said.slice(0, 20) } : {}),   // declarations about the person: asked about a saved line, left for them (counts only)
     answersChars: String(standard || '').length, kit: !!kit, stop: response.stop_reason || '', ms: Date.now() - startedAt,
     proposed: raw.filter((a) => known.has(a.field) && a.value !== '' && a.use === 'propose').length,
