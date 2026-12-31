@@ -86,6 +86,7 @@ test('a newer release with no download for this computer is told, on beta and st
   const good = release('0.9.121', ['Jobadabra-0.9.121-x64.exe'], {prerelease: true});
   assert.deepEqual(await run('beta', [good]), ['0.9.121', 0]);
   assert.deepEqual(await run('beta', [release('0.9.122', [], {prerelease: true}), good]), ['0.9.121', 1]);
+  assert.deepEqual(await run('beta', [release('0.9.120', [], {prerelease: true}), good]), ['0.9.121', 0], 'an older gap under a complete offer is no failure');
   assert.deepEqual(await run('stable', release('0.9.122', ['Jobadabra-0.9.122-arm64.zip'])), [null, 1]);
   assert.deepEqual(await run('stable', release('0.9.114', [])), [null, 0], 'an older release is no matter');
   assert.deepEqual(await run('stable', release('0.9.122', []), 'linux'), [null, 0]);
