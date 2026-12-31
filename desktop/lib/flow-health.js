@@ -149,14 +149,14 @@ let tracker = null;
 /** Starts this app's tracker with createFlowHealth's deps; null stops it. */
 export const startFlowHealth = deps => { tracker = deps ? quietly(() => createFlowHealth(deps)) || null : null; };
 /** One attempt that ends by what the app sees later, not by a promise (lib/apply-flow-watch.js). -> {step(name), end(outcome, reason)}; a no-op without a tracker. */
-export const startAttempt = (flow, route) => trying(flow, tracker?.start(flow, route));
+export const startAttempt = (flow, route) => trying(flow, tracker?.start(flow, route), route);
 
 // A connection's try is also kept for the person's own Report button (lib/connect-tries.js), whether or not technical reports are on.
 const CONNECTIONS = new Set(['gmail', 'google', 'ai', 'linkedin-jobs', 'notion', 'telegram', 'cloud', 'tg-cloud', 'extension']);
-function trying(flow, started) {
+function trying(flow, started, route) {
   const attempt = started || NO_ATTEMPT;
   if (!CONNECTIONS.has(flow)) return attempt;
-  const mine = beginTry(flow, {attempt: attempt.about?.().attempt});
+  const mine = beginTry(flow, {attempt: attempt.about?.().attempt, route});
   return {...attempt, reported: !!started,
     step(name) { stepTry(flow, mine, name); attempt.step(name); },
     end(outcome, reason = '') { endTry(flow, mine, outcome, reason); attempt.end(outcome, reason); },

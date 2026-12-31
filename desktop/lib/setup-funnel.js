@@ -37,3 +37,28 @@ export function lookAround(from, before, now = Date.now()) {
   const minutes = before.firstRunAt ? Math.max(0, Math.round((now - Date.parse(before.firstRunAt)) / 60000)) : null;
   return {step: 'look_around', from: STEPS.includes(from) ? from : 'other', minutes};
 }
+
+// Where setup stood when the person turned away (quit, or another app in front), and what became of the AI: fixed words only, sent as a "setup" report with step "left"
+// (the website's funnel ignores it). Why (31 Dec 2026): most new installs stop before a working AI, and one who tried nothing sent no report saying so.
+// `ai`: the last try to connect the AI that did not connect (lib/connect-tries.js), if any. -> null once setup is done.
+export function left(settings, ai) {
+  if (settings.setupDone) return null;
+  const where = STEPS.includes(settings.wizardStep) ? settings.wizardStep : 'welcome';
+  if (ai) return {step: 'left', where, way: ai.route || 'other', why: ai.stalled ? 'unfinished' : ai.reason === 'cancelled' ? 'cancelled' : 'failed', ...(ai.stalled ? {} : {code: ai.reason})};
+  if (!settings.aiEngine) return {step: 'left', where, way: 'none', why: 'not-tried'};
+  return {step: 'left', where, way: freeOn(settings) ? 'built-in' : settings.aiEngine, why: 'connected'};
+}
+
+/** Reports left() when the app loses the front or quits during setup; the same answer is not sent twice. */
+export function watchLeft({app, storage, getTelemetry, tries}) {
+  const report = () => {
+    const telemetry = getTelemetry(), event = telemetry && storage && left(storage.settings(), tries().ai);
+    const said = event && [event.where, event.way, event.why, event.code].join(' ');
+    if (!said || storage.settings().setupLeft === said) return;
+    storage.saveSettings({setupLeft: said});
+    telemetry.record('setup', event);
+    Promise.resolve(telemetry.flush()).catch(() => {});
+  };
+  app.on('browser-window-blur', report);
+  app.on('before-quit', report);
+}
