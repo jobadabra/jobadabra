@@ -1,4 +1,4 @@
-// The server-store questions (the account's copy; letting one phone read it), asked in the shared consent window (consent-ask.js) and recorded through storeConsentOpen/storeConsentGive (lib/store-consent.js). Until that lands (#5489) and something opens this window, nothing calls it. Nothing is shown while the site takes no
+// The server-store questions (the account's copy; letting one phone read it), asked in the shared consent window (consent-ask.js) and recorded through storeConsentOpen/storeConsentGive (lib/store-consent.js). Nothing is shown while the site takes no
 // yes (the store is off for everyone), and closing the window is no answer: nothing is recorded. Guard: test/unit/renderer/store-consent-ask.test.js.
 import {askConsent} from './consent-ask.js';
 import {PHONE_COPY_WORDS, STORE_WORDS} from './store-consent-words.js';
@@ -12,8 +12,8 @@ export async function askStore({pilot = window.pilot, ask = askConsent, announce
   return true;
 }
 
-/** For one phone of this computer: -> true only when they pressed Allow and our site kept it. Nothing is shown while the site takes no yes. */
+/** For one phone of this computer: -> true when they pressed Allow and our site kept it; 'failed' when they pressed it and it was not kept (to be asked again); else false. Nothing is shown while the site takes no yes. */
 export async function askPhoneCopy(id, {pilot = window.pilot, ask = askConsent} = {}) {
   if (!await pilot.storeConsentOpen() || await ask(PHONE_COPY_WORDS) !== true) return false;
-  return (await pilot.phoneStoreAccess(id, true))?.ok === true;
+  return (await pilot.phoneStoreAccess(id, true).catch(() => null))?.ok === true ? true : 'failed';
 }

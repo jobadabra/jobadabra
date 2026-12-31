@@ -2,14 +2,17 @@
 // Which is due: lib/store-ask.js. The words and the yes: store-consent-ask.js. Guard: test/unit/renderer/store-ask-once.test.js.
 import {slot as pops} from './popup-slot.js';
 import {askPhoneCopy, askStore} from './store-consent-ask.js';
+import {PHONE_FAILED_WORDS} from './store-consent-words.js';
 
 /** `on`: whether Always on is on. `pressed`: the person just turned it on, so the question follows their press (not held back by the one pop-up a day). */
-export async function offerStore(on, {pressed = false, pilot = window.pilot, slot = pops, busy = () => !!document.querySelector('dialog[open]'), copy = askStore, phone = askPhoneCopy} = {}) {
+export async function offerStore(on, {pressed = false, pilot = window.pilot, slot = pops, busy = () => !!document.querySelector('dialog[open]'), copy = askStore, phone = askPhoneCopy,
+  say = async () => { const {toastMessage} = await import('./pages/startup.js'); toastMessage({...PHONE_FAILED_WORDS, target: {view: 'settings', section: 'connections'}, tone: 'warn'}); }} = {}) {
   const next = on ? await pilot.storeAskDue().catch(() => null) : null;
   if (!next) return;
   const show = async question => {
+    // The phone's is kept as asked only once answered: an "Allow" that did not arrive is asked again at the next start, and said now.
+    if (question.question === 'phone') return (await phone(question.id, {pilot})) === 'failed' ? say() : pilot.storeAskShown(question);
     await pilot.storeAskShown(question);
-    if (question.question === 'phone') return phone(question.id, {pilot});
     if (!await copy({pilot})) return;
     const then = await pilot.storeAskDue();   // the person's own yes: its follow-up is no pop-up out of nowhere
     if (then) await show(then);

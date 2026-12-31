@@ -150,7 +150,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
       return {ok: true};
     }),
     /**
-     * One press for one phone: may it read the account's copy on our servers (`allow` false takes it back). Never called by the app itself; nothing calls it yet.
+     * One press for one phone: may it read the account's copy on our servers (`allow` false takes it back). Called only by the person's own "Allow" (renderer/store-consent-ask.js askPhoneCopy).
      * Only a phone in this computer's list, and a yes only while the person's own yes to the copy stands. -> {ok} or {ok: false, error: 'off' | 'not this computer' | 'no consent' | the site's}.
      */
     storeAccess: (id, allow) => queued(async () => {

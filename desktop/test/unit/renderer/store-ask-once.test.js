@@ -33,7 +33,7 @@ test('never over another window: it stays unasked', async () => {
 });
 
 test('the copy, and after a yes the phone; after a no, nothing more', async () => {
-  for (const [said, did] of [[true, ['shown copy', 'copy window', 'shown phone', 'phone window p1']], [false, ['shown copy', 'copy window']]]) {
+  for (const [said, did] of [[true, ['shown copy', 'copy window', 'phone window p1', 'shown phone']], [false, ['shown copy', 'copy window']]]) {
     const w = rig({said, dues: [{question: 'copy'}, {question: 'phone', id: 'p1'}]});
     await offerStore(true, w.given);
     await w.open();
@@ -47,4 +47,11 @@ test('right after the person turns Always on on it follows their press; at start
     await offerStore(true, {...w.given, pressed});
     assert.equal(!!w.offered().followed, pressed);
   }
+});
+
+test('an Allow that did not arrive is said, and the phone question stays due', async () => {
+  const w = rig({dues: [{question: 'phone', id: 'p1'}]});
+  await offerStore(true, {...w.given, phone: async () => 'failed', say: async () => { w.did.push('said'); }});
+  await w.open();
+  assert.deepEqual(w.did, ['said']);
 });
