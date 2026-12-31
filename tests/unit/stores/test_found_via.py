@@ -45,6 +45,21 @@ class FoundViaTests(unittest.TestCase):
         self.assertNotIn('found_via', matches_sync.record(empty, 'Open'), 'an unknown source writes nothing, so a known one is never cleared')
         self.assertNotIn('Found via', job_matches.properties(empty, 'Open'))
 
+    def test_a_match_found_closed_is_reopened_only_when_the_job_is_seen_again(self):
+        from src.stores import memory
+        url = 'https://jobs.example/role/3'
+        stores = memory.open_store()
+        job = {**scored(url, 70), 'last_seen_at': '2026-10-01T08:00:00+00:00'}
+        matches_sync.sync(stores.matches, [job])
+        stores.matches.set_status(url, 'Closed')   # its board no longer lists it (src/ledger_store.py close_gone)
+        matches_sync.sync(stores.matches, [job])   # still in the job file, not seen since
+        self.assertEqual(stores.matches.get(url)['status'], 'Closed')
+        matches_sync.sync(stores.matches, [job], applied_urls={url})   # applied to all the same: that is said
+        self.assertEqual(stores.matches.get(url)['status'], 'Applied')
+        stores.matches.set_status(url, 'Closed')
+        matches_sync.sync(stores.matches, [{**job, 'last_seen_at': '2999-01-01T00:00:00+00:00'}])
+        self.assertEqual(stores.matches.get(url)['status'], 'Open')
+
 
 if __name__ == '__main__':
     unittest.main()

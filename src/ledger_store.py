@@ -299,16 +299,49 @@ def sync(stores, now=None, no_response_days=ledger.NO_RESPONSE_DAYS, dry_run=Fal
     return f'Ledger sync: {len(apps)} applications, {logged} stage change(s) logged, {silent} moved to No response.'
 
 
+MATCH_BOARDS = 20   # job boards asked about unsaved matches in one run, the best-fit matches first: one read of each board's own list
+
+
+def _gone(url, company, silent):
+    """True only when the job's board lists jobs and no longer this one. `silent`: boards that could not tell, not asked again this run (a refusal is never retried)."""
+    board = ats.detect(url)
+    if board in silent:
+        return False
+    live = ats.is_live(url, company)
+    if live is None and board:
+        silent.add(board)
+    return live is False
+
+
+def _close_gone_matches(stores, silent, dry_run):
+    """Open matches nobody saved or applied to whose board no longer lists them → match status Closed (they leave the list, as a refresh removes them). Returns how many."""
+    stages, boards, closed = stores.applications.stages(), set(), 0
+    for row in sorted(stores.matches.list('Open'), key=lambda row: -float(row.get('fit') or 0)):
+        url = (row.get('url') or '').strip()
+        board = ats.detect(url)
+        if not board or stages.get(base.url_key(url)) or (board not in boards and len(boards) >= MATCH_BOARDS):
+            continue
+        boards.add(board)
+        if not _gone(url, row.get('company') or '', silent):
+            continue
+        print(f'Posting taken down, match closed: {url} · {row.get("title") or url}')
+        if not dry_run:
+            stores.matches.set_status(url, 'Closed')
+        closed += 1
+    return closed
+
+
 def close_gone(stores, open_urls=None, dry_run=False):
-    """Saved / Kit ready jobs whose posting was taken down → Closed (the kit stays). The job's own board decides; one
-    that can't tell closes nothing. Returns (summary line, ["Title (Company)", …]) as the Notion path."""
+    """Saved / Kit ready jobs whose posting was taken down → Closed (the kit stays), and unsaved matches too (_close_gone_matches). The job's own board decides; one
+    that can't tell closes nothing. Returns (summary line, ["Title (Company)", …] of the saved ones) as the Notion path.
+
+    Why (31 Dec 2026, a user, ref 41297806fac0650d): jobs that were no longer open stayed among the matches. `open_urls` (every job the store still counts as open, seen or not for 7 days)
+    skips nothing: those are the ones to ask about."""
     apps = stores.applications.list(stages=list(ledger.NOT_STARTED))
-    closed = []
+    closed, silent = [], set()
     for app in apps:
         url = (app['url'] or '').strip()
-        if not url or (open_urls is not None and url in open_urls):
-            continue
-        if ats.is_live(url, app['company']) is not False:
+        if not url or not _gone(url, app['company'], silent):
             continue
         current = stores.applications.get(url)  # read again: the owner may have started applying since
         if (current or {}).get('stage') not in ledger.NOT_STARTED:
@@ -318,4 +351,5 @@ def close_gone(stores, open_urls=None, dry_run=False):
         if not dry_run:
             stores.applications.update(current['id'], {'stage': 'Closed'})
         closed.append(name)
-    return f'Taken-down postings: {len(apps)} saved/kit-ready job(s), {len(closed)} closed.', closed
+    matches = _close_gone_matches(stores, silent, dry_run)
+    return f'Taken-down postings: {len(apps)} saved/kit-ready job(s), {len(closed)} closed; {matches} unsaved match(es) closed.', closed
