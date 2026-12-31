@@ -86,7 +86,7 @@ export async function apply(storage, {call, runEngine, now = new Date(), ...opti
   if (!there.ok) return {ok: false, reason: 'offline'};
   if (config && !notion) {
     await addBoards(storage, list(config.boards), call);
-    storage.writeText('config/search.json', JSON.stringify(config.search, null, 2) + '\n');
+    if (config.search && typeof config.search === 'object') storage.writeText('config/search.json', JSON.stringify(config.search, null, 2) + '\n');   // no search kept there: nothing is written, never the text "undefined"
     if (String(config.profile || '').trim()) saveLocal(storage, {profile: config.profile}, {backup: true});
   }
   const settings = importedSettings(storage.settings(), now);
