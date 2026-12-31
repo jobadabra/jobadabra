@@ -7,9 +7,10 @@ import {createStoreRun, EVERY_MS, FIRST_MS, stepId, storeLists, UNTRUSTED_MS} fr
 
 const ON = {JOBADABRA_SERVER_STORE: '1'};
 function rig({env = ON, demo = false, agreed = true, answer = {ok: true}} = {}) {
-  const did = [], clock = {at: 1_000_000};
+  const did = [], clock = {at: 1_000_000}, mine = {};
+  const storage = {settings: () => mine, saveSettings: patch => Object.assign(mine, patch)};
   const parts = {agreed: () => agreed, readTables: async () => { did.push('tables'); return {applications: [], matches: []}; }, pushStore: async () => { did.push('push'); return answer; }};
-  const run = createStoreRun({}, {env, demo, now: () => clock.at, log: () => {}, parts, lists: async () => { did.push('lists'); return null; }});
+  const run = createStoreRun(storage, {env, demo, now: () => clock.at, log: () => {}, parts, lists: async () => { did.push('lists'); return null; }});
   return {did, clock, run};
 }
 
@@ -60,4 +61,14 @@ test('every row the phone shows arrives in the copy, each Applying row with its 
   };
   assert.deepEqual(arrived(focus), arrived([focus[3], focus[1], focus[0], focus[2]]));
   assert.equal(stepId(focus[0]), stepId({...focus[0], headline: 'Reply to Ann today'}));
+});
+
+test('when the copy was last up to date: kept after a round that ended well, with nothing to send too; gone without the yes', async () => {
+  const w = rig();
+  await w.run.run();
+  assert.deepEqual(w.run.state(), {stopped: null, copiedAt: new Date(w.clock.at).toISOString()});
+  const failed = rig({answer: {ok: false, reason: 'not trusted'}});
+  await failed.run.run();
+  assert.deepEqual(failed.run.state(), {stopped: 'not trusted', copiedAt: null});
+  assert.deepEqual(rig({agreed: false}).run.state(), {stopped: null, copiedAt: null});
 });

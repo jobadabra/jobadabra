@@ -29,6 +29,7 @@ export function registerCloudHandlers(ctx) {
   registerPhoneHandlers({DEMO, ipcMain, link: phones, applying: phoneCopy.applying});   // the person's iPhone (lib/phone-link.js)
   const storeRun = createStoreRun(storage, {demo: DEMO, lists: phoneCopy.forStore});   // the account's copy on our servers (off; lib/store-run.js)
   storeRun.start({powerMonitor});
+  ipcMain.handle('storeCopyState', () => storeRun.state());
   registerHostedHandlers({DEMO, dialog, forgetPhones: phones.forgetAll, getWindow, ipcMain, powerMonitor, storage, toWindow, storeRun});   // hosted Always on: daily searches on our servers (lib/hosted-handlers.js)
   if (!DEMO) settle(storage).catch(error => appLog('cloud', `asking what our servers hold failed: ${error.message}`));   // a "Turn on" whose answer never came before a quit (lib/quit-always-on.js)
   // Always on: sign in to GitHub (code approved in the browser), then set up

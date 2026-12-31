@@ -24,19 +24,25 @@ export function storeLists(copy, focus = [], applying = []) {
   }), applying: copy.applying.map((row, i) => ({...row, url: rows[i]?.url || ''}))};
 }
 
-/** -> {run(), start({powerMonitor})}. `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
+/**
+ * -> {run(), start({powerMonitor}), state() -> {stopped: 'not trusted' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
+ * `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
 export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
   const use = {agreed: storeConsent.agreed, readTables, pushStore, ...parts};
   let running = null, waitUntil = 0;
+  const kept = () => ({stopped: storage.settings().storeStopped || null, copiedAt: storage.settings().storeCopiedAt || null});
+  const say = patch => { const was = kept(); if (Object.entries(patch).some(([key, value]) => was[key] !== value)) storage.saveSettings({...('stopped' in patch ? {storeStopped: patch.stopped} : {}), ...('copiedAt' in patch ? {storeCopiedAt: patch.copiedAt} : {})}); };
   const off = () => demo || !storeConsent.storeOn(env);
 
   async function once() {
-    if (off() || now() < waitUntil || !use.agreed(storage)) return null;
+    if (off() || now() < waitUntil) return null;
+    if (!use.agreed(storage)) { say({stopped: null, copiedAt: null}); return null; }
     const tables = await use.readTables(storage).catch(() => undefined);   // not read: the jobs are left as they are
     const shown = tables && await lists?.().catch(() => null);   // without the jobs no row could name its job: the lists wait
     const pushed = await use.pushStore(storage, {tables, ...(shown ? {lists: storeLists(shown.copy, shown.focus, shown.applying), made: shown.copy.made, language: shown.copy.language} : {})});
-    if (!pushed.ok) {
-      if (pushed.reason === 'not trusted') waitUntil = now() + UNTRUSTED_MS;
+    if (pushed.ok) say({stopped: null, copiedAt: new Date(now()).toISOString()});   // also when there was nothing to send
+    else {
+      if (pushed.reason === 'not trusted') { waitUntil = now() + UNTRUSTED_MS; say({stopped: pushed.reason}); }
       log('the copy was not brought up to date', {reason: pushed.reason});
     }
     return pushed;
@@ -54,5 +60,6 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     setInterval(run, EVERY_MS).unref?.();
     powerMonitor?.on('resume', () => setTimeout(run, AWAKE_MS).unref?.());
   }
-  return {run, start};
+  const state = () => (off() || !use.agreed(storage) ? {stopped: null, copiedAt: null} : kept());
+  return {run, start, state};
 }
