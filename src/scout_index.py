@@ -14,7 +14,7 @@ from collections import Counter
 from . import read_methods
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime, timedelta
-from . import geo, pool_tags, regions, scout_carry, scout_core, scout_kind_counts, scout_timing, scout_title_seed
+from . import geo, pool_tags, regions, scout_asked, scout_carry, scout_core, scout_kind_counts, scout_timing, scout_title_seed
 from .notion import cron_runs
 from .sources import ats, careers, host_pace
 from .scout_core import OUTCOMES, ensure_tables, _get_text, clean_name, key_for, now
@@ -184,6 +184,7 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
         (system, slug), meta = item
         if deadline is not None and time.monotonic() > deadline:
             return {'skipped': True, 'ats': system, 'slug': slug}
+        scout_asked.start()
         try:
             jobs = fetch(system, slug)
             if swiss_titles is not None:   # for the market coverage: the titles of this feed's jobs in Swiss places
@@ -215,14 +216,14 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
                     entry['recipe'] = recipe
             return {**entry, 'fits': tags} if tags else entry
         except Exception as error:  # noqa: BLE001 — a dead feed is reported, not fatal
-            return {'company': meta['company'], 'ats': system, 'slug': slug, 'error': f'{type(error).__name__}: {error}', 'busy': isinstance(error, host_pace.Busy)}
+            return {'company': meta['company'], 'ats': system, 'slug': slug, 'error': f'{type(error).__name__}: {error}', 'busy': isinstance(error, host_pace.Busy), 'unasked': scout_asked.never(error)}
 
     items = scout_carry.order(db, list(known.items()), today) if carry else list(known.items())
     judged_before = scout_carry.mixes(db) if carry else {}
     pool = ThreadPoolExecutor(max_workers=workers)
     timing = scout_timing.feed_pass(workers) if carry else contextlib.nullcontext()   # the central run only: where the workers' time goes (jobadabra-lab #87)
     try:
-        with timing:
+        with timing, scout_asked.watching():
             futures = [(item, pool.submit(check, item)) for item in items]
             # No waiting past the deadline (+ a short grace): a fetch already under way may sit for minutes behind a slow site, and the job's limit does not
             # wait for it (23 Oct 2026: 20 workers were in a fetch when the run was cancelled). Such a feed is skipped, and carried over when `carry` is on.
@@ -243,6 +244,8 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
     answered = [r for r in results if 'error' not in r and not r.get('skipped')]
     failed = [r for r in results if 'error' in r]
     quiet, fresh = health(db, answered, today, failed)
+    if scout_asked.line(failed):
+        print(scout_asked.line(failed))
     kept = sorted(({**r, 'fresh': fresh[(r['ats'], r['slug'])]} for r in answered if (r['ats'], r['slug']) not in quiet),
                   key=lambda r: (r['company'].lower(), r['ats'], r['slug']))
     if carry:
@@ -267,6 +270,8 @@ def health(db, entries, today, failed=()):
     carry_cutoff = (datetime.fromisoformat(today) - timedelta(days=scout_carry.CARRY_DAYS)).date().isoformat()
     quiet, fresh = set(), {}
     for entry in failed:
+        if entry.get('unasked'):   # no request was sent: it stays as due as it was (src/scout_asked.py)
+            continue
         key = (entry['ats'], entry['slug'])
         db.execute('INSERT OR IGNORE INTO feed_health (ats, slug, first_checked) VALUES (?, ?, ?)', (*key, today))
         db.execute('UPDATE feed_health SET fails = COALESCE(fails, 0) + 1, last_try = ? WHERE ats = ? AND slug = ?', (today, *key))
