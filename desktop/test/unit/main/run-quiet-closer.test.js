@@ -2,6 +2,7 @@
 // Running in the store for good; the app only READ it as lost after 30 minutes. The scenario: the app starts, and this Mac's Running rows that went quiet are closed as Failed,
 // said in words; a live run, a finished run and a GitHub run are left alone.
 import assert from 'node:assert/strict';
+import {pageKey} from '../../../lib/opened-rows.js';
 import fs from 'node:fs';
 import {test} from 'node:test';
 import * as runHistory from '../../../lib/run-history.js';
@@ -16,7 +17,7 @@ const at = minutesAgo => new Date(now - minutesAgo * MINUTE).toISOString();
 const page = (id, {status = 'Running', started = 120, edited = 90, trigger = 'Mac schedule'} = {}) => ({id, url: `https://app.notion.com/p/${id}`, created_time: at(started), last_edited_time: at(edited),
   properties: {Started: {date: {start: at(started)}}, Mode: {select: {name: 'run'}}, Status: {select: {name: status}}, Trigger: {select: {name: trigger}}, Summary: {rich_text: []}}});
 
-const HERE = pages => JSON.stringify(pages.map(each => each.url.replace(/-/g, '').toLowerCase()));   // lib/opened-rows.js: these rows were opened on this computer
+const HERE = pages => JSON.stringify(pages.map(each => pageKey(each.url)));   // lib/opened-rows.js: these rows were opened on this computer
 
 const play = async (pages, opened = pages) => {
   const calls = [];
@@ -76,6 +77,7 @@ test('a row is this computer\'s once the engine opened it here, and an import fo
   noteOpened(storage, `https://app.notion.com/p/${'7'.repeat(32)}`);
   assert.equal(openedHere(storage, `https://app.notion.com/p/${'7'.repeat(32)}`), true);
   assert.equal(openedHere(storage, `https://app.notion.com/p/${'6'.repeat(32)}`), false);
+  assert.equal(openedHere(storage, `https://www.notion.so/Jobs-check-3-new-jobs-${'7'.repeat(32)}?pvs=4`), true, 'the same page under another host, title and query');
   assert.match(fs.readFileSync(new URL('../../../lib/reset.js', import.meta.url), 'utf8'), new RegExp('rmSync\\(path\\.join\\(staged, OPENED_FILE\\)'), OPENED_FILE);
 });
 

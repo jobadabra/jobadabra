@@ -54,7 +54,7 @@ test('the next start closes a quiet row with the end this Mac saw, and says "not
   const play = async locals => {
     const calls = [];
     const fetcher = async (url, init) => { calls.push([init.method, String(url), init.body]); return json(init.method === 'POST' ? {results: [row()]} : row()); };
-    await history.closeQuiet({secret: () => 'token', settings: () => ({notionIds: {NOTION_CRON_RUNS_DB: 'db'}}), readText: () => JSON.stringify([row().url.replace(/-/g, '').toLowerCase()])}, {fetcher, locals});   // this computer opened the row (lib/opened-rows.js)
+    await history.closeQuiet({secret: () => 'token', settings: () => ({notionIds: {NOTION_CRON_RUNS_DB: 'db'}}), readText: () => JSON.stringify([row().url.slice(-32)])}, {fetcher, locals});   // this computer opened the row (lib/opened-rows.js)
     return saved(calls)[0];
   };
   const [status, words] = await play([local()]);
