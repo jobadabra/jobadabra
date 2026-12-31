@@ -37,6 +37,8 @@ async function moveWith(hidden, {handoff, judgeMs = 0} = {}) {
   });
   try {
     const answered = await jobs.start({id: 'practice', url});
+    // Why (31 Dec 2026, CI run of #5494): the page reports its values every 200 ms, so the report read at once could be from before the fill (name and e-mail empty on a filled copy).
+    for (const until = Date.now() + 5000; answered.state === 'shown' && !(site.seen.state?.first && site.seen.state?.email) && Date.now() < until;) await new Promise(resolve => setTimeout(resolve, 100));
     return {answered, said, seen: {...site.seen}, shown: jobs.shown('practice'), cdp: jobs.cdpOf('practice'), refused: jobs.shown('practice') ? (await browsers[0].state()).refused : [], notes,
       readAgain: () => handoffOver(jobs.cdpOf('practice')), end: () => jobs.end('practice')};
   } finally {
