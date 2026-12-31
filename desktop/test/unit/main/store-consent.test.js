@@ -265,3 +265,13 @@ test('the time of the last copy ends with that copy, wherever it was deleted, an
     assert.deepEqual(left(storage), [AT, 'taken'], name);
   }
 });
+
+test('a copy deleted on another computer takes each phone\'s Allow with it; a yes to older words keeps the copy and the Allow', async () => {
+  const phones = {phones: ['1:p1'], reads: ['p1']}, LATER = '2027-01-01T10:00:00.000Z';
+  for (const [name, theirs, left] of [['the same yes', {agreed: true, agreedAt: AT}, ['p1']], ['deleted, agreed to again', {agreed: true, agreedAt: LATER}, []], ['deleted', {}, []], ['older words', {agreedAt: AT}, ['p1']]]) {
+    const {storage, options} = rig({GET: site(theirs)});
+    storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}}, storeAsked: phones});
+    await consentState(storage, options);
+    assert.deepEqual(storage.settings().storeAsked.reads, left, name);
+  }
+});
