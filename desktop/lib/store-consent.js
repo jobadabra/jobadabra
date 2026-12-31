@@ -19,6 +19,8 @@ export function forgetPhones(storage) {
   const mine = storage.settings().storeAsked;
   if (mine?.phones?.length || mine?.reads?.length) storage.saveSettings({storeAsked: {...mine, phones: [], reads: []}});
 }
+// What the card says about a copy (lib/store-run.js) ends with that copy: over a new, still empty one the old time would be wrong.
+const forgetCopied = storage => { const {storeCopiedAt, storeStopped} = storage.settings(); if (storeCopiedAt || storeStopped) storage.saveSettings({storeCopiedAt: null, storeStopped: null}); };
 // A delete of everything our servers hold that they have not confirmed (lib/hosted-search.js erase): when it is done it takes any copy, a new one too. So until then nothing is sent, and no new yes is taken.
 const deleting = storage => !!hosted.state(storage).deleteOwed;
 
@@ -40,6 +42,7 @@ export function erasedHere(storage, done) {
   if (!done?.ok && !(deleting(storage) && kept(storage).yes)) return;
   keep(storage, {yes: null, owed: done.ok ? 0 : Date.now()});
   forgetPhones(storage);
+  forgetCopied(storage);
 }
 
 /** A withdrawal the site has not confirmed is told again. -> whether nothing is owed any more. */
@@ -61,6 +64,7 @@ export async function consentState(storage, options = {}) {
   const got = await hosted.call(storage, ROUTE, options);
   const theirs = (got.ok && got[KIND]) || {};
   if (theirs.open !== true || theirs.version !== WORDS_VERSION || deleting(storage)) return closed();
+  if (theirs.version === kept(storage).yes?.version && (theirs.agreedAt || '') !== kept(storage).yes.at) forgetCopied(storage);   // deleted, and perhaps agreed to again, on another computer
   // Not agreed, yet with a date: a yes to older words, whose copy is still there.
   keep(storage, {yes: theirs.agreed === true || theirs.agreedAt ? {version: theirs.agreed === true ? WORDS_VERSION : 0, at: theirs.agreedAt || ''} : null});   // the site's record is the truth, also after a restore
   return {open: true, agreed: agreed(storage)};
@@ -84,6 +88,7 @@ export async function give(storage, options = {}) {
   if (!usable() || deleting(storage)) return {ok: false, error: 'not available'};
   const sent = await hosted.call(storage, ROUTE, {...options, method: 'PUT', body: {kind: KIND, version: WORDS_VERSION}});
   if (!sent.ok) return {ok: false, error: sent.error};
+  if (!copyKept(storage)) forgetCopied(storage);   // a yes to changed words keeps the copy that is there
   keep(storage, {yes: {version: WORDS_VERSION, at: sent.agreedAt || ''}, owed: 0});
   return {ok: true};
 }
@@ -94,5 +99,6 @@ export async function withdraw(storage, options = {}) {
   keep(storage, {yes: null, owed: Date.now()});
   // The site keeps each phone's "Allow" inside the copy, so it goes too: with a new yes each phone is asked again (store-ask.js), or it would stay shut out unasked.
   forgetPhones(storage);
+  forgetCopied(storage);
   return {ok: await repeatWithdrawn(storage, options)};
 }

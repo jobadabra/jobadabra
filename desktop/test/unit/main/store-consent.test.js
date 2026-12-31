@@ -158,3 +158,19 @@ test('the phones that were allowed go with the copy, the ones asked and the ones
   forgetPhones(storage);
   assert.deepEqual(storage.settings().storeAsked, {copy: true, phones: [], reads: []});
 });
+
+test('the time of the last copy ends with that copy, wherever it was deleted, and stays through a yes to changed words', async () => {
+  const LATER = '2027-01-01T10:00:00.000Z', old = {storeCopiedAt: AT, storeStopped: 'taken', storeConsent: {yes: {version: WORDS_VERSION, at: AT}}}, left = storage => [storage.settings().storeCopiedAt, storage.settings().storeStopped];
+  for (const [name, answers, act] of [['always on off', {}, storage => erasedHere(storage, {ok: true})], ['taken back', {}, withdraw], ['deleted on another computer', {GET: site()}, consentState], ['agreed again on another computer', {GET: site({agreed: true, agreedAt: LATER})}, consentState]]) {
+    const {storage, options} = rig(answers);
+    storage.saveSettings(old);
+    await act(storage, options);
+    assert.deepEqual(left(storage), [null, null], name);
+  }
+  for (const [name, answers, yes, act] of [['the same yes', {GET: site({agreed: true, agreedAt: AT})}, WORDS_VERSION, consentState], ['changed words', {}, WORDS_VERSION - 1, give]]) {
+    const {storage, options} = rig(answers);
+    storage.saveSettings({...old, storeConsent: {yes: {version: yes, at: AT}}});
+    await act(storage, options);
+    assert.deepEqual(left(storage), [AT, 'taken'], name);
+  }
+});
