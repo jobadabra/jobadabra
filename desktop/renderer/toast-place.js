@@ -22,6 +22,15 @@ function openPanelLeft() {
   return null;
 }
 
+let box = null;
+/** #toasts, on the page. A dialog the pop-ups were in (startup.js overDialog) can go with no `close` event, or before it arrives, and take them along: they come back to the window.
+ *  Why (30 Dec 2026, JOBADABRA-APP-7G): every later notice then threw on a null #toasts. */
+export function toastsBox() {
+  box = document.getElementById('toasts') || box;
+  if (box && !box.isConnected) document.body.append(box);
+  return box;
+}
+
 /** Puts #toasts where it covers nothing. While they wait, each toast's clock stops (own-popup.js goesByItself listens for these two events). */
 export function placeToasts(toasts = document.getElementById('toasts')) {
   if (!toasts) return;

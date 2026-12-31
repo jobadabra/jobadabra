@@ -4,7 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {REASONS, scoreBucket} from '../intel.js';
 import {closeToast, goesByItself} from '../own-popup.js';
-import {$} from './core.js';
+import {toastsBox} from '../toast-place.js';
 
 export function askWhy(job) {
   const toast = Object.assign(document.createElement('div'), {className: 'toast why-toast'});
@@ -21,7 +21,7 @@ export function askWhy(job) {
   }
   toast.append(chips, closeToast(toast));
   toast.addEventListener('click', () => toast.remove());
-  $('toasts').append(toast);
+  toastsBox().append(toast);
   goesByItself(toast, 15000);
   return toast;
 }
