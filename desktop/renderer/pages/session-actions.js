@@ -134,6 +134,7 @@ export async function fillAgainSession(item) {
   endSending(item.id);
   startedApplying(sessionJob(item));
   // Owner, 19 Dec 2026, via 27: a Full automation job filled again in Background says why (lib/fill-again.js refillMode).
+  if (result.answersLost) toastMessage({title: t('pagesReadyTab.fillingAgain'), body: t('pagesReadyTab.noCopy'), target: sessionPlace(item), tone: 'info', kept: true});   // lib/open-flow.js
   if (result.capped) toastMessage({title: t('pagesReadyTab.fillingAgain'), body: t(CAPPED_WORDS[result.capped]), target: sessionPlace(item), tone: 'info', kept: true});
   const next = result.sessions?.[0];
   if (next && shared.openSessionId === item.id) shared.openSessionId = next;

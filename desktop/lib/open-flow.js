@@ -40,11 +40,13 @@ export function createOpenFlow({stateOf = () => '', start = startAttempt} = {}) 
     for (const id of ids) seen(id, stateOf(id) || 'queued');   // the browser may have it already
   };
   /** One press of Continue: `work()` -> lib/fill-again.js's answer. `hadAnswers()`: asked before the work, which may let the old form go. `route`: the store's kind. */
-  async function continued(route, hadAnswers, work) {
-    const attempt = quietly(() => start('continue', route)), had = quietly(hadAnswers) === true;
+  async function continued(route, hadAnswers, work, noCopy = () => false) {
+    const attempt = quietly(() => start('continue', route)), had = quietly(hadAnswers) === true, bare = quietly(noCopy) === true;
     quietly(() => attempt.step('press'));
     let answer;
     try { answer = await work(); } catch (error) { quietly(() => attempt.end('failed', 'failed')); throw error; }
+    // Why (31 Dec 2026, a Windows update from 0.9.63, which kept no forms): the form was filled again with nothing said, so the person could not know to type their own entries again.
+    const lost = !!answer?.ok && answer.how === 'fresh' && had && bare;
     quietly(() => {
       if (!answer?.ok) { const code = refusedCode(answer); return attempt.end(THEIR_TURN.has(code) ? 'handoff' : 'failed', code); }
       if (answer.how === 'fresh' && had) return attempt.end('failed', 'answers-lost');
@@ -52,7 +54,7 @@ export function createOpenFlow({stateOf = () => '', start = startAttempt} = {}) 
       if (answer.how === 'running' && !(answer.sessions || []).some(id => stateOf(id) === 'queued')) return attempt.end('ok', 'running');
       return waitFor(attempt, answer.sessions || [], ['fresh', 'running'].includes(answer.how) ? answer.how : 'kept');
     });
-    return answer;
+    return lost ? {...answer, answersLost: true} : answer;
   }
   /** One Apply batch in the hidden browser: `work()` -> its answer; `prepared()`: whether kits or CVs were made first, so its seconds are not compared with a batch that was ready. A batch that started nothing ends here as the person's turn: lib/batch-flow.js says why. */
   async function batch(route, work, prepared = () => false) {
