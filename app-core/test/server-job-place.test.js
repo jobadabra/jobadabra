@@ -2,8 +2,8 @@
 // Why (31 Dec 2026, a measured run): "do you live where this role is?" stayed a suggestion on our server, which was never told the job's place.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {answerForm} from '../../../../app-core/src/extension.js';
-import {createAnswerer} from '../../../ready-fill/night-ai.mjs';
+import {answerForm} from '../src/extension.js';
+import {createAnswerer} from '../../desktop/ready-fill/night-ai.mjs';
 
 const URL_ = 'https://forms.example.test/apply', HOME = 'Lives in Zurich, Switzerland.';
 const FIELDS = [{field: 'live', label: 'Do you currently reside in the location specified for this role?', type: 'select', options: ['Yes', 'No']}, {field: 'from', label: 'From where do you intend to work?', type: 'text'}];
