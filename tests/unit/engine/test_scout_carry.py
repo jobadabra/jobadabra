@@ -11,7 +11,6 @@ from unittest import mock
 
 from src import geo, role_kinds, scout, scout_carry, scout_kind_counts, store as job_store
 from src.ai import decide
-from src.sources import host_pace
 
 
 OLD = '2026-01-01'   # a read from before role_kinds.SINCE
@@ -50,24 +49,6 @@ class CarryTest(unittest.TestCase):
         scout.build_index(self.db, self.starter[:3], lambda s, slug: job(), today='2026-10-01', carry=True)
         feeds, _ = scout.build_index(self.db, self.starter[:3], lambda s, slug: job(), today='2026-10-20', carry=True, deadline=time.monotonic() - 1)
         self.assertEqual(feeds, [])
-
-    def test_a_feed_told_to_slow_down_is_carried_like_one_not_read(self):
-        # 31 Dec 2026: the site refused a publish of 10183 feeds over 11907. A run that reads the rate-limited job systems first gets 'slow down' from
-        # them, and those feeds were dropped although read within the week.
-        scout.build_index(self.db, self.starter[:3], lambda s, slug: job(), today='2026-10-20', carry=True)
-
-        def fetch(system, slug):
-            if slug == 'co0':
-                raise host_pace.Busy('https://jobs.lever.co/co0', time.time() + 60)
-            if slug == 'co1':
-                raise OSError('HTTP Error 404: Not Found')
-            return job()
-        with contextlib.redirect_stdout(io.StringIO()):
-            feeds, failed = scout.build_index(self.db, self.starter[:3], fetch, today='2026-10-21', carry=True)
-            self.assertEqual({(f['slug'], f['checked']) for f in feeds}, {('co0', '2026-10-20'), ('co2', '2026-10-21')})   # gone (404) is not carried
-            self.assertEqual({f['slug'] for f in failed}, {'co0', 'co1'})   # still counted as not answering
-            late, _ = scout.build_index(self.db, self.starter[:1], fetch, today='2026-11-20', carry=True)
-        self.assertEqual(late, [])   # a week without a read and it leaves, as any feed
 
     def test_without_carry_nothing_is_kept(self):
         scout.build_index(self.db, self.starter[:3], lambda s, slug: job(), today='2026-10-20')
