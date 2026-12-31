@@ -7,6 +7,7 @@ import {whysFor} from './answer-why.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as engine from './store/engine.js';
+import {addMissingCv} from './cv-catch-up.js';
 import {placesNow as askPlacesNow} from './places-now.js';
 import {posting as crawledPosting} from './pipeline-commands.js';
 import * as store from './store/index.js';
@@ -122,7 +123,8 @@ export function registerJobPageHandlers({ipcMain, storage, DEMO, here, log, dial
   }));
   ipcMain.handle('jobPageFiles', timed('job files', async (url, appId) => {
     if (DEMO) return demoPage(url).files || [];
-    return jobFilesOf(storage, appId, {call});
+    const files = await jobFilesOf(storage, appId, {call});
+    return await addMissingCv(storage, appId, url, files, {call}) ? jobFilesOf(storage, appId, {call}) : files;
   }));
   // Why each answer of a sent form is what it is: from this computer's own record, never from the store (answer-why.js).
   ipcMain.handle('answerWhys', timed('answer whys', async url => (DEMO ? demoPage(url).whys || [] : whysFor(storage, url))));
