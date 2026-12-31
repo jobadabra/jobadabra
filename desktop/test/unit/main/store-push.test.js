@@ -189,6 +189,18 @@ test('many records go in requests of at most 200', on(async () => {
   assert.deepEqual(site.requests.map(batch => batch.length), [OPS_MAX, 5]);
 }));
 
+test("a quiet day still moves the header's date, once it is an hour old, and only after a round that read everything", on(async () => {
+  const site = server(), mac = computer(), lists = {focus: [{id: 'f1', title: 'Call'}], applying: []}, made = () => site.records.get('lists/lists:meta').data.made;
+  const at = (hour, minute = 0) => `2026-12-31T${hour}:${String(minute).padStart(2, '0')}:00.000Z`;
+  await pushStore(mac, {tables: tables(job('a')), lists, made: at(10), post: site.post});
+  await pushStore(mac, {tables: tables(job('a')), lists, made: at(10, 59), post: site.post});
+  assert.equal(made(), at(10));
+  await pushStore(mac, {tables: {matches: []}, lists, made: at(12), post: site.post});
+  assert.equal(made(), at(10), 'applications were not read');
+  await pushStore(mac, {tables: tables(job('a')), lists, made: at(12), post: site.post});
+  assert.equal(made(), at(12));
+}));
+
 test('lists:meta only after the first upload finished, with the locked copy\'s date, and again when any list changed', on(async () => {
   const site = server(), mac = computer();
   const lists = {focus: [{id: 'f1', title: 'Call'}], applying: []};

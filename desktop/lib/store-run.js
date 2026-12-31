@@ -1,4 +1,4 @@
-// When the account's copy on our servers is brought up to date: a minute after the app starts, after sleep, right after the yes, and every quarter of an hour; only what changed is sent (off).
+// When the account's copy on our servers is brought up to date: soon after a change, a minute after the app starts, after sleep, right after the yes, and every quarter of an hour; only what changed is sent (off).
 // Invariants: without the switch nothing is started, read or asked; without the yes nothing is read or asked; the demo never runs it; one run at a time; a computer the site does not trust yet waits for hours, not minutes.
 // Today it sends the jobs, applications and the phone's lists (lib/store-push.js). Guard: test/unit/main/store-run.test.js.
 import crypto from 'node:crypto';
@@ -8,7 +8,7 @@ import * as storeConsent from './store-consent.js';
 import {pushStore} from './store-push.js';
 import {readTables} from './store-push-read.js';
 
-export const FIRST_MS = 60_000, AWAKE_MS = 30_000, EVERY_MS = 15 * 60_000, UNTRUSTED_MS = 6 * 60 * 60_000;
+export const FIRST_MS = 60_000, AWAKE_MS = 30_000, EVERY_MS = 15 * 60_000, SOON_MS = 45_000, UNTRUSTED_MS = 6 * 60 * 60_000;
 
 /** A Focus step's id on the server: from what it is about, so it stays while the step stays and its words change. */
 export const stepId = item => crypto.createHash('sha256').update([item.kind, item.page_id || item.job_url || item.title].join('|')).digest('hex').slice(0, 16);
@@ -25,7 +25,7 @@ export function storeLists(copy, focus = [], applying = []) {
 }
 
 /**
- * -> {run(), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'many gone' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
+ * -> {run(), changed(name, value), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'many gone' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
  * `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
 export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
   const use = {agreed: storeConsent.agreed, readTables, pushStore, ...parts};
@@ -52,6 +52,21 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     return pushed;
   }
 
+  const seen = new Map();
+  let soon = null;
+  /** What a screen shows changed (`value`: the new one): one push after a quiet SOON_MS, so a burst is one. The same value again asks for nothing; the quarter-hour stays the safety net. */
+  function changed(name, value) {
+    if (off() || !use.agreed(storage)) return;
+    const mark = crypto.createHash('sha256').update(JSON.stringify(value ?? null)).digest('base64');
+    if (seen.get(name) === mark) return;
+    seen.set(name, mark);
+    clearTimeout(soon);
+    soon = setTimeout(send, SOON_MS);
+    soon.unref?.();
+  }
+  // A change while a run is under way may have missed it: once that run ends, another goes (never two at once). A long wait after a refusal holds here too (once()).
+  const send = () => (running ? running.then(send) : run());
+
   // A call made while one runs gets that run's answer: the next timer sends what it missed.
   const run = () => {
     running ||= once().catch(error => { log('the copy could not be brought up to date', {error: String(error?.message || error).slice(0, 120)}); return null; }).finally(() => { running = null; });
@@ -65,5 +80,5 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     powerMonitor?.on('resume', () => setTimeout(run, AWAKE_MS).unref?.());
   }
   const state = () => (off() || !use.agreed(storage) ? {stopped: null, copiedAt: null} : kept());
-  return {run, start, state};
+  return {run, changed, start, state};
 }

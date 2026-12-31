@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {phoneLists} from '../../../lib/phone-lists.js';
 import {leftOut, recordsOf} from '../../../lib/store-push.js';
-import {createStoreRun, EVERY_MS, FIRST_MS, stepId, storeLists, UNTRUSTED_MS} from '../../../lib/store-run.js';
+import {createStoreRun, EVERY_MS, FIRST_MS, SOON_MS, stepId, storeLists, UNTRUSTED_MS} from '../../../lib/store-run.js';
 
 const ON = {JOBADABRA_SERVER_STORE: '1'};
 function rig({env = ON, demo = false, agreed = true, answer = {ok: true}} = {}) {
@@ -86,4 +86,32 @@ test('jobs that could not be read do not move the date the copy was last up to d
   const run = createStoreRun(storage, {env: ON, log: () => {}, parts, lists: async () => null});
   await run.run();
   assert.equal(run.state().copiedAt, '2026-12-30T10:00:00.000Z');
+});
+
+test('changes are sent once, after a quiet moment; the same value again asks for nothing; a refusal still waits', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  const w = rig(), pushes = () => w.did.filter(step => step === 'push').length;
+  for (const jobs of [[1], [1, 2], [1, 2, 3]]) { w.run.changed('jobs', jobs); t.mock.timers.tick(SOON_MS - 1); }
+  await settle(); assert.equal(pushes(), 0);
+  t.mock.timers.tick(1); await settle(); assert.equal(pushes(), 1);
+  w.run.changed('jobs', [1, 2, 3]); t.mock.timers.tick(SOON_MS); await settle(); assert.equal(pushes(), 1);
+  const refused = rig({answer: {ok: false, reason: 'taken'}});
+  await refused.run.run();
+  refused.run.changed('jobs', [1]); t.mock.timers.tick(SOON_MS); await settle();
+  assert.equal(refused.did.filter(step => step === 'push').length, 1);
+});
+
+test('a change made while a push runs is sent after it, never beside it', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  let release, live = 0, most = 0, pushes = 0;
+  const storage = {settings: () => ({}), saveSettings: () => {}};
+  const parts = {agreed: () => true, readTables: async () => ({applications: [], matches: []}), pushStore: async () => { pushes++; most = Math.max(most, ++live); if (pushes === 1) await new Promise(done => { release = done; }); live--; return {ok: true, sent: 1}; }};
+  const run = createStoreRun(storage, {env: ON, log: () => {}, parts, lists: async () => null});
+  const first = run.run(); await settle();
+  run.changed('focus', [1]); t.mock.timers.tick(SOON_MS); await settle();
+  assert.equal(pushes, 1);
+  release(); await first; await settle();
+  assert.deepEqual([pushes, most], [2, 1]);
 });
