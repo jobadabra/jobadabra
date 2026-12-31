@@ -6,7 +6,7 @@
 // Usage (workflow .github/workflows/pr-labels.yml): node tools/conflict-label.mjs. Needs GH_TOKEN and GITHUB_REPOSITORY. No test file: a tool of our own, checked by running it (owner, 3 Nov 2026; #3078).
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {addLabel} from './gitar-label.mjs';
+import {addLabel} from './pr-labels.mjs';
 
 // Why (owner, 30 Oct 2026): orange, a warning, apart from Gitar's yellow "approved with suggestions" (fbca04) and red "changes requested" (d73a4a).
 export const CONFLICT = {name: 'Merge conflict', color: 'f66a0a', description: 'Conflicts with its base branch: merge main into it'};
@@ -34,10 +34,10 @@ export function settle(read, {tries = 6, pause = () => {}} = {}) {
   return prs;
 }
 
-// Why (3 Nov 2026, owner chose "One retry on GitHub errors"): gh goes through tools/gh_retry.py like gitar-label.mjs: one retry on GitHub's 500/502/503/504 only.
+// Why (3 Nov 2026, owner chose "One retry on GitHub errors"): gh goes through tools/gh_retry.py like pr-labels.mjs: one retry on GitHub's 500/502/503/504 only.
 const gh = (...args) => execFileSync('python3', [fileURLToPath(new URL('./gh_retry.py', import.meta.url)), ...args], {encoding: 'utf8'});
 
-/** Applies one edit: an add goes through gitar-label's addLabel (the label is created only when gh says the repo lacks it); a removal never creates it. */
+/** Applies one edit: an add goes through pr-labels' addLabel (the label is created only when gh says the repo lacks it); a removal never creates it. */
 export function apply(repo, edit, run = gh) {
   if (edit.add) addLabel(repo, edit.pr, CONFLICT, run);
   else run('pr', 'edit', String(edit.pr), '--remove-label', CONFLICT.name, '-R', repo);

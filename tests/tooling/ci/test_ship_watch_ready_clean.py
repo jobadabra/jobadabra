@@ -33,7 +33,7 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
         self.log, self.pidfile = self.tmp / 'ship.log', self.tmp / 'watch.pid'
 
     def watch(self, mergestates, twins='', labels='Gitar: approved', reviews=None, heads='', claude=None, variables=None, var_every='0', now='2027-01-01T00:00:00Z', main_says='held'):
-        """One look per line of mergestates (the fewest that show the case: a look costs about 3 s of bash), then the PR closes. Every look: Gitar approved, the gate green (newest row), no draft."""
+        """One look per line of mergestates (the fewest that show the case: a look costs about 3 s of bash), then the PR closes. Every look: the gate green (newest row), no draft."""
         self.log.write_text('ship: opened\n')
         looks = len(mergestates)
         files = {'states': 'OPEN\n' * looks + 'CLOSED\n', 'drafts': 'false\n' * (looks + 1), 'labels': (labels + '\n') * (looks + 1), 'mergeables': '', 'fixes': '', 'checks': '', 'runs': 'gate\n' * (looks + 1),
@@ -68,11 +68,16 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
         lines = self.watch(['blocked', 'clean', 'clean'])
         self.assertEqual([line for line in lines if 'READY' in line], ['ship: READY #7 new1'], lines)
 
-    def test_a_stale_approval_beside_a_pending_gitar_label_is_never_ready(self):
-        """11 Nov 2026: the label keeps the older verdict beside "reviewing" / "not started"; READY needs the approval to be for the current head."""
-        for pending in ('Gitar: reviewing', 'Gitar: not started'):
-            lines = self.watch(['clean'], labels=f'Gitar: approved,{pending}')
-            self.assertFalse(any('READY' in line for line in lines), (pending, lines))
+    def test_with_claude_reviews_off_no_review_is_waited_for(self):
+        """31 Dec 2026 (Gitar cancelled): the variable is missing or not "true", so green checks and a clean merge state are READY, whatever old labels the PR carries."""
+        for claude in (None, 'false'):
+            lines = self.watch(['clean'], labels='Gitar: reviewing', claude=claude)
+            self.assertTrue(any('READY' in line for line in lines), (claude, lines))
+
+    def test_an_unread_review_switch_never_makes_a_pr_ready_unreviewed(self):
+        """A rate limit or an outage on the first read of CLAUDE_REVIEW_ENABLED counts as on."""
+        lines = self.watch(['clean'], labels='', variables=['refused'])
+        self.assertFalse(any('READY' in line for line in lines), lines)
 
     def test_a_pr_with_a_claude_label_is_ready_on_claude_approved_only(self):
         """13-14 Nov 2026 (cr 2a, owner: "replace Gitar with Claude Code review"): a PR carrying a "Claude: …" label is READY only on "Claude: approved" AND a newest review of ours that approves THIS head
@@ -179,17 +184,17 @@ class ShipWatchReadyCleanTest(unittest.TestCase):
             self.assertTrue(getattr(module, 'WAKE', getattr(module, 'EVENT', None)).match(lines[0]), tool)
 
     def test_with_the_reviewer_off_a_leftover_claude_label_never_holds_a_pr_back(self):
-        """14 Nov 2026 (owner: "disable Claude for now"; coordinator mac-95): every new PR carried "Claude: not reviewed" and could never be READY. Off (no variable, or not "true") = Gitar's label alone;
+        """14 Nov 2026 (owner: "disable Claude for now"; coordinator mac-95): every new PR carried "Claude: not reviewed" and could never be READY. Off (no variable, or not "true") = no review is waited for;
         on = the Claude rule above."""
         for claude in (None, 'false', ''):
-            lines = self.watch(['clean'], labels='Claude: not reviewed,Gitar: approved', heads=SHA, claude=claude)
+            lines = self.watch(['clean'], labels='Claude: not reviewed', heads=SHA, claude=claude)
             self.assertTrue(any('READY' in line for line in lines), (claude, lines))
-        self.assertFalse(any('READY' in line for line in self.watch(['clean'], labels='Claude: not reviewed,Gitar: approved', heads=SHA, claude='true')), 'on: the Claude rule holds it')
-        self.assertFalse(any('READY' in line for line in self.watch(['clean'], labels='Claude: not reviewed,Gitar: reviewing', heads=SHA)), 'off: Gitar still has to approve')
+        self.assertFalse(any('READY' in line for line in self.watch(['clean'], labels='Claude: not reviewed', heads=SHA, claude='true')), 'on: the Claude rule holds it')
+        self.assertFalse(any('READY' in line for line in self.watch(['clean'], labels='Working on PR comments', heads=SHA)), 'off: a session still at work holds it')
 
-    def test_a_deleted_variable_turns_a_running_watcher_to_gitar_only_at_once(self):
-        """Gitar on #4162: a watcher that read "true" and then finds the variable deleted (404) is off, not "keep the last answer" (that is for outages)."""
-        labels = 'Claude: not reviewed,Gitar: approved'
+    def test_a_deleted_variable_turns_a_running_watcher_off_at_once(self):
+        """#4162: a watcher that read "true" and then finds the variable deleted (404) is off, not "keep the last answer" (that is for outages)."""
+        labels = 'Claude: not reviewed'
         lines = self.watch(['clean', 'clean'], labels=labels, heads=SHA, variables=['true', '404'])
         self.assertEqual([line for line in lines if 'READY' in line], [f'ship: READY #7 {SHA[:7]}'], lines)
         lines = self.watch(['clean'], labels=labels, heads=SHA, variables=['true'])

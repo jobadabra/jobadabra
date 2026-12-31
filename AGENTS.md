@@ -102,7 +102,7 @@ them from colliding in one checkout:
   **Never write the extension's version:** `extension/manifest.json` holds the base (`"0.9"`); the build stamps the rest (`desktop/scripts/extension-stamp.mjs`:
   the count of commits that changed `extension/`), so extension PRs no longer conflict with each other (13 Oct 2026).
   The checks take minutes: run **`tools/ship.sh --background`** (returns at once, names its log; with 2+ commits add `--title="<what the whole PR does>"`, the PR's title names the whole PR); the log's last line is `ship: DONE <sha>`, `ship: REVIEW #n <url>` or
-  `ship: FAILED …` (after REVIEW the log goes on with `ship: MERGED`, `CLOSED`, `RED`, `GREEN`, `READY`; the watcher starts when the PR opens, also after FAILED): wait for `^ship: (DONE|FAILED|REVIEW|MERGED|CLOSED|RED|GREEN|READY|COMMENT|GITAR STALE|CODEX FAILED)` with `sh tools/ship-wait.sh <log>` run in the background, again after each event until MERGED, CLOSED, DONE or FAILED (a Monitor ends after 30 min, before most merges); never a foreground wait (8 Oct 2026: a run cut off by a timeout and piped through `tail` showed nothing). By hand it is still
+  `ship: FAILED …` (after REVIEW the log goes on with `ship: MERGED`, `CLOSED`, `RED`, `GREEN`, `READY`; the watcher starts when the PR opens, also after FAILED): wait for `^ship: (DONE|FAILED|REVIEW|MERGED|CLOSED|RED|GREEN|READY|COMMENT|CODEX FAILED)` with `sh tools/ship-wait.sh <log>` run in the background, again after each event until MERGED, CLOSED, DONE or FAILED (a Monitor ends after 30 min, before most merges); never a foreground wait (8 Oct 2026: a run cut off by a timeout and piped through `tail` showed nothing). By hand it is still
   `git fetch && git rebase origin/main && git push origin <topic>:main` (fast-forward only; rejected: fetch, rebase, push again).
 - **Keep worktrees after landing**; never remove another session's. `tools/worktree.sh prune` (dry run; `--yes` acts; by hand or monthly) removes
   folders whose branch is fully on origin/main and untouched for 7 days (`JP_PRUNE_DAYS`), keeping the branch, uncommitted/untracked work, and
@@ -120,9 +120,8 @@ them from colliding in one checkout:
 - Read-only work and Notion-only updates don't need a worktree.
 
 ### PR feedback status
-When you actually start addressing PR comments, run `GITHUB_REPOSITORY=<owner/repo> node tools/gitar-label.mjs working <pr-number>`. When handing off without a push, clear it with `gh pr edit <pr-number> --remove-label "Working on PR comments" -R <owner/repo>`. A push or later Gitar approval also clears it. The watcher only reports comments; detecting feedback does not mean an agent has started work.
+When you actually start addressing PR comments, run `GITHUB_REPOSITORY=<owner/repo> node tools/pr-labels.mjs working <pr-number>`. When handing off without a push, clear it with `gh pr edit <pr-number> --remove-label "Working on PR comments" -R <owner/repo>`. A push also clears it. The watcher only reports comments; detecting feedback does not mean an agent has started work.
 
-**Gitar is never asked (13 Nov 2026, ra; owner: "Close it, retire asks (Recommended)"; "When Gitar not replying, just reopen the PR fresh"):** no `Gitar review` comment and no reply in one of its threads by hand or by script (Gitar refuses the account's comments for 10-30 minutes). A fixed finding gets no reply; a head with no Gitar review shows as `ship: GITAR STALE #n` after ~10 min green: `~/.claude/skills/reopen-pr-fresh/reopen-fresh.sh <owner/repo> <pr>`.
 Never re-run `tools/ship.sh` to re-arm a watcher (it rebases and pushes): use `tools/ship-watch.sh <pr> <log> <pidfile> <owner/repo>`.
 
 ### Change tiers: pick one, say it in one line, stop when it is met (6 Oct 2026)
