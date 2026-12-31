@@ -38,7 +38,9 @@ SYSTEM = """You sort job titles for one job seeker. You get their search (the ro
 numbered list of job titles, in any language. Sort each title into one of three groups. `fit`: the kind of job they look for: the same \
 work under another name or in another language counts ("Client Advisor" or "Collaborateur Magasin" for a shop seller; "Content Creator - \
 Photo" for a photographer); each role word they wrote is a job they look for, at any seniority and in any language. `near`: a close neighbour \
-of their work at a similar level, work they could also apply to with the same skills. Leave out other kinds of work (software, \
+of their work at a similar level, work they could also apply to with the same skills. The same sector, workplace or project is not \
+enough: another trade or profession, with its own training and daily tasks, is left out, also when many such titles are in the list. Judge \
+each title by itself. Leave out other kinds of work (software, \
 finance, marketing management, legal…), and titles of the work their ruled-out words name (the same word in another sense is no reason). \
 Leave out a posting that is no job of its own (an open or unsolicited application: "Open sollicitatie", "Candidature spontanée", \
 "Initiativbewerbung"), and selling or demonstrating a product to customers ("Solutions Engineer", "Sales Engineer", pre-sales) for \
@@ -48,6 +50,8 @@ a level ("Senior First Officer" is a pilot rank) is judged by its work. A title 
 Owner" is no pilot). When unsure between `fit` and `near`, say `fit` if the daily work is what one of their role words names, else `near`; when \
 unsure whether to leave a title out, say `near`: a later step scores each neighbour before it is shown."""
 
+# Why the same-sector sentence (31 Dec 2026, #5374): a carpenter's sort answered `fit` for gas and electricity technicians, a whole batch at a time; on 20 calls of that case
+# 9 kept two or more wrong titles, with it 1 (tools/pick-cases.py, case carpenter-brussels).
 PROMPT = hashlib.sha1(SYSTEM.encode()).hexdigest()   # the SYSTEM a search's kept answers were sorted under (_current)
 STAMP = '#PROMPT'   # its key inside a search's entry: a kept title is lower-cased (_norm), so never this
 NEAR = '#NEAR'   # the key of a search's neighbour titles (a list): kept True like a fit one, and named here so the list and the scorer can tell them apart
