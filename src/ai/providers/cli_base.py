@@ -15,6 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from ...press.clock import Late
 from ..slots import Slots
 from .contract import Adapter, AiError, AiUnusable, AiLimit, Attachment, Response, SUBSCRIPTION, TextBlock, plus
 from .schema import parse_json, problems
@@ -41,6 +42,10 @@ def without_ai_keys(parent=None):
 
 class CliError(AiError):
     """The CLI didn't give an answer (timeout, a crash, unreadable output)."""
+
+
+class CliLate(CliError, Late):
+    """The call's slot came free after the search's time was over: not asked."""
 
 
 class CliUnusable(CliError, AiUnusable):
@@ -135,10 +140,10 @@ class CliAdapter(Adapter):
                 began = time.monotonic()
                 # Why (sa, 11 Nov 2026, local p10 search): calls asked at 36-46 s got their slot at 141-163 s, after the search's AI steps had stopped at 135 s, and
                 # ran the search to 173 s. The clock's rule is that no AI call starts once the run's time is over (src/press/clock.py ended): a call that was asked
-                # in time and waited past it is not started; its caller takes it as any failed call (the item waits for the next search).
+                # in time and waited past it is not started; the item waits for the next search, and score and enrich count it as late, not failed (CliLate; Sentry APP-6J).
                 from ... import time_budget
                 if time_budget.ended(now=began) and not time_budget.ended(now=asked):
-                    raise CliError(f"{CLOCK_UP} {self.tool} had a free slot")
+                    raise CliLate(f"{CLOCK_UP} {self.tool} had a free slot")
                 reached = True
                 try:
                     out = self.ask(args, prompt, folder, wait, key)

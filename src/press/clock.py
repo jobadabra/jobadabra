@@ -26,19 +26,28 @@ from .. import budget_tape
 from . import budget, resume
 
 
+class Late(Exception):
+    """An AI call that was not asked: the run's time was over when its turn came. The item waits for the next search; nothing failed."""
+
+
 class Calls:
     """The seconds one batch's AI calls took, split by how each ended (thread-safe): `lost` is the share spent on calls that failed.
     Why (#3058, 3 Nov 2026): a pace divided the whole batch's seconds, failed calls included, by the scores that worked ("about 10.8 s each"
     against 3 s on a tester whose key answered 401), and the next batch shrank to 3 of 303."""
     def __init__(self):
         self.worked = self.failed = 0.0
+        self.late = 0   # calls not asked (Late): run() answers None for them
         self._lock = threading.Lock()
 
     def run(self, call, *args):
-        """call(*args), its time counted as worked or failed."""
+        """call(*args), its time counted as worked or failed; None, counted in `late`, when it was not asked in time."""
         began = time.monotonic()
         try:
             result = call(*args)
+        except Late:
+            with self._lock:
+                self.late += 1
+            return None
         except BaseException:
             self._add('failed', time.monotonic() - began)
             raise
