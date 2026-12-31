@@ -26,6 +26,19 @@ class FakeClient:
     shape = staticmethod(lambda answer: answer)   # a test's own model: what it writes back instead (an item left out, another layout)
 
 
+class KeptTests(unittest.TestCase):
+    def test_many_keys_are_looked_up_together_not_one_query_each(self):
+        # 31 Dec 2026: the central scout's 24 readers ask up to 60 titles a call; a query a key made each wait for the interpreter's lock 60 times.
+        db, asked = sqlite3.connect(':memory:'), []
+        decide.remember('t', {f'k{n}': 'yes' for n in range(700)}, ('yes',), db=db)
+        db.execute("INSERT INTO decisions VALUES ('t', '7', 'yes', '2000-01-01')")
+        db.set_trace_callback(lambda sql: asked.append(sql) if sql.startswith('SELECT') else None)
+        keys = [f'k{n}' for n in range(700)] + ['unknown', 'k1', 7]
+        self.assertEqual(decide.kept('t', keys, db), {**{f'k{n}': 'yes' for n in range(700)}, 7: 'yes'})   # the caller's own keys come back
+        self.assertLessEqual(len(asked), 2)
+        self.assertNotIn(7, decide.kept('t', [7], db, since='2001-01-01'))   # an answer kept before `since` is not one
+
+
 class DecideTests(unittest.TestCase):
     def setUp(self):
         decide._calls['n'] = 0
