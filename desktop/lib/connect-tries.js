@@ -4,15 +4,17 @@
 // never an address, a password, a code, a cookie, a token or a page's text. Guard: test/unit/main/connect-tries.test.js.
 const tries = new Map();     // connection -> the try to report
 const newest = new Map();    // connection -> the number of the press that may still write it
+const routes = new Map();    // connection -> which way the last press went (a fixed word): beside the try, so the person's Report stays as it was
 let presses = 0;
 const CODE = /^[a-z][a-z0-9_-]{0,39}$/, ATTEMPT = /^[A-Za-z0-9_-]{1,40}$/;
 const word = value => (typeof value === 'string' && CODE.test(value) ? value : '');
 const id = value => (typeof value === 'string' && ATTEMPT.test(value) ? value : '');
 
 /** A press at `connection` began: until it ends it is a stall with no answer (the button shows it after a minute). A press on top of a waiting one keeps the first start. -> its number, for end and step. */
-export function beginTry(connection, {attempt = ''} = {}, now = Date.now()) {
+export function beginTry(connection, {attempt = '', route = ''} = {}, now = Date.now()) {
   const mine = ++presses, waiting = tries.get(connection);
   newest.set(connection, mine);
+  routes.set(connection, word(route));
   tries.set(connection, {step: waiting?.stalled ? waiting.step : '', reason: 'no-answer', attempt: id(attempt), stalled: true, at: waiting?.stalled ? waiting.at : now});
   return mine;
 }
@@ -37,6 +39,9 @@ export function endTry(connection, mine, outcome, reason = '', now = Date.now())
 
 /** It connected: nothing left to report, and an older press still waiting writes nothing. */
 export const connected = connection => { tries.delete(connection); newest.delete(connection); };
+
+/** Which way the last press at `connection` went ('built-in', 'cli'…), or ''. */
+export const routeOf = connection => routes.get(connection) || '';
 
 /** -> {connection: {step, reason, seconds, attempt, stalled, at}} of the tries that did not connect (or have not yet). */
 export const connectTries = (now = Date.now()) => Object.fromEntries([...tries].map(([connection, kept]) => [connection, kept.stalled ? {...kept, seconds: Math.max(0, Math.round((now - kept.at) / 1000))} : {...kept}]));
