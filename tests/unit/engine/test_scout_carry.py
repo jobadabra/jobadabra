@@ -50,6 +50,18 @@ class CarryTest(unittest.TestCase):
         feeds, _ = scout.build_index(self.db, self.starter[:3], lambda s, slug: job(), today='2026-10-20', carry=True, deadline=time.monotonic() - 1)
         self.assertEqual(feeds, [])
 
+    def test_the_log_says_how_old_the_unread_feeds_are_and_what_is_behind_them(self):
+        def feed(slug, jobs):
+            return {'ats': 'lever', 'slug': slug, 'jobs': jobs}
+        scout_carry.keep(self.db, [feed('fresh', 3)], '2026-10-19')
+        scout_carry.keep(self.db, [feed('old', 5)], '2026-10-01')
+        scout_carry.ensure_health(self.db)
+        self.db.execute("INSERT INTO feed_health (ats, slug, first_checked, fails) VALUES ('workable', 'gone', '2026-10-01', 2)")
+        line = scout_carry.unread_line(self.db, [('lever', 'fresh'), ('lever', 'old'), ('workable', 'gone'), ('lever', 'new')], '2026-10-20')
+        self.assertIn('1 day or less: 1 feeds with 3 jobs', line)
+        self.assertIn('over 7 days: 1 feeds with 5 jobs', line)
+        self.assertIn('never read: 2 feeds (1 failed when tried; workable 1, lever 1)', line)
+
     def test_without_carry_nothing_is_kept(self):
         scout.build_index(self.db, self.starter[:3], lambda s, slug: job(), today='2026-10-20')
         self.assertEqual(self.db.execute("SELECT name FROM sqlite_master WHERE name = 'feed_entries'").fetchall(), [])

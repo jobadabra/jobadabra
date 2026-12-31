@@ -4,6 +4,7 @@ Tests: tests/unit/engine/test_scout_carry.py."""
 
 import json
 import urllib.request
+from collections import Counter
 from datetime import datetime, timedelta
 
 from . import role_kinds, scout_overrun
@@ -86,6 +87,33 @@ def carried(db, skipped, at):
     return out
 
 
+def unread_line(db, left_over, at):
+    """One log line about the feeds the deadline left unread: how long ago each was last read and how many jobs it listed then, carried or not.
+    Why (31 Dec 2026): a run left 6,052 feeds unread and its log could not say how old they were or what was behind them."""
+    ensure(db)
+    ensure_health(db)
+    day = datetime.fromisoformat(at).date()
+    ages = {name: [0, 0] for name in ('1 day or less', '2-3 days', f'4-{CARRY_DAYS} days', f'over {CARRY_DAYS} days')}
+    never, stale, tried = Counter(), Counter(), 0
+    for system, slug in left_over:
+        row = db.execute('SELECT entry, verified_at FROM feed_entries WHERE ats = ? AND slug = ?', (system, slug)).fetchone()
+        if not row:
+            never[system] += 1
+            tried += bool(db.execute('SELECT 1 FROM feed_health WHERE ats = ? AND slug = ? AND fails > 0', (system, slug)).fetchone())
+            continue
+        age = (day - datetime.fromisoformat(row[1][:10]).date()).days
+        bucket = list(ages)[0 if age <= 1 else 1 if age <= 3 else 2 if age <= CARRY_DAYS else 3]
+        stale[system] += age > CARRY_DAYS
+        ages[bucket][0] += 1
+        ages[bucket][1] += int(json.loads(row[0]).get('jobs') or 0)
+    read = ', '.join(f'{name}: {feeds} feeds with {jobs} jobs' for name, (feeds, jobs) in ages.items())
+    def by_system(counts):
+        return ', '.join(f'{system} {count}' for system, count in counts.most_common(6) if count)
+    old = f' ({by_system(stale)})' if by_system(stale) else ''
+    new = f'; {by_system(never)}' if never else ''
+    return f'Scout: not read this run, by last read: {read}{old}; never read: {sum(never.values())} feeds ({tried} failed when tried{new})'
+
+
 def unread(db, left_over, failed, at):
     """carried() for the feeds this run has no answer about: those it did not reach (`left_over`) and those whose site told us to slow down (`failed` with `busy`).
     Why (31 Dec 2026): a slow-down says nothing about the feed. Dropped as failed, the job systems that limit us took thousands of feeds read that week out of one
@@ -94,6 +122,8 @@ def unread(db, left_over, failed, at):
     again = carried(db, busy, at)
     if busy:
         print(f'Scout: {len(busy)} feeds were told to slow down; {len(again)} of them are carried over from their last read')
+    if left_over:
+        print(unread_line(db, left_over, at))
     return carried(db, left_over, at) + again
 
 
