@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import {test} from 'node:test';
 import {FLOWS, begin, cancel, fail, receive} from '../../../lib/oauth-handoff.js';
-import {isOauthHandoff} from '../../../lib/oauth-handoff-route.js';
+import {handleOauthHandoff, isOauthHandoff} from '../../../lib/oauth-handoff-route.js';
 import {routeTable} from '../../../lib/server-routes.js';
+import * as notionOAuth from '../../../lib/notion-oauth.js';
 
 const SECRET = 'FAKE-secret-value-1234567890';
 function serve(flow) {
@@ -124,4 +125,34 @@ test('a throwing private failure observer cannot stop timeout/open resolution or
     const plainOpen = begin(flow); fail(flow, 'unchanged');
     assert.deepEqual(await plainOpen.result, {ok: false, error: 'unchanged'});
   }
+});
+
+// Three connects ended with only "did not answer" and nothing to say whether anything had arrived (31 Dec 2026).
+test('an old tab answering during a new try is refused, said, logged without secrets, and the try ends as stale', async t => {
+  const server = await serve('notion-connect');
+  t.after(() => { cancel('notion-connect'); server.close(); });
+  const first = begin('notion-connect');
+  const second = begin('notion-connect', {timeout: 300, staleError: 'older tab'});
+  assert.equal((await first.result).error, 'Cancelled.');
+  const old = await send(server, 'notion-connect', {state: first.state, access_token: SECRET});
+  assert.equal(old.status, 400);
+  assert.match(old.body, /earlier try\. Finish in the newest tab, or press Connect again/);
+  assert.deepEqual(await second.result, {ok: false, error: 'older tab', stale: true});
+});
+
+test('a Connect with Notion that only an older tab answered ends with words that say what to do', async t => {
+  const server = await serve('notion-connect');
+  t.after(() => { cancel('notion-connect'); server.close(); });
+  const {ok, stale, error} = await notionOAuth.connect(url => send(server, 'notion-connect', {state: 'o'.repeat(new URL(url).searchParams.get('state').length), access_token: SECRET}), {timeout: 300});
+  assert.deepEqual([ok, stale], [false, true]);
+  assert.match(error, /newest tab, or press Connect again/);
+});
+
+test('every answer from the browser is logged as taken or refused, never with its token or state', async () => {
+  const lines = [], log = (...line) => lines.push(line), res = {writeHead() {}, end() {}};
+  const {state, result} = begin('notion-connect');
+  for (const given of ['x'.repeat(43), state]) await handleOauthHandoff({method: 'POST', url: '/notion-connect/callback'}, res, Buffer.from(String(new URLSearchParams({state: given, access_token: SECRET}))), {log});
+  await result;
+  assert.deepEqual(lines.map(line => line[2]), [{flow: 'notion-connect', answer: 'refused'}, {flow: 'notion-connect', answer: 'taken'}]);
+  assert.ok(![SECRET, state].some(secret => JSON.stringify(lines).includes(secret)));
 });

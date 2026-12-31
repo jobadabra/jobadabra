@@ -2,7 +2,8 @@
 // (website shared/oauth-handoff.js; app lib/oauth-handoff.js receive() keeps it only for the state this app made and is waiting on). The result is in the body, never in an address, so it
 // does not stay in the browser's history (independent review, 3 Nov 2026). Why (3 Nov 2026, Gitar on web#336): the result must land on the consenting person's machine only.
 // Guard: test/unit/main/oauth-handoff.test.js (real requests to a real local server, every flow).
-import {FLOWS, receive} from './oauth-handoff.js';
+import {log as appLog} from './log.js';
+import {FLOWS, receive, turnedAway} from './oauth-handoff.js';
 
 const flowOf = url => /^\/([a-z-]+)\/callback(?:\?|$)/.exec(String(url))?.[1] || '';
 
@@ -15,10 +16,12 @@ main{max-width:420px;padding:32px;text-align:center}h1{font-size:22px;margin:0 0
 <body><main><h1>${title}</h1><p>${text}</p></main></body></html>`;
 
 /** The route handler: POST only (a GET, with or without a query, is dropped unread); the answer says nothing but whether Jobadabra took it. */
-export async function handleOauthHandoff(req, res, body) {
+export async function handleOauthHandoff(req, res, body, {log = appLog} = {}) {
   const flow = flowOf(req.url);
   const given = new URLSearchParams(body?.toString() || '');
   const taken = req.method === 'POST' && receive(flow, given);
+  // Why (31 Dec 2026): three Notion connects ended with nothing to say whether an answer had arrived. The flow and the verdict only: never the token, code or state.
+  log('oauth', 'answer from the browser', {flow, answer: taken ? 'taken' : 'refused'});
   res.writeHead(taken ? 200 : 400, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'});
   // Why (#4601, 11 Dec 2026): a connection that failed in the browser ends the app's wait (a tester's Connect Gmail waited on), and the page never says Connected for it.
   if (taken && given.get('error')) {
@@ -26,5 +29,6 @@ export async function handleOauthHandoff(req, res, body) {
     return;
   }
   res.end(taken ? card('Connected ✓', 'Go back to Jobadabra: it takes it from here. You can close this tab.', true)
-    : card('Not connected', 'Jobadabra was not waiting for this. Start again from the Jobadabra app.', false));
+    : card('Not connected', turnedAway(flow) ? 'This tab is from an earlier try. Finish in the newest tab, or press Connect again in Jobadabra.'
+      : 'Jobadabra was not waiting for this. Start again from the Jobadabra app.', false));
 }

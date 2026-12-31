@@ -22,14 +22,16 @@ export function cancel(flow) {
 /**
  * Start waiting for a flow. -> {state, result}: open the website with `state`; `result` resolves to {ok: true, fields} (the website's fields, without `state`) or {ok: false, error}
  * after `timeout` (`timeoutError` says what to do then) or a cancel. Optional synchronous `onFailureResult(answer, reason)` privately observes timeout/open failures only; its return is ignored.
+ * An answer for another state while this one waits (a tab left over from an earlier press) is refused: that tab's page says so (turnedAway), and a timeout then says `staleError` with `stale: true`.
  */
-export function begin(flow, {timeout = 5 * 60 * 1000, timeoutError = 'The website didn\'t answer in 5 minutes. Try again.', onFailureResult} = {}) {
+export function begin(flow, {timeout = 5 * 60 * 1000, timeoutError = 'The website didn\'t answer in 5 minutes. Try again.', staleError = timeoutError, onFailureResult} = {}) {
   if (!FLOWS.includes(flow)) throw new Error(`unknown hand-off flow: ${flow}`);
   cancel(flow);
   const state = crypto.randomBytes(32).toString('base64url');
   const result = new Promise(resolve => {
+    const expired = () => (mine.stale ? failureResult(mine, {ok: false, error: staleError, stale: true}, 'stale') : failureResult(mine, {ok: false, error: timeoutError}, 'timeout'));
     const mine = {state, onFailureResult, done: answer => { clearTimeout(mine.timer); resolve(answer); },
-      timer: setTimeout(() => { if (waiting.get(flow) === mine) waiting.delete(flow); resolve(failureResult(mine, {ok: false, error: timeoutError}, 'timeout')); }, timeout)};
+      timer: setTimeout(() => { if (waiting.get(flow) === mine) waiting.delete(flow); resolve(expired()); }, timeout)};
     waiting.set(flow, mine);
   });
   return {state, result};
@@ -53,7 +55,11 @@ export function fail(flow, error) {
 export function receive(flow, query) {
   const mine = waiting.get(flow);
   const given = Buffer.from(String(query?.get?.('state') ?? '')), wanted = mine ? Buffer.from(mine.state) : null;   // bytes, not characters: a non-ASCII state must not make timingSafeEqual throw
-  if (!wanted || given.length !== wanted.length || !crypto.timingSafeEqual(given, wanted)) return false;
+  if (!wanted) return false;
+  if (given.length !== wanted.length || !crypto.timingSafeEqual(given, wanted)) {
+    mine.stale = true;
+    return false;
+  }
   const fields = {};
   for (const [key, value] of query.entries()) {
     if (key === 'state') continue;
@@ -64,3 +70,6 @@ export function receive(flow, query) {
   mine.done({ok: true, fields});
   return true;
 }
+
+/** Whether the wait of `flow` under way has refused an answer meant for another press. */
+export const turnedAway = flow => !!waiting.get(flow)?.stale;

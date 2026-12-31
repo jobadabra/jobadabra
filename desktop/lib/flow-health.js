@@ -50,7 +50,7 @@ export const FLOWS = {
   dismiss: {steps: ['close', 'store'], limitMs: 5 * MIN, reasons: ['store-refused', 'form-not-closed']},
   // A connection's try (lib/connect-tries.js keeps its end for the person's Report button).
   'linkedin-jobs': {steps: ['sign-in', 'save'], limitMs: 15 * MIN, reasons: ['timeout', 'load-failed', 'popup-ended', 'needs-signin', 'not-kept', 'no-keychain', 'no-browser']},
-  notion: {steps: ['connect'], limitMs: 15 * MIN, reasons: ['timeout', 'browser']},
+  notion: {steps: ['connect'], limitMs: 15 * MIN, reasons: ['timeout', 'browser', 'stale-answer']},
   telegram: {steps: ['press-start'], limitMs: 15 * MIN, reasons: ['refused', 'no-notion', 'timeout']},
   cloud: {steps: ['set-up'], limitMs: 30 * MIN, reasons: ['refused', 'no-notion', 'timeout']},
   'tg-cloud': {steps: ['set-up'], limitMs: 15 * MIN, reasons: ['no-notion']},
