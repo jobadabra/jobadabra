@@ -18,12 +18,14 @@ function tableFrom(work) {
 }
 
 // What answerForm reads as its env: the owner's facts from the batch, and the jobs as the store would give them.
-export function answerEnv(batch, fetchFn = fetch) {
+export function answerEnv(batch, fetchFn = fetch, log = console) {
   const jobs = new Map(batch.jobs.map(job => [key(job.url), job]));
   const facts = batch.facts || {};
   return {PROFILE_TEXT: facts.profile || '', ANSWERS_TEXT: facts.standard || '', SEARCH_TEXT: facts.search || '', CV_FACTS_TEXT: facts.cvFacts || '', KNOWLEDGE_TEXT: facts.knowledge || '', WORK_TABLE: tableFrom(facts.work), fetchFn,
-    store: {findJob: async url => { const job = jobs.get(key(url)); return job ? {id: job.id, title: job.title, company: job.company, url: job.url} : null; },
-      kit: async id => { const job = batch.jobs.find(each => each.id === id); return job ? {answers: job.kit?.answers || [], cover_letter: job.letter || ''} : null; }}};
+    store: {findJob: async url => { const job = jobs.get(key(url)); return job ? {id: job.id, title: job.title, company: job.company, url: job.url, location: job.location || ''} : null; },
+      kit: async id => { const job = batch.jobs.find(each => each.id === id); return job ? {answers: job.kit?.answers || [], cover_letter: job.letter || ''} : null; }},
+    // Fixed names only (app-core declared-facts.js): why an answer about where the person lives was typed or left a suggestion.
+    onAnswer: seen => { if (seen.declared?.homes) log.log?.(`night AI home answers: ${seen.declared.homes.join(',')}`); }};
 }
 
 // The fields as the app's route cleans them before the AI sees them.
@@ -44,7 +46,7 @@ async function withDraftsCheck(body, {env, client, answerForm, drafts}) {
 // answerForm: the engine (passed in so a test can fake it). -> the handler of /extension/answer: (body) => {answers, ...}. The cost is counted by the site per call, so the usd here is 0.
 export function createAnswerer({batch, site, token, answerForm, drafts = null, fetchImpl = fetch, log = console}) {
   if (!batch.facts || !Object.values(batch.facts).some(Boolean)) return async () => ({answers: [], usd: 0});   // no facts, nothing to answer from
-  const env = answerEnv(batch, fetchImpl), client = siteClient({site, token, fetchImpl});
+  const env = answerEnv(batch, fetchImpl, log), client = siteClient({site, token, fetchImpl});
   return async body => {
     if (body?.drafts && drafts) return {answers: (await drafts.takeDrafts(body.drafts))?.answers, usd: 0};
     if (!body?.url || !Array.isArray(body.fields) || !(body.fields.length || drafts && body.kit_drafts?.length)) return {answers: [], usd: 0};
