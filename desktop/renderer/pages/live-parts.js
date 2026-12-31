@@ -4,6 +4,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {oneCount} from '../session-steps-list.js';
 import {DROPPED} from '../live-view-state.js';
+import {isSubmitted} from '../session-state.js';
 import {actionButton} from './action-row.js';
 import {$} from './core.js';
 
@@ -40,8 +41,8 @@ export function foldAnswered(asks) {
   if (asks && head.nextElementSibling !== asks) head.after(asks);
 }
 
-/** A Chrome session's fold is plain Details; one of Jobadabra's own forms gets its count with its card (session-live.js). */
-export const plainFold = item => { if (!item.background) { paintFold(null); foldAnswered(null); } };
+/** A Chrome session's fold is plain Details, and so is a sent one's (its sent band paints no fold); one of Jobadabra's own forms gets its count with its card (session-live.js). */
+export const plainFold = item => { if (!item.background || isSubmitted(item)) { paintFold(null); foldAnswered(null); } };
 
 /** Scrolls a hidden form's page to its site check -> {taken}. Only for Jobadabra's own browser: there is no Chrome tab of the person's to find or open again. */
 export const findCheck = (item, company) => window.pilot.reviewFocus(item.id, '', item.url, company, 'check');

@@ -248,6 +248,17 @@ test('each state the design left alone still shows its headline and its own butt
   }
 });
 
+test('a sent hidden form drawn after a filled one keeps plain Details: no count of the last one (#5288)', async () => {
+  renderLive(held('before-sent', {pending: ['Salary'], total: 13, left: 1}), {}); await settle();
+  const {paintFold, plainFold} = await import('../../../renderer/pages/live-parts.js');
+  paintFold(12);
+  plainFold(held('still-filling'));
+  assert.deepEqual(fold(), ['12 filled', 'Details'], 'a hidden form not sent: its own card keeps the count');
+  plainFold({...held('sent'), outcome: 'submitted', endedAt: 1});   // session-log.js, before the sent band, which paints no fold
+  assert.deepEqual([...fold(), doc.getElementById('ss-details-more').hidden], ['Details', '', true]);
+  closeLive();
+});
+
 test('a Chrome session drawn after a held form keeps plain Details: no count and no waiting Send of the last one', async () => {
   renderLive(held('before-chrome', {pending: ['Salary'], total: 13, left: 1}), {}); await settle();
   const {paintFold} = await import('../../../renderer/pages/live-parts.js');
