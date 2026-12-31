@@ -20,7 +20,7 @@ export { BILLED, billedTo, learnings, runData, runRecord, ANSWER_SCHEMA as ANSWE
 import { cvFactsBlock, CV_FACTS_RULE } from './cv-facts.js';
 import { FACT_KEYS, FACT_RULE, LINK_RULE, PRIVATE_RULE, PRIVATE_SCHEMA, floorBoxGuess, floorInventedFigure, floorJobSource, floorLinkKind, floorOfficeCommitment, floorUngrounded, typeGuess } from './answer-facts.js';
 import { applyPay, payPathOf } from './pay-convert.js';
-import { kitForForm, settleOld } from './kit-dates.js';
+import { kitForForm, settleOld } from './kit-dates.js'; import { leaveKitPrivate, leavePrivate } from './private-answers.js';
 import { applyStart, START_ASKS_SCHEMA } from './start-date.js';
 import { answerRoute, promptMark } from './answer-route.js';
 import { PERMIT_ASKS_SCHEMA, PERMIT_RULE, applyPermits, searchText } from './work-answer.js';
@@ -306,7 +306,7 @@ export async function answerForm(env, { url, fields, page_text, test = false, co
   const who = test ? { answers: floorsApplied } : await settleDemographics(floorsApplied, { fields, lines, client: anthropic, model: env.JOBADABRA_KIT_MODEL || DEFAULT_MODEL });
   const follow = test ? { answers: floorsApplied, said: [] } : settleFollows(holdUnjudged(who.answers, fields), result.follow_ups, { fields, filled });   // a follow-up fits the answer above it (follow-ups.js)
   // Test harness only (owner-guard.js): an answer that is the owner's own value is never typed, whatever its kind or category; the field stays empty.
-  const { answers: all, withheld } = withholdOwner(follow.answers, labelOf, env.ownerValues);
+  const { answers: told, withheld } = withholdOwner(follow.answers, labelOf, env.ownerValues), all = leavePrivate(told, { fields, named: result.private_fields, lines });
   await env.onAnswerCall?.({ url, fields, answers: all, withheld });   // the desktop app keeps the asked fields and answer kinds for the e2e evidence (no values); a no-op elsewhere
   // A legal question is never answered, whatever use the AI gave (16 Oct 2026: a legal answer with use "fill" passed this floor and only the page's category mark held it); a proposal on a demographic one never is either.
   const floored = (a) => a.category === 'legal' || (a.use === 'propose' && a.category === 'demographic');
@@ -404,7 +404,7 @@ export function summary(row) {
 }
 
 // The kit route's one reply, from either store: the job without its row id and its place (the place is for the answer call only).
-const kitReply = ({ id, location, ...job }, kit, now) => json({ job, kit: kit ? kitForForm(kit, now) : null });
+const kitReply = ({ id, location, ...job }, kit, now) => json({ job, kit: kit ? kitForForm(leaveKitPrivate(kit), now) : null });
 
 export async function handleExtension(request, env) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
