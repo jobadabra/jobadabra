@@ -36,9 +36,9 @@ export async function buildBatch(jobs, deps, {now = new Date(), readyBy = '07:30
     if (!kit) { skipped.push({code: job.code, why: 'application not prepared'}); continue; }
     if (!mine?.resume?.data) { skipped.push({code: job.code, why: 'no CV file'}); continue; }
     if (!Object.keys(contact).length) contact = mine.contact || {};
-    sent.push({id: job.code, url: job.url, title: job.title || '', company: job.company || '', location: found.location || job.location || '', fit: job.fit ?? null, kit: {answers: markOld(kit.answers || [], {now: now.getTime()}).filter(each => !each.old)},   // a past start date, or an older kit's unread number, is asked by the night's AI (A230)
+    sent.push({id: job.code, url: job.url, title: job.title || '', company: job.company || '', fit: job.fit ?? null, kit: {answers: markOld(kit.answers || [], {now: now.getTime()}).filter(each => !each.old)},   // a past start date, or an older kit's unread number, is asked by the night's AI (A230)
       letter: kit.cover_letter || '',
-      cv: mine.resume.data, letterPdf: mine.coverLetterFile?.data || ''});
+      cv: mine.resume.data, letterPdf: mine.coverLetterFile?.data || '', location: found.location || job.location || ''});
   }
   const {night, fillAt} = nightOf(now);
   // Settings → Apply → "Consent boxes" goes with every batch, on or off: a night told nothing leaves consents to the person. It rides in `contact`, the one part our site passes on whole; the night takes it out again (ready-fill/stand-in.mjs).
