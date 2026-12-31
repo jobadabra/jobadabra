@@ -5,7 +5,6 @@
 // Invariants: no machine id or no readable device secret sends nothing (the site refuses: fail closed). Neither the secrets nor the machine id is logged or sent.
 // Contract: jobadabra-web api/store-sync.js (x-store-writer 32 hex, x-store-writer-secret 64 hex). Guard: test/unit/main/store-writer.test.js.
 import {execFileSync} from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {derivedOf} from './device-secret.js';
 import {isTwin} from './twin.js';
