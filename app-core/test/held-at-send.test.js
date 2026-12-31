@@ -88,3 +88,15 @@ test('the Notion page’s Debug data holds no value of a field named private', (
   const page = JSON.stringify(runBlocks({private: [label], trace: [{label, outcome: 'filled'}], debug: {form: [{field: 'f1', label}], answers: [{field: 'f1', value: number}]}}, 1));
   assert.equal(page.includes(number), false);
 });
+
+// The owner's list of private topics (31 Dec 2026), in the four languages the word match covers: the kept row says only that the question was answered.
+test('an answer about a private topic is kept only as "Answered"; an ordinary one keeps its value', () => {
+  const shown = labels => withHeld([], labels.map(label => ({label, value: 'Something'}))).map(row => [row.label, row.value]);
+  const private_ = ['Do you have a health condition?', 'Medical history', 'Are you pregnant?', 'Gesundheitliche Einschränkungen', 'Sind Sie schwanger?', 'État de santé', 'Estado de salud',
+    'Religious beliefs', 'Philosophical beliefs', 'Weltanschauung', 'Convictions philosophiques', 'Creencias filosóficas', 'Vie sexuelle', 'Sex life',
+    'Political opinions', 'Politische Überzeugung', 'Opinions politiques', 'Afiliación política', 'Trade union membership', 'Are you a member of a union?', 'Gewerkschaftsmitgliedschaft', 'Êtes-vous membre d\'un syndicat ?', 'Afiliación sindical',
+    'Criminal record', 'Have you ever been convicted of an offence?', 'Vorstrafen', 'Casier judiciaire', 'Antecedentes penales', 'Genetic test results', 'Genetische Daten', 'Données génétiques', 'Datos genéticos', 'Biometric data', 'Biometrische Daten', 'Données biométriques', 'Datos biométricos'];
+  assert.deepEqual(shown(private_).filter(([, value]) => value !== 'Answered'), []);
+  const ordinary = ['Have you worked for Union Investment before?', 'Current employer (e.g. Western Union)', 'Are you allowed to work in the European Union?', 'Experience with health insurance software', 'Experience with biometric authentication', 'Years in a genetics laboratory', 'Degree in political science', 'What is your philosophy of code review?', 'Knowledge of criminal law', 'Credit union experience', 'Salary expectation', 'Notice period'];
+  assert.deepEqual(shown(ordinary).filter(([, value]) => value !== 'Something'), []);
+});
