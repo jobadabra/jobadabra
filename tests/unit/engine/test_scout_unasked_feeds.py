@@ -83,6 +83,16 @@ class UnaskedFeedsTest(unittest.TestCase):
         self.assertEqual(sum(self.slept), 0)
         self.assertEqual(len({row[0] for row in self.db.execute("SELECT slug FROM feed_health WHERE fails > 0")}), 3)   # a different one each run
 
+    def test_the_log_says_what_each_job_system_was_sent_and_answered_and_names_no_address(self):
+        feeds = self.busy + self.other
+        self.slow = True
+        _, log = self.run_on('2026-12-01', feeds)
+        line = next(line for line in log.splitlines() if line.startswith('Scout requests by job system'))
+        self.assertIn('lever 5, 5', line)
+        self.assertIn('greenhouse 1, 0 (slow: 429, 600)', line)
+        self.assertNotIn('jobs.example', line)
+        self.assertNotIn('busy0', line)
+
     def test_a_feed_that_was_asked_and_refused_counts_as_tried(self):
         feeds = [{'company': 'Shut', 'ats': 'lever', 'slug': 'refused'}]
         _, log = self.run_on('2026-12-01', feeds)

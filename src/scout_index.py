@@ -185,7 +185,7 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
         (system, slug), meta = item
         if deadline is not None and time.monotonic() > deadline:
             return {'skipped': True, 'ats': system, 'slug': slug}
-        scout_asked.start()
+        scout_asked.start(system)
         try:
             jobs = fetch(system, slug)
             if swiss_titles is not None:   # for the market coverage: the titles of this feed's jobs in Swiss places
