@@ -14,3 +14,12 @@ test('an engine that fails leaves the texts out, not the copy', async () => {
   const from = phoneListsFrom({settings: () => ({})}, {read: () => ({jobs: [{code: 'c1', status: 'saved', title: 'Clerk'}]}), run: async () => { throw new Error('busy'); }});
   from.applying([]); assert.equal((await from.lists()).jobs[0].about, '');
 });
+
+test('for the store, the copy and its Applying rows are one snapshot, also when Applying changes during the engine read', async () => {
+  let from;
+  from = phoneListsFrom({settings: () => ({})}, {read: name => (name === 'jobs' ? {jobs: [{code: 'c1', status: 'saved', title: 'Clerk'}]} : {focus: {items: []}}),
+    run: async () => { from.applying([{title: 'B', stage: 'needs'}]); return {code: 1, stdout: ''}; }});
+  from.applying([{title: 'A', stage: 'ready'}, {title: 'B', stage: 'needs'}]);
+  const held = await from.forStore();
+  assert.deepEqual([held.applying.map(row => row.title), held.copy.applying.length], [['A', 'B'], 2]);
+});

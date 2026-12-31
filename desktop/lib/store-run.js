@@ -41,7 +41,8 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     const shown = tables && await lists?.().catch(() => null);   // without the jobs no row could name its job: the lists wait
     const pushed = await use.pushStore(storage, {tables, ...(shown ? {lists: storeLists(shown.copy, shown.focus, shown.applying), made: shown.copy.made, language: shown.copy.language} : {})});
     if (pushed.ok) {
-      say({stopped: pushed.held || null, copiedAt: new Date(now()).toISOString()});   // also when there was nothing to send
+      // Also when there was nothing to send; never when the jobs could not be read: nothing current was copied then.
+      say({stopped: pushed.held || null, ...(tables ? {copiedAt: new Date(now()).toISOString()} : {})});
       if (pushed.held) log('deletes held back: most of a table is gone here', {reason: pushed.held});
     }
     else {

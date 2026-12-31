@@ -78,3 +78,12 @@ test('when the copy was last up to date: kept after a round that ended well, wit
   assert.deepEqual(held.run.state(), {stopped: 'many gone', copiedAt: new Date(held.clock.at).toISOString()});
   assert.deepEqual(rig({agreed: false}).run.state(), {stopped: null, copiedAt: null});
 });
+
+test('jobs that could not be read do not move the date the copy was last up to date', async () => {
+  const mine = {storeCopiedAt: '2026-12-30T10:00:00.000Z'};
+  const storage = {settings: () => mine, saveSettings: patch => Object.assign(mine, patch)};
+  const parts = {agreed: () => true, readTables: async () => { throw new Error('busy'); }, pushStore: async () => ({ok: true, sent: 0})};
+  const run = createStoreRun(storage, {env: ON, log: () => {}, parts, lists: async () => null});
+  await run.run();
+  assert.equal(run.state().copiedAt, '2026-12-30T10:00:00.000Z');
+});

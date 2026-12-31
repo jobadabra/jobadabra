@@ -13,14 +13,14 @@ export function phoneListsFrom(storage, {run = args => pipeline.run(storage, arg
     try { const {code, stdout} = await run(['src.desktop', 'postings', ...codes]); if (code === 0) { about = lastLine(stdout).texts || {}; asked = codes.join(); } } catch { /* the copy goes without them, and the next one asks again */ }
     return about;
   };
-  const api = {applying: given => { rows = given; }, lists: async () => {
+  const api = {applying: given => { rows = given; }, lists: async (drawn = rows) => {   // `drawn`: the Applying rows this copy is cut from, held across the engine read
     const jobs = read('jobs')?.jobs;
-    if (!jobs || !rows) return null;
+    if (!jobs || !drawn) return null;
     const codes = chosenJobs(jobs).map(job => job.code);
-    return phoneLists({jobs, focus: read('focus')?.focus?.items, applying: rows, about: codes.length ? await texts(codes) : {}, language: notificationLanguage(storage)});
+    return phoneLists({jobs, focus: read('focus')?.focus?.items, applying: drawn, about: codes.length ? await texts(codes) : {}, language: notificationLanguage(storage)});
   }, forStore: async () => {   // the same cut, with the reads its rows came from (lib/store-run.js gives a Focus step its id and an Applying row its job's link)
-    const focus = read('focus')?.focus?.items, copy = await api.lists();
-    return copy && {copy, focus: focus || [], applying: rows};
+    const focus = read('focus')?.focus?.items, drawn = rows, copy = await api.lists(drawn);   // one snapshot: the copy's rows and these are joined by place
+    return copy && {copy, focus: focus || [], applying: drawn};
   }};
   return api;
 }
