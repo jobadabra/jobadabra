@@ -119,7 +119,7 @@ test('the real buttons: Disconnect Telegram, Always on off, Delete everything an
       const storage = {...r.storage, secret: name => secrets[name] || '', setSecret: (name, value) => { secrets[name] = value; }, path: name => path.join(folder, name), readText: () => '', secretsPresent: () => ({})};
       globalThis.fetch = async (url, {method = 'GET'} = {}) => {   // stand-ins for our site and for Telegram: nothing leaves this test
         const {host, pathname} = new URL(url);
-        if (host !== 'api.telegram.org') { asked.push(`${method} ${pathname}`); return Response.json({ok: true}); }
+        if (host !== 'api.telegram.org') { asked.push(`${method} ${pathname}`); return Response.json({ok: true, everything: true}); }
         return Response.json({ok: true, result: pathname.endsWith('/getMe') ? {username: 'stand_in_bot'} : pathname.endsWith('/getUpdates') ? [{update_id: 1, message: {text: '/start', date: 4102444800, chat: {id: 5151, type: 'private'}}}] : {}});
       };
       const handle = (name, run) => { handlers[name] = run; };
@@ -127,7 +127,22 @@ test('the real buttons: Disconnect Telegram, Always on off, Delete everything an
       const done = await handlers[button]({}, given);
       assert.equal(done.ok, true, `${button}: ${done.error || ''}`);
       assert.ok(asked.includes('DELETE /api/hosted/phone-telegram'), `${button}: ${asked}`);
+      // turning Always on off, by its own button, deletes what is stored before the schedule is switched off (there is no server-side erase on {on: false})
+      if (button === 'hostedOff') assert.ok(asked.indexOf('DELETE /api/hosted/data') >= 0 && asked.indexOf('DELETE /api/hosted/data') < asked.lastIndexOf('PUT /api/hosted/schedule'), `${button}: ${asked}`);
       assert.deepEqual([isOn(storage), r.kept.phoneTelegram], [false, null], button);
     }
+  } finally { globalThis.fetch = real; fs.rmSync(folder, {recursive: true, force: true}); }
+});
+
+test('a delete our site does not confirm still takes the Telegram key back: what it held for the app is gone', async () => {
+  const real = globalThis.fetch, folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-phone-telegram-unconfirmed-'));
+  try {
+    const asked = [], handlers = {}, secrets = {TELEGRAM_BOT_TOKEN: TOKEN, [TRIAL_KEY]: 'JPF1.install-0001.tok'}, r = rig({settings: {phoneTelegram: {agreed: 1, at: '2026-12-24T00:00:00.000Z'}, poolInstallId: 'install-0001'}});
+    const storage = {...r.storage, secret: name => secrets[name] || '', setSecret: (name, value) => { secrets[name] = value; }, path: name => path.join(folder, name), readText: () => '', secretsPresent: () => ({})};
+    globalThis.fetch = async (url, {method = 'GET'} = {}) => { asked.push(`${method} ${new URL(url).pathname}`); return Response.json({ok: true}); };
+    registerCloudHandlers({DEMO: false, cloud: () => null, dialog: {}, handleImportant: (name, _, run) => { handlers[name] = run; }, ipcMain: {handle: (name, run) => { handlers[name] = run; }}, needsNotion: () => null, powerMonitor: null, restartTelegram: () => {}, shell: {}, storage, toWindow: () => {}, getWindow: () => null});
+    const done = await handlers.hostedDelete({});
+    assert.equal(done.ok, false);
+    assert.ok(asked.includes('DELETE /api/hosted/phone-telegram'), `${asked}`);
   } finally { globalThis.fetch = real; fs.rmSync(folder, {recursive: true, force: true}); }
 });
