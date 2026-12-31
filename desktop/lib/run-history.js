@@ -11,6 +11,7 @@ import {scheduledTarget, scheduledWords} from '../i18n/scheduled-words.js';
 import {partialSites, partialWords, readNone} from '../renderer/find-card-model.js';
 import {KIND, fromRow, result} from './run-rows.js';
 import {endingOf, LOST_WORDS} from './run-ending.js';
+import {openedHere, pageKey} from './opened-rows.js';
 
 export {fromRow, jobFrom, result};
 
@@ -56,13 +57,14 @@ export async function closeLost(storage, startedAt, reason, {fetcher, size = 25,
 
 // A run whose engine the OS ended (sleep, crash, force-quit with no queued job) keeps Status Running in the store: nothing else closes it (#3025, a Windows tester's footer
 // "never finished"). The activity list already reads such a row as lost after LOST_MS (lib/run-rows.js marks it `quiet`); this writes that verdict, on this Mac's own rows only,
-// with when it was last heard from. A row the run closed itself meanwhile is left alone (runs.close). Returns the rows it closed.
+// with when it was last heard from. Only rows this computer opened or saw end: every Mac's row says "mac", and another one may be asleep, not gone. A row the run closed itself meanwhile is left alone (runs.close). Returns the rows it closed.
 // `locals`: this Mac's own records (runs.json). One that saw the run end says how it ended (A281): the row never says less than the app knows.
 export async function closeQuiet(storage, {fetcher, size = 25, locals = []} = {}) {
   const rows = (await list(storage, {fetcher, size}) || []).filter(row => row.quiet && row.where === 'mac');
   const closed = [];
   for (const row of rows) {
     const seen = locals.find(run => run.endedAt && run.notionUrl && pageKey(run.notionUrl) === pageKey(row.notionUrl));
+    if (!seen && !openedHere(storage, row.notionUrl)) continue;   // another computer's, or nobody can tell: it is not this one's to close
     const lost = `${LOST_WORDS} ${new Date(row.heardAt).toLocaleString()}.`, {status, reason} = seen ? endingOf(seen) : {status: 'Failed', reason: lost};
     if (await closeStopped(storage, row.notionUrl, reason, {fetcher, status})) closed.push({kind: row.kind, pageId: row.pageId, startedAt: row.startedAt});
   }
@@ -148,12 +150,6 @@ export const detail = (storage, id, {fetcher} = {}) => openStore(storage, {fetch
 // The activity list: Notion's rows, with this Mac's own record where it's the same run (it has the full log and
 // the live lines) and this Mac's records Notion doesn't have yet. `pending`: jobs just sent to GitHub that
 // haven't opened their row yet ("Starting on GitHub…").
-// The page a Notion address points to: its 32-character id, which survives a rename (the title slug in front of it changes when a run's
-// row is renamed at the end: "… Jobs check" -> "… Jobs check, 3 new jobs"). Addresses with no id (or a test's short one) compare as written.
-const pageKey = url => {
-  const clean = String(url || '').replace(/[?#].*/, '');
-  return (/([0-9a-f]{32})$/i.exec(clean.replace(/-/g, ''))?.[1] || clean).toLowerCase();
-};
 // Whether the row never got the run's real end, so its sentence would contradict this Mac's record beside it (A281: one line said "nothing was heard from it", the next "finished at 22:40").
 const noEnding = (row, local) => row.live || row.quiet || String(row.result || '').startsWith(LOST_WORDS) || (local.ok && row.ok === false && !row.skipped);
 export function merge(notionRuns, localRuns, pending = []) {
