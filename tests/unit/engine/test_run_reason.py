@@ -120,17 +120,28 @@ class PostedReason(unittest.TestCase):
         limit = watched.call_args.args[2]
         self.assertTrue(60 <= limit <= 13 * 60, limit)   # the runner Worker waits 14 min from before this process got the run
 
-    def test_an_empty_profile_fails_before_the_search_starts(self):
-        calls, search = [], mock.Mock()
-        given = {'/state': b'', '/config': json.dumps({'search': {'role_keywords': ['nurse']}, 'profile': ' '}).encode()}
+    def ran_with(self, profile):
+        """A run whose person's Profile is this text. -> (what was posted, the search's stand-in)."""
+        calls, search = [], mock.Mock(return_value=1)
+        given = {'/state': b'', '/config': json.dumps({'search': {'role_keywords': ['nurse']}, 'profile': profile}).encode()}
         def site(url, token, method='GET', data=None):
             if method == 'GET':
                 return given['/' + url.rsplit('/', 1)[1]]
             calls.append((method, json.loads(data)))
-        with mock.patch.multiple(hosted_run, pull_state=mock.Mock(), _call=site):
+        with mock.patch.multiple(hosted_run, pull_state=mock.Mock(), _call=site, read_matches=mock.Mock(return_value=[]), read_mail=mock.Mock()):
             hosted_run.run('https://s.test', 'HR1.r.t', Path(tempfile.mkdtemp()), search=search)
-        self.assertEqual(calls, [('POST', {'status': 'failed', 'matches': [], 'error': 'no profile was sent for this person, so no job could be scored'})])
-        search.assert_not_called()
+        return calls, search
+
+    def test_a_profile_that_cannot_be_scored_fails_before_the_search_starts(self):
+        # The app leaves sensitive lines out of what it sends (desktop/lib/profile-screen.js): all of them can be, or all but the headings.
+        for profile in (' ', '# Alex\n\n## Memberships\n', '# Alex\n## Health\n- \n'):
+            with self.subTest(profile=profile):
+                calls, search = self.ran_with(profile)
+                self.assertEqual(calls, [('POST', {'status': 'failed', 'matches': [], 'error': 'no profile was sent for this person, so no job could be scored'})])
+                search.assert_not_called()
+
+    def test_a_shortened_profile_is_still_searched_with(self):
+        self.ran_with('# Alex\n## Memberships\n- Hiking club\n')[1].assert_called_once()
 
     def test_a_profile_that_cannot_be_read_ends_the_run_with_its_reason(self):
         calls = []
