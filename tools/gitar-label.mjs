@@ -246,9 +246,7 @@ function cli() {
     if (process.argv[2] === 'all') return syncAll();
     // head <sha>: the PRs a Gitar check ran on (the shared workflow's check_run event).
     if (process.argv[2] === 'head') return console.log(`gitar-label: head ${process.argv[3]} → ${syncHead(process.env.GITHUB_REPOSITORY, process.argv[3]).map(n => `#${n}`).join(' ') || 'no open PR'}`);
-    // peek <n>: print the labels the PR should hold, write nothing (tools/ship-watch.sh asks Gitar only when no verdict counts on the head).
-    if (process.argv[2] === 'peek') return console.log((wantedFor(process.env.GITHUB_REPOSITORY, process.argv[3]).wanted || []).join('\n'));
-    if (!process.argv[2]) throw new Error('gitar-label: no PR number given (usage: <pr-number> | all | head <sha> | working <pr> | peek <pr>)');
+    if (!process.argv[2]) throw new Error('gitar-label: no PR number given (usage: <pr-number> | all | head <sha> | working <pr>)');
     main(process.argv[2]);
   } catch (error) {
     console.error(error.message);
