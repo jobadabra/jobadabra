@@ -86,6 +86,17 @@ def carried(db, skipped, at):
     return out
 
 
+def unread(db, left_over, failed, at):
+    """carried() for the feeds this run has no answer about: those it did not reach (`left_over`) and those whose site told us to slow down (`failed` with `busy`).
+    Why (31 Dec 2026): a slow-down says nothing about the feed. Dropped as failed, the job systems that limit us took thousands of feeds read that week out of one
+    run, and the site refused it (10183 over 11907)."""
+    busy = [(r['ats'], r['slug']) for r in failed if r.get('busy')]
+    again = carried(db, busy, at)
+    if busy:
+        print(f'Scout: {len(busy)} feeds were told to slow down; {len(again)} of them are carried over from their last read')
+    return carried(db, left_over, at) + again
+
+
 def _judged(entry):
     """The date of this entry's mix: `judged` when the mix is older than the read (kept, or taken from the published index), else its read."""
     return str(entry.get('judged') or entry.get('checked') or '')[:10]

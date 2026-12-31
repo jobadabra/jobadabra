@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime, timedelta
 from . import geo, pool_tags, regions, scout_carry, scout_kind_counts, scout_timing, scout_title_seed
 from .notion import cron_runs
-from .sources import ats, careers, feeds, host_pace
+from .sources import ats, careers, host_pace
 from .scout_core import OUTCOMES, ensure_tables, _get_text, clean_name, key_for, now
 from .scout_probe import job_places, quality, relevant_roles
 
@@ -233,13 +233,7 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
                   key=lambda r: (r['company'].lower(), r['ats'], r['slug']))
     if carry:
         scout_carry.keep(db, kept, today)
-        # Why (31 Dec 2026): a site that asked us to slow down was not read, which says nothing about its feed. Dropped as failed, the job systems that limit us
-        # took thousands of feeds read that week out of one run, and the site refused it (10183 over 11907).
-        busy = [(r['ats'], r['slug']) for r in failed if r.get('busy')]
-        again = scout_carry.carried(db, busy, today)
-        if busy:
-            print(f'Scout: {len(busy)} feeds were told to slow down; {len(again)} of them are carried over from their last read')
-        kept += scout_carry.carried(db, left_over, today) + again
+        kept += scout_carry.unread(db, left_over, failed, today)
         kept.sort(key=lambda r: (r['company'].lower(), r['ats'], r['slug']))
     return kept, failed
 
