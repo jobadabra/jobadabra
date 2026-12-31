@@ -9,6 +9,7 @@ import {createCipheriv, createHash, randomBytes} from 'node:crypto';
 import * as hosted from './hosted-search.js';
 import {log as appLog} from './log.js';
 import {checked, codeText, lockFor, newHello, newSecret, openPress} from './phone-pair.js';
+import * as storeAsk from './store-ask.js';
 import * as storeConsent from './store-consent.js';
 import {isTwin} from './twin.js';
 
@@ -94,7 +95,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
   return {
     /** For Settings: the phones, and whether the site has yet to hear of a disconnect. Never a key. */
     view() {
-      try { const state = read(); return {ok: true, phones: state.phones.map(({id, model, allowed, seen = null}) => ({id, model, allowed, seen})), telling: state.all || state.owed.length > 0, max: MAX_PHONES}; } catch { return {ok: false, phones: [], telling: false, max: MAX_PHONES}; }
+      try { const state = read(); return {ok: true, phones: state.phones.map(({id, model, allowed, seen = null}) => ({id, model, allowed, seen, reads: storeAsk.reads(storage, id)})), telling: state.all || state.owed.length > 0, max: MAX_PHONES}; } catch { return {ok: false, phones: [], telling: false, max: MAX_PHONES}; }
     },
     /** Whether our site has this on. Asked once in 10 minutes at most; no answer means not now. */
     async offered() { if (now() - asked.at > 600_000) asked = {at: now(), on: (await site('GET', 'phones')).ok === true}; return asked.on; },
@@ -158,6 +159,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
       if (!read().phones.some(phone => phone.id === id)) return {ok: false, error: 'not this computer'};
       if (allow === true && !storeConsent.agreed(storage)) return {ok: false, error: 'no consent'};
       const done = said('account copy', await site('PUT', 'store', {id, allow: allow === true}));
+      if (done.ok) storeAsk.setReads(storage, id, allow === true);
       return done.ok ? {ok: true} : {ok: false, error: done.error};
     }),
     /** Out here at once. -> {ok, told}: told = the site has confirmed. */

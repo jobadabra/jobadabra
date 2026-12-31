@@ -6,6 +6,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, tile} from '../components.js';
 import {view} from '../phone-view.js';
+import {askPhoneCopy} from '../store-consent-ask.js';
 import {$} from './core.js';
 
 const WORDS_VERSION = 1, LOOK_MS = 1600, words = (key, values) => t(`pagesPhone.${key}`, values);
@@ -72,6 +73,16 @@ async function letIn(id, allow) {
   if (done.ok) showPhones(done.copied ? '' : words('copyLater')); else ended(done.error === 'not shown' ? 'over' : 'fail');
 }
 
+/** Gives or takes back this phone's view of the account's copy. Giving asks the approved question again (store-consent-ask.js); taking it back needs no question. */
+function readsButton(phone) {
+  const press = button(words(phone.reads ? 'readsTurnOff' : 'readsTurnOn'), 'secondary', async () => {
+    press.disabled = true;
+    const done = phone.reads ? (await window.pilot.phoneStoreAccess(phone.id, false).catch(() => null))?.ok === true : await askPhoneCopy(phone.id);
+    await refreshPhones().catch(() => {});
+    showPhones(done === 'failed' || (phone.reads && !done) ? words('readsFail') : '');
+  });
+  return press;
+}
 function phoneRow(phone) {
   const row = el('div', 'service-card is-row'), text = el('span', 'service-text'), day1 = day(phone.allowed), actions = el('span', 'service-actions');
   text.append(el('b', '', phone.name), el('span', 'muted small', phone.seen ? words('seen', {day: day1, seen: moment(phone.seen)}) : words('connected', {day: day1})));
@@ -81,7 +92,9 @@ function phoneRow(phone) {
     await refreshPhones().catch(() => {});
     showPhones(done.ok && done.told ? words('gone') : done.ok ? words('telling') : words('failTitle'));
   });
-  actions.append(off);
+  // Two buttons share one group, which takes its own line in a narrow list (components.css .service-buttons): side by side they would lie on each other.
+  if (typeof phone.reads !== 'boolean') actions.append(off);
+  else { text.append(el('span', 'muted small', words(phone.reads ? 'readsOn' : 'readsOff'))); const both = el('span', 'service-buttons'); both.append(readsButton(phone), off); actions.append(both); }
   row.append(tile('smartphone', 'good'), text, actions);
   return row;
 }

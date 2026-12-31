@@ -30,7 +30,7 @@ const storeToo = (w, call) => async (storage, route, options) => (route.endsWith
 
 function world() {
   const w = {now: 1_800_000_000_000, down: false, files: new Map(), phones: [], copy: null, calls: [], link: '', twin: false, lists: JOBS, key: true};
-  const storage = {readText: name => w.files.get(name) || '', writeText: (name, text) => w.files.set(name, text), seal: text => Buffer.from(text).toString('base64'), unseal: text => { if (w.broken) throw new Error('cannot open'); return Buffer.from(text, 'base64').toString(); }, settings: () => w.settings || {}};
+  const storage = {readText: name => w.files.get(name) || '', writeText: (name, text) => w.files.set(name, text), seal: text => Buffer.from(text).toString('base64'), unseal: text => { if (w.broken) throw new Error('cannot open'); return Buffer.from(text, 'base64').toString(); }, settings: () => w.settings || {}, saveSettings: patch => { w.settings = {...w.settings, ...patch}; }};
   const call = async (_, route, {method, body}) => {
     const path = route.replace('/api/app/phone/', ''); w.calls.push(`${method} ${path.split('?')[0]}`);
     if (w.down) return {ok: false, error: 'offline', ...(w.down === 404 ? {status: 404} : {})};
@@ -181,6 +181,7 @@ test('the account copy is given to one phone of this computer, by one press, onl
     assert.deepEqual(await w.app.storeAccess('another phone', true), {ok: false, error: 'not this computer'});
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: true});
     assert.deepEqual(w.allowedStore, {id: one.id, allow: true});
+    assert.equal(w.settings.storeAsked?.reads?.includes(one.id) ?? false, true, 'kept for the line in the list of phones');
     w.settings = {};
     assert.deepEqual(await w.app.storeAccess(one.id, false), {ok: true});
     assert.deepEqual(w.allowedStore, {id: one.id, allow: false});

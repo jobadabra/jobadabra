@@ -13,6 +13,8 @@ export const storeOn = (env = process.env) => env.JOBADABRA_SERVER_STORE === '1'
 const usable = () => storeOn() && !isTwin();   // a twin runs on a copy of the owner's folder: it records nothing for them
 const kept = storage => ({yes: null, owed: 0, ...storage.settings().storeConsent});
 const keep = (storage, patch) => storage.saveSettings({storeConsent: {...kept(storage), ...patch}});
+// The site keeps each phone's "Allow" inside the copy: with no copy, no phone reads it (and after a new yes each is asked again, lib/store-ask.js).
+const forgetPhones = storage => { const mine = storage.settings().storeAsked; if (mine?.phones?.length || mine?.reads?.length) storage.saveSettings({storeAsked: {...mine, phones: [], reads: []}}); };
 
 /** Whether this computer holds a yes for the current words. No request. */
 export function agreed(storage) {
@@ -40,6 +42,7 @@ export async function consentState(storage, options = {}) {
   const theirs = (got.ok && got[KIND]) || {};
   if (theirs.open !== true || theirs.version !== WORDS_VERSION) return closed();
   keep(storage, {yes: theirs.agreed === true ? {version: WORDS_VERSION, at: theirs.agreedAt || ''} : null});   // the site's record is the truth, also after a restore
+  if (theirs.agreed !== true) forgetPhones(storage);
   return {open: true, agreed: agreed(storage)};
 }
 
@@ -68,7 +71,6 @@ export async function give(storage, options = {}) {
 export async function withdraw(storage, options = {}) {
   if (!usable()) return {ok: false, error: 'not available'};
   keep(storage, {yes: null, owed: Date.now()});
-  // The site keeps each phone's "Allow" inside the copy, so it goes too: with a new yes each phone is asked again (store-ask.js), or it would stay shut out unasked.
-  if (storage.settings().storeAsked) storage.saveSettings({storeAsked: {...storage.settings().storeAsked, phones: []}});
+  forgetPhones(storage);
   return {ok: await repeatWithdrawn(storage, options)};
 }
