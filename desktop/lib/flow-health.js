@@ -56,6 +56,7 @@ export const FLOWS = {
   'tg-cloud': {steps: ['set-up'], limitMs: 15 * MIN, reasons: ['no-notion']},
   update: {steps: ['check', 'download', 'verify', 'install', 'restart'], limitMs: 30 * MIN, reasons: ['terminated', 'no-space', 'offline', 'signature', 'timeout', 'no-installer', 'still-old'],   // lib/app-updates.js startInstall; the quit that puts the new version in place ends it as a handoff, and the next start says ok or still-old (lib/update-flow.js)
     notes: ['installed']},
+  'update-check': {steps: ['check'], limitMs: 5 * MIN, reasons: ['unreachable', 'server', 'no-installer', 'signature'], notes: ['offered']},   // lib/update-check-report.js: a version found (once), a failed look (at most daily)
   answer: {steps: ['save'], limitMs: 5 * MIN, reasons: ['refused', 'unavailable', 'gone', 'not-found', 'menu-armed', 'not-taken']},   // lib/answer-flow.js: the person's Use and Continue filling; ok only when the field holds the value afterwards
   extension: {steps: ['store', 'connect'], limitMs: 30 * MIN, reasons: ['no-browser']},   // adding it takes a minute; the site alerts only when the rate falls (many decide not to)
 };
