@@ -107,6 +107,10 @@ test('in Chrome, after the person\'s Continue the extension fills step 2, and th
     await tab.waitForTimeout(1500);   // the fill's last touches, as a person reads it before Submit
     await tab.click('button[type=submit]');
     await pollUntil(async () => asks.at(-1)?.confirmation === true, yes => yes, {capMs: capOf(25000), log: () => {}});
+    if (asks.at(-1)?.confirmation !== true) {   // what the extension decided, in order (made-up data only; its lines carry host and path, never a query)
+      const lines = await app.context.serviceWorkers()[0].evaluate(async () => ((await chrome.storage.local.get('jp-decisions'))['jp-decisions'] || []).slice(-60));
+      console.log(`no confirmation; sent ${got.sent}; asks ${JSON.stringify(asks.map(ask => ask.confirmation))}; decisions:\n${lines.map(line => JSON.stringify(line)).join('\n')}`);
+    }
     assert.deepEqual([asks[0].confirmation, asks.at(-1)], [false, {confirmation: true, job: asks[0].job, session: 'chrome01'}], 'the step was no confirmation, the end was, for the same job');
     const marked = () => app.context.serviceWorkers()[0].evaluate(async () => ((await chrome.storage.local.get('jp-decisions'))['jp-decisions'] || []).some(({text}) => text === 'marked Applied'));
     assert.ok((await pollUntil(marked, yes => yes, {capMs: capOf(10000), log: () => {}})).value, 'the extension heard the job is marked Applied');
