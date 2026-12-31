@@ -35,3 +35,14 @@ test('a choice and a search box are kept under their question, and found again w
   const found = matchAnswers(first.map(each => ({field: each.field, label: each.label, answer: each.answer})), second.filter(each => each.type === 'radio' || each.id).map(each => ({field: each.type === 'radio' ? each.name : each.id, label: each.type === 'radio' ? QUESTION : each.label})));
   assert.equal(found.answers[0]?.value, 'Integrated and supported', 'matched by its question, not by its id');
 });
+
+// Why (31 Dec 2026): a measured run judges its forms from this snapshot, and it did not say which fields the page requires.
+test('the snapshot says which fields the page requires, and says nothing on the others', async () => {
+  const tab = await browser.newPage();
+  await tab.route('**/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: '<!doctype html><form><label>Name <input id="n" required></label><label>Note <input id="o"></label><fieldset role="radiogroup" aria-required="true"><legend>Remote?</legend><label><input type="radio" name="r" id="y"> Yes</label><label><input type="radio" name="r" id="no"> No</label></fieldset></form>'}));
+  await tab.goto('https://jobs.example.com/apply');
+  for (const file of PAGE_FILES) await tab.addScriptTag({content: fs.readFileSync(new URL(`../../../extension/${file}`, import.meta.url), 'utf8')});
+  const {snapshot} = await handoffOf(await tab.context().newCDPSession(tab));
+  await tab.close();
+  assert.deepEqual(snapshot.fields.filter(each => each.id).map(each => [each.id, each.required === true]), [['n', true], ['o', false], ['y', true], ['no', true]]);
+});
