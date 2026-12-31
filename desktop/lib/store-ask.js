@@ -1,0 +1,21 @@
+// Which server-store question is due, and that it was asked: the copy once, then each paired iPhone once (lib/store-consent.js keeps the answers). Off with the store: nothing is due and nothing is requested.
+// Invariants: nothing is due while the site takes no yes; a question once shown is never due again, whatever the answer (Settings asks again by the person's own press). Guard: test/unit/main/store-ask.test.js.
+import * as storeConsent from './store-consent.js';
+
+const asked = storage => ({copy: false, phones: [], ...storage.settings().storeAsked});
+
+/** `phones`: this computer's, [{id}]. -> {question: 'copy'} | {question: 'phone', id} | null. */
+export async function due(storage, phones = [], {state = storeConsent.consentState} = {}) {
+  if (!storeConsent.storeOn()) return null;
+  const now = await state(storage);
+  if (!now.open) return null;
+  if (!now.agreed) return asked(storage).copy ? null : {question: 'copy'};
+  const next = phones.find(phone => !asked(storage).phones.includes(phone.id));
+  return next ? {question: 'phone', id: next.id} : null;
+}
+
+/** The window is about to show it. */
+export function shown(storage, {question, id}) {
+  const mine = asked(storage);
+  storage.saveSettings({storeAsked: question === 'copy' ? {...mine, copy: true} : {...mine, phones: [...new Set([...mine.phones, String(id)])]}});
+}
