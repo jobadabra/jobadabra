@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {isProgressStep} from '../../../lib/pipeline.js';
+import {saidLine} from '../../../lib/pipeline-lines.js';
 
 test('an engine progress line is a step', () => {
   for (const line of ['Searching job boards…', 'Checking employer career pages, then reading and scoring new jobs…', 'Scoring 12 jobs', 'Errors found: 0 feeds failed'])
@@ -19,6 +20,13 @@ test('a traceback line, an exception line, an indented line or a warning is not'
 test('a machine line (Run counts, Stage, Stages) is not a step, so the bar keeps the last readable one', () => {
   for (const line of ['Run counts: looked=1 matches=1 scored=1 good=1', 'Run counts: looked=61300 matches=17 scored=5 good=2', 'Stages: EURES read 200 · kept 40 · ai_no 60', 'Stage: EURES read https://example.com/job/1'])
     assert.equal(isProgressStep(line), false, line);
+});
+
+// The log's line behind a plain warning (src/ai/providers/contract.py detail) showed on Jobs as the search's step (31 Dec 2026, AI signed out).
+test('the technical line behind a warning is not a step, and not what a run said', () => {
+  const line = 'Technical: sources: CliLimitError (Claude Code is not signed in)';
+  assert.equal(isProgressStep(line), false);
+  assert.equal(saidLine(['Scoring 12 jobs', line]), 'Scoring 12 jobs');
 });
 
 // The watchdog says how long a run was silent: minutes for a real run (15 min limit), seconds for the end-to-end journey's shortened limit ("no output for 0 min" said nothing).
