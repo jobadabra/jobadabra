@@ -43,12 +43,14 @@ export function startAsk(tabId, path, init, url, now = Date.now()) {
   const family = FAMILIES[path];
   const body = bodyOf(init), key = keyOf(body.url || url);
   if (!family || tabId == null || !key) return null;
-  return {tabId, route: path, key, slot: `${tabId} ${family}${family === 'account' ? body.phase || '' : ''}`, at: now, id: ++asks};
+  // Why (31 Dec 2026, night run 52862491349): a shadow question (ladder/fallback.js, only logged) is no judgment of the page: kept as one, it replaced a read's "account" with "no job page" and the tab left the sign-up page the person was asked to finish.
+  return {tabId, route: path, key, shadow: init?.shadow === true, slot: `${tabId} ${family}${family === 'account' ? body.phase || '' : ''}`, at: now, id: ++asks};
 }
 // -> {answer, dropped: '' | 'newer' | 'moved'}: what the caller applies. now: the landing time; url: the tab's address now.
 export function landAsk(ask, answer, url, now = Date.now()) {
   if (!ask) return {answer, dropped: ''};
   if (keyOf(url) && keyOf(url) !== ask.key) return {answer: null, dropped: 'moved'};
+  if (ask.shadow) return {answer, dropped: ''};
   const newer = judged.get(ask.slot);
   if (newer && newer.key === ask.key && newer.at > ask.at && newer.by !== ask.id) return {answer: ask.route === '/extension/page-kind' ? newer.answer : null, dropped: 'newer'};
   if (judgment(ask.route, answer)) judged.set(ask.slot, {key: ask.key, at: now, by: ask.id, answer});
