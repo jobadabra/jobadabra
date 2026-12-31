@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import * as cvlib from '../../../lib/cv.js';
+import {keyOf} from '../../../renderer/question-filter.js';
 import {tailoredCv} from '../../../lib/prepare-cv.js';
 import {prepareInputs} from '../../../lib/prepare-inputs.js';
 import {letterPdf, letterRecord, signerName} from '../../../lib/prepare-letter.js';
@@ -91,4 +92,16 @@ test('nothing is built without a CV, or from a CV read from another PDF', async 
   addCv(storage);
   fs.writeFileSync(storage.path('cv.pdf'), '%PDF a newer one');
   assert.equal(await prepareInputs(storage), null);
+});
+
+// Sensitive answers (health, disability, ethnicity, religion, sexual orientation, criminal record) need the person's own separate yes: they are not part of these inputs.
+test('an answer judged sensitive, or not judged yet, is nowhere in the inputs', async t => {
+  const storage = folder(t);
+  addCv(storage);
+  await store.openStore(storage).page('answers').write('## Learned from forms\n| Question | Answer |\n|---|---|\n| Notice period | three-months-marker |\n| Do you have a disability | disability-marker |\n| What is your religion | unjudged-marker |\n');
+  storage.saveSettings({questionVerdicts: {[keyOf('Notice period')]: {sensitive: false}, [keyOf('Do you have a disability')]: {sensitive: true}},
+    questionFormats: {[keyOf('Notice period')]: {kind: 'text'}, [keyOf('Do you have a disability')]: {kind: 'text'}, [keyOf('What is your religion')]: {kind: 'text'}}});   // a kind, so only the sensitive verdict can keep one out
+  const all = JSON.stringify(await prepareInputs(storage));
+  assert.match(all, /three-months-marker/, 'an ordinary answer is there, so the answers were read');
+  assert.doesNotMatch(all, /disability-marker|unjudged-marker/);
 });
