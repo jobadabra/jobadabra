@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import jobs_file, run_reason
+from . import hosted_kit, jobs_file, run_reason
 from .build_stamp import build_of
 from .sources.ats import USER_AGENT
 
@@ -67,6 +67,7 @@ def pull_config(site, token, folder):
     (folder / 'config' / 'profile.md').write_text(given.get('profile') or '')
     (folder / 'config' / 'cv.md').write_text(given.get('cv') or '')
     _boards(folder, given.get('boards'))
+    hosted_kit.take(folder, given.get('prepare'))
     return bool(given.get('search'))
 
 
@@ -97,7 +98,7 @@ def environment(folder, site, token, base=None, started=None):
     """The engine's environment for a hosted run: the SQLite store in `folder`, AI through the site with the run token, nothing else.
     `started` (epoch seconds, default now): the run's start, the clock every engine step's budget counts from (src/time_budget.py SEARCH_AT)."""
     env = dict(base if base is not None else os.environ)
-    for name in [key for key in env if key.startswith(('NOTION_', 'TELEGRAM_', 'ANTHROPIC_', 'OPENAI_', 'JOBADABRA_TRIAL', 'JOBADABRA_AI'))]:
+    for name in [key for key in env if key.startswith(('NOTION_', 'TELEGRAM_', 'ANTHROPIC_', 'OPENAI_', 'JOBADABRA_TRIAL', 'JOBADABRA_AI', 'JOBADABRA_ANSWERS', 'JOBADABRA_ABOUT', 'JOBADABRA_LETTER'))]:
         del env[name]   # a hosted run holds no other credential, whatever the image or the host sets
     env.update({'JOBADABRA_STORE': 'sqlite', 'JOBADABRA_DISABLE': 'notion', 'JOBADABRA_CONFIG_DIR': str(folder / 'config'),
                 'JOBADABRA_DATA_DIR': str(folder / 'data'), 'JOBADABRA_PROFILE_FILE': str(folder / 'config' / 'profile.md'),
@@ -191,6 +192,8 @@ def run(site, token, folder, search=None):
             _call(f'{site}/api/hosted/result', token, 'POST', json.dumps({'status': 'failed', 'matches': [], 'error': run_reason.masked(f'{type(error).__name__}: {error}')}).encode())
         raise
     env = environment(folder, site, token, started=started)
+    kit_env, kit_args = hosted_kit.of(folder)
+    env.update(kit_env)
     status, matches, reason = 'failed', [], '' if configured else 'no search settings were pushed for this person'
     late = False   # stopped at its time limit
     profile = folder / 'config' / 'profile.md'
@@ -201,7 +204,7 @@ def run(site, token, folder, search=None):
     if configured:
         try:
             before = read_matches(env)
-            done, reason = (search(env), '') if search else run_reason.watched([sys.executable, '-m', 'src', 'daily', *SEARCH_ARGS], env, max(60, WATCH_S - (time.time() - started)))
+            done, reason = (search(env), '') if search else run_reason.watched([sys.executable, '-m', 'src', 'daily', *SEARCH_ARGS, *kit_args], env, max(60, WATCH_S - (time.time() - started)))
             late = run_reason.late(reason)
             if done == 0 or late:   # Why (23 Dec 2026, A228): a search stopped at its limit handed over none of the jobs it had saved
                 after = read_matches(env)

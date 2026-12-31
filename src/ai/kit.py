@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from html import escape
 import json
 import os
+from pathlib import Path
 import re
 import urllib.error
 import urllib.request
@@ -308,7 +309,8 @@ def standard_answers(stores):
     """The standard answers from the active store, with the cover letter style beside the letter (with_style). Why (PR B1, owner
     28 Oct 2026 "Retire now, no replay"): 🧠 Form knowledge is no longer appended; what you typed on a form is a line of the standard
     answers (desktop/lib/learned.js)."""
-    return with_style(stores.texts.get('answers'))
+    path = os.getenv('JOBADABRA_ANSWERS_FILE', '')   # a hosted run's inputs (src/hosted_kit.py): read, never stored
+    return with_style(Path(path).read_text(encoding='utf-8') if path else stores.texts.get('answers'))
 
 
 def kit_markdown(job, kit, questions, model):
@@ -340,7 +342,8 @@ def pending_for_auto(db, candidates, min_score, max_jobs):
     """Best-scored eligible jobs with no auto-kit yet, highest score first."""
     db.executescript(AUTO_TABLE)
     done = {row['job_id'] for row in db.execute('SELECT job_id FROM auto_kits')}
-    scored = [j for j in candidates if j['id'] not in done and (j.get('fit') or {}).get('score', 0) >= min_score]
+    hosted = os.getenv('JOBADABRA_ANSWERS_FILE')   # LinkedIn stays on the person's computer: no kit for it on our servers
+    scored = [j for j in candidates if j['id'] not in done and (j.get('fit') or {}).get('score', 0) >= min_score and not (hosted and re.search(r'//([\w-]+\.)*linkedin\.com/', j.get('url') or ''))]
     return sorted(scored, key=lambda j: j['fit']['score'], reverse=True)[:max_jobs]
 
 

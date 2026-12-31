@@ -147,6 +147,8 @@ Not decided by this: anything that sends, any switch turned on, real AI spend, r
 - [x] 2/5 The CV and letter steps live in `desktop/lib/prepare-cv.js` and `prepare-letter.js`, used by the Mac's Tailor; a test runs them under plain Node with a stand-in AI and printer. (proof: desktop/test/unit/cv/prepare-documents.test.js)
 - [x] 3/5 The Mac can build `prepare_inputs` (`desktop/lib/prepare-inputs.js`; nothing calls it or uploads it yet); documents made from it in an empty folder equal the Mac's own. (proof: desktop/test/unit/cv/prepare-inputs.test.js)
 - [ ] 4/5 (jobadabra-web, off) Headless window adapter and the `prepare` task; the side-by-side check.
-- [ ] 5/5 (off) The kit in the hosted run, from the same inputs.
+- [x] 5/5 (off) The kit in the hosted run, from the same inputs: a `prepare {inputs, answers}` block in the run's config turns kits on for at most 3 jobs a run at fit 70+; nothing of it is pushed back with the state. The site sends no such block. (proof: tests/unit/engine/test_hosted_kit.py)
+
+Left open by 5/5, before the site may send the block: it must hold only screened answers (item 8 above); "at most 3 waiting" is kept per run only; the drafted kit stays in the server's state and is not yet returned to the Mac.
 
 Later, not in this plan: matching required questions on the server (`triage-match.js` needs the store), Word CVs, other engines' keys.
