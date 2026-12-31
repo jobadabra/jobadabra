@@ -40,8 +40,17 @@ export function valuesOf(run) {
   });
 }
 
-// A voluntary question about the person (gender, origin, disability, veteran status): the privacy floor for a choice they made themselves, read at Send. Only that it was answered is kept.
-const ABOUT_PERSON = /gender|\bsex\b|sexual|orientation|pronoun|transgender|ethnic|\brac(?:e|ial)\b|hispanic|latin[oax]\b|disab|veteran|military|religio|geschlecht|behinder|schwerbehind|sexe|handicap|origine ethnique|género|discapacidad/i;
+// A voluntary question about the person (the owner's list of private topics, 31 Dec 2026): the privacy floor for a choice they made themselves, read at Send. Only that it was answered is kept.
+// A word match in EN, DE, FR and ES, tight on purpose: "European Union", a genetics laboratory or health insurance software are ordinary answers.
+const ABOUT_PERSON = new RegExp([
+  /gender|\bsex\b|sexual|sexuelle|orientation|pronoun|transgender|ethnic|\brac(?:e|ial)\b|hispanic|latin[oax]\b|disab|veteran|military|geschlecht|behinder|schwerbehind|sexe|handicap|origine ethnique|género|discapacidad/,
+  /religi|konfession|philosophical (?:belief|conviction)|weltanschauung|convictions? philosophiques?|(?:creencias|convicciones) filosóficas/,
+  /health (?:condition|problem|issue|status)|medical (?:condition|history)|illness|pregnan|gesundheit(?:szustand|liche)|krankheit|schwanger|état de santé|problème de santé|maladie|enceinte|estado de salud|problema de salud|enfermedad|embaraz/,
+  /political (?:opinion|view|affiliation|belief|party)|politische (?:meinung|überzeugung|ansicht)|partei(?:mitglied|zugehörigkeit)|opinions? politiques?|parti politique|opini(?:ón|ones) políticas?|afiliación política|partido político/,
+  /(?:trade|labou?r)[- ]unions? member|union member|member of (?:a |an |any )?(?:(?:trade|labou?r)[- ])?union\b|gewerkschaft|\bsyndicat\b|syndicale?\b|syndiqué|sindica(?:l\b|to\b)/,
+  /criminal (?:record|conviction|offen[cs]e|history)|convicted|felony|vorstrafe|vorbestraft|casier judiciaire|condamn|antecedentes penales|condenad/,
+  /genetic (?:data|test|information|condition|disorder)|genetische[nr]? (?:daten|test|untersuchung|erkrankung)|(?:tests?|données|maladies?) génétiques?|(?:pruebas?|datos|enfermedad(?:es)?) genétic|biometric data|biometrische[n]? daten|données biométriques|datos biométricos/,
+].map(part => part.source).join('|'), 'i');
 
 /**
  * A fill's kept rows with what the form held at Send (`held`, [{label, value}]): a box read then has that value, one not read keeps the fill's (a form that cleared itself loses nothing),
