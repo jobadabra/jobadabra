@@ -10,7 +10,7 @@
 //   ai_off        Claude was not asked: answering with Claude was off, or you were not eligible
 //   ai_error      Claude was asked and the call failed
 //   not_taken / no_option   the field did not take the answer / a menu opened and no option matched
-//   menu_not_clicked / menu_not_opened / menu_not_selected / menu_not_read   a menu left empty, as the pick observed it (menu-reason.js)
+//   menu_not_clicked / menu_not_opened / menu_not_selected / menu_not_read / menu_given_up   a menu left empty, as the pick observed it (menu-reason.js)
 //   real_click    a menu left empty by a version that did not observe why (before 9 Oct 2026)
 //   proposed      the AI proposed a likely answer, shown for you to confirm and never typed (worker use: "propose", 9 Oct 2026): not a loss of
 //                 the fill, so the digest counts it apart from the truly missing (it was counted as "other" before)
@@ -18,7 +18,7 @@
 //   other         anything else (its first words go nowhere: only this word is counted)
 import {menuCause} from './menu-reason.js';
 import {meaningOf, designOf, gapKey, validGapKey} from './fill-meaning.js';
-export const CAUSES = ['proposed', 'no_data', 'ai_declined', 'ai_unsure', 'ai_off', 'ai_error', 'not_taken', 'menu_not_clicked', 'menu_not_opened', 'menu_not_selected', 'menu_not_read', 'menu_other_choice', 'not_kept_after_tries', 'real_click', 'no_option', 'unread', 'other'];
+export const CAUSES = ['proposed', 'no_data', 'ai_declined', 'ai_unsure', 'ai_off', 'ai_error', 'not_taken', 'menu_not_clicked', 'menu_not_opened', 'menu_not_selected', 'menu_not_read', 'menu_other_choice', 'menu_given_up', 'not_kept_after_tries', 'real_click', 'no_option', 'unread', 'other'];
 const NO_ANSWER = 'no answer in the kit, Profile or your details';
 // A required two-state control the answer said "no" to and the page already holds unchecked: an answer kept, never a loss (extension/page/fill.js, 0ae22fd).
 export const answeredNoOf = row => /^answered no/.test(String(row?.reason || ''));   // words-ok: our own trace reason
