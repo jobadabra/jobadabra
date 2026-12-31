@@ -258,6 +258,7 @@ function problemOf(run) {
   if (run.stopped === 'you') return t('pagesExtraCommon.stoppedByYou');
   // Closed while it ran (lib/pipeline.js INTERRUPTED): said as such, as its box does (7 Oct 2026: the row read "Unexpected error")
   if (run.interrupted) return t('pagesExtraCommon.interrupted');
+  if (run.lost) return t('helperState.lost');   // nobody saw it end: not this computer's error
   const explained = notConnectedHead(run) || waitedHead({...run, kind: kindOf(run)});
   if (explained) return explained.short;   // the box says the rest
   const stopped = stoppedHead({...run, kind: kindOf(run)});

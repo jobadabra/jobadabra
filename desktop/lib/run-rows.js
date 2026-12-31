@@ -3,6 +3,7 @@
 // (fromRow) or a store record (fromRecord: src/stores CRON_RUN_FIELDS). Pure: no store, no Notion calls. Moved out of
 // run-history.js so the store adapters (lib/store/*) and Recent activity share it. Guarded by test/unit/main/run-history.test.js, store-runs.test.js.
 import {CRASH_LINE} from './crash-line.js';
+import {LOST_WORDS} from './run-ending.js';
 
 export const KIND = {scheduled: 'search', run: 'search', first: 'search', today: 'today', mail: 'mail', scout: 'scout', insight: 'insight',
   weekly: 'weekly', kits: 'kits', tailor: 'tailor', visits: 'visits', prepare: 'prepare', interview: 'interview', add: 'add', rejection: 'rejection', prep: 'prep', import: 'import', score: 'today',
@@ -42,6 +43,9 @@ export function telegramOf(said) {
 // lib/run-history.js closeQuiet() closes this Mac's marked rows on the next start, so the store says what the activity list already showed. `heardAt`: its last sign of life.
 const quietMark = (status, seen, now) => (status === 'Running' && now - seen >= LOST_MS ? {quiet: true, heardAt: new Date(seen).toISOString()} : {});
 
+// A run nobody saw end (quiet now, or closed as such by closeQuiet): the window says it did not finish, not that something failed here.
+const lostMark = (quiet, summary) => (quiet.quiet || String(summary).startsWith(LOST_WORDS) ? {...quiet, lost: true} : quiet);
+
 const NOT_RUN = 'Not run';   // src/trial.py NOT_RUN: a run that was skipped before it began
 // One row as an activity record (the same shape as the Mac's own runs.json records).
 export function fromRow(page, now = Date.now()) {
@@ -69,7 +73,7 @@ export function fromRow(page, now = Date.now()) {
   if (status === NOT_RUN) return {...record, endedAt: ended, ok: false, skipped: summary, result: summary};
   const ok = status !== 'Failed' && !(status === 'Running');  // a stale "Running" row: the job never reported
   const job = ok ? rowJob(p, mode, summary) : null;
-  return {...record, endedAt: ended, ok, ...quietMark(status, seen, now), warned: status === 'Warnings', new: p['New jobs']?.number ?? null, feeds: p.Feeds?.number ?? null, usd: p['AI cost (USD)']?.number || 0,
+  return {...record, endedAt: ended, ok, ...lostMark(quietMark(status, seen, now), summary), warned: status === 'Warnings', new: p['New jobs']?.number ?? null, feeds: p.Feeds?.number ?? null, usd: p['AI cost (USD)']?.number || 0,
     billing: p['Billed to']?.select?.name || null, ...telegramOf(text(p.Telegram)),
     result: result(summary, status, p['New jobs']?.number, mode), ...(job ? {job} : {})};
 }
@@ -122,6 +126,6 @@ export function fromRecord(row, now = Date.now()) {
   if (status === NOT_RUN) return {...record, endedAt: ended, ok: false, skipped: summary, result: summary};
   const ok = status !== 'Failed' && status !== 'Running';
   const job = ok && mode === 'add' && row.application ? {pageId: row.application, url: null, title: '', jobUrl: '', created: /^\W*Tracked\b/.test(summary)} : null;
-  return {...record, endedAt: ended, ok, ...quietMark(status, seen, now), warned: status === 'Warnings', new: stats.new_jobs ?? null, feeds: stats.feeds ?? null, usd: stats.ai_cost_usd || 0,
+  return {...record, endedAt: ended, ok, ...lostMark(quietMark(status, seen, now), summary), warned: status === 'Warnings', new: stats.new_jobs ?? null, feeds: stats.feeds ?? null, usd: stats.ai_cost_usd || 0,
     billing: stats.billed_to || null, ...telegramOf(stats.telegram), result: where === 'cloud' ? summary : result(summary, status, stats.new_jobs, mode), ...(job ? {job} : {})};
 }

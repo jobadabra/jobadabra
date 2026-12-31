@@ -11,6 +11,7 @@ import * as startupMove from './startup-move.js';
 import * as tracker from './tracker-snapshot.js';
 import {writePrivate} from './private-file.js';
 import {LEGACY_NAME} from './app-identity.js';
+import {OPENED_FILE} from './opened-rows.js';
 import {importedSettings} from './after-import.js';
 
 const MARKER = 'reset-pending.json';
@@ -78,6 +79,7 @@ export async function stageImport(dir, file, {onProgress, signal, now = new Date
   fs.mkdirSync(staged, {recursive: true});
   try { await archive.unpack(file, staged, {onProgress, signal}); } catch (error) { fs.rmSync(staged, {recursive: true, force: true}); throw error; }
   tracker.restore(staged);
+  fs.rmSync(path.join(staged, OPENED_FILE), {force: true});   // which runs the other computer opened says nothing here (lib/opened-rows.js)
   let manifest = null;
   try { manifest = JSON.parse(fs.readFileSync(path.join(staged, 'manifest.json'), 'utf8')); } catch {}
   if (![LEGACY_NAME, 'Jobadabra'].includes(manifest?.app) || !fs.existsSync(path.join(staged, 'settings.json'))) {

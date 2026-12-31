@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {awakeNow, crossedSleep, sleptMs} from './awake.js';
+import {noteOpened} from './opened-rows.js';
 import {isDemo, pipelineEnv, python, readable, REPO} from './pipeline-env.js';
 import {isProgressStep, quietText} from './pipeline-lines.js';
 import {ticketRunning} from './pipeline-queue.js';
@@ -165,7 +166,7 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       buffer += chunk;
       const parts = buffer.split(/\r?\n/);  // Windows ends lines with \r\n
       buffer = parts.pop();
-      parts.filter(Boolean).forEach(raw => { engineLog.line(raw); onLine(readable(raw)); note(readable(raw)); hear(readable(raw)); rowUrl = /^Cronjob run logged: (\S+)/.exec(raw)?.[1] || rowUrl; });
+      parts.filter(Boolean).forEach(raw => { engineLog.line(raw); onLine(readable(raw)); note(readable(raw)); hear(readable(raw)); const opened = /^Cronjob run logged: (\S+)/.exec(raw)?.[1]; if (opened) { rowUrl = opened; noteOpened(storage, opened); } });
     };
     child.stdout.on('data', data => { lastOutputAt = awakeNow(); stdout += data; if (!privateOutput) lines(String(data)); });
     child.stderr.on('data', data => { lastOutputAt = awakeNow(); lines(String(data)); });

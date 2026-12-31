@@ -11,6 +11,7 @@ import {scheduledTarget, scheduledWords} from '../i18n/scheduled-words.js';
 import {partialSites, partialWords, readNone} from '../renderer/find-card-model.js';
 import {KIND, fromRow, result} from './run-rows.js';
 import {endingOf, LOST_WORDS} from './run-ending.js';
+import {openedHere} from './opened-rows.js';
 
 export {fromRow, jobFrom, result};
 
@@ -56,13 +57,14 @@ export async function closeLost(storage, startedAt, reason, {fetcher, size = 25,
 
 // A run whose engine the OS ended (sleep, crash, force-quit with no queued job) keeps Status Running in the store: nothing else closes it (#3025, a Windows tester's footer
 // "never finished"). The activity list already reads such a row as lost after LOST_MS (lib/run-rows.js marks it `quiet`); this writes that verdict, on this Mac's own rows only,
-// with when it was last heard from. A row the run closed itself meanwhile is left alone (runs.close). Returns the rows it closed.
+// with when it was last heard from. Only rows this computer opened or saw end: every Mac's row says "mac", and another one may be asleep, not gone. A row the run closed itself meanwhile is left alone (runs.close). Returns the rows it closed.
 // `locals`: this Mac's own records (runs.json). One that saw the run end says how it ended (A281): the row never says less than the app knows.
 export async function closeQuiet(storage, {fetcher, size = 25, locals = []} = {}) {
   const rows = (await list(storage, {fetcher, size}) || []).filter(row => row.quiet && row.where === 'mac');
   const closed = [];
   for (const row of rows) {
     const seen = locals.find(run => run.endedAt && run.notionUrl && pageKey(run.notionUrl) === pageKey(row.notionUrl));
+    if (!seen && !openedHere(storage, row.notionUrl)) continue;   // another computer's, or nobody can tell: it is not this one's to close
     const lost = `${LOST_WORDS} ${new Date(row.heardAt).toLocaleString()}.`, {status, reason} = seen ? endingOf(seen) : {status: 'Failed', reason: lost};
     if (await closeStopped(storage, row.notionUrl, reason, {fetcher, status})) closed.push({kind: row.kind, pageId: row.pageId, startedAt: row.startedAt});
   }
