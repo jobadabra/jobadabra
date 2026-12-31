@@ -17,9 +17,10 @@ function originOf(answer, { lines, mine, kit }) {
   return String(answer.source || '').trim() ? 'quote_not_found' : 'none';
 }
 
-/** -> {<field id>: word} for every required field that got a value; words and ids only, never a value or a question. */
+/** -> {origins: {<field id>: word}} for the required fields that got a value, {} when there is none; words and ids only, never a value or a question. */
 export function originsOf(answers, { fields, lines, mine = [], kit = null }) {
   const required = new Set(fields.filter((f) => f.required).map((f) => f.field));
   const context = { lines, mine: savedLines({ mine: asked(mine) }), kit: savedLines({ mine: asked(kit?.answers || []) }) };
-  return Object.fromEntries(answers.filter((a) => required.has(a.field) && String(a.value ?? '') !== '').map((a) => [a.field, originOf(a, context)]));
+  const got = answers.filter((a) => required.has(a.field) && String(a.value ?? '') !== '').map((a) => [a.field, originOf(a, context)]);
+  return got.length ? { origins: Object.fromEntries(got) } : {};
 }

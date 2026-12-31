@@ -16,5 +16,6 @@ test('each required answer is named by where it came from; an unbacked one says 
   ];
   const fields = [...answers.filter((a) => a.field !== 'optional').map((a) => field(a.field)), field('optional', false)];
   const got = originsOf(answers, { fields, lines: LINES, mine: [{ question: 'Start date', answer: 'from March' }], kit: { answers: [{ question: 'Salary expectation', answer: 'open' }] } });
-  assert.deepEqual(got, { home: 'line', invented: 'quote_not_found', bare: 'none', permit: 'work_table', why: 'written', agree: 'setting', gender: 'demographic', mine: 'person', kit: 'kit', before: 'history' });
+  assert.deepEqual(got.origins, { home: 'line', invented: 'quote_not_found', bare: 'none', permit: 'work_table', why: 'written', agree: 'setting', gender: 'demographic', mine: 'person', kit: 'kit', before: 'history' });
+  assert.deepEqual(originsOf(answers, { fields: [field('optional', false)], lines: LINES }), {});
 });
