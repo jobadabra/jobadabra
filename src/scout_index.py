@@ -131,6 +131,8 @@ def published_line(count, failed, feeds_out):
         kinds = Counter(re.sub(r'\d+', 'N', str(f.get('error') or ''))[:80] for f in failed if f['ats'] == system).most_common(2)
         # Why (31 Dec 2026): with no kind under the share below, 32 to 56 feeds a run failed and the log never said how.
         lines.append(f"Scout: {system} did not answer, most often: " + '; '.join(f'{same}x {kind or "no error text"}' for kind, same in kinds))
+        lines.append(f"Scout: {system} failed {n}: {sum(1 for f in failed if f['ats'] == system and f.get('again'))} also failed the time they were read before, "
+                     f"{sum(1 for f in failed if f['ats'] == system and f.get('stale'))} with no working read for over {scout_carry.CARRY_DAYS} days")
         kind, same = kinds[0]
         if same >= BROKEN_MIN and same >= BROKEN_SHARE * (n + listed[system]):
             lines.append(f'::warning::Scout: the {system} reader looks broken: {same} of its {n + listed[system]} feeds failed with "{kind}"')
@@ -262,11 +264,14 @@ def health(db, entries, today, failed=()):
     employer an install found would have left the list after 90 days. Now any open job keeps it, whatever the trade."""
     scout_carry.ensure_health(db)
     cutoff = (datetime.fromisoformat(today) - timedelta(days=QUIET_DAYS)).date().isoformat()
+    carry_cutoff = (datetime.fromisoformat(today) - timedelta(days=scout_carry.CARRY_DAYS)).date().isoformat()
     quiet, fresh = set(), {}
     for entry in failed:
         key = (entry['ats'], entry['slug'])
         db.execute('INSERT OR IGNORE INTO feed_health (ats, slug, first_checked) VALUES (?, ?, ?)', (*key, today))
         db.execute('UPDATE feed_health SET fails = COALESCE(fails, 0) + 1, last_try = ? WHERE ats = ? AND slug = ?', (today, *key))
+        fails, ok, first = db.execute('SELECT fails, last_ok, first_checked FROM feed_health WHERE ats = ? AND slug = ?', key).fetchone()
+        entry['again'], entry['stale'] = fails > 1, (ok or first) < carry_cutoff   # for published_line: passing trouble, or broken for good
     for entry in entries:
         key, jobs = (entry['ats'], entry['slug']), int(entry.get('jobs') or 0)
         db.execute('INSERT OR IGNORE INTO feed_health (ats, slug, first_checked) VALUES (?, ?, ?)', (*key, today))
