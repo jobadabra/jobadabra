@@ -2,7 +2,10 @@
 // only what changed, the same opId again after being offline, deletes, and two computers.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {OPS_MAX, pushStore, STATE_FILE} from '../../../lib/store-push.js';
+import {OPS_MAX, pushStore as push, STATE_FILE} from '../../../lib/store-push.js';
+
+// The site's answer about the yes, as it stands on this computer unless a test says otherwise.
+const pushStore = (storage, options) => push(storage, {ask: async () => ({store: {open: true}}), ...options});
 
 // Applies ops the way shared/store/sync.js does: a repeated opId does nothing again, a field is merged when the server still holds `was`.
 function server() {
@@ -124,4 +127,16 @@ test('a new yes after a withdrawal sends everything again', on(async () => {
   mac.saveSettings({storeConsent: {yes: {store: {version: 1, at: 'later'}}}});
   assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post})).sent, 1);
   assert.equal(JSON.parse(mac.files[STATE_FILE]).yes, 'later');
+}));
+
+test('a yes withdrawn and given again from another computer sends everything again; no answer sends nothing', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: tables(job('a')), post: site.post});
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post, ask: async () => ({store: {open: false}})})).reason, 'offline');
+  site.records.clear();
+  const again = async () => { mac.saveSettings({storeConsent: {yes: {store: {version: 1, at: 'elsewhere'}}}}); return {store: {open: true}}; };
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post, ask: again})).sent, 1);
+  assert.equal(site.records.size, 1);
+  const gone = async () => { mac.saveSettings({storeConsent: {yes: {}}}); return {store: {open: true}}; };
+  assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post, ask: gone})).reason, 'no consent');
 }));

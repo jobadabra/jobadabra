@@ -1,6 +1,6 @@
 // Sends this computer's jobs, applications and the phone's lists to the account's copy on our servers: only what changed, again after being offline (off).
 // Contract: jobadabra-web docs/superpowers/specs/2026-12-30-server-store-design.md, "What the computer must push".
-// Invariants: nothing is sent without the stored yes (lib/store-consent.js); only the fields named in FIELDS leave (never CV, letters, answers, Profile, notes, messages);
+// Invariants: nothing is sent without the stored yes (lib/store-consent.js), and the site is asked before each push whether it still holds that yes; only the fields named in FIELDS leave (never CV, letters, answers, Profile, notes, messages);
 // a change keeps its opId until the site has answered it, so a repeat does nothing twice; a table that was not read is never taken for emptied; `lists:meta` only after the first upload finished.
 // Nothing calls pushStore yet. Guard: test/unit/main/store-push.test.js.
 import crypto from 'node:crypto';
@@ -126,8 +126,13 @@ async function send(storage, state, post, counts) {
   return state.pending.length ? 'busy' : null;
 }
 
-async function run(storage, {tables, lists, made, language = 'en', post = sitePost(storage)}) {
-  if (!storeConsent.agreed(storage, 'store')) return {ok: false, reason: 'no consent', sent: 0};
+async function run(storage, {tables, lists, made, language = 'en', post = sitePost(storage), ask = () => storeConsent.consentState(storage)}) {
+  const refused = reason => ({ok: false, reason, sent: 0});
+  if (!storeConsent.agreed(storage, 'store')) return refused('no consent');
+  // Asked first: another computer may have withdrawn (which deletes the copy) and agreed again. The site's own date of the yes then differs, and everything is sent anew.
+  const site = await ask().catch(() => null);
+  if (!site?.store?.open) return refused('offline');
+  if (!storeConsent.agreed(storage, 'store')) return refused('no consent');
   const state = load(storage, storage.settings().storeConsent?.yes?.store?.at || ''), counts = {sent: 0};
   const stop = reason => ({ok: false, reason, sent: counts.sent});
   // What was on its way when we last stopped goes first, with the same opIds.
@@ -154,7 +159,7 @@ async function run(storage, {tables, lists, made, language = 'en', post = sitePo
 const running = new WeakMap();
 /**
  * Sends what changed since the last time. `tables`: recordsOf's (a table left out is not touched); `lists`, `made`, `language`: the phone's lists
- * and the locked copy's own date; `post(ops)`: the route. -> {ok, sent} or {ok: false, reason: 'no consent' | 'offline' | 'busy', sent}. One push at a time:
+ * and the locked copy's own date; `post(ops)`: the route; `ask()`: lib/store-consent.js consentState. -> {ok, sent} or {ok: false, reason: 'no consent' | 'offline' | 'busy', sent}. One push at a time:
  * a call made while one runs waits for it and then runs.
  */
 export function pushStore(storage, options = {}) {
