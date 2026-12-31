@@ -14,7 +14,7 @@ from collections import Counter
 from . import read_methods
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime, timedelta
-from . import geo, pool_tags, regions, scout_carry, scout_kind_counts, scout_timing, scout_title_seed
+from . import geo, pool_tags, regions, scout_carry, scout_core, scout_kind_counts, scout_timing, scout_title_seed
 from .notion import cron_runs
 from .sources import ats, careers, host_pace
 from .scout_core import OUTCOMES, ensure_tables, _get_text, clean_name, key_for, now
@@ -148,6 +148,13 @@ def fetch_boards(base_url, key, get=None):
         return []
 
 
+def _feed_reader(fetch, central):
+    """The feed reader of a pass: in the central run, without descriptions while their one reader, the skills list, is empty."""
+    if central and fetch is ats.fetch and not scout_core._SEARCH.get('quality_stack_keywords'):
+        return ats.fetch_undescribed
+    return fetch
+
+
 def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contributions=(), boards=(), swiss_titles=None, deadline=None, carry=False):
     """Every feed we know (starter list + what this scout found), fetched once: [{company, ats, slug, tier, quality,
     jobs, checked}]. A feed that doesn't answer is left out (it comes back when it does); returns (feeds, failed)."""
@@ -165,6 +172,8 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
         own_only = installs and (c.get('own_installs') or 0) >= installs
         if key not in known and key[0] in ats.FETCHERS and installs >= (OWN_MIN_INSTALLS if own_only else MIN_INSTALLS) and c.get('company'):
             known[key] = {'company': str(c['company'])[:120], 'tier': 'Standard'}
+
+    fetch = _feed_reader(fetch, carry)
 
     def check(item):
         (system, slug), meta = item

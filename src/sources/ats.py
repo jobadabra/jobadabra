@@ -75,10 +75,11 @@ def _job(id, title, location, url, date_posted='', description='', remote=False,
             'remote': bool(remote), 'salary': salary or ''}
 
 
-def greenhouse(slug):
+def greenhouse(slug, text=plain):
+    """Greenhouse's public feed of one company's open jobs; `text` turns a description's markup into its text. Raises on network or format errors."""
     data = _json(f'https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true')
     return [_job(j['id'], j['title'], (j.get('location') or {}).get('name', ''), j['absolute_url'],
-                 j.get('first_published') or j.get('updated_at', ''), plain(j.get('content')),
+                 j.get('first_published') or j.get('updated_at', ''), text(j.get('content')),
                  'remote' in ((j.get('location') or {}).get('name', '')).lower())
             for j in data['jobs']]
 
@@ -153,25 +154,27 @@ def workable(slug):
     return jobs
 
 
-def recruitee(slug):
+def recruitee(slug, text=plain):
+    """Recruitee's public feed of one company's open jobs; `text` turns a description's markup into its text. Raises on network or format errors."""
     data = _json(f'https://{slug}.recruitee.com/api/offers/')
     return [_job(j['id'], j.get('title'), j.get('location', ''), j.get('careers_url'), j.get('published_at', ''),
-                 plain(j.get('description')), j.get('remote')) for j in data.get('offers', [])]
+                 text(j.get('description')), j.get('remote')) for j in data.get('offers', [])]
 
 
-def personio(slug):
+def personio(slug, text=plain):
+    """Personio's public feed of one company's open jobs; `text` turns a description's markup into its text. Raises on network or format errors."""
     root = ET.fromstring(_get(f'https://{slug}.jobs.personio.de/xml'))
     jobs = []
     for p in root.findall('position'):
         offices = [p.findtext('office') or ''] + [o.text or '' for o in p.findall('additionalOffices/office')]
-        description = ' '.join(plain(d.findtext('value')) for d in p.findall('jobDescriptions/jobDescription'))
+        description = ' '.join(text(d.findtext('value')) for d in p.findall('jobDescriptions/jobDescription'))
         jobs.append(_job(p.findtext('id'), p.findtext('name'), '; '.join(o for o in offices if o),
                          f"https://{slug}.jobs.personio.de/job/{p.findtext('id')}", p.findtext('createdAt') or '',
                          description[:DESCRIPTION_LIMIT], 'remote' in ' '.join(offices).lower()))
     return jobs
 
 
-def teamtailor(slug):
+def teamtailor(slug, text=plain):
     """Teamtailor's public RSS feed of a company's open jobs. The slug is the company's name on teamtailor.com, or its own careers address
     ("jobs.tamedia.ch"): many companies serve the same feed from their own domain, and the made-up name in the page's scripts is not theirs."""
     if '.' in slug:
@@ -193,7 +196,7 @@ def teamtailor(slug):
         remote = (item.findtext('remoteStatus') or '').lower() in ('fully', 'hybrid')
         link = item.findtext('link') or ''
         jobs.append(_job(item.findtext('guid') or link, item.findtext('title'), '; '.join(places) or ('Remote' if remote else ''), link,
-                         item.findtext('pubDate') or '', plain(item.findtext('description')), remote))
+                         item.findtext('pubDate') or '', text(item.findtext('description')), remote))
     return jobs
 
 
@@ -315,6 +318,16 @@ def domain_guesses(website):
 def fetch(ats, slug):
     """Jobs from one feed; raises on network/format errors."""
     return FETCHERS[ats](slug)
+
+
+# The readers that turn a listed job's HTML into text and take another `text` for it.
+TEXT_READERS = ('greenhouse', 'personio', 'recruitee', 'teamtailor')
+
+
+def fetch_undescribed(ats, slug):
+    """fetch() without the descriptions of TEXT_READERS. Why (30 Dec 2026): that text was most of the central scout's CPU per feed, its index reads none while
+    no skill word is searched for in them, and its run ran out of time with thousands of feeds unread."""
+    return FETCHERS[ats](slug, lambda markup: '') if ats in TEXT_READERS else fetch(ats, slug)
 
 
 @functools.lru_cache(maxsize=64)
