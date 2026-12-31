@@ -9,6 +9,7 @@ import {createCipheriv, createHash, randomBytes} from 'node:crypto';
 import * as hosted from './hosted-search.js';
 import {log as appLog} from './log.js';
 import {checked, codeText, lockFor, newHello, newSecret, openPress} from './phone-pair.js';
+import * as storeConsent from './store-consent.js';
 import {isTwin} from './twin.js';
 
 export const WORDS_VERSION = 1, MAX_PHONES = 3, READ_MS = 1500, MAX_COPY = 1_000_000;   // WORDS_VERSION: the question's words; the site keeps the same number
@@ -147,6 +148,17 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
       open = null;
       if (asks.length) { save({...read(), owed: [...new Set([...read().owed, ...asks])]}); await pay(); }
       return {ok: true};
+    }),
+    /**
+     * One press for one phone: may it read the account's copy on our servers (`allow` false takes it back). Called only by the person's own "Allow" (renderer/store-consent-ask.js askPhoneCopy).
+     * Only a phone in this computer's list, and a yes only while the person's own yes to the copy stands. -> {ok} or {ok: false, error: 'off' | 'not this computer' | 'no consent' | the site's}.
+     */
+    storeAccess: (id, allow) => queued(async () => {
+      if (!storeConsent.storeOn()) return {ok: false, error: 'off'};
+      if (!read().phones.some(phone => phone.id === id)) return {ok: false, error: 'not this computer'};
+      if (allow === true && !storeConsent.agreed(storage)) return {ok: false, error: 'no consent'};
+      const done = said('account copy', await site('PUT', 'store', {id, allow: allow === true}));
+      return done.ok ? {ok: true} : {ok: false, error: done.error};
     }),
     /** Out here at once. -> {ok, told}: told = the site has confirmed. */
     disconnect: id => queued(async () => {

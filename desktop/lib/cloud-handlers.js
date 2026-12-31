@@ -22,6 +22,7 @@ import {pressesFor} from './phone-presses.js';
 import {registerPhoneHandlers} from './phone-handlers.js';
 import {openOutside} from './open-outside.js';
 import {createStoreRun} from './store-run.js';
+import * as storeAsk from './store-ask.js';
 
 export function registerCloudHandlers(ctx) {
   const {DEMO, cloud, dialog, handleImportant, ipcMain, needsNotion, powerMonitor, restartTelegram, shell, storage, toWindow, getWindow} = ctx;
@@ -31,6 +32,8 @@ export function registerCloudHandlers(ctx) {
   storeRun.start({powerMonitor});
   ipcMain.handle('storeCopyState', () => storeRun.state());
   registerHostedHandlers({DEMO, dialog, forgetPhones: phones.forgetAll, getWindow, ipcMain, powerMonitor, storage, toWindow, storeRun});   // hosted Always on: daily searches on our servers (lib/hosted-handlers.js)
+  ipcMain.handle('storeAskDue', async () => (DEMO ? null : storeAsk.due(storage, phones.view().phones)));
+  ipcMain.handle('storeAskShown', (_, question) => { if (!DEMO) storeAsk.shown(storage, question); });
   if (!DEMO) settle(storage).catch(error => appLog('cloud', `asking what our servers hold failed: ${error.message}`));   // a "Turn on" whose answer never came before a quit (lib/quit-always-on.js)
   // Always on: sign in to GitHub (code approved in the browser), then set up
   // the user's private repo. Also re-run after a key or setting changes ("Update").

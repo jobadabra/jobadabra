@@ -38,6 +38,7 @@ import {init as runsTab, showRunsTab} from './pages/runs-tab.js';
 import {init as cvChange} from './pages/cv-change.js';
 import {chooseBackupFolder, init as data} from './pages/data.js';
 import {init as startup, toastMessage} from './pages/startup.js';
+import {bindStoreToast} from './store-ask-once.js';
 import {init as calendar} from './pages/calendar.js';
 import {init as interviews, openDraft} from './pages/interviews.js';
 import {init as reports} from './pages/reports.js';
@@ -150,6 +151,7 @@ await prep();
 await update();
 await build();
 extensionUpdate({toast: toastMessage});   // the extension is older than the app: its notice in Settings and on Jobs (pages/extension-update.js)
+bindStoreToast(toastMessage);   // the server-copy questions' one notice (store-ask-once.js)
 await telemetry();
 consentSetting();
 fillSettings();   // Settings → Apply → Filling: the extension's fill switches (pages/fill-settings.js)

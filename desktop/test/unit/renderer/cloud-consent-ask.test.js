@@ -14,6 +14,14 @@ test('yes turns it on with the version agreed to; no turns nothing on', async ()
   assert.equal(no.calls.length, 1);
 });
 
+test('once it is turned on and confirmed, and only then, the question about the copy follows', async () => {
+  const followed = [];
+  const then = async (on, given) => { followed.push([on, given.pressed]); };
+  await turnOnAsked({}, {...rig(true).seams, then});
+  await turnOnAsked({}, {...rig(false).seams, then});
+  assert.deepEqual(followed, [[true, true]]);
+});
+
 test('no button turns Always on on around the question', () => {
   for (const file of ['pages/hosted.js', 'pages/hosted-moment.js', 'pages/focus-suggestions.js'])
     assert.doesNotMatch(fs.readFileSync(new URL(`../../../renderer/${file}`, import.meta.url), 'utf8'), /pilot\.hostedOn/, file);
