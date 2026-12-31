@@ -7,6 +7,7 @@ import {$} from './core.js';
 import {lastActivity, openActivity, renderActivity} from './activity.js';
 import {openView} from './nav.js';
 import {openSession} from './session-log.js';
+import {claimOverlay} from '../overlay-slot.js';
 import {reportStage} from '../ready-groups.js';
 import {openSetting, settingsPage} from './settings.js';
 
@@ -47,21 +48,24 @@ export async function openJob(key, tries = 12) {
 }
 const EVERY_JOB = 100000;
 
+// Why (31 Dec 2026, practice app: "Solve" left a job's Description tab on screen): a job's panel sits above the application's, and only going to another page closed it; on Applying it stayed in front.
+const showSession = id => { claimOverlay('session'); return openSession(id); };   // closes whatever side panel is open (overlay-slot.js)
+
 // A197: a batch of one is said before its session exists; at the click its session is the place, else (none yet) the job.
 /** Opens the open session of the job with this code or address, else the job's drawer. */
 export async function openJobSession(key) {
   const job = named(shared.allJobs, key), url = job?.url || key;
   const found = app.sessions().find(each => !each.outcome && each.url && sameJob(each.url, url));
-  return found ? openSession(found.id) : openJob(key);
+  return found ? showSession(found.id) : openJob(key);
 }
 
 // The session's drawer; one that is over (sent, dismissed, gone) opens its job, never another application's drawer (A192, A193). `job`: the address the notice kept.
 /** Opens session `id` when it is open (or just made); once over, the drawer of its job (`job`: the address the notice kept); with neither known, says so. */
 export async function openSessionTarget(id, job = '') {
-  if (app.sessions().some(each => each.id === id)) return openSession(id);
+  if (app.sessions().some(each => each.id === id)) return showSession(id);
   const all = await window.pilot.sessions().catch(() => null);
   const found = all?.find(each => each.id === id);
-  if (!all || (found && !found.outcome)) return openSession(id);   // one just made, not in this list yet
+  if (!all || (found && !found.outcome)) return showSession(id);   // one just made, not in this list yet
   const url = found?.url || job;
   if (!url) { openNeeds(); app.toast(activityText('jobMissing'), '', NO_PLACE.done, 'info'); return; }   // A217: gone with no job to open, so where the person's to-dos are
   openView('jobs');
