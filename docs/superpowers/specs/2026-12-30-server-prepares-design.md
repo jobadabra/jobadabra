@@ -126,6 +126,7 @@ Container time is not measured yet; the first server PR measures it.
 5. The owner's rule for sending by itself: minimum fit, jobs a day, how to stop.
 6. One owner per application and one Send (computer or server), and the existing Submit gate, unchanged.
 7. Stop, Cancel and "Delete everything" reach the prepared documents.
+8. Sensitive details, at the person's storage yes: `recheckSensitive` (`desktop/lib/question-verdicts.js`) judges older answers again; an answer that is sensitive, unjudged or not yet rechecked goes neither into `prepare_inputs` nor into the account's ordinary answers, only into `texts.sensitive` with the separate sensitive yes; the push then says the answers were screened (`screen`, Server store's spec). (proof for the hold-back: desktop/test/unit/main/sensitive-traits.test.js)
 
 ## The owner decided
 

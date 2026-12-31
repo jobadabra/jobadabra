@@ -20,11 +20,12 @@ export const VERSION = 1;
 export async function prepareInputs(storage, {now = new Date()} = {}) {
   const main = cvlib.baseCv(storage), cvHash = cvlib.pdfHash(storage);
   if (!main || !cvHash || !cvlib.readFromThisPdf(storage)) return null;
-  const {base, known, about} = await tailorFacts(storage, main);
+  const forStore = {forStore: true};   // an answer not judged by today's list of sensitive details stays here (lib/question-verdicts.js sensitiveForStore)
+  const {base, known, about} = await tailorFacts(storage, main, forStore);
   const table = await workTable(storage), settings = storage.settings(), {clickDropdowns, acceptConsents} = fillSettingsOf(settings);
   return {
     version: VERSION, madeAt: now.toISOString(), cvHash, cv: main, cvBase: base, known,
-    about: {kit: engineBundle(storage, 'kit'), cv_tailor: about, letter: await cvlib.aboutFor(storage, 'letter')},
+    about: {kit: engineBundle(storage, 'kit'), cv_tailor: about, letter: await cvlib.aboutFor(storage, 'letter', forStore)},
     contact: await contactDetails.read(storage), letterStyle: await letterStyle.read(storage),
     work: table ? JSON.stringify(table) : '', search: configForPrompt(storage, 'search.json'),
     ai: {kind: chosen(settings, keysOf(storage))},

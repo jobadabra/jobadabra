@@ -143,7 +143,7 @@ function strategyOf(profile) {
  * sensitive verdict and kind per question), Strategy (the Profile's search fields and rules), the main CV with the Experience bank, Voice (Writing preferences + the approved base letter). history and
  * this_job come with their readers (PR D2). -> bundleOf(sources, reader). A part whose source fails to read is absent, so the bundle names it in lacked.
  */
-export async function aboutYou(storage, reader, {fetcher, skip = [], example = true, budget = 0} = {}) {
+export async function aboutYou(storage, reader, {fetcher, skip = [], example = true, budget = 0, forStore = false} = {}) {
   const takes = new Set((READERS[reader]?.parts || []).filter(part => !skip.includes(part)));
   const opened = openStore(storage, {fetcher});
   const read = (part, load) => (takes.has(part) ? load().catch(() => undefined) : undefined);
@@ -159,7 +159,7 @@ export async function aboutYou(storage, reader, {fetcher, skip = [], example = t
   }
   if (answers) {
     sources.learned = learningsOf(answers).filter(each => each.answer).map(({item, question, answer}) => ({question, answer, state: item.state || '',
-      sensitive: known[keyOf(question)]?.sensitive, kind: item.mark?.kind || kinds[keyOf(question)]?.kind || ''}));
+      sensitive: forStore ? verdicts.sensitiveForStore(known[keyOf(question)]) : known[keyOf(question)]?.sensitive, kind: item.mark?.kind || kinds[keyOf(question)]?.kind || ''}));
   }
   if (profile) sources.strategy = strategyOf(profile);
   if (voice) sources.voice = voice;

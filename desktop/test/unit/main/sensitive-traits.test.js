@@ -1,0 +1,75 @@
+// The sensitive details the owner listed (31 Dec 2026) are named to the AI that marks a question sensitive, and an answer judged before they were named stays off our servers
+// until it is judged again. Guard: privacy — without it an answer about religion, politics or a union could be sent to the store as ordinary.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import {aboutFor} from '../../../lib/cv.js';
+import {cached, ensure, recheckSensitive} from '../../../lib/question-verdicts.js';
+import {createStorage} from '../../../lib/storage.js';
+import * as store from '../../../lib/store/index.js';
+import {keyOf} from '../../../renderer/question-filter.js';
+
+/** An AI that answers every label it is asked with `flags`, and keeps what it was asked. */
+const ai = (flags, asked = []) => ({client: {engine: 'api', messages: {create: async request => {
+  asked.push(request);
+  const labels = JSON.parse(request.messages[0].content.match(/<questions>\s*([\s\S]*?)\s*<\/questions>/)[1]);
+  return {content: [{type: 'text', text: JSON.stringify({verdicts: labels.map(label => ({label, verdict: 'reusable', covered_by: '', value: '', topic: '', fact: '', asks: '', country: '', person_only: false, market_pay: false, ordinary_consent: false, ...flags(label)}))})}], usage: {input_tokens: 1, output_tokens: 1}, stop_reason: 'end_turn'};
+}}}});
+
+async function person(t, verdicts) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sensitive-traits-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const storage = createStorage(dir, {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false, questionVerdicts: verdicts,
+    questionFormats: {[keyOf('Notice period')]: {kind: 'text'}, [keyOf('Union member')]: {kind: 'text'}}});
+  await store.openStore(storage).page('answers').write('## Learned from forms\n| Question | Answer |\n|---|---|\n| Notice period | notice-marker |\n| Union member | union-marker |\n');
+  return storage;
+}
+/** A verdict as it was kept before the categories were named: judged, "not sensitive", no stamp. */
+const old = question => ({question, reuse: 'reusable', v: 9, sensitive: false, asked: 3});
+const before = () => ({[keyOf('Notice period')]: old('Notice period'), [keyOf('Union member')]: old('Union member')});
+const forStore = async storage => JSON.stringify((await aboutFor(storage, 'cv_tailor', {forStore: true})).parts.learned);
+const onThisComputer = async storage => JSON.stringify((await aboutFor(storage, 'cv_tailor')).parts.learned);
+
+test('the instruction that marks a question sensitive names every category', async () => {
+  const asked = [];
+  await ensure({settings: () => ({}), saveSettings: () => {}}, ['Anything'], {ai: ai(() => ({sensitive: false}), asked)});
+  for (const words of ['health', 'disability', 'ethnicity', 'race', 'religion', 'philosophical beliefs', 'sexual orientation', 'sex life', 'political opinions', 'trade-union membership', 'criminal record', 'genetic', 'biometric'])
+    assert.match(asked[0].system, new RegExp(words, 'i'), words);
+});
+
+test('an answer judged before stays off the servers, and on this computer as it was', async t => {
+  const storage = await person(t, before());
+  assert.doesNotMatch(await forStore(storage), /notice-marker|union-marker/);
+  assert.match(await onThisComputer(storage), /notice-marker/);
+});
+
+test('the recheck lets an ordinary answer go, keeps a sensitive one, and changes nothing else', async t => {
+  const storage = await person(t, before());
+  assert.deepEqual(await recheckSensitive(storage, {ai: ai(label => ({sensitive: label === 'Union member', verdict: 'one_job'}))}), {checked: 2, left: 0});
+  const sent = await forStore(storage);
+  assert.match(sent, /notice-marker/);
+  assert.doesNotMatch(sent, /union-marker/);
+  const kept = cached(storage)[keyOf('Union member')];
+  assert.deepEqual([kept.sensitive, kept.reuse, kept.v, kept.asked], [true, 'reusable', 9, 3], 'only the sensitive flag and its stamp changed');
+  const asked = [];
+  assert.deepEqual(await recheckSensitive(storage, {ai: ai(() => ({sensitive: false}), asked)}), {checked: 0, left: 0});
+  assert.equal(asked.length, 0, 'once');
+});
+
+test('a recheck the AI could not do leaves the answers off the servers', async t => {
+  const storage = await person(t, before());
+  const broken = {client: {engine: 'api', messages: {create: async () => { throw new Error('busy'); }}}};
+  assert.deepEqual(await recheckSensitive(storage, {ai: broken}), {checked: 0, left: 2});
+  assert.doesNotMatch(await forStore(storage), /notice-marker|union-marker/);
+});
+
+test('a stored verdict is not asked again just because the instruction changed, and a new one carries the stamp', async t => {
+  const storage = await person(t, before()), asked = [];
+  await ensure(storage, ['Notice period'], {ai: ai(() => ({sensitive: false}), asked)});
+  assert.equal(asked.length, 0);
+  await ensure(storage, ['A new question'], {ai: ai(() => ({sensitive: false}), asked)});
+  assert.equal(cached(storage)[keyOf('A new question')].sensitiveRule, 2);
+});

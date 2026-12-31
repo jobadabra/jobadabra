@@ -99,7 +99,7 @@ test('an answer judged sensitive, or not judged yet, is nowhere in the inputs', 
   const storage = folder(t);
   addCv(storage);
   await store.openStore(storage).page('answers').write('## Learned from forms\n| Question | Answer |\n|---|---|\n| Notice period | three-months-marker |\n| Do you have a disability | disability-marker |\n| What is your religion | unjudged-marker |\n');
-  storage.saveSettings({questionVerdicts: {[keyOf('Notice period')]: {sensitive: false}, [keyOf('Do you have a disability')]: {sensitive: true}},
+  storage.saveSettings({questionVerdicts: {[keyOf('Notice period')]: {sensitive: false, sensitiveRule: 2}, [keyOf('Do you have a disability')]: {sensitive: true}},
     questionFormats: {[keyOf('Notice period')]: {kind: 'text'}, [keyOf('Do you have a disability')]: {kind: 'text'}, [keyOf('What is your religion')]: {kind: 'text'}}});   // a kind, so only the sensitive verdict can keep one out
   const all = JSON.stringify(await prepareInputs(storage));
   assert.match(all, /three-months-marker/, 'an ordinary answer is there, so the answers were read');
