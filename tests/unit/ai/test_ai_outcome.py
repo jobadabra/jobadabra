@@ -42,12 +42,17 @@ class OutcomeTests(unittest.TestCase):
         self.assertIsNone(outcome.now())
 
     def test_every_call_failing_says_the_ai_did_not_answer(self):
-        ask(Fake('cli', *[contract.AiError('API Error: 500') for _ in range(2)]), 2)
+        ask(Fake('cli', *[contract.AiUnavailable('down') for _ in range(2)]), 2)
         self.assertIsNone(outcome.now(), 'two failed calls may be chance')
-        ask(Fake('cli', contract.AiError('API Error: 500')))
+        ask(Fake('cli', contract.AiError('Claude Code failed: API Error: 500 Internal server error')))
         self.assertEqual(outcome.now(), {'engine': 'cli', 'answered': 0, 'stopped': 'silent'})
         ask(Fake('cli', 'good'))
         self.assertEqual(outcome.now()['stopped'], '')
+
+    def test_rejected_requests_and_our_own_errors_are_no_outage(self):
+        ask(Fake('api', contract.AiError('Claude Code failed: API Error: 400 prompt is too long'), contract.AiError('e2e stand-in: no stored answer'),
+                 contract.AiError('did not answer within 5 s')), 3)
+        self.assertIsNone(outcome.now())
 
     def test_a_limit_names_the_engine_that_was_asked(self):
         ask(Fake('gemini', contract.AiLimit('x', final=True, why='freeLimit')))
