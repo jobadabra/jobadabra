@@ -51,18 +51,20 @@ class Tally:
             f'{system} {seconds / 60:.1f} ({waiting / 60:.1f}) {feeds}' for system, (feeds, seconds, waiting) in rows)
 
 
-def read_feed(system, check, item):
-    """check(item), timed under its job system while a pass runs; a feed skipped for time is not counted."""
-    if _tally is None:
-        return check(item)
-    tally, start, _thread.system = _tally, time.perf_counter(), system
-    try:
-        result = check(item)
-        if not result.get('skipped'):
-            tally.feed(system, time.perf_counter() - start)
-        return result
-    finally:
-        _thread.system = None
+def read_feed(check):
+    """check((feed, meta)), timed under the feed's job system while a pass runs; a feed skipped for time is not counted."""
+    def reading(item):
+        if _tally is None:
+            return check(item)
+        tally, start, _thread.system = _tally, time.perf_counter(), item[0][0]
+        try:
+            result = check(item)
+            if not result.get('skipped'):
+                tally.feed(item[0][0], time.perf_counter() - start)
+            return result
+        finally:
+            _thread.system = None
+    return reading
 
 
 def _timed(tally, name, fn):

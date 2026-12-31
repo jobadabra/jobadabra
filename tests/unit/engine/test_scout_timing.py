@@ -15,8 +15,8 @@ class FeedPassTimingTest(unittest.TestCase):
     def test_each_job_systems_time_and_waits_are_told_apart(self):
         out = io.StringIO()
         with mock.patch.object(host_pace, 'sleep', lambda seconds: None), redirect_stdout(out), scout_timing.feed_pass(1):
-            scout_timing.read_feed('greenhouse', lambda item: host_pace.sleep(1) or {}, 'a')
-            scout_timing.read_feed('lever', lambda item: {'skipped': True}, 'b')
+            scout_timing.read_feed(lambda item: host_pace.sleep(1) or {})((('greenhouse', 'a'), {}))
+            scout_timing.read_feed(lambda item: {'skipped': True})((('lever', 'b'), {}))
         line = [text for text in out.getvalue().splitlines() if 'by job system' in text][0]
         self.assertIn('greenhouse 0.0 (0.0) 1', line)
         self.assertNotIn('lever', line)

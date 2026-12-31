@@ -180,6 +180,7 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
 
     fetch = _feed_reader(fetch, carry)
 
+    @scout_timing.read_feed
     def check(item):
         (system, slug), meta = item
         if deadline is not None and time.monotonic() > deadline:
@@ -223,7 +224,7 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
     timing = scout_timing.feed_pass(workers) if carry else contextlib.nullcontext()   # the central run only: where the workers' time goes (jobadabra-lab #87)
     try:
         with timing:
-            futures = [(item, pool.submit(scout_timing.read_feed, item[0][0], check, item)) for item in items]
+            futures = [(item, pool.submit(check, item)) for item in items]
             # No waiting past the deadline (+ a short grace): a fetch already under way may sit for minutes behind a slow site, and the job's limit does not
             # wait for it (23 Oct 2026: 20 workers were in a fetch when the run was cancelled). Such a feed is skipped, and carried over when `carry` is on.
             stop = None if deadline is None else deadline + FETCH_GRACE_S
