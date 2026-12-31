@@ -8,7 +8,6 @@ import json
 from contextlib import closing
 
 from ..ai import cost
-from ..ai.providers.contract import AiLimit
 from . import stage
 
 POSTINGS = 60   # postings read at most by one queue, as many as it may score (owner, 12 Nov 2026: "up to 60 postings read and 60 scored")
@@ -17,7 +16,7 @@ POSTINGS = 60   # postings read at most by one queue, as many as it may score (o
 def _why(caught, out):
     """What a warning says of a failed step. An AI that stopped is also said in the line the window reads (desktop/renderer/ai-stop.js), so the person is told what
     to do. Why (31 Dec 2026, Sentry APP-7F): the warning read "(CliLimitError)" and the window showed nothing, so a person whose Claude Code was not found never heard."""
-    if not isinstance(caught.error, AiLimit):
+    if not getattr(caught.error, 'ai_limit', False):
         return caught.reason
     out(cost.stop_line(caught.error))
     return cost.stopped(caught.error) or caught.reason
