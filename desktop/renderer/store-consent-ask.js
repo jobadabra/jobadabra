@@ -11,4 +11,5 @@ async function asked(kind, words, {pilot = window.pilot, ask = askConsent} = {})
 
 /** -> true only when they said yes and our site kept it. */
 export const askStore = given => asked('store', STORE_WORDS, given);
+/** The sensitive-details question, for the Profile check's "Store them too": askStore's rules, recorded as its own yes. */
 export const askSensitive = given => asked('sensitive', SENSITIVE_WORDS, given);
