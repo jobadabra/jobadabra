@@ -31,6 +31,8 @@ def places(locations):
         # unknown, asked again by a later run.
         try:
             known.update(geo.resolve(todo[:calls * geo.BATCH]))
+        except (AttributeError, KeyError, NameError, TypeError):   # a bug in our own code is not the AI being busy
+            raise
         except Exception as error:  # noqa: BLE001 — a refused, busy or malformed answer: unknown, never the feed's failure
             print(f'Scout: places left unjudged, the AI did not answer ({type(error).__name__})')
     return known
