@@ -12,6 +12,11 @@
    "kind": "app"
   },
   {
+   "path": "/api/store/sync",
+   "kind": "app",
+   "methods": ["POST"]
+  },
+  {
    "path": "/api/store/consent",
    "kind": "app",
    "methods": ["GET", "PUT", "DELETE"]
