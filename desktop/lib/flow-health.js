@@ -112,8 +112,8 @@ export function createFlowHealth({storage, version, record, track, flush = () =>
       send('start', item);
       const arm = ms => { timer = setTimer(expire, ms); timer?.unref?.(); };
       const expire = () => {
-        // Why (20 Dec 2026, owner; the kit: 24 Dec 2026, A289): a Gmail request, or a kit draft, can have almost no awake time to finish when its timer fires on waking.
-        const left = ['mail', 'kit'].includes(flow) ? deadline - awakeNow(now()) : 0;
+        // Why (20 Dec 2026, owner; the kit: 24 Dec 2026, A289; a search: 31 Dec 2026, abandoned after 2 awake minutes of 344): it can have almost no awake time to finish when its timer fires on waking.
+        const left = ['mail', 'kit', 'search'].includes(flow) ? deadline - awakeNow(now()) : 0;
         if (left > 0) { arm(left); return; }
         hung = true;
         open.delete(item.attempt);
