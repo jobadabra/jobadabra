@@ -25,6 +25,9 @@ function phoneSide(w) {
   };
   return {keyOf, pressOf};
 }
+// The one route the world's site below does not know: who may read the account's copy.
+const storeToo = (w, call) => async (storage, route, options) => (route.endsWith('/store') ? (w.allowedStore = options.body, {ok: true}) : call(storage, route, options));
+
 function world() {
   const w = {now: 1_800_000_000_000, down: false, files: new Map(), phones: [], copy: null, calls: [], link: '', twin: false, lists: JOBS, key: true};
   const storage = {readText: name => w.files.get(name) || '', writeText: (name, text) => w.files.set(name, text), seal: text => Buffer.from(text).toString('base64'), unseal: text => { if (w.broken) throw new Error('cannot open'); return Buffer.from(text, 'base64').toString(); }, settings: () => w.settings || {}};
@@ -36,14 +39,13 @@ function world() {
     if (method === 'DELETE') { w.phones = w.phones.filter(one => one.id !== path.split('id=')[1]); return {ok: true}; }
     if (path === 'copy') { if (w.copy && body.n <= w.copy.n) return {ok: false, status: 409, error: 'older', n: w.copy.n}; w.copy = body; for (const one of w.phones) if (body.locks[one.id]) Object.assign(one, {lock: body.locks[one.id], key: body.key, later: true}); return {ok: true}; }
     if (path === 'presses') return waiting(w, method, body);
-    if (path === 'store') { w.allowedStore = body; return {ok: true}; }
     if (method === 'GET') return {ok: true, phones: w.phones.map(({id, model, pledge, hello, keys, allowed}) => ({id, model, pledge, hello, keys, allowed}))};
     const one = w.phones.find(phone => phone.id === body.id);
     if (body.hello) one.hello = body.hello; else Object.assign(one, {lock: body.lock, key: body.key, allowed: 'now'});
     return {ok: true};
   };
   Object.assign(w, {presses: [], acts: [], changes: 0, says: 'done'});
-  w.app = createPhoneLink({storage, act: async (what, job) => { w.acts.push([what, job]); return w.says; }, changed: () => { w.changes += 1; }, lists: async () => w.lists, call, now: () => w.now, twin: () => w.twin, hasKey: () => w.key});
+  w.app = createPhoneLink({storage, act: async (what, job) => { w.acts.push([what, job]); return w.says; }, changed: () => { w.changes += 1; }, lists: async () => w.lists, call: storeToo(w, call), now: () => w.now, twin: () => w.twin, hasKey: () => w.key});
   /** A phone reads the code and asks. */
   w.scans = (text, id = `phone-${w.phones.length + 1}-${w.calls.length}`) => { const secret = text.split('.')[1], agree = createECDH('prime256v1'), signer = generateKeyPairSync('ec', {namedCurve: 'P-256'}), jwk = signer.publicKey.export({format: 'jwk'}), shown = Buffer.concat([agree.generateKeys(), Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url'), randomBytes(32)]);
     const one = {id, model: 'iPhone17,3', secret, agree, signer: signer.privateKey, shown, pledge: hash('jobadabra pledge 1', shown).toString('base64'), hello: null, keys: null, allowed: null}; w.phones.push(one); return one; };
