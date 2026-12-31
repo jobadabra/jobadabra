@@ -27,7 +27,12 @@ def places(locations):
         calls = max(0, min(decide.limit() - decide._calls['n'], -(-len(todo) // geo.BATCH)))
         decide._calls['n'] += calls
     if calls:
-        known.update(geo.resolve(todo[:calls * geo.BATCH]))
+        # Why (31 Dec 2026): the run's shared cap was used up, the question raised, and 57 feeds read fine were counted as not answering. A busy AI leaves the place
+        # unknown, asked again by a later run.
+        try:
+            known.update(geo.resolve(todo[:calls * geo.BATCH]))
+        except Exception as error:  # noqa: BLE001 — a refused, busy or malformed answer: unknown, never the feed's failure
+            print(f'Scout: places left unjudged, the AI did not answer ({type(error).__name__})')
     return known
 
 
