@@ -55,7 +55,7 @@ const ALWAYS_ON = /^\/api\/hosted\//;   // every Always on route, written as a p
 const WRITES_THE_COPY = /^\/api\/(store\/(?!consent)|app\/phone\/store$|hosted\/restore\/verify$)/;
 const twinMayNot = (route, method) => isTwin() && method !== 'GET' && ALWAYS_ON.test(route) && route !== '/api/hosted/test';
 /** One call to the site with the install key. -> {ok, ...answer} or {ok: false, status?, error}. Invariant: a twin sends no Always on write but Test. */
-export async function call(storage, route, {method = 'GET', body, fetcher = globalThis.fetch, key: given, headers = {}} = {}) {
+export async function call(storage, route, {method = 'GET', body, fetcher = globalThis.fetch, key: given, headers = {}, machine} = {}) {
   const key = given || keyOf(storage);   // `key`: one minted for an install that runs on its own engine (lib/ready-site.js)
   if (!key || !isFreeKey(key) || siteOffForUser()) return {ok: false, error: NO_KEY};
   if (twinMayNot(route, method)) return {ok: false, error: TWIN_NO_WRITE};
@@ -63,7 +63,7 @@ export async function call(storage, route, {method = 'GET', body, fetcher = glob
   if (testNo) return {ok: false, error: testNo};
   try {
     const send = async () => {
-      const response = await fetcher(`${BASE}${route}`, {method, headers: {...siteHeaders(storage, key), ...(WRITES_THE_COPY.test(route) ? writerHeaders(storage) : {}), 'Content-Type': 'application/json', ...headers}, ...(body ? {body: JSON.stringify(body)} : {})});
+      const response = await fetcher(`${BASE}${route}`, {method, headers: {...siteHeaders(storage, key), ...(WRITES_THE_COPY.test(route) ? writerHeaders(storage, {machine}) : {}), 'Content-Type': 'application/json', ...headers}, ...(body ? {body: JSON.stringify(body)} : {})});
       const text = await response.text();
       return {response, json: (() => { try { return JSON.parse(text); } catch { return {}; } })()};
     };

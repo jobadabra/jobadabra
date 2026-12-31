@@ -8,7 +8,6 @@ import {test} from 'node:test';
 
 test('scenario: a second computer opened from the export syncs after the first, and is refused', async () => {
   const {call} = await import('../lib/hosted-search.js'), {createStorage} = await import('../lib/storage.js');
-  const {writerFile} = await import('../lib/store-writer.js');
   const plain = {encrypt: value => value, decrypt: value => value};
   const computer = () => createStorage(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-two-')), 'Jobadabra'), plain);
   let writer = '';
@@ -17,11 +16,10 @@ test('scenario: a second computer opened from the export syncs after the first, 
     writer ||= name;
     return new Response(JSON.stringify(name && name === writer ? {ok: true} : {ok: false, error: 'taken'}), {status: name && name === writer ? 200 : 409});
   };
-  const sync = storage => call(storage, '/api/store/sync', {method: 'POST', body: {}, fetcher, key: 'JPF1.11111111-1111-4111-8111-111111111111.abcdef'});
+  const sync = (storage, machine) => call(storage, '/api/store/sync', {method: 'POST', body: {}, fetcher, machine: () => machine, key: 'JPF1.11111111-1111-4111-8111-111111111111.abcdef'});
   const first = computer(), second = computer();
-  assert.equal((await sync(first)).ok, true);
-  // Another machine holds no writer file of the first: the export never carries it.
-  fs.cpSync(first.dir, second.dir, {recursive: true});
-  assert.equal(fs.existsSync(writerFile(second.dir)), false);
-  assert.deepEqual([(await sync(second)).error, (await sync(first)).ok], ['taken', true]);
+  first.setSecret('DEVICE_SECRET', 'a'.repeat(64));
+  fs.cpSync(first.dir, second.dir, {recursive: true});   // the export, opened on another machine: every secret the same
+  assert.equal((await sync(first, 'FIRST-MACHINE')).ok, true);
+  assert.deepEqual([(await sync(second, 'SECOND-MACHINE')).error, (await sync(first, 'FIRST-MACHINE')).ok], ['taken', true]);
 });
