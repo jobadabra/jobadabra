@@ -156,7 +156,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     storeAccess: (id, allow) => queued(async () => {
       if (!storeConsent.storeOn()) return {ok: false, error: 'off'};
       if (!read().phones.some(phone => phone.id === id)) return {ok: false, error: 'not this computer'};
-      if (allow === true && !storeConsent.agreed(storage, 'store')) return {ok: false, error: 'no consent'};
+      if (allow === true && !storeConsent.agreed(storage)) return {ok: false, error: 'no consent'};
       const done = said('account copy', await site('PUT', 'store', {id, allow: allow === true}));
       return done.ok ? {ok: true} : {ok: false, error: done.error};
     }),

@@ -177,7 +177,7 @@ test('the account copy is given to one phone of this computer, by one press, onl
   try {
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'no consent'});
     assert.equal(w.allowedStore, undefined);
-    w.settings = {storeConsent: {yes: {store: {version: 1, at: 'now'}}}};
+    w.settings = {storeConsent: {yes: {version: 2, at: 'now'}}};
     assert.deepEqual(await w.app.storeAccess('another phone', true), {ok: false, error: 'not this computer'});
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: true});
     assert.deepEqual(w.allowedStore, {id: one.id, allow: true});
