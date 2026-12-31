@@ -274,7 +274,7 @@ export function renderJobs() {
         if (said === 0) await setStatus('applied')(); else if (said === 1) await notSent();
       });
       box.append(ask);
-    } else if (job.status !== 'applied' && job.url && !job.ready && job.status !== 'dismissed' && postingGone(readOf(job.url))) {
+    } else if (job.url && (job.closedByCheck || (job.status !== 'applied' && !job.ready && job.status !== 'dismissed' && postingGone(readOf(job.url))))) {
       // Why (17 Dec 2026, owner's batch): a posting its check found closed offered Apply and was prepared; its chip says "Not open any more", and no Apply is offered.
       const dismiss = el('button', 'row-main secondary', t('pagesCommon.dismiss'));
       dismiss.addEventListener('click', setStatus('dismissed'));
