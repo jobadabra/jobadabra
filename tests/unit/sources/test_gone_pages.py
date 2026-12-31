@@ -70,9 +70,16 @@ class GonePagesTests(unittest.TestCase):
         self.match('https://other.example/jobs/9', fit=10)
         self.assertEqual(self.run_on(0, None)[1], ['https://careers.example/jobs/0', 'https://other.example/jobs/9'])
 
+    def test_a_refusal_keeps_the_whole_site_unasked_for_a_week_across_runs(self):
+        for number in range(2):
+            self.match(f'https://careers.example/jobs/{number}', fit=90 - number)
+        self.assertEqual(self.run_on(0, 'refused')[1], ['https://careers.example/jobs/0'])
+        self.assertEqual(self.run_on(3, False)[1], [])
+        self.assertTrue(self.run_on(8, False)[1])
+
     def test_only_404_and_410_say_gone_a_redirect_a_refusal_and_an_outage_say_nothing(self):
         with mock.patch.object(gone_pages.describe, 'keep_refusal') as kept:
-            self.assertEqual([gone_pages.answers_gone(OWN, answering(code)) for code in (404, 410, 302, 500, 403)], [True, True, None, None, None])
+            self.assertEqual([gone_pages.answers_gone(OWN, answering(code)) for code in (404, 410, 302, 500, 403)], [True, True, None, None, 'refused'])
         self.assertEqual(kept.call_count, 1)
 
     def test_the_real_opener_follows_no_redirect(self):

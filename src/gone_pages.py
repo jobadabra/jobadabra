@@ -5,7 +5,7 @@ answers count: a redirect, a refusal, a sign-in page, a timeout or any other err
 Always on carries from one run to the next."""
 import urllib.error
 import urllib.request
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import urlsplit
 
 from . import paths, store
@@ -22,14 +22,14 @@ class _Stay(urllib.request.HTTPRedirectHandler):
 
 
 def answers_gone(url, opener=None):
-    """One plain read of the job's page: True when it says 404 or 410, False when it is served, None when nothing can be told. A 401/403 is kept as a refusal."""
+    """One plain read of the job's page: True when it says 404 or 410, False when it is served, 'refused' on a 401/403 (kept as a refusal), None when nothing can be told."""
     try:
         describe._get(url, opener or urllib.request.build_opener(_Stay).open)
     except urllib.error.HTTPError as error:
         return True if error.code in (404, 410) else None
     except describe.Refused as error:
         describe.keep_refusal(url, error)
-        return None
+        return 'refused'
     except Exception:  # noqa: BLE001 — a timeout, a slow-down or an outage: nothing is closed on it
         return None
     return False
@@ -65,6 +65,13 @@ def _keep(db, state):
     db.commit()
 
 
+def _refusing(db, today):
+    """Sites that refused one of these reads lately. Kept here too: data/refused_hosts.json does not last from one Always on run to the next."""
+    db.execute('CREATE TABLE IF NOT EXISTS gone_refusals (host TEXT PRIMARY KEY, day TEXT NOT NULL)')
+    since = (today - timedelta(days=describe.REFUSED_DAYS)).isoformat()
+    return {host for (host,) in db.execute('SELECT host FROM gone_refusals WHERE day > ?', (since,))}
+
+
 def close(stores, dry_run=False, today=None, ask=answers_gone):
     """Open matches nobody saved or applied to, on their own pages: status Closed once the page answered gone on two different days. Returns how many.
     A site that gives no clear answer is not asked again in this run."""
@@ -78,12 +85,15 @@ def close(stores, dry_run=False, today=None, ask=answers_gone):
     try:
         here = {row['url'] for row in rows}
         state = {url: seen for url, seen in _kept(db).items() if url in here}
-        closed, silent = 0, set()
-        for row in _due([row for row in rows if _askable(row['url'])], state, today):
+        closed, silent = 0, _refusing(db, today)
+        for row in _due([row for row in rows if _askable(row['url']) and urlsplit(row['url']).hostname not in silent], state, today):
             url, host = row['url'], urlsplit(row['url']).hostname
             if host in silent:
                 continue
             gone, before = ask(url), state.get(url, {}).get('gone')
+            if gone == 'refused':
+                db.execute('INSERT OR REPLACE INTO gone_refusals (host, day) VALUES (?, ?)', (host, today.isoformat()))
+                gone = None
             if gone is None:
                 silent.add(host)
             if gone and before:
