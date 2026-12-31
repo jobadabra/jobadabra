@@ -25,7 +25,10 @@ export function answerEnv(batch, fetchFn = fetch, log = console) {
     store: {findJob: async url => { const job = jobs.get(key(url)); return job ? {id: job.id, title: job.title, company: job.company, url: job.url, location: job.location || ''} : null; },
       kit: async id => { const job = batch.jobs.find(each => each.id === id); return job ? {answers: job.kit?.answers || [], cover_letter: job.letter || ''} : null; }},
     // Fixed names only (app-core declared-facts.js): why an answer about where the person lives was typed or left a suggestion.
-    onAnswer: seen => { if (seen.declared?.homes) log.log?.(`night AI home answers: ${seen.declared.homes.join(',')}`); }};
+    onAnswer: seen => {
+      if (seen.declared?.homes) log.log?.(`night AI home answers: ${seen.declared.homes.join(',')}`);
+      if (seen.declared?.holds) log.log?.(`night AI held answers: ${seen.declared.holds.join(',')}`);
+    }};
 }
 
 // The fields as the app's route cleans them before the AI sees them.

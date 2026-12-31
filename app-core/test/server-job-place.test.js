@@ -25,11 +25,11 @@ const ask = async location => {
 test("with the job's place a residence question is typed; a question about where they intend to work stays a suggestion", async () => {
   const got = await ask('Zurich, Switzerland');
   assert.deepEqual(got.use, {live: 'fill', from: 'propose'}, got.lines.join('\n'));
-  assert.deepEqual(got.lines, ['night AI home answers: stated,not_a_choice']);
+  assert.deepEqual(got.lines, ['night AI home answers: stated,not_a_choice:0']);
 });
 
 test('without it (an older app) both stay suggestions, and the log names why', async () => {
   const got = await ask(undefined);
   assert.deepEqual(got.use, {live: 'propose', from: 'propose'}, got.lines.join('\n'));
-  assert.deepEqual(got.lines, ['night AI home answers: not_stated_no_place,not_a_choice']);
+  assert.deepEqual(got.lines, ['night AI home answers: not_stated_no_place,not_a_choice:0']);
 });
