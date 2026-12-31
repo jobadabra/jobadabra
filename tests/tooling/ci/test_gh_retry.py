@@ -44,6 +44,20 @@ class GhRetry(unittest.TestCase):
                 result, calls, naps = self.run_with(done(1, said))
                 self.assertEqual((result.returncode, calls, naps), (1, 1, 0))
 
+    def test_a_dropped_connection_is_retried_only_for_a_call_that_may_be_made_twice(self):
+        dropped = 'Post "https://api.github.com/graphql": EOF'
+        for argv, calls in ((['--repeatable', 'api', 'graphql'], 2), (['api', 'graphql'], 1)):
+            with self.subTest(argv=argv):
+                with patch.object(gh_retry.subprocess, 'run', side_effect=[done(1, dropped), done(0)]) as fake, patch.object(gh_retry.time, 'sleep'):
+                    code = gh_retry.main(argv)
+                self.assertEqual((code, fake.call_count), (0 if calls == 2 else 1, calls))
+                self.assertEqual(fake.call_args_list[0][0][0], ['gh', 'api', 'graphql'])
+
+    def test_a_repeatable_call_still_never_retries_a_refusal(self):
+        with patch.object(gh_retry.subprocess, 'run', side_effect=[done(1, 'HTTP 403: Resource not accessible')]) as fake, patch.object(gh_retry.time, 'sleep'):
+            self.assertEqual(gh_retry.run(['api'], repeatable=True).returncode, 1)
+        self.assertEqual(fake.call_count, 1)
+
 
 if __name__ == '__main__':
     unittest.main()

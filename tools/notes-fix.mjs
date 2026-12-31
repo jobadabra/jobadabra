@@ -167,7 +167,7 @@ export function settle(repo, number, run = gh) {
   for (const r of rows.filter(r => r.thread && r.how !== 'left')) {
     const text = r.how === 'fixed' ? `Fixed in #${number}: ${r.say}` : `Checked for #${number}, not changed: ${r.say}`;
     run('api', 'graphql', '-f', 'query=mutation($t: ID!, $b: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $t, body: $b}) { comment { id } } }', '-f', `t=${r.thread}`, '-f', `b=${text}`);
-    run('api', 'graphql', '-f', 'query=mutation($t: ID!) { resolveReviewThread(input: {threadId: $t}) { thread { id } } }', '-f', `t=${r.thread}`);
+    run('--repeatable', 'api', 'graphql', '-f', 'query=mutation($t: ID!) { resolveReviewThread(input: {threadId: $t}) { thread { id } } }', '-f', `t=${r.thread}`);
   }
   const loose = rows.filter(r => !r.thread);
   for (const source of new Set(loose.map(r => r.pr))) {

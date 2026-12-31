@@ -118,7 +118,7 @@ jobs:
       - name: Keep a copy of our script that the AI cannot change, and write the brief
         run: |
           mkdir -p "$RUNNER_TEMP/nf"
-          cp nf-tools/tools/{notes-fix,review-notes-later,claude-review,review-carry,claude-label}.mjs nf-tools/tools/gh_retry.py "$RUNNER_TEMP/nf/"
+          cp nf-tools/tools/{notes-fix,review-notes-later,claude-review,review-carry,claude-label,codex-label}.mjs nf-tools/tools/gh_retry.py "$RUNNER_TEMP/nf/"
           rm -rf nf-tools   # the AI and the patch see the caller's files only
           node "$RUNNER_TEMP/nf/notes-fix.mjs" brief
       - name: Fix
