@@ -55,7 +55,7 @@ test('scenario: reset, then a backup from before Always on was turned on again: 
     return Response.json({ok: true, schedule: {state: 'on'}, matches: []});
   });
   registerHostedHandlers({DEMO: false, dialog: {}, getWindow: () => null, ipcMain: {handle: (name, run) => handles.set(name, run)}, powerMonitor: null, storage, toWindow: name => told.push(name)});
-  const now = await handles.get('hostedState')({}), card = model(now, null, new Date(), now.shared);
+  const now = await handles.get('hostedState')({}), card = model(now, null, new Date('2026-12-31T10:00:00Z'), now.shared);
   await settle(storage);
   assert.deepEqual([now.unsure, now.available, card.pill, card.button, card.off, card.line], [true, false, null, null, false, 'Could not reach Jobadabra. Check your connection and try again.']);
   assert.deepEqual([await handles.get('hostedMoment')({}), (await offerNow(storage)).kind, calls.filter(call => !call.startsWith('GET'))], [null, '', []], 'nothing offered, sent or deleted');
