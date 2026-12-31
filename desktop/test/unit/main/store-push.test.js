@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {WORDS_VERSION} from '../../../lib/store-consent.js';
 import {phoneLists} from '../../../lib/phone-lists.js';
+import {createStoreRun} from '../../../lib/store-run.js';
 import {LIST_FIELDS, OPS_MAX, pushStore as push, recordsOf, STATE_FILE} from '../../../lib/store-push.js';
 
 // The site's answer about the yes, as it stands on this computer unless a test says otherwise.
@@ -289,4 +290,13 @@ test('with nothing to send the site is still asked, so a computer that lost the 
   bodies.length = 0; writer = false;
   assert.deepEqual(await pushStore(mac, {tables: tables(job('a')), post}), {ok: false, reason: 'taken', sent: 0});
   assert.deepEqual(bodies, [0]);
+}));
+
+test('a row answered "busy" stays to be sent, and the round does not count as copied', on(async () => {
+  const site = server(), mac = computer();
+  const busy = async batch => { const answer = await site.post(batch.filter(op => op.id !== 'b')); return {...answer, results: [...answer.results, ...batch.filter(op => op.id === 'b').map(op => ({opId: op.opId, status: 'busy'}))]}; };
+  const run = createStoreRun(mac, {env: {JOBADABRA_SERVER_STORE: '1'}, log: () => {}, lists: async () => null, parts: {agreed: () => true, readTables: async () => tables(job('a'), job('b')), readLinks: async () => ({}), pushStore: (storage, options) => pushStore(storage, {...options, post: busy})}});
+  await run.run();
+  assert.equal(run.state().copiedAt, null);
+  assert.equal(JSON.parse(mac.files[STATE_FILE]).pending.length, 1);
 }));
