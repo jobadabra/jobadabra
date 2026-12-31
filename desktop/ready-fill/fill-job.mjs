@@ -96,5 +96,5 @@ export async function fillJob({context, standIn, job, fillSeconds = 120, record 
   if (!waited.settled) await wait(settleMs);   // the record is written once, at the fill's end; the page settles and a later pass or update may follow
   const outcome = standIn.outcome(job.url), judged = classify({outcome, panel, role: standIn.role(job.url), stuck: standIn.stuck?.(job.url) ?? null, endedOn: standIn.endedOn?.() || ''});
   const verdict = waited.late && judged.state === 'no-form' ? {state: 'failed', wall: 'timeout'} : judged;
-  return {page, ...verdict, elsewhere: hostOf(page.url?.()) !== hostOf(job.url), filled: outcome?.filled || 0, left: outcome?.left || 0, open: outcome?.left ? outcome.open || [] : [], humanCheck: await checkFrameIn(page) ? await checkOn(page) : false, ms: Date.now() - started, video: await video()};
+  return {page, ...verdict, elsewhere: hostOf(page.url?.()) !== hostOf(job.url), filled: outcome?.filled || 0, left: outcome?.left || 0, open: outcome?.left ? outcome.open || [] : [], gaps: outcome?.left ? outcome.gaps || [] : [], humanCheck: await checkFrameIn(page) ? await checkOn(page) : false, ms: Date.now() - started, video: await video()};
 }

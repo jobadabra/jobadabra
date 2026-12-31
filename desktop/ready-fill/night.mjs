@@ -143,7 +143,7 @@ async function fillAll({told, batch, chromium, site, token, fetchImpl, log, fill
     const night = {role: standIn.role(job.url), answers: standIn.said(job.url), open: done.open || []};
     nights.set(job.id, night);
     const handoff = held.has(job.id) ? await sendHandoff(fetchImpl, site, token, job.id, done.page, undefined, night) : 0;   // likewise before the result
-    const answer = await post(fetchImpl, site, token, 'result', {job: job.id, state: done.state, filled: done.filled, left: done.left, empty: (done.open || []).map(each => each.label), humanCheck: done.humanCheck, wall: done.wall, ms: done.ms, costMicro: costMicro(done.ms, usd)}).catch(error => { if (done.wall === SITE_SILENT) return {}; throw error; });   // still silent: the night's next read decides whether it goes on
+    const answer = await post(fetchImpl, site, token, 'result', {job: job.id, state: done.state, filled: done.filled, left: done.left, empty: (done.open || []).map(each => each.label), gaps: done.gaps, humanCheck: done.humanCheck, wall: done.wall, ms: done.ms, costMicro: costMicro(done.ms, usd)}).catch(error => { if (done.wall === SITE_SILENT) return {}; throw error; });   // still silent: the night's next read decides whether it goes on
     told.add(job.id);
     log('job', jobLine({id: job.id, done, blocked: guard.blocked.length, video, handoff}));
     if (answer.stop) { log('stopped by the Worker (cost cap or finished)'); break; }

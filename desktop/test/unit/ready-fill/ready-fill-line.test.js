@@ -181,7 +181,7 @@ test('a form that opens just after the extension looked idle is still filled, no
 
 test('a form left unfinished tells the site which required questions are empty, and nothing that was typed', {timeout: 20000}, async () => {
   const {runNight} = await import('../../../ready-fill/night.mjs');
-  const trace = [{label: 'First name', required: true, outcome: 'filled', source: 'you', value: 'Alex'}, {label: 'Do you hold any directorships?', required: true, type: 'radio', outcome: 'left', reason: 'no answer for Alex', value: 'typed-secret'},
+  const trace = [{label: 'First name', required: true, outcome: 'filled', source: 'you', value: 'Alex'}, {label: 'Do you hold any directorships?', required: true, type: 'radio', outcome: 'left', reason: 'no answer in the kit, Profile or your details', value: 'typed-secret'},
     {label: 'Pronouns', required: false, outcome: 'left'}];
   const form = [{field: 'aria:g3', label: 'Do you hold any directorships?', type: 'radio', required: true, filled: false, options: ['Yes', 'No']}];
   const results = [];
@@ -192,7 +192,7 @@ test('a form left unfinished tells the site which required questions are empty, 
   };
   const night = await runNight({chromium: fakeChromium({unfilled: 1, trace, debug: {form}}), site: 'https://site.example', token: 't', fetchImpl, fillSeconds: 2, settleMs: 0, record: () => null});
   assert.equal(results.length, 1);
-  assert.deepEqual((({state, left, empty}) => ({state, left, empty}))(JSON.parse(results[0])), {state: 'partial', left: 1, empty: ['Do you hold any directorships?']});
+  assert.deepEqual((({state, left, empty, gaps}) => ({state, left, empty, gaps}))(JSON.parse(results[0])), {state: 'partial', left: 1, empty: ['Do you hold any directorships?'], gaps: ['no_saved_answer:choice']});
   assert.deepEqual(night.nights.get('j1').open, [{label: 'Do you hold any directorships?', kind: 'choice', options: ['Yes', 'No']}], 'the hand-off to the person\'s app says how to ask it');
   assert.doesNotMatch(results[0] + JSON.stringify(night.nights.get('j1').open), /Alex|typed-secret/);
   await night.close();
@@ -204,4 +204,24 @@ test('an open question says how it is answered', async () => {
   const open = openOf({trace: [row('Why us?', 'textarea'), row('Your  country', 'combobox'), row('I agree', 'checkbox'), row('Diploma', 'file'), row('Level', 'button')], debug: {form: [{label: 'Level', options: [{label: 'Junior'}, 'Senior']}]}});
   assert.deepEqual(open.map(({label, kind, options}) => [label, kind, options]), [['Why us?', 'text', []], ['Your country', 'choice', []], ['I agree', 'tick', []], ['Diploma', 'file', []], ['Level', 'choice', ['Junior', 'Senior']]]);
   assert.deepEqual([openOf(), openOf({trace: 'x'})], [[], []]);
+});
+
+test('each field left empty says why and what kind as codes, never a word of the page', async () => {
+  const {gapsOf} = await import('../../../ready-fill/stand-in.mjs');
+  const row = (reason, type = 'text', more = {}) => ({label: 'Do you work at Acme?', required: true, outcome: 'left', type, reason, ...more});
+  assert.deepEqual(gapsOf({trace: [row('demographic: your own choice', 'radio'), row('a detail of yours not saved yet (notice)'), row('answered no: left unchecked', 'checkbox'), row('something new about Alex at Acme'),
+    row('legal/consent: always your choice', 'checkbox', {label: ''}), row('x', 'text', {required: false}), row('x', 'text', {outcome: 'filled'})]}), ['sensitive:choice', 'no_saved_detail:text', 'answered_no:tick', 'other:text', 'consent:tick']);
+  assert.deepEqual([gapsOf(), gapsOf({trace: 'x'})], [[], []]);
+  assert.equal(gapsOf({trace: Array(40).fill(row('x'))}).length, 12);
+});
+
+test('every reason the extension writes for an unfilled field has its own code, so a new one is not lost as "other"', async () => {
+  const {gapsOf} = await import('../../../ready-fill/stand-in.mjs');
+  const source = (await import('node:fs')).readFileSync(new URL('../../../../extension/page/fill-report.js', import.meta.url), 'utf8');
+  const cv = source.split('\n').find(line => line.includes('reason: resumeAttached'));   // the CV's row chooses between two sentences
+  const written = [...source.matchAll(/(?:reason = |const (?:NOT_TAKEN|COUNTRIES_DIFFER) = )'((?:[^'\\\n]|\\.)+)'/g), ...cv.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map(found => found[1].replace(/\\'/g, "'")).filter(text => text.length > 12 && !text.includes('?'));
+  const ofFilled = /^(preselected|from your CV|outline|drafted)/;   // notes on a filled field, never on an empty one
+  const coded = written.filter(reason => !ofFilled.test(reason)).map(reason => [reason, gapsOf({trace: [{required: true, outcome: 'left', type: 'text', reason}]})[0]]);
+  assert.ok(coded.length >= 14, `only ${coded.length} reasons found`);
+  assert.deepEqual(coded.filter(([, code]) => code === 'other:text'), []);
 });

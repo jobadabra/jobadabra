@@ -134,7 +134,7 @@ export async function autoAll({batch, chromium, extensionDir, tell, client, answ
   async function report(job, started) {
     const outcome = auto.outcome(), ms = now() - started;
     results.set(job.id, outcome);
-    const said = await tell.result({job: job.id, task: 'auto', state: outcome.state, why: outcome.why, empty: outcome.state === 'submitted' ? [] : (standIn.outcome(job.url)?.open || []).map(each => each.label), attempt: auto.attempt(), proof: auto.proof(), ms, costMicro: tell.costMicro(ms)}).catch(() => ({}));
+    const said = await tell.result({job: job.id, task: 'auto', state: outcome.state, why: outcome.why, empty: outcome.state === 'submitted' ? [] : (standIn.outcome(job.url)?.open || []).map(each => each.label), gaps: outcome.state === 'submitted' ? [] : standIn.outcome(job.url)?.gaps, attempt: auto.attempt(), proof: auto.proof(), ms, costMicro: tell.costMicro(ms)}).catch(() => ({}));
     told.add(job.id);
     return said;
   }
