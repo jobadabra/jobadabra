@@ -89,6 +89,11 @@ export const waitsOf = line => WAITS.test(String(line));
 export const queueMax = ({left, waits = false, scored, stopped, ai}) => ((left > 0 || waits) && !stopped && ai ? Math.max(0, SCORE_CEILING - scored) : 0);
 export const SCORE_QUEUE_NOTE = 'Scoring the jobs it found';
 export const SCORE_QUEUE_END = 'Score queue: done';
+/** How many jobs the queue's own line says wait for a score, this round and after it -> a number, or null for any other line. */
+export function listedOf(line) {
+  const said = /^Score queue: (\{.*\})$/.exec(String(line));
+  try { const {queue, left} = JSON.parse(said[1]); return queue.length + left; } catch { return null; }
+}
 /**
  * The scoring queue: when a Find jobs run ends with found jobs it did not score, their scores go on by themselves, best places first (engine mode score), up to the
  * run's ceiling of 60 with the search's own scores; the jobs past it stay listed with "Score". The automatic queue inherits search delivery; a person's Score press stays local.
@@ -98,13 +103,15 @@ export const SCORE_QUEUE_END = 'Score queue: done';
  * Its row is of kind 'today' (a list refresh) but it is its own task (key 'score'): it waits its turn behind a visits read, never joins one, and none joins it.
  */
 export function scoreQueue(storage, onLine, trigger = 'you', {max = SCORE_CEILING, send = false, aiEnv = {}} = {}) {   // aiEnv: Built-in AI for this one run (lib/ai-free.js oneRun)
+  let listed = null;   // jobs the engine said wait for a score; 0 = nothing left
   return tracked(storage, 'today', trigger, onLine, async tee => {
     try {
-      const {code, result} = await run(storage, scoreQueueArgs(storage, max, {send}), tee, {...triggerEnv(trigger), ...aiEnv});
+      const heard = line => { listed = listedOf(line) ?? listed; tee(line); };
+      const {code, result} = await run(storage, scoreQueueArgs(storage, max, {send}), heard, {...triggerEnv(trigger), ...aiEnv});
       return {ok: code === 0, result};
     } finally { tee(SCORE_QUEUE_END); }
   }, null, () => ({scoreQueue: true}), {note: SCORE_QUEUE_NOTE, key: 'score'})
-    .then(done => { settleOwed(storage, done?.run, {max: max - (Number(done?.run?.scored) || 0), send}); return done; });
+    .then(done => { settleOwed(storage, done?.run, {max: max - (Number(done?.run?.scored) || 0), send, nothingLeft: listed === 0}); return done; });
 }
 /**
  * The Re-score run (Jobs call to action, Strategy's notice): new scores for the jobs that already have an old one, and nothing else: no job boards, no

@@ -64,7 +64,7 @@ export function createAppAllowance(ctx) {
     watchPaused(getStorage, {onNew: tellStop({notify, isFocused}), log: appLog});   // any AI call's final stop keeps the "AI paused" line and is said once; a good answer ends it
     // The AI back: the scores a cut-off search is owed are made, once (lib/ai-owed.js). While Always on runs the searches, its own run scores them.
     watchOwed(getStorage, {ready: storage => aiReadyOf(storage) && !cloudRuns(storage.settings(), DEMO), busy: () => !!pipeline.running(),
-      start: (storage, {max, send}) => pipeline.scoreQueue(storage, log, 'you', {max, send})});
+      start: (storage, {max, send}) => pipeline.scoreQueue(storage, log, 'schedule', {max, send})});   // nobody pressed it
   };
   // Guard for what starts NEW work (Prepare kit, Fill in Chrome / Apply with Claude, manual searches): once the free allowance
   // is over and there is no key, the window says so and the action answers with why. Never used for what is already under way.
