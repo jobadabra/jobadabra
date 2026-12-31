@@ -1,0 +1,13 @@
+// The one server-store question (the account's copy), asked in the shared consent window (consent-ask.js) and recorded through storeConsentOpen/storeConsentGive (lib/store-consent.js). Until that lands (#5489) and something opens this window, nothing calls it. Nothing is shown while the site takes no
+// yes (the store is off for everyone), and closing the window is no answer: nothing is recorded. Guard: test/unit/renderer/store-consent-ask.test.js.
+import {askConsent} from './consent-ask.js';
+import {STORE_WORDS} from './store-consent-words.js';
+
+/** Asks once. -> true only when they said yes and our site kept it; then it dispatches 'store-consent-changed', for a Settings card to redraw on (none listens yet). */
+export async function askStore({pilot = window.pilot, ask = askConsent, announce = () => window.dispatchEvent(new Event('store-consent-changed'))} = {}) {
+  if (!await pilot.storeConsentOpen()) return false;
+  if (await ask(STORE_WORDS) !== true) return false;
+  if ((await pilot.storeConsentGive())?.ok !== true) return false;
+  announce();
+  return true;
+}
