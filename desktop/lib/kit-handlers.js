@@ -9,6 +9,7 @@ import * as atUpload from './cv-import-at-upload.js';
 import * as claudeCode from './claude-code.js';
 import * as cvlib from './cv.js';
 import {tailoredCv as tailoredCvOf} from './prepare-cv.js';
+import {tailorFacts} from './tailor-facts.js';
 import * as experience from './experience.js';
 import {featureUsed} from './feature-steps.js';
 import * as files from './files.js';
@@ -129,10 +130,8 @@ export function registerKitHandlers(ctx) {
       flow.step('posting');
       const job = await pipeline.posting(storage, code);
       if (!job.ok) { flow.why('no-posting'); return {ok: false, error: job.error}; }
-      const base = experience.withExtras(storage, main);   // the main CV + the bank's extra bullets (same jobs and dates)
-      const {profile} = await strategy.profileTexts(storage);
-      const about = await cvlib.aboutFor(storage);   // read once, for both attempts
-      const made = await tailoredCvOf(storage, {code, job, base, known: `${profile} ${experience.knownText(storage, main)}`, about, request, key, client: ai,
+      const {base, known, about} = await tailorFacts(storage, main);   // read once, for both attempts
+      const made = await tailoredCvOf(storage, {code, job, base, known, about, request, key, client: ai,
         draw: {printPdf, readCvPdf, renderDocx}, flow, spent: current.usd});
       const {record, template} = made;
       let {cost} = made;

@@ -201,7 +201,10 @@ export function scoreEvidence(storage) {
   return {cv: fit(readable(main)), more: more && fit(more), tailored: Object.fromEntries(tailoredCvs(storage).filter(({job, cv}) => job?.url && cv).map(({job, cv}) => [job.url, fit(readable(cv))]))};
 }
 
-/** Writes a local reader's bundle (localBundle), with the fit score's part, to file, readable by this user only, for an engine step (src/ai/kit.py about_you, src/ai/score_evidence.py read). -> file, or '' when it could not. */
+/** What an engine step is given: a local reader's bundle (localBundle) with the fit score's part. */
+export const engineBundle = (storage, reader) => ({...localBundle(storage, reader), score: scoreEvidence(storage)});
+
+/** Writes it (engineBundle) to file, readable by this user only, for an engine step (src/ai/kit.py about_you, src/ai/score_evidence.py read). -> file, or '' when it could not. */
 export function writeBundle(storage, reader, file) {
-  try { writePrivate(file, JSON.stringify({...localBundle(storage, reader), score: scoreEvidence(storage)})); return file; } catch { return ''; }
+  try { writePrivate(file, JSON.stringify(engineBundle(storage, reader))); return file; } catch { return ''; }
 }
