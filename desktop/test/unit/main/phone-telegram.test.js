@@ -127,6 +127,8 @@ test('the real buttons: Disconnect Telegram, Always on off, Delete everything an
       const done = await handlers[button]({}, given);
       assert.equal(done.ok, true, `${button}: ${done.error || ''}`);
       assert.ok(asked.includes('DELETE /api/hosted/phone-telegram'), `${button}: ${asked}`);
+      // turning Always on off, by its own button, deletes what is stored before the schedule is switched off (there is no server-side erase on {on: false})
+      if (button === 'hostedOff') assert.ok(asked.indexOf('DELETE /api/hosted/data') >= 0 && asked.indexOf('DELETE /api/hosted/data') < asked.lastIndexOf('PUT /api/hosted/schedule'), `${button}: ${asked}`);
       assert.deepEqual([isOn(storage), r.kept.phoneTelegram], [false, null], button);
     }
   } finally { globalThis.fetch = real; fs.rmSync(folder, {recursive: true, force: true}); }
