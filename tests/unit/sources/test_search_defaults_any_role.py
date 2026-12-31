@@ -56,6 +56,11 @@ class ShippedDefaultsTest(unittest.TestCase):
         self.assertIsNone(keyword_regex([]).search('Registered Nurse'))
         self.assertIsNone(keyword_regex([]).search(''))
 
+    def test_no_words_give_up_at_the_first_character(self):
+        # The central scout searches every job description with an empty skills list: '(?!x)x' was tried at each of its characters,
+        # 494 us on a 12,000-character text against 0.2 us for one anchored with \A, which stops after the first (30 Dec 2026).
+        self.assertTrue(keyword_regex([]).pattern.startswith(r'\A'))
+
 
 class UnknownSearchTest(unittest.TestCase):
     def test_a_search_with_no_known_role_is_not_technical(self):
