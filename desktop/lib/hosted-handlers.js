@@ -29,7 +29,7 @@ import {registerRestoreHandlers} from './restore-handlers.js';
  * Registers the hosted Always on IPC. Takes main's shared services (`powerMonitor` only for the wake check of the dialog moments); returns nothing. At start it notes a missed check and
  * starts the inbox pull; a handler that fails answers {ok: false, error}. Data: settings.hostedSearch and the site's /api/hosted routes (lib/hosted-search.js).
  */
-export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () => {}, getWindow, ipcMain, powerMonitor, storage, toWindow}) {
+export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () => {}, getWindow, ipcMain, powerMonitor, storage, toWindow, storeRun}) {
   const engine = (args, env) => pipeline.run(storage, args, undefined, env);
   // The dialog moments (lib/always-on-moments.js): noted when the app starts and when the Mac wakes, before the catch-up search (30 s / 60 s later) makes the missed time look fine.
   const moments = createMoments(storage, {available: () => hosted.canRun(storage) || hosted.canGetKey(storage), busy: () => !!pipeline.running() || pipeline.queued().length > 0});
@@ -81,7 +81,11 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   registerRestoreHandlers({DEMO, engine, ipcMain, storage, toWindow});
   // The yes to the account's copy on our servers (lib/store-consent.js): off until the server store ships; the demo has none.
   ipcMain.handle('storeConsentOpen', async () => !DEMO && storeConsent.open(storage));
-  ipcMain.handle('storeConsentGive', async () => (DEMO ? {ok: false} : storeConsent.give(storage)));
+  ipcMain.handle('storeConsentGive', async () => {
+    const done = DEMO ? {ok: false} : await storeConsent.give(storage);
+    if (done.ok) storeRun?.run();   // the first upload starts at once; the window does not wait for it
+    return done;
+  });
   ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : erased(() => hosted.turnOff(storage))));
   ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; await forgetPhones().catch(() => {}); return erased(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
   ipcMain.handle('hostedPush', async () => (DEMO || !hosted.state(storage).on ? {ok: true} : hosted.pushConfig(storage)));

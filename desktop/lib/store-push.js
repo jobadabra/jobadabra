@@ -49,6 +49,9 @@ export function recordsOf(tables = {}, lists) {
   return records;
 }
 
+/** How many rows of the phone's lists are not among the records (a row without an id or a job, or two with one): a count only, never content. */
+export const leftOut = (records, lists) => (lists ? Object.keys(LIST_FIELDS).reduce((n, name) => n + (lists[name]?.length || 0), 0) - [...records.keys()].filter(key => key.startsWith('lists/') && key !== META).length : 0);
+
 // One change for a record that differs from what the site last took, or null. A list record is replaced whole; another sends the changed fields and what they were.
 function changeOf(record, held) {
   if (held?.gone) return null;   // deleted on the server by someone: not brought back
