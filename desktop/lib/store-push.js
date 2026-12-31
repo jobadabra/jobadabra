@@ -14,7 +14,7 @@ import * as storeId from './store-id.js';
 export const STATE_FILE = 'store-push.json';
 export const OPS_MAX = 200, BYTES_MAX = 3_500_000;   // the route takes 200 changes and 4 MB a request
 export const ROUTE = '/api/store/sync';
-export const META_MS = 60 * 60_000;   // how old the header's date gets before it is sent again with nothing else changed
+export const META_MS = 10 * 60_000;   // how old the header's date gets before it is sent again with nothing else changed: under the quarter-hour, so each one carries it and the phone's "Updated" stays true
 export const MANY_GONE = 'many gone';   // the fixed reason: deletes held back (brake())
 const REFUSALS = ['no consent', 'not trusted', 'taken'];   // the site's own words for a no; anything else reads as offline
 
@@ -219,7 +219,7 @@ async function run(storage, {tables, lists, made, language = 'en', now = Date.no
   if (failed) return stop(failed);
   if (Object.keys(FIELDS).every(table => read.has(table))) state.first = true;
   // The header the phone reads the date from: after the first upload, and whenever any list changed, with the locked copy's own `made`.
-  // Also when its date is an hour old after a round that read everything: a quiet day must not look like a computer that sends nothing.
+  // Also when its date is META_MS old after a round that read everything: with the computer on and nothing new, the phone must not say "Updated 75 min ago".
   const held = state.sent[META], aged = held && Object.keys(FIELDS).every(table => read.has(table)) && Date.parse(made) - Date.parse(held.data?.made) >= META_MS;
   if (state.first && (state.metaDue || aged) && lists && made) {
     state.pending = [{key: META, data: {made, language, version: 1}, op: {opId: crypto.randomUUID(), table: 'lists', id: 'lists:meta', base: held?.rev || 0, set: {made, language, version: 1}}}];
