@@ -7,7 +7,7 @@ import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {after, test} from 'node:test';
+import {after, mock, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {addMissingCv} from '../../../lib/cv-catch-up.js';
 import {keptFormsFor} from '../../../lib/kept-forms.js';
@@ -24,6 +24,8 @@ const fixture = path.join(here, '../../fixtures/upgrade-0.9.114');
 const python = process.env.JOBADABRA_CHECK_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-upgrade-'));
 after(() => fs.rmSync(dir, {recursive: true, force: true}));
+// The fixture's dates are fixed, and a kept form lasts 30 days and a listed run 14: the start is played a week after they were written, whenever the test runs.
+mock.timers.enable({apis: ['Date'], now: Date.parse('2026-12-31T12:00:00Z')});
 
 const env = {...process.env, JOBADABRA_STORE: 'sqlite', JOBADABRA_DATA_DIR: path.join(dir, 'data'), JOBADABRA_CONFIG_DIR: path.join(dir, 'config'), JOBADABRA_FOLLOW_APP: '0',
   JOBADABRA_PROFILE_FILE: path.join(dir, 'profile.md'), JOBADABRA_ANSWERS_FILE: path.join(dir, 'answers.md'), PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8'};
