@@ -23,6 +23,7 @@
     {"label": "Willing to relocate", "verdict": "reusable", "sensitive": false},
     {"label": "Pronouns", "verdict": "reusable"},
     {"label": "Demographic / EEO questions", "verdict": "reusable", "sensitive": true},
+    {"label": "Êtes-vous membre d'un syndicat ?", "sensitive": true},
     {"label": "Which trade unions have you negotiated with as an HR manager?", "sensitive": false},
     {"label": "Have you worked for a faith-based organisation before?", "sensitive": false},
     {"label": "Do you have experience in sexual health services?", "sensitive": false},
