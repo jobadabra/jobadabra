@@ -8,9 +8,8 @@ import * as apply from './apply.js';
 import * as atUpload from './cv-import-at-upload.js';
 import * as claudeCode from './claude-code.js';
 import * as cvlib from './cv.js';
-import * as inPlace from './cv-inplace-run.js';
+import {tailoredCv as tailoredCvOf} from './prepare-cv.js';
 import * as experience from './experience.js';
-import {wishOf} from './tailor-feedback.js';
 import {featureUsed} from './feature-steps.js';
 import * as files from './files.js';
 import * as github from './github.js';
@@ -23,15 +22,12 @@ import {readinessOf} from './apply-readiness-registry.js';
 import {finishJob} from './apply-tailor.js';
 import * as strategy from './strategy.js';
 import {log as appLog} from './log.js';
-import {currentDocx} from './cv-docx.js';
-import {makeDocx} from './cv-docx-tailor.js';
 import {scoreAfterTailoring} from './score-after-tailoring.js';
 import {trackTailoring} from './tailor-flow.js';
 import {templateNote} from './cv-template-note.js';
 import * as critical from './critical.js';
 import {trackKit} from './everyday-flows.js';
 import {runFailure} from './run-failure.js';
-import {findOffice} from './office.js';
 import {aiNeed} from './ai-needed.js';   // an AI that cannot run: its reason and the AI to go back to (owner, 8 Dec 2026)
 
 const NEEDS_AI = 'Choose your AI in Settings → Connections → AI first.';
@@ -130,55 +126,24 @@ export function registerKitHandlers(ctx) {
     try {
       const current = await atUpload.currentCv(storage, {client: ai, key, look: keepLook}), main = current.cv;
       if (!main) { flow.why('no-cv'); return {ok: false, error: displayError(quiet,'kitNotice.addCV','Add your CV (PDF or Word) in Settings first.')}; }
-      let cost = current.usd;
       flow.step('posting');
       const job = await pipeline.posting(storage, code);
       if (!job.ok) { flow.why('no-posting'); return {ok: false, error: job.error}; }
       const base = experience.withExtras(storage, main);   // the main CV + the bank's extra bullets (same jobs and dates)
       const {profile} = await strategy.profileTexts(storage);
-      // The person's own PDF edited in place when it can be (same design, fonts and pages); otherwise today's template.
-      const own = readCvPdf ? await inPlace.prepare(storage, base, readCvPdf) : {why: 'no PDF reader', code: 'no-reader'};
-      if (own.why) appLog('cv', 'tailored CV from the template', {code, why: own.why});
-      let template = own.why ? own.code : '';   // why this CV comes from the template (cv-inplace-run CODES): the record keeps it, the flow report counts it
-      // request: what the person asked of this CV (Documents → "Tell the AI what to change"). Their words reach the AI inside the same limits: the checks below (applyTailoring) hold either way.
-      const wish = wishOf(request);
-      let feedback = wish.asked, result, applied, printed, edited = null;
       const about = await cvlib.aboutFor(storage);   // read once, for both attempts
-      for (let attempt = 0; attempt < 2; attempt++) {
-        flow.step('write');
-        const answer = await cvlib.tailor(storage, job, key, {client: ai, feedback, base, room: own.room, about});   // Why (owner, 28 Oct 2026, About you D1c): the prompt takes the About you bundle, not the whole Profile (salary stays out)
-        cost += answer.usd;
-        result = answer.result;
-        flow.step('check');
-        applied = cvlib.applyTailoring(base, result, `${profile} ${experience.knownText(storage, main)}`);
-        flow.step('print');
-        if (own.doc) {
-          // A Word CV: its own .docx edited and drawn again (lib/cv-docx-tailor.js); else, or when that fails, its PDF edited in place.
-          const docx = renderDocx && currentDocx(storage);
-          edited = docx ? await makeDocx(storage, docx, applied, base, {readPdf: readCvPdf, renderDocx, soffice: findOffice(storage.path('office'))}) : null;
-          if (edited?.why) appLog('cv', 'Word CV not edited, its PDF is', {code, why: edited.why});
-          if (!edited || edited.why) edited = await inPlace.make(own, base, applied, {cacheDir: storage.path('fonts')});
-          if (!edited.why) { applied = {...applied, warnings: edited.warnings, review: edited.review}; printed = {pdf: edited.pdf, overflow: []}; template = ''; break; }
-          appLog('cv', 'tailored CV from the template', {code, why: edited.why});
-          template = edited.code || 'write-failed';
-          edited = null;
-        }
-        printed = await printPdf(cvlib.writeHtml(storage, applied.cv, `${code}.html`));
-        if (!printed.overflow.length) break;
-        feedback = `${wish.again}Your last version didn't fit on page ${printed.overflow.join(', ')}: make the bullets on that page shorter or drop one, so it fits.`;
-        if (attempt === 1) applied.warnings.push(`Page ${printed.overflow.join(', ')} is too full and its end is cut off: tailor again, or shorten it by hand.`);
-      }
-      const record = {job: {code, title: job.title, company: job.company, url: job.url}, createdAt: new Date().toISOString(),
-        model: cvlib.MODEL, usd: Math.round(cost * 100) / 100, changes: result.changes, warnings: applied.warnings, cv: applied.cv, review: applied.review, result, ...wish.kept,
-        ...(edited ? {inPlace: edited.inPlace} : {}), ...(template ? {template} : {})};
-      cvlib.save(storage, code, record, printed.pdf);
+      const made = await tailoredCvOf(storage, {code, job, base, known: `${profile} ${experience.knownText(storage, main)}`, about, request, key, client: ai,
+        draw: {printPdf, readCvPdf, renderDocx}, flow, spent: current.usd});
+      const {record, template} = made;
+      let {cost} = made;
+      cvlib.save(storage, code, record, made.pdf);
       flow.done(template && `template-${template}`);
       if (template) templateNote(storage, template, notify);   // a PDF that truly can't be edited: said once (lib/cv-template-note.js)
-      if (edited) try { cvlib.savePages(storage, code, await pageImages(cvlib.pdfPath(storage, code), edited.inPlace.pages.length)); }
+      if (record.inPlace) try { cvlib.savePages(storage, code, await pageImages(cvlib.pdfPath(storage, code), record.inPlace.pages.length)); }
       catch (error) { appLog('cv', 'review pages not drawn', {code, error: error.message}); }
-      const scoring = scoreAfterTailoring(storage, job.url, {anew: wish.anew});   // beside the letter, so the person waits for neither twice
+      const scoring = scoreAfterTailoring(storage, job.url, {anew: made.anew});   // beside the letter, so the person waits for neither twice
       // The job's cover letter with it (kit's or drafted from this CV); a failure leaves the CV standing and is said in the notification.
-      const letter = await makeJobLetter({...job, code}, applied.cv);
+      const letter = await makeJobLetter({...job, code}, record.cv);
       cost += letter.usd || 0;
       // Notion too, on the job's Applications row (the PDF isn't only on this Mac); no row yet -> said below.
       // With the data on this Mac (lib/store) the PDF is kept here only, and nothing is said about Notion.
@@ -195,7 +160,7 @@ export function registerKitHandlers(ctx) {
         appLog('cv', kept ? 'tailored CV kept on the job' : 'tailored CV not on a job yet', {code});
       } catch (error) { appLog('cv', 'tailored CV not kept on the job', {code, error: error.message}); }
       if (!quiet) notify(t('kitNotice.cvReadyTitle'), t('kitNotice.cvReadyBody',{name,
-        changes:t('kitNotice.changesCount',{count:result.changes.length}),warnings:applied.warnings.length ? t('kitNotice.warningsSuffix',{count:applied.warnings.length}) : '',
+        changes:t('kitNotice.changesCount',{count:record.changes.length}),warnings:record.warnings.length ? t('kitNotice.warningsSuffix',{count:record.warnings.length}) : '',
         letter:letter.ok ? t('kitNotice.letterMade') : t('kitNotice.letterFailed',{reason:String(letter.error || '').slice(0,80)}),
         location:!notionStore ? '' : inNotion ? t('kitNotice.savedNotion') : localCvNote()}), {view: 'jobs', job: code}, 'good');   // about Notion
       if (show) openTailoredCv(code);   // from the form's panel the window stays behind: the person is on the form, the notification says it is ready

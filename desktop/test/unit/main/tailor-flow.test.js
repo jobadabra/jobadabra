@@ -33,7 +33,7 @@ test('every reason an error can give, and every step and code the handlers name,
   for (const error of [{status: 401}, {status: 402}, {status: 403}, {status: 429}, {kind: 'signed-out'}, {kind: 'limit'}, {kind: 'missing'}, {text: 'needs git-bash'}]) {
     for (const flow of ['tailor', 'letter']) assert.ok(FLOWS[flow].reasons.includes(errorReason(error)), `${flow}: ${errorReason(error)}`);
   }
-  for (const [flow, file] of [['tailor', 'kit-handlers.js'], ['letter', 'job-letter-handlers.js']]) {
+  for (const [flow, file] of [['tailor', 'kit-handlers.js'], ['letter', 'job-letter-handlers.js'], ['tailor', 'prepare-cv.js']]) {
     const code = readFileSync(new URL(`../../../lib/${file}`, import.meta.url), 'utf8');
     assert.deepEqual([...code.matchAll(/flow\.step\('([^']+)'\)/g)].map(match => match[1]).filter(step => !FLOWS[flow].steps.includes(step)), []);
     assert.deepEqual([...code.matchAll(/flow\.why\('([^']+)'\)/g)].map(match => match[1]).filter(reason => !FLOWS[flow].reasons.includes(reason)), []);

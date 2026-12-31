@@ -9,7 +9,7 @@ import {NAMES} from '../../../lib/ai/chosen.js';
 import {ENGINES} from '../../../lib/ai/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const ENTRIES = ['lib/cv.js', 'lib/cv-inplace-run.js', 'lib/cv-docx-tailor.js', 'lib/job-letter.js', 'lib/cv-windows.js'];
+const ENTRIES = ['lib/cv.js', 'lib/cv-inplace-run.js', 'lib/cv-docx-tailor.js', 'lib/job-letter.js', 'lib/cv-windows.js', 'lib/prepare-cv.js', 'lib/prepare-letter.js'];
 // Every file those may load, apart from the words (i18n/). Adding one is fine when it stands alone too: no Electron, no store, no window of the app.
 const ALLOWED = new Set([
   'cv/template.js', 'lib/ai/anthropic-api.js', 'lib/ai/chosen.js', 'lib/ai/contract.js', 'lib/ai/free-key.js',
@@ -18,7 +18,7 @@ const ALLOWED = new Set([
   'lib/cv-windows.js', 'lib/cv.js', 'lib/docx/edit.js', 'lib/docx/fonts.js', 'lib/docx/xml.js',
   'lib/docx/zip.js', 'lib/form-address.js', 'lib/job-letter.js', 'lib/log-days.js', 'lib/log.js',
   'lib/office.js', 'lib/open-outside.js', 'lib/pdf-edit/compact.js', 'lib/pdf-edit/fonts.js', 'lib/pdf-edit/layout.js',
-  'lib/pdf-edit/lex.js', 'lib/pdf-edit/stack.js', 'lib/pdf-edit/write.js', 'lib/private-file.js', 'lib/session-tab.js',
+  'lib/pdf-edit/lex.js', 'lib/pdf-edit/stack.js', 'lib/pdf-edit/write.js', 'lib/prepare-cv.js', 'lib/prepare-letter.js', 'lib/private-file.js', 'lib/tailor-feedback.js', 'lib/session-tab.js',
   'renderer/os.js', 'renderer/same-job.js', 'shared/app-core/writing-rules.js',
 ]);
 
