@@ -54,6 +54,7 @@ class PrGraphqlFallbackTest(unittest.TestCase):
         # A shell that already runs our tools (ship.sh) has tools/bin on PATH: the lib would not add it again, the fake gh would come before the logging shim and nothing would be logged.
         path = os.pathsep.join(d for d in os.environ['PATH'].split(os.pathsep) if Path(d).parts[-2:] != ('tools', 'bin'))
         env = {**os.environ, 'GH_REST_LOG': 'off', 'PATH': f'{self.tmp / "bin"}{os.pathsep}{path}', 'FAKE_GH_DIR': str(self.tmp), 'PR_REST_CACHE': str(self.tmp / ('cache-out' if rest_out is not None else 'cache')),
+               'PR_SHARED_CACHE': 'off',   # off: these cases give one run id different facts, which GitHub never does
                'GH_GRAPHQL_LOG': str(self.gql_log), 'CODEX_THREAD_ID': '', 'CODEX_SESSION_ID': '', 'CMUX_SURFACE_ID': ''}
         done = subprocess.run(['bash', '-c', f'. "{ROOT / "tools" / "pr-rest-lib.sh"}" && {call}'], env=env, capture_output=True, text=True, timeout=60)
         return done.returncode, done.stdout

@@ -18,12 +18,48 @@ case ":$PATH:" in *":$_pr_bin:"*) ;; *) [ -x "$_pr_bin/gh" ] && PATH="$_pr_bin:$
 # pr_repo [dir]: "owner/repo" of the dir's origin when it is on GitHub, read from git (no network); empty otherwise.
 pr_repo() { git -C "${1:-.}" remote get-url origin 2>/dev/null | sed -nE 's#^(git@github\.com:|ssh://git@github\.com/|https://github\.com/)([^/]+/[^/]+)$#\2#p' | sed -E 's#\.git$##'; }
 
+# Why (31 Dec 2026): GitHub refused every session (403, short-term limit) with ~4,000 of the hour's 5,000 left. In one hour: 10,500 REST calls, 6,061 of them single
+#   run reads, 5,260 of those 304: free for the hourly count, still calls. So a run's fixed facts are read once for all sessions, and one refusal pauses every reader.
+# _pr_shared: the folder all sessions share for those two (PR_SHARED_CACHE, else PR_REST_CACHE, else ~/.cache/jobadabra); fails when "off".
+_pr_shared() { local d="${PR_SHARED_CACHE:-${PR_REST_CACHE:-$HOME/.cache/jobadabra}}"; [ "$d" != off ] && printf '%s' "$d"; }
+# _pr_paused: succeeds while a short-term refusal's wait lasts (the time, in epoch seconds, is in the shared folder).
+_pr_paused() { local d until=0; d="$(_pr_shared)" || return 1; { read -r until < "$d/wait-until"; } 2>/dev/null; [ "${until:-0}" -gt "$(date +%s)" ] 2>/dev/null; }
+# _pr_note_refusal <headers and body>: a 403 or 429 of a short-term limit (a Retry-After, GitHub's "secondary rate limit", or "rate limit exceeded" with calls still left in
+#   the hour, seen 31 Dec 07:47Z with 3,678 left) starts that wait for everyone, 60 s when GitHub names none, 15 min at most. A spent budget (0 left) keeps its GraphQL fallback.
+_pr_note_refusal() {
+  local d wait
+  d="$(_pr_shared)" || return 0
+  wait="$(sed -n 's/^[Rr]etry-[Aa]fter: *\([0-9][0-9]*\).*/\1/p' <<<"$1" | head -n 1)"
+  [ -n "$wait" ] || { _pr_short_term "$1" && wait=60; } || return 0
+  [ "$wait" -le 900 ] || wait=900
+  mkdir -p "$d" 2>/dev/null && printf '%s\n' "$(($(date +%s) + wait))" > "$d/wait-until"
+}
+
+_pr_short_term() {
+  grep -qi 'secondary rate limit' <<<"$1" && return 0
+  grep -qi 'rate limit exceeded' <<<"$1" && grep -qiE '^x-ratelimit-remaining: *[1-9]' <<<"$1"
+}
+
+# pr_run <repo> <run id>: {head_sha, event, head_branch, path} of an Actions run. These are set when the run is made and a re-run keeps them, so each run is read once,
+#   by whichever session asks first. Its status and conclusion do change and are not here: read them from the run itself.
+pr_run() {
+  local d file="" out
+  if d="$(_pr_shared)"; then
+    file="$d/runs/$(printf '%s_%s' "$1" "$2" | tr -c 'A-Za-z0-9_' _)"
+    [ -s "$file" ] && cat "$file" && return 0
+  fi
+  out="$(pr_get "repos/$1/actions/runs/$2" | jq -ce '{head_sha, event, head_branch, path} | select(.head_sha != null and .event != null)')" && [ -n "$out" ] || return 1
+  [ -z "$file" ] || { mkdir -p "$d/runs" && printf '%s\n' "$out" > "$file.$$" && mv -f "$file.$$" "$file"; } 2>/dev/null
+  printf '%s\n' "$out"
+}
+
 # pr_get <api path>: the JSON body. Sends the last ETag; a 304 answers from the cache (PR_REST_CACHE, default a folder in TMPDIR), free of the rate limit.
 # Fails with no output when GitHub refuses (rate limit, 404) or cannot be reached. The cache file (ETag line, then the body) is replaced whole by a rename.
 pr_get() {
   local dir="${PR_REST_CACHE:-${TMPDIR:-/tmp}/pr-rest-cache}" key etag out code h=()
   mkdir -p "$dir" 2>/dev/null || return 1
   key="$dir/$(printf '%s' "$1" | tr -c 'A-Za-z0-9' _)"
+  if _pr_paused; then printf '403' > "$key.status" 2>/dev/null; return 1; fi
   etag="$(head -n 1 "$key" 2>/dev/null)"; [ -z "$etag" ] || h=(-H "If-None-Match: $etag")
   out="$(gh api -i ${h[@]+"${h[@]}"} "$1" 2>/dev/null | tr -d '\r')"   # gh exits 1 on a 304: the status line decides
   code="$(head -n 1 <<<"$out" | awk '{print $2}')"
@@ -35,6 +71,7 @@ pr_get() {
          [ -n "$out" ] || return 1
          { printf '%s\n' "$etag"; printf '%s\n' "$out"; } > "$key.$$" && mv -f "$key.$$" "$key"
          printf '%s\n' "$out" ;;
+    403|429) _pr_note_refusal "$out"; return 1 ;;
     *) return 1 ;;
   esac
 }
@@ -87,7 +124,7 @@ _pr_checks_rest() {
   # Actions URLs identify their workflow run; non-Actions checks still belong to the requested commit. Unknown provenance leaves the read pending.
   while IFS= read -r id; do
     [ -n "$id" ] || continue
-    run="$(pr_get "repos/$1/actions/runs/$id")" || return 1
+    run="$(pr_run "$1" "$id")" || return 1
     if ! jq -e --arg sha "$2" '.head_sha == $sha and .event != "workflow_dispatch"' <<<"$run" >/dev/null; then
       excluded="$(jq -c --arg id "$id" '. + [$id]' <<<"$excluded")"
     fi
@@ -109,7 +146,7 @@ _pr_checks_rest() {
 # --- GraphQL fallback (owner, 10 Nov 2026): used only by pr_view and pr_checks, only while REST core is out of quota. ---
 
 # _pr_rest_out: succeeds only when GitHub says the REST core budget is 0 (`rate_limit` is never counted). A 404, a network error or a secondary limit is not "out": the read just fails.
-_pr_rest_out() { [ "$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null)" = 0 ]; }
+_pr_rest_out() { ! _pr_paused && [ "$(gh api rate_limit --jq '.resources.core.remaining' 2>/dev/null)" = 0 ]; }
 
 # _pr_gql <query> [gh api args]: one GraphQL call; tools/bin/gh logs it with its session and this reason. Fails on any GraphQL error.
 _pr_gql() { GH_GRAPHQL_WHY="fallback: REST out" gh api graphql -f query="$1" "${@:2}" 2>/dev/null; }
