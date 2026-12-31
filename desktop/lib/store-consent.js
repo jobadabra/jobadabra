@@ -20,6 +20,13 @@ export function agreed(storage) {
   return usable() && !mine.owed && mine.yes?.version === WORDS_VERSION;
 }
 
+/** Everything our servers held was deleted from this computer, the copy with it (Always on off, "Delete our copy of your data"). */
+export function erasedHere(storage) {
+  if (!usable()) return;
+  keep(storage, {yes: null, owed: 0});
+  forgetPhones(storage);
+}
+
 /** A withdrawal the site has not confirmed is told again. -> whether nothing is owed any more. */
 export async function repeatWithdrawn(storage, options = {}) {
   if (!usable()) return false;
@@ -64,11 +71,16 @@ export async function give(storage, options = {}) {
   return {ok: true};
 }
 
+/** The site keeps each phone's "Allow" inside the copy: when that ends, each phone is asked about again (store-ask.js). */
+export function forgetPhones(storage) {
+  if (storage.settings().storeAsked) storage.saveSettings({storeAsked: {...storage.settings().storeAsked, phones: []}});
+}
+
 /** Taken back: gone here at once, then told to the site (again later when it does not answer). -> {ok: true} when the site confirmed. */
 export async function withdraw(storage, options = {}) {
   if (!usable()) return {ok: false, error: 'not available'};
   keep(storage, {yes: null, owed: Date.now()});
   // The site keeps each phone's "Allow" inside the copy, so it goes too: with a new yes each phone is asked again (store-ask.js), or it would stay shut out unasked.
-  if (storage.settings().storeAsked) storage.saveSettings({storeAsked: {...storage.settings().storeAsked, phones: []}});
+  forgetPhones(storage);
   return {ok: await repeatWithdrawn(storage, options)};
 }

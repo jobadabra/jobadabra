@@ -1,7 +1,7 @@
 // Guard: privacy — nothing counts as agreed to the server store unless the site kept that yes for the words this app shows; off for everyone until the store ships (lib/store-consent.js).
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
-import {WORDS_VERSION, agreed, consentState, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
+import {WORDS_VERSION, agreed, consentState, erasedHere, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
 import {due as askDue, shown} from '../../../lib/store-ask.js';
 
 const AT = '2026-12-31T10:00:00.000Z';
@@ -31,6 +31,13 @@ test('switched off: no request, never open, never agreed, even with a yes kept o
   assert.equal((await give(storage, options)).ok, false);
   assert.equal((await withdraw(storage, options)).ok, false);
   assert.deepEqual(calls, []);
+});
+
+test('Always on turned off here deletes the copy too: no yes is left, and each phone is asked about again', () => {
+  const {storage, calls} = rig();
+  storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}}, storeAsked: {phones: ['p1']}});
+  erasedHere(storage);
+  assert.deepEqual([agreed(storage), storage.settings().storeAsked.phones, calls], [false, [], []]);
 });
 
 test('open only when the site takes the yes in the words this app shows', async () => {

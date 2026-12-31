@@ -42,6 +42,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     onSearchDone(info => { moments.searched(info); if (moments.next()?.moment === 'first') toWindow('hostedMoment', info.trigger === 'first'); });
   }
   const erased = async work => { await hosted.pullInbox(storage, engine).catch(() => {}); const done = await eraseKeepingResults(storage, cloudRunsOf(storage), work); if (done.ok || done.partly) await phoneTelegram.turnOff(storage).catch(() => {}); return done; };   // what our servers found is fetched first, and what they sent is collected before and after their copies go
+  const everything = async work => { const done = await erased(work); if (done.ok && done.receipt) storeConsent.erasedHere(storage); return done; };   // the account's copy goes with it
   const demoFirst = DEMO && process.env.JOBADABRA_DEMO_MOMENT === 'first';   // a picture and the window test of the question after the first search
   let demoShown = false;
   ipcMain.handle('hostedMoment', async () => (DEMO ? (demoFirst && !demoShown ? {moment: 'first', latest: true} : null) : moments.next()));
@@ -91,8 +92,8 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   });
   ipcMain.handle('storeConsentHeld', async () => (DEMO ? demoHeld() : storeConsent.held(storage)));
   ipcMain.handle('storeConsentWithdraw', async () => (DEMO ? {ok: true} : storeConsent.withdraw(storage)));
-  ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : erased(() => hosted.turnOff(storage))));
-  ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; await forgetPhones().catch(() => {}); return erased(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
+  ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : everything(() => hosted.turnOff(storage))));
+  ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; await forgetPhones().catch(() => {}); return everything(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
   ipcMain.handle('hostedPush', async () => (DEMO || !hosted.state(storage).on ? {ok: true} : hosted.pushConfig(storage)));
   // The Test row on our servers' card (renderer/pages/always-on-test.js): one real run, then its steps. The demo ticks through the same steps without touching the site.
   ipcMain.handle('hostedTestStart', async () => (DEMO ? {ok: true, run: 'demo', since: Date.now()} : hosted.testStart(storage).then(done => ({...done, since: Date.now()}))));
@@ -109,7 +110,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     const {canceled, filePath} = await dialog.showSaveDialog(win && !win.isDestroyed() ? win : undefined, {defaultPath: 'jobadabra-hosted-data.json', filters: [{name: 'JSON', extensions: ['json']}]});
     return canceled || !filePath ? {ok: false, cancelled: true} : hosted.exportTo(storage, filePath);
   });
-  if (!DEMO && hosted.state(storage).deleteOwed) erased(() => hosted.deleteData(storage)).catch(() => {});   // a "Delete server data" our site has not finished yet
+  if (!DEMO && hosted.state(storage).deleteOwed) everything(() => hosted.deleteData(storage)).catch(() => {});   // a "Delete server data" our site has not finished yet
   if (!DEMO && hosted.state(storage).on && !hosted.state(storage).deleteOwed) { hosted.pushConfig(storage).catch(() => {}); hosted.pushSchedule(storage).then(done => { if (done.ok && !done.skipped) toWindow('hostedArrived', {added: 0}); }).catch(() => {}); }   // the profile, search settings and How-often hours as they are now (they may have changed since)
   if (!DEMO) hosted.keepFresh(storage, engine, pulled => toWindow('hostedArrived', pulled));
   // Gmail on Always on (lib/hosted-gmail.js): the switch, then the sealed connection and the cloud's decisions on the inbox's rhythm. A twin reads none of the owner's items (lib/keychain.js).

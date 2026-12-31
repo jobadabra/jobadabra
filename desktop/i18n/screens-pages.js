@@ -66,6 +66,7 @@ import {messages as misc} from './catalogs/pages/misc.js';
 import {messages as backupPlace} from './catalogs/pages/backup-place.js';
 import {messages as afterImport} from './catalogs/pages/after-import.js';
 import {messages as restore} from './catalogs/pages/restore.js';
+import {messages as serverCopy} from './catalogs/pages/server-copy.js';
 import {messages as updateProgress} from './catalogs/pages/update-progress.js';
 import {messages as extraCommon} from './catalogs/pages/extra-common.js';
 import {messages as fieldsStatus} from './catalogs/pages/fields-status.js';
@@ -96,6 +97,7 @@ import {messages as common} from './catalogs/pages/common.js';
 
 for (const [locale, messages] of Object.entries(common)) registerMessages(locale, 'pagesCommon', messages);
 for (const [locale, messages] of Object.entries(restore)) registerMessages(locale, 'pagesRestore', messages);
+for (const [locale, messages] of Object.entries(serverCopy)) registerMessages(locale, 'pagesServerCopy', messages);
 for (const [locale, messages] of Object.entries(applyCheck)) registerMessages(locale, 'pagesApplyCheck', messages);
 for (const [locale, messages] of Object.entries(applyResult)) registerMessages(locale, 'pagesApplyResult', messages);
 for (const [locale, messages] of Object.entries(details)) registerMessages(locale, 'pagesDetails', messages);

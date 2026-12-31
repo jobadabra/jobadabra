@@ -18,6 +18,7 @@ import {offerStore} from '../store-ask-once.js';
 import {askConsentOnce} from './hosted-email-ask.js';
 import {consentRow, drawConsent, offerConsent, tellRefusedRun, uncheckedLine} from './cloud-consent.js';
 import {mountDeviceOnly} from '../always-on-device-only.js';
+import {CHANGED, mayGo, WORDS} from './store-kept.js';
 
 const button = (id, label, cls) => { const node = el('button', cls, label); node.id = id; return node; };
 
@@ -60,11 +61,12 @@ export function mountCard() {
   $('hosted-change-email').addEventListener('click', toNotify);
   $('hosted-get-pro').addEventListener('click', pressGetPro);
   $('hosted-resume').addEventListener('click', turnOn);
-  $('hosted-turn-off').addEventListener('click', async () => { const done = await working('hosted-turn-off', () => window.pilot.hostedOff()); settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); });
+  $('hosted-turn-off').addEventListener('click', async () => { if (!await mayGo(WORDS.offAsk, t('pagesPlans.turnOffDelete'))) return; const done = await working('hosted-turn-off', () => window.pilot.hostedOff()); settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); window.dispatchEvent(new Event(CHANGED)); });
   $('hosted-delete').addEventListener('click', async () => {
+    if (!await mayGo(WORDS.allAsk, t('pagesPlans.deleteServerData'))) return;
     const done = await working('hosted-delete', () => window.pilot.hostedDelete());
     settingDone({...done, error: done.error || t('pagesPlans.deleteFailed')}, {done: done.nothing ? t('pagesPlans.noServerData') : t('pagesPlans.serverDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}});
-    refresh();
+    refresh(); window.dispatchEvent(new Event(CHANGED));
   });
   $('hosted-download').addEventListener('click', async () => { const done = await window.pilot.hostedExport(); if (!done.cancelled) message('hosted-set-message', done.ok ? t('pagesCommon.saved') : done.error || t('pagesPlans.saveFailed'), done.ok ? 'ok' : 'bad'); });
   followAlwaysOn();

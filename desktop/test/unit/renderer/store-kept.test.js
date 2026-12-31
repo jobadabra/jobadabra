@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
-const {WORDS, keepCopy, rowOf, stop} = await import('../../../renderer/pages/store-kept.js');
+const {WORDS, keepCopy, mayGo, rowOf, stateLines, stop} = await import('../../../renderer/pages/store-kept.js');
 const AT = '2020-12-28T12:00:00Z';
 
 test('one line with its date; nothing without a yes or while the store is off; an unconfirmed deletion keeps its line and says so', () => {
@@ -15,9 +15,22 @@ test('one line with its date; nothing without a yes or while the store is off; a
 
 test('without a yes the card offers the question again, only while our servers take one', () => {
   assert.deepEqual(rowOf({at: '', owed: false}, true), {line: WORDS.offer, button: 'Keep a copy'});
+  assert.doesNotMatch(WORDS.offer, /back|lost/, 'no promise of getting the data back while our site does not give it back');
+  assert.equal(rowOf({at: '', owed: false}, true, true).line, WORDS.offerBack);
   assert.equal(rowOf(null, true), null, 'switched off');
   assert.equal(rowOf({at: AT, owed: false}, true).button, 'Stop and delete');
   assert.equal(rowOf({at: '', owed: true}, true).button, 'Try again', 'a deletion still owed comes first');
+});
+
+test('says when what was copied, and never that the profile or CV is safe while they are not sent', () => {
+  const now = new Date(2026, 11, 31, 18, 0).getTime(), copiedAt = new Date(2026, 11, 31, 17, 5).toISOString(), held = {at: AT, owed: false};
+  assert.deepEqual(stateLines(held, {copiedAt}, now), [WORDS.copied('today at 17:05')]);
+  assert.deepEqual(stateLines(held, {copiedAt: new Date(2026, 11, 28, 9, 7).toISOString(), stopped: 'not trusted'}, now), [WORDS.stopped['not trusted'], WORDS.copied('on 28 Dec at 09:07')]);
+  assert.deepEqual(stateLines(held, {copiedAt, stopped: 'taken'}, now), stateLines(held, {copiedAt, stopped: 'not trusted'}, now));
+  assert.deepEqual(stateLines(held, {copiedAt, stopped: 'many gone'}, now), [WORDS.copied('today at 17:05'), WORDS.heldBack], 'the copy is up to date, only deletions wait');
+  assert.match(WORDS.copied('today'), /profile, CV, letters and answers are not copied yet/);
+  assert.deepEqual([stateLines(held, {copiedAt: null}, now), stateLines(held, {copiedAt: 'no date'}, now)], [[WORDS.none], [WORDS.none]]);
+  assert.deepEqual([stateLines(null, {copiedAt}), stateLines({at: '', owed: false}, {copiedAt}), stateLines({at: AT, owed: true}, {copiedAt})], [[], [], []]);
 });
 
 test('the question is asked again: "Not now" says nothing, a yes our servers did not keep is told', async () => {
@@ -46,4 +59,12 @@ test('asks first, says what stays, and says "Deleted" only after the site did', 
     assert.deepEqual([late.out, late.told[0][0]], ['later', {ok: false, error: WORDS.later}]);
   }
   assert.equal((await run(null, () => ({ok: true}), true)).asked.length, 0, 'a second try is not asked again');
+});
+
+test('turning Always on off deletes the copy too: asked first when there is one, never without one', async () => {
+  const asked = [], go = (held, said) => mayGo('Off?', 'Turn off', {pilot: {storeConsentHeld: async () => { if (held instanceof Error) throw held; return held; }}, ask: async words => { asked.push(words.text); return said; }});
+  assert.deepEqual([await go(null), await go({at: '', owed: true}), await go(new Error('no answer'))], [true, true, true]);
+  assert.deepEqual(asked, []);
+  assert.deepEqual([await go({at: AT}, true), await go({at: AT}, false), await go({at: AT}, null)], [true, false, false]);
+  assert.deepEqual(asked, [WORDS.goes, WORDS.goes, WORDS.goes]);
 });
