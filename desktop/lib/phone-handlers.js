@@ -13,6 +13,7 @@ export function registerPhoneHandlers({ipcMain, link, applying = () => {}, DEMO 
   ipcMain.handle('phoneBegin', async (_, agreed) => { const {text, ...done} = await app.begin(agreed); return done.ok ? {...done, code: qr(text)} : done; });
   ipcMain.handle('phoneLook', async () => { const seen = await app.look(); return seen.model ? {...seen, name: phoneName(seen.model)} : seen; });
   ipcMain.handle('phoneAllow', (_, id) => app.allow(String(id)));
+  ipcMain.handle('phoneStoreAccess', (_, id, allow) => app.storeAccess(String(id), allow === true));
   ipcMain.handle('phoneRefuse', () => app.refuse());
   ipcMain.handle('phoneDisconnect', (_, id) => app.disconnect(String(id)));
   ipcMain.handle('phoneApplying', (_, rows) => { if (Array.isArray(rows)) applying(rows); return {ok: true}; });
@@ -25,7 +26,7 @@ export function registerPhoneHandlers({ipcMain, link, applying = () => {}, DEMO 
 /** The demo's made-up phone: the number comes at the third look, and nothing leaves this computer. */
 function demoLink() {
   let looks = 0, phones = process.env.JOBADABRA_DEMO_PHONE === 'connected' ? [{id: 'demo', model: 'iPhone17,3', allowed: '2026-12-24T09:41:00', seen: '2026-12-24T09:41:00'}] : [];
-  return {view: () => ({ok: true, phones, telling: false, max: 3}), offered: async () => !!process.env.JOBADABRA_DEMO_PHONE, refuse: async () => ({ok: true}),
+  return {storeAccess: async () => ({ok: false}), view: () => ({ok: true, phones, telling: false, max: 3}), offered: async () => !!process.env.JOBADABRA_DEMO_PHONE, refuse: async () => ({ok: true}),
     begin: async () => { looks = 0; return {ok: true, text: `jobadabra-form://connect#${'demo-code-'.repeat(8)}`, ends: ''}; },
     look: async () => { looks += 1; return looks < 3 ? {step: 'waiting'} : {step: 'number', id: 'demo', number: '482 913', model: 'iPhone17,3', ready: looks > 3}; },
     allow: async () => { phones = [{id: 'demo', model: 'iPhone17,3', allowed: new Date().toISOString(), seen: null}]; return {ok: true, copied: true}; },
