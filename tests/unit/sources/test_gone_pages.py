@@ -82,6 +82,16 @@ class GonePagesTests(unittest.TestCase):
             self.assertEqual([gone_pages.answers_gone(OWN, answering(code)) for code in (404, 410, 302, 500, 403)], [True, True, None, None, 'refused'])
         self.assertEqual(kept.call_count, 1)
 
+    def test_a_bot_check_served_as_a_page_counts_as_a_refusal(self):
+        def page(body):
+            return lambda url, opener=None: f'<html><body><main>{body}</main></body></html>'
+        with mock.patch.object(gone_pages.describe, 'keep_refusal') as kept:
+            with mock.patch.object(gone_pages.describe, '_get', page('Verify you are human')):
+                self.assertEqual(gone_pages.answers_gone(OWN), 'refused')
+            with mock.patch.object(gone_pages.describe, '_get', page('Senior SRE. ' * 400 + 'Verify you are human')):
+                self.assertFalse(gone_pages.answers_gone(OWN))
+        self.assertEqual(kept.call_count, 1)
+
     def test_the_real_opener_follows_no_redirect(self):
         self.assertIsNone(gone_pages._Stay().redirect_request(None, None, 302, 'x', {}, 'https://careers.example/login'))
 

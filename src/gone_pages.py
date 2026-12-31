@@ -22,9 +22,11 @@ class _Stay(urllib.request.HTTPRedirectHandler):
 
 
 def answers_gone(url, opener=None):
-    """One plain read of the job's page: True when it says 404 or 410, False when it is served, 'refused' on a 401/403 (kept as a refusal), None when nothing can be told."""
+    """One plain read of the job's page: True when it says 404 or 410, False when it is served, 'refused' on a 401/403 or a bot check (kept as a refusal), None when nothing can be told."""
     try:
-        describe._get(url, opener or urllib.request.build_opener(_Stay).open)
+        words = describe.main_text(describe._get(url, opener or urllib.request.build_opener(_Stay).open))
+        if len(words) < 3000 and describe.CHALLENGE.search(words[:3000]):   # a check served as a 200 is the site saying no
+            raise describe.Refused('a bot check')
     except urllib.error.HTTPError as error:
         return True if error.code in (404, 410) else None
     except describe.Refused as error:
