@@ -97,7 +97,7 @@ function prune(storage, written, {remove, log}) {
 export async function run(storage, {target = placed(storage).dir, version = '', now = new Date(), onProgress, signal, remove = file => fs.rmSync(file, {force: true}), log = appLog} = {}) {
   fs.mkdirSync(target, {recursive: true});
   const name = `${PREFIX}${now.toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}.tar.gz`, file = path.join(target, name);
-  await reset.exportTo(storage.dir, file, {version, sealed: sealOwnKeys(storage), onProgress, signal}, now);
+  await reset.exportTo(storage.dir, file, {version, sealed: sealOwnKeys(storage), realSeal: storage.sealIsReal(), onProgress, signal}, now);
   storage.saveSettings({lastBackupAt: now.toISOString(), lastBackupFile: file});
   return {file, removed: prune(storage, file, {remove, log})};
 }

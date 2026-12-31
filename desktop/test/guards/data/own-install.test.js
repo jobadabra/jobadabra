@@ -9,14 +9,14 @@ import * as archive from '../../../lib/archive.js';
 import * as backup from '../../../lib/backup.js';
 import {OWN_FILE, ownInstall} from '../../../lib/own-install.js';
 import * as reset from '../../../lib/reset.js';
-import {createStorage} from '../../../lib/storage.js';
+import {createStorage, safeStorageCrypto} from '../../../lib/storage.js';
 import {installToken} from '../../../lib/install-token.js';
 import {channelsOf} from '../../../lib/notify-channel.js';
 import {saveOrJoin} from '../../../lib/email-join.js';
 import {offerCard} from '../../../renderer/notify-words.js';
 import {writerHeaders} from '../../../lib/store-writer.js';
 
-const sealer = who => ({encrypt: value => Buffer.from(`${who}:${value}`).toString('base64'),
+const sealer = (who, real = true) => ({real: () => real, encrypt: value => Buffer.from(`${who}:${value}`).toString('base64'),
   decrypt: sealed => { const text = Buffer.from(sealed, 'base64').toString(); if (!text.startsWith(`${who}:`)) throw new Error('sealed elsewhere'); return text.slice(who.length + 1); }});
 const OLD = 'old-computer-number', NEW = 'new-computer-number', PROOF = 'a'.repeat(64), OWN_PROOF = 'b'.repeat(64);
 const root = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jp-own-'));
@@ -30,7 +30,7 @@ function used(dir, {who = 'old', number = OLD, email = 'someone@example.com', pr
   storage.setSecret('DEVICE_SECRET', proof);
   return storage;
 }
-const packed = async (storage, base, options) => { const file = path.join(base, 'export.tar.gz'); await reset.exportTo(storage.dir, file, options); return file; };
+const packed = async (storage, base, options) => { const file = path.join(base, 'export.tar.gz'); await reset.exportTo(storage.dir, file, {realSeal: storage.sealIsReal(), ...options}); return file; };
 const inFile = async (file, base) => { const into = fs.mkdtempSync(path.join(base, 'look-')); await archive.unpack(file, into); return into; };
 /** The import as the app does it: staged while it runs, swapped and settled at the next start. `who`: what seals this computer's keys then. */
 async function bring(storage, file, {who, own = ownInstall(storage), machine} = {}) {
@@ -233,4 +233,40 @@ test('told by e-mail, on a new computer: Focus says it, and the same address typ
   mine.saveSettings({notifyEmail: 'me@example.com', emailConsent: null});
   const kept = (await bring(mine, await packed(old, base), {who: 'mine'})).settings;
   assert.deepEqual([kept.notifyEmail, kept.emailConsent], ['me@example.com', null], 'a computer in use keeps its own address and answer');
+});
+
+// Why (31 Dec 2026, a condition on #5547): Linux without a keyring seals with one password everybody knows, so whoever has the file could read what is sealed in it.
+test('a seal that is worth nothing takes nothing sealed into a file; after a reset such a computer goes on as a new one', async () => {
+  const base = root(), storage = createStorage(path.join(base, 'data'), sealer('everybody', false));
+  storage.saveSettings({setupDone: true, telemetryId: OLD, siteTokens: {ai: {install: OLD, value: `${OLD}-ai`}}});
+  storage.setSecret('NOTION_TOKEN', 'ntn-made-up');
+  storage.setSecret('DEVICE_SECRET', PROOF);
+  storage.writeText('phone-link.sealed', storage.seal('the phone'));
+  storage.writeText('kept-forms/s1.json', JSON.stringify({version: 1, answers: [{q: 'City', a: 'Lyon'}], sealed: storage.seal('a site sign-in')}));
+  storage.writeText('kept-forms/drafts/d1.json', '{"draft": 1}');
+  const live = storage.readText('kept-forms/s1.json');
+  for (const file of [await weekly(storage, base), await packed(storage, base), await packed(storage, base, {keys: {NOTION_TOKEN: 'ntn-made-up'}}), await packed(storage, base, {realSeal: undefined})]) {
+    const into = await inFile(file, base);
+    assert.deepEqual(['secrets.json', 'phone-link.sealed'].filter(name => fs.existsSync(path.join(into, name))), []);
+    const form = JSON.parse(fs.readFileSync(path.join(into, 'kept-forms/s1.json'), 'utf8'));
+    assert.deepEqual([form.sealed, form.answers, fs.existsSync(path.join(into, 'kept-forms/drafts/d1.json'))], ['', [{q: 'City', a: 'Lyon'}], true], 'the answers go, the sign-in stays');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(into, 'settings.json'), 'utf8')).siteTokensSealed, undefined);
+  }
+  assert.equal(storage.readText('kept-forms/s1.json'), live, 'the live form is not touched');
+  const file = await packed(storage, base);
+  reset.request(storage.dir);
+  reset.applyPending(storage.dir);
+  const empty = createStorage(storage.dir, sealer('everybody', false));
+  empty.saveSettings({telemetryId: NEW});
+  assert.deepEqual([(await bring(empty, file, {who: 'everybody'})).whose, empty.settings().setupDone], ['own', true]);
+});
+test('a real seal keeps its files in the export, and what each system answers is read right', async () => {
+  const base = root(), storage = used(path.join(base, 'data'));
+  storage.writeText('phone-link.sealed', storage.seal('the phone'));
+  const into = await inFile(await packed(storage, base), base);
+  assert.ok(fs.existsSync(path.join(into, 'secrets.json')) && fs.existsSync(path.join(into, 'phone-link.sealed')));
+  const real = (platform, backend, available = true) => safeStorageCrypto({isEncryptionAvailable: () => available, ...(backend === null ? {} : {getSelectedStorageBackend: () => backend})}, platform).real();
+  assert.deepEqual([real('darwin', null), real('win32', null), real('linux', 'gnome_libsecret'), real('linux', 'kwallet6')], [true, true, true, true]);
+  assert.deepEqual([real('linux', 'basic_text'), real('linux', 'unknown'), real('linux', null), real('linux', 'gnome_libsecret', false), real('darwin', null, false)], [false, false, false, false, false]);
+  assert.equal(createStorage(path.join(base, 'odd'), {encrypt: value => value, decrypt: value => value}).sealIsReal(), false, 'a storage that does not say counts as no');
 });

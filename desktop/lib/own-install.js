@@ -26,7 +26,7 @@ export const withoutOwnKeys = (settings, sealed = '') => ({...Object.fromEntries
 /** The site's keys for this number as an export without keys carries them: only this computer, on this machine, opens them. -> text, or '' when there is none or nothing to seal with. */
 export function sealOwnKeys(storage, {machine = machineId} = {}) {
   const settings = storage.settings(), here = machine();
-  if (!here || !settings.telemetryId || !settings.siteTokens?.ai) return '';
+  if (!here || !storage.sealIsReal() || !settings.telemetryId || !settings.siteTokens?.ai) return '';
   try { return storage.seal(JSON.stringify({machine: here, install: settings.telemetryId, tokens: pick(settings, TOKENS)})); } catch { return ''; }
 }
 

@@ -23,7 +23,7 @@ export const NOTION_FILE = 'notion.json';  // a Notion copy older exports could 
 // What an export leaves out of the data folder; everything else goes in, so a file the app starts keeping is exported without anyone listing it
 // (6 Oct 2026: a fixed list missed profile.md and answers.md, a user's whole profile before Notion, plus the strategy draft, the "Answer once" list
 // and the Apply sessions). Left out: Chromium's own files (caches, cookies, its storage, its locks), logs, what the app rebuilds at start (bin/), and the
-// files of an export or reset in progress. secrets.json goes in (8 Oct 2026: left out, an export imported back on the same Mac lost its Notion key and
+// files of an export or reset in progress. secrets.json goes in where its seal is real (8 Oct 2026: left out, an export imported back on the same Mac lost its Notion key and
 // asked to connect from scratch): its keys are sealed for this computer, so they open only here; elsewhere they count as unreadable and are asked again
 // (storage.js), unless keys.json (plain keys, when asked for at export) brings them.
 export const LEFT_OUT = [/cache/i, /^own-install\.json$/, /\.private-tmp$/, /^(Dawn.*|Graphite.*|Shared Dictionary|SharedStorage.*|blob_storage|Local Storage|Session Storage|IndexedDB|WebStorage|Network|Network Persistent State|Crashpad|Preferences|Local State|Trust Tokens.*|Cookies.*|Dictionaries|Service Worker|VideoDecodeStats|shared_proto_db|databases|Partitions|DIPS.*|declarative_performance_observer\.db.*|DevToolsActivePort|Singleton.*|TransportSecurity|Origin Bound Certs|QuotaManager.*|Login Data.*|Web Data.*|Visited Links|Favicons.*|History.*|Top Sites.*|logs|bin|manifest\.json|keys\.json|accounts\.json|notion\.json|reset-pending\.json|secrets\.(before|after)-keychain-move\.json|backups-made\.json|test-backups|answer-chains)$/];   // the last three: this install's own backups (lib/backup.js), and how each answer came about (lib/answer-chain.js: it never leaves this computer)
@@ -53,22 +53,30 @@ export function exportName({name = '', role = '', at = new Date()} = {}) {
 
 // One .tar.gz file (tar is on macOS and Windows 10+): a manifest, the items, and keys.json if asked for.
 // Async since 21 Oct 2026 (lib/archive.js): tar runs beside the app, which keeps answering; onProgress({done, total}), signal cancels.
-// The settings as an export without keys holds them, in a folder of their own: the live file is never touched. Settings that cannot be read go in as none, as the app reads them (lib/storage.js).
-function settingsAside(dir, sealed) {
-  if (!fs.existsSync(path.join(dir, 'settings.json'))) return null;
-  let settings = {};
-  try { settings = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); } catch {}
-  const aside = fs.mkdtempSync(path.join(os.tmpdir(), 'jobadabra-export-'));
-  writePrivate(path.join(aside, 'settings.json'), JSON.stringify(withoutOwnKeys(settings || {}, sealed), null, 2) + '\n');
-  return aside;
+// What goes into an export changed, in a folder of its own ({dir, names}, or null for nothing): the live files are never touched.
+// The settings without this computer's own keys, unless the person ticked theirs; ones that cannot be read go in as none, as the app reads them (lib/storage.js).
+// Where the seal is worth nothing (`realSeal` false), a kept form goes without its site's sign-in; the files that are nothing but sealed stay out whole (SEALED_FILES).
+const SEALED_FILES = ['secrets.json', 'phone-link.sealed'], FORMS = 'kept-forms';
+function changedCopies(dir, {keys, sealed, realSeal}) {
+  const has = name => fs.existsSync(path.join(dir, name)), names = [...(!keys && has('settings.json') ? ['settings.json'] : []), ...(!realSeal && has(FORMS) ? [FORMS] : [])];
+  if (!names.length) return null;
+  const aside = fs.mkdtempSync(path.join(os.tmpdir(), 'jobadabra-export-')), readOr = (file, none) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) || none; } catch { return none; } };
+  try {
+    if (names.includes('settings.json')) writePrivate(path.join(aside, 'settings.json'), JSON.stringify(withoutOwnKeys(readOr(path.join(dir, 'settings.json'), {}), realSeal ? sealed : ''), null, 2) + '\n');
+    if (names.includes(FORMS)) {
+      fs.cpSync(path.join(dir, FORMS), path.join(aside, FORMS), {recursive: true});
+      for (const name of fs.readdirSync(path.join(aside, FORMS)).filter(name => name.endsWith('.json'))) { const file = path.join(aside, FORMS, name); writePrivate(file, JSON.stringify({...readOr(file, {}), sealed: ''})); }
+    }
+  } catch (error) { fs.rmSync(aside, {recursive: true, force: true}); throw error; }
+  return {dir: aside, names};
 }
 
 /**
  * Packs the data folder `dir` into the .tar.gz `file` (Settings → Export, and the weekly backup of lib/backup.js) -> `file`. `keys`: the secrets in plain, only when the person ticked it; without them the settings go
- * without this computer's own keys, and `sealed` (lib/own-install.js sealOwnKeys) goes in their place. `accounts`: the saved site sign-ins, `version`: the app's, for the manifest.
+ * without this computer's own keys, and `sealed` (lib/own-install.js sealOwnKeys) goes in their place. `realSeal` (lib/storage.js sealIsReal): only then does anything sealed go in; unsaid counts as no. `accounts`: the saved site sign-ins, `version`: the app's, for the manifest.
  * A failure or a stop (`signal`) throws, and what was made for it here is removed.
  */
-export async function exportTo(dir, file, {keys = null, sealed = '', accounts = null, version = '', onProgress, signal} = {}, now = new Date()) {
+export async function exportTo(dir, file, {keys = null, sealed = '', realSeal = false, accounts = null, version = '', onProgress, signal} = {}, now = new Date()) {
   // Why (2026-10-28, red main after #2339): the start-up move drops profile.md and answers.md once the store has them; a pack running under it met "tar failed (2)" or an archive without them (lib/startup-move.js).
   await startupMove.settled();
   const extra = [];
@@ -82,13 +90,13 @@ export async function exportTo(dir, file, {keys = null, sealed = '', accounts = 
   try {   // inside: a tracker that cannot be copied fails the export and still takes the keys file away (Claude review on #4958)
     snapshots = tracker.take(dir);   // the tracker's and the jobs file's (both run in WAL)
     const skip = [...LEFT_OUT_INSIDE, ...tracker.liveFiles(snapshots)];
-    aside = keys ? null : settingsAside(dir, sealed);   // without keys: this computer's own stay here (lib/own-install.js)
-    const names = [...exported(dir), ...extra].filter(name => !aside || name !== 'settings.json');
-    await archive.pack(dir, file, {names, more: aside ? {dir: aside, names: ['settings.json']} : null, excludes: skip, onProgress, signal});
+    aside = changedCopies(dir, {keys, sealed, realSeal});
+    const names = [...exported(dir), ...extra].filter(name => !aside?.names.includes(name) && (realSeal || !SEALED_FILES.includes(name)));
+    await archive.pack(dir, file, {names, more: aside, excludes: skip, onProgress, signal});
   } finally {
     for (const name of extra) fs.rmSync(path.join(dir, name), {force: true});
     for (const snapshot of snapshots) fs.rmSync(path.join(dir, snapshot), {force: true});
-    if (aside) fs.rmSync(aside, {recursive: true, force: true});
+    if (aside) fs.rmSync(aside.dir, {recursive: true, force: true});
   }
   return file;
 }
