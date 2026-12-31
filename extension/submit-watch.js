@@ -37,6 +37,16 @@ export function createSubmitWatch(ctx) {
     if (latest[key]?.at === pressAt) await chrome.storage.session.set({[key]: {...latest[key], closed: true}});   // the hold ends here, not when its 20 s run out (Gitar on #4573)
     await ended(tabId, false);
   }
+  // Writes the watched press back only while it is still the tab's press. Why (31 Dec 2026, CI run 52931667368): the watch of a step's Continue wrote its record over the person's Submit, pressed while it
+  // read the page; the confirmation was never asked and the job never marked. -> false when a newer press is there.
+  async function keep(key, submit) {
+    const {[key]: stored} = await sessionGet(key);
+    if (stored?.at !== submit.at) return false;
+    await chrome.storage.session.set({[key]: submit});
+    return true;
+  }
+  // The read of a press that is still the tab's; a newer one has its own watch, so this one is done.
+  const askStill = async (key, submit, ask) => ((await keep(key, submit)) ? ask() : {done: true});
   // Submitted? The submit press starts a short watch. A redirect or a change on the same page (a confirmation
   // message where the form was) is then read by the app. The address alone is not a submission, and a press
   // that leaves the page unchanged is not one either.
@@ -93,12 +103,13 @@ export function createSubmitWatch(ctx) {
       return {done: true};
     }
   }
-  // Why (21 Dec 2026, review on #5087; owner's rule "the AI decides what a page means"): a page that did not change is no proof the form is still open (a site may confirm in place), so the AI reads it once like any other page after the press.
+  // Why (21 Dec 2026, review on #5087; owner's rule "the AI decides what a page means"): a page that did not change is no proof the form is still open (a site may confirm in place), so the AI reads it like any other page after the press (again only when that read failed).
   // Its word (form, moved) goes with the hand-over; no word, or the AI unreachable, is "unknown" and the person is asked. A confirmation it finds is marked by askAboutOutcome and nothing is handed over.
   // A page already read (calls > 0) is not read again: it keeps the word that read gave.
-  async function settleUnchanged(tabId, tab, reading, gate, {key, submit, pressAt, calls, word}) {
-    await chrome.storage.session.set({[key]: {...submit, closed: true}});
-    const looked = calls ? {done: false, after: word} : await askAboutOutcome(tabId, tab, reading, gate, pressAt);
+  // A last read that failed (the AI busy) told nothing: it is read once more, within the press's two.
+  async function settleUnchanged(tabId, tab, reading, gate, {key, submit, pressAt, calls, word, failed}) {
+    if (!await keep(key, {...submit, closed: true})) return;
+    const looked = calls && !(failed && calls < ASK_LIMIT) ? {done: false, after: word} : await askAboutOutcome(tabId, tab, reading, gate, pressAt);
     if (!looked.done) await handOver(tabId, looked.after, reading, gate, pressAt, true, looked.missing);
     logOnce(tabId, 'submit, page unchanged: not marked', {host: gate.host, path: gate.path});
   }
@@ -168,7 +179,7 @@ export function createSubmitWatch(ctx) {
       const armedKey = `armed:${tabId}`;
       let last = submit.fingerprint;
       let stableSince = Date.now();
-      let calls = submit.calls || 0, word = '';   // word: the last read's word for the page (form, moved or '' = unknown)
+      let calls = submit.calls || 0, word = '', failed = false;   // word: the last read's word for the page (form, moved or '' = unknown)
       let since = submit.heldAt || pressAt, deadline = since + SUBMIT_WAIT_MS;   // since: the start of the 20 s the outcome has, started again while a check is open
       // Sleep only until the deadline, then take that sample. A sample a few milliseconds later would be
       // "too old" and would skip both the read and the "page unchanged" line.
@@ -189,15 +200,15 @@ export function createSubmitWatch(ctx) {
         const gate = submissionOutcome({
           at: since, now, from: submit.url, to: tab.url, before: submit.fingerprint, after, stableFor: now - stableSince,
         });
-        if (gate.why === 'unchanged') { await settleUnchanged(tabId, tab, reading, gate, {key, submit, pressAt, calls, word}); return; }
+        if (gate.why === 'unchanged') { await settleUnchanged(tabId, tab, reading, gate, {key, submit, pressAt, calls, word, failed}); return; }
         // A blank document mid-navigation is not the outcome. Wait for content, unless this is the last sample.
         const blank = !reading || (!reading.title && !reading.text && !(reading.headings || []).length);
         if (!gate.ask || (blank && now < deadline)) continue;
         calls += 1;
         submit = {...submit, fingerprint: after, calls, ...(calls >= ASK_LIMIT ? {closed: true} : {})};
-        await chrome.storage.session.set({[key]: submit});
-        const result = await askAboutOutcome(tabId, tab, reading, gate, pressAt);
+        const result = await askStill(key, submit, () => askAboutOutcome(tabId, tab, reading, gate, pressAt));
         word = result.after;
+        failed = result.read === false;
         if (await settledBy(tabId, result, {reading, gate, pressAt, calls})) {
           const latest = await sessionGet(key);
           if (latest[key]?.at === pressAt) await chrome.storage.session.set({[key]: {...latest[key], closed: true}});
@@ -227,7 +238,7 @@ export function createSubmitWatch(ctx) {
     if (page && submit?.at && stored[`judged:${tabId}`] !== submit.at && Date.now() - submit.at < LATE_CONFIRMATION_MS && forJob(tab.url, job)) {
       const gate = {host: page.host, path: page.path, why: 'late confirmation'};
       const result = await askAboutOutcome(tabId, tab, await readAfterPress(tabId, submit.at), gate, submit.at);
-      if (result.done) await chrome.storage.session.set({[`submit:${tabId}`]: {...submit, closed: true}});
+      if (result.done) await keep(`submit:${tabId}`, {...submit, closed: true});
       return;
     }
     const miss = missedConfirmation({url: tab.url, job});

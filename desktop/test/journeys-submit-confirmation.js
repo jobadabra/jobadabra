@@ -320,3 +320,93 @@ test('J-submit: a widget already over the page at the press holds nothing: the p
   await createSubmitWatch({note: async () => {}}).watchSubmission(7);
   assert.ok(now - pressed < 30_000, `no hold: the watch ended ${now - pressed} ms after the press`);
 });
+
+// A step's Continue, then the person's Submit while the Continue's watch is between reading the page and writing its press down (CI run 52931667368: the final confirmation was never asked).
+test("J-submit: the person's Submit pressed while the Continue's watch is busy is not overwritten by it, and its confirmation marks the job", async t => {
+  let now = 6_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {createSubmitWatch, pageKey, pageFingerprint} = ext;
+  const step = {url: FORM.url, reading: {title: 'Step 2', headings: ['How to reach you'], text: 'Phone', inputs: 3}};
+  const filled = {url: FORM.url, reading: {...step.reading, text: 'Phone filled in'}}, thanks = {url: FORM.url, reading: CONFIRMATION.reading};
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const confirmation = /application has been received/.test(init?.body || '');
+    if (new URL(url).pathname === '/extension/confirmation') sent.push(confirmation);
+    return new Response(JSON.stringify({ok: true, confirmation}), {status: 200, headers: {'content-type': 'application/json'}});
+  });
+  personSubmitted(now, ext);   // the Continue
+  landed = step;
+  let watch = null, second = null, firstFilled = 0;
+  const read = fakeChrome.scripting.executeScript;
+  t.after(() => { fakeChrome.scripting.executeScript = read; });
+  fakeChrome.scripting.executeScript = async options => {
+    const answer = await read(options);
+    if (options?.func?.name === 'drawnOver') return answer;
+    if (sent.length === 1 && landed === step) landed = filled;   // the fill writes into step 2 after the first ask
+    else if (landed === filled && !second && now - (firstFilled ||= now) >= 2000) {   // the watch is about to ask again: the person presses Submit, the page thanks them
+      store['submit:7'] = {at: now, url: pageKey(FORM.url), fingerprint: pageFingerprint(filled.reading), calls: 0};
+      landed = thanks;
+      second = watch.watchSubmission(7);
+    }
+    return answer;
+  };
+  const marked = [];
+  watch = createSubmitWatch({note: async () => {}, ended: async (tabId, confirmed) => { if (confirmed) marked.push(tabId); }});
+  await watch.watchSubmission(7);
+  await second;
+  assert.deepEqual([marked, sent], [[7], [false, true]], `the confirmation after the person's Submit marks the job (asks: ${JSON.stringify(sent)})`);
+});
+
+test('J-submit: a confirmation shown in place whose one read failed is read once more', async t => {
+  let now = 7_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {createSubmitWatch} = ext;
+  let asks = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (new URL(url).pathname !== '/extension/confirmation') return new Response('{"ok":true}', {status: 200, headers: {'content-type': 'application/json'}});
+    asks += 1;
+    return new Response(JSON.stringify(asks === 1 ? {ok: true, confirmation: false, error: 'the AI is busy'} : {ok: true, confirmation: true}), {status: 200, headers: {'content-type': 'application/json'}});
+  });
+  personSubmitted(now, ext);
+  landed = {url: FORM.url, reading: CONFIRMATION.reading};
+  const marked = [];
+  await createSubmitWatch({note: async () => {}, ended: async (tabId, confirmed) => { if (confirmed) marked.push(tabId); }}).watchSubmission(7);
+  assert.deepEqual([asks, marked], [2, [7]]);
+});
+
+test('J-submit: the reverse: a newer press on a step, or a failed read of a step, never marks the job, and reads stay at two', async t => {
+  let now = 8_000_000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => { now += ms; queueMicrotask(callback); return 0; });
+  const ext = await extension(t), {createSubmitWatch, pageKey, pageFingerprint} = ext;
+  const step = {url: FORM.url, reading: {title: 'Step 2', headings: ['How to reach you'], text: 'Phone', inputs: 3}};
+  let asks = 0, first = {ok: true, confirmation: false};
+  t.mock.method(globalThis, 'fetch', async url => {
+    const confirms = new URL(url).pathname === '/extension/confirmation';
+    if (confirms) asks += 1;
+    return new Response(JSON.stringify(confirms && asks === 1 ? first : {ok: true, confirmation: false}), {status: 200, headers: {'content-type': 'application/json'}});
+  });
+  const marked = [], note = async () => {}, ended = async (tabId, confirmed) => { if (confirmed) marked.push(tabId); };
+
+  personSubmitted(now, ext);   // the Continue
+  landed = step;
+  const read = fakeChrome.scripting.executeScript;
+  t.after(() => { fakeChrome.scripting.executeScript = read; });
+  fakeChrome.scripting.executeScript = async options => {   // a newer press on the step, made while the Continue's watch reads a changed page
+    if (options?.func?.name !== 'drawnOver' && store['submit:7']?.at < 8_000_500 && now - 8_000_000 >= 3000) store['submit:7'] = {at: 8_000_500, url: pageKey(FORM.url), fingerprint: pageFingerprint(step.reading), calls: 0};
+    return read(options);
+  };
+  store['submit:7'].fingerprint = 'before';
+  await createSubmitWatch({note, ended}).watchSubmission(7);
+  assert.deepEqual([marked, store['submit:7'].at, store['submit:7'].calls, store['judged:7']], [[], 8_000_500, 0, undefined], 'the old watch leaves the newer press as it was');
+  fakeChrome.scripting.executeScript = read;
+
+  personSubmitted(now, ext);
+  landed = step;
+  store['submit:7'].fingerprint = 'before';
+  asks = 0; first = {ok: true, confirmation: false, error: 'the AI is busy'};
+  await createSubmitWatch({note, ended}).watchSubmission(7);
+  assert.deepEqual([asks, marked, store['judged:7']], [2, [], undefined]);
+});
