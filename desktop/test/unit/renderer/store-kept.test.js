@@ -27,6 +27,7 @@ test('says when what was copied, and never that the profile or CV is safe while 
   assert.deepEqual(stateLines(held, {copiedAt}, now), [WORDS.copied('today at 17:05')]);
   assert.deepEqual(stateLines(held, {copiedAt: new Date(2026, 11, 28, 9, 7).toISOString(), stopped: 'not trusted'}, now), [WORDS.stopped['not trusted'], WORDS.copied('on 28 Dec at 09:07')]);
   assert.deepEqual(stateLines(held, {copiedAt, stopped: 'taken'}, now), stateLines(held, {copiedAt, stopped: 'not trusted'}, now));
+  assert.deepEqual(stateLines(held, {copiedAt, stopped: 'restarted'}, now), stateLines(held, {copiedAt, stopped: 'taken'}, now));   // another computer deleted the copy and started it again: it holds it now
   assert.deepEqual(stateLines(held, {copiedAt, stopped: 'many gone'}, now), [WORDS.copied('today at 17:05'), WORDS.heldBack], 'the copy is up to date, only deletions wait');
   assert.match(WORDS.copied('today'), /profile, CV, letters and answers are not copied yet/);
   assert.deepEqual([stateLines(held, {copiedAt: null}, now), stateLines(held, {copiedAt: 'no date'}, now)], [[WORDS.none], [WORDS.none]]);
