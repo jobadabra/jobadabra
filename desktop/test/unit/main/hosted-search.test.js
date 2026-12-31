@@ -75,7 +75,7 @@ test('turning off forgets the yes to sending applications on this computer, so t
 
 test('turning off what was never on makes no call (Skip in the wizard, and e2e, never reach the site)', async () => {
   const s = site({});
-  assert.deepEqual(await turnOff(store(), {fetcher: s.fetcher}), {ok: true, receipt: null});
+  assert.deepEqual(await turnOff(store(), {fetcher: s.fetcher}), {ok: true, receipt: null, nothing: true});
   assert.deepEqual(s.calls, []);
 });
 

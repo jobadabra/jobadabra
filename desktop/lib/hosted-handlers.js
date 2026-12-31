@@ -25,6 +25,8 @@ import {sending} from './quit-always-on.js';
 import {heldThere} from './restore.js';
 import {registerRestoreHandlers} from './restore-handlers.js';
 
+/** How often an unconfirmed delete is tried again while the app runs. */
+export const OWED_EVERY_MS = 15 * 60_000;
 // The demo shows Settings → "On our servers" only while the server store is switched on for this run.
 const demoHeld = () => (storeConsent.storeOn() ? {at: '2026-12-28T10:00:00Z', owed: false} : null);
 
@@ -43,6 +45,13 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   }
   const erased = async work => { await hosted.pullInbox(storage, engine).catch(() => {}); const done = await eraseKeepingResults(storage, cloudRunsOf(storage), work); if (done.ok || done.partly) await phoneTelegram.turnOff(storage).catch(() => {}); return done; };   // what our servers found is fetched first, and what they sent is collected before and after their copies go
   const everything = async work => { const done = await erased(work); storeConsent.erasedHere(storage, done); return done; };   // the account's copy goes with it
+  // A "Delete server data" our site has not finished yet: at the start, and while the server store is on every quarter of an hour, since until then no copy is kept. One at a time; turning Always on on waits for it,
+  // or a delete on its way would take what was just sent.
+  let finishing = null;
+  const finishDelete = () => {
+    if (DEMO || finishing || !hosted.state(storage).deleteOwed) return;
+    finishing = everything(async () => (hosted.state(storage).deleteOwed ? hosted.deleteData(storage) : {ok: true, nothing: true})).catch(() => {}).finally(() => { finishing = null; });
+  };
   const demoFirst = DEMO && process.env.JOBADABRA_DEMO_MOMENT === 'first';   // a picture and the window test of the question after the first search
   let demoShown = false;
   ipcMain.handle('hostedMoment', async () => (DEMO ? (demoFirst && !demoShown ? {moment: 'first', latest: true} : null) : moments.next()));
@@ -59,6 +68,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   });
   ipcMain.handle('hostedOn', async (_, given) => {
     if (DEMO) return {ok: true};
+    await finishing;
     // The question about the data comes first (lib/cloud-consent-site.js): the window asks and calls again with the version the person agreed to.
     const key = await hosted.ensureKey(storage), {version: asks, copy} = key.ok ? await consent.askFirst(storage) : {version: 0, copy: false};
     // Another computer of this person has Always on: turning it on here would write over that copy, so the window asks first ("Restore it, or replace it?").
@@ -110,7 +120,8 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     const {canceled, filePath} = await dialog.showSaveDialog(win && !win.isDestroyed() ? win : undefined, {defaultPath: 'jobadabra-hosted-data.json', filters: [{name: 'JSON', extensions: ['json']}]});
     return canceled || !filePath ? {ok: false, cancelled: true} : hosted.exportTo(storage, filePath);
   });
-  if (!DEMO && hosted.state(storage).deleteOwed) everything(() => hosted.deleteData(storage)).catch(() => {});   // a "Delete server data" our site has not finished yet
+  finishDelete();
+  if (storeConsent.storeOn()) setInterval(finishDelete, OWED_EVERY_MS).unref?.();
   if (!DEMO && hosted.state(storage).on && !hosted.state(storage).deleteOwed) { hosted.pushConfig(storage).catch(() => {}); hosted.pushSchedule(storage).then(done => { if (done.ok && !done.skipped) toWindow('hostedArrived', {added: 0}); }).catch(() => {}); }   // the profile, search settings and How-often hours as they are now (they may have changed since)
   if (!DEMO) hosted.keepFresh(storage, engine, pulled => toWindow('hostedArrived', pulled));
   // Gmail on Always on (lib/hosted-gmail.js): the switch, then the sealed connection and the cloud's decisions on the inbox's rhythm. A twin reads none of the owner's items (lib/keychain.js).

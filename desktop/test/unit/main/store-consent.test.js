@@ -1,9 +1,9 @@
 // Guard: privacy — nothing counts as agreed to the server store unless the site kept that yes for the words this app shows; off for everyone until the store ships (lib/store-consent.js).
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
-import {WORDS_VERSION, agreed, consentState, erasedHere, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
+import {WORDS_VERSION, agreed, consentState, copyKept, erasedHere, forgetPhones, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
 import {due as askDue, shown} from '../../../lib/store-ask.js';
-import {deleteData} from '../../../lib/hosted-search.js';
+import {deleteData, turnOff} from '../../../lib/hosted-search.js';
 
 const AT = '2026-12-31T10:00:00.000Z';
 beforeEach(() => { process.env.JOBADABRA_SERVER_STORE = '1'; });
@@ -42,13 +42,13 @@ test('Always on turned off here deletes the copy too: no yes is left, and each p
 });
 
 // Review of #5549 (31 Dec 2026): a delete answered "no account here" has no receipt, and the yes stayed over a copy that was gone.
-test('the yes goes with every delete our servers confirmed, with a receipt or not, and stays when they did not or were never asked', async () => {
-  for (const [name, answer, options, stays] of [
+test('the yes goes with every delete our servers confirmed, with a receipt or not, is taken back when they did not, and stays when they were never asked', async () => {
+  for (const [name, answer, options, stays, owed = false] of [
     ['receipt', {ok: true, everything: true, receipt: 'r-1'}, {}, false],
     ['no receipt', {ok: true, everything: true}, {}, false],
     ['no account there', {status: 401, error: 'no'}, {}, false],
-    ['not all deleted', {ok: true}, {}, true],
-    ['failed', {status: 500, error: 'no'}, {}, true],
+    ['not all deleted', {ok: true}, {}, false, true],
+    ['failed', {status: 500, error: 'no'}, {}, false, true],
     ['never asked', {ok: true, everything: true}, {noKey: true}, true],
   ]) {
     const {storage, options: asked} = rig({DELETE: answer});
@@ -56,8 +56,12 @@ test('the yes goes with every delete our servers confirmed, with a receipt or no
     assert.equal(agreed(storage), true, name);
     const {key: _key, ...rest} = asked;
     erasedHere(storage, await deleteData(options.noKey ? {...storage, secret: () => ''} : storage, options.noKey ? rest : asked));
-    assert.equal(agreed(storage), stays, name);
+    assert.deepEqual([agreed(storage), !!storage.settings().storeConsent.owed], [stays, owed], name);
   }
+  const {storage, calls, options} = rig();   // Always on was never on here: turning it off asks nobody
+  storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}}});
+  erasedHere(storage, await turnOff(storage, options));
+  assert.deepEqual([agreed(storage), calls], [true, []]);
 });
 
 test('open only when the site takes the yes in the words this app shows', async () => {
@@ -127,4 +131,30 @@ test('taken back, then agreed again: each phone is asked again, for the site del
   assert.deepEqual([await withdraw(storage, options), await due()], [{ok: true}, null]);
   await give(storage, options);
   assert.deepEqual(await due(), {question: 'phone', id: 'p1'});
+});
+
+// Second reading of #5549 (31 Dec 2026): a new copy agreed to while a delete was owed would have been taken by it, unasked.
+test('while a delete is owed no yes is offered or taken, whatever the site says; the card says "not deleted yet" only to someone who had a copy', async () => {
+  const {storage, calls, options} = rig({GET: site({agreed: true, agreedAt: AT})});
+  storage.saveSettings({hostedSearch: {deleteOwed: true}, storeConsent: {yes: {version: WORDS_VERSION, at: AT}}});
+  assert.deepEqual([agreed(storage), await consentState(storage, options), (await give(storage, options)).ok], [false, {open: false, agreed: false}, false]);
+  assert.ok(!calls.some(call => call.startsWith('PUT')), 'the site is not asked to keep one');
+  assert.equal((await held(storage, options)).owed, true);
+  const never = rig();
+  never.storage.saveSettings({hostedSearch: {deleteOwed: true}});
+  erasedHere(never.storage, {ok: false});
+  assert.deepEqual(await held(never.storage, never.options), {at: '', owed: false});
+});
+
+test('new words: nothing counts as agreed, and the copy made under the older ones is still known', async () => {
+  const {storage, options} = rig({GET: site({agreed: false, agreedAt: AT})});
+  assert.deepEqual(await consentState(storage, options), {open: true, agreed: false});
+  assert.deepEqual([agreed(storage), copyKept(storage)], [false, true]);
+});
+
+test('the phones that were allowed go with the copy, the ones asked and the ones that read', () => {
+  const {storage} = rig();
+  storage.saveSettings({storeAsked: {copy: true, phones: ['1:p1'], reads: ['p1']}});
+  forgetPhones(storage);
+  assert.deepEqual(storage.settings().storeAsked, {copy: true, phones: [], reads: []});
 });

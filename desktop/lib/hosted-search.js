@@ -153,7 +153,7 @@ export async function turnOn(storage, {email}, options = {}) {
 
 // Turn off: the schedule stops and everything we hold is deleted at once (the person's own words in the wizard: "turn it off anytime and it's deleted").
 export async function turnOff(storage, options = {}) {
-  if (!state(storage).on) { save(storage, {skipped: true}); return {ok: true, receipt: null}; }   // never turned on here (Skip in the wizard): nothing to delete, no call to the site
+  if (!state(storage).on) { save(storage, {skipped: true}); return {ok: true, receipt: null, nothing: true}; }   // never turned on here (Skip in the wizard): nothing to delete, no call to the site
   return erase(storage, options);
 }
 
