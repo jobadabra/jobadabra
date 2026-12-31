@@ -20,7 +20,11 @@ test('a real failed AI try is reported once when the person turns to another app
   attempt.end('failed', 'free-failed');
   t.after(() => startAttempt('ai', 'built-in').end('ok'));
   const app = new EventEmitter(), sent = [], kept = {wizardStep: 'ai'};
-  watchLeft({app, storage: {settings: () => kept, saveSettings: patch => Object.assign(kept, patch)}, getTelemetry: () => ({record: (kind, event) => sent.push([kind, event]), flush: async () => {}}), tries: () => ({ai: connectTries().ai && {...connectTries().ai, route: routeOf('ai')}})});
+  let on = false;
+  watchLeft({app, storage: {settings: () => kept, saveSettings: patch => Object.assign(kept, patch)}, getTelemetry: () => ({enabled: () => on, record: (kind, event) => sent.push([kind, event]), flush: async () => {}}), tries: () => ({ai: connectTries().ai && {...connectTries().ai, route: routeOf('ai')}})});
+  app.emit('browser-window-blur');   // reports off: nothing is sent, and nothing is remembered as sent
+  assert.equal(kept.setupLeft, undefined);
+  on = true;
   app.emit('browser-window-blur');
   app.emit('before-quit');
   assert.deepEqual(sent, [['setup', {step: 'left', where: 'ai', way: 'built-in', why: 'failed', code: 'free-failed'}]]);

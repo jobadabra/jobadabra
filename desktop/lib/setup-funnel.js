@@ -52,7 +52,7 @@ export function left(settings, ai) {
 /** Reports left() when the app loses the front or quits during setup; the same answer is not sent twice. */
 export function watchLeft({app, storage, getTelemetry, tries}) {
   const report = () => {
-    const telemetry = getTelemetry(), event = telemetry && storage && left(storage.settings(), tries().ai);
+    const telemetry = getTelemetry(), event = telemetry?.enabled() && storage && left(storage.settings(), tries().ai);
     const said = event && [event.where, event.way, event.why, event.code].join(' ');
     if (!said || storage.settings().setupLeft === said) return;
     storage.saveSettings({setupLeft: said});
