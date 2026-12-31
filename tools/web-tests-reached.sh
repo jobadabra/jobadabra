@@ -7,7 +7,9 @@
 # So a clone that fails says why in the first words of the warning ("web tests NOT run: ... (private?)"). No token here: the job is never skipped, so it may hold no secret (tests/tooling/ci/test_workflow_ai_secret_jobs.py); giving the check a token is parked on the Work board.
 # The four outcomes (coordinator, 13 Nov 2026, after Gitar's three findings on #3950):
 #   - an outside failure (web cannot be cloned or laid over the tree, a package this job lacks) is a ::warning:: that starts "web tests NOT run: <reason>", never a red: the PR is not at fault and a GitHub outage must not hold every PR, but a no-op must never be silent;
-#   - a test that needs a package this job does not install (playwright-core, a non-stdlib python module) is not run here, and the log says so (web's own CI runs it); the job installs nothing;
+#   - a test that needs a package this job does not install (playwright-core, a non-stdlib python module) is not run here, and the log says so (web's own CI runs it);
+#     but a picked test that stops on a package the app lists (desktop/package.json) is run again after `npm ci` in that tree's desktop/, and only then does the job install anything.
+#     Why (31 Dec 2026, coordinator): web's test that preparing never fills or sends checks code that lives here, and it was never run on the PR that could break it;
 #   - a test red on the head and green on the base is this PR's break: red, with the test's own message;
 #   - a test red on both is already red without this PR: a warning naming it (a broken web main must not hold every PR that touches a workflow).
 set -uo pipefail
@@ -59,18 +61,32 @@ run_one() {
     esac
   )
 }
+# The app's own packages in a joined tree, only for a test that stopped on one of them. 0 = installed just now (run it again); 1 = not one of the app's, or there already, or `npm ci` failed.
+needs_app_package() {   # $1 = tree, $2 = the test's output
+  [ -f "$1/desktop/package-lock.json" ] || return 1
+  PACKAGES="$1/desktop/package.json" node -e '
+    const {dependencies = {}, devDependencies = {}} = JSON.parse(require("fs").readFileSync(process.env.PACKAGES, "utf8"));
+    const named = [...require("fs").readFileSync(0, "utf8").matchAll(/Cannot find (?:module|package) .([^ \x27"]+)./g)].map(hit => hit[1].split("/").slice(0, hit[1].startsWith("@") ? 2 : 1).join("/"));
+    process.exit(named.some(name => name in dependencies || name in devDependencies) ? 0 : 1);' <<< "$2"
+}
+install_app() {   # $1 = tree
+  [ -e "$1/desktop/node_modules" ] && return 1
+  echo "installing the app's packages in the $(basename "$1") tree: a picked test needs them"
+  (cd "$1/desktop" && npm ci --ignore-scripts --no-audit --no-fund > "$scratch/npm.log" 2>&1) || { echo "::warning::npm ci in desktop/ failed: $(tail -n 3 "$scratch/npm.log" | tr '\n' ' ' | cut -c1-200)"; rm -rf "$1/desktop/node_modules"; return 1; }
+}
 join head "$head" || notrun "could not lay jobadabra-web over the PR head (did web's layout change?)"
 # A package the scan could not see (a computed import) still shows as a missing module: that is this job's gap, not the PR's break.
 MISSING='Cannot find (module|package)|ERR_MODULE_NOT_FOUND|ModuleNotFoundError|No module named'
 red=(); gaps=$(wc -l < "$scratch/skipped" | tr -d ' '); for test in $picks; do
   out="$(run_one "$scratch/head" "$test")" && continue
+  if needs_app_package "$scratch/head" "$out" && install_app "$scratch/head"; then out="$(run_one "$scratch/head" "$test")" && continue; fi
   if grep -Eq "$MISSING" <<< "$out"; then echo "::warning::web test NOT run: $test needs a package this job does not install ($(grep -Em1 "$MISSING" <<< "$out" | cut -c1-160))"; gaps=$((gaps + 1)); continue; fi
   red+=("$test"); printf '\n::group::red on this PR: %s\n%s\n::endgroup::\n' "$test" "$out"
 done
 [ "${#red[@]}" = 0 ] && { echo "every jobadabra-web test that reads this PR's files passes$([ "$gaps" -gt 0 ] && echo " (web tests NOT run: $gaps, see above)")"; exit 0; }
 # Red on the head: is it this PR's? Run the same tests on the base.
 mine=()
-if join base "$base"; then
+if join base "$base" && { [ ! -e "$scratch/head/desktop/node_modules" ] || install_app "$scratch/base"; }; then
   for test in "${red[@]}"; do if run_one "$scratch/base" "$test" >/dev/null; then mine+=("$test"); else echo "::warning::$test is red on the base too (jobadabra-web main with jobadabra main): not this PR's"; fi; done
 else
   echo "::warning::could not lay jobadabra-web over the base: cannot tell whether ${red[*]} was red already, so it counts as this PR's"; mine=("${red[@]}")
