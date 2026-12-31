@@ -28,7 +28,7 @@ import {openTarget} from './open-target.js';
 export {openTarget};   // the Apply result and a notification open the same application destination
 import {clean, forTone} from '../targets.js';
 import {closeToast, goesByItself, toastStep} from '../own-popup.js';
-import {placeToasts, watchPanels, whenClear} from '../toast-place.js';
+import {placeToasts, toastsBox, watchPanels, whenClear} from '../toast-place.js';
 import {watchPanelCircles} from './panel-watch.js';
 import {leadsTo} from '../own-popup-words.js';
 import {keepNotice} from '../notice-words.js';
@@ -56,7 +56,7 @@ function overDialog(toasts) {
 // checks every call names both.
 /** Takes the toast with these words off the screen, if it is still there; the bell keeps it. */
 function dropToast(title, body) {
-  for (const old of [...$('toasts').children]) if (old.dataset.key === `${title}\n${body}`) old.remove();
+  for (const old of [...toastsBox().children]) if (old.dataset.key === `${title}\n${body}`) old.remove();
 }
 export function toastMessage(title, body, target = null, tone = 'info') {
   let hint = false, action = null, notice = false, kept = false, about = '', slot = '';
@@ -64,7 +64,7 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   // action: {label, run}, the next step (owner, 7 Oct 2026: "Role added" said nothing about what to do next), run by a press on its words only.
   // Why (14 Dec 2026, replacing 27 Oct's "just clicking them, should produce an action"): the owner pressed "Switched to Claude Code" to close it and it ran Undo: "this is a bad ux".
   if (typeof title === 'object') ({title, body, hint, target = null, action = null, tone = 'info', notice = false, kept = false, kind: about = '', slot = ''} = title);
-  if (arguments[0]?.waits) { whenClear($('toasts'), () => toastMessage({...arguments[0], target, tone, waits: false})); return null; }
+  if (arguments[0]?.waits) { whenClear(toastsBox(), () => toastMessage({...arguments[0], target, tone, waits: false})); return null; }
   if (!action && isSkipWords(body)) action = {label: finalText('nav32'), run: pressGetPro};   // a skipped run's sentence says Get Pro, whoever sends it
   target = forTone(target, toneOf(tone));
   keepNotice({title, body, target, tone: toneOf(tone), notice, kept, kind: about});   // the bell's history, before a newer toast can replace this one
@@ -72,7 +72,7 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   if (notice && seenInDrawer(clean(target), {open: shared.openSessionId, shown: !!document.getElementById('ss-drawer-layer') && !document.getElementById('ss-drawer-layer').hidden})) return null;
   // The same message twice (a double click, two checks finding the same thing) replaces the first instead of stacking.
   // slot: a kind of news with one place (a finished run of one kind, renderer/toast-tone.js slotOf): the newest takes the older one's place.
-  for (const old of [...$('toasts').children]) if (old.dataset.key === `${title}\n${body}` || (slot && old.dataset.slot === slot)) old.remove();
+  for (const old of [...toastsBox().children]) if (old.dataset.key === `${title}\n${body}` || (slot && old.dataset.slot === slot)) old.remove();
   const kind = toneOf(tone);
   const toast = Object.assign(document.createElement('div'), {className: `toast tone-${kind}`});
   toast.append(icon(TONES[kind], 'icon toast-icon'));
@@ -89,9 +89,9 @@ export function toastMessage(title, body, target = null, tone = 'info') {
   if (notice) toast.classList.add('toast-notice');
   if (action || place) toast.classList.add('toast-link');
   toast.addEventListener('click', () => toast.remove());
-  overDialog($('toasts'));
-  $('toasts').append(toast);
-  placeToasts($('toasts'));   // beside an open side panel, never over its × (renderer/toast-place.js)
+  overDialog(toastsBox());
+  toastsBox().append(toast);
+  placeToasts(toastsBox());   // beside an open side panel, never over its × (renderer/toast-place.js)
   goesByItself(toast, hint || action || place || ['bad', 'warn'].includes(kind) ? 15000 : 8000);   // a step to take, or a problem to read, gets longer
   return toast;
 }
