@@ -7,9 +7,20 @@ Spec: docs/superpowers/specs/2026-11-12-judge-after-the-search.md. Tests: tests/
 import json
 from contextlib import closing
 
+from ..ai import cost
+from ..ai.providers.contract import AiLimit
 from . import stage
 
 POSTINGS = 60   # postings read at most by one queue, as many as it may score (owner, 12 Nov 2026: "up to 60 postings read and 60 scored")
+
+
+def _why(caught, out):
+    """What a warning says of a failed step. An AI that stopped is also said in the line the window reads (desktop/renderer/ai-stop.js), so the person is told what
+    to do. Why (31 Dec 2026, Sentry APP-7F): the warning read "(CliLimitError)" and the window showed nothing, so a person whose Claude Code was not found never heard."""
+    if not isinstance(caught.error, AiLimit):
+        return caught.reason
+    out(cost.stop_line(caught.error))
+    return cost.stopped(caught.error) or caught.reason
 
 
 def run(args, db, search, out=print):
@@ -32,12 +43,12 @@ def run(args, db, search, out=print):
                                               keep=lambda jobs: store.import_watch_report(db, {'jobs': jobs}))
                 listed = len(items)
     if caught.error:
-        out(f'Warning: the jobs your last search had no time for were not checked ({caught.reason}); they wait for the next queue')
+        out(f'Warning: the jobs your last search had no time for were not checked ({_why(caught, out)}); they wait for the next queue')
     out('Check queue: done')
     with stage.guard('places asked after the search') as caught:
         places_later.ask(search, out=out)
     if caught.error:
-        out(f'Warning: the locations of the last search were not asked about ({caught.reason}); they wait for the next queue')
+        out(f'Warning: the locations of the last search were not asked about ({_why(caught, out)}); they wait for the next queue')
     with stage.guard('postings read after the search') as caught:
         note = describe.backfill(db, limit=POSTINGS)
         if note:
