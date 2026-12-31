@@ -22,6 +22,7 @@ import {joinProWaitlist} from './pro-waitlist.js';
 import {caughtFor, practiceLedger} from './practice-mode.js';
 import {openOutside} from './open-outside.js';
 import {changelogLink} from './changelog-link.js';
+import {connectTries, routeOf} from './connect-tries.js';
 
 export function registerAppMetaHandlers(ctx) {
   const {DEMO, FROM_SOURCE, FROM_STORE = false, restartAfterQuitGuard, app, betaOn, checkForUpdate, cloud, installUpdate, ipcMain, licenseState, log, storage, testerLogsOn, testerOn, track, getLicense, getPlan, aiCaps = null, shell, getTelemetry, getUpdateOffer, getUpdateProgress = () => null, getUpdateCheckedAt, channels} = ctx;
@@ -107,6 +108,7 @@ export function registerAppMetaHandlers(ctx) {
   ipcMain.handle('betaSet', (_, want) => channels.set('beta', want));
   ipcMain.handle('testSet', (_, want) => channels.set('test', want));
   ipcMain.handle('betaRollback', () => channels.rollback());
+  setupFunnel.watchLeft({app, storage, getTelemetry, tries: () => { const ai = connectTries().ai; return {ai: ai && {...ai, route: routeOf('ai')}}; }});
   // Why setup stopped (the quit question or "Stuck? Tell us"): a setup report; typed words also reach the owner.
   ipcMain.handle('leaveReason', async (_, answer = {}) => {
     const event = answer.reason ? setupFunnel.stopped(answer, storage.settings()) : null;

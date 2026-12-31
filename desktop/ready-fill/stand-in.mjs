@@ -72,14 +72,17 @@ export async function createStandIn(batch, {answer = null, background = null, pa
   let ended = '';
   const missed = new Set();   // routes already reported as not answered
   let asking = 0;   // the AI asks (answers, page kind) not answered yet
-  const open = async ask => { asking++; try { return await ask(); } finally { asking--; } };
+  // Each ask's name and seconds, and when in the night it began, never what was asked or answered. Why (31 Dec 2026): two forms ran out of time and the log could not say which step took it.
+  const born = Date.now();
+  let timed = 0;
+  const open = async (step, ask) => { asking++; const from = Date.now(); try { return await ask(); } finally { asking--; if (timed++ < 60) log('ai ask', {step, at: Math.round((from - born) / 1000), s: Math.round((Date.now() - from) / 100) / 10}); } };
   const answers = {
     '/extension/fill-settings': () => ({ok: true, ...consent}),
     '/extension/pair': port => ({url: `http://127.0.0.1:${port}`, token: 'night'}),
     '/extension/run': () => ({ok: true, id: 'night-run'}),
     '/extension/answer': async (port, url, body) => {
       answered++;
-      const done = answer ? await open(() => answer(body)) : {answers: [], usd: 0};
+      const done = answer ? await open('answers', () => answer(body)) : {answers: [], usd: 0};
       if (body?.url && Array.isArray(done?.answers)) keepSaid(body, done.answers);
       return done;
     },   // the night's AI (night-ai.mjs) when the batch has facts; otherwise the questions the kit and the rules do not cover stay open
@@ -88,10 +91,10 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       return {contact: person, ...consent, contactSource: 'night', ...(file('CV.pdf', job?.cv) ? {resume: file('CV.pdf', job.cv)} : {}), ...(file('Cover letter.pdf', job?.letterPdf) ? {coverLetterFile: file('Cover letter.pdf', job.letterPdf)} : {})};
     },
     '/extension/background-apply': (port, url, body) => (background ? background(body) : {ok: false}),
-    ...(pageKind ? {'/extension/page-kind': async (port, url, body) => kindSaid(body, await open(() => pageKind(body)))} : {}),
-    ...(pickChoice ? {'/extension/pick-choice': (port, url, body) => open(() => pickChoice(body))} : {}),
-    ...(dismissPopup ? {'/extension/dismiss-popup': (port, url, body) => open(() => dismissPopup(body))} : {}),
-    ...(cookieButtons ? {'/extension/cookie-buttons': (port, url, body) => open(() => cookieButtons(body))} : {}),
+    ...(pageKind ? {'/extension/page-kind': async (port, url, body) => kindSaid(body, await open('page-kind', () => pageKind(body)))} : {}),
+    ...(pickChoice ? {'/extension/pick-choice': (port, url, body) => open('pick-choice', () => pickChoice(body))} : {}),
+    ...(dismissPopup ? {'/extension/dismiss-popup': (port, url, body) => open('dismiss-popup', () => dismissPopup(body))} : {}),
+    ...(cookieButtons ? {'/extension/cookie-buttons': (port, url, body) => open('cookie-buttons', () => cookieButtons(body))} : {}),
     '/extension/kit': (port, url) => { if (unread(url)) return {httpStatus: 502, error: 'NoAnswer: Notion did not answer'}; const job = jobs.get(key(url)) || ledJob(url); return job ? {job: {title: job.title, company: job.company, url: job.url}, kit: job.kit || null} : {error: 'not tracked'}; },
     ...Object.fromEntries(Object.entries(routes).map(([route, handle]) => [route, (port, url, body) => handle(body)])),
   };

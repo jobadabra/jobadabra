@@ -20,7 +20,7 @@ Judge one thing: does the saved line itself state this answer to this question? 
 - "yes": a reader of the line alone knows the applicant gives this answer to this question, for the whole of what it asks (the same people, time and scope, or wider).
 - "no": the line is about something else, states another answer, or covers only part of the question. A line that does not mention the matter never states "No" to it.
 - "unsure": anything else.
-A line that says where the applicant lives states one thing: where they live now. It states "Yes" or "No" to a question that asks only whether they live or are based in a place ("job_place" is the job's own place, for a question that speaks of the job's location without naming it; with no job_place such a question is "unsure"). It never states anything about a permit, a visa, a citizenship, a legal or permanent residency status, the right to work, how long they have lived there or a move: for a question that asks one of these, alone or together with where they live, judge "no".
+A line that says where the applicant lives states one thing: where they live now. It states "Yes" or "No" to a question that asks only whether they live or are based in a place ("job_place" is the job's own place, for a question that speaks of the job's location without naming it; with no job_place such a question is "unsure"). A question about the future or an intention (where they will, plan or want to live or work from, or would move to) is not stated by where they live now: judge "no". It never states anything about a permit, a visa, a citizenship, a legal or permanent residency status, the right to work, how long they have lived there or a move: for a question that asks one of these, alone or together with where they live, judge "no".
 Answer every id.`;
 
 const CHOICES = ['select', 'radio', 'combobox'];
@@ -52,6 +52,14 @@ const isDeclared = (a) => a.declares === 'person' || (a.category === 'consent' &
 export const held = (a, type) => ({ ...a, value: '', use: 'propose', guess: undefined, fact: 'none', declares: 'held',
   category: ['legal', 'consent'].includes(a.category) && !CHOICES.includes(type) ? 'legal' : 'knockout' });   // a lone tick stays the person's own agreement
 
+// What became of an answer about where the person lives, by a fixed name and nothing of the question or answer: a run's log says which condition left it a suggestion (31 Dec 2026).
+function homeWhy(a, field, row, { stated, replied, place }) {
+  if (!row) return !field?.options?.includes(a.value) ? 'not_a_choice' : regionsOf(a.value).length ? 'names_region' : 'not_read';
+  if (!row.line) return 'no_saved_line';
+  if (stated) return 'stated';
+  return !replied ? 'no_reply' : place ? 'not_stated' : 'not_stated_no_place';
+}
+
 /**
  * The answers with every declaration either resting on a saved line ('stated') or left ('held', no value); a yes/no about where the person lives is 'stated' the same way, or only proposed.
  * `place`: the job's own place, '' when not known.
@@ -62,7 +70,7 @@ export async function settleDeclared(answers, { fields, lines, client, model, pl
   const rows = answers.map((a) => (isDeclared(a) || isHome(a, byId.get(a.field)) ? { home: !isDeclared(a), line: String(a.value ?? '') === '' ? '' : lineOf(a.source, lines) } : null));
   const items = rows.flatMap((row, id) => (row?.line ? [{ id, question: byId.get(answers[id].field)?.label || '', options: byId.get(answers[id].field)?.options,
     answer: byId.get(answers[id].field)?.type === 'checkbox' ? (answers[id].value === 'checked' ? 'ticked (yes)' : 'not ticked (no)') : answers[id].value, saved: row.line, ...(place && answers[id].fact === 'home_location' ? { job_place: place } : {}) }] : []));
-  let usage = null, stated = new Set();
+  let usage = null, stated = new Set(), replied = false;
   if (items.length) {
     const response = await client.messages.create({ model, max_tokens: 2000, system: CHECK_INSTRUCTIONS, messages: [{ role: 'user', content: JSON.stringify(items) }],
       output_config: { format: { type: 'json_schema', schema: CHECK_SCHEMA } } }, { headers: { 'x-jp-action': 'answer' } }).catch(() => null);
@@ -70,6 +78,7 @@ export async function settleDeclared(answers, { fields, lines, client, model, pl
     try {
       const { verdicts } = JSON.parse(response.content.find((block) => block.type === 'text').text);
       stated = new Set(items.map((item) => item.id).filter((id) => { const own = verdicts.filter((v) => v.id === id); return own.length === 1 && own[0].states === 'yes'; }));
+      replied = true;
     } catch { stated = new Set(); }   // no readable verdict: nothing is stated
   }
   const out = answers.map((a, id) => {
@@ -81,7 +90,8 @@ export async function settleDeclared(answers, { fields, lines, client, model, pl
     if (a.category === 'consent') return { ...a, declares: 'stated' };
     return { ...a, category: 'knockout', fact: a.fact && a.fact !== 'none' ? a.fact : 'other_saved', declares: 'stated' };
   });
-  return { answers: out, usage, asked: items.length, held: out.filter((a) => a.declares === 'held').length };
+  const homes = answers.flatMap((a, id) => (a.category === 'knockout' && a.fact === 'home_location' && String(a.value ?? '') !== '' && (!rows[id] || rows[id].home) ? [homeWhy(a, byId.get(a.field), rows[id], { stated: stated.has(id), replied, place })] : []));
+  return { answers: out, homes, usage, asked: items.length, held: out.filter((a) => a.declares === 'held').length };
 }
 
 /** An answer whose engine left `declares` out (it did not hold to the schema) and that can be a declaration: shown for the person to confirm, never typed. Runs after every floor, so none types it again (typeGuess; Codex review on #4991). */

@@ -11,7 +11,7 @@ import json
 import re
 from datetime import date, datetime, timezone
 
-from . import notification_cards as cards
+from . import gone_pages, notification_cards as cards
 from .ai import kit as kit_module, score_evidence
 from .notion import ledger
 from .notion.ledger_record import RECORD_HEADING, build_fields, cv_version, record_markdown
@@ -352,4 +352,5 @@ def close_gone(stores, open_urls=None, dry_run=False):
             stores.applications.update(current['id'], {'stage': 'Closed'})
         closed.append(name)
     matches = _close_gone_matches(stores, silent, dry_run)
-    return f'Taken-down postings: {len(apps)} saved/kit-ready job(s), {len(closed)} closed; {matches} unsaved match(es) closed.', closed
+    pages = gone_pages.close(stores, dry_run)
+    return f'Taken-down postings: {len(apps)} saved/kit-ready job(s), {len(closed)} closed; {matches} unsaved match(es) closed, {pages} on their own pages.', closed

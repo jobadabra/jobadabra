@@ -230,3 +230,12 @@ test('a signature or a signing date is never typed, whatever the reading calls i
     assert.deepEqual([typed(answers), answers.some((a) => a.consent === true)], [[], false], category);
   }
 });
+
+// Why (31 Dec 2026): once our server was told the job's place, the home check could type more; where someone means to work from is not where they live, whatever the place says.
+test('the home check is told that an intention is never stated by where they live, and its "no" leaves a suggestion', async () => {
+  const answer = said({ value: 'From home', use: 'propose', fact: 'home_location', declares: 'none', source: 'Lives in Zurich, Switzerland.' });
+  const { calls, client } = model([answer], 'no');
+  const done = await answerForm(envOf({ PROFILE_TEXT: '# Alex Doe\nLives in Zurich, Switzerland.' }), { url: 'https://forms.example.test/a', fields: [{ field: 'q', label: 'From where do you intend to work?', type: 'select', options: ['From home', 'From an office'] }], page_text: '' }, client);
+  assert.match(calls.check[0].system, /future or an intention[^.]*is not stated by where they live now/);
+  assert.equal(done.answers[0].use, 'propose');
+});

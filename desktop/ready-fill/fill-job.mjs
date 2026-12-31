@@ -62,10 +62,14 @@ async function waitForFill(run) {
 const atWork = async ({context, standIn}) => !!standIn.asking?.() || await extensionBusy(context);
 const sayStep = ({standIn, onStep}) => { const asked = standIn.answered?.() || 0; return onStep(asked ? 'answering' : 'filling', asked || null); };
 // One wait of the above: until the record is there, the time is up, or an empty record and an idle extension (`idle`). `spent`: its seconds, counted on over every wait of the run.
+// Why (31 Dec 2026): a posting's own empty record counted down on the form the tab had moved on to, and gave it up with its fields just typed. Another page starts the countdown again; `spent.waited` still ends a page that keeps moving.
+function countFromThisPage(spent, page) { if (spent.page !== page) [spent.page, spent.empty] = [page, 0]; }
+
 async function waitForRecord(run, spent) {
-  const {standIn, url, panel, fillSeconds} = run;
+  const {standIn, url, panel, fillSeconds, at} = run;
   for (let idle = 0; panel && !standIn.outcome(url)?.filled; spent.waited++) {
     if (idle >= 2) return {idle: true};
+    countFromThisPage(spent, at());
     const record = !!standIn.outcome(url) || standIn.stuck?.(url)?.why === 'no-form';   // "no form here" ends the wait like an empty record: only once the extension is idle
     if (spent.empty >= fillSeconds || spent.waited >= fillSeconds * FILL_HANG) return {late: record && !idle};   // still at work after an empty record: the run's cap, whether or not an ask is under way
     if (!record && spent.quiet >= fillSeconds) break;
@@ -90,7 +94,7 @@ export async function fillJob({context, standIn, job, fillSeconds = 120, record 
   try { await page.goto(formUrl(job.url), {waitUntil: 'domcontentloaded', timeout: 30000}); } catch { return {page, state: 'failed', wall: 'unreachable', filled: 0, left: 0, humanCheck: false, ms: Date.now() - started, video: await video()}; }
   if (await onStep('form')) return stopped();
   const panel = await pressFill(page, standIn, job.url, undefined, settleMs);
-  const waited = await waitForFill({context, standIn, url: job.url, panel, fillSeconds, onStep, settleMs});
+  const waited = await waitForFill({context, standIn, url: job.url, panel, fillSeconds, onStep, settleMs, at: () => String(page.url?.() || '').split('#')[0]});
   if (waited.stopped) return stopped();
   if (await onStep('reading')) return stopped();
   if (!waited.settled) await wait(settleMs);   // the record is written once, at the fill's end; the page settles and a later pass or update may follow

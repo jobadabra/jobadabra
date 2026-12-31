@@ -88,3 +88,28 @@ test('two readers of one job at once add it once', async t => {
   assert.deepEqual(await Promise.all([r.add(), r.add()]), [true, true]);
   assert.equal(r.attached.length, 1);
 });
+
+test('a CV removed from the job stays removed: added once, or seen there once, is enough', async t => {
+  const added = rig(t);
+  added.tailored('J1');
+  await added.add();
+  assert.equal(await addMissingCv(added.storage, 'app-1', URL_, [], {call: async () => assert.fail('nothing is read or written')}), false);
+  const seen = rig(t, [file('CV · Acme · Dev - Remote.pdf', 'application/pdf')]);
+  seen.tailored('J1');
+  await seen.add();
+  assert.equal(await addMissingCv(seen.storage, 'app-1', URL_, [], {call: async () => assert.fail('nothing is read or written')}), false);
+  assert.equal(seen.attached.length, 0);
+});
+
+test('the person\'s own file does not count: once it is removed, the job gets its tailored CV', async t => {
+  const own = rig(t, [file('My resume.pdf', 'application/pdf')]);
+  own.tailored('J1');
+  await own.add();
+  await addMissingCv(own.storage, 'app-1', URL_, [], {call: async (_, entity, method, kwargs) => {
+    if (method === 'files') return [];
+    if (method === 'get') return {id: 'app-1'};
+    own.attached.push(kwargs);
+    return null;
+  }});
+  assert.equal(own.attached.length, 1);
+});

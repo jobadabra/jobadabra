@@ -56,6 +56,19 @@ class ScoutCountsTest(Fixtures):
         self.assertIsNone(scout_kind_counts.kind_counts(jobs), '1 of 5 jobs judged on both says little about the employer')
 
 
+    def test_a_busy_or_garbled_ai_leaves_a_place_unknown_and_never_fails_the_feed(self):
+        failure = [RuntimeError('rate_limit_error: the run cap is used')]
+
+        def busy(strings, client=None, ask=True, share=False):
+            if ask:
+                raise failure[0]
+            return {k: PLACE[k] for k in (geo.norm(s) for s in strings) if k == 'zurich'}
+        jobs = [{'title': 'First Officer', 'location': 'Zurich'}] * 6 + [{'title': 'Backend Engineer', 'location': 'Frankfurt'}]
+        with mock.patch.object(geo, 'resolve', busy):
+            self.assertEqual(scout_kind_counts.kind_counts(jobs), {'ch': {'aviation_transport': 6}})
+            failure[0] = AttributeError("'list' object has no attribute 'get'")   # a malformed reply raises this from geo's own reading of it
+            self.assertEqual(scout_kind_counts.kind_counts(jobs), {'ch': {'aviation_transport': 6}})
+
 
 class CountriesFromPlaceAnswersTest(Fixtures):
     """Why (sk 2/4, 11 Nov 2026): the scout judged an employer's places three times (kind counts, country, region); the country is now read from the kind counts' place answers."""

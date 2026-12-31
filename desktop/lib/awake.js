@@ -41,7 +41,11 @@ export function startHeartbeat() {
 
 // Milliseconds the computer has slept since the app started (while asleep, the sleep so far).
 export const sleptMs = (now = Date.now()) => slept + (suspendedAt == null ? 0 : Math.max(0, now - suspendedAt));
-export const awakeNow = (now = Date.now()) => now - sleptMs(now);
+// Why (31 Dec 2026): after a sleep every overdue timer fires at once, and a watchdog's can fire before the heartbeat's. It counts the gap itself, or it takes the sleep for silence.
+export const awakeNow = (now = Date.now()) => {
+  if (lastTick != null && now - lastTick > GAP_MS) noteTick(now);
+  return now - sleptMs(now);
+};
 /** Milliseconds awake since the latest observed sleep. Zero during a suspend, Infinity before any wake. */
 export const awakeSinceWake = (now = Date.now()) => suspendedAt != null ? 0 : wokeAt == null ? Infinity : Math.max(0, now - wokeAt);
 /** Whether something that began when sleptMs() was `sleptBefore` crossed a sleep, or ends while the computer is still waking (WAKE_SETTLE_MS): its failure may be the sleep's, not ours. */

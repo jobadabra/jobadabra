@@ -43,7 +43,8 @@ def role_words():
 def subject_query(days):
     """The search by subject words in every folder but spam, trash and sent, as before 8 Oct 2026."""
     roles = role_words()
-    return f'newer_than:{days}d -in:chats -in:spam -in:trash -in:sent {OWN_SENDERS} {{{" ".join(f'subject:"{w}"' for w in SUBJECT_WORDS + roles)}}}'
+    subjects = " ".join(f'subject:"{w}"' for w in SUBJECT_WORDS + roles)
+    return f'newer_than:{days}d -in:chats -in:spam -in:trash -in:sent {OWN_SENDERS} {{{subjects}}}'
 
 
 def inbox_query(days):
