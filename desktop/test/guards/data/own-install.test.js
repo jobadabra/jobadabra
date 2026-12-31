@@ -8,6 +8,7 @@ import {ensureTrialKey} from '../../../lib/ai-free.js';
 import * as archive from '../../../lib/archive.js';
 import * as backup from '../../../lib/backup.js';
 import {cloudYes} from '../../../lib/cloud-consent.js';
+import {sync as gmailSync} from '../../../lib/hosted-gmail.js';
 import * as hosted from '../../../lib/hosted-search.js';
 import {OWN_FILE, PHONES_FILE, ownInstall} from '../../../lib/own-install.js';
 import * as reset from '../../../lib/reset.js';
@@ -360,5 +361,21 @@ test('another computer\'s file without a Pro key leaves this computer\'s Pro key
     here.saveSettings({license: {key: 'JP1.mine.key'}});
     const {whose, settings} = await bring(here, await packed(old, base), {who: 'mine'});
     assert.deepEqual([whose, settings.license?.key], ['own', kept], name);
+  }
+});
+
+// Scout's reading of #5547 (31 Dec 2026): Always on stayed as it is here while its Gmail switch came from the file, so a Gmail connection switched off here went to our servers again.
+test('reading Gmail from our servers, switched off here, stays off after any import, with a removal our site has not confirmed; another computer\'s no counts too', async () => {
+  const off = {on: false, owed: true};
+  for (const [name, mine, theirs, who, wanted] of [
+    ['same computer, off here', off, undefined, 'old', off], ['same computer, on again here', {on: true}, {on: false}, 'old', {on: true}],
+    ['another, off here', off, {on: true}, 'mine', off], ['another, off in the file', undefined, {on: false}, 'mine', {on: false}], ['another, on in both', {on: true}, {on: true}, 'mine', {on: true}]]) {
+    const base = root(), number = who === 'old' ? OLD : NEW, old = used(path.join(base, 'old')), here = used(path.join(base, 'here'), {who, number});
+    old.saveSettings({alwaysOnGmail: theirs});
+    here.saveSettings({alwaysOnGmail: mine});
+    const {next, whose, settings} = await bring(here, await packed(old, base), {who}), asked = [];
+    assert.deepEqual([whose, settings.hostedSearch.on, settings.alwaysOnGmail], [who === 'old' ? 'same' : 'own', true, wanted], name);
+    await gmailSync(next, {readItem: () => '{"tenant":"t"}', runEngine: async () => ({stdout: '{}'}), call: async (_storage, route, {method}) => { asked.push(`${method} ${route}`); return {ok: true}; }});
+    assert.deepEqual(asked, [`${wanted.on ? 'PUT' : 'DELETE'} /api/hosted/gmail`], `${name}: sent only while it is on`);
   }
 });

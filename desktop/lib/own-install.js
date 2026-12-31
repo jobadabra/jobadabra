@@ -20,7 +20,7 @@ const TIED = ['telemetryId', ...TOKENS, 'deviceProof', 'plan', 'trialServer'];  
 // The address our site keeps for that number. Left as it was, the app would take it for saved and never send it, so a new computer got no code and no mail (lib/notify-channel.js save).
 const ADDRESS = ['notifyEmail', 'notifyEmailAt', 'notifyJoin', 'emailConsent'];
 // What this computer last said about what our servers do for it. On the same computer a file's older answer never wins: Always on would look off while it runs, or a delete long done would be asked again.
-const ANSWERS = ['hostedSearch', 'phoneTelegram', 'cloudConsent', 'heldCopy'];
+const ANSWERS = ['hostedSearch', 'phoneTelegram', 'cloudConsent', 'heldCopy', 'alwaysOnGmail'];
 const SECRETS = [TRIAL_KEY, REPO_KEY, DEVICE_SECRET], SLOT = 'ANTHROPIC_API_KEY';
 const pick = (from, names) => Object.fromEntries(names.filter(name => from[name] !== undefined).map(name => [name, from[name]]));
 const keyFor = (key, install) => String(key || '').startsWith(`JPF1.${install}.`);
@@ -81,8 +81,10 @@ function replace(storage, own) {
   const settings = storage.settings(), theirs = settings.hostedSearch, mine = own?.answers?.hostedSearch;
   const none = Object.fromEntries([...TIED, ...ADDRESS.filter(name => name !== 'emailConsent')].map(name => [name, undefined]));   // undefined: left out of the file. The yes to e-mail is the person's: it stays unless this computer has its own answer
   const stopped = !!theirs?.on && !mine?.on && !mine?.deleteOwed;
+  // Reading Gmail from our servers is on until switched off (lib/hosted-gmail.js): off here or off in the file is off.
+  const noGmail = [settings, own?.answers].some(from => from?.alwaysOnGmail?.on === false) ? {alwaysOnGmail: {...own?.answers?.alwaysOnGmail, on: false}} : {};
   // A yes to our servers was given for one computer, and our site keeps it for that number: the file's never counts here.
-  storage.saveSettings({...none, ...Object.fromEntries(ANSWERS.filter(name => name !== 'hostedSearch').map(name => [name, own?.answers?.[name]])), ...own?.settings, ...licenseOf(settings, own?.licenseKey),
+  storage.saveSettings({...none, ...Object.fromEntries(ANSWERS.filter(name => name !== 'hostedSearch').map(name => [name, own?.answers?.[name]])), ...noGmail, ...own?.settings, ...licenseOf(settings, own?.licenseKey),
     ...(theirs || mine ? {hostedSearch: {...theirs, on: false, deleteOwed: false, deletedAt: '', after: 0, copiedAt: '', hoursHeld: 0, ask: undefined, ...mine, email: mine?.email || theirs?.email || ''}} : {}),
     ...(stopped && settings.afterImport ? {afterImport: {...settings.afterImport, always: true}} : {})});
   for (const name of SECRETS) { storage.keepUnopened(name); storage.setSecret(name, own?.secrets[name] || ''); }   // one this computer cannot open would never be made again (lib/device-proof.js made)
