@@ -15,6 +15,7 @@ def hosted():
 
 
 def system(base):
+    """The drafting instructions `base` (src/ai/kit.py SYSTEM), with RULE added on our servers."""
     return base + RULE if hosted() else base
 
 
