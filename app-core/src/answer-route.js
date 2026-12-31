@@ -16,7 +16,7 @@ export { promptMark };
 // Every choice of a dropdown, up to a length no country list reaches; a longer list says how many were left out, so none is taken for the whole.
 // Why (31 Dec 2026, met in a recorded run): cut at 60, a country list ended at Denmark, and the person's own country was never shown to the AI. desktop/ready-fill/night-ai.mjs keeps the same two lines.
 const optionsOf = (options) => (Array.isArray(options) && options.length
-  ? { options: options.slice(0, 300).map((o) => String(o).slice(0, 150)), ...(options.length > 300 ? { options_not_shown: options.length - 300 } : {}) } : {});
+  ? { options: options.slice(0, 300).map((o) => String(o).slice(0, 150)), ...(options.length > 300 ? { options_note: `${options.length - 300} more choices are not shown: when the right one is not among those listed, give no answer, never the nearest one` } : {}) } : {});
 const askedOf = (fields) => fields.slice(0, 80).map((f) => ({
   field: String(f.field || '').slice(0, 200), label: String(f.label || '').slice(0, 8000),
   type: String(f.type || '').slice(0, 30), required: !!f.required, ...(f.hint ? { hint: String(f.hint).slice(0, 300) } : {}), ...(f.multiple ? { multiple: true } : {}),

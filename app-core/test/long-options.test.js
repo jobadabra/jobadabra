@@ -27,12 +27,12 @@ for (const [where, ask] of [['the app', fromTheApp], ['a server run', fromAServe
     const got = await ask([field(COUNTRIES)]);
     assert.deepEqual(got.options, COUNTRIES);
     for (const name of ['Zimbabwe', 'Switzerland', 'Niger', 'Nigeria', 'Guinea', 'Guinea-Bissau', 'Equatorial Guinea', 'Congo (Brazzaville)', 'Congo (Kinshasa)']) assert.ok(got.options.includes(name), name);
-    assert.equal(got.options_not_shown, undefined);
+    assert.equal(got.options_note, undefined, 'a whole list says nothing more');
     assert.ok(!got.options.includes('Atlantis'), 'nothing is added to the form\'s own choices');
   });
-  test(`${where}: a list past the limit says how many choices were not shown`, async () => {
+  test(`${where}: a list past the limit tells the AI how many are missing and not to take a near one`, async () => {
     const got = await ask([field(Array.from({ length: 1000 }, (_, i) => `City ${i}`))]);
     assert.equal(got.options.length, 300);
-    assert.equal(got.options_not_shown, 700);
+    assert.match(got.options_note, /^700 more choices are not shown: .*give no answer, never the nearest one$/);
   });
 }

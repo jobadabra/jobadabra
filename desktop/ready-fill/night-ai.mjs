@@ -28,7 +28,7 @@ export function answerEnv(batch, fetchFn = fetch) {
 
 // The fields as the app's route cleans them before the AI sees them (app-core/src/answer-route.js: the same limit for a dropdown's choices; this file is not beside app-core in the server image, so it cannot import it).
 const optionsOf = options => (Array.isArray(options) && options.length
-  ? {options: options.slice(0, 300).map(o => String(o).slice(0, 150)), ...(options.length > 300 ? {options_not_shown: options.length - 300} : {})} : {});
+  ? {options: options.slice(0, 300).map(o => String(o).slice(0, 150)), ...(options.length > 300 ? {options_note: `${options.length - 300} more choices are not shown: when the right one is not among those listed, give no answer, never the nearest one`} : {})} : {});
 const cleanFields = list => list.slice(0, 80).map(f => ({field: String(f.field || '').slice(0, 200), label: String(f.label || '').slice(0, 300), type: String(f.type || '').slice(0, 30), required: !!f.required,
   ...(f.multiple ? {multiple: true} : {}), ...optionsOf(f.options)}));
 
