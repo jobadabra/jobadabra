@@ -24,12 +24,20 @@ function rig(answers = {}) {
 test('switched off: no request, never open, never agreed, even with a yes kept on the computer', async () => {
   const {storage, calls, options} = rig();
   storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION}}});
-  delete process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '0';
   assert.equal(await open(storage, options), false);
   assert.equal(agreed(storage), false);
   assert.equal((await give(storage, options)).ok, false);
   assert.equal((await withdraw(storage, options)).ok, false);
   assert.deepEqual(calls, []);
+});
+
+test('an account the site does not open it to: asked about once, then nothing is agreed, kept or sent', async () => {
+  delete process.env.JOBADABRA_SERVER_STORE;   // the app's own default: on
+  const {storage, calls, options} = rig({GET: site({open: false})});
+  assert.equal(await open(storage, options), false);
+  assert.equal(agreed(storage), false);
+  assert.deepEqual(calls.map(call => call.method || 'GET').filter(method => method !== 'GET'), []);
 });
 
 test('open only when the site takes the yes in the words this app shows', async () => {
