@@ -10,11 +10,11 @@ import {toDraft} from './strategy-review.js';
 import {hideCards} from './setup-strategy.js';
 import {showSetupLine} from './schedule-apply.js';
 import {aiStepGuard, mountEngine} from './ai-engine.js';
-import {canContinue, ownKeys, withOwnKey} from '../ai-engine-view.js';
+import {canContinue, showSkip, ownKeys, withOwnKey} from '../ai-engine-view.js';
 import {ENGINE, isKeyEngine, isPlanEngine} from '../ai-engines.js';
 import {initMagic, initWandBurst} from '../magic.js';
 
-// The AI step's engine chooser (pages/ai-engine.js): mounted the first time the step opens. Nothing is pre-selected;
+// The AI step's engine chooser (pages/ai-engine.js): mounted the first time the step opens. Built-in AI is preselected for a new person;
 // Continue once the user picked one that can run (Claude Code verified, or an API key saved or typed).
 let chooser = null;
 // The setup's key steps (index.html): each API engine's part, input and message, and the start its keys have (a Gemini key's has changed before, so there the check decides).
@@ -27,6 +27,7 @@ function aiStep() {
   const picked = chooser?.picked();
   for (const [id, step] of Object.entries(KEY_STEP)) show($(step.part), picked === id);
   show($('ai-free'), picked === 'free');   // the Free card's note
+  show($('ai-skip'), showSkip(picked));
   const keyTyped = !!$(KEY_STEP[picked]?.input || 'anthropic-key').value.trim();
   $('ai-save').disabled = !canContinue({picked, keys: shared.state.secrets, keyTyped, status: chooser?.status()});
   $('ai-save').textContent = picked === 'free' ? t('pagesSetup.useFree') : isKeyEngine(picked) && keyTyped ? t('pagesSetup.checkSave') : t('pagesCommon.continue');
