@@ -32,7 +32,10 @@ function hasDocument(storage, url, files) {
 export function addMissingCv(storage, appId, url, files, {call = engine.call} = {}) {
   const made = appId && url && !notionGate.notionInUse(storage) ? recordFor(storage, url) : null;
   if (!made || hasHadCv(storage, made.job)) return Promise.resolve(false);
-  if (hasDocument(storage, url, files)) { noteHadCv(storage, made.job); return Promise.resolve(false); }
+  if (hasDocument(storage, url, files)) {
+    if (files.some(file => file.name.startsWith('CV · '))) noteHadCv(storage, made.job);   // only ours: after the person's own file goes, the job still gets its tailored CV
+    return Promise.resolve(false);
+  }
   if (!running.has(appId)) {
     running.set(appId, (async () => {
       const record = recordFor(storage, url);
