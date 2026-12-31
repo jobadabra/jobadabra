@@ -277,11 +277,14 @@ def kept(topic, keys, db=None, since=''):
     own = db is None
     db = _table(db or _db())
     try:
-        out = {}
-        for key in keys:
-            row = db.execute('SELECT answer FROM decisions WHERE topic = ? AND key = ? AND at >= ?', (topic, str(key), since)).fetchone()
-            if row:
-                out[key] = row[0]
+        # Why (31 Dec 2026): a query a key let the scout's other threads take the interpreter's lock after each one; one query takes it back once.
+        by_text, out = {str(key): key for key in keys}, {}
+        texts = list(by_text)
+        for start in range(0, len(texts), 500):   # within SQLite's limit of values in one query
+            chunk = texts[start:start + 500]
+            marks = ','.join('?' * len(chunk))
+            for key, answer in db.execute(f'SELECT key, answer FROM decisions WHERE topic = ? AND at >= ? AND key IN ({marks})', (topic, since, *chunk)):
+                out[by_text[key]] = answer
         return out
     finally:
         if own:
