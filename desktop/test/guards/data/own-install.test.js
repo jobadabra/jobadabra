@@ -1,0 +1,168 @@
+// Guard: data, safety — an export without keys and the weekly backup leave this computer's own keys out, and an import never makes a computer into another one or leaves it without a way to its AI (lib/own-install.js).
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {test} from 'node:test';
+import {ensureTrialKey} from '../../../lib/ai-free.js';
+import * as archive from '../../../lib/archive.js';
+import * as backup from '../../../lib/backup.js';
+import {OWN_FILE, ownInstall} from '../../../lib/own-install.js';
+import * as reset from '../../../lib/reset.js';
+import {createStorage} from '../../../lib/storage.js';
+import {writerHeaders} from '../../../lib/store-writer.js';
+
+const sealer = who => ({encrypt: value => Buffer.from(`${who}:${value}`).toString('base64'),
+  decrypt: sealed => { const text = Buffer.from(sealed, 'base64').toString(); if (!text.startsWith(`${who}:`)) throw new Error('sealed elsewhere'); return text.slice(who.length + 1); }});
+const OLD = 'old-computer-number', NEW = 'new-computer-number', PROOF = 'a'.repeat(64), OWN_PROOF = 'b'.repeat(64);
+const root = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jp-own-'));
+/** A computer that was in use: its number, the site's keys for it, its secret, and what the person was given. */
+function used(dir, {who = 'old', number = OLD, email = 'someone@example.com', proof = PROOF} = {}) {
+  const storage = createStorage(dir, sealer(who));
+  storage.saveSettings({setupDone: true, telemetryId: number, siteTokens: {ai: {install: number, value: `${number}-ai`}, report: {install: number, value: `${number}-report`}}, siteTokenWait: {index: 5},
+    reportToken: {install: number, value: `${number}-r`}, recipesToken: {install: number, value: `${number}-c`}, deviceProof: {install: number, state: 'registered', at: 1}, license: {key: 'JP1.given.key', appliedSeen: 7},
+    ...(email ? {hostedSearch: {on: true, email, after: 40, copiedAt: 'T'}} : {})});
+  storage.setSecret('JOBADABRA_TRIAL_KEY', `JPF1.${number}.${number}-ai`);
+  storage.setSecret('DEVICE_SECRET', proof);
+  return storage;
+}
+const packed = async (storage, base, options) => { const file = path.join(base, 'export.tar.gz'); await reset.exportTo(storage.dir, file, options); return file; };
+const inFile = async (file, base) => { const into = fs.mkdtempSync(path.join(base, 'look-')); await archive.unpack(file, into); return into; };
+/** The import as the app does it: staged while it runs, swapped and settled at the next start. `who`: what seals this computer's keys then. */
+async function bring(storage, file, {who, own = ownInstall(storage)} = {}) {
+  await reset.stageImport(storage.dir, file, {own});
+  reset.applyPending(storage.dir);
+  const next = createStorage(storage.dir, sealer(who));
+  const whose = reset.adoptImported(next);
+  assert.ok(!fs.existsSync(path.join(next.dir, OWN_FILE)));
+  return {next, whose, settings: next.settings()};
+}
+
+test('without keys, in an export and in the weekly backup, none of this computer\'s own keys are readable; the live settings and the Pro key stay', async () => {
+  const base = root(), storage = used(path.join(base, 'data')), before = storage.readText('settings.json');
+  const made = await backup.run(storage, {target: path.join(base, 'backups'), log: () => {}});
+  const {lastBackupAt: _at, lastBackupFile: _file, ...live} = storage.settings();
+  assert.deepEqual(live, JSON.parse(before));
+  for (const file of [await packed(storage, base), made.file]) {
+    const into = await inFile(file, base);
+    for (const name of fs.readdirSync(into, {recursive: true}).filter(name => fs.statSync(path.join(into, name)).isFile())) {
+      const text = fs.readFileSync(path.join(into, name), 'utf8');
+      for (const secret of [`${OLD}-ai`, `${OLD}-report`, `${OLD}-r"`, `${OLD}-c"`, PROOF]) assert.ok(!text.includes(secret), `${name} holds ${secret}`);
+    }
+    const settings = JSON.parse(fs.readFileSync(path.join(into, 'settings.json'), 'utf8'));
+    assert.deepEqual([settings.telemetryId, settings.setupDone, settings.license], [OLD, true, {key: 'JP1.given.key', appliedSeen: 7}]);
+  }
+  assert.deepEqual(fs.readdirSync(os.tmpdir()).filter(name => name.startsWith('jobadabra-export-') && fs.existsSync(path.join(os.tmpdir(), name, 'settings.json')) && fs.readFileSync(path.join(os.tmpdir(), name, 'settings.json'), 'utf8').includes(OLD)), [], 'no copy is left behind');
+});
+
+test('settings that cannot be read are exported as none, and the export still opens', async () => {
+  const base = root(), storage = used(path.join(base, 'data'));
+  storage.writeText('settings.json', '{broken');
+  const into = await inFile(await packed(storage, base), base);
+  assert.equal(fs.readFileSync(path.join(into, 'settings.json'), 'utf8'), '{}\n');
+});
+
+for (const email of ['someone@example.com', '']) test(`a lost computer, its backup on a new one, ${email ? 'with' : 'without'} an account e-mail: the new one is itself and gets its AI key`, async () => {
+  const base = root(), file = await packed(used(path.join(base, 'old'), {email}), base);
+  const fresh = createStorage(path.join(base, 'new'), sealer('new'));
+  fresh.saveSettings({telemetryId: NEW});
+  const {next, whose, settings} = await bring(fresh, file, {who: 'new'});
+  assert.deepEqual([whose, settings.telemetryId, settings.setupDone, settings.license.key], ['own', NEW, true, 'JP1.given.key']);
+  assert.deepEqual([settings.siteTokens, settings.reportToken, settings.recipesToken, settings.deviceProof], [undefined, undefined, undefined, undefined]);
+  assert.deepEqual(next.unreadableSecrets(), [], 'a secret of its own can be made');
+  if (email) assert.deepEqual([settings.hostedSearch.on, settings.hostedSearch.email, settings.hostedSearch.after, settings.afterImport.always], [false, email, 0, true]);
+  else assert.deepEqual([settings.hostedSearch, settings.afterImport.always], [undefined, undefined]);
+  const asked = [];
+  await ensureTrialKey(next, async (_, {body}) => { asked.push(JSON.parse(body).install); return {ok: true, json: async () => ({token: 'fresh'})}; });
+  assert.deepEqual([asked, next.secret('JOBADABRA_TRIAL_KEY')], [[NEW], `JPF1.${NEW}.fresh`], 'never asked for the old number, which has had its key');
+});
+
+test('a new computer without a number yet: the file\'s is not taken, one is made as on any new computer', async () => {
+  const base = root(), file = await packed(used(path.join(base, 'old')), base);
+  const {settings} = await bring(createStorage(path.join(base, 'new'), sealer('new')), file, {who: 'new'});
+  assert.equal('telemetryId' in settings, false);
+});
+
+test('a computer in use that opens another one\'s backup keeps its own number, keys and Always on', async () => {
+  const base = root(), file = await packed(used(path.join(base, 'old')), base), mine = used(path.join(base, 'mine'), {who: 'mine', number: NEW, email: 'me@example.com', proof: OWN_PROOF});
+  const {next, whose, settings} = await bring(mine, file, {who: 'mine'});
+  assert.deepEqual([whose, settings.telemetryId, settings.siteTokens.ai.value, settings.deviceProof.install], ['own', NEW, `${NEW}-ai`, NEW]);
+  assert.deepEqual([next.secret('JOBADABRA_TRIAL_KEY'), next.secret('DEVICE_SECRET')], [`JPF1.${NEW}.${NEW}-ai`, OWN_PROOF]);
+  assert.deepEqual([settings.hostedSearch.on, settings.hostedSearch.email, settings.afterImport.always], [true, 'me@example.com', undefined]);
+});
+
+// 'other': on Windows what sealed the keys lies in the data folder and does not outlive the swap.
+for (const who of ['old', 'other']) test(`the same computer keeps its number and everything the file left out${who === 'other' ? ', also where its sealed keys no longer open (Windows)' : ''}`, async () => {
+  const machine = () => 'THIS-MACHINE', base = root(), storage = used(path.join(base, 'data')), was = storage.settings(), writer = writerHeaders(storage, {machine}), file = await packed(storage, base);
+  const {next, whose, settings} = await bring(storage, file, {who});
+  assert.equal(whose, 'same');
+  assert.ok(writer['x-store-writer']);
+  assert.deepEqual(writerHeaders(next, {machine}), writer, 'still the same writer of the account\'s copy');
+  for (const name of ['telemetryId', 'siteTokens', 'siteTokenWait', 'reportToken', 'recipesToken', 'deviceProof', 'license', 'hostedSearch']) assert.deepEqual(settings[name], was[name], name);
+  assert.deepEqual([next.secret('JOBADABRA_TRIAL_KEY'), next.secret('DEVICE_SECRET'), settings.afterImport.always], [`JPF1.${OLD}.${OLD}-ai`, PROOF, undefined]);
+});
+
+test('reset, then the export comes back: on a Mac the sealed keys open and the number stays; on Windows they do not, and it goes on as a new computer', async () => {
+  for (const [who, number, whose] of [['old', OLD, 'file'], ['windows, sealed anew', NEW, 'own']]) {
+    const base = root(), storage = used(path.join(base, 'data')), file = await packed(storage, base);
+    reset.request(storage.dir);
+    reset.applyPending(storage.dir);
+    const empty = createStorage(storage.dir, sealer(who));
+    empty.saveSettings({telemetryId: NEW});
+    const done = await bring(empty, file, {who});
+    assert.deepEqual([done.whose, done.settings.telemetryId], [whose, number], who);
+    assert.equal(done.next.secret('DEVICE_SECRET'), whose === 'file' ? PROOF : '');
+    assert.equal(done.settings.hostedSearch.on, whose === 'file', 'on only where the site still knows this computer');
+  }
+});
+
+test('a file with keys, and an old file that still has them, work on another computer as before', async () => {
+  const base = root(), old = used(path.join(base, 'old'));
+  const keys = {JOBADABRA_TRIAL_KEY: old.secret('JOBADABRA_TRIAL_KEY'), DEVICE_SECRET: PROOF};
+  const withKeys = await packed(old, base, {keys});
+  const before = path.join(base, 'before.tar.gz');   // as an older version packed it: the settings as they are
+  fs.writeFileSync(path.join(old.dir, 'manifest.json'), JSON.stringify({app: 'Jobadabra'}));
+  await archive.pack(old.dir, before, {names: ['manifest.json', 'settings.json', 'secrets.json']});
+  for (const [file, secret] of [[withKeys, PROOF], [before, '']]) {
+    const fresh = createStorage(path.join(fs.mkdtempSync(path.join(base, 'new-')), 'data'), sealer('new'));
+    fresh.saveSettings({telemetryId: NEW});
+    const {next, whose, settings} = await bring(fresh, file, {who: 'new'});
+    assert.deepEqual([whose, settings.telemetryId, settings.siteTokens.ai.value, settings.hostedSearch.on], ['file', OLD, `${OLD}-ai`, true]);
+    assert.equal(next.secret('DEVICE_SECRET'), secret);
+  }
+});
+
+test('what is handed to the next start is private, never exported, and never taken from a file', async () => {
+  const base = root(), storage = used(path.join(base, 'data')), file = await packed(storage, base);
+  await reset.stageImport(storage.dir, file, {own: ownInstall(storage)});
+  const handed = path.join(`${storage.dir} (import)`, OWN_FILE);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(handed).mode & 0o777, 0o600);
+  storage.writeText(OWN_FILE, '{"settings": {}}');
+  assert.ok(!reset.exported(storage.dir).includes(OWN_FILE));
+  fs.writeFileSync(path.join(storage.dir, 'manifest.json'), JSON.stringify({app: 'Jobadabra'}));
+  const planted = path.join(base, 'planted.tar.gz');
+  await archive.pack(storage.dir, planted, {names: ['manifest.json', 'settings.json', OWN_FILE]});
+  await reset.stageImport(storage.dir, planted);
+  assert.ok(!fs.existsSync(handed));
+});
+
+test('the app ends on the way: before the import was asked for, the next start removes what was handed over; after the swap, the next start still settles it; a cancelled import never wrote it', async () => {
+  const base = root(), storage = used(path.join(base, 'data')), file = await packed(storage, base), handed = path.join(`${storage.dir} (import)`, OWN_FILE);
+  await reset.stageImport(storage.dir, file, {own: ownInstall(storage)});
+  fs.rmSync(path.join(storage.dir, 'reset-pending.json'));   // ended before the mark was written
+  assert.ok(fs.existsSync(handed));
+  assert.equal(reset.applyPending(storage.dir), null);
+  assert.ok(!fs.existsSync(handed));
+
+  await reset.stageImport(storage.dir, file, {own: ownInstall(storage)});
+  reset.applyPending(storage.dir);   // swapped, then ended
+  assert.equal(reset.applyPending(storage.dir), null);
+  const next = createStorage(storage.dir, sealer('old'));
+  assert.equal(reset.unsettled(next), true);
+  assert.equal(reset.adoptImported(next), 'same');
+  assert.deepEqual([reset.unsettled(next), next.settings().siteTokens.ai.value], [false, `${OLD}-ai`]);
+
+  const stop = new AbortController();
+  await assert.rejects(reset.stageImport(storage.dir, file, {own: ownInstall(next), signal: stop.signal, onProgress: () => stop.abort()}));
+  assert.ok(!fs.existsSync(handed));
+});

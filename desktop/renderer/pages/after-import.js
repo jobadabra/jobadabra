@@ -22,6 +22,7 @@ const ROWS = {   // `name`: a name that is the same in every language, as in Set
   cv: {icon: 'file', go: () => t('pagesCommon.add'), run: () => openSetting('cv')},
   gmail: {name: 'Gmail', icon: 'mail', go: () => t('pagesCommon.connect'), run: () => openSetting('gmail')},
   telegram: {name: 'Telegram', icon: 'send', go: () => t('pagesCommon.connect'), run: () => openSetting('telegram')},
+  always: {icon: 'cloud', off: true, go: () => t('pagesCommon.turnOn'), run: () => openSetting('hosted')},
   mode: {icon: 'zap', off: true, go: () => t('pagesCommon.turnOn'), run: () => openSetting('apply-mode')},
   times: {icon: 'clock', off: true, go: () => t('pagesCommon.turnOn'), run: () => openSetting('schedule')},
 };

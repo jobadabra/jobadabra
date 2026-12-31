@@ -5,6 +5,7 @@
 // Outside the folder, a reset touches only the Gmail sign-in (system-handlers.js disconnects it first); the Notion workspace, employer
 // passwords in the Keychain and a GitHub repo stay as they are, and a reset never calls Notion (owner, 16 Oct 2026).
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import * as archive from './archive.js';
 import * as startupMove from './startup-move.js';
@@ -13,6 +14,8 @@ import {writePrivate} from './private-file.js';
 import {LEGACY_NAME} from './app-identity.js';
 import {OPENED_FILE} from './opened-rows.js';
 import {importedSettings} from './after-import.js';
+import {log as appLog} from './log.js';
+import {OWN_FILE, settleInstall, withoutOwnKeys} from './own-install.js';
 
 const MARKER = 'reset-pending.json';
 export const KEYS_FILE = 'keys.json';  // an export's keys, in plain text (only when the user asked for them)
@@ -23,7 +26,7 @@ export const NOTION_FILE = 'notion.json';  // a Notion copy older exports could 
 // files of an export or reset in progress. secrets.json goes in (8 Oct 2026: left out, an export imported back on the same Mac lost its Notion key and
 // asked to connect from scratch): its keys are sealed for this computer, so they open only here; elsewhere they count as unreadable and are asked again
 // (storage.js), unless keys.json (plain keys, when asked for at export) brings them.
-export const LEFT_OUT = [/cache/i, /\.private-tmp$/, /^(Dawn.*|Graphite.*|Shared Dictionary|SharedStorage.*|blob_storage|Local Storage|Session Storage|IndexedDB|WebStorage|Network|Network Persistent State|Crashpad|Preferences|Local State|Trust Tokens.*|Cookies.*|Dictionaries|Service Worker|VideoDecodeStats|shared_proto_db|databases|Partitions|DIPS.*|declarative_performance_observer\.db.*|DevToolsActivePort|Singleton.*|TransportSecurity|Origin Bound Certs|QuotaManager.*|Login Data.*|Web Data.*|Visited Links|Favicons.*|History.*|Top Sites.*|logs|bin|manifest\.json|keys\.json|accounts\.json|notion\.json|reset-pending\.json|secrets\.(before|after)-keychain-move\.json|backups-made\.json|test-backups|answer-chains)$/];   // the last three: this install's own backups (lib/backup.js), and how each answer came about (lib/answer-chain.js: it never leaves this computer)
+export const LEFT_OUT = [/cache/i, /^own-install\.json$/, /\.private-tmp$/, /^(Dawn.*|Graphite.*|Shared Dictionary|SharedStorage.*|blob_storage|Local Storage|Session Storage|IndexedDB|WebStorage|Network|Network Persistent State|Crashpad|Preferences|Local State|Trust Tokens.*|Cookies.*|Dictionaries|Service Worker|VideoDecodeStats|shared_proto_db|databases|Partitions|DIPS.*|declarative_performance_observer\.db.*|DevToolsActivePort|Singleton.*|TransportSecurity|Origin Bound Certs|QuotaManager.*|Login Data.*|Web Data.*|Visited Links|Favicons.*|History.*|Top Sites.*|logs|bin|manifest\.json|keys\.json|accounts\.json|notion\.json|reset-pending\.json|secrets\.(before|after)-keychain-move\.json|backups-made\.json|test-backups|answer-chains)$/];   // the last three: this install's own backups (lib/backup.js), and how each answer came about (lib/answer-chain.js: it never leaves this computer)
 // Inside the folders that go in: a run's lock (data/run.lock) would make the first run after an import wait for a holder that is gone.
 // A save killed before its rename (lib/private-file.js, #2279) leaves a *.private-tmp beside the file: never exported.
 // notion-tables: the copy of Notion's tables (src/notion/kept_table.py), read again from Notion wherever the export is opened.
@@ -50,6 +53,16 @@ export function exportName({name = '', role = '', at = new Date()} = {}) {
 
 // One .tar.gz file (tar is on macOS and Windows 10+): a manifest, the items, and keys.json if asked for.
 // Async since 21 Oct 2026 (lib/archive.js): tar runs beside the app, which keeps answering; onProgress({done, total}), signal cancels.
+// The settings as an export without keys holds them, in a folder of their own: the live file is never touched. Settings that cannot be read go in as none, as the app reads them (lib/storage.js).
+function settingsAside(dir) {
+  if (!fs.existsSync(path.join(dir, 'settings.json'))) return null;
+  let settings = {};
+  try { settings = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); } catch {}
+  const aside = fs.mkdtempSync(path.join(os.tmpdir(), 'jobadabra-export-'));
+  writePrivate(path.join(aside, 'settings.json'), JSON.stringify(withoutOwnKeys(settings || {}), null, 2) + '\n');
+  return aside;
+}
+
 export async function exportTo(dir, file, {keys = null, accounts = null, version = '', onProgress, signal} = {}, now = new Date()) {
   // Why (2026-10-28, red main after #2339): the start-up move drops profile.md and answers.md once the store has them; a pack running under it met "tar failed (2)" or an archive without them (lib/startup-move.js).
   await startupMove.settled();
@@ -60,20 +73,23 @@ export async function exportTo(dir, file, {keys = null, accounts = null, version
   if (keys) { writePrivate(path.join(dir, KEYS_FILE), JSON.stringify(keys)); extra.push(KEYS_FILE); }
   if (accounts) { writePrivate(path.join(dir, 'accounts.json'), JSON.stringify(accounts)); extra.push('accounts.json'); }   // this profile's job-site accounts, plain text, only when ticked (lib/profile-accounts.js)
   // The SQLite store's records go in as one consistent copy, never the live file and its WAL (lib/tracker-snapshot.js).
-  let snapshots = [];
+  let snapshots = [], aside = null;
   try {   // inside: a tracker that cannot be copied fails the export and still takes the keys file away (Claude review on #4958)
     snapshots = tracker.take(dir);   // the tracker's and the jobs file's (both run in WAL)
     const skip = [...LEFT_OUT_INSIDE, ...tracker.liveFiles(snapshots)];
-    await archive.pack(dir, file, {names: [...exported(dir), ...extra], excludes: skip, onProgress, signal});
+    aside = keys ? null : settingsAside(dir);   // without keys: this computer's own stay here (lib/own-install.js)
+    const names = [...exported(dir), ...extra].filter(name => !aside || name !== 'settings.json');
+    await archive.pack(dir, file, {names, more: aside ? {dir: aside, names: ['settings.json']} : null, excludes: skip, onProgress, signal});
   } finally {
     for (const name of extra) fs.rmSync(path.join(dir, name), {force: true});
     for (const snapshot of snapshots) fs.rmSync(path.join(dir, snapshot), {force: true});
+    if (aside) fs.rmSync(aside, {recursive: true, force: true});
   }
   return file;
 }
 
-// Import: unpack next to the data folder and check it's a Jobadabra export; the swap happens at the next start.
-export async function stageImport(dir, file, {onProgress, signal, now = new Date()} = {}) {
+// Import: unpack next to the data folder and check it's a Jobadabra export; the swap happens at the next start. `own`: this computer's own number and keys (lib/own-install.js ownInstall), for that start.
+export async function stageImport(dir, file, {onProgress, signal, own = null, now = new Date()} = {}) {
   const staged = `${dir} (import)`;
   fs.rmSync(staged, {recursive: true, force: true});
   fs.mkdirSync(staged, {recursive: true});
@@ -91,6 +107,8 @@ export async function stageImport(dir, file, {onProgress, signal, now = new Date
   let settings = null;
   try { settings = JSON.parse(fs.readFileSync(settingsFile, 'utf8')); } catch {}
   if (settings && typeof settings === 'object') writePrivate(settingsFile, JSON.stringify(importedSettings(settings, now), null, 2) + '\n');
+  fs.rmSync(path.join(staged, OWN_FILE), {force: true});   // never one that came in a file
+  if (own) writePrivate(path.join(staged, OWN_FILE), JSON.stringify(own));
   fs.writeFileSync(path.join(dir, MARKER), JSON.stringify({backup: true, import: staged}));
   return manifest;
 }
@@ -139,7 +157,7 @@ function moveInto(from, dir, unlocked) {
 // At start-up -> null (nothing pending), or {backup: <folder>} / {deleted: true}, plus {imported: true} / {waited: ms on a locked folder}.
 export function applyPending(dir, now = new Date(), {tries = 40} = {}) {
   const marker = path.join(dir, MARKER);
-  if (!fs.existsSync(marker)) return null;
+  if (!fs.existsSync(marker)) { fs.rmSync(path.join(`${dir} (import)`, OWN_FILE), {force: true}); return null; }   // an import cut off before it was asked for leaves no keys behind
   let wanted = {backup: true};
   try { wanted = JSON.parse(fs.readFileSync(marker, 'utf8')); } catch {}
   const done = {}, waited = {ms: 0}, unlocked = work => whenUnlocked(work, {waited, tries});
@@ -206,4 +224,18 @@ export function adoptKeys(storage) {
   }
   fs.rmSync(file, {force: true});
   return adopted;
+}
+
+/** Whether an import was swapped in and the app ended before this computer's own number was settled. */
+export const unsettled = storage => fs.existsSync(storage.path(OWN_FILE));
+
+/** The first start after an import, before anything asks the site: the keys it brings, or this computer still has, then whose install number is used (lib/own-install.js). */
+export function adoptImported(storage) {
+  const kept = adoptBackupKeys(storage);
+  if (kept) appLog('data', 'import: keys taken from this computer\'s backup of the same Profile', {from: path.basename(kept.from), names: kept.names});
+  adoptKeys(storage);
+  const decidedBy = settleInstall(storage);
+  fs.rmSync(path.join(storage.dir, OWN_FILE), {force: true});
+  appLog('data', 'import: whose install number is used', {decidedBy});
+  return decidedBy;
 }

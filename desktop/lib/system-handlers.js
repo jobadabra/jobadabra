@@ -6,6 +6,7 @@ import {olderFolder, LEGACY_NAME} from './app-identity.js';
 import * as backup from './backup.js';
 import * as contactDetails from './contact.js';
 import * as pipeline from './pipeline.js';
+import {ownInstall} from './own-install.js';
 import * as reset from './reset.js';
 import * as viewCache from './view-cache.js';
 import * as profileAccounts from './profile-accounts.js';   // job-site accounts per profile: exported when ticked, removed at a reset
@@ -127,7 +128,7 @@ export function registerSystemHandlers(ctx) {
     const {response: answer} = await dialog.showMessageBox(getWindow(), {popup: 'import-data', type: 'warning', danger: true, buttons: [t('native.cancel'), t('native.importButton')], defaultId: 0, cancelId: 0,
       message: t('native.importTitle'), detail: t('native.importDetail')});
     if (answer !== 1) return {ok: false};
-    try { await dataJob.run('import', options => reset.stageImport(storage.dir, picked.filePaths[0], options)); }
+    try { await dataJob.run('import', options => reset.stageImport(storage.dir, picked.filePaths[0], {own: ownInstall(storage), ...options})); }
     catch (error) { return error.code === 'cancelled' ? {ok: false, cancelled: true} : {ok: false, error: error.message}; }
     restartApp('import');
     return {ok: true};
