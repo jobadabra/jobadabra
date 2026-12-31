@@ -36,8 +36,9 @@ def never(error):
     return isinstance(error, host_pace.Busy) and not getattr(_thread, 'sent', False)
 
 
-def line(failed):
-    """The log line telling the slow-downs apart, or '' with none."""
+def report(failed):
+    """Print the log line telling the slow-downs apart; nothing with none."""
     unasked = sum(1 for f in failed if f.get('unasked'))
     asked = sum(1 for f in failed if f.get('busy')) - unasked
-    return f'Scout: of the slow-downs, {asked} asked and refused, {unasked} never asked (not counted as tried)' if asked or unasked else ''
+    if asked or unasked:
+        print(f'Scout: of the slow-downs, {asked} asked and refused, {unasked} never asked (not counted as tried)')

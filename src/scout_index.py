@@ -244,8 +244,7 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
     answered = [r for r in results if 'error' not in r and not r.get('skipped')]
     failed = [r for r in results if 'error' in r]
     quiet, fresh = health(db, answered, today, failed)
-    if scout_asked.line(failed):
-        print(scout_asked.line(failed))
+    scout_asked.report(failed)
     kept = sorted(({**r, 'fresh': fresh[(r['ats'], r['slug'])]} for r in answered if (r['ats'], r['slug']) not in quiet),
                   key=lambda r: (r['company'].lower(), r['ats'], r['slug']))
     if carry:
