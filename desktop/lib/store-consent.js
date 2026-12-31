@@ -20,9 +20,10 @@ export function agreed(storage) {
   return usable() && !mine.owed && mine.yes?.version === WORDS_VERSION;
 }
 
-/** Everything our servers held was deleted from this computer, the copy with it (Always on off, "Delete our copy of your data"). */
-export function erasedHere(storage) {
-  if (!usable()) return;
+/** After Always on off or "Delete our copy of your data". `done`: what lib/hosted-search.js deleteData answered. ok = our servers hold nothing now, the copy included, also when they knew no account (then without a receipt);
+ * `nothing` = they were never asked, so the yes stays. */
+export function erasedHere(storage, done) {
+  if (!usable() || !done?.ok || done.nothing) return;
   keep(storage, {yes: null, owed: 0});
   forgetPhones(storage);
 }

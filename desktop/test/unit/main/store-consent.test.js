@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
 import {WORDS_VERSION, agreed, consentState, erasedHere, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
 import {due as askDue, shown} from '../../../lib/store-ask.js';
+import {deleteData} from '../../../lib/hosted-search.js';
 
 const AT = '2026-12-31T10:00:00.000Z';
 beforeEach(() => { process.env.JOBADABRA_SERVER_STORE = '1'; });
@@ -36,8 +37,27 @@ test('switched off: no request, never open, never agreed, even with a yes kept o
 test('Always on turned off here deletes the copy too: no yes is left, and each phone is asked about again', () => {
   const {storage, calls} = rig();
   storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}}, storeAsked: {phones: ['p1']}});
-  erasedHere(storage);
+  erasedHere(storage, {ok: true, receipt: 'r-1'});
   assert.deepEqual([agreed(storage), storage.settings().storeAsked.phones, calls], [false, [], []]);
+});
+
+// Review of #5549 (31 Dec 2026): a delete answered "no account here" has no receipt, and the yes stayed over a copy that was gone.
+test('the yes goes with every delete our servers confirmed, with a receipt or not, and stays when they did not or were never asked', async () => {
+  for (const [name, answer, options, stays] of [
+    ['receipt', {ok: true, everything: true, receipt: 'r-1'}, {}, false],
+    ['no receipt', {ok: true, everything: true}, {}, false],
+    ['no account there', {status: 401, error: 'no'}, {}, false],
+    ['not all deleted', {ok: true}, {}, true],
+    ['failed', {status: 500, error: 'no'}, {}, true],
+    ['never asked', {ok: true, everything: true}, {noKey: true}, true],
+  ]) {
+    const {storage, options: asked} = rig({DELETE: answer});
+    storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}}});
+    assert.equal(agreed(storage), true, name);
+    const {key: _key, ...rest} = asked;
+    erasedHere(storage, await deleteData(options.noKey ? {...storage, secret: () => ''} : storage, options.noKey ? rest : asked));
+    assert.equal(agreed(storage), stays, name);
+  }
 });
 
 test('open only when the site takes the yes in the words this app shows', async () => {
