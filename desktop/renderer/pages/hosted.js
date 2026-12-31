@@ -24,6 +24,8 @@ const button = (id, label, cls) => { const node = el('button', cls, label); node
 
 // Why (14 Dec 2026, live test): turning off asks our servers for what they sent, then deletes; for 10 seconds or more nothing on the screen said so, and the button could be pressed again.
 const working = (id, work) => { keepPress(id, $(id)); return pressWhile(id, '', work); };
+// A delete that may take the server copy too asks first (store-kept.js mayGo). Working from the press on, so a second press never asks or deletes twice. -> what `work` answered, or null when the person kept it.
+const asked = (id, title, yes, work) => working(id, async () => (await mayGo(title, yes) ? work() : null));
 
 // Settings: the card, built once; draw(model) shows one of its states.
 export function mountCard() {
@@ -61,10 +63,10 @@ export function mountCard() {
   $('hosted-change-email').addEventListener('click', toNotify);
   $('hosted-get-pro').addEventListener('click', pressGetPro);
   $('hosted-resume').addEventListener('click', turnOn);
-  $('hosted-turn-off').addEventListener('click', async () => { if (!await mayGo(WORDS.offAsk, t('pagesPlans.turnOffDelete'))) return; const done = await working('hosted-turn-off', () => window.pilot.hostedOff()); settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); window.dispatchEvent(new Event(CHANGED)); });
+  $('hosted-turn-off').addEventListener('click', async () => { const done = await asked('hosted-turn-off', WORDS.offAsk, t('pagesPlans.turnOffDelete'), () => window.pilot.hostedOff()); if (!done) return; settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); window.dispatchEvent(new Event(CHANGED)); });
   $('hosted-delete').addEventListener('click', async () => {
-    if (!await mayGo(WORDS.allAsk, t('pagesPlans.deleteServerData'))) return;
-    const done = await working('hosted-delete', () => window.pilot.hostedDelete());
+    const done = await asked('hosted-delete', WORDS.allAsk, t('pagesPlans.deleteServerData'), () => window.pilot.hostedDelete());
+    if (!done) return;
     settingDone({...done, error: done.error || t('pagesPlans.deleteFailed')}, {done: done.nothing ? t('pagesPlans.noServerData') : t('pagesPlans.serverDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}});
     refresh(); window.dispatchEvent(new Event(CHANGED));
   });
