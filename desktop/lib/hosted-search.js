@@ -44,6 +44,7 @@ const save = (storage, patch) => storage.saveSettings({hostedSearch: {...state(s
 export const NO_ANSWER = 'Could not reach Jobadabra just now. Check your connection.';
 export const UNAVAILABLE = 'Always on is not available just now.';   // the line when the site gave no reason of its own (lib/ready-site.js tells them apart)
 const NO_KEY = 'Always on needs a regular install with its key.';
+export const NOT_ALL_DELETED = 'Not everything is confirmed deleted on our servers yet. It is tried again the next time you open the app.';
 export const TWIN_NO_WRITE = 'The live-test twin never changes Always on on our servers.';
 // Why (14 Nov 2026, lg; owner: "Fix it here"): the twin runs on a copy of the owner's folder with the owner's install key, so its start pushed the owner's
 // profile and schedule to our servers (13:03Z). On Always on's routes it only reads, and may press Test (the owner's own press: "use twin", 14 Nov 2026);
@@ -142,7 +143,7 @@ export async function turnOn(storage, {email}, options = {}) {
   if (!ready.ok) return ready;
   const set = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, email: address, ...hoursOf(storage)}, ...options});
   if (!set.ok) return set;
-  save(storage, {on: true, skipped: false, email: address, after: state(storage).after || 0, hoursHeld: heldBy(hoursOf(storage).freqHours, set)});
+  save(storage, {on: true, skipped: false, deleteOwed: false, email: address, after: state(storage).after || 0, hoursHeld: heldBy(hoursOf(storage).freqHours, set)});
   const pushed = await pushConfig(storage, options);
   return pushed.ok ? {ok: true} : {ok: true, warning: 'On, but your profile was not sent yet; it is sent again at the next start.'};
 }
@@ -160,12 +161,19 @@ export async function deleteData(storage, options = {}) {
   if (!keyOf(storage) && !options.key) return {ok: true, nothing: true};   // no install key: this Mac never sent anything
   return erase(storage, options);
 }
+// Turning Always on off and "Delete server data" are one delete (the store design: both delete everything stored). "Deleted" only when our site confirms `everything`, its
+// account store included; until then it is owed and tried again at the next start.
 async function erase(storage, options) {
   const gone = await call(storage, '/api/hosted/data', {method: 'DELETE', ...options});
-  if (!gone.ok && gone.status !== 401) return gone;
+  // An older "deleted" line must not stand over a delete that failed.
+  const owe = () => save(storage, {deleteOwed: true, ...(state(storage).deletedAt ? {deletedAt: ''} : {})});
+  if (!gone.ok && gone.status !== 401) { owe(); return gone; }
   await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: false}, ...options});
-  save(storage, {on: false, skipped: true, after: 0, copiedAt: '', hoursHeld: 0, deletedAt: new Date().toISOString()});
+  save(storage, {on: false, skipped: true, after: 0, copiedAt: '', hoursHeld: 0, ...(gone.everything === true || gone.status === 401 ? {deletedAt: new Date().toISOString()} : {})});
   storage.saveSettings({cloudConsent: null, heldCopy: null});   // the yes goes with the data (lib/cloud-consent.js): turning it on again asks again
+  // A site from before `everything` answers ok without it: what it deleted stands, but it never said the store is gone, so neither do we.
+  if (gone.everything !== true && gone.status !== 401) { owe(); return {ok: false, error: NOT_ALL_DELETED}; }
+  save(storage, {deleteOwed: false});
   return {ok: true, receipt: gone.receipt || null};
 }
 

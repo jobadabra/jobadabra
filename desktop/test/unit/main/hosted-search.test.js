@@ -58,7 +58,7 @@ test('the site refusing leaves it off with the site\'s own words', async () => {
 });
 
 test('turning off deletes what the server holds, then stops the schedule', async () => {
-  const st = store({hostedSearch: {on: true, email: 'a@example.com', after: 9}}), s = site({'DELETE /api/hosted/data': {ok: true, receipt: {objects: 2}}, 'PUT /api/hosted/schedule': {ok: true}});
+  const st = store({hostedSearch: {on: true, email: 'a@example.com', after: 9}}), s = site({'DELETE /api/hosted/data': {ok: true, everything: true, receipt: {objects: 2}}, 'PUT /api/hosted/schedule': {ok: true}});
   const done = await turnOff(st, {fetcher: s.fetcher});
   assert.deepEqual(s.calls.map(c => c.key), ['DELETE /api/hosted/data', 'PUT /api/hosted/schedule']);
   assert.deepEqual([done.ok, state(st).on, state(st).after], [true, false, 0]);
@@ -67,7 +67,7 @@ test('turning off deletes what the server holds, then stops the schedule', async
 test('turning off forgets the yes to sending applications on this computer, so turning it on again asks again; a deletion that failed keeps it', async () => {
   const kept = () => store({hostedSearch: {on: true, email: 'a@example.com'}, cloudConsent: {version: 1, at: '2026-12-13T10:00:00.000Z'}});
   const gone = kept(), failed = kept();
-  await turnOff(gone, {fetcher: site({'DELETE /api/hosted/data': {ok: true}, 'PUT /api/hosted/schedule': {ok: true}}).fetcher});
+  await turnOff(gone, {fetcher: site({'DELETE /api/hosted/data': {ok: true, everything: true}, 'PUT /api/hosted/schedule': {ok: true}}).fetcher});
   assert.equal(gone.settings().cloudConsent, null);
   await turnOff(failed, {fetcher: site({'DELETE /api/hosted/data': {status: 500, body: {ok: false, error: 'broken'}}}).fetcher});
   assert.equal(failed.settings().cloudConsent.version, 1);

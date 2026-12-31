@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {deleteData, pushConfig, state, turnOff} from '../../../lib/hosted-search.js';
+import {NOT_ALL_DELETED, deleteData, pushConfig, state, turnOff} from '../../../lib/hosted-search.js';
 import {model, stamp} from '../../../renderer/hosted-words.js';
 import {strictSetSecret} from '../../strict-set-secret.js';
 
@@ -40,13 +40,13 @@ test('a profile copied to our servers is remembered with its time; a failed copy
 
 test('turning off deletes, forgets the copy time and remembers when it was deleted', async () => {
   const st = store({hostedSearch: {on: true, email: 'a@example.com', copiedAt: '2026-10-26T08:00:00.000Z'}});
-  await turnOff(st, {fetcher: site({'DELETE /api/hosted/data': {ok: true}, 'PUT /api/hosted/schedule': {ok: true}}).fetcher});
+  await turnOff(st, {fetcher: site({'DELETE /api/hosted/data': {ok: true, everything: true}, 'PUT /api/hosted/schedule': {ok: true}}).fetcher});
   assert.equal(state(st).copiedAt, '');
   assert.ok(recent(state(st).deletedAt));
 });
 
 test('delete my data works while Always on is off: it asks our servers and deletes whatever is left', async () => {
-  const st = store({hostedSearch: {on: false, skipped: true}}), s = site({'DELETE /api/hosted/data': {ok: true, receipt: {objects: 1}}, 'PUT /api/hosted/schedule': {ok: true}});
+  const st = store({hostedSearch: {on: false, skipped: true}}), s = site({'DELETE /api/hosted/data': {ok: true, everything: true, receipt: {objects: 1}}, 'PUT /api/hosted/schedule': {ok: true}});
   const done = await deleteData(st, {fetcher: s.fetcher});
   assert.deepEqual(s.calls, ['DELETE /api/hosted/data', 'PUT /api/hosted/schedule']);
   assert.deepEqual([done.ok, state(st).on, state(st).skipped], [true, false, true]);
@@ -88,4 +88,22 @@ test('the card offers "Delete our copy" only while off and only when we hold a c
   const gone = model({skipped: true, email: 'a@example.com', deletedAt: at(26, 10, 2)}, null, now);
   assert.deepEqual([gone.erase, gone.held], [false, 'Nothing of yours is on our servers (deleted 26 Oct at 10:02).']);
   assert.equal(stamp('nope', now), '');
+});
+
+test('a delete our site has not finished is owed, and an older "deleted" line goes; the next good try settles it', async () => {
+  const st = store({hostedSearch: {on: false, deletedAt: '2026-10-26T08:00:00.000Z'}});
+  await deleteData(st, {fetcher: site({'DELETE /api/hosted/data': {status: 503, body: {ok: false, error: 'later'}}}).fetcher});
+  assert.deepEqual([state(st).deleteOwed, state(st).deletedAt], [true, '']);
+  await deleteData(st, {fetcher: site({'DELETE /api/hosted/data': {ok: true, everything: true}, 'PUT /api/hosted/schedule': {ok: true}}).fetcher});
+  assert.equal(state(st).deleteOwed, false);
+  assert.ok(recent(state(st).deletedAt));
+});
+
+test('a site that does not confirm "everything" never gets the app to say "deleted", for turning off and for deleting alike', async () => {
+  for (const press of [turnOff, deleteData]) {
+  const st = store({hostedSearch: {on: true, email: 'a@example.com'}});
+  const done = await press(st, {fetcher: site({'DELETE /api/hosted/data': {ok: true, receipt: {objects: 2}}, 'PUT /api/hosted/schedule': {ok: true}}).fetcher});
+  assert.deepEqual(done, {ok: false, error: NOT_ALL_DELETED});
+  assert.deepEqual([state(st).on, state(st).deleteOwed, state(st).deletedAt || ''], [false, true, '']);
+  }
 });
