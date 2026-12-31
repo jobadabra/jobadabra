@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Application: Support Engineer</title>
+<style>body{font:15px system-ui;margin:24px;max-width:640px} .field{margin:14px 0} label{display:block;font-weight:600;margin-bottom:4px} .row{display:flex;gap:8px} button,input{padding:6px;min-width:120px}</style></head><body>
+<h1>Your application</h1>
+<!-- One "Phone" label over a country button (a listbox of its own) and the number box. The page reads the number as it is typed and shows its country on the button. Hand-made. -->
+<form id="application" onsubmit="return false">
+<div class="field"><label for="first">First name</label><input id="first" name="first_name" required></div>
+<div class="field"><label for="mail">Email</label><input id="mail" name="email" type="email" required></div>
+<div class="field"><label for="phone">Phone<span aria-hidden="true"> *</span></label>
+<div class="row"><div class="select" tabindex="-1"><div role="group"><button type="button" id="phone-country" role="combobox" aria-haspopup="listbox" aria-expanded="false"><span></span></button></div></div>
+<span><input id="phone" name="phone" type="tel" required></span></div></div>
+<button type="submit">Send application</button>
+</form>
+<script>
+document.getElementById('phone').addEventListener('input', event => {
+  if (event.target.value.startsWith('+41')) document.querySelector('#phone-country span').textContent = 'Switzerland +41';
+});
+</script></body></html>
