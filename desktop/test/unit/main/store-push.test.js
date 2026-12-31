@@ -255,7 +255,7 @@ test('the record of what was sent is lost: what the copy does not take is not co
   assert.deepEqual(JSON.parse(mac.files[STATE_FILE]).sent['applications/a'].kept, ['stage']);
   site.requests.length = 0;
   assert.equal((await pushStore(mac, {tables: tables(job('a', {stage: 'Dismissed'})), post})).differs, 1, 'still said, not asked again');
-  assert.equal(site.requests.length, 0);
+  assert.deepEqual(site.requests.flat(), []);   // only the empty ask
   const later = await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), post: site.post});
   assert.deepEqual([later.sent, later.differs], [1, undefined]);
   assert.equal(site.records.get('applications/a').data.stage, 'Applied');
@@ -267,4 +267,26 @@ test('a delete the copy refuses is not counted as sent', on(async () => {
   site.records.get('applications/a').rev += 50;   // changed there since
   const got = await pushStore(mac, {tables: tables(job('b')), post: site.post});
   assert.deepEqual([got.sent, got.differs], [0, 1]);
+}));
+
+test('a copy deleted and started again by another computer takes nothing from this one, also after its yes is a new date', on(async () => {
+  const mac = computer(), bodies = [];
+  let id = 'one';
+  const post = async ops => { bodies.push(ops.length); const known = mac.settings().storeId; return known && known !== id ? {ok: false, error: 'store changed', store: id} : {ok: true, store: id, results: ops.map(op => ({opId: op.opId, status: 'ok', rev: 1}))}; };
+  await pushStore(mac, {tables: tables(job('a')), post});
+  assert.equal(mac.settings().storeId, 'one');
+  id = 'two';
+  mac.saveSettings({storeConsent: {yes: {...mac.settings().storeConsent.yes, at: 'another yes, made elsewhere'}}});
+  assert.deepEqual(await pushStore(mac, {tables: tables(job('a')), post}), {ok: false, reason: 'restarted', sent: 0});
+  assert.equal(mac.settings().storeId, 'one', 'not adopted');
+}));
+
+test('with nothing to send the site is still asked, so a computer that lost the right to write learns it', on(async () => {
+  const mac = computer(), bodies = [];
+  let writer = true;
+  const post = async ops => { bodies.push(ops.length); return writer ? {ok: true, store: 'one', results: ops.map(op => ({opId: op.opId, status: 'ok', rev: 1}))} : {ok: false, error: 'taken'}; };
+  await pushStore(mac, {tables: tables(job('a')), post});
+  bodies.length = 0; writer = false;
+  assert.deepEqual(await pushStore(mac, {tables: tables(job('a')), post}), {ok: false, reason: 'taken', sent: 0});
+  assert.deepEqual(bodies, [0]);
 }));

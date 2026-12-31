@@ -9,6 +9,7 @@
 import crypto from 'node:crypto';
 import {call} from './hosted-search.js';
 import * as storeConsent from './store-consent.js';
+import * as storeId from './store-id.js';
 
 export const STATE_FILE = 'store-push.json';
 export const OPS_MAX = 200, BYTES_MAX = 3_500_000;   // the route takes 200 changes and 4 MB a request
@@ -154,8 +155,18 @@ function load(storage, yes) {
   return state?.yes === yes ? {braked: {}, ...state} : {yes, first: false, metaDue: true, sent: {}, pending: [], braked: {}};   // another yes (given again after a withdrawal): the copy may be gone, send everything
 }
 
-/** This computer's own way to the route: {ok, results} or {ok: false, status, error}. */
-export const sitePost = (storage, options) => ops => call(storage, ROUTE, {...options, method: 'POST', body: {ops}});
+/** This computer's own way to the route: {ok, store, results} or {ok: false, status, error}. It names the copy it knows, and asks for no records back. */
+export const sitePost = (storage, options) => ops => call(storage, ROUTE, {...options, method: 'POST', body: {ops, since: Number.MAX_SAFE_INTEGER, ...storeId.asked(storage)}});
+
+/** One request to the route -> why it was refused, or null. */
+async function request(storage, post, ops, keepAnswer) {
+  let answer;
+  try { answer = await post(ops); } catch { answer = null; }
+  if (!storeId.same(storage, answer)) return 'restarted';   // the copy was started again from another computer: this one sends nothing there
+  if (!answer?.ok) return REFUSALS.includes(answer?.error) ? answer.error : 'offline';   // 'not trusted' / 'taken': the account's copy is another computer's, and this one may not write it
+  keepAnswer?.(answer);
+  return null;
+}
 
 // Only what the copy really took counts as sent.
 function count(counts, op, result) {
@@ -169,8 +180,9 @@ async function send(storage, state, post, counts) {
     if (!storeConsent.agreed(storage)) return 'no consent';   // taken back while we were sending
     save();   // the opIds are on disk before they leave
     let answer;
-    try { answer = await post(batch.map(item => item.op)); } catch { answer = null; }
-    if (!answer?.ok) return REFUSALS.includes(answer?.error) ? answer.error : 'offline';   // 'not trusted' / 'taken': the account's copy is another computer's, and this one may not write it
+    const failed = await request(storage, post, batch.map(item => item.op), got => { answer = got; });
+    if (failed) return failed;
+    counts.asked = true;
     const results = new Map((answer.results || []).map(result => [result.opId, result]));
     if ([...results.values()].some(result => result.why === 'no consent')) return 'no consent';
     const done = new Set();
@@ -217,6 +229,8 @@ async function run(storage, {tables, lists, made, language = 'en', now = Date.no
     if (failed) { storage.writeText(STATE_FILE, JSON.stringify(state)); return stop(failed); }
   }
   storage.writeText(STATE_FILE, JSON.stringify(state));
+  // Nothing to send proves nothing: ask with no change, so a copy another computer now writes, or started again, is not called up to date here.
+  if (!counts.asked && (failed = await request(storage, post, []))) return stop(failed);
   const differs = counts.refused + Object.values(state.sent).filter(held => held.kept).length;
   return {ok: true, sent: counts.sent, ...(differs ? {differs} : {}), ...(Object.keys(state.braked).length ? {held: MANY_GONE} : {})};
 }
@@ -230,7 +244,7 @@ function follow(state, store) {
 }
 /**
  * Sends what changed since the last time. `tables`: recordsOf's (a table left out is not touched); `lists`, `made`, `language`: the phone's lists
- * and the locked copy's own date; `post(ops)`: the route; `ask()`: lib/store-consent.js consentState. -> {ok, sent, held?: 'many gone'} or {ok: false, reason: 'no consent' | 'not trusted' | 'taken' | 'offline' | 'busy', sent}. One push at a time:
+ * and the locked copy's own date; `post(ops)`: the route; `ask()`: lib/store-consent.js consentState. -> {ok, sent, held?: 'many gone'} or {ok: false, reason: 'no consent' | 'not trusted' | 'taken' | 'restarted' | 'offline' | 'busy', sent}. One push at a time:
  * a call made while one runs waits for it and then runs.
  */
 export function pushStore(storage, options = {}) {
