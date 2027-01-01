@@ -258,6 +258,13 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     });
     return flushing;
   }
+  /** The job's link key for a hand-over to our server, whose own Send claims the job by it: the value and the conditions of the lock calls (permitName). '' when it may not or cannot be named. */
+  async function linkKey(url) {
+    if (!on(storage)) return '';
+    if (!copy(storage)) await Promise.resolve().then(() => learn(storage)).catch(() => {});   // the yes may have been given on another computer of the account
+    await named(url);
+    return mayName() ? naming(jobCode(url)).urlKey || '' : '';
+  }
   /** How the Send `attempt` ended (`endWord`). */
   const tell = (url, attempt, ended) => {
     const job = jobCode(url), kept = keys()[job];
@@ -355,7 +362,7 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     tell(url, state.siteAttempt, endWord(state));
     if (state.state === 'receipt_confirmed' || (state.state === 'needs_user_handoff' && ENDS_HERE.has(state.reason))) give(url);
   }
-  return {ask, tell, saidNo, lateConfirmed, chromePressed, chromeEnded, hold, give, renew, saved};
+  return {ask, linkKey, tell, saidNo, lateConfirmed, chromePressed, chromeEnded, hold, give, renew, saved};
 }
 
 const owners = new WeakMap();

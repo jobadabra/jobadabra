@@ -25,7 +25,7 @@ export function nightOf(now = new Date()) {
   return {night: day(morning), fillAt: new Date(morning.getFullYear(), morning.getMonth(), morning.getDate(), 2, 0).toISOString()};
 }
 
-// deps: {store: {findJob(url), kit(id)}, me(url) -> the extension's "your details" ({contact, resume, coverLetterFile}), facts() -> {profile, standard, search, cvFacts, knowledge}, settings() -> the person's}.
+// deps: {linkKey(url)? -> the job's link for our server's claim or '' (lib/send-owner.js), store: {findJob(url), kit(id)}, me(url) -> the extension's "your details" ({contact, resume, coverLetterFile}), facts() -> {profile, standard, search, cvFacts, knowledge}, settings() -> the person's}.
 // -> {batch, skipped: [{code, why}]}. A job with no tailored CV file or no kit is left out and said so, never sent half-made.
 export async function buildBatch(jobs, deps, {now = new Date(), readyBy = '07:30'} = {}) {
   const sent = [], skipped = [];
@@ -37,7 +37,8 @@ export async function buildBatch(jobs, deps, {now = new Date(), readyBy = '07:30
     if (!kit) { skipped.push({code: job.code, why: 'application not prepared'}); continue; }
     if (!mine?.resume?.data) { skipped.push({code: job.code, why: 'no CV file'}); continue; }
     if (!Object.keys(contact).length) contact = mine.contact || {};
-    sent.push({id: job.code, url: job.url, title: job.title || '', company: job.company || '', fit: job.fit ?? null, kit: {answers: markOld(leaveKitPrivate(kit).answers || [], {now: now.getTime()}).filter(each => !each.old)},   // a past start date, or an older kit's unread number, is asked by the night's AI (A230)
+    const urlKey = String(await Promise.resolve().then(() => deps.linkKey?.(job.url)).catch(() => '') || '');
+    sent.push({...(urlKey && urlKey.length <= 2000 ? {urlKey} : {}), id: job.code, url: job.url, title: job.title || '', company: job.company || '', fit: job.fit ?? null, kit: {answers: markOld(leaveKitPrivate(kit).answers || [], {now: now.getTime()}).filter(each => !each.old)},   // a past start date, or an older kit's unread number, is asked by the night's AI (A230)
       letter: kit.cover_letter || '',
       cv: mine.resume.data, letterPdf: mine.coverLetterFile?.data || '', location: found.location || job.location || ''});
   }
