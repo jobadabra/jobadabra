@@ -11,8 +11,8 @@ Piece 5 of the one-database plan (1 Jan 2027): the search on our server reads an
 5. After the owner's account moved: the state file, the config upload and the inbox are removed.
 
 ## Progress
-- [x] 1/5 (proof: tests/unit/engine/test_hosted_rows.py)
-- [x] 2/5 (proof: tests/unit/engine/test_hosted_inputs.py)
+- [x] 1/5 (proof: tests/unit/engine/test_hosted_rows.py @8ff9c878e)
+- [x] 2/5 (proof: tests/unit/engine/test_hosted_inputs.py @644299892)
 - [x] 3/5 (proof: tests/unit/stores/test_upkeep_event_ids.py)
 - [ ] 4/5
 - [ ] 5/5
