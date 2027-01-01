@@ -74,6 +74,20 @@ class MoveAccountTests(unittest.TestCase):
         self.assertTrue(move.move(self.account(folder(self)), back)['ok'])
         self.assertIn(('offer.pdf', b'made-up offer', 'application/pdf'), back.applications.files(self.app))
 
+    def test_files_whose_names_differ_only_as_a_disk_cannot_tell_all_arrive_and_keep_their_names(self):
+        long = 'x' * 130
+        held = [(name, body, 'application/pdf') for name, body in (('Resume.pdf', b'one'), ('resume.pdf', b'two'), ('caf\u00e9.pdf', b'three'),
+                                                                   ('cafe\u0301.pdf', b'four'), (f'{long}a.pdf', b'five'), (f'{long}b.pdf', b'six'))]
+        with mock.patch.object(self.home.applications, 'files', lambda app_id: held if app_id == self.app else []):
+            self.assertEqual(self.move(self.account()).get('differs'), None)
+            names = sorted(name for name, _, _ in self.account().applications.files(self.app))
+            self.assertTrue(self.move(self.account(), begun=True)['ok'])   # a second reading gives the same names
+        self.assertEqual(sorted(name for name, _, _ in self.account().applications.files(self.app)), names)
+        back = sqlite.open_store(folder(self))
+        self.assertTrue(move.move(self.account(), back)['ok'])
+        self.assertEqual(sorted((name, body) for name, body, _ in back.applications.files(self.app)), sorted((name, body) for name, body, _ in self.account().applications.files(self.app)))
+        self.assertEqual(sorted(body for _, body, _ in back.applications.files(self.app)), sorted(body for _, body, _ in held))
+
     def test_a_change_the_account_refused_stops_no_way_back_and_is_kept_in_a_file(self):
         account = self.account()
         self.assertTrue(self.move(account)['ok'])

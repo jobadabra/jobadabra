@@ -5,6 +5,7 @@ the one that stays, what pointed at the other points at it, and the result names
 from ..notion import dedupe
 from . import base
 from .notion_page import named
+from .sqlite_rows import file_name, numbered, same_place
 
 # How far an application came. A stage not here (a person's own) counts as just above Saved.
 STAGES = ('', 'Dismissed', 'Closed', 'Saved', 'Recruiter lead', 'Kit ready', 'Applying', 'Applied', 'Confirmation received', 'No response', 'Screening',
@@ -53,6 +54,19 @@ def jobs(rows):
     return out, made_of, joined
 
 
+def _add_file(files, name, data, kind):
+    """Under the name every store will keep it (sqlite_rows.kept_name), or the move never compares equal. The same file under the same name: once."""
+    taken = {same_place(each): each for each in files}
+    clean = file_name(name)
+    free, number = clean, 1
+    while (other := taken.get(same_place(free))) is not None:
+        if other == free and files[other][0] == data:
+            return
+        number += 1
+        free = numbered(clean, number)
+    files[free] = (data, kind)
+
+
 def parts(pages):
     """(sections, files) of several pages of one job: the same once, another under the same name as "name (2)"."""
     sections, files = {}, {}
@@ -61,8 +75,7 @@ def parts(pages):
             if sections.get(name) != markdown and not (name in sections and not markdown.strip()):
                 sections[named(sections, name)] = markdown
         for name, data, kind in page_files:
-            if name not in files or files[name][0] != data:
-                files[named(files, name)] = (data, kind)
+            _add_file(files, name, data, kind)
     return sections, [(name, data, kind) for name, (data, kind) in files.items()]
 
 
