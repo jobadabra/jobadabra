@@ -1,14 +1,16 @@
 """The cloud search's state stays under the size our server keeps, and a refused save does not hide what the search said. No network."""
 import io
 import os
+import sqlite3
 import tarfile
 import tempfile
 import unittest
 import urllib.error
+from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
-from src import hosted_run, hosted_state, run_reason
+from src import hosted_run, hosted_state, run_reason, store
 
 STOPPED = 'stopped after 13 min, its time limit; last stage: matches saved at 700 s'
 REFUSED = urllib.error.HTTPError('https://site.example', 413, 'Payload Too Large', {}, None)
@@ -19,28 +21,60 @@ def names(blob):
         return sorted(member.name for member in tar.getmembers() if member.isfile())
 
 
+def job(db, n, state, status=None, notes=None, text=None):
+    db.execute('INSERT INTO jobs (canonical_key, source_id, company_id, title, url, first_seen_at, last_seen_at, state, notes, description) VALUES (?, 1, 1, ?, ?, ?, ?, ?, ?, ?)',
+               (f'k{n}', f'Job {n}', f'https://a/{n}', '2026-01-01', '2026-01-01', state, notes, text or os.urandom(4000).hex()))
+    if status:
+        db.execute('INSERT INTO applications (job_id, status, updated_at) VALUES ((SELECT id FROM jobs WHERE canonical_key = ?), ?, ?)', (f'k{n}', status, '2026-01-01'))
+
+
+def unpacked(blob, into):
+    with tarfile.open(fileobj=io.BytesIO(blob), mode='r:gz') as tar:
+        tar.extractall(into, filter='data')
+
+
 class PackTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.folder = Path(self.temp.name)
-        for name, size in (('jobs.sqlite', 2000), ('employer_index.json', 60000), ('cache/notion-tables/a.json', 60000), ('reports/r.txt', 10)):
+        for name, size in (('employer_index.json', 60000), ('cache/notion-tables/a.json', 60000), ('reports/r.txt', 10)):
             path = self.folder / 'data' / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(os.urandom(size))   # random: gzip cannot shrink it
+        db = store.connect(self.folder / 'data' / 'jobs.sqlite')
+        for number, (state, status, notes) in enumerate([('expired', None, None), ('unmatched', 'dismissed', None), ('expired', 'applied', None),
+                                                          ('expired', None, 'imported'), ('open', None, None)]):
+            job(db, number, state, status, notes)
+        db.commit()
+        db.close()
 
     def tearDown(self):
         self.temp.cleanup()
 
-    def test_everything_but_the_reports_goes_while_it_fits(self):
-        self.assertEqual(names(hosted_state.pack(self.folder, limit=10**6)), ['data/cache/notion-tables/a.json', 'data/employer_index.json', 'data/jobs.sqlite'])
+    def texts(self, blob):
+        with tempfile.TemporaryDirectory() as temp:
+            unpacked(blob, temp)
+            with closing(sqlite3.connect(Path(temp) / 'data' / 'jobs.sqlite')) as db:
+                return [(key, text is not None) for key, text in db.execute('SELECT canonical_key, description FROM jobs ORDER BY id')]
 
-    def test_over_the_limit_what_can_be_fetched_again_is_left_out(self):
-        self.assertEqual(names(hosted_state.pack(self.folder, limit=20000)), ['data/jobs.sqlite'])
+    def test_everything_but_the_reports_goes_while_it_is_small(self):
+        blob = hosted_state.pack(self.folder, limit=10**7, target=10**7)
+        self.assertIn('data/employer_index.json', names(blob))
+        self.assertNotIn('data/reports/r.txt', names(blob))
+        self.assertTrue(all(kept for _, kept in self.texts(blob)))
+
+    def test_over_the_target_only_what_comes_again_for_free_is_left_out(self):
+        blob = hosted_state.pack(self.folder, limit=10**7, target=1000)
+        self.assertEqual(names(blob), ['data/jobs.sqlite'])
+        # every row stays (seen marks); text goes only from closed jobs nobody acted on
+        self.assertEqual(self.texts(blob), [('k0', False), ('k1', False), ('k2', True), ('k3', True), ('k4', True)])
+        with closing(sqlite3.connect(self.folder / 'data' / 'jobs.sqlite')) as db:   # the run's own file is not touched: only the copy sent
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM jobs WHERE description IS NULL').fetchone()[0], 0)
 
     def test_still_over_the_limit_nothing_is_sent_and_the_sizes_are_said(self):
         with mock.patch('builtins.print') as said, self.assertRaisesRegex(hosted_state.TooLarge, 'over the'):
-            hosted_state.pack(self.folder, limit=100)
-        self.assertIn('jobs.sqlite', ' '.join(str(call) for call in said.call_args_list))
+            hosted_state.pack(self.folder, limit=100, target=100)
+        self.assertIn('jobs.sqlite: jobs', ' '.join(str(call) for call in said.call_args_list))
 
 
 class RefusedSaveTest(unittest.TestCase):
