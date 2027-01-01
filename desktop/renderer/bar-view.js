@@ -24,7 +24,7 @@ const AWAY = {mac: 'findingElsewhere', elsewhere: 'findingElsewhere', cloud: 'fi
 function stepSaid(run, step, now) {
   if (!NO_WORDS.has(step)) return step;
   if (AWAY[run.where]) return '';
-  return now - Date.parse(run.startedAt) < SAYS_STARTING_MS ? t('pagesCommon.starting') : w('noStep');
+  return now - Date.parse(run.startedAt) >= SAYS_STARTING_MS ? w('noStep') : t('pagesCommon.starting');   // no readable start: just started
 }
 function runningView({run, kind, name, step, took, queued}, now) {
   const count = stepCount(run.step), said = count && !/\d/.test(step) ? w('count', count) : '';   // the phrase may hold the numbers already

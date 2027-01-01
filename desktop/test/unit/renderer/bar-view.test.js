@@ -66,3 +66,8 @@ test('a run that is not this computer\'s says so, and one with no step after a m
   assert.deepEqual(view({where: 'cloud'}, 'Matching jobs', 900_000), ['Finding jobs on our server', 'Matching jobs · 15 min']);
   assert.deepEqual(view({where: 'github'}, 'Starting on GitHub…', 900_000), ['Finding jobs', 'Starting on GitHub… · 15 min'], 'a job sent to GitHub keeps its own words');
 });
+
+test('a run with no readable start is one just started', () => {
+  const run = {id: 3, kind: 'search', step: 'Starting'};
+  assert.equal(barView({kind: 'running', run}, {row: row(run, {step: 'Starting', took: ''})}).detail, 'Starting…');
+});
