@@ -192,6 +192,12 @@ export async function stillHeld(storage, options = {}) {
   return held;
 }
 
+/** The address of the account our site says this computer is on; '' when it has none or does not answer. */
+export async function accountOf(storage, {fetcher, key} = {}) {
+  const got = await call(storage, '/api/account/email', {fetcher, key});
+  return got.ok ? String(got.email || '').toLowerCase() : '';
+}
+
 /** Whether our site says this computer has no account: it answers, with no address. Refused or unanswered is not a "no". */
 export async function noAccountThere(storage, {fetcher, key} = {}) {
   const got = await call(storage, '/api/account/email', {fetcher, key});
@@ -217,8 +223,8 @@ async function erase(storage, {again = false, ...options}) {
     off();
     if (!await noAccountThere(storage, options)) { owe(); return {ok: false, error: NOT_ALL_DELETED}; }
     save(storage, {deleteOwed: false, deleteAskedAt: 0});
-    const left = leftThere(storage);
-    return again ? {ok: true, nothing: true, unreachable: true, left} : {ok: false, partly: true, unreachable: true, left};
+    leftThere(storage);
+    return again ? {ok: true, nothing: true, unreachable: true, left: true} : {ok: false, partly: true, unreachable: true, left: true};
   }
   if (!gone.ok) { owe(); return gone; }
   if (!kept.includes('alwaysOn')) await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: false}, ...options});

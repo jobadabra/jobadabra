@@ -78,7 +78,7 @@ test('a yes counts here only after the site kept it, with the words\' version', 
   const good = rig();
   assert.deepEqual(await give(good.storage, good.options), {ok: true});
   assert.equal(agreed(good.storage), true);
-  assert.deepEqual(good.calls, [`PUT /api/store/consent {"kind":"store","version":${WORDS_VERSION}}`]);
+  assert.deepEqual(good.calls, [`PUT /api/store/consent {"kind":"store","version":${WORDS_VERSION}}`, 'GET /api/account/email']);   // then whose copy it is
   for (const answer of ['offline', {status: 409, error: 'other words', version: 3}, {status: 404, error: 'not available'}]) {
     const bad = rig({PUT: answer});
     assert.equal((await give(bad.storage, bad.options)).ok, false);
@@ -286,5 +286,5 @@ test('a new yes waits for the delete still owed: it goes first, and while it can
   delete answers.DELETE;
   calls.length = 0;
   assert.deepEqual(await give(storage, options), {ok: true});
-  assert.deepEqual(calls.map(call => call.split(' ')[0]), ['DELETE', 'PUT']);
+  assert.deepEqual(calls.map(call => call.split(' ')[0]), ['DELETE', 'PUT', 'GET']);
 });

@@ -17,7 +17,7 @@ function world(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'delete-owed-')), handles = new Map(), at = name => path.join(dir, name || '');
   t.after(() => { delete process.env.JOBADABRA_SERVER_STORE; fs.rmSync(dir, {recursive: true, force: true}); });
   t.mock.timers.enable({apis: ['setInterval']});
-  const kept = {hostedSearch: {on: true, email: 'alex@example.com', hoursHeld: 24}, storeConsent: {yes: {version: WORDS_VERSION, at: AT}}, storeCopiedAt: AT};
+  const kept = {hostedSearch: {on: true, email: 'alex@example.com', hoursHeld: 24}, storeConsent: {yes: {version: WORDS_VERSION, at: AT, account: 'alex@example.com'}}, storeCopiedAt: AT};
   const secrets = {};
   const storage = {dir, path: (...parts) => path.join(dir, ...parts), settings: () => structuredClone(kept), saveSettings: patch => Object.assign(kept, structuredClone(patch)), setSecret: (name, value) => { secrets[name] = value; }, secret: name => (secrets[name] ? secrets[name] : name === 'ANTHROPIC_API_KEY' ? `JPF1.install-0002.${'a'.repeat(32)}` : ''), secretsPresent: () => ({}),
     readText: name => { try { return fs.readFileSync(at(name), 'utf8'); } catch { return ''; } }, writeText: (name, text) => { fs.mkdirSync(path.dirname(at(name)), {recursive: true}); fs.writeFileSync(at(name), text); }};
@@ -241,4 +241,39 @@ test('scenario: taken off its account, joined to another, then back on the first
   await invoke('storeConsentHeld');
   assert.equal(site.takeBacks.length, 1, 'told once');
   assert.ok(site.takeBacks[0] >= HOUR, 'with the time the person asked');
+});
+
+// Why (1 Jan 2027, Codex on #5583): the note was filed under the last Always on address, an account this computer had left, and coming back there deleted that account's copy.
+test('scenario: on another account without a move, agreed there, taken off it, the copy taken back: back on the first account its copy stays', async t => {
+  const {kept, site, restart, invoke} = world(t);
+  Object.assign(kept, {storeConsent: {yes: null, owed: 0}});
+  Object.assign(kept.hostedSearch, {on: false});   // Always on is off here and still names alex@
+  Object.assign(site, {down: false, who: [200, {ok: true, email: 'bea@example.com'}]});   // a code moved this computer to bea@ with nothing here to move
+  assert.equal((await invoke('storeConsentGive')).ok, true);
+  Object.assign(site, {who: null, saysConsent: UNKNOWN});
+  assert.equal((await invoke('storeConsentWithdraw')).left, true);
+  assert.deepEqual([kept.accountLeft.email, kept.accountLeft.copy], ['bea@example.com', true]);
+  Object.assign(site, {saysConsent: null, agreedAt: AT, takeBacks: []});
+  kept.notifyJoin = {by: ['email'], email: 'alex@example.com', at: new Date().toISOString()};
+  assert.deepEqual(await invoke('notifyJoin', '123456'), {ok: true});
+  await restart();
+  await invoke('storeConsentHeld');
+  assert.deepEqual(site.takeBacks, [], 'nobody asked for alex@\'s copy to be deleted');
+});
+
+test('scenario: which account the copy was on is not known (our site gave no answer at the yes): the note deletes nothing later', async t => {
+  const {kept, site, invoke} = world(t);
+  delete kept.storeConsent.yes.account;   // a yes from an earlier version, no account with it
+  Object.assign(site, {saysConsent: UNKNOWN, says: UNKNOWN, down: false});
+  assert.equal((await invoke('storeConsentWithdraw')).left, true);
+  assert.deepEqual([kept.accountLeft.email, kept.accountLeft.copy], ['alex@example.com', undefined]);
+});
+
+test('scenario: a computer our site has no account for, with no address known here: the card says so, not that it failed', async t => {
+  const {kept, site, invoke} = world(t);
+  delete kept.hostedSearch.email;
+  delete kept.storeConsent.yes.account;
+  Object.assign(site, {saysConsent: UNKNOWN, says: UNKNOWN, down: false});
+  assert.equal((await invoke('storeConsentWithdraw')).left, true);
+  assert.deepEqual([(await invoke('hostedOff')).left, kept.accountLeft], [true, undefined]);
 });
