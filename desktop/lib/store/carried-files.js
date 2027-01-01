@@ -93,8 +93,10 @@ async function down(storage, call, name, theirs, file = path.join(storage.dir, n
   } finally { fs.rmSync(half, {force: true}); fs.rmSync(one, {force: true}); }
 }
 
+// A copy set aside before under the same name stays: the next takes a number.
 function aside(storage, name) {
-  const to = path.join(storage.dir, ASIDE, name);
+  let to = path.join(storage.dir, ASIDE, name);
+  for (let n = 2; fs.existsSync(to); n++) to = path.join(storage.dir, ASIDE, `${name}.${n}`);
   fs.mkdirSync(path.dirname(to), {recursive: true});
   fs.renameSync(path.join(storage.dir, name), to);
 }

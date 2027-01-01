@@ -178,6 +178,19 @@ test('once a move has filled the account begun anew, this computer joins it: the
   assert.equal(changedHere(one.storage, one.cache), false);
 });
 
+test('a file set aside twice keeps both copies', async () => {
+  const one = setup('cv.pdf', {was: 'old', here: 'old', there: 'old'});
+  for (const version of ['first', 'second']) {
+    fs.writeFileSync(path.join(one.dir, 'cv.pdf'), version);
+    one.account.set('cv.pdf', Buffer.from(version));
+    one.gone.length = 0;
+    await one.run();
+    one.account.delete('cv.pdf'); one.gone.push('cv.pdf');
+    await one.run();
+  }
+  assert.deepEqual(fs.readdirSync(path.join(one.dir, 'account-removed')).sort().map(each => fs.readFileSync(path.join(one.dir, 'account-removed', each), 'utf8')), ['first', 'second']);
+});
+
 test('after a deletion no copy of the file is kept, and a kept copy never goes to the account', async () => {
   const one = setup('cv.pdf', {was: 'old', here: 'mine', there: 'theirs'});
   await one.run();
