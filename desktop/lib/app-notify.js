@@ -136,6 +136,8 @@ export function createAppNotify(ctx) {
       announced.add(run.id);
       if (Date.now() - Date.parse(run.endedAt || run.startedAt) > 5 * 60000) continue;
       if (run.kind === 'prepare' && run.where === 'mac') continue;  // prepareKit gives its own ("Press Apply…")
+      // Why (1 Jan 2027, seen in real use): "Insight had problems" here for the other Mac's run, while this one's insight ran fine. The list still shows it.
+      if ((run.ok === false || run.off) && runHistory.otherMacs(getStorage(), run)) continue;
       const more = few?.found.runId === run.id;   // few new jobs: said in this run's own notice, never a second one beside it
       if (more) few.said = true;
       announce(run, more);
