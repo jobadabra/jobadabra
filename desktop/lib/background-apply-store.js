@@ -296,7 +296,10 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   async function receipt(url, session, attempt, confirmed) {
     return step(url, async (app, known) => {
       const state = await load(app, known);
-      if (!state || state.session !== session || !attempt || !(state.attempt === attempt && state.submittedAt || confirmed === true && state.refusedPress === attempt)) return {ok: false};   // refusedPress: the site's error stood, and it sent after all
+      if (!state || state.session !== session || !attempt || !(state.attempt === attempt && state.submittedAt || confirmed === true && state.refusedPress === attempt)) {   // refusedPress: the site's error stood, and it sent after all
+        if (confirmed === true && state?.session === session && state.settledPresses?.includes(pressId(session, attempt))) sendOwner.lateConfirmed(url);   // answered "No", and it went out after all
+        return {ok: false};
+      }
       if (confirmed !== true) return manual(app, state, 'submission_outcome_unknown');
       return save(app, {...state, state: 'receipt_confirmed', receiptAt: now()});
     });
@@ -406,7 +409,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (!state?.unsurePress && (state?.state !== 'needs_user_handoff' || state.reason !== 'submission_outcome_unknown')) return null;
       const presses = await reservations(app), said = pressId(state.session, 'not-sent');
       if (!presses.length) await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Full automation', source_id: said, changes: {session: state.session}});
-      const at = realNow(); sendOwner.saidNo(url, at);
+      const at = realNow(); sendOwner.saidNo(url, at, state.siteAttempt);
       return save(app, notSentRun(state, {at, now: now(), presses: [...presses, said, ...(state.attempt ? [pressId(state.session, state.attempt)] : [])]}));
     });
   }

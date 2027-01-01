@@ -5,6 +5,7 @@ import {storeMs, whenSaidSent, forgetSaidSent} from './send-step.js';
 import {createLeftWatch} from './page-left.js';
 import {createPressCount, watchPress} from './press-log.js';
 import {reportProblem} from './problem-report.js';
+import '../i18n/screens-pages.js';
 import {t} from '../i18n/native.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -298,7 +299,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       clicking();
       const pressed = await submitControl(id, press);
       log('apply', pressed.ok ? 'the person pressed Submit in the live view: pressed' : 'the person pressed Submit in the live view: not pressed', {session: id, why: pressed.why || ''});
-      return pressed.ok ? {ok: true} : {ok: false, error: pressed.why === 'silent' ? t('pagesHeldForm.noAnswer') : PRESS_FAILED[pressed.why] || PRESS_FAILED.not_found};
+      return pressed.ok ? {ok: true} : {ok: false, error: pressed.why === 'silent' ? t('pagesHeldForm.noAnswer') : pressed.why === 'sending' ? t('pagesReadyTab.unsureLead') : PRESS_FAILED[pressed.why] || PRESS_FAILED.not_found};
     } finally { await frames.close(); await cdp.detach().catch(() => {}); }
   }
   // Why (21 Dec 2026, review of #5083): a window that closes after the drawer has moved on is the last viewer of its page; nothing else would end its stream.

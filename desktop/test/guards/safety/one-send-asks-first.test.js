@@ -132,6 +132,8 @@ test('after the person\'s "It was not sent" their own Send goes, also when the s
   const {store: next} = r.start();
   await r.fill(next, 's2');
   assert.equal((await next.personPress(URL, 's2', async () => ({ok: true}))).ok, true);
+  const [asked] = r.site.calls.filter(call => call.do === 'send'), heard = r.site.calls.filter(call => call.do === 'answer').at(-1);
+  assert.equal(heard.attempt, asked.attempt, 'the "No" names the Send they were asked about');
   assert.equal(r.kept.sendWords.length, 0);
 });
 
@@ -386,4 +388,13 @@ test('a "No" with no time on it does not stay owed for ever', async () => {
   sendOwner.saidNo(URL);
   await settled();
   assert.deepEqual(words(r), []);
+});
+
+test('Full automation: "that Send may still be out" is a wait too, not a fall to the person\'s own Send for good', async () => {
+  const r = rig(), {store, sendOwner} = r.start();
+  await r.fill(store, 's1');
+  sendOwner.ask = async () => ({ok: false, why: 'sending'});
+  const held = await r.auto(store, 's1');
+  assert.deepEqual([held.submit, held.reason], [false, 'waiting']);
+  assert.equal((await store.read(URL)).mode, 'auto');
 });

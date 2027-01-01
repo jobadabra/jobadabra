@@ -1,7 +1,7 @@
 // Guard: privacy — nothing counts as agreed to the server store unless the site kept that yes for the words this app shows; off for everyone until the store ships (lib/store-consent.js).
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
-import {WORDS_VERSION, agreed, consentState, copyKept, erasedHere, forgetPhones, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
+import {WORDS_VERSION, accountYes, agreed, consentState, copyKept, erasedHere, forgetPhones, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
 import {due as askDue, shown} from '../../../lib/store-ask.js';
 import {began, moved, notDeletedThere, seen, settle, settled} from '../../../lib/account-move.js';
 import {deleteData, turnOff, turnOn} from '../../../lib/hosted-search.js';
@@ -293,4 +293,66 @@ test('a yes with no time on it gets no account: two such yeses could not be told
   const {storage, calls, options} = rig({GET: site({agreed: true, agreedAt: ''})});
   await consentState(storage, options);
   assert.equal(calls.some(call => call.includes('/api/account/email')), false);
+});
+
+test("a computer with no yes of its own takes the account's, in these words only; no answer is 'silent', and switched off asks nothing", async () => {
+  const could = answers => { const made = rig(answers); made.storage.saveSettings({storeConsent: {known: true}}); return made; };   // an account our site once offered the store to
+  const theirs = could({GET: site({agreed: true, agreedAt: AT})});
+  assert.equal(await accountYes(theirs.storage, theirs.options), 'yes');
+  assert.equal(agreed(theirs.storage), true);
+  for (const answer of [site(), site({agreed: true, version: WORDS_VERSION - 1}), site({agreed: true, open: false}), {status: 404, error: 'no'}]) {
+    const {storage, options} = could({GET: answer});
+    assert.equal(await accountYes(storage, options), 'no', JSON.stringify(answer));
+    assert.equal(agreed(storage), false);
+  }
+  for (const answer of ['offline', {status: 503, error: 'later'}, {status: 429, error: 'slow down'}]) {
+    const {storage, options} = could({GET: answer});
+    assert.equal(await accountYes(storage, options), 'silent', JSON.stringify(answer));
+  }
+  const refused = could({GET: {status: 401, error: 'unauthorized'}});   // this computer's secret is not registered: nothing to wait for
+  assert.equal(await accountYes(refused.storage, refused.options), 'no');
+  const back = rig(); back.storage.saveSettings({storeConsent: {yes: null, owed: 5}});
+  assert.equal(await accountYes(back.storage, back.options), 'no');
+  const stranger = rig({GET: 'offline'});   // never a yes, never offered: not asked, so nothing of theirs waits
+  assert.equal(await accountYes(stranger.storage, stranger.options), 'no');
+  delete process.env.JOBADABRA_SERVER_STORE;
+  const off = could();
+  assert.equal(await accountYes(off.storage, off.options), 'no');
+  assert.deepEqual([...back.calls, ...stranger.calls, ...off.calls], []);
+});
+
+test('what makes an account one to ask about is kept: our site offering the store, or a yes, also one since taken back; a closed store marks nobody', async () => {
+  const closed = rig({GET: site({open: false})});
+  await consentState(closed.storage, closed.options);
+  assert.equal(closed.storage.settings().storeConsent?.known, undefined);
+  for (const prepare of [r => consentState(r.storage, r.options), async r => { await give(r.storage, r.options); await withdraw(r.storage, r.options); }]) {
+    const r = rig({DELETE: {ok: true}});
+    await prepare(r);
+    r.answers.GET = 'offline';
+    assert.equal(await accountYes(r.storage, r.options), 'silent');
+  }
+});
+
+// Why (1 Jan 2027, Server applying's reading): 'yes' while this computer cannot use the copy let an automatic Send go unnamed, so their other computer could send it too.
+test("with a yes kept and the copy closed for now (a delete owed, or the account not settled), the Send is told to wait: 'silent', never 'yes'", async () => {
+  const yes = {storeConsent: {yes: {version: WORDS_VERSION, at: AT}, owed: 0}};
+  for (const close of [storage => storage.saveSettings({hostedSearch: {ask: {owed: true}}}), storage => began(storage, 'other@example.com')]) {
+    const {storage, options} = rig({GET: site({agreed: true, agreedAt: AT})});
+    storage.saveSettings(yes);
+    close(storage);
+    assert.equal(await accountYes(storage, options), 'silent');
+    const fresh = rig({GET: site({agreed: true, agreedAt: AT})});   // the account's yes learned only now
+    fresh.storage.saveSettings({storeConsent: {known: true}});
+    close(fresh.storage);
+    assert.equal(await accountYes(fresh.storage, fresh.options), 'silent');
+  }
+});
+
+test('a yes read right before a Send keeps whose copy it is, and a yes given at another time does not take that name', async () => {
+  for (const [at, account] of [[AT, 'alex@example.test'], ['2027-01-01T08:00:00.000Z', undefined]]) {
+    const made = rig({GET: site({agreed: true, agreedAt: at})});
+    made.storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION - 1, at: AT, account: 'alex@example.test'}, known: true}});
+    assert.equal(await accountYes(made.storage, made.options), 'yes');
+    assert.equal(made.storage.settings().storeConsent.yes.account, account, at);
+  }
 });
