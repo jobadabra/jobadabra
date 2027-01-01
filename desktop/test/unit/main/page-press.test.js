@@ -8,23 +8,24 @@ const NOW = Date.parse('2027-01-01T12:00:00Z');
 const URL = 'https://jobs.example.test/press', SESSION = 's-press', OWNER = 'hidden-browser';
 const judged = {answer: 'ready', step: 'final', submitControl: 'Send application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p1'};
 /** A Fill run at Ready, its store calls in memory, and a Send lock that only notes what it is told. */
-async function ready({add = null} = {}) {
+async function ready({add = null, mode = 'fill', onAsk = null} = {}) {
   const sections = new Map(), events = [], told = [];
   const call = async (_s, entity, method, args) => {
     if (entity === 'applications' && method === 'get') return args.url === URL ? {id: 'job', url: URL, stage: 'Kit ready'} : null;
-    if (method === 'section') return sections.get(`${args.app_id}:${args.name}`) || '';
+    if (method === 'section') return args.name.endsWith('Application kit') ? '```json\n{"eligible":true,"answers":[]}\n```' : sections.get(`${args.app_id}:${args.name}`) || '';
     if (method === 'set_section') { sections.set(`${args.app_id}:${args.name}`, args.markdown); return null; }
     if (entity === 'events' && method === 'list') return events.filter(e => !args.kind || e.kind === args.kind);
     if (entity === 'events' && method === 'add') { if (add) await add(args); events.push(args); return args; }
     throw new Error(`unexpected ${entity}.${method}`);
   };
   const note = name => (...given) => { told.push([name, ...given.slice(1)]); };
-  const sendOwner = {ask: async () => ({ok: true, attempt: ''}), tell() {}, hold() {}, give() {}, lateConfirmed() {}, saved() {}, renew() {}, saidNo: note('saidNo'), chromePressed: note('pressed'), chromeEnded: note('ended')};
-  let n = 0;
+  const sendOwner = {ask: async () => { onAsk?.(made); return {ok: true, attempt: ''}; }, tell() {}, hold() {}, give() {}, lateConfirmed() {}, saved() {}, renew() {}, saidNo: note('saidNo'), chromePressed: note('pressed'), chromeEnded: note('ended')};
+  let n = 0, made = null;
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => `attempt-${++n}`, sendOwner});
-  await store.queue(URL, SESSION, 'fill', {mode: 'fill', chosenAt: '2027-01-01T11:00:00Z'});
+  made = store;
+  await store.queue(URL, SESSION, mode, {mode, chosenAt: '2027-01-01T11:00:00Z', autoConfirmedAt: '2027-01-01T11:00:00Z'});
   await store.claim(URL, SESSION, OWNER);
-  assert.equal((await store.ready(URL, SESSION, OWNER, judged)).state, 'ready_for_review');
+  assert.equal((await store.ready(URL, SESSION, OWNER, judged)).state, mode === 'fill' ? 'ready_for_review' : 'waiting_to_submit');
   return {store, events, told};
 }
 const chrome = {session: SESSION, press: NOW};
@@ -132,4 +133,36 @@ test('a named refusal of this form settles no other press: one in their own Chro
   await store.resume(URL, SESSION, OWNER);
   await store.ready(URL, SESSION, OWNER, judged);
   assert.equal((await appSend(store)).pressed, 0);
+});
+
+// Why (1 Jan 2027, Server applying's read): the click is noted without waiting, and an automatic press already past its check went out beside it.
+test('a click while Full automation is getting its permit: the app does not press too', async () => {
+  let clicked = null;
+  const r = await ready({mode: 'auto', onAsk: store => { clicked = store.pressedInChrome(URL, {...chrome, view: true}); }});
+  const permit = await r.store.reserve(URL, SESSION, OWNER, judged, {auto: {waitMin: 0}});
+  await clicked;
+  assert.deepEqual([!!clicked, permit.submit, permit.reason], [true, false, 'submission_outcome_unknown']);
+});
+
+test('a click while the app\'s own Send is asking our site: the app does not press too', async () => {
+  let clicked = null;
+  const r = await ready({onAsk: store => { clicked = store.pressedInChrome(URL, {...chrome, view: true}); }});
+  const {pressed} = await appSend(r.store);
+  await clicked;
+  assert.equal(pressed, 0);
+});
+
+test('after a click with no word, "Open in my browser" is refused as unsure and Cancel asks "did it go?"', async () => {
+  const {store} = await ready();
+  await store.pressedInChrome(URL, {...chrome, view: true});
+  assert.deepEqual(await store.handoff(URL, SESSION, OWNER, 'opened_in_browser'), {ok: false, why: 'unsure'});
+  const after = await store.handoff(URL, SESSION, OWNER, 'cancelled');
+  assert.equal(after.reason, 'submission_outcome_unknown');
+});
+
+test('a Full automation item waiting to send has its button named for the view, and never for the app\'s Send', async () => {
+  const seen = [], note = createPagePress({item: () => ({url: URL}), log() {}, now: () => NOW,
+    background: () => ({submitControl: async (...given) => { seen.push(given); return ''; }, personPress: async () => {}})});
+  await note(SESSION, {send: async () => ({result: {value: true}})}, {t: 'key', key: 'Enter'});
+  assert.deepEqual(seen, [[SESSION, null, {seen: true}]]);
 });

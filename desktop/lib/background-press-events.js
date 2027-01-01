@@ -58,7 +58,10 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
   const noteChrome = (kind, name) => (url, {session, press, view}) => serial(url, async app => { await ask('events', 'add', {app_id: app.id, kind, at: new Date(realNow()).toISOString(), source: 'Your Submit in Chrome', source_id: `${name}:${session}:${press}`, changes: {session, press, ...(view ? {view} : {})}}); pressLines.chrome(url, press, kind === REFUSED); await mark(app, kind, press); });
   const inChrome = noteChrome(PRESSED, 'chrome-press'), refusedInChrome = noteChrome(REFUSED, 'chrome-refused');
   // Our site hears of a press first: the store's write may take seconds, and a quit in them left the site with nothing (1 Jan 2027).
-  const pressedInChrome = (url, press) => { sendOwner.chromePressed(url, press); return inChrome(url, press); };
+  // Counted at once, before any store call: a Send already past its look at the store asks again right before it presses (Server applying, 1 Jan 2027).
+  const noted = new Map();   // url -> how many presses were noted in this run of the app
+  const watch = url => { const before = noted.get(url) || 0; return () => (noted.get(url) || 0) !== before; };
+  const pressedInChrome = (url, press) => { noted.set(url, (noted.get(url) || 0) + 1); sendOwner.chromePressed(url, press); return inChrome(url, press); };
   const pressRefused = async (url, press) => { await refusedInChrome(url, press); sendOwner.chromeEnded(url, 'no'); };
   // Whether a press in Chrome may have arrived: only the page's own refusal of that very press settles it (extension/panel-learn.js refusal), or the person's "No" (settleOpen).
   // One noted by the live view (lib/page-press.js) is stamped by the app a moment before the page's own stamp, so its refusal may be dated either side of it.
@@ -82,5 +85,5 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
     const state = await load(app);   // the window's record has no humanPressAt: the store's state says whether it was the person's Send, and when
     if (state?.session === item.id && state.state === 'receipt_confirmed' && msOf(state.humanPressAt) > realNow() - WEEK_MS) await reserveMissing(app, state);
   }).catch(error => log('apply', 'a sent Send\'s reservation could not be added at start', {session: item.id, error: String(error?.message || error).slice(0, 120)}))));
-  return {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, settleOpen, hasReservation, reservations};
+  return {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, settleOpen, watch, hasReservation, reservations};
 }

@@ -5,7 +5,7 @@ import {chromium} from '../../e2e/lib/visit-page.mjs';
 import {onControl} from '../../lib/page-press.js';
 
 const HTML = `<style>*{margin:0;padding:0}button,input{display:block;width:200px;height:40px}</style>
-<input id="name"><button type="button">Next</button><button type="submit"><span>Send  application</span></button><div id="host"></div>
+<form onsubmit="return false"><input id="name"><input id="box" type="checkbox"><input id="pick" role="combobox"><button>Send application</button></form><button type="button">Next</button><button type="submit"><span>Send  application</span></button><div id="host"></div>
 <script>document.getElementById('host').attachShadow({mode: 'open'}).innerHTML = '<style>button{display:block;width:200px;height:40px}</style><button>Send application</button>';</script>`;
 const click = (x, y) => ({t: 'mouse', type: 'mousePressed', button: 'left', x, y});
 
@@ -16,14 +16,19 @@ test('only a click or a key on the named button counts, also inside a shadow roo
     await page.setContent(HTML);
     const cdp = await page.context().newCDPSession(page);
     const on = message => onControl(cdp, message, 'Send application');
-    assert.equal(await on(click(100, 100)), true, 'the button, through its inner span');
-    assert.equal(await on(click(100, 140)), true, 'inside the shadow root');
-    assert.equal(await on(click(100, 60)), false, '"Next"');
-    assert.equal(await on(click(100, 20)), false, 'a field');
-    await page.focus('button[type=submit]');
+    const middle = async selector => { const box = await page.locator(selector).boundingBox(); return click(box.x + box.width / 2, box.y + box.height / 2); };
+    assert.equal(await on(await middle('body > button[type=submit] span')), true, 'the button, through its inner span');
+    assert.equal(await on(await middle('#host button')), true, 'inside the shadow root');
+    assert.equal(await on(await middle('body > button[type=button]')), false, '"Next"');
+    assert.equal(await on(await middle('#name')), false, 'a field');
+    await page.focus('body > button[type=submit]');
     assert.equal(await on({t: 'key', key: 'Enter'}), true);
-    await page.focus('#name');
-    assert.equal(await on({t: 'key', key: ' '}), false);
-    assert.equal(await onControl(cdp, click(100, 100), ''), false, 'no button named: nothing is guessed');
+    assert.equal(await on({t: 'key', key: ' '}), true);
+    // Why (1 Jan 2027, Server applying's read): a space in a name, or Enter picking from a list, is no Submit; one that does send is heard from the page itself.
+    for (const field of ['#name', '#box', '#pick']) {
+      await page.focus(field);
+      for (const key of [' ', 'Enter']) assert.equal(await on({t: 'key', key}), false, `${key === ' ' ? 'Space' : key} in ${field}`);
+    }
+    assert.equal(await onControl(cdp, await middle('body > button[type=submit]'), ''), false, 'no button named: nothing is guessed');
   } finally { await browser.close(); }
 });
