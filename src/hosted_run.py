@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import crash_reporting, hosted_kit, hosted_state, jobs_file, run_reason
+from . import hosted_kit, hosted_state, jobs_file, run_reason
 from .build_stamp import build_of
 from .sources.ats import USER_AGENT
 
@@ -210,7 +210,6 @@ def run(site, token, folder, search=None):
                 except (OSError, ValueError, sqlite3.Error) as error:
                     unsaved = run_reason.masked(f'state not saved: {type(error).__name__}: {error}')
                     print(f'hosted run: {unsaved}', file=sys.stderr)
-                    crash_reporting.warn('hosted state not saved', {'error': unsaved}, env)
                     reason = '; '.join(filter(None, [reason, unsaved]))
         except (subprocess.SubprocessError, OSError, ValueError, sqlite3.Error) as error:
             print(f'hosted run failed: {type(error).__name__}: {error}', file=sys.stderr)
