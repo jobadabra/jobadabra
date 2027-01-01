@@ -152,7 +152,8 @@ function settle(state, {key, data, op}, result) {
 }
 
 const keptState = storage => { try { return JSON.parse(storage.readText(STATE_FILE)); } catch { return null; } };   // none yet
-const switchedFrom = (storage, state) => !!state && !!state.moved_home !== movedHere(storage);
+// Moved with nothing kept (never pushed, or unreadable) counts as a switch too: an id still in the settings is then the old store's.
+const switchedFrom = (storage, state) => (movedHere(storage) ? !state?.moved_home : !!state?.moved_home);
 
 /** Right after Move back, before the first round: the store's id is the old one's, and this computer is not yet a writer of the new one, so an Allow waits for that round. */
 export function afterMoveBack(storage) {

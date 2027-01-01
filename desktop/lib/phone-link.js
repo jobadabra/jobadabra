@@ -97,8 +97,12 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     if (wrote) changed();
   }
   // Who may read the account's copy. Moved: the computer's own sign-in, and no store id (the move made a new store).
-  const giveView = body => (movedHere(storage) ? (twin() ? Promise.resolve({ok: false, error: 'twin'}) : account(storage, '/api/app/phone/store', {method: 'PUT', body}))
-    : site('PUT', '/api/app/phone/store', {...body, ...(body.allow ? storeId.asked(storage) : {})}));
+  const giveView = async body => {
+    if (!movedHere(storage)) return site('PUT', '/api/app/phone/store', {...body, ...(body.allow ? storeId.asked(storage) : {})});
+    if (twin()) return {ok: false, error: 'twin'};
+    const done = await account(storage, '/api/app/phone/store', {method: 'PUT', body});
+    return !body.allow && done.status === 401 ? site('PUT', '/api/app/phone/store', body) : done;   // signed out, taking back still goes: it only takes away, and our site takes it from the install key
+  };
   const finalNo = done => done.status === 400 || done.error === 'not connected' || (movedHere(storage) && done.status === 404);   // 'not trusted yet', a busy site or a refused sign-in is not final
   // Moved: a yes that did not get through is kept and sent after a later round (also after the next sign-in), so the question does not come back; a clear "no" is on record.
   async function tellMoved(id, allow) {

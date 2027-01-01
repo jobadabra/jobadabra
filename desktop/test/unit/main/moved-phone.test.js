@@ -103,3 +103,19 @@ test('a phone disconnected while its yes waits is taken off the waiting list, an
     assert.deepEqual([storeAsk.waiting(one.storage), asked.length], [[], 1]);
   } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
 });
+
+test('moved with no kept state: the old id is not sent to the new store; signed out, turning reading off still goes', async () => {
+  const one = computer(), sent = [];
+  await pushStore(one.storage, {tables: TABLES, lists: LISTS, made: '2027-01-02T10:00:00Z', ask: async () => ({open: true, agreed: true}),
+    post: async ops => { sent.push(one.storage.settings().storeId); return {ok: true, store: 'the-new-one', results: ops.map(op => ({opId: op.opId, status: 'ok', rev: 1}))}; }});
+  assert.deepEqual([sent[0], one.storage.settings().storeId], ['', 'the-new-one']);
+  const keyed = [], app = createPhoneLink({storage: one.storage, lists: async () => null, call: async (_, route, {body}) => { keyed.push(body); return {ok: true}; },
+    account: async () => ({ok: false, status: 401, error: 'signed out'}), twin: () => false, hasKey: () => true});
+  const before = process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try {
+    one.storage.writeText('phone-link.sealed', one.storage.seal(JSON.stringify({phones: [{id: PHONE}], key: null, past: [], taken: {}, n: 0, owed: [], all: false})));
+    assert.deepEqual(await app.storeAccess(PHONE, false), {ok: true});
+    assert.deepEqual(keyed, [{id: PHONE, allow: false}]);
+  } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
+});
