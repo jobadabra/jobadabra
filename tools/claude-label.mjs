@@ -29,7 +29,7 @@ export const LABELS = {
   none: {name: 'Claude: not reviewed', color: 'f97316', description: 'Claude has not reviewed this PR yet; it does when the checks are green, or on "@claude review"'},
   approvedOld: {name: 'Claude: approved' + OLD, color: '86d98d', description: 'Claude approved an earlier head; the newest push is not reviewed yet'},
   changesOld: {name: 'Claude: changes requested' + OLD, color: 'f0a1a8', description: 'Claude asked for changes on an earlier head; the newest push is not reviewed yet'},
-  limit: {name: 'Claude: limit reached', color: 'c5def5', description: 'The Claude plan limit was reached on the current head; comment "@claude review" once it resets'},
+  limit: {name: 'Claude: limit reached', color: 'cfd3d7', description: 'Not reviewed: the plan limit or our daily cap is reached. "@claude review" later'},
   failed: {name: 'Claude: review failed', color: 'b60205', description: 'The Claude review of the current head failed (not a plan limit); see its run, then comment "@claude review"'},
 };
 export const ALL = Object.values(LABELS);
@@ -72,10 +72,12 @@ export function setLabel(repo, pr, wanted, have, run = gh) {
   return changed;
 }
 
-/** 'limit' | 'failed' | '': how the newest note of claude-review.mjs failed() about `head` says its review ended. */
-export function stoppedOf(comments, head) {
+/** 'limit' | 'failed' | '': how the newest note of claude-review.mjs failed() about `head` says its review ended; else 'limit' while today's daily-cap note is there (`today`: the UTC date in its mark).
+ * Why (1 Jan 2027, web #952, the owner: "why Claude or Gitar is not reviewing or not having the GH Labels on the PR?"): the cap left a note and no label. */
+export function stoppedOf(comments, head, today = new Date().toISOString().slice(0, 10)) {
   const last = [...(comments || [])].reverse().find(c => (c || '').match(new RegExp(`<!-- claude-review-(skipped|failed) sha=${head} -->`)));
-  return !last ? '' : last.includes('claude-review-skipped') ? 'limit' : 'failed';
+  if (!last) return (comments || []).some(c => (c || '').includes(`<!-- claude-review-cap ${today} -->`)) ? 'limit' : '';
+  return last.includes('claude-review-skipped') ? 'limit' : 'failed';
 }
 
 /** Reads the PR and writes its label until a fresh read wants no change (at most 4 rounds); a closed or merged PR is left alone. -> the label name, or '' when it was left.

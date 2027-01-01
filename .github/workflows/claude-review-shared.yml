@@ -151,7 +151,7 @@ jobs:
           EXECUTION_FILE: ${{ steps.claude2.outcome == 'failure' && (steps.claude2.outputs.execution_file || 'none') || steps.claude.outputs.execution_file }}
         run: node cr-tools/tools/claude-review.mjs failed
       - name: The PR's Claude label
-        if: ${{ !cancelled() && (steps.gate.outputs.carried == 'true' || (steps.gate.outputs.go == 'true' && steps.token.outputs.ok == 'true')) }}   # also after a carried approval, and a skipped or failed review: the label is the same function of the reviews and the head
+        if: ${{ !cancelled() && (steps.gate.outputs.carried == 'true' || steps.gate.outputs.reason == 'cap' || (steps.gate.outputs.go == 'true' && steps.token.outputs.ok == 'true')) }}   # also after a carried approval, and a skipped or failed review: the label is the same function of the reviews and the head
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR: ${{ steps.gate.outputs.pr }}

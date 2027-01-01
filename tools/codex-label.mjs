@@ -5,7 +5,7 @@ import {compareOwn} from './review-carry.mjs';
 
 const colors = {
   'not reviewed': 'cfd3d7', 'not re-reviewed': 'cfd3d7', reviewing: '0969da',
-  'no findings': '238636', findings: 'e36209', resolved: '1f883d', failed: 'b60205', unknown: 'cfd3d7',
+  'no findings': '238636', findings: 'e36209', resolved: '1f883d', failed: 'b60205', unknown: 'cfd3d7', 'usage limit': 'cfd3d7',
 };
 
 /** Our own marker comments, read only from the workflow's account: a clean review carried to a head whose own change is the same, and a reviewed head whose only open notes are low ones. */
@@ -40,9 +40,24 @@ function stateOf(comments, head) {
   return 'unknown';
 }
 
-/** Return the display label for this commit, never an approval or a merge decision. */
-export function wantedLabel(comments, head) {
-  return 'Codex: ' + stateOf(comments, head);
+const LIMIT = /reached your Codex usage limits|Codex usage limits have been reached/i;
+/** True when the connector answered with its usage limit for this head: after our ask for it, after a failed review of it (a minute's slack, the two are posted together), or on a PR it never reviewed, after the head was pushed (`pushedAt`). An older notice says nothing. */
+function limited(comments, head, pushedAt) {
+  const said = list => list.map(c => Date.parse(c.created_at || c.updated_at)).filter(Boolean).sort((a, b) => a - b);
+  const notice = said(comments.filter(c => c.user?.login === BOT && LIMIT.test(c.body || ''))).at(-1);
+  if (!notice) return false;
+  const asked = said(comments.filter(c => c.user?.login !== BOT && (c.body || '').includes(`<!-- codex-ask: ${head} -->`)))[0];
+  if (asked) return notice >= asked;
+  const summary = [...comments].reverse().find(c => c.user?.login === BOT && (c.body || '').includes('<!-- codex-review-state:'));
+  if (!summary) return notice >= Date.parse(pushedAt);   // no push time: NaN, never true
+  return reviewOf(comments)?.commit_sha === head && notice >= Date.parse(summary.updated_at || summary.created_at) - 60_000;
+}
+
+/** Return the display label for this commit, never an approval or a merge decision.
+ * Why (1 Jan 2027, the owner on web #952): the connector's usage limit read as "Codex: failed", which looks like a fault in the PR. */
+export function wantedLabel(comments, head, pushedAt) {
+  const state = stateOf(comments, head);
+  return 'Codex: ' + (['failed', 'unknown', 'not reviewed', 'not re-reviewed'].includes(state) && limited(comments, head, pushedAt) ? 'usage limit' : state);
 }
 
 // Ask Codex for a re-review after a push (owner, 18 Dec 2026, asked via AskUserQuestion: "Ask after every push (Recommended)"): its connector reviews a PR by itself only when the PR opens,
@@ -112,7 +127,10 @@ export function sync(repo, pr, run = gh) {
     const pull = JSON.parse(run('api', base + '/pulls/' + pr));
     if (pull.state !== 'open') return;
     const comments = JSON.parse(run('api', issue + '/comments?per_page=100', '--paginate', '--slurp')).flat();
-    let wanted = wantedLabel(comments, pull.head.sha);
+    // The push time is read only when a limit notice is there to be dated.
+    const pushed = comments.some(c => c.user?.login === BOT && LIMIT.test(c.body || '')) ? pushTimeOf(JSON.parse(run('api', base + '/commits/' + pull.head.sha + '/check-suites?per_page=100')).check_suites,
+      JSON.parse(run('api', base + '/commits/' + pull.head.sha)).commit?.committer?.date) : undefined;
+    let wanted = wantedLabel(comments, pull.head.sha, pushed);
     const low = wanted === 'Codex: findings' && reviewOf(comments)?.commit_sha === pull.head.sha ? lowNotes(repo, pr, run) : [];
     if (low.length) { setAside(repo, pr, pull.head.sha, low, comments, run); wanted = 'Codex: resolved'; }
     const have = pull.labels.map(l => l.name).filter(n => n.startsWith('Codex: '));

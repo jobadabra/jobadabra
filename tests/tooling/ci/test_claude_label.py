@@ -36,6 +36,13 @@ class ClaudeLabelTest(unittest.TestCase):
             got = node(f'm.ourReviews([{json.dumps(review)}])', REVIEW)
             self.assertEqual([r['verdict'] for r in got], [verdict], text)
 
+    def test_the_daily_cap_note_reads_as_the_limit_today_only(self):
+        """web #952, 1 Jan 2027: 60 reviews a day reached, one note and no label."""
+        note = 'Claude review cap reached today (60 reviews); no review of this head.\n\n<!-- claude-review-cap 2027-01-01 -->'
+        self.assertEqual(node(f"m.stoppedOf({json.dumps([note])}, '{A}', '2027-01-01')"), 'limit')
+        self.assertEqual(node(f"m.stoppedOf({json.dumps([note])}, '{A}', '2027-01-02')"), '')
+        self.assertEqual(node(f"m.stoppedOf({json.dumps([note, f'<!-- claude-review-failed sha={A} -->'])}, '{A}', '2027-01-01')"), 'failed')
+
     def test_a_head_skipped_on_the_plan_limit_or_failed_says_so_until_it_is_reviewed(self):
         """15 Dec 2026 (#4772-#4774, coordinator 27): the plan was out and the label said "not reviewed"; the skip note of THIS head now reads as "limit reached". A review of the head wins over the
         skip, and a skip of an older head says nothing about the new one."""

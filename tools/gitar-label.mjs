@@ -134,9 +134,9 @@ export function fromGraphql(data) {
   const pr = data.repository.pullRequest;
   const reviews = pr.comments.nodes.filter(c => c?.author?.login === 'gitar-bot' && /Code Review/.test(c.body));
   if (!reviews.length && pr.comments.pageInfo.hasPreviousPage) return null;
-  const commit = pr.commits.nodes[0].commit;
-  // Why (11 Nov 2026, #3817 run 43026926353): GitHub can answer a null node in a list (a suite or event this token may not see); one crashed the label run red. Every list here skips them.
-  const suites = commit.checkSuites.nodes.filter(Boolean);
+  const commit = pr.commits.nodes.find(Boolean)?.commit;
+  // Why (11 Nov 2026, #3817 run 43026926353): GitHub can answer a null node in a list (a suite or event this token may not see); one crashed the label run red. Every list here skips them, and an answer with no commit node reads as no run.
+  const suites = (commit?.checkSuites?.nodes || []).filter(Boolean);
   const latest = reviews.sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt)).at(-1);
   const labels = pr.labels.nodes.filter(Boolean).map(l => l.name);
   return {
@@ -158,7 +158,7 @@ export function readPr(repo, pr, run = gh) {
 function readPrByRest(repo, pr, info, run) {
   const pages = path => JSON.parse(run('api', path, '--paginate', '--slurp')).flat();
   const comments = pages(`repos/${repo}/issues/${pr}/comments`);
-  const reviews = comments.filter(c => c.user.login === 'gitar-bot[bot]' && /Code Review/.test(c.body));
+  const reviews = comments.filter(c => c.user?.login === 'gitar-bot[bot]' && /Code Review/.test(c.body));
   const latest = reviews.sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at)).at(-1);
   const labels = pages(`repos/${repo}/issues/${pr}/labels`).map(l => l.name);
   return {state: info.state, headSha: info.head.sha, run: gitarRunOnHead(repo, info.head.sha, run), review: latest ? {body: latest.body, updated_at: latest.updated_at} : null, labels, viaRest: true};
