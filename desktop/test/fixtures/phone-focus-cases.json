@@ -1,0 +1,531 @@
+{
+ "about": "Made-up records and what Focus shows for them, on the Mac and (for a moved account) on the site. place: move = \"Your move\", waiting = \"Waiting on them\", suggestions. their_turn: they wrote last and no item says so. Times are hours from `now`.",
+ "now": "2027-01-04T10:00:00+00:00",
+ "timeZone": "UTC",
+ "cases": [
+  {
+   "name": "a reply, an offer and a time to book are your move, the offer first",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Reply Co",
+     "title": "Office Assistant",
+     "stage": "Screening",
+     "url": "https://jobs.example/a"
+    },
+    {
+     "id": "b",
+     "company": "Offer Co",
+     "title": "Office Assistant",
+     "stage": "Offer",
+     "url": "https://jobs.example/b"
+    },
+    {
+     "id": "c",
+     "company": "Book Co",
+     "title": "Office Assistant",
+     "stage": "Screening",
+     "url": "https://jobs.example/c"
+    }
+   ],
+   "events": [
+    {
+     "app": "a",
+     "kind": "Reply received",
+     "hoursAgo": 3
+    },
+    {
+     "app": "b",
+     "kind": "Offer",
+     "hoursAgo": 4
+    },
+    {
+     "app": "c",
+     "kind": "Reply received",
+     "hoursAgo": 5,
+     "asksToBook": true
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [
+     [
+      "b",
+      "offer"
+     ],
+     [
+      "c",
+      "book"
+     ],
+     [
+      "a",
+      "reply"
+     ]
+    ],
+    "waiting": [],
+    "suggestions": []
+   }
+  },
+  {
+   "name": "a call already on the calendar is prepared, not booked",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Book Co",
+     "title": "Office Assistant",
+     "stage": "Interview scheduled",
+     "url": "https://jobs.example/a",
+     "nextInterviewInHours": 30
+    }
+   ],
+   "events": [
+    {
+     "app": "a",
+     "kind": "Reply received",
+     "hoursAgo": 5,
+     "asksToBook": true
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [
+     [
+      "a",
+      "prepare"
+     ]
+    ],
+    "waiting": [],
+    "suggestions": []
+   }
+  },
+  {
+   "name": "an interview more than two weeks ahead shows nothing of its own",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Far Co",
+     "title": "Office Assistant",
+     "stage": "Screening",
+     "url": "https://jobs.example/a",
+     "nextInterviewInHours": 480
+    }
+   ],
+   "events": [
+    {
+     "app": "a",
+     "kind": "Replied",
+     "hoursAgo": 2
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [],
+    "waiting": [
+     "a"
+    ],
+    "suggestions": []
+   }
+  },
+  {
+   "name": "you wrote a day or more ago and nothing came back: follow up",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Quiet Co",
+     "title": "Office Assistant",
+     "stage": "Screening",
+     "url": "https://jobs.example/a"
+    }
+   ],
+   "events": [
+    {
+     "app": "a",
+     "kind": "Replied",
+     "hoursAgo": 48
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [
+     [
+      "a",
+      "follow_up"
+     ]
+    ],
+    "waiting": [],
+    "suggestions": []
+   }
+  },
+  {
+   "name": "you wrote this morning: they are the ones to answer",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Fresh Co",
+     "title": "Office Assistant",
+     "stage": "Screening",
+     "url": "https://jobs.example/a"
+    }
+   ],
+   "events": [
+    {
+     "app": "a",
+     "kind": "Replied",
+     "hoursAgo": 2
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [],
+    "waiting": [
+     "a"
+    ],
+    "suggestions": []
+   }
+  },
+  {
+   "name": "you wrote over a month ago: no follow-up any more, still waiting",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Old Co",
+     "title": "Office Assistant",
+     "stage": "Interviewing",
+     "url": "https://jobs.example/a"
+    }
+   ],
+   "events": [
+    {
+     "app": "a",
+     "kind": "Replied",
+     "hoursAgo": 960
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [],
+    "waiting": [
+     "a"
+    ],
+    "suggestions": []
+   }
+  },
+  {
+   "name": "a message two weeks old is asked about, not asked for",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Still Co",
+     "title": "Office Assistant",
+     "stage": "Screening",
+     "url": "https://jobs.example/a"
+    }
+   ],
+   "events": [
+    {
+     "app": "a",
+     "kind": "Reply received",
+     "hoursAgo": 480
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [],
+    "waiting": [],
+    "suggestions": [
+     [
+      "a",
+      "still"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "an offer stays your move however old",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Offer Co",
+     "title": "Office Assistant",
+     "stage": "Offer",
+     "url": "https://jobs.example/a"
+    }
+   ],
+   "events": [
+    {
+     "app": "a",
+     "kind": "Offer",
+     "hoursAgo": 960
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [
+     [
+      "a",
+      "offer"
+     ]
+    ],
+    "waiting": [],
+    "suggestions": []
+   }
+  },
+  {
+   "name": "a job that is over shows nothing",
+   "applications": [
+    {
+     "id": "R",
+     "company": "Rejected",
+     "title": "Office Assistant",
+     "stage": "Rejected",
+     "url": "https://jobs.example/R"
+    },
+    {
+     "id": "W",
+     "company": "Withdrawn",
+     "title": "Office Assistant",
+     "stage": "Withdrawn",
+     "url": "https://jobs.example/W"
+    },
+    {
+     "id": "N",
+     "company": "No response",
+     "title": "Office Assistant",
+     "stage": "No response",
+     "url": "https://jobs.example/N"
+    },
+    {
+     "id": "C",
+     "company": "Closed",
+     "title": "Office Assistant",
+     "stage": "Closed",
+     "url": "https://jobs.example/C"
+    },
+    {
+     "id": "D",
+     "company": "Dismissed",
+     "title": "Office Assistant",
+     "stage": "Dismissed",
+     "url": "https://jobs.example/D"
+    }
+   ],
+   "events": [
+    {
+     "app": "W",
+     "kind": "Reply received",
+     "hoursAgo": 5
+    },
+    {
+     "app": "N",
+     "kind": "Reply received",
+     "hoursAgo": 5
+    },
+    {
+     "app": "C",
+     "kind": "Reply received",
+     "hoursAgo": 5
+    },
+    {
+     "app": "D",
+     "kind": "Reply received",
+     "hoursAgo": 5
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [],
+    "waiting": [],
+    "suggestions": []
+   }
+  },
+  {
+   "name": "the interview time passed and nothing was recorded: did it happen",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Past Co",
+     "title": "Office Assistant",
+     "stage": "Interview scheduled",
+     "url": "https://jobs.example/a",
+     "nextInterviewInHours": -5
+    }
+   ],
+   "events": [],
+   "interviews": [],
+   "expect": {
+    "move": [],
+    "waiting": [
+     "a"
+    ],
+    "suggestions": [
+     [
+      "a",
+      "happened"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "recorded and not reviewed: review it",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Tape Co",
+     "title": "Office Assistant",
+     "stage": "Interviewing",
+     "url": "https://jobs.example/a",
+     "nextInterviewInHours": -5
+    }
+   ],
+   "events": [],
+   "interviews": [
+    {
+     "app": "a",
+     "hoursAgo": 5
+    }
+   ],
+   "expect": {
+    "move": [],
+    "waiting": [
+     "a"
+    ],
+    "suggestions": [
+     [
+      "a",
+      "review"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "a screening with no news for three days: move it forward, and their last message keeps it in your move too",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Slow Co",
+     "title": "Office Assistant",
+     "stage": "Screening",
+     "url": "https://jobs.example/a"
+    }
+   ],
+   "events": [
+    {
+     "app": "a",
+     "kind": "Confirmation received",
+     "hoursAgo": 96
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [
+     [
+      "a",
+      "their_turn"
+     ]
+    ],
+    "waiting": [],
+    "suggestions": [
+     [
+      "a",
+      "nudge"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "their message with nothing to answer is still yours to read",
+   "applications": [
+    {
+     "id": "a",
+     "company": "Booked Co",
+     "title": "Office Assistant",
+     "stage": "Screening",
+     "url": "https://jobs.example/a"
+    }
+   ],
+   "events": [
+    {
+     "app": "a",
+     "kind": "Confirmation received",
+     "hoursAgo": 3
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [
+     [
+      "a",
+      "their_turn"
+     ]
+    ],
+    "waiting": [],
+    "suggestions": []
+   }
+  },
+  {
+   "name": "an interview ahead for an employer you do not know: prepare, and add the details",
+   "applications": [
+    {
+     "id": "a",
+     "company": "",
+     "title": "Office Assistant",
+     "stage": "Interview scheduled",
+     "url": "https://jobs.example/a",
+     "nextInterviewInHours": 30
+    }
+   ],
+   "events": [],
+   "interviews": [],
+   "expect": {
+    "move": [
+     [
+      "a",
+      "prepare"
+     ]
+    ],
+    "waiting": [],
+    "suggestions": [
+     [
+      "a",
+      "details"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "rejected after a screening: ask for feedback",
+   "applications": [
+    {
+     "id": "a",
+     "company": "No Co",
+     "title": "Office Assistant",
+     "stage": "Rejected",
+     "url": "https://jobs.example/a"
+    }
+   ],
+   "events": [
+    {
+     "app": "a",
+     "kind": "Screening",
+     "hoursAgo": 240
+    },
+    {
+     "app": "a",
+     "kind": "Rejected",
+     "hoursAgo": 2
+    }
+   ],
+   "interviews": [],
+   "expect": {
+    "move": [],
+    "waiting": [],
+    "suggestions": [
+     [
+      "a",
+      "feedback"
+     ]
+    ]
+   }
+  }
+ ]
+}
