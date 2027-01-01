@@ -86,7 +86,11 @@ def advance(stores, app, *, now=None, round_='', next_step='', changes=None, not
     target = held_stage(stage, round_)
     kind = target or ('Screening' if meanings.round_kind(round_) == 'recruiter_screen' else 'Interviewing')  # what was held
     if not stores.events.list(app_id=app['id'], kind=kind):
-        rules.add_event(stores, app, kind, source, note=note)
+        fixed = ''
+        if source == 'Auto rule' and app.get('next_interview'):   # the daily sweep runs on the Mac and on our server: one event id for one interview (ledger_store.upkeep_event_id)
+            from .. import ledger_store
+            fixed = ledger_store.upkeep_event_id(app, kind, ledger_store.day_of(app['next_interview']))
+        rules.add_event(stores, app, kind, source, note=note, event_id=fixed)
     update = dict(changes or {})
     if target:
         update['stage'] = target

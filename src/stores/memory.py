@@ -145,7 +145,10 @@ class Events(_Table):
         same = fields.get('source_id') and self.list(app_id=app_id, source_id=fields['source_id'])
         if same:
             return same[0]
+        if fields.get('id') in self.rows:
+            return dict(self.rows[fields['id']])
         row = _new(self.fields, {**_known(self.fields, fields), 'app_id': app_id, 'kind': kind, 'at': at})
+        row['id'] = fields.get('id') or row['id']
         self.rows[row['id']] = row
         return dict(row)
 
