@@ -109,11 +109,10 @@ class Own:
     def copy(self, target, report=lambda entity, done, total: None):
         """Sends what the account lacks or has otherwise, drops what is gone here. -> how many differed: 0 says the account holds exactly this."""
         held, sent, differed = {each['name']: each['sha256'] for each in target.files.list('')}, set(), 0
-        for at, name in enumerate(self.files, 1):
+        for at, name in enumerate(list(self.files), 1):
             try:
                 body = self._path(name).read_bytes()
-            except FileNotFoundError:   # gone since the app listed it: the next list says so
-                differed += 1
+            except FileNotFoundError:   # gone since the app listed it. Not counted here, or every round would; what the account holds of it is dropped below
                 continue
             for piece, part in pieces(name, body):
                 sent.add(piece)
