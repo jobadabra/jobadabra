@@ -15,6 +15,8 @@ import {offSchedules} from './scheduled-apply.js';
 import * as server from './server.js';
 import * as strategy from './strategy.js';
 import * as viewCache from './view-cache.js';
+import {forget} from './person-changes.js';
+import {readLinks} from './store-push-read.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {log as appLog} from './log.js';
@@ -50,6 +52,7 @@ export function registerFocusHandlers(ctx) {
   ipcMain.handle('deleteJob', async (_, url) => {
     if (DEMO) return {ok: true, trashed: 0};
     const result = await pipeline.deleteJob(storage, String(url)).catch(error => ({ok: false, error: error.message}));
+    if (result?.ok) await forget(storage, String(url), {links: readLinks}).catch(() => {});   // its link stays nowhere; the delete itself is done
     let host = ''; try { host = new URL(String(url)).hostname; } catch { /* not an address */ }
     appLog('jobs', result?.ok ? 'deleted a dismissed job' : 'job not deleted', {host, trashed: result?.trashed ?? 0, by: 'you', error: result?.ok ? undefined : result?.error});
     return result;

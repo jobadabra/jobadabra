@@ -15,6 +15,8 @@ import {SECRET_NAMES} from './storage.js';
 import {log as appLog} from './log.js';
 import {titlesOf} from './target-roles.js';
 import {openOutside} from './open-outside.js';
+import {prune} from './person-changes.js';
+import {readLinks, readTables} from './store-push-read.js';
 
 export function registerSystemHandlers(ctx) {
   const {DEMO, about, app, backupNow, dataJob, dialog, handleImportant, ipcMain, mediaAccess, getResetDone, restartApp, shell, storage, getWindow} = ctx;
@@ -61,6 +63,7 @@ export function registerSystemHandlers(ctx) {
     const result = await dataJob.run('clear', () => pipeline.clearJobs(storage, {...options, dryRun: false})).catch(error => ({ok: false, error: error.message}));
     appLog('data', result?.ok ? 'job list cleared' : 'job list not cleared', {cleared: result?.cleared, kept: result?.kept, error: result?.ok ? undefined : result?.error, by: 'you'});
     if (result?.ok) viewCache.jobsCleared(storage);
+    if (result?.ok) await prune(storage, {tables: readTables, links: readLinks}).catch(() => {});   // the cleared jobs' links leave the noted changes
     return result;
   });
   ipcMain.handle('showBackups', () => { const {dir} = backup.placed(storage); fs.mkdirSync(dir, {recursive: true}); return shell.openPath(dir); });
