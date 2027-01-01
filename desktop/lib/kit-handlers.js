@@ -122,11 +122,12 @@ export function registerKitHandlers(ctx) {
     const kept = await storeFiles.attachToJob(storage, job.url, cvlib.pdfPath(storage, code), {name: fileName});
     if (kept) noteHadCv(cvlib.pdfPath(storage, code));
     appLog('cv', kept ? 'tailored CV kept on the job' : 'tailored CV not on a job yet', {code});
+    return Boolean(kept);
   };
   // Why (31 Dec 2026, Sentry APP-7M): "ready" was said while the job had not got the CV. Said as it is, with one more try of the file already on this computer.
   const notKept = (job, code, name, fileName) => notify(t('kitNotice.cvNotKeptTitle'), t('kitNotice.cvNotKeptBody', {name}), {view: 'jobs', job: code}, 'warn',
     {popup: {name: 'cv-not-kept', yes: t('kitNotice.tryAgain'), no: t('kitNotice.later'), run: () => keepOnJob(job, code, fileName)
-      .then(() => notify(t('kitNotice.cvKeptTitle'), name, {view: 'jobs', job: code}, 'good'))
+      .then(kept => kept ? notify(t('kitNotice.cvKeptTitle'), name, {view: 'jobs', job: code}, 'good') : notKept(job, code, name, fileName))
       .catch(error => { appLog('cv', 'tailored CV not kept on the job', {code, error: error.message}); notKept(job, code, name, fileName); })}});
   // Tailored CV for one job: base CV (imported from the CV PDF the first time) + the posting -> Claude ->
   // checked -> PDF. A fixed-page design that overflows gets one second try with that feedback.

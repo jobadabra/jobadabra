@@ -2,6 +2,7 @@
 // Off for everyone until the server store ships (JOBADABRA_SERVER_STORE=1): no request, never open, never agreed. Invariants: a yes counts here only after the site kept it and only for these words' version;
 // a withdrawal counts here at once and is told to the site until it confirms. Spec: private jobadabra-web docs/superpowers/specs/2026-12-30-server-store-design.md. Guard: test/unit/main/store-consent.test.js.
 import * as hosted from './hosted-search.js';
+import * as storeId from './store-id.js';
 import {isTwin} from './twin.js';
 
 const ROUTE = '/api/store/consent', KIND = 'store';
@@ -61,6 +62,7 @@ export async function give(storage, options = {}) {
   const sent = await hosted.call(storage, ROUTE, {...options, method: 'PUT', body: {kind: KIND, version: WORDS_VERSION}});
   if (!sent.ok) return {ok: false, error: sent.error};
   keep(storage, {yes: {version: WORDS_VERSION, at: sent.agreedAt || ''}, owed: 0});
+  storeId.forget(storage);   // a yes given again: the next answer names the store
   return {ok: true};
 }
 
@@ -68,6 +70,7 @@ export async function give(storage, options = {}) {
 export async function withdraw(storage, options = {}) {
   if (!usable()) return {ok: false, error: 'not available'};
   keep(storage, {yes: null, owed: Date.now()});
+  storeId.forget(storage);
   // The site keeps each phone's "Allow" inside the copy, so it goes too: with a new yes each phone is asked again (store-ask.js), or it would stay shut out unasked.
   if (storage.settings().storeAsked) storage.saveSettings({storeAsked: {...storage.settings().storeAsked, phones: []}});
   return {ok: await repeatWithdrawn(storage, options)};

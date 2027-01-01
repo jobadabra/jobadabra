@@ -1,6 +1,7 @@
 """The scout's feed-pass timer (src/scout_timing.py): it counts the three local reads while the pass runs, prints one line, and leaves every function as it was."""
 import io
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -14,12 +15,12 @@ from src.ai import decide
 class FeedPassTimingTest(unittest.TestCase):
     def test_each_job_systems_time_and_waits_are_told_apart(self):
         out = io.StringIO()
-        with mock.patch.object(host_pace, 'sleep', lambda seconds: None), redirect_stdout(out), scout_timing.feed_pass(1) as tally:
+        with mock.patch.object(host_pace, 'sleep', lambda seconds: time.sleep(0.02)), redirect_stdout(out), scout_timing.feed_pass(1) as tally:
             scout_timing.read_feed(lambda item: host_pace.sleep(1) or {})((('greenhouse', 'a'), {}))
             scout_timing.read_feed(lambda item: {'skipped': True})((('lever', 'b'), {}))
         line = [text for text in out.getvalue().splitlines() if 'by job system' in text][0]
         self.assertIn('greenhouse 0.0 (0.0) 1', line)
-        self.assertGreater(tally.systems['greenhouse'][2], 0)   # the wait is the feed's system's, not nobody's
+        self.assertGreaterEqual(tally.systems['greenhouse'][2], 0.02)   # the wait is the feed's system's, not nobody's
         self.assertNotIn('lever', line)
 
     def test_counts_calls_while_the_pass_runs_and_restores_the_functions(self):

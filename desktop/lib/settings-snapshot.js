@@ -103,7 +103,7 @@ export const SKIP = {
   // Not settings: the scan reads `settings.json` in a comment or a string.
   fileNames: ['js', 'json', 'mjs'],
   // The yes to a copy on our servers: the account's own record on the site says it; kept here only so the app knows without asking.
-  storeConsent: ['storeConsent', 'storeStopped', 'storeCopiedAt', 'storeAsked'],
+  storeConsent: ['storeConsent', 'storeId', 'storeStopped', 'storeCopiedAt', 'storeAsked'],
   // The demo, tests and dev builds only.
   demoAndTests: ['anthropicKeyTest', 'claudeReadyTest', 'demoBrowser', 'demoDetailsReview', 'demoExtensionUpdate', 'demoFacts', 'demoLearnedSources', 'demoLetterSetup', 'demoLinkOff', 'demoLinkSilent', 'demoPaused',
     'demoListMeanings', 'demoNotLearned', 'demoOlder', 'demoSetAside', 'demoTriageMatch', 'demoTriageReads', 'demoWhich', 'test', 'testChannel', 'testMode'],
@@ -118,7 +118,7 @@ export const SKIP = {
     'lastMailAt', 'lastMailOkAt', 'mailAfterSend', 'sentJobs', 'owedSends', 'lastRunVersion', 'lastScoutAt', 'lastSearchAt', 'lastSearchOk', 'lastSearchStartedAt', 'searchRetries', 'lastStartedVersion', 'leaveAsked', 'mailAutomationOnAt',
     'mailPressesWritten', 'mailRowsAppOff', 'notificationsHintAt', 'mailRowsPressed', 'mailRowsSettled', 'missingFactsOffered', 'nextStep', 'notifyEmailAt', 'notifyOffer', 'onboarding', 'ownKeyHintSeen', 'planWarned',
     'profileMovedAt', 'ready', 'refusedCheckWaiting', 'refusedIncognitoWaiting', 'refusedOffer', 'reminded', 'reportedFailures', 'reportsSent', 'runsSyncedTo', 'scoutDefaultPinned',
-    'searchChangedAt', 'setupFurthest', 'setupLeft', 'shareEmployersChosen', 'siteTokenWait', 'storeTextsWin', 'surveyTidy', 'surveyTries', 'tailorOffer', 'unsureMessageAt', 'updateTold', 'updateTried',
+    'searchChangedAt', 'setupFurthest', 'setupLeft', 'shareEmployersChosen', 'siteTokenWait', 'storeTextsWin', 'surveyTidy', 'surveyTries', 'tailorOffer', 'unsureMessageAt', 'updateCheckFailedAt', 'updateFoundSent', 'updateTold', 'updateTried',
     'waitingMessageAt', 'windowBackAt', 'windowSeenAt', 'wizardStep', 'workRightsMovedAt', 'workspaceReady'],
   // The person's own data or a credential's place: never sent, not even as a flag.
   personal: ['answeredBefore', 'answeredKey', 'answeredQuestions', 'backupFolder', 'contact', 'contactAsks', 'cvName', 'dailyMessage', 'declarationUses', 'dismissedQuestions', 'factHistory', 'factWording', 'hiddenQuestions', 'installSource', 'keptTypos', 'linkedinImport',

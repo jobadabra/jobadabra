@@ -23,7 +23,7 @@ def scheduled_updates(args, stores, run, open_urls, datetime):
             run['warnings'].append(f'ledger sync skipped: {reason}')
         # Saved / Kit ready jobs whose posting was taken down (their board confirms it) → Closed, named in the report.
         try:
-            summary, run['gone_titles'] = ledger_store.close_gone(stores, open_urls)
+            summary, run['gone_titles'] = ledger_store.close_gone(stores)
             print(summary)
         except Exception as error:
             reason = notion_outage.said(error) if stores.name == 'notion' and notion_outage.is_unreachable(error) else f'{type(error).__name__}: {error}'
