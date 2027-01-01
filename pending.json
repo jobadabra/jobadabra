@@ -1,9 +1,5 @@
 [
  {
-  "group": "Profile",
-  "label": "Build a CV with the AI"
- },
- {
   "group": "Settings",
   "label": "Overview"
  },
@@ -18,5 +14,9 @@
  {
   "group": "Focus",
   "label": "Suggestions"
+ },
+ {
+  "group": "Jobs",
+  "label": "Show jobs as a list"
  }
 ]
