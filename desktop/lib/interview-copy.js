@@ -123,8 +123,8 @@ function newFolder(parent, name) {
  * or audio is lacking: only where all of it is and the person was told so (`what.textOnly`) are the words saved alone. Part of the audio is never saved. */
 export async function saveCopy(storage, what, parent, {call = engine.call, free = freeBytes} = {}) {
   const lacking = await level(storage, what, call, free);
-  const {title, date, texts, files, missing, partial} = await gather(storage, what, call);
-  const short = lacking || partial || missing;
+  const {title, date, texts, files, recorded, missing, partial} = await gather(storage, what, call);
+  const short = (lacking && (recorded || files.length)) || partial || missing;
   if (short && (files.length || !what.textOnly)) throw new Error('a recording is not here');
   mustFit(parent, files.reduce((sum, file) => sum + fs.statSync(file).size, 0) + Object.values(texts).join('').length * 4, free);
   const folder = newFolder(parent, folderName(title, date));

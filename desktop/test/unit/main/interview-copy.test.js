@@ -110,6 +110,12 @@ test('a fetched recording is what the account lists, and a full disk saves nothi
   assert.deepEqual(fs.readdirSync(full.place), []);
 });
 
+test('an interview that was never recorded is copied also when the account cannot be asked', async () => {
+  const one = setup({store: 'server', local: false, record: {input: 'Transcript'}});
+  const call = async (storage, group, name, args) => { if (group === 'files' && name === 'list') throw new Error('offline'); return one.call(storage, group, name, args); };
+  assert.ok(fs.existsSync(await saveCopy(one.storage, {pageId: ID}, one.place, {call})));
+});
+
 test('audio that is nowhere is said before the person chooses', async () => {
   const one = setup({local: false});
   assert.deepEqual(await copyInfo(one.storage, {pageId: ID}, {call: one.call}), {missing: true, accountToo: false});
