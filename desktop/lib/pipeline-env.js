@@ -27,6 +27,7 @@ import {mailOffEnv} from './mail-choices.js';
 import {euresOn} from './eures-on.js';
 import {guestEnv} from './linkedin-guest-on.js';
 import {CONFIG_FILES, cleanConfigFiles, copyWithoutNotes} from './config-text.js';
+import {SITE} from './updater.js';
 
 export const REPO = ROOT;
 const OVERRIDE = process.env.JOBADABRA_MODEL_OVERRIDE;   // set only by the end-to-end journey (desktop/e2e): every step on one cheap model
@@ -94,7 +95,8 @@ const logFiles = () => ({
 function accountEnv(storage, settings) {
   if (settings.store !== 'server') return {};
   const pairs = [['JOBADABRA_DEVICE_TOKEN', 'JOBADABRA_DEVICE_TOKEN'], ['JOBADABRA_ACCOUNT_ID', 'JOBADABRA_DEVICE_ACCOUNT']];
-  return Object.fromEntries(pairs.map(([variable, name]) => [variable, storage.secret(name)]).filter(([, value]) => value));
+  // The engine reaches the same site as the app: a run pointed at another one (a test's stand-in) must not send to ours.
+  return {JOBADABRA_SITE: SITE, ...Object.fromEntries(pairs.map(([variable, name]) => [variable, storage.secret(name)]).filter(([, value]) => value))};
 }
 
 /** The env protocol number the app sends; src/paths.py ENV_VERSION is the engine's minimum. Bump both together (test/unit/main/env-version.test.js). */

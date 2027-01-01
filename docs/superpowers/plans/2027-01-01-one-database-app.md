@@ -4,8 +4,8 @@ With Always on, a person's jobs and applications live in one database on our ser
 
 ## Progress
 
-- [x] 1/4 Say when a person, not a run, set a job's status
-- [x] 2/4 The account's database as a store behind the usual interface (engine and window), not offered yet
+- [x] 1/4 Say when a person, not a run, set a job's status (proof: desktop/test/guards/rules/stage-writes-say-who.test.js @69adfd6)
+- [x] 2/4 The account's database as a store behind the usual interface (engine and window), not offered yet (proof: tests/unit/stores/test_store_server.py @71b5501)
 - [ ] 3/4 Its connection to our servers, this computer's sign-in, and files
 - [ ] 4/4 Offered behind a switch, for one account first
 

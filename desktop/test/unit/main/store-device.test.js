@@ -48,6 +48,15 @@ test('without this install\'s proof nothing is asked and nothing is offered', as
   assert.equal(await device.offered({}, {fetcher: stand.fetcher, key: async () => { throw new Error('no token'); }}), false);
 });
 
+test('the engine is given the same site as the app, and only with the account store chosen', async () => {
+  const {pipelineEnv} = await import('../../../lib/pipeline-env.js');
+  const {SITE} = await import('../../../lib/updater.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-account-env-'));
+  const storage = chosen => { const made = createStorage(dir, {encrypt: value => value, decrypt: value => value}); made.saveSettings({store: chosen}); return made; };
+  assert.equal(pipelineEnv(storage('server'), {}).JOBADABRA_SITE, SITE);
+  assert.equal(pipelineEnv(storage('sqlite'), {}).JOBADABRA_SITE, undefined);
+});
+
 test('signing out tells the site and removes the token, also when the site cannot be told', async () => {
   for (const [answer, told] of [[{body: {ok: true}}, true], [new Error('offline'), false]]) {
     const one = storage(), {calls, fetcher} = site(answer);
