@@ -107,6 +107,8 @@ export const SKIP = {
   // The demo, tests and dev builds only.
   demoAndTests: ['anthropicKeyTest', 'claudeReadyTest', 'demoBrowser', 'demoDetailsReview', 'demoExtensionUpdate', 'demoFacts', 'demoLearnedSources', 'demoLetterSetup', 'demoLinkOff', 'demoLinkSilent', 'demoPaused',
     'demoListMeanings', 'demoNotLearned', 'demoOlder', 'demoSetAside', 'demoTriageMatch', 'demoTriageReads', 'demoWhich', 'test', 'testChannel', 'testMode'],
+  // The scores a search cut off by a stopped AI is still owed (lib/ai-owed.js): the app's own bookkeeping, not a choice; ai_paused already says the AI stopped.
+  scoresOwed: ['aiOwed'],
   // Technical reports itself: a snapshot is only ever sent while it is on.
   reports: ['firstSearchTracked', 'telemetry', 'telemetryHealthAt', 'telemetryId', 'telemetryLooks', 'telemetryRuns'],
   // A mark of when something ran, was asked, told or offered: no choice of the person's.
