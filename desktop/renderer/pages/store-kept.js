@@ -40,7 +40,7 @@ export async function stop({again = false, pilot = window.pilot, ask = askConsen
 export function stateLines(held, {stopped, copiedAt} = {}, now = Date.now()) {
   if (!held?.at || held.owed) return [];
   const at = new Date(copiedAt || NaN), time = Number.isNaN(at.getTime()) ? '' : at.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
-  const when = at.toDateString() === new Date(now).toDateString() ? word('todayAt', {time}) : word('onAt', {day: shortDay(copiedAt), time});
+  const when = at.toDateString() === new Date(now).toDateString() ? word('todayAt', {time}) : word('onAt', {day: shortDay(copiedAt, now), time});
   return [WORDS.stopped[stopped], time ? WORDS.copied(when) : WORDS.none, stopped === 'many gone' && WORDS.heldBack].filter(Boolean);
 }
 
