@@ -40,7 +40,7 @@ export {python} from './engine-python.js';   // moved to its own file (lib/keych
 /** The files the account holds of a moved computer, as last carried (lib/store/carry.js); {} before a move or with no record.
  * Why (2 Jan 2027): an example put where one of these had gone missing was then carried as the person's own change and emptied the account's search settings. The next carry brings the account's file back. */
 function accountHeld(storage) {
-  if (storage.settings().store !== 'server') return {};
+  if (storage.settings?.().store !== 'server') return {};   // a screen test hands a storage of paths only
   try { return JSON.parse(fs.readFileSync(path.join(cacheFolder(storage, storage.secret('JOBADABRA_DEVICE_ACCOUNT')), 'carried.json'), 'utf8')).files || {}; } catch { return {}; }
 }
 
