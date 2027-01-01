@@ -1,4 +1,5 @@
 """Guard: data — the account store loses no change: everything written reaches the site, once and in order, and waits there is no connection (src/stores/server.py)."""
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -225,6 +226,27 @@ class ServerStoreTests(unittest.TestCase):
                 self.mac.applications.create({**JOB, 'url': f'{JOB["url"]}-{number}'}, 'Saved')
             self.assertEqual(calls, [])
         self.assertEqual(calls, [200, 1])
+
+    def test_a_change_still_waiting_follows_its_job_to_the_id_the_site_holds(self):
+        self.site.offline = True
+        row = self.mac.applications.create(JOB, 'Saved')
+        self.mac.events.add(row['id'], 'note', '2027-01-01T10:00:00Z', note='called')
+        sync = self.mac.sync
+        sync.collect()
+        sync._adopt('applications', row['id'], 'moved-id')
+        waiting = [json.loads(queued['op']) for queued in sync.db.execute("SELECT op FROM sync_queue WHERE tbl = 'events'")]
+        self.assertEqual([op['set']['app_id'] for op in waiting], ['moved-id'])
+
+    def test_what_the_deleted_data_refused_does_not_block_a_later_move(self):
+        real = self.site._one
+        self.site._one = lambda op: {'opId': op['opId'], 'status': 'invalid'}
+        self.mac.applications.create(JOB, 'Saved')
+        self.site._one = real
+        with self.assertRaises(server.NotSettled):
+            self.mac.sync.settle()
+        with self.assertLogs(server.log, 'WARNING'):
+            self.mac.sync._begin_again()
+        self.assertIsNone(self.mac.sync.settle())
 
     def test_the_queue_outlives_the_app(self):
         env = folder(self)

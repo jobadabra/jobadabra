@@ -220,6 +220,12 @@ class Sync:
                         (site_id, base.url_key(data['url']), data['stage'] or '', json.dumps({**data, 'id': site_id}, ensure_ascii=False)))
         for row in sections:
             self.db.execute('INSERT INTO sections (app_id, name, markdown) VALUES (?, ?, ?)', (site_id, row['name'], row['markdown']))
+        # A change already waiting would go out still pointing at the old id.
+        for waiting in self.db.execute('SELECT seq, op FROM sync_queue').fetchall():
+            op = json.loads(waiting['op'])
+            if op.get('set', {}).get('app_id') == key:
+                op['set']['app_id'] = site_id
+                self.db.execute('UPDATE sync_queue SET op = ? WHERE seq = ?', (json.dumps(op, ensure_ascii=False), waiting['seq']))
         for linked in ARCHIVABLE:
             self.db.execute(f"UPDATE {linked} SET data = json_set(data, '$.app_id', ?) WHERE json_extract(data, '$.app_id') = ?", (site_id, key))
 
@@ -235,7 +241,8 @@ class Sync:
     def _begin_again(self):
         """409: the unsent changes are kept in a file of their own and never sent; the cache is emptied, to be loaded from the start."""
         self.collect()
-        unsent = [json.loads(row['op']) for row in self.db.execute('SELECT op FROM sync_queue ORDER BY seq')]
+        # What the deleted data had refused goes into the same file: kept, and no longer in a move's way.
+        unsent = [json.loads(row['op']) for table in ('sync_aside', 'sync_queue') for row in self.db.execute(f'SELECT op FROM {table} ORDER BY seq')]
         if unsent:
             path = self.folder / f'unsent-{uuid.uuid4().hex[:8]}.json'
             path.write_text(json.dumps(unsent, ensure_ascii=False), encoding='utf-8')
@@ -355,7 +362,7 @@ class Sync:
 
     def _empty(self):
         with self.db, self._unnoted():
-            for table in (*KEYS, 'sections', 'sync_queue', 'sync_seen', 'sync_dirty', 'sync_mark'):
+            for table in (*KEYS, 'sections', 'sync_queue', 'sync_aside', 'sync_seen', 'sync_dirty', 'sync_mark'):
                 self.db.execute(f'DELETE FROM {table}')
         for name in base.TEXTS:
             self.stores.texts.path(name).unlink(missing_ok=True)

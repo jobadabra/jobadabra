@@ -16,6 +16,14 @@ const SENT = ['profile', 'answers', 'knowledge'];   // src/stores/base.py TEXTS;
 /** The account's cache, as src/stores/server.py cache_env: data/account/<first 16 of SHA-256 of the account>. */
 export const cacheFolder = (storage, account = '') => path.join(storage.path('data'), 'account', createHash('sha256').update(account).digest('hex').slice(0, 16));
 
+// The last change of each file, so that the next waits for it: two quick edits of one page would else both read the old text, and one would be lost.
+const turns = new Map();
+const inTurn = file => work => {
+  const done = (turns.get(file) || Promise.resolve()).then(work);
+  turns.set(file, done.catch(() => {}));
+  return done;
+};
+
 /**
  * The account's store for the window: {name, label, caps, page(name), runs, link, textLink}. `account` names the cache (the signed-in account), `call` is the
  * engine. A page reads its file in the cache ('' when there is none; another read failure throws) and writes by `texts.set`; a refused call throws.
@@ -26,7 +34,7 @@ export function open(storage, {call = engine.call, account = ''} = {}) {
     if (!SENT.includes(name)) throw new Error(`No text called ${name}`);
     const file = path.join(cacheFolder(storage, account), 'texts', `${name}.md`);
     const read = () => { try { return fs.readFileSync(file, 'utf8'); } catch (error) { if (error.code === 'ENOENT') return ''; throw error; } };
-    return pageOver(read, markdown => call(storage, 'texts', 'set', {name, markdown}));
+    return pageOver(read, markdown => call(storage, 'texts', 'set', {name, markdown}), inTurn(file));
   };
   return {name: NAME, label: LABEL, caps: CAPS, page, runs: runsThrough(storage, call), link: () => null, textLink: () => null};
 }

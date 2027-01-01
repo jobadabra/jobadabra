@@ -17,6 +17,15 @@ test('the cache folder is the one the engine computes: data/account/<hash of the
   assert.equal(server.cacheFolder(one), path.join(one.path('data'), 'account', 'e3b0c44298fc1c14'));
 });
 
+test('two quick edits of one page both stay, though each save takes a while', async () => {
+  const one = storage(), file = path.join(server.cacheFolder(one, 'a'), 'texts', 'profile.md');
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  const call = async (...args) => { await new Promise(done => setTimeout(done, 5)); fs.writeFileSync(file, args[3].markdown); };
+  const opened = server.open(one, {account: 'a', call});
+  await Promise.all([opened.page('profile').append(['first']), opened.page('profile').append(['second'])]);
+  assert.match(await opened.page('profile').text(), /first\nsecond/);
+});
+
 test('a page reads the cache and writes through the engine, never the file itself', async () => {
   const one = storage(), calls = [];
   const opened = server.open(one, {account: 'a@b.c', call: async (...args) => { calls.push(args.slice(1)); }});

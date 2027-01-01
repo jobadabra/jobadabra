@@ -30,16 +30,17 @@ const reportLines = value => {
     : rows.map(row => row.replace(/^- /, ''));
 };
 
-// One text page over a Markdown file: `read()` gives it, `save(markdown)` keeps it (the account's store sends it on, too).
-export function pageOver(read, save) {
-  const edit = change => save(change(read()));
+// One text page over a Markdown file: `read()` gives it, `save(markdown)` keeps it (the account's store sends it on, too). Where saving takes a while,
+// `inTurn(work)` runs one change at a time, so that the next one reads what this one saved.
+export function pageOver(read, save, inTurn = work => work()) {
+  const edit = change => inTurn(() => save(change(read())));
   return {
     blocks: async () => md.blocks(read()),
     outline: async () => md.outline(read()),
     text: async () => md.readable(read()),
-    write: async markdown => save(String(markdown).replace(/\s*$/, '\n')),
+    write: async markdown => inTurn(() => save(String(markdown).replace(/\s*$/, '\n'))),
     setText: async (block, value) => edit(text => md.setText(text, block, value)),
-    async remove(block, {ifUnchanged = false} = {}) {
+    remove: async (block, {ifUnchanged = false} = {}) => inTurn(async () => {
       const text = read();
       if (ifUnchanged) {
         const outline = md.outline(text), current = outline.flatMap(item => item.rows || [item]).find(item => item.id === block.id);
@@ -47,14 +48,14 @@ export function pageOver(read, save) {
       }
       await save(md.remove(text, block));
       return true;
-    },
+    }),
     append: async values => { if (values.length) await edit(text => md.append(text, values)); },
     insertAfter: async (blockId, values) => edit(text => md.insertAfter(text, blockId, values)),
-    async appendHeading(value) {
+    appendHeading: async value => inTurn(async () => {
       const [text, id] = md.appendHeading(read(), value);
       await save(text);
       return id;
-    },
+    }),
     setCell: async (row, index, value) => edit(text => md.setCell(text, row, index, value)),
   };
 }
