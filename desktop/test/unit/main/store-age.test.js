@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {byKey} from '../../../lib/store-age.js';
 import {WORDS_VERSION} from '../../../lib/store-consent.js';
-import {pushStore, STATE_FILE} from '../../../lib/store-push.js';
+import {OPS_MAX, pushStore, STATE_FILE} from '../../../lib/store-push.js';
 
 const URL = 'https://jobs.example.test/a', HOUR = 3_600_000, NOW = Date.parse('2026-12-31T12:00:00Z');
 const computer = () => {
@@ -51,6 +51,20 @@ test("a change the person did not make carries no age: unknown, or a program's v
     const {ops} = await push({age: 7200}, changed);
     assert.deepEqual(ops.map(op => op.age), [undefined]);
   }
+});
+
+test('the second try is on disk at once: a later batch that fails does not lose it', async () => {
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try {
+    const s = site({age: 7200}), mac = computer(), row = (id, url) => ({id, url, url_key: url, stage: 'Dismissed'});
+    const applications = [row('r', URL), ...Array.from({length: OPS_MAX}, (_, i) => row(`f${i}`, `${URL}/${i}`))];
+    let requests = 0;
+    const lost = async batch => { if (++requests > 1) throw new Error('offline'); return s.post(batch); };
+    const options = {tables: {applications, matches: []}, changed: mine, ask: async () => ({open: true}), now: () => NOW};
+    assert.equal((await pushStore(mac, {...options, post: lost})).reason, 'offline');
+    await pushStore(mac, {...options, post: s.post});
+    assert.deepEqual(s.ops.filter(op => op.urlKey === URL).map(op => op.was), [undefined, {stage: 'Saved'}]);
+  } finally { delete process.env.JOBADABRA_SERVER_STORE; }
 });
 
 test("two spellings of one job: each field's later change, under its link key", () => {

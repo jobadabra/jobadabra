@@ -176,7 +176,8 @@ function count(counts, op, result) {
 }
 
 async function send(storage, state, post, counts) {
-  const save = () => storage.writeText(STATE_FILE, JSON.stringify(state)), more = [];
+  const save = () => storage.writeText(STATE_FILE, JSON.stringify(state));
+  let again = false;
   for (const batch of batches(state.pending)) {
     if (!storeConsent.agreed(storage)) return 'no consent';   // taken back while we were sending
     save();   // the opIds are on disk before they leave
@@ -186,7 +187,7 @@ async function send(storage, state, post, counts) {
     counts.asked = true;
     const results = new Map((answer.results || []).map(result => [result.opId, result]));
     if ([...results.values()].some(result => result.why === 'no consent')) return 'no consent';
-    const done = new Set();
+    const done = new Set(), more = [];
     for (const item of batch) {
       const result = results.get(item.op.opId);
       if (!settle(state, item, result)) continue;
@@ -194,10 +195,11 @@ async function send(storage, state, post, counts) {
       count(counts, item.op, result);
       more.push(...[pushAgain(item, result, counts.now(), () => crypto.randomUUID())].filter(Boolean));
     }
-    state.pending = state.pending.filter(item => !done.has(item.op.opId));
+    state.pending = [...state.pending.filter(item => !done.has(item.op.opId)), ...more];   // a second try is on disk with the result that asks for it
+    again ||= more.length > 0;
     save();
   }
-  if (more.length) { state.pending.push(...more); return send(storage, state, post, counts); }   // once each: the second try asks for no third
+  if (again) return send(storage, state, post, counts);   // once each: the second try asks for no third
   return state.pending.length ? 'busy' : null;
 }
 
