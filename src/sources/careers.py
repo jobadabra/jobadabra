@@ -104,12 +104,14 @@ def _places():
 
 
 def _named(text, match):
-    """Whether this match is written as a place's name. On a page with capitals and small letters, a name is capitalised, and a word that opens a
-    line or sentence and runs on in small letters is ordinary wording: "Nice to have" is no place, "Nice, France" and "based in Nice." are."""
+    """Whether this match is written as a place's name: "Nice to have" is no place, "Nice, France" and "based in Nice." are.
+
+    Why (1 Jan 2027): a Basel posting was listed under "Basel, Switzerland, Nice". On text with capitals and small letters a name is capitalised,
+    and a word that opens a line or sentence and runs on in small letters is ordinary wording; text all in one case says neither."""
     if text.islower() or text.isupper():
         return True
     before, after = text[:match.start()].rstrip(' \t'), re.match(r'[ \t]+(\S)', text[match.end():])
-    opens = not before or before[-1] in '\n.!?•·*-–'
+    opens = not before or before[-1] in '\n.!?•·*-–●▪‣◦■'
     return not match.group(0)[0].islower() and not (opens and after and after.group(1).islower())
 
 
@@ -123,8 +125,9 @@ def job_from_page(markup, url):
     body = re.sub(r'<(script|style|noscript|nav|header|footer)\b.*?</\1>', ' ', markup, flags=re.S | re.I)
     text = ats.plain(body)
     found = []
-    for match in _places().finditer(text[:6000]):
-        if not _named(text, match):
+    head = text[:6000]
+    for match in _places().finditer(head):
+        if not _named(head, match):
             continue
         word = match.group(0).strip().title()
         if word not in found:

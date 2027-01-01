@@ -21,6 +21,10 @@ class PagePlaces(unittest.TestCase):
         self.assertEqual(places('You work in Basel.', 'Nice to have: experience with containers'), 'Basel')
         self.assertEqual(places('Requirements • Nice to have a degree', 'Based in Switzerland'), 'Switzerland')
         self.assertEqual(places('- Nice if you know Go'), '')
+        self.assertEqual(places('● Nice to have a degree'), '')
+
+    def test_case_is_judged_where_places_are_read(self):
+        self.assertEqual(places('NICE TO HAVE', 'A DEGREE. ' * 700, 'and a footnote'), 'Nice')   # all capitals where read: as before
 
     def test_a_word_written_small_is_no_place(self):
         self.assertEqual(places('We are nice people in Basel'), 'Basel')
