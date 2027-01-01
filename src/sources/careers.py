@@ -103,6 +103,16 @@ def _places():
     return place_regex([*groups.get('top_tier', []), *groups.get('country_wide', []), *groups.get('abroad', [])] or [r'(?!x)x'])
 
 
+def _named(text, match):
+    """Whether this match is written as a place's name. On a page with capitals and small letters, a name is capitalised, and a word that opens a
+    line or sentence and runs on in small letters is ordinary wording: "Nice to have" is no place, "Nice, France" and "based in Nice." are."""
+    if text.islower() or text.isupper():
+        return True
+    before, after = text[:match.start()].rstrip(' \t'), re.match(r'[ \t]+(\S)', text[match.end():])
+    opens = not before or before[-1] in '\n.!?•·*-–'
+    return not match.group(0)[0].islower() and not (opens and after and after.group(1).islower())
+
+
 def job_from_page(markup, url):
     """A job from a page with no job data: the main heading is the title, the page text the description, the place is any of your places
     the text names. Rough on purpose: read_page_from asks the AI whether the page is one posting (one_posting.py; the title filter alone kept a
@@ -114,6 +124,8 @@ def job_from_page(markup, url):
     text = ats.plain(body)
     found = []
     for match in _places().finditer(text[:6000]):
+        if not _named(text, match):
+            continue
         word = match.group(0).strip().title()
         if word not in found:
             found.append(word)
