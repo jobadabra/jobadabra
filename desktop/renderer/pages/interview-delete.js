@@ -18,8 +18,17 @@ export async function askDelete(question, what, {iv, failed, popup}) {
   const said = await answer;
   if (said === 1) return {copied: false};
   if (said !== 0) return null;
-  const saved = await iv.saveCopy(what, say('copyAndDelete'));
+  const saved = await iv.saveCopy({...what, textOnly: !!info.missing}, say('copyAndDelete')).catch(() => ({ok: false}));
   if (saved?.ok) return {copied: true};
   if (!saved?.cancelled) failed(say('copyFailed'));
   return null;
+}
+
+/** Discard in the editor: asks about the recording open at the press, and discards that one, whatever was opened while the question was up.
+ * `current()` -> the open one's id. -> the discarded id, or null. */
+export async function discardAsked(question, {current, iv, failed, popup}) {
+  const draftId = current();
+  if (!draftId || !await askDelete(question, {draftId}, {iv, failed, popup})) return null;
+  await iv.discard(draftId);
+  return draftId;
 }

@@ -23,52 +23,87 @@ async function localRecordings(storage, pageId, call) {
   return (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(name => belongs(name, pageId, ids) === 'delete');
 }
 
-// Recordings this computer lacks and the account holds are brought here before anything is said or copied; a large one lies there in pieces.
-async function fetchRecordings(storage, pageId, call) {
-  const ids = (await call(storage, 'interviews', 'list')).map(each => String(each.id));
-  const whole = new Map();
-  for (const {name} of await call(storage, 'files', 'list') || []) {
-    const base = name.replace(PIECE, '');
-    if (!base.startsWith('recordings/') || base.includes('..') || belongs(path.posix.basename(base), pageId, ids) !== 'delete') continue;
-    whole.set(base, [...(whole.get(base) || []), name]);
-  }
-  for (const [base, parts] of whole) {
-    const file = storage.path(base), half = `${file}.private-tmp`, one = `${half}-piece`;
-    if (fs.existsSync(file) || (PIECE.test(parts[0]) && parts.length !== Number(PIECE.exec(parts[0])[2]))) continue;
-    try {
-      fs.mkdirSync(path.dirname(file), {recursive: true});
-      fs.rmSync(half, {force: true});
-      for (const part of parts.sort()) {
-        if (!await call(storage, 'files', 'get', {name: part, path: one})) throw new Error('not there any more');
-        fs.appendFileSync(half, fs.readFileSync(one));
-      }
-      fs.renameSync(half, file);
-    } finally { fs.rmSync(half, {force: true}); fs.rmSync(one, {force: true}); }
-  }
+const freeBytes = dir => { const at = fs.statfsSync(dir); return at.bavail * at.bsize; };
+function mustFit(dir, bytes, free) { if (free(dir) < bytes + 10_000_000) throw Object.assign(new Error('not enough room on the disk'), {code: 'ENOSPC'}); }
+
+// A large recording lies on the account in pieces: they are joined in their own order, only a whole set, each as the account lists it.
+async function joinPieces(storage, base, parts, call) {
+  const file = storage.path(base), half = `${file}.private-tmp`, one = `${half}-piece`;
+  if (fs.existsSync(file)) return;
+  const numbered = parts.map(({name, sha256}) => ({name, sha256, at: Number(PIECE.exec(name)?.[1] || 1), of: Number(PIECE.exec(name)?.[2] || 1)})).sort((a, b) => a.at - b.at);
+  if (numbered.some((part, i) => part.at !== i + 1 || part.of !== numbered.length)) throw new Error('not every piece is there');
+  try {
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    fs.rmSync(half, {force: true});
+    for (const {name, sha256} of numbered) {
+      if (!await call(storage, 'files', 'get', {name, path: one})) throw new Error('not there any more');
+      if (sha256 && sha(one) !== sha256) throw new Error('not what the account lists');
+      fs.appendFileSync(half, fs.readFileSync(one));
+    }
+    fs.renameSync(half, file);
+  } finally { fs.rmSync(half, {force: true}); fs.rmSync(one, {force: true}); }
 }
 
-/** What there is to copy -> {title, date, texts: {file name: words}, files: [paths], missing: there was audio and none is here}. It throws when the interview cannot be read. */
-async function gather(storage, {pageId, draftId, job = ''}, call) {
-  if (draftId) {
-    const meta = interviews.get(storage, draftId);
-    if (!meta) throw new Error('the recording could not be read');
-    const here = [meta.file, meta.callFile].filter(Boolean).map(name => storage.path(path.join('interviews', draftId, name))).filter(file => fs.existsSync(file));
-    return {title: meta.title, date: meta.createdAt, texts: {'transcript.txt': interviews.transcript(storage, draftId) || '', 'interview.txt': [meta.title, meta.createdAt].filter(Boolean).join('\n')},
-      files: here, missing: meta.kind === 'audio' && !here.length};
-  }
+// Recordings this computer lacks and the account holds are brought here before anything is said or copied. One that cannot be brought does not stop the
+// others. -> whether one the account lists may still not be here: a fetch failed, or the account could not be asked.
+async function fetchRecordings(storage, pageId, call, free) {
+  const whole = new Map();
+  try {
+    const ids = (await call(storage, 'interviews', 'list')).map(each => String(each.id));
+    for (const held of await call(storage, 'files', 'list') || []) {
+      const {name} = held, base = name.replace(PIECE, '');
+      if (!base.startsWith('recordings/') || base.includes('..') || belongs(path.posix.basename(base), pageId, ids) !== 'delete') continue;
+      whole.set(base, [...(whole.get(base) || []), held]);
+    }
+    mustFit(storage.dir, [...whole].filter(([base]) => !fs.existsSync(storage.path(base))).flatMap(([, parts]) => parts).reduce((sum, part) => sum + (part.size || 0), 0), free);
+  } catch { return true; }
+  let lacking = false;
+  for (const [base, parts] of whole) await joinPieces(storage, base, parts, call).catch(() => { lacking = true; });
+  return lacking;
+}
+
+// A recording kept by this computer: its folder's name is a plain id, never a path.
+function draftOf(storage, draftId) {
+  const meta = /^[\w-]+$/.test(String(draftId)) && interviews.get(storage, draftId);
+  if (!meta) throw new Error('the recording could not be read');
+  return meta;
+}
+
+// The saved interview's own words, notes and audio.
+async function savedPart(storage, pageId, job, call) {
   const record = await call(storage, 'interviews', 'get', {interview_id: String(pageId)});
   if (!record?.id) throw new Error('the interview could not be read');
   const date = record.at || record.created_at || '';
   const files = (await localRecordings(storage, pageId, call)).map(name => storage.path(path.join('recordings', name)));
-  return {title: record.title, date, files, missing: record.input === 'Recording' && !files.length,
+  return {title: record.title, date, files, recorded: record.input === 'Recording', missing: record.input === 'Recording' && !files.length, partial: false,
     texts: {'transcript.txt': record.transcript || '', 'review-and-notes.md': record.review || '', 'interview.txt': [record.title, date.slice(0, 10), record.round, job].filter(Boolean).join('\n')}};
 }
 
-/** Said before the person chooses. -> {missing: the copy would have the text only, accountToo: a delete reaches the other computers}. */
-export async function copyInfo(storage, what, {call = engine.call} = {}) {
-  const accountToo = storage.settings().store === 'server';
-  if (accountToo && what.pageId) await fetchRecordings(storage, what.pageId, call).catch(() => {});   // not fetched: it is then said to be missing
-  return {missing: (await gather(storage, what, call)).missing, accountToo};
+/** What there is to copy -> {title, date, texts: {file name: words}, files: [paths], missing: there was audio and none is here}. A recording that was saved
+ * has both its own files and the saved interview's. It throws when either cannot be read. */
+async function gather(storage, {pageId, draftId, job = ''}, call) {
+  if (!draftId) return savedPart(storage, pageId, job, call);
+  const meta = draftOf(storage, draftId);
+  const named = [meta.file, meta.callFile].filter(Boolean), here = named.map(name => storage.path(path.join('interviews', draftId, name))).filter(file => fs.existsSync(file));
+  const saved = meta.pageId ? await savedPart(storage, meta.pageId, job, call) : null;
+  const words = interviews.transcript(storage, draftId) || saved?.texts['transcript.txt'] || '';
+  const files = [...here, ...(saved?.files || [])];
+  const recorded = meta.kind === 'audio' || !!saved?.recorded;
+  return {title: meta.title, date: meta.createdAt, files, recorded, missing: recorded && !files.length, partial: !!here.length && here.length < named.length,
+    texts: {...saved?.texts, 'transcript.txt': words, 'interview.txt': saved?.texts['interview.txt'] || [meta.title, meta.createdAt].filter(Boolean).join('\n')}};
+}
+
+// -> whether a recording the account holds may still not be here.
+async function level(storage, what, call, free) {
+  const pageId = what.draftId ? draftOf(storage, what.draftId).pageId : what.pageId;
+  return storage.settings().store === 'server' && pageId ? fetchRecordings(storage, pageId, call, free) : false;
+}
+
+/** Said before the person chooses. -> {missing: there was audio and none can be had, so a copy holds the words only, accountToo: a delete reaches the others}. */
+export async function copyInfo(storage, what, {call = engine.call, free = freeBytes} = {}) {
+  const lacking = await level(storage, what, call, free);
+  const found = await gather(storage, what, call);
+  return {missing: found.missing || (lacking && found.recorded && !found.files.length), accountToo: storage.settings().store === 'server'};
 }
 
 function sha(file) {
@@ -84,9 +119,14 @@ function newFolder(parent, name) {
   }
 }
 
-/** Writes the copy under `parent` and reads it back. -> the folder. It throws, leaving nothing, when any file is not written whole. */
-export async function saveCopy(storage, what, parent, {call = engine.call} = {}) {
-  const {title, date, texts, files} = await gather(storage, what, call);
+/** Writes the copy under `parent` and reads it back. -> the folder. It throws, leaving nothing, when any file is not written whole, the disk has no room,
+ * or audio is lacking: only where all of it is and the person was told so (`what.textOnly`) are the words saved alone. Part of the audio is never saved. */
+export async function saveCopy(storage, what, parent, {call = engine.call, free = freeBytes} = {}) {
+  const lacking = await level(storage, what, call, free);
+  const {title, date, texts, files, missing, partial} = await gather(storage, what, call);
+  const short = lacking || partial || missing;
+  if (short && (files.length || !what.textOnly)) throw new Error('a recording is not here');
+  mustFit(parent, files.reduce((sum, file) => sum + fs.statSync(file).size, 0) + Object.values(texts).join('').length * 4, free);
   const folder = newFolder(parent, folderName(title, date));
   try {
     for (const [name, words] of Object.entries(texts)) {

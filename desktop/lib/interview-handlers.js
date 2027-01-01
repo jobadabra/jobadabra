@@ -120,6 +120,7 @@ export function registerInterviewHandlers(ctx) {
   ipcMain.handle('ivCopyInfo', async (_, what) => (DEMO ? {missing: false, accountToo: false}
     : copyInfo(storage, what).catch(() => ({missing: false, accountToo: storage.settings().store === 'server'}))));
   ipcMain.handle('ivSaveCopy', async (_, what, label) => {
+    if (DEMO) return {ok: false, cancelled: true};   // the demo's interviews are made up: nothing to write, nothing to delete
     const picked = await dialog.showOpenDialog(getWindow(), {buttonLabel: String(label || ''), properties: ['openDirectory', 'createDirectory']});
     if (picked.canceled || !picked.filePaths[0]) return {ok: false, cancelled: true};
     try { return {ok: true, folder: await saveCopy(storage, what, picked.filePaths[0])}; } catch (error) { appLog('interviews', `a copy was not saved: ${error.code || error.message}`); return {ok: false}; }

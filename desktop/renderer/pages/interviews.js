@@ -9,7 +9,7 @@ import {el, holdMenu, moreButton, pill} from '../components.js';
 import {searchSelect} from '../search-select.js';
 import {avatar, interviewJob, placeAndMode} from '../jobs-view.js';
 import {insightCard, insightSkeleton, insightView} from '../interview-insight.js';
-import {askDelete} from './interview-delete.js';
+import {askDelete, discardAsked} from './interview-delete.js';
 import {afterLoad, recordingSaid} from '../interview-library.js';
 import {humanError, plainError} from '../run-warnings.js';
 import {byStore, inNotion, storeName} from '../store-words.js';
@@ -479,10 +479,9 @@ export async function init() {
   });
   $('iv-save').addEventListener('click', () => saveToNotion(false)); $('iv-save-review').addEventListener('click', () => saveToNotion(true));
   $('iv-discard').addEventListener('click', async () => {
-    if (!ivOpen || !await askDelete(t('pagesDynamicFocusInterviews.m195', {"title": $('iv-title').value}), {draftId: ivOpen}, {iv, failed: words => message('iv-message', words, 'error')})) return;
-    await iv.discard(ivOpen);
-    ivOpen = null;
-    show($('iv-editor'), false);
+    const id = await discardAsked(t('pagesDynamicFocusInterviews.m195', {"title": $('iv-title').value}), {current: () => ivOpen, iv, failed: words => message('iv-message', words, 'error')});
+    if (!id) return;
+    if (ivOpen === id) { ivOpen = null; show($('iv-editor'), false); }
     renderDrafts(await iv.drafts());
   });
   $('iv-filter').addEventListener('input', renderSaved);

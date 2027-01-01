@@ -1,7 +1,7 @@
 // Guard: data. Nothing is deleted unless the person chose to: a copy that was cancelled or failed, and a closed window, delete nothing (renderer/pages/interview-delete.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {askDelete} from '../../../renderer/pages/interview-delete.js';
+import {askDelete, discardAsked} from '../../../renderer/pages/interview-delete.js';
 
 async function run(press, {saved = {ok: true}, info = {missing: false, accountToo: false}} = {}) {
   const asked = [], failures = [], copies = [];
@@ -33,4 +33,20 @@ test('the other computers and missing audio are said before the person chooses',
   const text = (await run(2, {info: {missing: true, accountToo: true}})).view.text;
   assert.match(text, /This also deletes it on your other computers\. You can save a copy first\./);
   assert.match(text, /The recording is not on this computer\. The copy would have the text only\./);
+});
+
+test('a copy asked for where audio is lacking says the person was told, and a call that is rejected is said', async () => {
+  assert.equal((await run(0, {info: {missing: true, accountToo: false}})).copies[0].textOnly, true);
+  assert.equal((await run(0)).copies[0].textOnly, false);
+  const iv = {copyInfo: async () => ({}), saveCopy: async () => { throw new Error('gone'); }}, failures = [];
+  assert.equal(await askDelete('Delete?', {draftId: 'a'}, {iv, popup: () => ({answer: Promise.resolve(0)}), failed: words => failures.push(words)}), null);
+  assert.deepEqual(failures, ['The copy could not be saved, so nothing was deleted.']);
+});
+
+test('Discard takes the recording that was asked about, also when another was opened while the question was up', async () => {
+  let open = 'first';
+  const gone = [], iv = {copyInfo: async () => ({}), discard: async id => gone.push(id)};
+  const popup = () => { open = 'second'; return {answer: Promise.resolve(1)}; };
+  assert.equal(await discardAsked('Delete?', {current: () => open, iv, popup, failed: () => {}}), 'first');
+  assert.deepEqual(gone, ['first']);
 });
