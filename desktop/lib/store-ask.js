@@ -46,6 +46,13 @@ export function setUnknown(storage, id) {
   storage.saveSettings({storeAsked: {...mine, no: without(mine.no, id), unsure: [...without(mine.unsure, id), id]}});
 }
 
+/** The site said a clear "no" to the yes `setUnknown` announced: nothing changed there, so this phone's mark goes back. Only this phone's, on what is on record now: the rest may have changed meanwhile. */
+export function setRefused(storage, id, before) {
+  const mine = asked(storage);
+  if (before?.unsure?.includes(id) || !mine.unsure.includes(id)) return;   // not known before the press either, or forgotten or answered while it ran
+  storage.saveSettings({storeAsked: {...mine, unsure: without(mine.unsure, id), no: before?.no?.includes(id) ? [...mine.no, id] : mine.no}});
+}
+
 /** -> true | false | 'unknown' (no confirmed answer on record: an earlier version's Allow, an answer that got lost, or another account since) for one phone, or null where the line says nothing: no yes to the copy, or another computer writes it or took it over (only the writer may change this). */
 export function reads(storage, id) {
   if (!storeConsent.agreed(storage) || ['taken', 'not trusted', 'restarted'].includes(storage.settings().storeStopped)) return null;

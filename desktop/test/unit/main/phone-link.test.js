@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {createCipheriv, createDecipheriv, createECDH, createHash, createHmac, generateKeyPairSync, hkdfSync, randomBytes, sign as signWith} from 'node:crypto';
 import {test} from 'node:test';
 import {READ_MS, createPhoneLink, lockCopy} from '../../../lib/phone-link.js';
+import {forgetPhones} from '../../../lib/store-consent.js';
 
 const JOBS = {jobs: [{role: 'Office Assistant', company: 'Practice Co'}]}, hash = (...parts) => createHash('sha256').update(Buffer.concat(parts.map(part => Buffer.from(part)))).digest();
 function open(sealed, key, about) { const all = Buffer.from(sealed, 'base64'), cipher = createDecipheriv('aes-256-gcm', key, all.subarray(0, 12)).setAAD(Buffer.from(about)).setAuthTag(all.subarray(-16)); return Buffer.concat([cipher.update(all.subarray(12, -16)), cipher.final()]); }
@@ -26,7 +27,7 @@ function phoneSide(w) {
   return {keyOf, pressOf};
 }
 // The one route the world's site below does not know: who may read the account's copy.
-const storeToo = (w, call) => async (storage, route, options) => (route.endsWith('/store') ? (w.allowedStore = options.body, w.lost ? {ok: false, error: 'no answer'} : w.refuses ? {ok: false, status: 409, error: 'not connected'} : {ok: true}) : call(storage, route, options));
+const storeToo = (w, call) => async (storage, route, options) => (route.endsWith('/store') ? (w.allowedStore = options.body, w.meanwhile?.(storage), w.lost ? {ok: false, error: 'no answer'} : w.refuses ? {ok: false, status: 409, error: 'not connected'} : {ok: true}) : call(storage, route, options));
 
 function world() {
   const w = {now: 1_800_000_000_000, down: false, files: new Map(), phones: [], copy: null, calls: [], link: '', twin: false, lists: JOBS, key: true};
@@ -190,6 +191,11 @@ test('the account copy is given to one phone of this computer, by one press, onl
     w.refuses = true;   // a clear "no" from the site: the line stays as it was
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'not connected'});
     assert.equal(w.app.view().phones[0].reads, false);
+    // The same "no" while the phones were forgotten under the request (the copy deleted elsewhere): what was forgotten does not come back.
+    w.meanwhile = forgetPhones;
+    assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'not connected'});
+    assert.deepEqual([w.settings.storeAsked.phones, w.settings.storeAsked.reads, w.settings.storeAsked.unsure], [[], [], []]);
+    w.meanwhile = null;
     w.refuses = false;
     w.lost = true;
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'no answer'});
