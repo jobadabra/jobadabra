@@ -52,7 +52,7 @@ function stoppedView({files, names, back, reason, cancel, failed, only, tick}) {
 }
 
 /** What the window shows for `now`: {state: 'start' | 'copying' | 'checking' | 'done' | 'stopped', step, files, back}. -> {title, body: [nodes], foot: [[word key, tone, what it does]], stays} */
-export function viewOf({state, step = null, files = [], names = [], back = false, reason = '', refused = false, cancel = false, failed = false, only = false}) {
+export function viewOf({state, step = null, files = [], names = [], back = false, reason = '', refused = false, cancel = false, failed = false, only = false, unconfirmed = false}) {
   const tick = back ? '' : 'elsewhereBox';   // every time a move starts or goes on: another computer may have been started since
   const word = toward(back);
   if (state === 'copying' || state === 'checking') {
@@ -60,6 +60,7 @@ export function viewOf({state, step = null, files = [], names = [], back = false
       foot: state === 'checking' ? [] : [['hide', 'secondary', 'close']]};
   }
   const own = back && refused ? say('backRefusedLead') : '';   // a refused move: the copy on our servers goes, so the way back's usual words are not true
+  if (state === 'done' && unconfirmed && !back) return {title: say('unconfirmedTitle'), body: [el('p', '', say('unconfirmed'))], foot: [['closeWindow', 'primary', 'close']]};
   if (state === 'done') return {title: word('doneTitle'), body: [el('p', '', own || word('done'))], foot: [['closeWindow', 'primary', 'close']]};
   if (state === 'cancelled') return {title: word('title'), body: [el('p', '', say('cancelled'))], foot: [['closeWindow', 'primary', 'close']]};
   if (state === 'stopped') return stoppedView({files, names, back, reason, cancel, failed, only, tick});
@@ -126,7 +127,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
   const show = next => {
     at = next;
     press.textContent = at.state === 'start' ? word('button') : say(at.state === 'stopped' ? 'again' : 'open');
-    line.textContent = at.state === 'copying' || at.state === 'checking' ? say(back ? 'backLineCopying' : 'lineCopying', {percent: percentOf(at.step)}) : at.state === 'stopped' ? word('lineStopped') : told;
+    line.textContent = at.state === 'done' && at.unconfirmed && !back ? say('unconfirmed') : at.state === 'copying' || at.state === 'checking' ? say(back ? 'backLineCopying' : 'lineCopying', {percent: percentOf(at.step)}) : at.state === 'stopped' ? word('lineStopped') : told;
     place.replaceChildren(...(at.state === 'done' ? [] : [press]));
     popup.draw({...at, back, refused: notice === 'refusedMove'});
   };
@@ -134,7 +135,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     show({state: 'copying'});
     if (owed) owed = (await pilot.moveDataAgree().catch(() => null))?.ok !== true;
     const answer = owed ? null : await pilot.moveDataStart().catch(() => null);
-    show(answer?.ok ? {state: 'done'} : {state: 'stopped', files: answer?.files || [], names: answer?.names || [], reason: answer?.reason, cancel: answer?.cancel === true});
+    show(answer?.ok ? {state: 'done', unconfirmed: answer.unconfirmed} : {state: 'stopped', files: answer?.files || [], names: answer?.names || [], reason: answer?.reason, cancel: answer?.cancel === true});
   };
   const drop = async () => {
     if (!(await pilot.moveDataCancel().catch(() => null))?.ok) return show({...at, failed: true});

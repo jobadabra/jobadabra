@@ -49,6 +49,18 @@ test('nothing moves before Start; then the row shows how far it is, and done is 
   assert.match(dialog.textContent, /now keeps your data/);
 });
 
+test('a move our server has not confirmed is not called done: the window and the row say what is waited for', async () => {
+  const seen = app({ok: true, unconfirmed: true});
+  await mountMove(seen.pilot);
+  press(row(), 'Move from Notion to our servers');
+  const [dialog] = dialogs();
+  press(dialog, 'Start moving');
+  seen.end(); await turn();
+  assert.match(dialog.textContent, /Waiting for our server.*has not confirmed the move yet/s);
+  assert.doesNotMatch(dialog.textContent, /Your data is on our servers/);
+  assert.match(line(), /has not confirmed the move yet/);
+});
+
 test('without a yes to everything the question comes first; "Not now" opens nothing, and a yes our site did not keep starts nothing', async () => {
   let said = false, kept = false;
   const asked = [], seen = app({ok: true}, {ask: true, agree: async () => ({ok: kept})});
