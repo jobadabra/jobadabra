@@ -5,6 +5,8 @@ import {attemptOf} from './send-owner.js';
 import {linkedinAddress} from './submit-proof.js';
 
 const ASK_AGAIN_MS = 30_000;
+/** The site answered this computer again, if only to refuse: nothing left on the run says to sign in. */
+const signedInAgain = state => (state.sendSignedOut ? {...state, sendWaits: false, sendSignedOut: false} : state);
 
 /** Everything is the store's own (background-apply-store.js): its chain, reads and writes; `sendOwner`: lib/send-owner.js. -> {personPress, autoPermit}; a failed store write rejects, and nothing is pressed. */
 export function createSendSteps({serial, front, load, save, manual, reserveFor, reserveBehind, openPress, watch, sendOwner, now, realNow, uuid}) {
@@ -13,7 +15,7 @@ export function createSendSteps({serial, front, load, save, manual, reserveFor, 
    * so an unconfirmed outcome is "check whether it went through" (the extension's submission_outcome_unknown, a quit), never a form to refill or send again.
    * Why (19 Dec 2026, ae's journey, A13 via coordinator 27): the press was never recorded; the judge's read of the unchanged form handed it over as incomplete, swallowing the
    * unknown outcome, and after a relaunch the form came back Ready to send again.
-   * `press()` presses the page's button; a press that did not happen leaves the form at Ready with no attempt used. -> press()'s own answer, or {ok: false, why: 'not_ready' | 'silent' | 'server' | 'sending'}.
+   * `press()` presses the page's button; a press that did not happen leaves the form at Ready with no attempt used. -> press()'s own answer, or {ok: false, why: 'not_ready' | 'silent' | 'signed_out' | 'server' | 'sending'}.
    */
   async function personPress(url, session, press) {
     front(url);
@@ -25,8 +27,9 @@ export function createSendSteps({serial, front, load, save, manual, reserveFor, 
       if (await openPress(app)) { await manual(app, state, UNKNOWN); return {ok: false, why: 'not_ready'}; }
       const permit = await sendOwner.ask(url, attemptOf(state), {person: true}), siteAttempt = permit.attempt;
       if (!permit.ok) {
-        if (permit.why === 'silent') await save(app, {...state, sendWaits: true});   // nothing was sent, and nothing goes later by itself: they press again
-        if (['silent', 'server', 'sending'].includes(permit.why)) return {ok: false, why: permit.why};
+        if (['silent', 'signed_out'].includes(permit.why)) await save(app, {...state, sendWaits: true, sendSignedOut: permit.why === 'signed_out'});   // nothing was sent, and nothing goes later by itself: they press again
+        else if (state.sendSignedOut) await save(app, signedInAgain(state));
+        if (['silent', 'signed_out', 'server', 'sending'].includes(permit.why)) return {ok: false, why: permit.why};
         await manual(app, state, UNKNOWN);   // it may have gone out already: "Was it sent?", and their No opens the next Send
         return {ok: false, why: 'not_ready'};
       }
@@ -46,12 +49,12 @@ export function createSendSteps({serial, front, load, save, manual, reserveFor, 
   }
   /** Full automation without a permit. -> what the extension hears: it looks again by itself while the Send waits. */
   async function noPermit(app, state, why) {
-    if (why === 'silent' || why === 'sending') {
-      const next = state.sendWaits ? state : await save(app, {...state, sendWaits: true});
+    if (['silent', 'signed_out', 'sending'].includes(why)) {
+      const out = why === 'signed_out', next = state.sendWaits && !!state.sendSignedOut === out ? state : await save(app, {...state, sendWaits: true, sendSignedOut: out});
       return {submit: false, reason: 'waiting', state: next.state, dueAt: now() + ASK_AGAIN_MS};
     }
     // Our server has it, or only the person may send it: the filled form waits at Ready for their own Send, never a second automatic one.
-    const next = why === 'sent' ? await manual(app, state, UNKNOWN) : await save(app, {...state, mode: 'fill', autoConfirmedAt: '', linkedinConfirmedAt: '', state: 'ready_for_review', readyToSendAt: state.readyToSendAt || now()});
+    const next = why === 'sent' ? await manual(app, state, UNKNOWN) : await save(app, {...signedInAgain(state), mode: 'fill', autoConfirmedAt: '', linkedinConfirmedAt: '', state: 'ready_for_review', readyToSendAt: state.readyToSendAt || now()});
     return {submit: false, reason: why === 'sent' ? UNKNOWN : 'kept_at_background', state: next.state};
   }
   /** The site's permit for Full automation's Send, last before the press. `stop(reason)`: the store's hand-over. -> {siteAttempt} ('' when nobody had to be asked), or {refused}: what the extension hears, and nothing is pressed. */

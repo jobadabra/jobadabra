@@ -8,6 +8,7 @@ import {read as keychainRead} from './keychain.js';
 import {installId} from './pool-share.js';
 import {installToken} from './install-token.js';
 import {siteHeaders} from './device-secret.js';
+import {signedIn} from './store/device.js';
 import {fitBatch, recordSizeResult, sizeRefusal, withOwnAi} from './ready-batch.js';
 
 // The install's key for the site. An install on its own engine (a CLI session, its own key) has no JPF1 key, so its token is asked for from the install id (as Free AI does) through lib/install-token.js, kept in settings:
@@ -154,6 +155,8 @@ export async function heldSocket(storage, job, {message, closed}, {WebSocketClas
   return {send: given => { if (socket.readyState === 1) socket.send(JSON.stringify(given)); }, close: () => socket.close()};
 }
 const LOCK_ANSWER_MS = 8000;
+// A moved account, and one being moved either way, lets only its signed-in computer send (jobadabra-web api/ready-lock.js movedRefusal). Nothing of the sign-in goes otherwise.
+const signInHeader = storage => { const {store, serverMove} = storage.settings?.() || {}, token = (store === 'server' || (serverMove && serverMove.state !== 'done')) && signedIn(storage).token; return token ? {'x-account-device': token} : null; };
 /** The site's lock on one application, {do: take | renew | give | send | told | answer, job, …} (lib/send-owner.js): as long as a person waits at a pressed Send, then no answer. Never throws. */
-export const lock = async (storage, body, {fetcher = globalThis.fetch, ...options} = {}) => { const within = (url, init) => fetcher(url, {...init, signal: AbortSignal.timeout(LOCK_ANSWER_MS)});
-  return callWith(storage, '/api/ready/lock', {method: 'POST', body, ...options, fetcher: within, key: await keyFor(storage, {fetcher: within})}); };
+export const lock = async (storage, body, {fetcher = globalThis.fetch, ...options} = {}) => { const signIn = signInHeader(storage), within = (url, init) => fetcher(url, {...init, ...(init?.headers?.['x-account-device'] && {redirect: 'error'}), signal: AbortSignal.timeout(LOCK_ANSWER_MS)});
+  return callWith(storage, '/api/ready/lock', {method: 'POST', body, ...options, ...(signIn && {headers: signIn}), fetcher: within, key: await keyFor(storage, {fetcher: within})}); };
