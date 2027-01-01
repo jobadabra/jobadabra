@@ -7,6 +7,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
 import * as store from '../../../lib/store/index.js';
+import * as serverStore from '../../../lib/store/server.js';
 import * as md from '../../../lib/store/markdown-page.js';
 import {parse, render} from '../../../lib/portrait.js';
 import {fakeNotion} from '../../fake-notion.js';
@@ -19,7 +20,20 @@ function storageWith(settings, secrets = {}) {
   return storage;
 }
 
+// The account's store is not offered yet (lib/store/index.js), and is held to the same scenarios. Its engine here writes the cache's file, as the real one does.
+const server = () => {
+  const storage = storageWith({store: 'server'});
+  const call = async (_, entity, method, {name, markdown}) => {
+    assert.deepEqual([entity, method], ['texts', 'set']);
+    const folder = path.join(serverStore.cacheFolder(storage, ''), 'texts');
+    fs.mkdirSync(folder, {recursive: true});
+    fs.writeFileSync(path.join(folder, `${name}.md`), markdown);
+  };
+  return {store: serverStore.open(storage, {call})};
+};
+
 const ADAPTERS = {
+  server,
   sqlite: () => ({store: store.openStore(storageWith({store: 'sqlite'}))}),
   notion: () => {
     const page = fakeNotion();
