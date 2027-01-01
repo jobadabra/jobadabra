@@ -47,11 +47,11 @@ export function endWord(state) {
 
 /** `site(storage, body)`: the route; `letGo(storage, job)`: our server closes the form it holds open for the person; `on(storage)`: Always on; `copy(storage)`: the yes to the account's copy; `keyOf(storage, url)`: the job's one link key; `awake()`: not asleep. */
 // The account's copy is for reading only (1 Jan 2027): it serves the iPhone, and a Send asks our site nothing more with a yes than without one. Off for good, the lists still sync (lib/store-run.js
-// asks for the yes itself); the one record of Sends (spec 2027-01-01-one-send-record, part 6) takes this over and removes the constant. Guard: test/unit/main/send-reads-only.test.js.
-const SENDS_USE_COPY = false;
+// asks for the yes itself); the one record of Sends (spec 2027-01-01-one-send-record, part 6) takes this over and removes it. Only a test of the full use sets it. Guard: test/unit/main/send-reads-only.test.js.
+export const SEND_COPY = {used: false};
 const never = () => false;
 
-export function createSendOwner(storage, {site = lock, letGo = (from, job) => heldDone(from, job, 'kept'), on = alwaysOn, there = stillThere, now = Date.now, log = appLog, sends = SENDS_USE_COPY,
+export function createSendOwner(storage, {site = lock, letGo = (from, job) => heldDone(from, job, 'kept'), on = alwaysOn, there = stillThere, now = Date.now, log = appLog, sends = SEND_COPY.used,
   copy = sends ? storeConsent.agreed : never, learn = sends ? storeConsent.accountYes : async () => 'no', had = sends ? storeConsent.yesKept : never, enabled = sends ? () => storeConsent.storeOn() : never, keyOf = (from, url) => jobKey(from, url), awake = () => awakeSinceWake() > 0} = {}) {
   const turns = new Map(), told = new Set();   // job -> its turn; the words already in line
   const heldUntil = new Map();   // an answer the site refused while that Send was on its way -> not told again before this, except by the minute's round or the person's press

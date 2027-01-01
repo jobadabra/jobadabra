@@ -22,7 +22,7 @@ async function everyPath(kept, {key = async (_, url) => url} = {}) {
   const start = () => createSendOwner(storage, {now: () => at});
   const settle = () => new Promise(done => setTimeout(done, 20));
   let one = start();
-  said.push(await one.ask(URL_, 'a1'), await one.ask(URL_, 'a2', {person: true}), await one.linkKey?.(URL_) || '');   // Full automation, their own press, a hand-over (its link key, where the app hands one over)
+  said.push(await one.ask(URL_, 'a1'), await one.ask(URL_, 'a2', {person: true}), await one.linkKey(URL_));   // Full automation, their own press, a hand-over
   one.tell(URL_, 'a2', 'no_word'); await settle();
   one.saidNo(URL_, at, 'a2'); await settle();
   one.lateConfirmed(URL_); await settle();
