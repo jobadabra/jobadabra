@@ -11,7 +11,7 @@ import {isTwin} from './twin.js';
 const ROUTE = '/api/store/consent', KIND = 'store';
 const ANSWER_MS = 8000;   // as long as a Send waits for the site's lock
 /** The version of the approved words this app shows. A changed word is a new version. */
-export const WORDS_VERSION = 2;
+export const WORDS_VERSION = 3;
 /** Whether the server store is switched on for this run: unless JOBADABRA_SERVER_STORE=0 (`env`: the process's). Who may use it is the site's answer (`consentState`). */
 export const storeOn = (env = process.env) => env.JOBADABRA_SERVER_STORE !== '0';
 

@@ -179,7 +179,7 @@ test('the account copy is given to one phone of this computer, by one press, onl
   try {
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'no consent'});
     assert.equal(w.allowedStore, undefined);
-    w.settings = {storeConsent: {yes: {version: 2, at: 'now'}}, storeId: 'copy-1'};
+    w.settings = {storeConsent: {yes: {version: 3, at: 'now'}}, storeId: 'copy-1'};
     assert.deepEqual(await w.app.storeAccess('another phone', true), {ok: false, error: 'not this computer'});
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: true});
     assert.deepEqual(w.allowedStore, {id: one.id, allow: true, store: 'copy-1'});
@@ -188,7 +188,7 @@ test('the account copy is given to one phone of this computer, by one press, onl
     assert.deepEqual(await w.app.storeAccess(one.id, false), {ok: true});
     assert.deepEqual(w.allowedStore, {id: one.id, allow: false});
     // A yes the site took whose answer got lost: the line must not go on saying "off".
-    w.settings = {storeConsent: {yes: {version: 2, at: 'now'}}, storeId: 'copy-1', storeAsked: w.settings.storeAsked};
+    w.settings = {storeConsent: {yes: {version: 3, at: 'now'}}, storeId: 'copy-1', storeAsked: w.settings.storeAsked};
     w.refuses = true;   // a clear "no" from the site: the line stays as it was
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'not connected'});
     assert.equal(w.app.view().phones[0].reads, false);
