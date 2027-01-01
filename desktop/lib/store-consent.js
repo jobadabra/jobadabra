@@ -18,8 +18,9 @@ const keep = (storage, patch) => storage.saveSettings({storeConsent: {...kept(st
 
 /** The site keeps each phone's "Allow" inside the copy: with no copy, no phone reads it, and after a new yes each is asked again (lib/store-ask.js). */
 export function forgetPhones(storage) {
-  const mine = storage.settings().storeAsked;
-  if (mine?.phones?.length || mine?.reads?.length) storage.saveSettings({storeAsked: {...mine, phones: [], reads: []}});
+  const {storeAsked: mine, storePhonesMoved} = storage.settings(), moved = storePhonesMoved || [];
+  // A phone answered under another account stays on that list (an Allow may still stand there: after a move back the line must not read "off"). For this account's copy, now gone, it is off.
+  if (mine?.phones?.length || mine?.reads?.length || mine?.unsure?.length || moved.some(id => !mine?.no?.includes(id))) storage.saveSettings({storeAsked: {...mine, phones: [], reads: [], no: [...moved], ...(mine?.unsure ? {unsure: []} : {})}});
 }
 // What the card says about a copy (lib/store-run.js) ends with that copy: over a new, still empty one the old time would be wrong.
 const forgetCopied = storage => { const {storeCopiedAt, storeStopped} = storage.settings(); if (storeCopiedAt || storeStopped) storage.saveSettings({storeCopiedAt: null, storeStopped: null}); };
@@ -73,9 +74,10 @@ export async function consentState(storage, options = {}) {
   const got = await hosted.call(storage, ROUTE, options);
   const theirs = (got.ok && got[KIND]) || {};
   if (theirs.open !== true || theirs.version !== WORDS_VERSION || closedNow(storage)) return closed();
-  if (theirs.version === kept(storage).yes?.version && (theirs.agreedAt || '') !== kept(storage).yes.at) forgetCopied(storage);   // deleted, and perhaps agreed to again, on another computer
+  if (theirs.version === kept(storage).yes?.version && (theirs.agreedAt || '') !== kept(storage).yes.at) { forgetPhones(storage); forgetCopied(storage); }   // deleted, and perhaps agreed to again, on another computer
   // Not agreed, yet with a date: a yes to older words, whose copy is still there.
   keep(storage, {yes: theirs.agreed === true || theirs.agreedAt ? {version: theirs.agreed === true ? WORDS_VERSION : 0, at: theirs.agreedAt || ''} : null});   // the site's record is the truth, also after a restore
+  if (!kept(storage).yes) forgetPhones(storage);   // no copy at all; a yes to older words keeps the copy, and each phone's Allow in it
   return {open: true, agreed: agreed(storage)};
 }
 
@@ -94,7 +96,8 @@ export const open = async (storage, options) => (await consentState(storage, opt
 
 /** The person said yes to the words on screen. -> {ok: true} once the site kept it, else {ok: false, error}: then nothing counts here. */
 export async function give(storage, options = {}) {
-  if (!usable() || closedNow(storage)) return {ok: false, error: 'not available'};
+  // A delete still owed goes first: our site keeps the old copy, each phone's Allow in it, until it arrives, and a yes must not clear the debt.
+  if (!usable() || closedNow(storage) || !await repeatWithdrawn(storage, options)) return {ok: false, error: 'not available'};
   const sent = await hosted.call(storage, ROUTE, {...options, method: 'PUT', body: {kind: KIND, version: WORDS_VERSION}});
   if (!sent.ok) return {ok: false, error: sent.error};
   if (!copyKept(storage)) forgetCopied(storage);   // a yes to changed words keeps the copy that is there

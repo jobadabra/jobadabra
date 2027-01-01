@@ -62,9 +62,15 @@ export const backThere = storage => !!storage.settings().accountLeft?.back;
 /** That matter is over: the site holds nothing of it any more, or the person chose to keep something there again. */
 export const nothingLeft = storage => { if (backThere(storage)) storage.saveSettings({accountLeft: null}); };
 const noStore = storage => Object.fromEntries(STORE.filter(key => storage.settings()[key] != null).map(key => [key, null]));
+// Our site cannot be asked which phones may read a copy, so the ids once answered for stay through a move: for them the card never claims "off" by itself (lib/store-ask.js reads).
+function phonesAnswered(storage) {
+  const {storeAsked: mine, storePhonesMoved: before = []} = storage.settings();
+  const ids = [...new Set([...before, ...(mine?.phones || []).map(one => one.slice(one.indexOf(':') + 1)), ...(mine?.reads || []), ...(mine?.unsure || [])])];
+  return ids.length ? {storePhonesMoved: ids} : {};
+}
 /** It is on the other account: Always on is off here and no copy there counts as ours, so the next "Turn on" asks. A delete still owed was for the account it left, and must never reach this one. */
 export function moved(storage) {
-  storage.saveSettings({...noStore(storage), ...leftBehind(storage.settings()), accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false, ask: undefined}});
+  storage.saveSettings({...phonesAnswered(storage), ...noStore(storage), ...leftBehind(storage.settings()), accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false, ask: undefined}});
   log('hosted', 'this computer is on another account now: Always on is off here');
 }
 

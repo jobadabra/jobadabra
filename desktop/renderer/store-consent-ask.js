@@ -12,8 +12,15 @@ export async function askStore({pilot = window.pilot, ask = askConsent, announce
   return true;
 }
 
-/** For one phone of this computer: -> true when they pressed Allow and our site kept it; 'failed' when they pressed it and it was not kept (to be asked again); else false. Nothing is shown while the site takes no yes. */
-export async function askPhoneCopy(id, {pilot = window.pilot, ask = askConsent} = {}) {
-  if (!await pilot.storeConsentOpen() || await ask(PHONE_COPY_WORDS) !== true) return false;
+/** For one phone of this computer: -> true when they pressed Allow and our site kept it; 'failed' when they pressed it and it was not kept (to be asked again); else false. Nothing is shown while the site takes no yes: then `closed`. */
+export async function askPhoneCopy(id, {pilot = window.pilot, ask = askConsent, closed = false} = {}) {
+  if (!await pilot.storeConsentOpen()) return closed;
+  if (await ask(PHONE_COPY_WORDS) !== true) return false;
   return (await pilot.phoneStoreAccess(id, true).catch(() => null))?.ok === true ? true : 'failed';
+}
+
+/** The same question from inside an open dialog (the list of phones): that one is closed first, since the consent window opens over none (consent-ask.js), and `reopen` brings it back. */
+export async function askPhoneCopyFrom(dialog, id, reopen, options) {
+  dialog.close();
+  try { return await askPhoneCopy(id, {closed: 'failed', ...options}); } finally { await reopen(); }   // their own press: a site that cannot be reached is said
 }

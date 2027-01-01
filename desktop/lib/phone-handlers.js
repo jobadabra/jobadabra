@@ -26,6 +26,8 @@ export function registerPhoneHandlers({ipcMain, link, applying = () => {}, DEMO 
 /** The demo's made-up phone: the number comes at the third look, and nothing leaves this computer. */
 function demoLink() {
   let looks = 0, phones = process.env.JOBADABRA_DEMO_PHONE === 'connected' ? [{id: 'demo', model: 'iPhone17,3', allowed: '2026-12-24T09:41:00', seen: '2026-12-24T09:41:00'}] : [];
+  // JOBADABRA_DEMO_PHONE=reads shows the line of the account's copy too (the store is off in the demo otherwise).
+  if (process.env.JOBADABRA_DEMO_PHONE === 'reads') phones = [{id: 'demo', model: 'iPhone17,3', allowed: '2026-12-24T09:41:00', seen: '2026-12-24T09:41:00', reads: true}, {id: 'demo2', model: 'iPhone16,1', allowed: '2026-12-29T18:05:00', seen: null, reads: false}];
   return {storeAccess: async () => ({ok: false}), view: () => ({ok: true, phones, telling: false, max: 3}), offered: async () => !!process.env.JOBADABRA_DEMO_PHONE, refuse: async () => ({ok: true}),
     begin: async () => { looks = 0; return {ok: true, text: `jobadabra-form://connect#${'demo-code-'.repeat(8)}`, ends: ''}; },
     look: async () => { looks += 1; return looks < 3 ? {step: 'waiting'} : {step: 'number', id: 'demo', number: '482 913', model: 'iPhone17,3', ready: looks > 3}; },

@@ -245,9 +245,9 @@ test('new words: nothing counts as agreed, and the copy made under the older one
 
 test('the phones that were allowed go with the copy, the ones asked and the ones that read', () => {
   const {storage} = rig();
-  storage.saveSettings({storeAsked: {copy: true, phones: ['1:p1'], reads: ['p1']}});
+  storage.saveSettings({storeAsked: {copy: true, phones: ['1:p1'], reads: ['p1'], no: ['p2']}});
   forgetPhones(storage);
-  assert.deepEqual(storage.settings().storeAsked, {copy: true, phones: [], reads: []});
+  assert.deepEqual(storage.settings().storeAsked, {copy: true, phones: [], reads: [], no: []});
 });
 
 test('the time of the last copy ends with that copy, wherever it was deleted, and stays through a yes to changed words', async () => {
@@ -264,4 +264,27 @@ test('the time of the last copy ends with that copy, wherever it was deleted, an
     await act(storage, options);
     assert.deepEqual(left(storage), [AT, 'taken'], name);
   }
+});
+
+test('a copy deleted on another computer takes each phone\'s Allow with it; a yes to older words keeps the copy and the Allow', async () => {
+  const phones = {phones: ['1:p1'], reads: ['p1']}, LATER = '2027-01-01T10:00:00.000Z';
+  for (const [name, theirs, left] of [['the same yes', {agreed: true, agreedAt: AT}, ['p1']], ['deleted, agreed to again', {agreed: true, agreedAt: LATER}, []], ['deleted', {}, []], ['older words', {agreedAt: AT}, ['p1']]]) {
+    const {storage, options} = rig({GET: site(theirs)});
+    storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}}, storeAsked: phones});
+    await consentState(storage, options);
+    assert.deepEqual(storage.settings().storeAsked.reads, left, name);
+  }
+});
+
+// Second reading of #5532 (1 Jan 2027): a new yes cleared an unsent "Delete our copy", so the old copy and each phone's Allow in it stayed, while the list of phones said "off".
+test('a new yes waits for the delete still owed: it goes first, and while it cannot the yes is refused', async () => {
+  const {storage, calls, options, answers} = rig({DELETE: {status: 503, error: 'busy'}});
+  storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}, owed: 0}});
+  await withdraw(storage, options);
+  assert.deepEqual(await give(storage, options), {ok: false, error: 'not available'});
+  assert.ok(storage.settings().storeConsent.owed && !calls.some(call => call.startsWith('PUT')), 'still owed, and no yes told to the site');
+  delete answers.DELETE;
+  calls.length = 0;
+  assert.deepEqual(await give(storage, options), {ok: true});
+  assert.deepEqual(calls.map(call => call.split(' ')[0]), ['DELETE', 'PUT']);
 });

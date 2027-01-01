@@ -55,3 +55,14 @@ test('an Allow that did not arrive is said, and the phone question stays due', a
   await w.open();
   assert.deepEqual(w.did, ['said']);
 });
+
+// Why (1 Jan 2027): an "Allow" that did not arrive is asked again, and no more than once in one run of the app.
+test('a phone question whose "Allow" was not kept is not opened again this run, and is not kept as asked', async () => {
+  const tried = new Set();
+  for (const [round, did] of [[1, ['phone window p1', 'said']], [2, []]]) {
+    const w = rig({dues: [{question: 'phone', id: 'p1'}]});
+    await offerStore(true, {...w.given, tried, phone: async id => { w.did.push(`phone window ${id}`); return 'failed'; }, say: async () => { w.did.push('said'); }});
+    await w.open();
+    assert.deepEqual(w.did, did, `offer ${round}`);
+  }
+});
