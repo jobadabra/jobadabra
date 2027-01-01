@@ -13,15 +13,14 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
   pause.movedWhen(() => storage.settings().store === 'server');
   let now = null;   // while it runs
   const tell = more => { now = {...now, ...more}; toWindow('moveData', now); };
-  const at = () => now || (standing(storage)?.state === 'copying' ? {state: 'stopped', cancel: true} : {state: 'start'});   // begun before and not running: it stopped
+  const at = () => now || (standing(storage)?.state === 'copying' ? {state: 'stopped', cancel: !!stopped(storage)} : {state: 'start'});   // begun before and not running: it stopped
   ipcMain.handle('moveData', async () => {
     if (!DEMO && !now && standing(storage)?.waiting) await finish(storage).catch(() => {});   // signed in again since: ask now, not in ten minutes
     const moved = standing(storage), after = !DEMO && moved?.state === 'done' && moved.to === 'server';   // notionChanged absent: not after a move, or no check tried yet; null: the newest check failed
     const none = {offered: false, ...(after && moved.notionChanged !== undefined && {notionChanged: moved.notionChanged}), notice: DEMO ? '' : noticeOf(storage)};
     if (!DEMO && (now?.back || (!now && offeredBack(storage)))) return {...none, offered: true, back: true, ask: false, now: now || {state: 'start'}};
     // Why (2 Jan 2027): a move stopped while copying keeps our site refusing the iPhone and the copy, so Cancel is there whatever else is switched on.
-    const begun = standing(storage), half = !DEMO && !now && begun?.state === 'copying' && begun.to === 'server' && storage.settings().store !== 'server';
-    const cancelOnly = half ? {...none, offered: true, ask: false, now: {state: 'stopped', cancel: true, only: true}} : none;
+    const cancelOnly = !DEMO && !now && stopped(storage) ? {...none, offered: true, ask: false, now: {state: 'stopped', cancel: true, only: true}} : none;
     if (DEMO || !(now || offered(storage))) return cancelOnly;
     const takes = now ? false : (await consent.consentState(storage)).whole, ask = !now && !consent.agreedWhole(storage);
     return ask && !takes ? cancelOnly : {offered: true, ask, now: at()};

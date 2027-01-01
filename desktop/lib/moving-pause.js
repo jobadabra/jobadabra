@@ -27,8 +27,8 @@ export const movedWhen = moved => { gone = moved; };
 /** For a change written straight to the old home, past the engine: refused while the data moves and after it left, never left behind in silence. */
 export function refuseWrite() {
   if (gone()) {
-    appLog('store', 'write to Notion refused: the data is on our servers', {});
-    throw Object.assign(new Error('Your data is on our servers, so nothing is written to Notion.'), {moved: true});
+    appLog('store', 'write to Notion refused: the data is on our servers', {});   // about Notion
+    throw Object.assign(new Error('Your data is on our servers, so nothing is written to Notion.'), {moved: true});   // about Notion
   }
   if (pause) throw Object.assign(new Error('Your data is moving.'), {moving: true});
 }

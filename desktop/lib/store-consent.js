@@ -107,6 +107,8 @@ async function payBack(storage, options) {
     if (registered === 'registered') told = await tell();
     never = told.status === 401 && ['registered', 'refused'].includes(registered) && await hosted.noAccountThere(storage, options);
   }
+  // Refused because the account's data has moved to our servers (or is moving): nothing is owed, or the take-back would delete by itself once the data is back.
+  if (told.status === 409) { keep(storage, {owed: 0, there: true}); return 'moved'; }
   // Also settled by a yes given since (`kept`): the look right after takes it over. This answer is for that withdrawal only.
   if ((told.ok || never) && kept(storage).owed === asked) keep(storage, {owed: 0, there: !!told.kept?.length});
   if (kept(storage).owed) return 'owed';
@@ -205,5 +207,6 @@ export async function withdraw(storage, options = {}) {
   forgetPhones(storage);
   forgetCopied(storage);
   const paid = await payBack(storage, options);
+  if (paid === 'moved') { keep(storage, {yes}); return {ok: false, stored: true}; }   // nothing was taken back: the yes stands, as our site holds it
   return {ok: paid === 'told' || paid === 'kept', ...(paid === 'kept' ? {kept: true} : {}), ...(paid === 'unreachable' ? {left: true} : {})};
 }

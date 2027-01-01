@@ -140,6 +140,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     if (!(await pilot.moveDataCancel().catch(() => null))?.ok) return show({...at, failed: true});
     show({state: 'start'});
     popup.draw({state: 'cancelled', back});
+    if (!(await pilot.moveData().catch(() => null))?.offered) place.replaceChildren();   // no longer offered here: no button that only leads to "stopped"
   };
   const popup = moveWindow({start: begin, drop});
   pilot.onMoveData?.(next => { if (['copying', 'checking'].includes(at.state)) show({...at, ...next}); });

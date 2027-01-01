@@ -62,7 +62,7 @@ test('never once the commit was sent: nothing is asked of our site', async () =>
   }
 });
 
-test('the Cancel button stays whatever else is switched on, and signed out too', async () => {
+test('the Cancel button stays whatever else is switched on, and never one that could only fail', async () => {
   for (const more of [{telegramCloud: {on: true}}, {cloud: {repo: 'me/repo'}}]) {
     const {mine, handlers} = computer();
     Object.assign(mine, more);
@@ -71,5 +71,5 @@ test('the Cancel button stays whatever else is switched on, and signed out too',
   }
   const {handlers, storage} = computer();
   storage.secret = () => '';
-  assert.equal((await handlers.moveData()).now?.cancel, true);
+  assert.notEqual((await handlers.moveData()).now?.cancel, true, 'signed out, or another account: the drop would not be sent');
 });

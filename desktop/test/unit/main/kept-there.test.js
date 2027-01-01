@@ -52,3 +52,15 @@ test('the account moved, but not this computer: our site refuses the delete and 
   const answer = await deleteData(storage, {fetcher: refused, key: 'JPF1.made.up'});
   assert.deepEqual([answer.ok, answer.error, !!storage.settings().hostedSearch.deleteOwed, storage.settings().hostedSearch.on], [false, 'Your data is kept on our servers.', false, true]);
 });
+
+test('a take-back our site refuses for moved data is not kept owed: once the data is back nothing goes out by itself, and the yes stands', async () => {
+  const yes = {version: 3, at: '2027-01-01'}, asked = [];
+  const storage = storageWith({store: 'notion', storeConsent: {yes, owed: 0, known: true}});
+  const site = async url => { asked.push(new URL(url).pathname); return Response.json({ok: false, error: 'Your data is kept on our servers.'}, {status: 409}); };
+  const answer = await withdraw(storage, {fetcher: site, key: 'JPF1.made.up'});
+  assert.notEqual(answer.error, 'not available');
+  assert.deepEqual([answer.ok, storage.settings().storeConsent.owed, storage.settings().storeConsent.yes], [false, 0, yes]);
+  const before = asked.length;
+  await repeatWithdrawn(storage, {fetcher: site, key: 'JPF1.made.up'});
+  assert.equal(asked.length, before);
+});
