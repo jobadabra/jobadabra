@@ -78,8 +78,8 @@ def read_records(site, token, call=_call):
                 found.pop(change['id'], None)
             else:
                 found[change['id']] = (change['rev'], change['data'])
-        since = page.get('rev', since)
-        if not page.get('more'):
+        before, since = since, page.get('rev', since)
+        if not page.get('more') or since == before:   # a site that says "more" and stands still ends the read, not the run's time
             return tables
 
 
@@ -104,6 +104,10 @@ def take_records(folder, records):
         for _, data in records.get('employers', {}).values():
             stores.employers.upsert(data)
         for _, data in records.get('applications', {}).values():
+            # Why (1 Jan 2027, Codex on #5598): the old state file may hold this application already, and put() only adds: one link, one row.
+            held = data.get('url') and stores.applications.get(data['url'])
+            if held:
+                stores.applications.delete(held['id'])
             stores.applications.put(data)
         return _local(stores)
     finally:

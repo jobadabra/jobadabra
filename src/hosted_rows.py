@@ -61,10 +61,10 @@ def _untouched(job, applications):
 
 
 def _placed_plainly(data):
-    """The locations the search has placed outright (data/places.json, every search they were asked for): for these, nothing reads the posting text again.
+    """The locations the search has placed outright (data/place_triage.json, every search they were asked for): for these, nothing reads the posting text again.
     One not there, or placed as naming no town ('vague'), keeps its text: src/ai/place_triage.py reads the job's place from it (its hash)."""
     try:
-        found = json.loads((data / 'places.json').read_text())
+        found = json.loads((data / 'place_triage.json').read_text())
     except (OSError, ValueError):
         return set()
     verdicts = {}
@@ -155,7 +155,7 @@ def build(folder, rows):
         seen = {key: at for (_, kind, _), value in rows.items() if kind == 'last_seen' for key, at in value.items()}
         for (table, kind, key), value in rows.items():
             if table == SEEN:
-                value = {**value, 'jobs': {**value['jobs'], 'last_seen_at': seen[key]}}
+                value = {**value, 'jobs': {**value['jobs'], 'last_seen_at': seen.get(key) or value['jobs'].get('first_seen_at')}}   # a lost date never stops a run
                 for name, found in value.items():
                     for row in (found if isinstance(found, list) else [found]):
                         _insert(db, name, row)

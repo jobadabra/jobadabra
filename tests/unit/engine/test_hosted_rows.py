@@ -3,9 +3,11 @@ in the middle leaves nothing half-written. A made-up store that follows ONE-DATA
 import http.server
 import json
 import os
+import sqlite3
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
@@ -135,6 +137,19 @@ class Rows(unittest.TestCase):
         self.assertEqual(matches[row_id][1]['posting_text'], '')
         self.assertEqual([data['posting_text'] == '' for _, data in matches.values()].count(True), 1)
 
+    def test_an_application_already_in_the_memory_does_not_stop_the_next_run(self):
+        self.server.records = {'applications': {'a1': (1, {'url': job(1)['url'], 'stage': 'Applied', 'title': 'Role 1', 'company': 'Example'})}}
+        self.assertEqual(self.run_once([job(1), job(2)], True, [])[0], 'ok')
+        self.assertEqual(self.run_once([job(2)], True, [])[0], 'ok')
+
+    def test_an_application_the_old_state_file_already_holds_is_replaced_not_doubled(self):
+        folder = Path(tempfile.mkdtemp())
+        records = {'applications': {'a1': (1, {'url': job(1)['url'], 'stage': 'Applied', 'title': 'Role 1', 'company': 'Example'})}}
+        hosted_database.take_records(folder, records)   # what the state file left behind
+        hosted_database.take_records(folder, records)
+        with closing(sqlite3.connect(folder / 'data' / 'tracker.sqlite')) as db:
+            self.assertEqual(db.execute('SELECT stage FROM applications').fetchall(), [('Applied',)])
+
     def test_seeing_a_job_again_does_not_rewrite_it(self):
         folder = Path(tempfile.mkdtemp())
 
@@ -167,7 +182,7 @@ class Rows(unittest.TestCase):
             if scored:
                 db.execute('INSERT INTO scores VALUES (?, 1, ?, ?, ?, ?)', (found, 'h', 'fake', NOW, json.dumps({'score': 80, 'reason': 'fits'})))
         db.commit()
-        (folder / 'data' / 'places.json').write_text(json.dumps({'search': {norm('Geneva'): 'in', norm('Switzerland'): 'out:vague'}}))
+        (folder / 'data' / 'place_triage.json').write_text(json.dumps({'search': {norm('Geneva'): 'in', norm('Switzerland'): 'out:vague'}}))
         again = Path(tempfile.mkdtemp())
         hosted_rows.build(again, hosted_rows.dump(folder, hosted_rows.datetime.fromisoformat(NOW)))
         trimmed = store.connect(again / 'data' / 'jobs.sqlite')
