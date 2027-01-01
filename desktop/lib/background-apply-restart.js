@@ -35,7 +35,6 @@ export function createRestartRecovery({save, manual, hasReservation, limited, st
     const stoppedOnQuit = wasStopped || stopped();
     const unsure = unsureRestart(state, {now: realNow(), mayRefill: !stoppedOnQuit && kept && canStart(app.stage)});
     if (unsure) return settleUnsure(unsure, {refill: next => requeue(app, next), ask: () => manual(app, state, UNKNOWN), keep: next => save(app, next)});
-    if (pressedByThem(state)) return manual(app, state, UNKNOWN);   // their own Submit on the page or in Chrome: "did it go?"
     const onward = !stoppedOnQuit && afterRestart(app, state, kept);   // the way this run goes on by itself, if any
     if (onward) return onward(app, state);
     if (!stoppedOnQuit && state.manualOverride && !olderRun(state)) return null;   // refused: it stays the person's with its own reason; what follows is for older runs
@@ -65,7 +64,9 @@ export function createRestartRecovery({save, manual, hasReservation, limited, st
   const refillOnce = async (app, state) => { if (await hasReservation(app)) return manual(app, state, UNKNOWN); log('apply', 'a form held at a site\'s check is filled again once by itself', {session: state.session, reason: state.reason, was: state.mode}); return requeue(app, {...state, checkRefillAt: realNow(), reopeningNeeds: true}, false, false, ONCE); };
   // A run that continues by itself (lib/background-continue.js) keeps its mode and its own confirmation, unless its job may run in Background only; a reserved press is asked about instead.
   const goOn = async (app, state) => (await hasReservation(app) && !state.refusedPress ? manual(app, state, UNKNOWN) : requeue(app, {...state, reopens: reopenedNow(state, realNow())}, state.mode === 'fill' || !(limited(app, state) || backgroundOnly(state)), !(state.manualOverride || state.state === 'queued' && state.restoredAt)));   // a held form reopens afresh, also after a second restart while it still waits in the queue: found mid-question it was refused (journey, 21 Dec 2026)
-  return {recoverBeforePress, requeue, goOn};
+  // A run with the person's own Submit on the page or in Chrome is never looked at for a refill: "did it go?".
+  const unlessPressed = (app, state, how) => (pressedByThem(state) ? manual(app, state, UNKNOWN) : recoverBeforePress(app, state, how));
+  return {recoverBeforePress: unlessPressed, requeue, goOn};
 }
 // The rules above, for the store's own checks (lib/background-apply-store.js): exported here so the moved lines stay as they were.
 export {BEFORE_PRESS, RESTORE_MODES, RESTORE_STATES, keptHandoff, restorable};
