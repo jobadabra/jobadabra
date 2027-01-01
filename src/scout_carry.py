@@ -44,10 +44,13 @@ def order(db, items, today=None):
     verified, so a feed read after the run's cap was used went to the back with no mix, while the calls went to feeds that already had one (2,768 of 7,447 feeds, a third of
     the employers with jobs in a person's places, had none). A no-mix feed already read today waits: the first sweep of thousands of them must not keep the others past CARRY_DAYS.
     Why (29 Dec 2026): "never verified" came first, so about 1,500 feeds that never answer (workable and workday asked us to slow down) led every run, about 600 good feeds
-    a run were re-verified, the 17-18 Dec reads expired together and every publish was refused (13,267 feeds frozen from 24 Dec)."""
+    a run were re-verified, the 17-18 Dec reads expired together and every publish was refused (13,267 feeds frozen from 24 Dec).
+    Why (1 Jan 2027): within one day's reads, feeds that listed jobs at their last read go before empty ones: a slowed site's lane (src/scout_lanes.py) may not reach
+    them all in one run."""
     ensure(db)
     ensure_health(db)
     today = today or datetime.now().date().isoformat()
+    empty = {(r[0], r[1]) for r in db.execute('SELECT ats, slug, entry FROM feed_entries') if not json.loads(r[2]).get('jobs')}
     seen = {(r[0], r[1]): (r[2], needs_mix(json.loads(r[3]))) for r in db.execute('SELECT ats, slug, verified_at, entry FROM feed_entries')}
     tried = {(r[0], r[1]): (r[2] or r[3] or r[4], bool(r[5]))
              for r in db.execute('SELECT ats, slug, last_try, last_ok, first_checked, fails FROM feed_health')}
@@ -55,7 +58,7 @@ def order(db, items, today=None):
     def key(item):
         at, unjudged = seen.get(item[0], ('', False))
         asked, failed = tried.get(item[0], ('', False))
-        return (not (unjudged and not failed and at < today), max(at, asked), failed)
+        return (not (unjudged and not failed and at < today), max(at, asked), failed, item[0] in empty)
     new = [item for item in items if item[0] not in seen and item[0] not in tried]
     due = sorted((item for item in items if item[0] in seen or item[0] in tried), key=key)
     out = []
