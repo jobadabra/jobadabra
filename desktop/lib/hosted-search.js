@@ -1,7 +1,7 @@
 // Hosted Always on, the app's side (private spec jobadabra-lab:docs/specs/2026-10-16-hosted-always-on.md §2, §4b): "Search for me every day" runs on our servers while the Mac is off.
 // The app sets the schedule (with the e-mail), pushes the profile and search settings, pulls the matches that arrived (the inbox) into this Mac's own store, and exports or deletes
 // what we hold. The install's own key (the one Free AI uses) is the only credential. Settings: settings.hostedSearch. Guard: test/unit/main/hosted-search.test.js.
-import {backThere, flying, nothingLeft, settle, unsure} from './account-move.js';
+import {backThere, flying, leftThere, nothingLeft, settle, unsure} from './account-move.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -170,8 +170,11 @@ export async function turnOff(storage, options = {}) {
 }
 
 // Delete my data, at any time, also while Always on is off (owner, 27 Oct 2026: "give at any time this option. But also when the user disabled the
-// 'Always on'"): our servers are asked even when this Mac thinks nothing is there (an earlier install, a delete that failed). 401 = no account there: nothing held.
-// -> {ok, receipt?, nothing?, error?}
+// 'Always on'"): our servers are asked even when this Mac thinks nothing is there (an earlier install, a delete that failed).
+/** Whole seconds since the person asked for a delete (`at`: ms). Our site leaves alone what was chosen after that; 0 = just now, or not known. Never negative: a clock may have been set back. */
+export const askedAge = at => Math.max(0, Math.floor((Date.now() - (Number(at) || Date.now())) / 1000));
+// `again`: the same ask told once more (lib/hosted-handlers.js finishDelete), so it says how long ago that was.
+// -> {ok, receipt?, nothing?, kept?, error?}
 export async function deleteData(storage, options = {}) {
   if (!keyOf(storage) && !options.key) {   // no install key: this Mac never sent anything, or can no longer ask for it; an owed delete would otherwise hold the pushes back for good
     if (state(storage).deleteOwed) save(storage, {deleteOwed: false});
@@ -189,24 +192,49 @@ export async function stillHeld(storage, options = {}) {
   return held;
 }
 
+/** The address of the account our site says this computer is on; '' when it has none or does not answer. */
+export async function accountOf(storage, {fetcher, key} = {}) {
+  const got = await call(storage, '/api/account/email', {fetcher, key});
+  return got.ok ? String(got.email || '').toLowerCase() : '';
+}
+
+/** Whether our site says this computer has no account: it answers, with no address. Refused or unanswered is not a "no". */
+export async function noAccountThere(storage, {fetcher, key} = {}) {
+  const got = await call(storage, '/api/account/email', {fetcher, key});
+  return got.ok && !got.email;
+}
+
 // Turning Always on off and "Delete server data" are one delete (the store design: both delete everything stored). "Deleted" only when our site confirms `everything`, its
 // account store included; until then it is owed and tried again at the next start.
-async function erase(storage, options) {
+// A late one leaves what was chosen since, and names it: `kept` ['copy', 'alwaysOn']. Then nothing is owed any more, and nobody is told "deleted".
+async function erase(storage, {again = false, ...options}) {
   const which = await settleAccount(storage, options, {atOnce: true});
   if (which === 'moved') return {ok: false, stored: true};   // the copy there is another computer's: this was not meant for it
+  // Told again, or pressed again while an ask is still open: the first press's time, so what was chosen since stays. With Always on visibly on, the question was asked anew.
+  const {deleteOwed, deleteAskedAt, on} = state(storage), asked = ((again || (deleteOwed && !on)) && deleteAskedAt) || Date.now();
   // An older "deleted" line must not stand over a delete that failed.
-  const owe = () => save(storage, {deleteOwed: true, ask: undefined, ...(state(storage).deletedAt ? {deletedAt: ''} : {})});
+  const owe = () => save(storage, {deleteOwed: true, deleteAskedAt: asked, ask: undefined, ...(state(storage).deletedAt ? {deletedAt: ''} : {})});
   if (which === 'unsure') { owe(); return {ok: false, error: NO_ANSWER}; }
-  const gone = await call(storage, '/api/hosted/data', {method: 'DELETE', ...options});
-  if (!gone.ok && gone.status !== 401) { owe(); return gone; }
-  await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: false}, ...options});
-  save(storage, {on: false, skipped: true, ask: undefined, after: 0, copiedAt: '', hoursHeld: 0, ...(gone.everything === true || gone.status === 401 ? {deletedAt: new Date().toISOString()} : {})});
-  storage.saveSettings({cloudConsent: null, heldCopy: null});   // the yes goes with the data (lib/cloud-consent.js): turning it on again asks again
+  const gone = await call(storage, '/api/hosted/data', {method: 'DELETE', body: {age: askedAge(asked)}, ...options});
+  const kept = gone.ok && Array.isArray(gone.kept) ? gone.kept : [];
+  const off = patch => { save(storage, {on: false, skipped: true, ask: undefined, after: 0, hoursHeld: 0, ...patch}); storage.saveSettings({cloudConsent: null, heldCopy: null}); };   // the yes goes with the data (lib/cloud-consent.js): turning it on again asks again
+  // 401: this computer may not say it. Always on stops here, and what our servers hold is not called deleted. Where our site has no account for it (never had one, or taken off it), the debt could never
+  // be paid and would stop a mailed code for good (lib/email-join.js): it ends, and where an account is known the card says what was left there. Otherwise (a key refused for now) it stays owed.
+  if (gone.status === 401) {
+    off();
+    if (!await noAccountThere(storage, options)) { owe(); return {ok: false, error: NOT_ALL_DELETED}; }
+    save(storage, {deleteOwed: false, deleteAskedAt: 0});
+    leftThere(storage);
+    return again ? {ok: true, nothing: true, unreachable: true, left: true} : {ok: false, partly: true, unreachable: true, left: true};
+  }
+  if (!gone.ok) { owe(); return gone; }
+  if (!kept.includes('alwaysOn')) await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: false}, ...options});
+  off({copiedAt: '', ...(gone.everything === true ? {deletedAt: new Date().toISOString()} : {})});
   // A site from before `everything` answers ok without it: what it deleted stands, but it never said the store is gone, so neither do we.
-  if (gone.everything !== true && gone.status !== 401) { owe(); return {ok: false, error: NOT_ALL_DELETED, partly: true}; }   // partly: what it holds for the app is gone, so the app's own follow-ups still run
-  save(storage, {deleteOwed: false});
+  if (gone.everything !== true && !kept.length) { owe(); return {ok: false, error: NOT_ALL_DELETED, partly: true}; }   // partly: what it holds for the app is gone, so the app's own follow-ups still run
+  save(storage, {deleteOwed: false, deleteAskedAt: 0});
   nothingLeft(storage);
-  return {ok: true, receipt: gone.receipt || null};
+  return {ok: true, receipt: gone.receipt || null, ...(kept.length ? {kept} : {})};
 }
 
 // The server's schedule for this install (state, why it paused, the next run): null when it has none or cannot be reached.

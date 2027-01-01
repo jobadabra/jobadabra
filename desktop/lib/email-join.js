@@ -77,7 +77,7 @@ async function beforeCode(storage, ask, to, fetcher) {
   if (!await askAfterImport(storage, {fetcher})) return {moves: false, stop: unreachable()};   // since an import nobody knows whether Always on runs here, or a delete is owed: first that
   const always = storage.settings().hostedSearch;
   if (account.unsure(storage) && await account.settle(storage, ask) === 'moved') return {moves: true, there: true};
-  if (!always?.on && !always?.copiedAt && !always?.deleteOwed && !concerned(storage)) return {moves: false};
+  if (!always?.on && !always?.copiedAt && !always?.deleteOwed && !concerned(storage) && !storage.settings().accountLeft) return {moves: false};   // a delete left behind counts: coming back to its account must be seen
   const here = await ask();
   if (!here.ok) return {moves: false, stop: here};   // offline: nothing was sent and nothing changes
   if (String(here.email || '').toLowerCase() === to) return {moves: false};   // a second code for the account it is on already moves nothing

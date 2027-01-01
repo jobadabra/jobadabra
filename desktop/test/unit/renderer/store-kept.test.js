@@ -60,6 +60,11 @@ test('asks first, says what stays, and says "Deleted" only after the site did', 
     assert.deepEqual([late.out, late.told[0][0]], ['later', {ok: false, error: WORDS.later}]);
   }
   assert.equal((await run(null, () => ({ok: true}), true)).asked.length, 0, 'a second try is not asked again');
+  const stayed = await run(true, () => ({ok: true, kept: true}));
+  assert.deepEqual([stayed.out, stayed.told], ['kept', []], 'something stayed: never "Deleted"');
+  // Nothing deleted there, for one of two reasons: each is told as itself.
+  assert.deepEqual((await run(true, () => ({ok: false, left: true}))).told[0][0], {ok: false, error: 'This computer is no longer on that account, so it cannot delete what is kept there.'});
+  assert.match((await run(true, () => ({ok: false, stored: true}))).told[0][0].error, /^Not deleted: this computer changed accounts first\./);
 });
 
 test('turning Always on off deletes the copy too: asked first when there is one, never without one', async () => {

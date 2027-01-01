@@ -49,14 +49,33 @@ const STORE = ['storeConsent', 'storeId', 'storeStopped', 'storeCopiedAt', 'stor
 // A delete the person asked for while the move was still open can no longer be done from here (the old account does not know this computer any more), so the card says so for a while, and offers the delete again once
 // this computer is back on that account (Server applying's read, 1 Jan 2027). `accountLeft`: {at, email: the account it was asked for, back}.
 const TELL_MS = 14 * 24 * 3600 * 1000;
+// `copy` is what a move back takes back by itself, so it is noted only with an account our site named: the copy's own (kept with its yes), else the one the site says the move left.
 function leftBehind({hostedSearch: always, storeConsent, accountCheck, accountLeft}) {
-  if (always?.deleteOwed || always?.ask?.owed || storeConsent?.owed) return {accountLeft: {at: new Date().toISOString(), email: lower(accountCheck?.from || always?.email), ...(storeConsent?.owed ? {copy: true} : {})}};
+  if (always?.deleteOwed || always?.ask?.owed || storeConsent?.owed) {
+    const whose = storeConsent?.owed ? lower(storeConsent.copyOf || accountCheck?.from) : '';
+    return {accountLeft: {at: new Date().toISOString(), email: whose || lower(accountCheck?.from || always?.email), ...(whose ? {copy: true, asked: storeConsent.owed} : {})}};
+  }
   if (!accountLeft) return {};
   const back = !!accountLeft.email && accountLeft.email === accountCheck?.to;
-  return {accountLeft: {...accountLeft, back, ...(back ? {copy: undefined} : {})}, ...(back && accountLeft.copy ? {storeConsent: {yes: null, owed: Date.now()}} : {})};   // the copy they asked to delete: owed again, once, or copying would go on there
+  // The copy they asked to delete: owed again, once, or copying would go on there. Counted from when they asked (`asked`), so a copy agreed to since stays.
+  return {accountLeft: {...accountLeft, back, ...(back ? {copy: undefined} : {})}, ...(back && accountLeft.copy ? {storeConsent: {yes: null, owed: accountLeft.asked || Date.parse(accountLeft.at)}} : {})};
+}
+/** A delete that can never reach its account from here (the site's 401): noted like one left behind by a move. `copy`: the copy's take-back was among what ended, asked at `asked`; `account`: whose copy it was.
+ *  Only a note with that account takes the copy back by itself later: the last Always on address may be an account this computer has left since, whose copy nobody asked to delete. */
+export function leftThere(storage, {copy = false, asked = 0, account = ''} = {}) {
+  const {hostedSearch, accountLeft: was} = storage.settings(), whose = copy ? lower(account) : '', at = new Date().toISOString();
+  if (!whose && was?.copy) {   // a take-back already noted for its account stays noted; only a delete at that same account renews it
+    if (lower(hostedSearch?.email) === was.email) storage.saveSettings({accountLeft: {...was, at, removed: true}});
+    return;
+  }
+  const email = whose || lower(hostedSearch?.email);
+  if (!email) return;
+  storage.saveSettings({accountLeft: {at, email, removed: true, ...(whose ? {copy: true, asked: (was?.email === email && was.asked) || asked || Date.now()} : {})}});
 }
 /** Whether a delete asked for here was left undone at the account this computer moved away from. */
 export const notDeletedThere = (storage, now = Date.now()) => { const left = storage.settings().accountLeft; return !!left && !left.back && now - Date.parse(left.at) < TELL_MS; };
+/** That note is one of `leftThere`'s: this computer was taken off the account, it did not move. */
+export const removedThere = (storage, now = Date.now()) => notDeletedThere(storage, now) && !!storage.settings().accountLeft.removed;
 /** Whether this computer is back on the account whose delete was left undone: the site then says what it still holds. */
 export const backThere = storage => !!storage.settings().accountLeft?.back;
 /** That matter is over: the site holds nothing of it any more, or the person chose to keep something there again. */
