@@ -18,7 +18,7 @@ import urllib.error
 from pathlib import Path
 
 from .. import paths
-from . import base, move_account, move_doubles, move_known, move_own, move_since, open_stores, site_http
+from . import base, move_account, move_doubles, move_fit, move_known, move_own, move_since, open_stores, site_http
 from .sqlite_rows import file_name
 
 ROWS = ('events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs')
@@ -41,6 +41,7 @@ def _rows(stores, entity, known=None):
     found = table.list(active=None) if entity == 'employers' else table.list()
     if hasattr(table, 'whole'):
         found = [_whole(table, row['id'], known) for row in found]
+    found = [move_fit.exact(row) for row in found]
     return found[::-1] if entity in NEWEST_FIRST else found
 
 
@@ -101,7 +102,7 @@ class Reading:
             self._leave(name, left)
             self.files += files
         found['profile'] = _noted(found['profile'], self.notes, '## ')
-        return found
+        return {name: move_fit.lines(text) for name, text in found.items()}
 
     def rows(self, entity):
         self.known.look(entity)
@@ -114,6 +115,8 @@ class Reading:
             rows = getattr(move_doubles, entity)(rows)
         if entity == 'matches':
             rows = [move_account.match(row, self.posting) for row in rows]
+        if self.posting is not None:   # into the account
+            rows = [move_fit.fitted(entity, row, self._leave) for row in rows]
         for field in JOB_FIELDS.get(entity, ()):   # what pointed at a joined row points at the one that stayed
             rows = [{**row, field: self.now.get(row[field], row[field])} for row in rows]
         return rows
@@ -203,7 +206,11 @@ def _fresh(source, target, live):
     if live:
         move_account.level(live, source)
     if move_account.is_account(target):
-        target.sync.reload()
+        try:
+            target.sync.reload()
+        except RuntimeError as error:   # server.NotSettled: what the account would not take is still set aside here: the stop names it
+            error.records = move_fit.refused(target)
+            raise
 
 
 def _together(stores):
@@ -287,7 +294,11 @@ def _named(run, named=True):
     """`run()`'s answer; a stop the window has its own words for ('offline', 'busy') is answered as one, every other failure raises as before."""
     try:
         return run()
-    except (site_http.NoLine, site_http.TooMany, urllib.error.URLError) as error:
+    except Exception as error:  # noqa: BLE001 — anything not named below raises as it was
+        if records := getattr(error, 'records', None):
+            return {'ok': False, 'why': 'refused', 'records': records}
+        if not isinstance(error, (site_http.NoLine, site_http.TooMany, urllib.error.URLError)):
+            raise
         why = 'busy' if isinstance(error, site_http.TooMany) or getattr(error, 'code', None) == 429 else None if isinstance(error, urllib.error.HTTPError) else 'offline'
         if not why or not named:
             raise
