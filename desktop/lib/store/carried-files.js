@@ -61,22 +61,25 @@ function entryOf(root, name, seen) {
 
 /** -> name -> {sig ('' while a piece is missing), parts: in order, shas: piece -> sha256} of the person's own files on the account. */
 async function accountFiles(storage, call) {
-  const held = new Map((await call(storage, 'files', 'held')).map(file => [file.name, file.sha256]));
+  const read = await call(storage, 'files', 'held'), held = new Map(read.map(file => [file.name, file.sha256])), revs = new Map(read.map(file => [file.name, file.rev]));
   const found = new Map();
   for (const [name, whole] of wholeFiles(held.keys())) {
     if (!carries(name)) continue;
     const parts = whole || [...held.keys()].filter(piece => piece === name || piece.startsWith(`${name}.piece-`));
-    found.set(name, {sig: whole ? signature(parts.map(piece => held.get(piece))) : '', parts, shas: held});
+    found.set(name, {sig: whole ? signature(parts.map(piece => held.get(piece))) : '', parts, shas: held, revs});
   }
   return found;
 }
 
+// A change names the version this round's reading saw (0: none), never one read since (the app's own refresh shares the cache): the site refuses, and the next look compares both.
+const over = (theirs, name) => { const rev = theirs?.revs?.has(name) ? theirs.revs.get(name) : 0; return Number.isInteger(rev) ? {base: rev} : {}; };
+
 async function up(storage, call, name, mine, theirs) {
   for (const piece of mine.pieces) {   // a piece already there is not sent again: a cut-off upload goes on
-    if (theirs?.shas.get(piece.name) !== piece.sha) await call(storage, 'files', 'put', {name: piece.name, path: path.join(storage.dir, name), from: piece.from, size: piece.size, seen: true});
+    if (theirs?.shas.get(piece.name) !== piece.sha) await call(storage, 'files', 'put', {name: piece.name, path: path.join(storage.dir, name), from: piece.from, size: piece.size, ...over(theirs, piece.name)});
   }
   const kept = new Set(mine.pieces.map(piece => piece.name));
-  for (const old of theirs?.parts || []) if (!kept.has(old)) await call(storage, 'files', 'delete', {name: old, seen: true});
+  for (const old of theirs?.parts || []) if (!kept.has(old)) await call(storage, 'files', 'delete', {name: old, ...over(theirs, old)});
 }
 
 async function down(storage, call, name, theirs, file = path.join(storage.dir, name)) {
@@ -126,7 +129,7 @@ async function settleRemoval(storage, call, name, {here, there, last, may, remov
     return {went: 'down'};
   }
   if (!may) return {went: ''};   // removed here: off the account
-  for (const part of there.parts) await call(storage, 'files', 'delete', {name: part, seen: true});
+  for (const part of there.parts) await call(storage, 'files', 'delete', {name: part, ...over(there, part)});
   return {went: 'up'};
 }
 
@@ -237,7 +240,7 @@ async function carryDeleted(storage, call, name, {here, there, done, gone, other
     delete done.files[name];
     return;
   }
-  for (const part of there?.parts || []) await call(storage, 'files', 'delete', {name: part, seen: true});
+  for (const part of there?.parts || []) await call(storage, 'files', 'delete', {name: part, ...over(there, part)});
   if (here) takeAway(storage, name);
   dropCopies(storage, name);
   delete done.files[name];

@@ -137,17 +137,21 @@ class CarriedFilesTests(unittest.TestCase):
         self.site.sync = lambda *args: readings.append(1) or real(*args)
         for n in range(5):
             self.assertEqual(self.stores.files.get('', f'f{n}.json'), b'made up %d' % n)
-            self.stores.files.delete('', f'f{n}.json', seen=True)
+            self.stores.files.delete('', f'f{n}.json')
         self.assertEqual(len(readings), 0)
 
-    def test_a_guarded_change_names_the_version_this_computer_read(self):
+    def test_a_change_names_the_version_the_caller_read(self):
         asked = []
         self.site.put_file = lambda app, name, data, store, base=None: asked.append((name, base))
-        self.stores.files.put('', 'f1.json', b'new', seen=True)
-        self.stores.files.put('', 'new.json', b'new', seen=True)
+        rev = next(each['rev'] for each in self.stores.files.held() if each['name'] == 'f1.json')
+        self.stores.files.put('', 'f1.json', b'new', base=rev)
         self.stores.files.put('', 'f1.json', b'new')
-        rev = self.stores.sync.db.execute("SELECT r.rev FROM sync_files_there t JOIN sync_files_rev r ON r.id = t.id WHERE t.name = 'f1.json'").fetchone()[0]
-        self.assertEqual(asked, [('f1.json', rev), ('new.json', 0), ('f1.json', None)])
+        self.assertTrue(rev)
+        self.assertEqual(asked, [('f1.json', rev), ('f1.json', None)])
+
+    def test_a_cache_from_before_versions_were_kept_says_none(self):
+        self.stores.sync.db.execute('DELETE FROM sync_files_rev')
+        self.assertEqual({each['rev'] for each in self.stores.files.held()}, {None})
 
 
 class HeldFilesTests(unittest.TestCase):
