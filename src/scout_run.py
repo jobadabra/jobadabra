@@ -9,7 +9,7 @@ import os
 import re
 from concurrent.futures import ALL_COMPLETED, FIRST_COMPLETED
 from datetime import timedelta
-from . import budget_tape, read_methods, run_exit, employer_index, scout_candidates, scout_need, scout_queue, scout_role_search, scout_core
+from . import budget_tape, read_methods, run_exit, employer_index, scout_candidates, scout_need, scout_queue, scout_role_search, scout_core, scout_slow_checks
 from .ai import decide
 from .sources import ats, careers
 
@@ -118,6 +118,9 @@ def make_checks(scout, candidate_count, probe, active, search, lookup):
     unread = []   # job systems a careers page named that could not be read: (system, why, company)
 
     done = []
+    scout_slow_checks.reset()
+    timed = scout_slow_checks.step
+    probe, search, lookup = timed(lambda system: f'probe {system}', probe), timed('web search', search), timed('jobs.ch lookup', lookup)
     read_methods.reset(persist=False)   # the run record's tally, never the search's saved one
 
     # Isolate one failed check and emit its locked completion count.
@@ -136,11 +139,12 @@ def make_checks(scout, candidate_count, probe, active, search, lookup):
 
     note_site = []   # (candidate key, job site a web search found but nobody could read): saved as its careers address
     # Read and classify one employer without writing the database.
+    @scout_slow_checks.check()
     def check_one(candidate):
         if candidate['status'] == 'manual':
             return {'status': 'manual'}
         with read_methods.reading(candidate['key'], 'feed_api') as read:   # how this employer's jobs were read (src/read_methods.py)
-            found = scout.find_feed(candidate, probe, note=lambda system, slug, why: unread.append((system, why, candidate['name'])), search=search,
+            found = scout.find_feed(candidate, probe, discover=timed('careers page', scout.careers.discover), note=lambda system, slug, why: unread.append((system, why, candidate['name'])), search=search,
                               jobsch_lookup=lookup)
             read_methods.found(read, found)
         if not found:
@@ -155,7 +159,7 @@ def make_checks(scout, candidate_count, probe, active, search, lookup):
         system, slug, jobs = found
         if not jobs:
             return {'status': 'watch', 'ats': system, 'slug': slug}
-        score, stats = scout.quality(jobs)
+        score, stats = timed('counting jobs', scout.quality)(jobs)
         useful = stats['preferred'] >= 1 or (candidate['tier'] == 'Tier 1' and stats['relevant'] >= scout.TIER1_MIN_RELEVANT)
         status = 'duplicate' if (system, slug) in active else ('found' if useful else 'low')
         return {'status': status, 'ats': system, 'slug': slug, 'quality': score, 'stats': stats}
@@ -269,6 +273,7 @@ def finish_run(scout, db, candidates, outcomes, note_site, unread, shared, skip,
     for key, url in note_site:
         db.execute("UPDATE scout_candidates SET careers = ? WHERE key = ? AND COALESCE(careers, '') = ''", (url, key))
     scout.record_unread(db, unread)
+    scout_slow_checks.report_open()
 
     if shared['found'] or shared['none'] or shared['failed']:
         names = lambda items: ', '.join(items[:10]) + (f' and {len(items) - 10} more' if len(items) > 10 else '')  # noqa: E731
