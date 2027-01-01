@@ -81,6 +81,7 @@ class NotionMatches:
         return self._record(page) if page else None
 
     def upsert(self, job):
+        job = base.held(self.fields, job)
         page = self._find(job['url'])
         if page:
             values = {k: v for k, v in job.items() if k != 'url'}  # the row keeps the URL it was found by

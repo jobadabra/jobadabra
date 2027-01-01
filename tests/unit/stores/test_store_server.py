@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.stores import server
+from src.stores import base, server
 from tests.store_contract import JOB, StoreContract
 
 
@@ -50,6 +50,8 @@ def folder(case):
 
 
 class ServerStoreContract(StoreContract, unittest.TestCase):
+    match_fields = (*base.MATCH_FIELDS, *base.ACCOUNT_MATCH_FIELDS)
+
     def make(self):
         return server.open_store(folder(self), site=Site())
 
@@ -152,7 +154,7 @@ class ServerStoreTests(unittest.TestCase):
         self.assertEqual(self.site.data('sections', 'section-moved-id-Notes')['markdown'], 'mine')
         self.assertEqual([row['app_id'] for row in self.mac.events.list()], ['moved-id'])
 
-    def test_signed_out_keeps_everything_and_another_account_gets_none_of_it(self):
+    def test_signed_out_keeps_what_was_not_sent_and_another_account_gets_none_of_it(self):
         env = {**folder(self), 'JOBADABRA_ACCOUNT_ID': 'one'}
         mac = server.open_store(env, site=self.site)
         real = self.site.sync
@@ -160,7 +162,7 @@ class ServerStoreTests(unittest.TestCase):
             raise server.SignedOut()
         self.site.sync = refuse
         mac.applications.create(JOB, 'Saved')
-        self.assertEqual((mac.sync.flush(), mac.sync.signed_out, len(mac.applications.list())), (1, True, 1))
+        self.assertEqual((mac.sync.flush(), mac.sync.signed_out, len(mac.applications.list())), (1, True, 0))
         self.site.sync = real
         other = server.open_store({**env, 'JOBADABRA_ACCOUNT_ID': 'two'}, site=self.site)
         self.assertEqual((other.sync.flush(), other.applications.list(), self.site.heard), (0, [], []))

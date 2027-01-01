@@ -1,0 +1,121 @@
+"""Guard: data — a file that is not stored never looks stored, and settings rows wait like any other change (src/stores/server_files.py). A stand-in site, made-up files."""
+import hashlib
+import json
+import unittest
+import unittest.mock
+from pathlib import Path
+
+from src.stores import __main__ as bridge, server, site_http
+from tests.unit.stores.test_store_server import folder
+
+
+class Site:
+    """The account as the two routes show it: settings ops and files."""
+
+    def __init__(self):
+        self.files, self.changes, self.ops, self.refuse = {}, [], [], None
+
+    def _change(self, table, row_id, data):
+        self.changes.append({'table': table, 'id': row_id, 'rev': len(self.changes) + 1, 'deleted': data is None, 'data': data})
+
+    def sync(self, ops, since, store):
+        if self.refuse:
+            raise self.refuse
+        results = []
+        for op in ops:
+            self.ops.append(op)
+            before = next((c['data'] for c in reversed(self.changes) if c['id'] == op['id'] and c['data']), {})
+            self._change(op['table'], op['id'], {**before, **op['set']} if 'set' in op else None)   # the site merges what is sent
+            results.append({'opId': op['opId'], 'status': 'ok', 'id': op['id'], 'rev': len(self.changes)})
+        return {'store': 's1', 'results': results, 'changes': self.changes[since:], 'rev': len(self.changes), 'more': False}
+
+    def put_file(self, app, name, data, store):
+        if self.refuse:
+            raise self.refuse
+        self.files[f'{app}:{name}'] = data
+        self._change('files', f'{app}:{name}', {'app_id': app, 'name': name, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
+
+    def get_file(self, file_id, store):
+        return self.files[file_id]
+
+    def delete_file(self, file_id, store):
+        del self.files[file_id]
+        self._change('files', file_id, None)
+
+
+class FilesAndSettingsTests(unittest.TestCase):
+    def setUp(self):
+        self.site = Site()
+        self.stores = server.open_store(folder(self), self.site)
+
+    def test_a_file_goes_at_once_and_is_listed_from_the_account(self):
+        self.stores.files.put('', 'cv/assets/photo.png', b'made-up')
+        self.assertEqual(self.stores.files.list(), [{'app': '', 'name': 'cv/assets/photo.png', 'size': 7, 'sha256': hashlib.sha256(b'made-up').hexdigest()}])
+        self.assertEqual(self.stores.files.get('', 'cv/assets/photo.png'), b'made-up')
+        self.stores.files.delete('', 'cv/assets/photo.png')
+        self.assertEqual((self.stores.files.list(), self.stores.files.get('', 'cv/assets/photo.png')), ([], None))
+
+    def test_a_file_that_is_not_stored_raises_its_own_cause(self):
+        for error in (ConnectionError('offline'), site_http.TooLarge('too large'), site_http.Full('full'), server.SignedOut('out')):
+            self.site.refuse = error
+            with self.assertRaises(type(error)):
+                self.stores.files.put('', 'cv.pdf', b'x')
+        self.assertEqual(self.site.files, {})
+
+    def test_a_settings_row_waits_offline_and_settle_says_so(self):
+        self.site.refuse = ConnectionError('offline')
+        self.stores.settings.set('fill_switches', {'acceptConsents': True})
+        with self.assertRaises(server.NotSettled):
+            self.stores.sync.settle()
+        self.site.refuse = None
+        self.stores.sync.settle()
+        self.assertEqual([(op['table'], op['id'], op['set']) for op in self.site.ops], [('settings', 'fill_switches', {'acceptConsents': True})])
+
+    def test_a_field_taken_out_of_a_row_is_taken_out_there_too(self):
+        self.stores.settings.set('search', {'roles': ['a'], 'place': 'x'})
+        self.stores.settings.set('search', {'roles': ['a']})
+        self.assertEqual(self.site.ops[-1]['set'], {'place': None})
+
+    def test_a_postings_text_is_capped_goes_both_ways_and_can_be_emptied(self):
+        url = 'https://example.com/jobs/2'
+        self.stores.matches.upsert({'url': url, 'posting_text': 'x' * 13000})
+        self.stores.matches.upsert({'url': url, 'title': 'Made up'})   # a write without it keeps it
+        self.assertEqual(len(self.stores.matches.get(url)['posting_text']), 12000)
+        self.stores.matches.upsert({'url': url, 'posting_text': ''})
+        self.assertEqual(self.stores.matches.get(url)['posting_text'], '')
+        sent = self.site.ops[0]
+        self.site._change('matches', sent['id'], {**sent['set'], 'posting_text': 'from the server'})
+        self.stores.sync.refresh()
+        self.assertEqual(self.stores.matches.get(url)['posting_text'], 'from the server')
+
+    def test_a_field_this_version_does_not_know_is_kept_through_a_change_here(self):
+        url = 'https://example.com/jobs/1'
+        self.stores.matches.upsert({'url': url, 'title': 'Made up'})
+        sent = self.site.ops[0]
+        self.site._change('matches', sent['id'], {**sent['set'], 'made_up_later': 'from the server'})
+        self.stores.sync.refresh()
+        self.stores.matches.set_status(url, 'Dismissed')
+        held = self.stores.sync.db.execute('SELECT data FROM matches').fetchone()['data']
+        self.assertEqual((json.loads(held)['made_up_later'], 'made_up_later' in self.site.ops[-1]['set']), ('from the server', False))
+
+    def test_another_macs_row_arrives(self):
+        self.site._change('settings', 'permit_questions', {'permit': ['a'], 'anyCountry': []})
+        self.stores.sync.refresh()
+        self.assertEqual(self.stores.settings.get('permit_questions'), {'permit': ['a'], 'anyCountry': []})
+
+    def test_the_apps_bridge_reads_and_writes_files_only_inside_its_folder(self):
+        env = folder(self)
+        stores, inside = server.open_store(env, self.site), Path(env['JOBADABRA_DATA_DIR']).parent / 'cv.pdf'
+        inside.write_bytes(b'cv')
+        with unittest.mock.patch.dict('os.environ', env):
+            bridge.call(stores, 'files', 'put', {'name': 'cv.pdf', 'path': str(inside)})
+            inside.unlink()
+            self.assertTrue(bridge.call(stores, 'files', 'get', {'name': 'cv.pdf', 'path': str(inside)}))
+            for method in ('put', 'get'):
+                with self.assertRaises(PermissionError):
+                    bridge.call(stores, 'files', method, {'name': 'cv.pdf', 'path': '/etc/hosts'})
+        self.assertEqual(inside.read_bytes(), b'cv')
+
+
+if __name__ == '__main__':
+    unittest.main()

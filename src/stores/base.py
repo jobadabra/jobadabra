@@ -185,6 +185,15 @@ def insight_values(values):
     return values
 
 
+# Match fields only the account's store holds: the server's work reads them. This Mac has the posting in its own job data, and Notion no column for it.
+ACCOUNT_MATCH_FIELDS = ('posting_text',)   # the posting's text, at most 12,000 characters; '' empties it
+
+
+def held(fields, job):
+    """`job` without the account-only fields a store does not hold (`fields`): they are ignored, not an error."""
+    return {name: value for name, value in job.items() if name in fields or name not in ACCOUNT_MATCH_FIELDS}
+
+
 def record(fields, values):
     """A record with exactly `fields`, missing ones ''. Adapters build every record through this."""
     return {name: values.get(name, '') for name in fields}

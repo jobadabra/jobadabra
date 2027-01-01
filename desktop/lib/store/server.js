@@ -28,7 +28,7 @@ const inTurn = file => work => {
  * The account's store for the window: {name, label, caps, page(name), runs, link, textLink}. `account` names the cache (the signed-in account), `call` is the
  * engine. A page reads its file in the cache ('' when there is none; another read failure throws) and writes by `texts.set`; a refused call throws.
  */
-export function open(storage, {call = engine.call, account = ''} = {}) {
+export function open(storage, {call = engine.call, account = storage.secret('JOBADABRA_DEVICE_ACCOUNT')} = {}) {
   const page = name => {
     if (name === 'portrait') return pageOver(() => storage.readText('portrait.md'), markdown => storage.writeText('portrait.md', markdown));
     if (!SENT.includes(name)) throw new Error(`No text called ${name}`);

@@ -66,7 +66,47 @@ def server_copy(stores):
     return read
 
 
+def in_app_folder(path, env=None):
+    """`path` resolved (symlinks and ../ followed) when it is inside the app's folder (the parent of JOBADABRA_DATA_DIR), else PermissionError."""
+    env = os.environ if env is None else env
+    if not env.get('JOBADABRA_DATA_DIR'):
+        raise PermissionError('needs the app folder (JOBADABRA_DATA_DIR)')
+    found = Path(os.path.realpath(str(path or '')))
+    if Path(os.path.realpath(env['JOBADABRA_DATA_DIR'])).parent not in found.parents:
+        raise PermissionError('only a file inside the app folder')
+    return found
+
+
+def account_call(stores, entity, method, kwargs):
+    """The account store's own entities (src/stores/server_files.py). Bytes never cross the bridge: a file is read from and written to a path in the app's folder."""
+    if (entity, method) == ('files', 'put') and set(kwargs) == {'name', 'path'}:
+        return stores.files.put('', kwargs['name'], in_app_folder(kwargs['path']).read_bytes())
+    if (entity, method) == ('files', 'get') and set(kwargs) == {'name', 'path'}:
+        data = stores.files.get('', kwargs['name'])
+        if data is None:
+            return False
+        path = in_app_folder(kwargs['path'])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return True
+    if (entity, method) == ('files', 'list') and not kwargs:
+        return stores.files.list()
+    if (entity, method) == ('files', 'delete') and set(kwargs) == {'name'}:
+        return stores.files.delete('', kwargs['name'])
+    if (entity, method) == ('settings', 'get') and set(kwargs) == {'id'}:
+        return stores.settings.get(kwargs['id'])
+    if (entity, method) == ('settings', 'set') and set(kwargs) == {'id', 'data'}:
+        return stores.settings.set(kwargs['id'], kwargs['data'])
+    if (entity, method) == ('sync', 'refresh') and not kwargs:
+        return stores.sync.refresh()
+    if (entity, method) == ('sync', 'forget') and not kwargs:
+        return stores.sync.forget()
+    raise PermissionError(f'not callable: {entity}.{method}')
+
+
 def call(stores, entity, method, kwargs):
+    if entity in ('files', 'settings', 'sync') and stores.name == 'server':
+        return account_call(stores, entity, method, kwargs)
     if (entity, method) == ('server_copy', 'read') and not kwargs:
         return server_copy(stores)
     if (entity, method) == ('server_copy', 'keys') and set(kwargs) == {'urls'}:   # the same key for the phone's rows, whose link may be spelled another way

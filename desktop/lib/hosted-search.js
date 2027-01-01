@@ -114,6 +114,8 @@ export async function config(storage, {fetcher} = {}) {
 let boardsOf = null;
 /** Sets how pushConfig lists the added boards: async storage -> [{url, name}]. */
 export const listBoardsWith = lister => { boardsOf = lister; };
+/** The added boards as the upload lists them, or undefined when nothing lists them yet. Throws when they cannot be read. */
+export const addedBoards = async storage => (boardsOf ? boardsOf(storage) : undefined);
 // A good copy is remembered with its time: the card says when the profile was last copied to our servers (owner, 27 Oct 2026).
 // Invariant: an empty or unreadable profile is never sent, so it cannot replace the good copy there; the next start tries again.
 // The same for the added boards: sent without them, our servers would drop the person's boards, so the push waits for the next one.

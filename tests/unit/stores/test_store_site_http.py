@@ -1,0 +1,81 @@
+"""Guard: data and privacy — the device's token reaches only our site, and every refusal keeps the queue (src/stores/site_http.py). A local made-up server."""
+import json
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+from src.stores import server, site_http
+from tests.unit.stores.test_store_server import folder
+
+
+class Handler(BaseHTTPRequestHandler):
+    answers, seen = [], []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['content-length'])))
+        Handler.seen.append((self.path, self.headers['authorization'], body))
+        status, answer = Handler.answers.pop(0) if Handler.answers else (200, None)
+        if answer is None:
+            answer = {'ok': True, 'store': 's1', 'changes': [], 'rev': 0, 'more': False,
+                      'results': [{'opId': op['opId'], 'status': 'ok', 'id': op.get('id', 'made'), 'rev': 1} for op in body.get('ops', [])]}
+        self.send_response(status)
+        if status in (301, 302, 307):
+            self.send_header('location', '/elsewhere')
+        self.end_headers()
+        self.wfile.write(json.dumps(answer).encode() if not isinstance(answer, bytes) else answer)
+
+    do_GET = do_POST
+
+    def log_message(self, *args):
+        pass
+
+
+class SiteHttpTests(unittest.TestCase):
+    def setUp(self):
+        Handler.answers, Handler.seen = [], []
+        self.httpd = HTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+        self.url = f'http://127.0.0.1:{self.httpd.server_port}'
+        self.site = site_http.HttpSite('DT1.made-up', self.url)
+        self.op = {'opId': 'abcdefgh', 'table': 'texts', 'id': 'profile', 'base': 0, 'set': {'markdown': 'x'}}
+
+    def test_an_op_goes_with_the_token_and_its_answer_comes_back(self):
+        got = self.site.sync([self.op], 3, 's0')
+        self.assertEqual((got['results'][0]['status'], got['store']), ('ok', 's1'))
+        self.assertEqual(Handler.seen, [('/api/store/sync', 'Bearer DT1.made-up', {'ops': [self.op], 'since': 3, 'store': 's0'})])
+
+    def test_each_refusal_is_its_own_error_and_never_a_success(self):
+        for answer, kind in (((401, {'error': 'signed out'}), server.SignedOut), ((403, {'error': 'no consent'}), site_http.NoConsent),
+                             ((409, {'error': 'store changed'}), server.StoreChanged), ((429, {}), OSError), ((503, {'error': 'later'}), OSError),
+                             ((200, b'<html>a proxy</html>'), OSError), ((200, {'ok': True}), OSError)):
+            Handler.answers = [answer]
+            with self.assertRaises(kind, msg=str(answer)):
+                self.site.sync([self.op], 0, None)
+
+    def test_the_token_never_follows_a_redirect_or_leaves_https(self):
+        Handler.answers = [(302, {})]
+        with self.assertRaises(OSError):
+            self.site.sync([], 0, None)
+        self.assertEqual(len(Handler.seen), 1)
+        with self.assertRaises(ValueError):
+            site_http.HttpSite('DT1.made-up', 'http://www.jobadabra.top')
+
+    def test_ops_too_big_for_one_body_go_in_several_calls(self):
+        big = [{**self.op, 'opId': f'abcdefg{n}', 'set': {'markdown': 'x' * (900 * 1024)}} for n in range(5)]
+        got = self.site.sync(big, 0, None)
+        self.assertEqual((len(Handler.seen), len(got['results'])), (2, 5))
+
+    def test_the_store_with_a_token_writes_to_the_site_and_keeps_the_queue_when_signed_out(self):
+        env = {**folder(self), 'JOBADABRA_DEVICE_TOKEN': 'DT1.made-up', 'JOBADABRA_SITE': self.url}
+        Handler.answers = [(401, {'error': 'signed out'})]
+        stores = server.open_store(env)
+        stores.texts.set('profile', '# Me')
+        self.assertTrue(stores.sync.signed_out)
+        self.assertEqual((stores.sync.flush(), stores.sync.signed_out), (0, False))
+        self.assertEqual(Handler.seen[-1][2]['ops'][0]['set'], {'markdown': '# Me'})
+
+
+if __name__ == '__main__':
+    unittest.main()

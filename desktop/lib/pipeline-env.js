@@ -90,6 +90,13 @@ const logFiles = () => ({
   ...(requestLog.logPath() ? {JOBADABRA_NOTION_LOG: requestLog.logPath()} : {}),
   ...(sentLog.logPath() ? {JOBADABRA_SENT_LOG: sentLog.logPath()} : {}),
 });
+/** The account's database (lib/store/device.js): the engine opens it with this computer's own token, into the cache of the signed-in account. */
+function accountEnv(storage, settings) {
+  if (settings.store !== 'server') return {};
+  const pairs = [['JOBADABRA_DEVICE_TOKEN', 'JOBADABRA_DEVICE_TOKEN'], ['JOBADABRA_ACCOUNT_ID', 'JOBADABRA_DEVICE_ACCOUNT']];
+  return Object.fromEntries(pairs.map(([variable, name]) => [variable, storage.secret(name)]).filter(([, value]) => value));
+}
+
 /** The env protocol number the app sends; src/paths.py ENV_VERSION is the engine's minimum. Bump both together (test/unit/main/env-version.test.js). */
 export const ENV_VERSION = 1;
 export function pipelineEnv(storage, parent = process.env) {
@@ -137,6 +144,7 @@ export function pipelineEnv(storage, parent = process.env) {
   if (settings.store === 'sqlite') {
     for (const [variable, name] of Object.entries(LOCAL_TEXTS)) env[variable] = storage.path(name);
   }
+  Object.assign(env, accountEnv(storage, settings));
   // Free AI (lib/ai-free.js): the Python SDK follows ANTHROPIC_BASE_URL like the app's.
   if (aiFree.isOn(settings)) env.ANTHROPIC_BASE_URL = aiFree.FREE_BASE; else delete env.ANTHROPIC_BASE_URL;
   // The end-to-end journey (desktop/e2e) sends the engine's AI calls through its own slow proxy to reproduce a slow AI; never set for a user.
