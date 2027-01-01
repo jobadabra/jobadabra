@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import base, matches_sync, sqlite_rows
+from . import base, matches_sync, sqlite_layout, sqlite_rows
 from .locked import unlocked as _unlocked
 
 # PRAGMA user_version: add a step to MIGRATIONS (never edit a shipped one) when the layout changes.
@@ -68,16 +68,9 @@ def connect(path):
     db = sqlite3.connect(path, timeout=10)
     db.row_factory = sqlite3.Row
     _unlocked(lambda: db.execute('PRAGMA journal_mode=WAL'))
-    # Two processes can open a new file at the same moment (the app and a call of the engine): both read version 0, the first
-    # creates the tables, and the second's CREATE TABLE would fail. IMMEDIATE makes it wait for the first; when the first has
-    # done the step, the version has moved: carry on from there instead of failing (10 Oct 2026: Windows e2e, "table applications already exists").
-    while (version := _unlocked(lambda: _version(db))) < len(MIGRATIONS):
-        try:
-            with db:
-                _unlocked(lambda: db.executescript(f'BEGIN IMMEDIATE; {MIGRATIONS[version]}; PRAGMA user_version = {version + 1}; COMMIT;'))
-        except sqlite3.OperationalError as error:
-            if 'already exists' not in str(error) or _version(db) <= version:
-                raise
+    # Two processes can open the file at the same moment (the app and a call of the engine): sqlite_layout reads the version again under the write lock.
+    if _unlocked(lambda: _version(db)) < len(MIGRATIONS):
+        sqlite_layout.migrate(db, MIGRATIONS, _version)
     return db
 
 

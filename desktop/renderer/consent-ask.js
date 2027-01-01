@@ -15,7 +15,7 @@ export function consentParts({title, text, lines = [], yes, no, even = false}) {
   if (lines.length) { const list = el('ul', 'consent-lines'); list.append(...lines.map(line => el('li', '', line))); body.append(list); }
   for (const part of [text].flat()) body.append(el('p', '', part));
   const refuse = el('button', 'secondary', no), agree = el('button', even ? 'secondary' : 'primary', yes), foot = el('div', 'dialog-foot', refuse);
-  refuse.value = 'no'; agree.value = 'yes'; foot.append(agree);
+  refuse.value = 'no'; agree.value = 'yes'; if (yes) foot.append(agree);   // no `yes`: there is only something to read
   return [head, body, foot];
 }
 

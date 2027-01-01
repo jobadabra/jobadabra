@@ -64,9 +64,13 @@ export function putInPlace(storage, now, checked, pairs = HOME) {
   return kept;
 }
 
-let under = null;
-/** One move at a time, wherever to: a second press waits for the first. */
-export const oneAtATime = work => (under ||= work().finally(() => { under = null; }));
+let under = null, doing = '';
+/** One at a time: a second press of the same `kind` waits for the first and gets its answer; another kind (the drop of a half move) runs after it. */
+export function oneAtATime(work, kind = 'move') {
+  if (under) return doing === kind ? under : under.catch(() => {}).then(() => oneAtATime(work, kind));
+  doing = kind;
+  return (under = work().finally(() => { under = null; }));
+}
 /** Notion → this computer. See moveOnce. */
 export const moveToThisComputer = (...call) => oneAtATime(() => moveOnce(...call));
 

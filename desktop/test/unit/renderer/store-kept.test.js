@@ -129,3 +129,19 @@ test('while a round runs the card says how far it is, and never that nothing is 
   assert.deepEqual([reading, sending], [['Reading your data…'], ['Sending your data: 200 of 1,340']]);
   assert.equal(stateLines(held, {failed: true}).length, 2, 'why it stopped, then how far it is');
 });
+
+test('data kept on our servers: the way back is said, and no question that says "everything on this computer stays" is reached', async () => {
+  let pressed = 0;
+  const asked = [], ask = async words => { asked.push(words); return true; };
+  for (const [state, sentence] of [['moved', /Move it back to this computer first/], ['moving', /Finish the move first/]]) {
+    asked.length = 0;
+    const pilot = {serverDataKept: async () => state, storeConsentHeld: async () => assert.fail('not asked'), storeConsentWithdraw: async () => assert.fail('not asked')};
+    const press = {textContent: 'Move back to this computer', click: () => { pressed += 1; }};
+    const find = () => ({querySelector: () => press});
+    assert.equal(await mayGo('Turn Always on off?', 'Turn off and delete', {pilot, ask, find}), false);
+    assert.equal(await stop({pilot, ask, find}), 'none');
+    assert.equal(asked.length, 2);
+    for (const words of asked) { assert.match([words.text].flat().join(' '), sentence); assert.doesNotMatch([words.text].flat().join(' '), /on this computer stays/i); assert.equal(words.yes, 'Move back to this computer'); }
+  }
+  assert.equal(pressed, 4, 'their yes presses the card\'s own button');
+});

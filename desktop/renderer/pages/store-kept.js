@@ -5,6 +5,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, tile} from '../components.js';
 import {askConsent} from '../consent-ask.js';
+import {saidKeptThere} from '../kept-there.js';
 import {shortDay} from '../date.js';
 import {number as displayNumber} from '../../i18n/format.js';
 import {settingDone} from '../setting-save.js';
@@ -31,7 +32,8 @@ export function rowOf(held, open = false, back = false) {
 }
 
 /** Takes the yes back: asks first (not again for a second try), then says what the site confirmed. -> 'deleted' | 'kept' | 'later' | 'none' (cancelled). */
-export async function stop({again = false, pilot = window.pilot, ask = askConsent, told = settingDone} = {}) {
+export async function stop({again = false, pilot = window.pilot, ask = askConsent, told = settingDone, find} = {}) {
+  if (await saidKeptThere(WORDS.stop, {pilot, ask, find})) return 'none';
   if (!again && await ask({title: WORDS.ask, text: WORDS.text, yes: WORDS.stop, no: WORDS.cancel, even: true}) !== true) return 'none';
   const done = await pilot.storeConsentWithdraw().catch(() => ({ok: false}));
   if (done.ok && done.kept) return 'kept';   // something agreed to since stayed there: never "Deleted", the card says what is kept
@@ -51,7 +53,8 @@ export function stateLines(held, {stopped, copiedAt, progress, failed} = {}, now
 const HELD_MS = 6000;   // only for an app that does not answer at all: main's own read gives up sooner and answers from memory (lib/store-consent.js held)
 /** Before something else deletes everything on our servers: asks when that takes the copy too, so nobody loses it unasked, also when it cannot be known whether there is one (no answer within `wait` ms, a
  *  failed read, a site that does not say). `title`, `yes`: that action's own words. -> whether to go on. */
-export async function mayGo(title, yes, {pilot = window.pilot, ask = askConsent, wait = HELD_MS} = {}) {
+export async function mayGo(title, yes, {pilot = window.pilot, ask = askConsent, wait = HELD_MS, find} = {}) {
+  if (await saidKeptThere(title, {pilot, ask, find})) return false;
   let timer;
   const late = new Promise(resolve => { timer = setTimeout(resolve, wait, {unknown: true}); });
   const read = (async () => pilot.storeConsentHeld())().catch(() => ({unknown: true}));   // also a throw on the spot, and a failure after the limit

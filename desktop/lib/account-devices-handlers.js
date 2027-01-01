@@ -4,6 +4,7 @@ import '../i18n/account-devices.js';
 import '../i18n/screens-helpers.js';
 import {getLocale, t} from '../i18n/index.js';
 import {log as appLog} from './log.js';
+import {dropStoppedMove} from './drop-stopped-move.js';
 import {registerAccountSync} from './account-sync-handlers.js';
 import * as device from './store/device.js';
 import * as engine from './store/engine.js';
@@ -34,7 +35,7 @@ function refusal({status, error}) {
  * Registers accountDevices -> {signedIn: false, offered} or {signedIn: true, ok, devices}; accountDeviceSignOut(id) -> {ok, cancelled?, self?, message?};
  * accountSignIn('start', {email}) -> {ok, ask, minutes} and accountSignIn('verify', {email, code, ask}) -> {ok} (either: {ok: false, message, devices?}).
  */
-export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storage, calls = device, drop = dropCopy, state = syncState}) {
+export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storage, calls = device, drop = dropCopy, dropHalf = dropStoppedMove, state = syncState}) {
   registerAccountSync({DEMO, dialog, getWindow, ipcMain, storage});
   const leave = async () => {
     try { await drop(storage); } catch (error) { appLog('account', 'the copy on this computer was not removed', {error: error.message}); return false; }
@@ -71,6 +72,7 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
     }
     if (DEMO) return {ok: true, self: found.this};
     if (found.this) {
+      await dropHalf(storage).catch(() => {});   // while still signed in: after a new sign-in this computer is another device to the account
       try { await drop(storage); } catch { return {ok: false, message: t('accountDevices.signOutFailed')}; }
       let told = false;
       try { ({told} = await calls.signOut(storage)); } catch (error) { appLog('account', 'the sign-out was not sent', {error: error.name}); }

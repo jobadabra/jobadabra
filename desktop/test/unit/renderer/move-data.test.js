@@ -34,7 +34,7 @@ test('nothing moves before Start; then the row shows how far it is, and done is 
   press(row(), 'Move from Notion to our servers');
   assert.equal(seen.starts, 0);
   const [dialog] = dialogs();
-  assert.match(dialog.textContent, /All your data moves to our servers.*recorded calls.*Close Jobadabra on your other computers/s);
+  assert.match(dialog.textContent, /All your data moves to our servers.*recorded calls.*Stop Jobadabra everywhere else first/s);
   press(dialog, 'Start moving');
   seen.tell({state: 'copying', step: {entity: 'applications', done: 120, total: 340}});
   assert.match(dialog.textContent, /Applications: 120 of 340/);
@@ -146,4 +146,72 @@ test('a stop says which: another account, an empty copy, and on the way back the
   assert.match(words(viewOf({state: 'stopped', back: true, reason: 'signed out'})), /Sign in again to finish/);
   assert.match(words(viewOf({state: 'stopped', back: true, reason: 'consent'})), /your yes again/);
   assert.match(words(viewOf({state: 'stopped', reason: 'signed out'})), /still on Notion and nothing was lost/);
+});
+
+const startOf = dialog => [...dialog.querySelectorAll('button')].find(node => node.textContent === 'Start moving');
+const tick = (dialog, on = true) => { const box = dialog.querySelector('input'); box.checked = on; box.dispatch('change'); };
+
+test('the move there waits for the tick that Jobadabra is stopped everywhere else; the way back asks for none', async () => {
+  const seen = app({ok: true});
+  await mountMove(seen.pilot);
+  press(row(), 'Move from Notion to our servers');
+  const [dialog] = dialogs();
+  assert.match(dialog.textContent, /could send an application twice.*Jobadabra is stopped everywhere else/s);
+  assert.equal(startOf(dialog).disabled, true);
+  tick(dialog); assert.equal(startOf(dialog).disabled, false);
+  tick(dialog, false); assert.equal(startOf(dialog).disabled, true);
+  document.body.replaceChildren(...[...document.body.children].filter(node => !node.className.includes('move-dialog')));
+  await mountMove(app({ok: true}, {back: true}).pilot);
+  press(row(), 'Move back to this computer');
+  assert.equal(dialogs().at(-1).querySelector('input'), null);
+});
+
+test('after the move: nothing changed, entries newer, or not checked, which is never told as nothing changed', async () => {
+  for (const [notionChanged, sentence] of [[0, /Nothing in Notion has changed since your move/], [3, /^3 entries in Notion are newer/], [null, /We couldn’t check Notion/], [undefined, /^$/]]) {
+    document.getElementById('hosted-move-line').textContent = '';
+    await mountMove({moveData: async () => ({offered: false, ...(notionChanged !== undefined && {notionChanged})})});
+    assert.match(line(), sentence, String(notionChanged));
+  }
+});
+
+test('a stopped move asks for the tick again before it goes on, also after a restart and after closing the window', async () => {
+  const retryOf = dialog => [...dialog.querySelectorAll('button')].find(node => node.textContent === 'Try again');
+  const seen = app({ok: false}, {now: {state: 'stopped'}});   // as a restart leaves it (lib/move-data-handlers.js)
+  await mountMove(seen.pilot);
+  press(row(), 'Go on with the move');
+  const [dialog] = dialogs();
+  assert.deepEqual([retryOf(dialog).disabled, dialog.querySelector('input').checked], [true, false]);
+  tick(dialog);
+  press(row(), 'Go on with the move');   // opened afresh: asked again
+  assert.equal(retryOf(dialog).disabled, true);
+  tick(dialog); retryOf(dialog).click(); await turn();
+  seen.end(); await turn();   // it stops again
+  assert.deepEqual([seen.starts, retryOf(dialog).disabled, dialog.querySelector('input').checked], [1, true, false]);
+});
+
+test('a move stopped while copying can be cancelled; a cancel that fails says so and keeps both buttons', async () => {
+  const labels = dialog => [...dialog.querySelectorAll('button')].map(node => node.textContent);
+  let ok = false;
+  const seen = app({ok: false}, {now: {state: 'stopped', cancel: true}});
+  seen.pilot.moveDataCancel = async () => ({ok});
+  await mountMove(seen.pilot);
+  press(row(), 'Go on with the move');
+  const [dialog] = dialogs();
+  assert.deepEqual(labels(dialog).slice(-3), ['Close', 'Cancel the move', 'Try again']);
+  press(dialog, 'Cancel the move'); await turn();
+  assert.match(dialog.textContent, /The move could not be cancelled\. Try again\./);
+  assert.ok(labels(dialog).includes('Cancel the move'));
+  ok = true;
+  press(dialog, 'Cancel the move'); await turn();
+  assert.match(dialog.textContent, /The move is cancelled\. Your data is still in Notion\./);
+  assert.ok(!labels(dialog).includes('Try again'));
+  assert.equal(row().textContent, 'Move from Notion to our servers');
+  assert.ok(!labels(dialogs()[0]).includes('Cancel the move'));
+});
+
+test('no cancel unless the app says this stopped move can be cancelled, nor on the way back', () => {
+  const keys = view => view.foot.map(([key]) => key);
+  assert.ok(!keys(viewOf({state: 'stopped'})).includes('cancelMove'));
+  assert.ok(!keys(viewOf({state: 'stopped', back: true, cancel: true})).includes('cancelMove'));
+  assert.ok(!keys(viewOf({state: 'copying', cancel: true})).includes('cancelMove'));
 });
