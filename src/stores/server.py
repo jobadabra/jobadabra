@@ -16,6 +16,7 @@ import time
 import uuid
 
 from . import base, server_aside, server_files, server_jobfiles, server_signout, sqlite
+from .locked import writing
 
 # The cache's tables that go to the account: table -> the column a row is known by. `files` go by their own route (server_files.py).
 KEYS = {'applications': 'id', 'events': 'id', 'matches': 'url_key', 'interviews': 'id', 'insights': 'id', 'employers': 'id',
@@ -175,7 +176,7 @@ class Sync(server_aside.Aside, server_jobfiles.Waiting):
 
     def collect(self):
         """Turns the noted rows into queued changes, in the order each was first touched, and each text whose file differs: the window writes those files itself."""
-        with self.db:
+        with writing(self.db):
             for name in base.TEXTS:
                 text = self.stores.texts.get(name)
                 if text or self._seen('texts', name)[2] is not None:

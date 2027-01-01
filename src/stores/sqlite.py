@@ -469,12 +469,12 @@ class Texts:
 
     def get(self, name):
         path = self.path(name)
-        return path.read_text(encoding='utf-8') if path.is_file() else ''
+        return sqlite_rows.read_whole(path) if path.is_file() else ''
 
     def set(self, name, markdown):
         path = self.path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(markdown, encoding='utf-8')
+        sqlite_rows.write_whole(path, markdown.replace('\n', os.linesep).encode('utf-8'))   # as write_text wrote it
 
     def plain(self, name):
         return self.get(name)
