@@ -2,6 +2,7 @@
 //  - the LIVE VIEW: a CDP screencast of the tab over a WebSocket, the person's mouse and keys coming back as CDP input. He solves a human check and presses Submit in it; nothing here presses anything on its own.
 //  - the HAND-OFF: what his own browser needs to open the same page filled: the address, the browser's storage (cookies, localStorage, sessionStorage) and a snapshot of the page's fields and file slots by identity.
 // Pure parts are exported for the tests; the page-facing ones take a Playwright page. Guard: desktop/test/unit/ready-fill/ready-fill.test.js.
+import {isPress} from './live-press.mjs';
 import {codeGroups} from './code-boxes.mjs';
 import {createFieldList} from './live-fields.mjs';
 import {CHOOSE, FIELD_UNITS} from './page-fields.mjs';
@@ -270,7 +271,7 @@ const canEdit = message => (message.t === 'key' && !message.up && (message.text 
   (message.t === 'mouse' && message.type === 'mouseReleased' && message.button === 'left');
 
 /** Pure: is this message the person pressing something: the left button going down, or Enter or Space? Typing, moving and scrolling are not. */
-export const isPress = message => (message?.t === 'mouse' && message.type === 'mousePressed' && message.button === 'left') || (message?.t === 'key' && !message.up && ['Enter', ' '].includes(message.key));
+export {isPress};
 
 const LOOK_MS = 2000;   // how long a press waits for the page to say what is under it
 

@@ -16,6 +16,7 @@ const RESTORE_MODES = new Set(['fill', 'auto']), RESTORE_STATES = new Set(['pref
 // (one question left: `incomplete_or_uncertain`) is the commonest form waiting for them, so it comes back too, refilled to stop at the same question. Never a bot check, a press or a press without a confirmation.
 const KEPT_HANDOFFS = new Set(['incomplete_or_uncertain']);   // words-ok: our own hand-off reason id
 const keptHandoff = state => state.state === 'needs_user_handoff' && KEPT_HANDOFFS.has(state.reason) && !state.attempt && !state.submittedAt && !state.notSentAt;
+const pressedByThem = state => !!state.personPressAt && !state.attempt && state.state !== 'receipt_confirmed';
 const restorable = state => !!state && RESTORE_MODES.has(state.mode) && ((!state.manualOverride && RESTORE_STATES.has(state.state)) || keptHandoff(state));
 // Why (19 Dec 2026, owner: "Yes, resume after updates (Recommended)"): an update may resume pre-ready work with its own batch confirmation. A fresh form proof and full wait still gate any automatic press.
 const updateCanContinue = (state, stage) => !state.manualOverride && !state.readyAt && !state.reason && PRE_READY.has(state.state) &&
@@ -34,6 +35,7 @@ export function createRestartRecovery({save, manual, hasReservation, limited, st
     const stoppedOnQuit = wasStopped || stopped();
     const unsure = unsureRestart(state, {now: realNow(), mayRefill: !stoppedOnQuit && kept && canStart(app.stage)});
     if (unsure) return settleUnsure(unsure, {refill: next => requeue(app, next), ask: () => manual(app, state, UNKNOWN), keep: next => save(app, next)});
+    if (pressedByThem(state)) return manual(app, state, UNKNOWN);   // their own Submit on the page or in Chrome: "did it go?"
     const onward = !stoppedOnQuit && afterRestart(app, state, kept);   // the way this run goes on by itself, if any
     if (onward) return onward(app, state);
     if (!stoppedOnQuit && state.manualOverride && !olderRun(state)) return null;   // refused: it stays the person's with its own reason; what follows is for older runs

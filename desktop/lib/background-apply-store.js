@@ -134,9 +134,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return await save(app, {...state, ...checkAfter(state, reason), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     } finally { if (lowers && (storedMax(app.apply_readiness) !== BACKGROUND || whyOfHandoff(reason) === WALL)) await markBackground(app, whyOfHandoff(reason)); }
   };
-  const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, hasReservation, reservations} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load});
+  const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, settleOpen, hasReservation, reservations} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load, save: (...given) => save(...given)});
   const {recoverBeforePress, requeue, goOn} = createRestartRecovery({save: (...given) => save(...given), manual: (...given) => manual(...given), hasReservation: app => hasReservation(app), limited: (...given) => limited(...given), stopped, realNow, log});   // lib/background-apply-restart.js
-  const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, reserveBehind, sendOwner, now, realNow, uuid});
+  const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, reserveBehind, openPress, sendOwner, now, realNow, uuid});
   /** The stored run. `known`: what this app last wrote of it will do (nothing is decided on it). */
   async function read(url, {known = false} = {}) { return load(await appOf(url, known), known); }
   // Whether the run the store holds for this job ended without an answer (Stop, Cancel, a quit or an update before the press) and starts afresh when the person applies again, in ANY mode.
@@ -212,6 +212,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       // Cancel, and at their "Open in my browser" (21 Dec 2026, A34): the browser that held it before a restart is gone, and handOver went on over this refusal until its answer was heeded.
       if (state.owner && state.owner !== owner && !ends && !(OPENED.has(reason) && !prepare)) return {ok: false};
       if (prepare && (!noPress(state) || state.state === 'submitting' || state.state === 'cloud' || state.reason === 'submission_outcome_unknown' || !await prepare())) return {ok: false};
+      // The person's own Submit on the page with no word yet: our site hears of it, as of one in Chrome (1 Jan 2027). Never one the extension says did not leave.
+      if (reason === UNKNOWN && !state.attempt && state.reason !== UNKNOWN && afterPress !== 'unsent') sendOwner.chromePressed(url, {session, press: readAt || realNow()});
       if (namedRefusal(state, {reason, afterPress, missing})) return takeRefusal(app, state, session, missing);
       // Why (19 Dec 2026, ae's journey run 14, via 27): on a form the check handed back, the person's press of the page's own Submit in the live view with no receipt came as
       // submission_outcome_unknown and was dropped here, so it read "incomplete" and could be filled again. Only that reason upgrades a held form, never a stopped or cancelled one or one already pressed.
@@ -409,8 +411,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (!state?.unsurePress && (state?.state !== 'needs_user_handoff' || state.reason !== 'submission_outcome_unknown')) return null;
       const presses = await reservations(app), said = pressId(state.session, 'not-sent');
       if (!presses.length) await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Full automation', source_id: said, changes: {session: state.session}});
+      await settleOpen(app);
       const at = realNow(); sendOwner.saidNo(url, at, state.siteAttempt);
-      return save(app, notSentRun(state, {at, now: now(), presses: [...presses, said, ...(state.attempt ? [pressId(state.session, state.attempt)] : [])]}));
+      return save(app, notSentRun({...state, personPressAt: 0}, {at, now: now(), presses: [...presses, said, ...(state.attempt ? [pressId(state.session, state.attempt)] : [])]}));
     });
   }
   async function humanReceipt(url, session, owner, pressedAt) {
@@ -418,6 +421,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     return step(url, async (app, known) => {
       const state = await load(app, known);
       if (!own(state, session, owner) || !Number.isFinite(pressedAt) || pressedAt < state.queuedAt || realNow() - pressedAt > 15 * 60000) return {ok: false};
+      if (!state.attempt) { sendOwner.chromePressed(url, {session, press: pressedAt}); sendOwner.chromeEnded(url, 'confirmed'); }   // their own Submit, not the app's Send
       return save(app, {...state, state: 'receipt_confirmed', humanSubmittedAt: pressedAt, receiptAt: realNow()});
     });
   }

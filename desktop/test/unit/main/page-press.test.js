@@ -1,0 +1,107 @@
+// Guard: safety — the person's own Send on the page (the live view's page, or their own Chrome) is held like any press: no second Send from the app, no refill, and our site hears of it (double-send table, 1 Jan 2027).
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {createPagePress} from '../../../lib/page-press.js';
+
+const NOW = Date.parse('2027-01-01T12:00:00Z');
+const URL = 'https://jobs.example.test/press', SESSION = 's-press', OWNER = 'hidden-browser';
+const judged = {answer: 'ready', step: 'final', submitControl: 'Send application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p1'};
+/** A Fill run at Ready, its store calls in memory, and a Send lock that only notes what it is told. */
+async function ready({add = null} = {}) {
+  const sections = new Map(), events = [], told = [];
+  const call = async (_s, entity, method, args) => {
+    if (entity === 'applications' && method === 'get') return args.url === URL ? {id: 'job', url: URL, stage: 'Kit ready'} : null;
+    if (method === 'section') return sections.get(`${args.app_id}:${args.name}`) || '';
+    if (method === 'set_section') { sections.set(`${args.app_id}:${args.name}`, args.markdown); return null; }
+    if (entity === 'events' && method === 'list') return events.filter(e => !args.kind || e.kind === args.kind);
+    if (entity === 'events' && method === 'add') { if (add) await add(args); events.push(args); return args; }
+    throw new Error(`unexpected ${entity}.${method}`);
+  };
+  const note = name => (...given) => { told.push([name, ...given.slice(1)]); };
+  const sendOwner = {ask: async () => ({ok: true, attempt: ''}), tell() {}, hold() {}, give() {}, lateConfirmed() {}, saved() {}, renew() {}, saidNo: note('saidNo'), chromePressed: note('pressed'), chromeEnded: note('ended')};
+  let n = 0;
+  const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => `attempt-${++n}`, sendOwner});
+  await store.queue(URL, SESSION, 'fill', {mode: 'fill', chosenAt: '2027-01-01T11:00:00Z'});
+  await store.claim(URL, SESSION, OWNER);
+  assert.equal((await store.ready(URL, SESSION, OWNER, judged)).state, 'ready_for_review');
+  return {store, events, told};
+}
+const chrome = {session: SESSION, press: NOW};
+async function appSend(store) {
+  let pressed = 0;
+  const result = await store.personPress(URL, SESSION, async () => { pressed += 1; return {ok: true}; });
+  return {pressed, result, state: await store.read(URL)};
+}
+
+test('O2: a Send on the page that is confirmed is told to our site', async () => {
+  const {store, told} = await ready();
+  await store.humanReceipt(URL, SESSION, OWNER, NOW);
+  assert.deepEqual(told.map(([name]) => name), ['pressed', 'ended']);
+});
+
+test('O2: a Send on the page with no confirmation is told to our site; one the extension says never left is not', async () => {
+  const {store, told} = await ready();
+  await store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown');
+  assert.deepEqual(told.map(([name]) => name), ['pressed']);
+  const other = await ready();
+  await other.store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'unsent', NOW);
+  assert.deepEqual(other.told, []);
+});
+
+test('O4: the app\'s Send after a press on the page or in Chrome presses nothing and asks "did it go?"', async () => {
+  const {store} = await ready();
+  await store.pressedInChrome(URL, chrome);
+  const {pressed, state} = await appSend(store);
+  assert.deepEqual([pressed, state.state, state.reason], [0, 'needs_user_handoff', 'submission_outcome_unknown']);
+});
+
+test('O4: their "No" opens the app\'s Send again, and a page that refused the press never closed it', async () => {
+  const {store} = await ready();
+  await store.pressedInChrome(URL, chrome);
+  await appSend(store);
+  await store.notSent(URL);
+  await store.queue(URL, 's-again', 'fill', {mode: 'fill', chosenAt: '2027-01-01T11:30:00Z'});
+  await store.claim(URL, 's-again', OWNER);
+  await store.ready(URL, 's-again', OWNER, judged);
+  let pressed = 0;
+  await store.personPress(URL, 's-again', async () => { pressed += 1; return {ok: true}; });
+  assert.equal(pressed, 1);
+  const refused = await ready();
+  await refused.store.pressedInChrome(URL, chrome);
+  await refused.store.pressRefused(URL, chrome);
+  assert.equal((await appSend(refused.store)).pressed, 1);
+});
+
+test('O3: a press noted on the page is not refilled after a quit', async () => {
+  const {store} = await ready();
+  await store.pressedInChrome(URL, chrome);
+  const after = await store.interrupted(URL, SESSION, {quit: true});
+  assert.deepEqual([after?.state, after?.reason], ['needs_user_handoff', 'submission_outcome_unknown']);
+});
+
+test('O5: our site hears of a press in Chrome also when the app quits while the press is being saved', async () => {
+  const {store, told} = await ready({add: () => new Promise(() => {})});
+  store.pressedInChrome(URL, chrome);   // never settles: the quit
+  await new Promise(done => setTimeout(done, 20));
+  assert.deepEqual(told.map(([name]) => name), ['pressed']);
+});
+
+test('the live view\'s click on the named button reaches the store as their press; a click elsewhere does not', async () => {
+  const marked = [], cdp = on => ({send: async () => ({result: {value: on}})});
+  const note = createPagePress({item: () => ({url: URL}), now: () => NOW, log() {},
+    background: () => ({submitControl: async () => 'Send application', personPress: async (...given) => { marked.push(given); }})});
+  const click = {t: 'mouse', type: 'mousePressed', button: 'left', x: 1, y: 1};
+  await note(SESSION, cdp(false), click);
+  await note(SESSION, cdp(true), click);
+  assert.deepEqual(marked, [['submit-pressed', URL, {session: SESSION, press: NOW, view: true}]]);
+});
+
+test('a refusal dated a moment before or after the view\'s stamp frees the app\'s Send', async () => {
+  for (const off of [-300, 300]) {
+    const {store} = await ready();
+    await store.pressedInChrome(URL, {...chrome, view: true});
+    await store.pressRefused(URL, {session: SESSION, press: NOW + off});
+    assert.equal((await appSend(store)).pressed, 1, String(off));
+  }
+});

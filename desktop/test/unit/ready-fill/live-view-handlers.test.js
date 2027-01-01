@@ -11,11 +11,11 @@ import {createKeptForms} from '../../../lib/kept-forms.js';
 import {createFormKeeper} from '../../../lib/kept-forms-keeper.js';
 import {attach, attachLive, wsChannel} from '../../../ready-fill/live.mjs';
 
-function setup({page = async id => (id === 's1' ? 'ws://127.0.0.1:9/devtools/page/A' : null), DEMO = false, picked = null, openGate = null, attachGate = null, failAttach = false, filling = () => false} = {}) {
+function setup({page = async id => (id === 's1' ? 'ws://127.0.0.1:9/devtools/page/A' : null), DEMO = false, picked = null, openGate = null, attachGate = null, failAttach = false, filling = () => false, onPagePress = async () => {}} = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-live-')), handles = new Map(), sent = [], attached = [], closed = [], opened = [];
   const storage = {path: name => path.join(root, name)};
   registerLiveViewHandlers({DEMO, storage, ipcMain: {handle: (name, fn) => handles.set(name, fn)}, toWindow: (channel, payload) => sent.push([channel, payload]),
-    page, filling, getWindow: () => null, dialog: {showOpenDialog: async () => (picked ? {canceled: false, filePaths: [picked]} : {canceled: true, filePaths: []})},
+    page, filling, onPagePress, getWindow: () => null, dialog: {showOpenDialog: async () => (picked ? {canceled: false, filePaths: [picked]} : {canceled: true, filePaths: []})},
     openCdp: async url => { opened.push(url); await openGate?.(); let detached = false; const ons = {}; return {url, ons, send: async () => ({}), on: (event, fn) => { ons[event] = fn; }, detach: async () => { if (!detached) closed.push(url); detached = true; }}; },   // idempotent like a real CDP session
     // desktop/ready-fill/live.mjs:160: a closed channel detaches its CDP session
     attach: async (channel, cdp, options) => { if (failAttach) throw new Error('attach failed'); const row = {channel, cdp, options, inputs: []}; channel.onMessage(message => row.inputs.push(message)); channel.onClose(() => { closed.push('channel'); cdp.detach(); }); attached.push(row); await attachGate?.(); }});
@@ -465,4 +465,16 @@ test('the window is made taller than its page, so a live picture shows the page 
     await attach({readyState: 1, send() {}, on() {}}, {context: () => ({newCDPSession: async () => cdp})}).catch(() => {});
     assert.deepEqual(heights, set);
   }
+});
+
+// Why (1 Jan 2027, double-send table O3): the person's click on the page's Submit was known only to the browser, seconds later; the app's Send and a refill went on meanwhile.
+test('a click or Enter in the view is noted before the page gets it; typing and moving are not', async () => {
+  const noted = [], s = setup({onPagePress: async (session, cdp, message) => { noted.push([session, message.t, message.key || message.type]); }});
+  await s.call('liveOpen', 's1');
+  const {beforePress} = s.attached[0].options;
+  await beforePress({t: 'mouse', type: 'mousePressed', button: 'left', x: 1, y: 2});
+  await beforePress({t: 'mouse', type: 'mouseMoved', x: 1, y: 2});
+  await beforePress({t: 'key', key: 'Enter'});
+  await beforePress({t: 'key', key: 'a'});
+  assert.deepEqual(noted, [['s1', 'mouse', 'mousePressed'], ['s1', 'key', 'Enter']]);
 });

@@ -7,7 +7,7 @@ import {linkedinAddress} from './submit-proof.js';
 const ASK_AGAIN_MS = 30_000;
 
 /** Everything is the store's own (background-apply-store.js): its chain, reads and writes; `sendOwner`: lib/send-owner.js. -> {personPress, autoPermit}; a failed store write rejects, and nothing is pressed. */
-export function createSendSteps({serial, front, load, save, manual, reserveFor, reserveBehind, sendOwner, now, realNow, uuid}) {
+export function createSendSteps({serial, front, load, save, manual, reserveFor, reserveBehind, openPress, sendOwner, now, realNow, uuid}) {
   /**
    * The person's own Send in the app (live view, lib/live-view-handlers.js liveSubmit) on this session's Background form at Ready: held as a press like Full automation's (reserve),
    * so an unconfirmed outcome is "check whether it went through" (the extension's submission_outcome_unknown, a quit), never a form to refill or send again.
@@ -20,6 +20,8 @@ export function createSendSteps({serial, front, load, save, manual, reserveFor, 
     return serial(url, async app => {
       const state = await load(app);   // the Submit gate: the state from the store, never from memory (only the record's id, which never changes, comes from memory)
       if (state?.session !== session || state.state !== 'ready_for_review' || state.manualOverride) return {ok: false, why: 'not_ready'};
+      // Their own press on the page or in Chrome may have arrived: asked, never pressed beside it (as the automatic press, background-apply-store.js reserve).
+      if (await openPress(app)) { await manual(app, state, UNKNOWN); return {ok: false, why: 'not_ready'}; }
       const permit = await sendOwner.ask(url, attemptOf(state), {person: true}), siteAttempt = permit.attempt;
       if (!permit.ok) {
         if (permit.why === 'silent') await save(app, {...state, sendWaits: true});   // nothing was sent, and nothing goes later by itself: they press again

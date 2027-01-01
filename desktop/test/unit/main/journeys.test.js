@@ -43,6 +43,8 @@ import {doorLines, runEvents} from '../../../e2e/lib/pool-gaps.mjs';
 import * as questionFormats from '../../../lib/question-formats.js';
 import {formatFor} from '../../../renderer/question-kind.js';
 import {strictSetSecret} from '../../strict-set-secret.js'; import '../../journeys-step-handback.js'; import '../../journeys-long-list.js'; import '../../journeys-long-choices.js';   // last: they load the extension's form modules, which keep the first Chrome they see
+import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {createPagePress} from '../../../lib/page-press.js';
 
 const POSTING = 'https://www.jobs.ch/en/vacancies/detail/12181ac1/', SIGNIN = 'https://auth.jobs.ch/u/login/identifier', FORM = 'https://apply.example/form';
 function journeyOf(id = 'f1') {
@@ -497,4 +499,25 @@ test('scenario: an older install with Easy Apply on turns LinkedIn jobs off: Eas
   assert.equal(easyApplyOn(mine), true);
   linkedinSession.turnOff(storage, {keychain});
   assert.deepEqual([mine.linkedinJobs.on, linkedinSignedIn(mine), easyApplyOn(mine), items.size], [false, true, true, 1]);
+});
+
+// Why (1 Jan 2027, double-send table O3): the person pressed the page's own Submit in the live view, quit before the site answered, and the form was filled again.
+test('scenario: a click on the page\'s Submit in the live view, then a quit: the app asks "did it go?" and fills nothing again', async () => {
+  const URL_ = 'https://jobs.example.test/view', sections = new Map(), events = [], NOW = Date.parse('2027-01-01T12:00:00Z');
+  const call = async (_s, entity, method, args) => {
+    if (entity === 'applications' && method === 'get') return {id: 'job', url: URL_, stage: 'Kit ready'};
+    if (method === 'section') return sections.get(args.name) || '';
+    if (method === 'set_section') { sections.set(args.name, args.markdown); return null; }
+    if (method === 'list') return events.filter(e => !args.kind || e.kind === args.kind);
+    events.push(args); return args;
+  };
+  const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW});
+  await store.queue(URL_, 's', 'fill', {mode: 'fill', chosenAt: '2027-01-01T11:00:00Z'});
+  await store.claim(URL_, 's', 'hidden');
+  await store.ready(URL_, 's', 'hidden', {answer: 'ready', step: 'final', submitControl: 'Send application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p'});
+  const note = createPagePress({item: () => ({url: URL_}), log() {}, now: () => NOW,
+    background: () => ({submitControl: async () => 'Send application', personPress: (_type, url, press) => store.pressedInChrome(url, press)})});
+  await note('s', {send: async () => ({result: {value: true}})}, {t: 'mouse', type: 'mousePressed', button: 'left', x: 1, y: 1});
+  const after = await store.interrupted(URL_, 's', {quit: true, kept: true});
+  assert.deepEqual([after.state, after.reason], ['needs_user_handoff', 'submission_outcome_unknown']);
 });
