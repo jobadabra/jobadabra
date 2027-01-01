@@ -191,6 +191,7 @@ export function applyPending(dir, now = new Date(), {tries = 40} = {}) {
     else unlocked(() => fs.renameSync(wanted.import, dir));
     fs.rmSync(path.join(dir, 'manifest.json'), {force: true});
     fs.rmSync(path.join(dir, NOTION_FILE), {force: true});  // a copy for the user to keep; Notion stays the truth
+    noteBefore(dir, done.backup);
     done.imported = true;
     if (notionLeftBehind(dir)) done.notionElsewhere = true;
   }
@@ -243,27 +244,39 @@ export function adoptKeys(storage) {
   return adopted;
 }
 
+// Where this computer's data went at the swap, kept beside its own number until that is settled: the app may end in between.
+const cameFrom = dir => { try { return JSON.parse(fs.readFileSync(path.join(dir, OWN_FILE), 'utf8')).before || ''; } catch { return ''; } };
+function noteBefore(dir, before) {
+  const file = path.join(dir, OWN_FILE);
+  if (before && fs.existsSync(file)) try { writePrivate(file, JSON.stringify({...JSON.parse(fs.readFileSync(file, 'utf8')), before})); } catch { /* unreadable: settled without it */ }
+}
+
 /** Whether an import was swapped in and the app ended before this computer's own number was settled. */
 export const unsettled = storage => fs.existsSync(storage.path(OWN_FILE));
 
-// The same computer's own file: its browsers' sign-ins are in the data it had before the import (`from`), newer than any the file brought, so nobody signs in again for nothing. Copied: that folder stays whole.
-function keepBrowsers(storage, from) {
-  for (const name of from ? BROWSERS : []) {
-    const was = path.join(from, name), here = storage.path(name);
-    if (!fs.existsSync(was)) continue;
-    try { fs.rmSync(here, {recursive: true, force: true}); fs.cpSync(was, here, {recursive: true, mode: fs.constants.COPYFILE_FICLONE, filter: file => !/cache|^Singleton/i.test(path.basename(file))}); }
-    catch (error) { fs.rmSync(here, {recursive: true, force: true}); appLog('data', 'import: a browser\'s sign-ins were not kept, its sites ask again', {name, error: error.code || 'error'}); }
+// The browsers' sign-ins are keys: a file with keys brings its own and they win; one without brings none, also one made before exports left them out. This computer's own, in the data it had just before this import (`from`,
+// never an older folder), stay where the file brings none, whoever made it, so nobody signs in again for nothing. Copied: that folder stays whole. (Coordinator's rule, 1 Jan 2027.)
+function keepBrowsers(storage, {from, keys}) {
+  for (const name of BROWSERS) {
+    const was = from && path.join(from, name), here = storage.path(name);
+    try {
+      if (!keys) fs.rmSync(here, {recursive: true, force: true});
+      if (was && fs.existsSync(was) && !fs.existsSync(here)) fs.cpSync(was, here, {recursive: true, mode: fs.constants.COPYFILE_FICLONE, filter: file => !/cache|^Singleton/i.test(path.basename(file))});
+    } catch (error) {
+      fs.rmSync(here, {recursive: true, force: true});
+      appLog('data', 'import: a browser\'s sign-ins were not kept, its sites ask again', {name, error: error.code || 'error'});
+    }
   }
 }
 
 /** The first start after an import, before anything asks the site: the keys it brings, or this computer still has, then whose install number is used (lib/own-install.js). */
-export function adoptImported(storage, {before = '', ...options} = {}) {
+export function adoptImported(storage, options = {}) {
   const keys = fs.existsSync(path.join(storage.dir, KEYS_FILE)), opened = Object.values(storage.secretsPresent()).some(Boolean);   // before this computer's own backups add theirs
+  keepBrowsers(storage, {from: cameFrom(storage.dir), keys});   // first: the plain keys, which say what kind of file it was, are deleted below
   const kept = adoptBackupKeys(storage);
   if (kept) appLog('data', 'import: keys taken from this computer\'s backup of the same Profile', {from: path.basename(kept.from), names: kept.names});
   adoptKeys(storage);
   const decidedBy = settleInstall(storage, {keys, opened, ...options});
-  if (decidedBy === 'same') keepBrowsers(storage, before);
   fs.rmSync(path.join(storage.dir, OWN_FILE), {force: true});
   appLog('data', 'import: whose install number is used', {decidedBy});
   return decidedBy;

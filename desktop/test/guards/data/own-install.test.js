@@ -38,9 +38,9 @@ const inFile = async (file, base) => { const into = fs.mkdtempSync(path.join(bas
 /** The import as the app does it: staged while it runs, swapped and settled at the next start. `who`: what seals this computer's keys then. */
 async function bring(storage, file, {who, own = ownInstall(storage), machine} = {}) {
   await reset.stageImport(storage.dir, file, {own});
-  const before = reset.applyPending(storage.dir)?.backup;
+  reset.applyPending(storage.dir);
   const next = createStorage(storage.dir, sealer(who));
-  const whose = reset.adoptImported(next, {before, ...(machine ? {machine} : {})});
+  const whose = reset.adoptImported(next, machine ? {machine} : {});
   assert.ok(!fs.existsSync(path.join(next.dir, OWN_FILE)));
   return {next, whose, settings: next.settings()};
 }
@@ -401,16 +401,49 @@ test('without keys no sign-in of the app\'s own browsers is in an export or the 
   assert.ok(signIns(await inFile(await packed(storage, base, {keys: {NOTION_TOKEN: 'n'}}), base)).length >= 5);
 });
 
-test('an import on the same computer keeps its browsers\' sign-ins; another computer\'s file brings none', async () => {
+test('an import on the same computer keeps its browsers\' sign-ins', async () => {
   const base = root(), storage = used(path.join(base, 'data'));
   browsers(storage, 'mine');
   const {next, whose} = await bring(storage, await packed(storage, base), {who: 'old'});
   assert.equal(whose, 'same');
   for (const name of ['background-browser/profile/Default/Cookies', 'background-browser/profile/Default/Login Data', 'page-browsers/s-1/Default/Cookies']) assert.equal(next.readText(name), 'mine', name);
   assert.equal(fs.existsSync(next.path('background-browser/profile/Default/Cache')), false, 'no cache is copied');
-  const other = used(path.join(base, 'other'), {who: 'new', number: NEW, email: '', proof: OWN_PROOF});
-  const theirs = await bring(other, await packed(storage, base), {who: 'new'});
-  assert.deepEqual([theirs.whose, signIns(theirs.next.dir)], ['own', []]);
+  assert.ok(signIns(path.join(base, fs.readdirSync(base).find(name => name.startsWith('data (backup')))).length, 'the data from before the import stays whole');
+});
+
+test('another computer\'s file takes none of the sign-ins here and brings none, also one made before exports left them out; with keys ticked on a clean computer they come', async () => {
+  const base = root(), storage = used(path.join(base, 'data')), cookies = 'background-browser/profile/Default/Cookies';
+  browsers(storage, 'theirs');
+  const older = path.join(base, 'older.tar.gz'), names = fs.readdirSync(storage.dir);
+  storage.writeText('manifest.json', JSON.stringify({app: 'Jobadabra'}));
+  await archive.pack(storage.dir, older, {names: [...names, 'manifest.json']});
+  for (const file of [await packed(storage, base), older]) {
+    const at = fs.mkdtempSync(path.join(base, 'case-')), other = used(path.join(at, 'other'), {who: 'new', number: NEW, email: '', proof: OWN_PROOF});
+    fs.mkdirSync(path.dirname(other.path(cookies)), {recursive: true}); fs.writeFileSync(other.path(cookies), 'mine');
+    const into = await bring(other, file, {who: 'new'});
+    assert.deepEqual([into.whose, into.next.readText(cookies), fs.existsSync(into.next.path('page-browsers'))], ['own', 'mine', false]);
+    const clean = createStorage(path.join(at, 'clean'), sealer('clean')); clean.saveSettings({});
+    const first = await bring(clean, file, {who: 'clean'});
+    assert.deepEqual([first.whose, ...['background-browser', 'page-browsers', 'board-read'].map(name => fs.existsSync(first.next.path(name)))], ['own', false, false, false]);
+  }
+  const keys = {JOBADABRA_TRIAL_KEY: storage.secret('JOBADABRA_TRIAL_KEY'), DEVICE_SECRET: PROOF}, moved = createStorage(path.join(base, 'moved'), sealer('moved')); moved.saveSettings({});
+  const withKeys = await bring(moved, await packed(storage, base, {keys}), {who: 'moved'});
+  assert.deepEqual([withKeys.whose, withKeys.next.readText(cookies)], ['file', 'theirs']);
+  const inUse = used(path.join(base, 'in-use'), {who: 'new', number: NEW, email: '', proof: OWN_PROOF});
+  fs.mkdirSync(path.dirname(inUse.path(cookies)), {recursive: true}); fs.writeFileSync(inUse.path(cookies), 'mine');
+  assert.equal((await bring(inUse, await packed(storage, base, {keys}), {who: 'new'})).next.readText(cookies), 'theirs', 'a file with keys wins, also over the ones here');
+});
+
+test('the app ends between the swap and settling the number: the sign-ins are still kept at the next start', async () => {
+  const base = root(), storage = used(path.join(base, 'data'));
+  browsers(storage, 'mine');
+  await reset.stageImport(storage.dir, await packed(storage, base), {own: ownInstall(storage)});
+  reset.applyPending(storage.dir);
+  assert.equal(reset.applyPending(storage.dir), null, 'the next start has nothing to swap');
+  const next = createStorage(storage.dir, sealer('old'));
+  assert.ok(reset.unsettled(next));
+  reset.adoptImported(next);
+  assert.equal(next.readText('background-browser/profile/Default/Cookies'), 'mine');
 });
 
 test('without a real seal, the site\'s key for the other number in an older file is not kept by a computer that stays itself', async () => {
@@ -428,4 +461,14 @@ test('without a real seal, the site\'s key for the other number in an older file
   assert.equal(reset.adoptImported(next), 'own');
   assert.equal(next.secret('ANTHROPIC_API_KEY') || '', '');
   assert.equal(next.secret('JOBADABRA_TRIAL_KEY'), `JPF1.${NEW}.new-ai`);
+});
+
+test('after "Start fresh" an import brings back no sign-in from an older folder of this computer', async () => {
+  const base = root(), storage = used(path.join(base, 'data'));
+  browsers(storage, 'older person');
+  const file = await packed(storage, base);
+  fs.cpSync(storage.dir, `${storage.dir} (backup 2026-12-01 10.00)`, {recursive: true});
+  reset.request(storage.dir); reset.applyPending(storage.dir);
+  const fresh = createStorage(storage.dir, sealer('old')); fresh.saveSettings({});
+  assert.deepEqual(signIns((await bring(fresh, file, {who: 'old'})).next.dir), []);
 });

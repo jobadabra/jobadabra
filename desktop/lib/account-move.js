@@ -50,8 +50,10 @@ const STORE = ['storeConsent', 'storeId', 'storeStopped', 'storeCopiedAt', 'stor
 // this computer is back on that account (Server applying's read, 1 Jan 2027). `accountLeft`: {at, email: the account it was asked for, back}.
 const TELL_MS = 14 * 24 * 3600 * 1000;
 function leftBehind({hostedSearch: always, storeConsent, accountCheck, accountLeft}) {
-  if (always?.deleteOwed || always?.ask?.owed || storeConsent?.owed) return {accountLeft: {at: new Date().toISOString(), email: lower(accountCheck?.from || always?.email)}};
-  return accountLeft ? {accountLeft: {...accountLeft, back: !!accountLeft.email && accountLeft.email === accountCheck?.to}} : {};
+  if (always?.deleteOwed || always?.ask?.owed || storeConsent?.owed) return {accountLeft: {at: new Date().toISOString(), email: lower(accountCheck?.from || always?.email), ...(storeConsent?.owed ? {copy: true} : {})}};
+  if (!accountLeft) return {};
+  const back = !!accountLeft.email && accountLeft.email === accountCheck?.to;
+  return {accountLeft: {...accountLeft, back}, ...(back && accountLeft.copy ? {storeConsent: {yes: null, owed: Date.now()}} : {})};   // the copy they asked to delete: owed again, or copying would go on there
 }
 /** Whether a delete asked for here was left undone at the account this computer moved away from. */
 export const notDeletedThere = (storage, now = Date.now()) => { const left = storage.settings().accountLeft; return !!left && !left.back && now - Date.parse(left.at) < TELL_MS; };
@@ -62,7 +64,7 @@ export const nothingLeft = storage => { if (backThere(storage)) storage.saveSett
 const noStore = storage => Object.fromEntries(STORE.filter(key => storage.settings()[key] != null).map(key => [key, null]));
 /** It is on the other account: Always on is off here and no copy there counts as ours, so the next "Turn on" asks. A delete still owed was for the account it left, and must never reach this one. */
 export function moved(storage) {
-  storage.saveSettings({...leftBehind(storage.settings()), ...noStore(storage), accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false, ask: undefined}});
+  storage.saveSettings({...noStore(storage), ...leftBehind(storage.settings()), accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false, ask: undefined}});
   log('hosted', 'this computer is on another account now: Always on is off here');
 }
 

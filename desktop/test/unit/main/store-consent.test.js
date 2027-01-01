@@ -191,6 +191,20 @@ test('a delete asked for while the move was open is said to be undone afterwards
   }
 });
 
+test('a take-back left undone at the old account is owed again once this computer is back there: no copying goes on, and the site is told', async () => {
+  const {storage, calls, options} = rig();
+  storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}, owed: 0}});
+  began(storage, 'b@example.com', 'a@example.com');
+  await withdraw(storage, options);
+  moved(storage);
+  assert.equal(storage.settings().storeConsent, null, 'nothing of it on the other account');
+  began(storage, 'a@example.com', 'b@example.com');
+  moved(storage);
+  assert.deepEqual([agreed(storage), copyKept(storage)], [false, false]);
+  assert.equal(await repeatWithdrawn(storage, options), true);
+  assert.equal(calls.filter(line => line.startsWith('DELETE')).length, 1);
+});
+
 test('new words: nothing counts as agreed, and the copy made under the older ones is still known', async () => {
   const {storage, options} = rig({GET: site({agreed: false, agreedAt: AT})});
   assert.deepEqual(await consentState(storage, options), {open: true, agreed: false});
