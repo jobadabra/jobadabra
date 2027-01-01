@@ -102,3 +102,14 @@ test('a file that does not go is said, and goes the next time', async () => {
   shared.state.offline = false;
   assert.ok((await one.run()).up.includes('cv.pdf'));
 });
+
+test('a refresh or a file list that fails is said like any other step, and the rest still goes', async () => {
+  const shared = account(), one = mac(shared);
+  one.write('cv.pdf', 'cv');
+  one.storage.saveSettings({acceptConsents: true});
+  const failing = (refused) => one.run({call: (storage, entity, method, args) => (`${entity}.${method}` === refused ? Promise.reject(new Error('made up: no network')) : shared.call(storage, entity, method, args))});
+  assert.deepEqual((await failing('sync.refresh')).failed.map(each => each.name), ['refresh']);
+  const listless = await failing('files.list');
+  assert.deepEqual(listless.failed.map(each => each.name), ['files']);
+  assert.ok(listless.up.includes('fill_switches'));
+});

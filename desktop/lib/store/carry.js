@@ -65,7 +65,7 @@ export async function carry(storage, {call, cache, boards = addedBoards, moving 
   if (moving()) return result;
   const keep = () => { fs.mkdirSync(cache, {recursive: true}); fs.writeFileSync(book, JSON.stringify(done)); };
   const one = async (name, work) => { try { await work(); keep(); } catch (error) { result.failed.push({name, error: String(error?.message || error)}); } };
-  await call(storage, 'sync', 'refresh');
+  try { await call(storage, 'sync', 'refresh'); } catch (error) { result.failed.push({name: 'refresh', error: String(error?.message || error)}); return result; }   // what this Mac holds may be old: nothing is compared
 
   let listed;
   try { listed = await boards(storage); } catch (error) { result.failed.push({name: 'boards', error: String(error?.message || error)}); }
@@ -84,7 +84,9 @@ export async function carry(storage, {call, cache, boards = addedBoards, moving 
     });
   }
 
-  const account = new Map((await call(storage, 'files', 'list')).filter(file => carried(file.name)).map(file => [file.name, file.sha256]));
+  let there;
+  try { there = await call(storage, 'files', 'list'); } catch (error) { result.failed.push({name: 'files', error: String(error?.message || error)}); return result; }
+  const account = new Map(there.filter(file => carried(file.name)).map(file => [file.name, file.sha256]));
   const local = localFiles(storage.dir);
   for (const name of new Set([...local.keys(), ...account.keys(), ...Object.keys(done.files)])) {
     const mine = local.get(name), theirs = account.get(name), last = done.files[name], file = path.join(storage.dir, name);
