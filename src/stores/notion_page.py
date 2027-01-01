@@ -218,15 +218,29 @@ def text_page(store, name):
 
 def own_columns(stores):
     """Columns a person added to one of our tables and filled in: {page id: ["column: value"]}. The store has no place for them: they go to the notes."""
-    found = {}
+    found, jobs = {}, {}
     for spec_name, entity in (('NOTION_APPLICATIONS_DB', 'applications'), ('NOTION_EVENTS_DB', 'events'), ('NOTION_MATCHES_DB', 'matches'),
                               ('NOTION_INTERVIEWS_DB', 'interviews'), ('NOTION_EMPLOYERS_DB', 'employers')):
         spec = json.loads(SCHEMA.read_text(encoding='utf-8'))['databases'][spec_name]
         ours = {*spec['columns'], *(spec.get('retired') or ())}
         for page in stores.applications.tracker.query_database(getattr(stores, entity).database_id):
-            if mine := [f'{column}: {value}' for column, value in values(page) if column not in ours]:
+            mine = [f'{column}: {value}' for column, value in values(page) if column not in ours]
+            if entity == 'applications':
+                jobs[page['id']] = dict(values(page))
+            elif entity == 'events':
+                mine += _own_title(dict(values(page)), page, jobs)
+            if mine:
                 found[page['id']] = mine
     return found
+
+
+def _own_title(said, page, jobs):
+    """["Event: …"] when an event's title is not the one the app builds from its fields (Notion's Events._title): the person wrote it, and no other store has a title."""
+    title, kind = said.get('Event', ''), said.get('Kind', '')
+    linked = (page['properties'].get('Application') or {}).get('relation') or [{}]
+    job = jobs.get(linked[0].get('id'), {})
+    built = {f'{kind} · {name}'[:200] for name in (job.get('Company'), job.get('Job'), 'application') if name}
+    return [] if not title or title in built or title.startswith('Which job? · ') else [f'Event: {title}']
 
 
 def _said(value):

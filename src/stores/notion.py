@@ -74,6 +74,8 @@ class _Database:
         return rows.to_record(page, self.columns, self.fields)
 
     def _query(self, filter_=None):
+        if not self.database_id:   # the client reads the Job Tracker for an empty id: its rows would be taken for this table's
+            raise LookupError('this Notion database has no id')
         return [page for page in self.tracker.query_database(self.database_id, filter_) if not page.get('archived')]
 
     def _page(self, row_id):
@@ -426,6 +428,11 @@ class NotionStores(base.Stores):
             pages = [page_id for page_id in map(self.texts._page, base.TEXTS) if page_id]
             return {page_id: self.texts.tracker._request('GET', f'pages/{page_id}').get('last_edited_time') or '' for page_id in pages}
         return {page['id']: page.get('last_edited_time') or '' for page in self.applications.tracker.query_database(getattr(self, entity).database_id)}
+
+    def every_database(self):
+        """Whether every table has an id of its own: an empty or repeated one reads another table's rows as its own."""
+        ids = [getattr(self, entity).database_id for entity in DATABASES]
+        return all(ids) and len(set(ids)) == len(ids)
 
     def typed_by_hand(self):
         return notion_page.TypedByHand(self.applications.tracker)

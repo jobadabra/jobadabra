@@ -220,6 +220,8 @@ def move(source, target, begun=False, report=lambda entity, done, total: None, b
     `before`: what an earlier run's `keep` was given (move_known.py): pages unchanged since are not read again.
     `own`: what lies only in the app's folder (move_own.Own), compared like the rest. `jobs_db`: this computer's job data, for the postings' texts.
     `joined`: jobs that were there more than once. `left`: what could not come, each named."""
+    if hasattr(source, 'every_database') and not source.every_database():
+        return {'ok': False, 'why': 'notion ids'}
     if not begun and not is_empty(target):
         return {'ok': False, 'why': 'not empty'}
     try:

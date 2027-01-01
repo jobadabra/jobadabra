@@ -183,6 +183,25 @@ class MoveFromNotionTests(unittest.TestCase):
                 self.assertIn(f'Mine on {said}', told)
         self.assertNotIn('Robot', told)
 
+    def test_an_event_title_the_person_wrote_comes_as_a_note_and_one_the_app_built_does_not(self):
+        fill(self.notion)
+        events = self.tracker.query_database(self.notion.events.database_id)
+        self.tracker._request('PATCH', f'pages/{events[0]["id"]}', {'properties': {'Event': {'title': [{'type': 'text', 'text': {'content': 'Applied, called Ana first'}}]}}})
+        built = ''.join(part['plain_text'] for part in events[1]['properties']['Event']['title']) if len(events) > 1 else None
+        self.assertTrue(self.move()['ok'])
+        profile = self.mac.texts.get('profile')
+        self.assertIn('Event: Applied, called Ana first', profile)
+        if built:
+            self.assertNotIn(built, profile)
+
+    def test_a_move_with_a_notion_database_missing_or_twice_stops_before_anything_is_read(self):
+        fill(self.notion)
+        for wrong in ('', self.notion.applications.database_id):
+            with mock.patch.object(self.notion.events, 'database_id', wrong):
+                self.assertEqual(self.move(), {'ok': False, 'why': 'notion ids'})
+        with mock.patch.object(self.notion.events, 'database_id', ''), self.assertRaises(LookupError):
+            self.notion.events.list()
+
     def test_a_column_the_person_added_comes_as_a_note(self):
         self.tracker._request('PATCH', f"databases/{self.env['NOTION_APPLICATIONS_DB']}", {'properties': {'My mood': {'rich_text': {}}}})
         job = self.notion.applications.create({'url': URL, 'title': 'SRE'}, 'Saved')
