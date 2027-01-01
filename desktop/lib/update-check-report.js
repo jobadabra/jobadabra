@@ -37,7 +37,8 @@ export function createCheckReport({storage, log, route, online = electronOnline,
     async failed(what) {
       try {
         let reason = typeof what === 'string' ? what : checkReason(what);
-        if (reason !== 'offline' && !await online()) reason = 'offline';
+        // A fixed word (no-installer) was learnt from GitHub's own answer: only a thrown error can be the network's.
+        if (typeof what !== 'string' && reason !== 'offline' && !await online()) reason = 'offline';
         const at = now();
         if (reason !== logged.reason || at - logged.at >= LOGGED_EVERY_MS) { logged = {reason, at}; log('update', `the check for a newer version failed: ${reason}`); }
         if (reason === 'offline' || at - (storage.settings().updateCheckFailedAt || 0) < FAILED_EVERY_MS) return;
