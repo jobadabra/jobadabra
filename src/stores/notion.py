@@ -420,6 +420,10 @@ class NotionStores(base.Stores):
     def link(self, record_id):
         return f"https://www.notion.so/{str(record_id).replace('-', '')}" if record_id else None
 
+    def files_seen(self):
+        """The pictures and files read on pages so far (notion_page.files_seen)."""
+        return notion_page.files_seen(self.applications.tracker)
+
     def stamps(self, entity):
         """{page id: when Notion last changed it} of a table, or of the Profile, answers and form knowledge pages ('texts') (src/stores/move_known.py)."""
         if entity == 'texts':

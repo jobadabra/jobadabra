@@ -67,11 +67,17 @@ def words(text):
     return set(re.findall(r'\w+', bare)) | set(re.findall(r'\w+', re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', bare)))
 
 
+def files_seen(tracker):
+    """{page id: the ids of the picture and file blocks read on it, or on a page inside it}."""
+    return tracker.__dict__.setdefault('_files_seen', {})
+
+
 class Page:
     """One page's blocks, each level asked of Notion once."""
 
     def __init__(self, tracker, page_id):
         self.tracker, self.page_id, self.read = tracker, page_id, {}
+        self.root = page_id   # a page inside this one keeps it
 
     def under(self, block_id):
         if block_id not in self.read:
@@ -107,6 +113,8 @@ class Page:
     def everything(self, blocks=None):
         """Every block of the page, whatever it lies in; not the pages inside it."""
         for block in self.under(self.page_id) if blocks is None else blocks:
+            if block['type'] in FILES:
+                files_seen(self.tracker).setdefault(self.root, set()).add(block['id'])
             yield block
             if block['type'] not in PAGES:
                 yield from self.everything(self.kids(block))
@@ -138,11 +146,13 @@ class Page:
         try:
             if block['type'] == 'child_page':
                 inner = Page(tracker, block['id'])
+                inner.root = self.root
                 said = [text := inner.markdown(inner.under(block['id'])), *inner.left(text)]
             else:
                 said = []
                 for row in tracker.query_database(block['id']):
                     inner = Page(tracker, row['id'])
+                    inner.root = self.root
                     said += ['- ' + ' · '.join(f'{name}: {value}' for name, value in values(row)), text := inner.markdown(inner.under(row['id'])), *inner.left(text)]
         except urllib.error.HTTPError as error:
             if error.code not in (400, 403, 404):

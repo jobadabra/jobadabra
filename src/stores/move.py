@@ -39,7 +39,7 @@ def _rows(stores, entity, known=None):
     with `whole(id)`: Notion's leaves out what is on a record's page. Why (1 Jan 2027, the first try on the stand-in): from the lists, both sides agreed
     that every interview had no transcript, and the move called itself complete."""
     table = getattr(stores, entity)
-    found = table.list(active=None) if entity == 'employers' else table.list()
+    found = table.list(active=None) if entity == 'employers' else getattr(table, 'listed', table.list)()
     if hasattr(table, 'whole'):
         found = [_whole(table, row['id'], known) for row in found]
     found = [move_fit.exact(row) for row in found]
@@ -56,6 +56,25 @@ def _whole(table, row_id, known=None):
     if known:
         known.keep(row_id, row=row)
     return row
+
+
+def _data(row):
+    """An agent run's `fields.data`, {} when it is not an object."""
+    data = (row.get('fields') or {}).get('data')
+    return data if isinstance(data, dict) else {}
+
+
+def _without_page_text(row):
+    """`row` for the search for what the person typed: the words kept with the record still go to the notes, where they show."""
+    data = _data(row)
+    if 'page_text' not in data:
+        return row
+    return {**row, 'fields': {**row['fields'], 'data': {name: value for name, value in data.items() if name != 'page_text'}}}
+
+
+def _named_row(row):
+    said = row.get('fields') if isinstance(row.get('fields'), dict) else {}
+    return ' · '.join(filter(None, (row.get('title') or row.get('name') or row.get('kind'), row.get('company') or said.get('company'), row.get('at') or row.get('url')))) or row['id']
 
 
 def _key(entity, row):
@@ -86,7 +105,7 @@ class Reading:
     def __init__(self, stores, before=None, texts=None):
         self.stores, self.left, self.joined, self.notes, self.files = stores, [], [], [], []
         self.posting = texts   # move_account.postings when the target is the account, else None
-        self.known = move_known.Known(before, getattr(stores, 'stamps', None))
+        self.known = move_known.Known(before, getattr(stores, 'stamps', None), files=getattr(stores, 'files_seen', None))
         self.made_of, self.now = {}, {}
         self.typed = stores.typed_by_hand() if hasattr(stores, 'typed_by_hand') else None
         self.columns = stores.own_columns() if hasattr(stores, 'own_columns') else {}
@@ -109,6 +128,9 @@ class Reading:
         self.known.look(entity)
         rows = _rows(self.stores, entity, self.known)
         self.pages(entity, rows)
+        if entity == 'agent_runs':
+            self.left += [{'where': entity, 'what': f'{_named_row(row)}: its field table could not be read, its words are kept with the record'}
+                          for row in rows if 'page_text' in _data(row)]
         if entity == 'applications':
             rows, self.made_of, self.joined = move_doubles.jobs(rows)
             self.now = {old: kept for kept, olds in self.made_of.items() for old in olds}
@@ -126,7 +148,9 @@ class Reading:
         """What is on the rows' own pages and in none of their fields. Every row, a double too: each has a page of its own."""
         left = getattr(getattr(self.stores, entity), 'left', None) or (self.typed.left if self.typed else None)
         for row in rows if left and entity != 'applications' else ():   # a job's page is read whole in job()
-            self._leave(' · '.join(filter(None, (row.get('title') or row.get('name') or row.get('kind'), row.get('company'), row.get('at')))) or entity, [*self._left(row, left), *self.columns.get(row['id'], ())])
+            self._leave(' · '.join(filter(None, (row.get('title') or row.get('name') or row.get('kind'), row.get('company'), row.get('at')))) or entity, [*self._left(_without_page_text(row), left), *self.columns.get(row['id'], ())])
+            if pictures := self.known.pictures(row['id']):
+                self.left.append({'where': entity, 'what': f"{_named_row(row)}: {pictures} pictures or files stay on its page in Notion, https://www.notion.so/{row['id'].replace('-', '')}"})
 
     def _left(self, row, read):
         was = self.known.get(row['id']) or self.known.now.get(row['id'], {})

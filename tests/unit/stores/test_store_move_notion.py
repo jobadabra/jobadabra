@@ -158,6 +158,31 @@ class MoveFromNotionTests(unittest.TestCase):
                          {name: len(move._rows(self.notion, name)) for name in move.ENTITIES if name != 'texts'})
         self.assertLessEqual({app, event}, self.pages_read)
 
+    def fill(self, *blocks, **values):
+        """A form fill as one before the Data column was: its row, and its record on its page only."""
+        run = self.notion.agent_runs.add({'url': URL, 'ats': 'Greenhouse', 'outcome': 'Ready', **values})
+        self.write(run['id'], *blocks)
+        return run['id']
+
+    def test_a_fill_kept_only_on_its_page_comes_with_its_field_table(self):
+        said = lambda text: [{'type': 'text', 'text': {'content': text}}]
+        head = lambda text: {'type': 'heading_3', 'heading_3': {'rich_text': said(text)}}
+        cells = lambda *values: {'type': 'table_row', 'table_row': {'cells': [said(value) for value in values]}}
+        table = {'type': 'table', 'table': {'table_width': 5, 'has_column_header': True, 'children': [
+            cells('Field', 'Required', 'Answer from', 'Result', 'Why / note'), cells('Notice period', 'yes', 'Your details', '✅ filled', '')]}}
+        left = {'type': 'bulleted_list_item', 'bulleted_list_item': {'rich_text': said('Attach the certificate')}}
+        run = self.fill(head('Field by field'), table, head('Left for you'), left)
+        words = self.fill({'type': 'paragraph', 'paragraph': {'rich_text': said('Filled it all but the salary')}},
+                          {'type': 'image', 'image': {'type': 'external', 'external': {'url': 'https://example.com/shot.png'}}}, url=URL + '?2')
+        done = self.move()
+        self.assertTrue(done['ok'], done)
+        data = self.mac.agent_runs.get(run)['fields']['data']
+        self.assertEqual(([(f['label'], f['outcome']) for f in data['fields']], data['left_for_you']), ([('Notice period', 'filled')], ['Attach the certificate']))
+        self.assertEqual(self.mac.agent_runs.get(words)['fields']['data']['page_text'], 'Filled it all but the salary')
+        named = [each['what'] for each in done['left'] if each['where'] == 'agent_runs']
+        self.assertTrue(any('could not be read' in what for what in named), named)
+        self.assertTrue(any('1 pictures or files stay' in what for what in named), named)
+
     def test_a_job_without_a_link_stays_the_same_row_when_the_link_comes(self):
         made = self.notion.applications.put({'title': 'By hand', 'stage': 'Saved'})
         self.assertTrue(self.move()['ok'])

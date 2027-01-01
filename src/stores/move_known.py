@@ -23,9 +23,14 @@ def _seconds(stamp):
 class Known:
     """`before`: {record id: {stamp, at, left, …}} of an earlier reading. `now`: the same of this one, to be kept."""
 
-    def __init__(self, before=None, stamps=None, clock=time.time):
+    def __init__(self, before=None, stamps=None, clock=time.time, files=None):
         self.before, self.stamps, self.now, self.at = before or {}, {}, {}, clock()
-        self._ask = stamps
+        self._ask, self._files = stamps, files
+
+    def pictures(self, row_id):
+        """How many pictures and files are on a row's page, as read now or remembered."""
+        seen = self._files().get(row_id) if self._files else None
+        return len(seen) if seen else self.now.get(row_id, {}).get('pictures', 0)
 
     def look(self, entity):
         """The last edit of every page of a table, asked before its pages are read."""
@@ -42,6 +47,8 @@ class Known:
 
     def keep(self, row_id, **found):
         if self.stamps.get(row_id):
+            if self._files and (seen := self._files().get(row_id)):
+                found['pictures'] = len(seen)
             self.now[row_id] = {**self.now.get(row_id, {}), 'stamp': self.stamps[row_id], 'at': self.at, **found}
 
 
