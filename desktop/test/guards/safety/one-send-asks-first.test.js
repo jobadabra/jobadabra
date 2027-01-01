@@ -21,12 +21,13 @@ function heard(site, {do: what, sent, attempt, ended}) {
 }
 /** The site: one lock and one attempt for the job. `down`: it does not answer. */
 function fakeSite() {
-  const site = {down: false, lock: null, sent: null, calls: [], turn: 1_700_000_000};
+  const site = {down: false, busy: false, lock: null, sent: null, calls: [], turn: 1_700_000_000};
   const no = (error, more = {}) => ({ok: false, status: 409, error, ...more}), yes = more => ({ok: true, ...more});
   site.call = async (_storage, body) => {
     if (site.down) return {ok: false, error: 'Could not reach Jobadabra just now.'};
     site.calls.push(body);
     if (body.do === 'take') { if (site.lock?.owner === 'server') return no('server'); site.lock = {owner: 'computer', turn: ++site.turn}; return yes({turn: site.turn}); }
+    if (body.do === 'answer' && site.busy) return no('sending');   // that Send is still on its way: nothing was recorded
     if (body.do === 'answer' || body.do === 'told') return heard(site, body) ? yes() : no('no send');
     if (site.lock?.owner !== 'computer' || site.lock.turn !== body.turn) return no('old_turn');
     if (body.do === 'give') { site.lock = null; return yes(); }
@@ -289,4 +290,86 @@ test('the site hears how a Send ended in its own words', () => {
   assert.equal(endWord({siteAttempt: 'a', state: 'needs_user_handoff', reason: 'incomplete_or_uncertain', refusedPress: 'x', attempt: ''}), 'not_taken');
   assert.equal(endWord({siteAttempt: 'a', state: 'submitting'}), '');
   assert.equal(endWord({state: 'receipt_confirmed'}), '', 'a Send that asked nobody is told to nobody');
+});
+
+// The site refuses an answer while that Send is still on its way (409 `sending`, jobadabra-web api/ready-lock.js): nothing was recorded, so the word is still owed.
+const words = r => (r.kept.sendWords || []).map(each => each.do === 'answer' ? `answer ${each.sent}` : `told ${each.ended}`);
+async function saidNoTooSoon({log} = {}) {
+  const r = rig({mode: 'fill'});
+  const sendOwner = createSendOwner({settings: () => r.kept, saveSettings: patch => Object.assign(r.kept, patch)}, {site: (...args) => r.site.call(...args), on: () => true, there: () => false, now: () => r.clock.now, log: log || (() => {})});
+  sendOwner.tell(URL, 'a1', 'no_word');
+  await settled();
+  r.site.busy = true;
+  sendOwner.saidNo(URL, r.clock.now);
+  await settled();
+  return {r, sendOwner};
+}
+
+test('a "No" refused because the Send is still on its way is told again, and holds nothing back', async () => {
+  const {r, sendOwner} = await saidNoTooSoon();
+  assert.deepEqual(words(r), ['answer false']);
+  sendOwner.tell('https://jobs.example.test/two', 'b1', 'no_word');   // another job's word behind it
+  sendOwner.tell(URL, 'a1', 'form_open');   // and this job's own, which may be what settles it
+  await settled();
+  assert.deepEqual([words(r), r.site.calls.filter(call => call.do === 'told').length], [['answer false'], 3]);
+  r.site.busy = false;
+  await sendOwner.renew();
+  assert.deepEqual([words(r), r.site.sent.ended], [[], 'person_not_sent']);
+});
+
+test('while a "No" is owed, no Send of that job goes, also not the person\'s own; other jobs are not slowed', async () => {
+  const {r, sendOwner} = await saidNoTooSoon();
+  for (const person of [false, true]) assert.deepEqual(await sendOwner.ask(URL, attemptOf({session: 's2'}), {person}), {ok: false, why: 'silent'});
+  assert.equal(r.site.calls.filter(call => call.do === 'send').length, 0);
+  assert.equal((await sendOwner.ask('https://jobs.example.test/two', attemptOf({session: 's3'}))).why === 'silent', false, 'the site answers: no quiet spell for the others');
+});
+
+test('any other refusal is heard as before', async () => {
+  const r = rig(), {sendOwner} = r.start();
+  sendOwner.saidNo(URL, r.clock.now);   // the site has no Send to answer: 409 `no send`
+  await settled();
+  assert.deepEqual(words(r), []);
+});
+
+test('a later "Yes", a confirmation or a new press in Chrome takes the place of the owed "No"', async () => {
+  for (const [later, left] of [[(owner) => owner.tell(URL, 'a1', 'confirmed'), []], [(owner) => { owner.chromePressed(URL, {session: 'c1', press: 1}); }, []],
+    [(owner) => { owner.chromePressed(URL, {session: 'c1', press: 1}); owner.chromeEnded(URL, 'yes'); }, ['answer true']]]) {
+    const {r, sendOwner} = await saidNoTooSoon();
+    later(sendOwner);
+    await settled();
+    assert.deepEqual(words(r), left);
+    r.site.busy = false;
+    await sendOwner.renew();
+    assert.notEqual(r.site.sent.ended, 'person_not_sent', 'the old "No" is never told after it');
+  }
+});
+
+test('a "No" the site keeps refusing is given up after a day, and the log says so', async () => {
+  const lines = [], {r, sendOwner} = await saidNoTooSoon({log: (_area, line) => lines.push(line)});
+  r.clock.now += 23 * 3600_000;
+  await sendOwner.renew();
+  assert.deepEqual(words(r), ['answer false']);
+  r.clock.now += 2 * 3600_000;
+  await sendOwner.renew();
+  assert.deepEqual([words(r), lines.filter(line => line.includes('given up')).length], [[], 1]);
+});
+
+test('a held "No" is not sent again at every look of Full automation', async () => {
+  const {r, sendOwner} = await saidNoTooSoon();
+  const told = () => r.site.calls.filter(call => call.do === 'answer').length;
+  const look = async after => { r.clock.now += after; assert.equal((await sendOwner.ask(URL, attemptOf({session: 's2'}))).why, 'silent'); };
+  for (let i = 0; i < 4; i++) await look(4_000);
+  assert.equal(told(), 1);
+  await look(5_000);
+  await look(4_000);
+  assert.equal(told(), 2, 'once more when the quiet spell is over');
+});
+
+test('a "No" with no time on it does not stay owed for ever', async () => {
+  const r = rig({mode: 'fill'});
+  const sendOwner = createSendOwner({settings: () => r.kept, saveSettings: patch => Object.assign(r.kept, patch)}, {site: r.site.call, on: () => true, there: () => false, now: () => r.clock.now, log: () => {}});
+  r.site.busy = true;
+  sendOwner.saidNo(URL);
+  await settled();
+  assert.deepEqual(words(r), []);
 });

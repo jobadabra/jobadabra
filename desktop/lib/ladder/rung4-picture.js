@@ -88,7 +88,7 @@ export function vet(found, sketch, settings) {
   }
   if (found.action === 'choose') {
     const menu = shown(found.control), text = String(found.option || '').replace(/\s+/g, ' ').trim().toLowerCase();
-    const option = menu && String(menu.type).startsWith('select') ? (menu.options || []).find(item => item.toLowerCase() === text) : '';
+    const option = menu && String(menu.type).startsWith('select') ? (menu.options || []).find(item => item.toLowerCase().trim() === text) : '';
     if (!option) return {...asked, why: 'not a dropdown option the page lists'};
     return automationOf(settings) === 'assist' ? {...asked, why: 'assist: the person chooses'} : {ok: true, action: 'choose', control: menu.label, option};
   }
