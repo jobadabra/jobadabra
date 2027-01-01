@@ -51,14 +51,18 @@ const stoppedWords = (reason, back) => {
   return STOPS[reason] && (back || ['claude', 'account', 'empty'].includes(reason)) ? say(STOPS[reason]) : toward(back)('stopped');
 };
 
+// A record our servers would not take (src/stores/move_fit.py `refused`). Its own sentences wait for the owner's yes: until then the general stop, with the record named.
+export const REFUSED_WORDS = {on: false};
+const refusedWords = ([first] = []) => (!REFUSED_WORDS.on || !first ? '' : first.word ? say('stopWord', {word: first.word, record: first.record}) : first.long ? say('stopLong', {record: first.record}) : '');
+
 /** The view of a move that stopped: why, what can be done, and "Cancel the move" on the way there. */
-function stoppedView({files, names, back, reason, cancel, failed, only, tick}) {
+function stoppedView({files, names, back, reason, records = [], cancel, failed, only, tick}) {
   const cancels = cancel && !back;
-  return {title: say('stoppedTitle'), body: [el('p', '', stoppedWords(reason, back)), ...(cancels && failed ? [el('p', '', say('cancelFailed'))] : []), ...(names.length ? [named(names)] : []), ...(files.length ? [el('p', '', say('big')), named(files)] : [])], tick: only ? '' : tick, foot: [['closeWindow', 'secondary', 'close'], ...(cancels ? [['cancelMove', 'secondary', 'drop']] : []), ...(only || (!back && FINAL.includes(reason)) ? [] : [['retry', 'primary', 'start']])]};
+  return {title: say('stoppedTitle'), body: [el('p', '', refusedWords(records) || stoppedWords(reason, back)), ...(records.length ? [named(records.map(each => each.record))] : []), ...(cancels && failed ? [el('p', '', say('cancelFailed'))] : []), ...(names.length ? [named(names)] : []), ...(files.length ? [el('p', '', say('big')), named(files)] : [])], tick: only ? '' : tick, foot: [['closeWindow', 'secondary', 'close'], ...(cancels ? [['cancelMove', 'secondary', 'drop']] : []), ...(only || (!back && FINAL.includes(reason)) ? [] : [['retry', 'primary', 'start']])]};
 }
 
 /** What the window shows for `now`: {state: 'start' | 'copying' | 'checking' | 'done' | 'stopped', step, files, back}. -> {title, body: [nodes], foot: [[word key, tone, what it does]], stays} */
-export function viewOf({state, step = null, files = [], names = [], back = false, reason = '', refused = false, cancel = false, failed = false, only = false, unconfirmed = false}) {
+export function viewOf({state, step = null, files = [], names = [], back = false, reason = '', records = [], refused = false, cancel = false, failed = false, only = false, unconfirmed = false}) {
   const tick = back ? '' : 'elsewhereBox';   // every time a move starts or goes on: another computer may have been started since
   const word = toward(back);
   if (state === 'copying' || state === 'checking') {
@@ -69,7 +73,7 @@ export function viewOf({state, step = null, files = [], names = [], back = false
   if (state === 'done' && unconfirmed && !back) return {title: say('unconfirmedTitle'), body: [el('p', '', say('unconfirmed'))], foot: [['closeWindow', 'primary', 'close']]};
   if (state === 'done') return {title: word('doneTitle'), body: [el('p', '', own || word('done'))], foot: [['closeWindow', 'primary', 'close']]};
   if (state === 'cancelled') return {title: word('title'), body: [el('p', '', say('cancelled'))], foot: [['closeWindow', 'primary', 'close']]};
-  if (state === 'stopped') return stoppedView({files, names, back, reason, cancel, failed, only, tick});
+  if (state === 'stopped') return stoppedView({files, names, back, reason, records, cancel, failed, only, tick});
   return {title: word('title'), body: [el('p', '', own || word('lead')), facts(back)], tick, foot: [['cancel', 'secondary', 'close'], ['start', 'primary', 'start']]};
 }
 
@@ -162,7 +166,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     show({state: 'copying'});
     if (owed) owed = (await pilot.moveDataAgree().catch(() => null))?.ok !== true;
     const answer = owed ? null : await pilot.moveDataStart().catch(() => null);
-    show(answer?.ok ? {state: 'done', unconfirmed: answer.unconfirmed} : {state: 'stopped', files: answer?.files || [], names: answer?.names || [], reason: answer?.reason, cancel: answer?.cancel === true});
+    show(answer?.ok ? {state: 'done', unconfirmed: answer.unconfirmed} : {state: 'stopped', files: answer?.files || [], names: answer?.names || [], reason: answer?.reason, records: answer?.records || [], cancel: answer?.cancel === true});
     again = answer?.reason === 'consent' && !back;
     heard.running = false;
     if (heard.stale) { heard.stale = false; heard.redraw(); }

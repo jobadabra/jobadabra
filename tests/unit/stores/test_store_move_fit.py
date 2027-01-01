@@ -60,20 +60,36 @@ class MoveFitTests(unittest.TestCase):
         self.assertTrue(move.move(self.account(), back)['ok'])
         self.assertIn('2027-01-02', [row['day'] for row in back.insights.list()])
 
-    def test_a_record_the_account_refuses_is_named_with_its_word(self):
+    def refused_for(self, which):
+        """The move's answer when the account says only "invalid" to the ops `which` picks, as the site does."""
         real = self.site.sync
 
         def refuses(ops, *rest):
-            bad = [op for op in ops if op.get('set', {}).get('stage') == 'Call (2nd)']
+            bad = [op for op in ops if which(op)]
             got = real([op for op in ops if op not in bad], *rest)
             got['results'] += [{'opId': op['opId'], 'status': 'invalid'} for op in bad]
             return got
-        self.home.applications.update(self.app, {'stage': 'Call (2nd)'})
-        job = self.home.applications.by_id(self.app)
         with mock.patch.object(self.site, 'sync', refuses):
-            done = move._named(lambda: move.move(self.home, self.account()))
-        self.assertEqual((done['ok'], done['why']), (False, 'refused'))
-        self.assertIn({'table': 'applications', 'record': f"{job['company']} · {job['title']}", 'field': 'stage', 'word': 'Call (2nd)'}, done['records'])
+            return move._named(lambda: move.move(self.home, self.account()))['records']
+
+    def name(self):
+        job = self.home.applications.by_id(self.app)
+        return f"{job['company']} · {job['title']}"
+
+    def test_a_record_refused_for_its_word_is_named_with_it(self):
+        self.home.applications.update(self.app, {'stage': 'Call (2nd)'})
+        records = self.refused_for(lambda op: op.get('set', {}).get('stage') == 'Call (2nd)')
+        self.assertIn({'table': 'applications', 'record': self.name(), 'field': 'stage', 'word': 'Call (2nd)', 'long': False}, records)
+
+    def test_a_record_refused_for_its_size_is_not_blamed_on_its_word(self):
+        self.home.applications.update(self.app, {'stage': 'Applied', 'notes': 'y' * 1_100_000})
+        records = self.refused_for(lambda op: len(str(op.get('set', {}).get('notes', ''))) > 1_000_000)
+        self.assertIn({'table': 'applications', 'record': self.name(), 'field': '', 'word': '', 'long': True}, records)
+
+    def test_a_record_refused_for_a_reason_unknown_here_is_only_named(self):
+        self.home.applications.update(self.app, {'stage': 'Applied'})
+        records = self.refused_for(lambda op: op['table'] == 'applications')
+        self.assertIn({'table': 'applications', 'record': self.name(), 'field': '', 'word': '', 'long': False}, records)
 
     def test_a_jobs_file_too_big_is_named_with_its_job(self):
         self.home.applications.attach(self.app, 'call.webm', b'x' * 10_000_001, 'video/webm')

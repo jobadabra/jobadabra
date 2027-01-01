@@ -5,7 +5,7 @@ import {install} from '../../tiny-dom.js';
 
 install();
 const {document} = globalThis;
-const {mountMove, percentOf, viewOf} = await import('../../../renderer/move-data.js');
+const {mountMove, percentOf, viewOf, REFUSED_WORDS} = await import('../../../renderer/move-data.js');
 
 const dialogs = () => [...document.body.children].filter(node => node.className.includes('move-dialog'));
 const words = view => view.body.map(node => node.textContent).join(' ');
@@ -273,4 +273,17 @@ test('no cancel unless the app says this stopped move can be cancelled, nor on t
   assert.ok(!keys(viewOf({state: 'stopped'})).includes('cancelMove'));
   assert.ok(!keys(viewOf({state: 'stopped', back: true, cancel: true})).includes('cancelMove'));
   assert.ok(!keys(viewOf({state: 'copying', cancel: true})).includes('cancelMove'));
+});
+
+test('a record our servers would not take is named; its own sentences wait for the owner’s yes', () => {
+  const stopped = (first) => words(viewOf({state: 'stopped', reason: 'refused', records: [first]}));
+  const word = {record: 'Acme · SRE', field: 'stage', word: 'Call (2nd)', long: false}, long = {record: 'Acme · SRE', word: '', long: true}, unknown = {record: 'Acme · SRE', word: '', long: false};
+  assert.match(stopped(word), /still on Notion and nothing was lost\. Try again.*Acme · SRE/s);
+  assert.doesNotMatch(stopped(word), /Call \(2nd\)/);
+  REFUSED_WORDS.on = true;
+  try {
+    assert.match(stopped(word), /the word “Call \(2nd\)” for Acme · SRE/);
+    assert.match(stopped(long), /Acme · SRE holds more text/);
+    assert.match(stopped(unknown), /Try again to go on from here/);
+  } finally { REFUSED_WORDS.on = false; }
 });

@@ -120,7 +120,7 @@ function idOfThisTry(storage) {
 }
 
 const tellUnsorted = (log, count) => { if (count) log('store', 'files nobody sorted stay here', {count}); };
-const stoppedWith = log => answer => { log('store', 'move to the account stopped', {why: answer.why}); return {ok: false, reason: answer.why, ...(answer.files && {files: answer.files})}; };
+const stoppedWith = log => answer => { log('store', 'move to the account stopped', {why: answer.why}); return {ok: false, reason: answer.why, ...(answer.files && {files: answer.files}), ...(answer.records && {records: answer.records})}; };
 
 /** One reading of Notion and what this computer alone holds, sent to the account. -> pass()'s answer, or {ok: false, why: 'account'}: signed in elsewhere since. */
 async function copyOnce(storage, {id, boards, run, onProgress, log}) {
