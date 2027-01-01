@@ -39,7 +39,8 @@ test('a quiet state is drawn with its own words, never as "Connected"', async t 
   const quiet = stateLine(true, '', false, 'iPhone · line old', 'quiet'), on = stateLine(true, '', false, 'iPhone · line old', '');
   assert.equal(quiet.title, 'iPhone · line old');
   assert.equal(quiet.className, 'service-state');
-  assert.notEqual(on.title, quiet.title, 'a heard-from phone still reads Connected');
+  assert.match(on.title, /^Connected/, 'a heard-from phone reads Connected');
+  assert.doesNotMatch(quiet.title, /Connected/, 'one not heard from never does');
 });
 
 test('the dialog and the rows draw a quiet state neutral', () => {

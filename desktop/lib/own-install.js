@@ -70,7 +70,7 @@ export function ownInstall(storage) {
 
 const licenseOf = (settings, key) => (key && !settings.license?.key ? {license: {...settings.license, key}} : {});
 
-// The same computer: what the file left out is put back, and its own answers win whole, also where it has none.
+// The same computer: what the file left out is put back, and its own answers win whole, also where it has none. One exception, the Gmail switch: where this computer has no answer, the file's stays.
 function complete(storage, own) {
   const settings = storage.settings();
   storage.saveSettings({...pick(own.settings, TIED.filter(name => settings[name] === undefined)), ...licenseOf(settings, own.licenseKey), ...Object.fromEntries(ANSWERS.map(name => [name, name === 'alwaysOnGmail' && own.answers?.[name] === undefined ? settings[name] : own.answers?.[name]]))});   // undefined: left out of the file. The Gmail switch alone keeps the file's answer where this computer never set it: an import never turns an off one back on

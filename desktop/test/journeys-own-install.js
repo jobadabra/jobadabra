@@ -115,3 +115,20 @@ test('after an import, a page with no schedule in it is no answer: nothing is ca
   assert.equal(await askAfterImport(storage, {fetcher}), true);
   assert.deepEqual([kept.hostedSearch.ask, kept.hostedSearch.on, kept.hostedSearch.deleteOwed], [undefined, false, true]);
 });
+
+// Why (review note on #5547): an import on the same computer must not turn reading Gmail from our servers back on, when the imported file says off and this computer holds no answer of its own.
+test('scenario: a computer that never set the Gmail switch opens its own export that has it off: it stays off', async t => {
+  const {createStorage} = await import('../lib/storage.js'), {ownInstall} = await import('../lib/own-install.js'), reset = await import('../lib/reset.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-gmail-off-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const sealed = {encrypt: value => Buffer.from(value).toString('base64'), decrypt: value => Buffer.from(value, 'base64').toString()};
+  const storage = createStorage(path.join(root, 'data'), sealed), file = path.join(root, 'export.tar.gz');
+  storage.saveSettings({setupDone: true, telemetryId: 'same-number', alwaysOnGmail: {on: false}});
+  await reset.exportTo(storage.dir, file, {realSeal: storage.sealIsReal()});
+  storage.saveSettings({alwaysOnGmail: undefined});   // as on a computer set up before the switch was kept
+  await reset.stageImport(storage.dir, file, {own: ownInstall(storage)});
+  assert.equal(reset.applyPending(storage.dir).imported, true);
+  const next = createStorage(storage.dir, sealed);
+  assert.equal(reset.adoptImported(next), 'same');
+  assert.deepEqual(next.settings().alwaysOnGmail, {on: false});
+});
