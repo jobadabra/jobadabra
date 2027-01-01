@@ -43,7 +43,7 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
   });
   ipcMain.handle('moveDataCancel', async () => ({ok: !DEMO && !now && !!stopped(storage) && !await dropStoppedMove(storage)}));
   if (DEMO) return;
-  const ask = () => { if (!pause.moving()) void finish(storage).then(() => changes(storage)).catch(() => {}); };   // not beside a move's own commit
+  const ask = () => { if (!pause.moving()) void finish(storage).then(done => { if (done === 'done') toWindow('moveData', {confirmed: true}); }).then(() => changes(storage)).catch(() => {}); };   // not beside a move's own commit
   ask();
   every(ask, AGAIN_MS)?.unref?.();
 }

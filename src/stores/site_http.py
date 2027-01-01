@@ -46,7 +46,15 @@ class Away(OSError):
     """No answer, or one that says "not just now": a dropped line, or our site being put up anew."""
 
 
+class Slow(Away):
+    """It hung until the time was up. Asked once more only: the app is paused while a move checks, and each try is minutes."""
+
+
 AGAIN_S = (2, 5, 15, 30)   # a move's pauses before it asks again; every step has its id, so one asked twice is done once
+
+
+class Gone(OSError):
+    """404: the account holds no such thing."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -95,10 +103,12 @@ class HttpSite:
                     raise
                 waits -= 1
                 time.sleep(error.seconds + 1)
-            except Away:
+            except Away as error:
                 if not pauses:
                     raise
                 time.sleep(pauses.pop(0))
+                if isinstance(error, Slow):
+                    pauses = []
 
     def _posted(self, path, body, content_type):
         request = urllib.request.Request(self.site + path, data=body, method='POST', headers={
@@ -124,9 +134,12 @@ class HttpSite:
                     raise StoreChanged('store changed') from None
                 if said == 'not here':
                     raise NotHere('not here') from None
+            if error.code == 404:
+                raise Gone('the account answered 404') from None
             raise (Away if error.code >= 500 else OSError)(f'the account answered {error.code}') from None
         except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as error:
-            raise Away(f'the account did not answer ({type(error).__name__})') from None
+            slow = isinstance(getattr(error, 'reason', error), TimeoutError)
+            raise (Slow if slow else Away)(f'the account did not answer ({type(error).__name__})') from None
 
     def sync(self, ops, since, store):
         """-> {store, results, changes, rev, more}. Many ops may take several calls; the results are all of theirs, the changes the last call's."""
@@ -158,7 +171,10 @@ class HttpSite:
         return self._file('get', file_id, store)
 
     def delete_file(self, file_id, store, base=None):
-        self._file('delete', file_id, store, base)
+        try:
+            self._file('delete', file_id, store, base)
+        except Gone:   # a delete whose first answer was lost, asked again
+            pass
 
 
 def _error_of(error):

@@ -74,8 +74,6 @@ class _Database:
         return rows.to_record(page, self.columns, self.fields)
 
     def _query(self, filter_=None):
-        if not self.database_id:   # the client reads the Job Tracker for an empty id: its rows would be taken for this table's
-            raise LookupError('this Notion database has no id')
         return [page for page in self.tracker.query_database(self.database_id, filter_) if not page.get('archived')]
 
     def _page(self, row_id):

@@ -97,6 +97,21 @@ class SiteHttpTests(unittest.TestCase):
             opener.open.side_effect = once
             self.assertEqual(site.sync([self.op], 0, None)['results'][0]['status'], 'ok')
 
+    def test_a_line_that_hangs_is_tried_once_more_and_no_further(self):
+        site = site_http.HttpSite('DT1.made-up', self.url, 'move-1')
+        with mock.patch.object(site, 'opener') as opener, mock.patch.object(site_http, 'time'):
+            opener.open.side_effect = TimeoutError()
+            with self.assertRaises(OSError):
+                site.sync([self.op], 0, None)
+            self.assertEqual(opener.open.call_count, 2)
+
+    def test_a_delete_already_done_is_done(self):
+        Handler.answers = [(404, {})]
+        self.site.delete_file('f1', None)
+        Handler.answers = [(404, {})]
+        with self.assertRaises(OSError):
+            self.site.get_file('f1', None)
+
     def test_a_file_piece_has_longer_than_a_record(self):
         site = site_http.HttpSite('DT1.made-up', self.url, 'move-1')
         waits, real = [], site.opener.open

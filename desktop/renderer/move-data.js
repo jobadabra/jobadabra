@@ -110,7 +110,9 @@ function listen(pilot, find, question) {
   if (heard) return heard;
   drawn.set(pilot, heard = {progress: () => {}});
   pilot.onMoveData?.(next => heard.progress(next));
-  document.addEventListener('signin-changed', () => { mountMove(pilot, find, question).catch(() => {}); });
+  // Not while a move runs: its window and row are the ones that hear its answer (Phone app, 2 Jan 2027: a second window left the first saying "Checking…" with no way to close it).
+  heard.redraw = () => (heard.running ? void (heard.stale = true) : void mountMove(pilot, find, question).catch(() => {}));
+  document.addEventListener('signin-changed', () => heard.redraw());
   return heard;
 }
 
@@ -145,10 +147,13 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     popup.draw({...at, back, refused: notice === 'refusedMove'});
   };
   const begin = async () => {
+    heard.running = true;
     show({state: 'copying'});
     if (owed) owed = (await pilot.moveDataAgree().catch(() => null))?.ok !== true;
     const answer = owed ? null : await pilot.moveDataStart().catch(() => null);
     show(answer?.ok ? {state: 'done', unconfirmed: answer.unconfirmed} : {state: 'stopped', files: answer?.files || [], names: answer?.names || [], reason: answer?.reason, cancel: answer?.cancel === true});
+    heard.running = false;
+    if (heard.stale) { heard.stale = false; heard.redraw(); }
   };
   const drop = async () => {
     if (!(await pilot.moveDataCancel().catch(() => null))?.ok) return show({...at, failed: true});
@@ -157,7 +162,10 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     if (!(await pilot.moveData().catch(() => null))?.offered) place.replaceChildren();   // no longer offered here: no button that only leads to "stopped"
   };
   const popup = moveWindow({start: begin, drop});
-  heard.progress = next => { if (['copying', 'checking'].includes(at.state)) show({...at, ...next}); };
+  heard.progress = next => {
+    if (next.confirmed) { popup.draw({state: 'done', back}); heard.redraw(); }   // asked again since, and our server has answered
+    else if (['copying', 'checking'].includes(at.state)) show({...at, ...next});
+  };
   show(at);
   return popup;
 }

@@ -61,6 +61,30 @@ test('a move our server has not confirmed is not called done: the window and the
   assert.match(line(), /has not confirmed the move yet/);
 });
 
+test('a sign-in changed while a move runs draws nothing anew: one window, which the answer reaches', async () => {
+  const seen = app({ok: true});
+  await mountMove(seen.pilot);
+  press(row(), 'Move from Notion to our servers');
+  press(dialogs()[0], 'Start moving');
+  document.dispatchEvent(new Event('signin-changed')); await turn();
+  seen.tell({state: 'checking'});   // the check begins after the change
+  seen.end(); await turn(); await turn();
+  assert.equal(dialogs().length, 1);
+  assert.doesNotMatch(dialogs()[0].textContent, /Checking that everything arrived/);
+});
+
+test('once our server has confirmed, nothing says it is still waited for', async () => {
+  const seen = app({ok: true, unconfirmed: true});
+  await mountMove(seen.pilot);
+  press(row(), 'Move from Notion to our servers');
+  press(dialogs()[0], 'Start moving');
+  seen.end(); await turn();
+  seen.pilot.moveData = async () => ({offered: false});
+  seen.tell({confirmed: true}); await turn(); await turn();
+  assert.match(dialogs()[0].textContent, /now keeps your data on our servers/);
+  assert.equal(line(), '');
+});
+
 test('without a yes to everything the question comes first; "Not now" opens nothing, and a yes our site did not keep starts nothing', async () => {
   let said = false, kept = false;
   const asked = [], seen = app({ok: true}, {ask: true, agree: async () => ({ok: kept})});

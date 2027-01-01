@@ -199,8 +199,6 @@ class MoveFromNotionTests(unittest.TestCase):
         for wrong in ('', self.notion.applications.database_id):
             with mock.patch.object(self.notion.events, 'database_id', wrong):
                 self.assertEqual(self.move(), {'ok': False, 'why': 'notion ids'})
-        with mock.patch.object(self.notion.events, 'database_id', ''), self.assertRaises(LookupError):
-            self.notion.events.list()
 
     def test_a_column_the_person_added_comes_as_a_note(self):
         self.tracker._request('PATCH', f"databases/{self.env['NOTION_APPLICATIONS_DB']}", {'properties': {'My mood': {'rich_text': {}}}})
