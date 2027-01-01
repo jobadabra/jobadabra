@@ -165,8 +165,8 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
     const filled = path.join(FOLDER, path.relative('data', place));
     fs.writeFileSync(path.join(storage.path(filled), UNCONFIRMED), '');
     const backup = putInPlace(storage, now, checked, [[filled, place]]);
+    bookAfterMove(storage, cacheFolder(storage, account), held);   // before the home is switched: cut off from here on, the next look still knows what both held (a stopped move's book is never read: the carry works only on our servers)
     note(storage, {id, account, to: 'server', state: 'commit', counts: checked.held}, {store: 'server', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
-    bookAfterMove(storage, cacheFolder(storage, account), held);   // before the commit: cut off while it is asked, the next look still knows what both held
     const said = await commit(call, storage, standing(storage), wait);
     if (!said.ok && said.status) {   // the account says no: back on Notion at once; the pause still held every write
       note(storage, {id, account, to: 'server', state: 'copying'}, {store: 'notion', storeMovedAt: undefined, storeArchive: undefined});
