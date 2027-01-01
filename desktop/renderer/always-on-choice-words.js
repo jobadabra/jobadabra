@@ -41,10 +41,8 @@ const LINES = {both: 'dataBoth', own: 'dataOwn'};
 // The line key for what searches now.
 const searching = (now, paused, here) => (now !== 'ours' ? LINES[now] || 'dataOff' : paused ? 'dataPaused' : here ? 'dataOursHere' : 'dataOursNotion');   // about Notion: chosen by the store
 
-/**
- * The row at the top of the card: where jobs and applications are kept and what searches. -> {badge, line}. `store`: settings.store, the store really in use, never read from
- * whether Always on is on. Why (owner, 1 Jan 2027: "It shows that I'm using our servers... but behind the scenes I'm relying on Notion", "let's make it clear the data source").
- */
+// The row at the top of the card: where jobs and applications are kept and what searches. -> {badge, line}. `store`: settings.store, the store really in use, never read from whether Always on is on.
+// Why (owner, 1 Jan 2027): "It shows that I'm using our servers... but behind the scenes I'm relying on Notion", "let's make it clear the data source".
 export function dataRow({store, now = null, paused = false, unsure = false} = {}) {
   const here = store === 'sqlite';
   return {badge: t(here ? 'helperMore.dataHere' : 'helperMore.dataNotion'), line: unsure ? '' : t(`helperMore.${searching(now, paused, here)}`)};   // about Notion: chosen by the store
