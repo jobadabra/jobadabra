@@ -5,6 +5,7 @@ import {displayText} from '../i18n/display-values.js';
 import {PAUSE_AFTER_DAYS} from '../shared/app-core/always-on.js';
 import * as hosted from './hosted-search.js';
 import * as hostedGmail from './hosted-gmail.js';
+import {registerAccountDevices} from './account-devices-handlers.js';
 import {read as readKeychain} from './keychain.js';
 import {execFileSync} from 'node:child_process';
 import * as pipeline from './pipeline.js';
@@ -143,6 +144,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   });
   if (DEMO || !hosted.state(storage).ask) begin(); else void lookAgain();
   if (!DEMO) hosted.keepFresh(storage, engine, pulled => toWindow('hostedArrived', pulled));
+  registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storage});
   // Gmail on Always on (lib/hosted-gmail.js): the switch, then the sealed connection and the cloud's decisions on the inbox's rhythm. A twin reads none of the owner's items (lib/keychain.js).
   const gmailDeps = {readItem: service => readKeychain(service, {exec: execFileSync}) || '', runEngine: engine};
   ipcMain.handle('alwaysOnGmailState', () => ({on: DEMO ? true : hostedGmail.isOn(storage)}));

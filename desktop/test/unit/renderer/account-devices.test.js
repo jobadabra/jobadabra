@@ -1,0 +1,47 @@
+// The signed-in devices list (Settings → Always on): shown only when signed in, one row per device, words in all 7 languages that never say "Mac".
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import '../../../i18n/account-devices.js';
+import {t} from '../../../i18n/index.js';
+
+class FakeNode {
+  constructor(tag) { Object.assign(this, {tag, children: [], dataset: {}, className: '', textContent: '', innerHTML: ''}); }
+  append(...nodes) { this.children.push(...nodes); }
+  addEventListener() {}
+  setAttribute() {}
+  get classList() { return {add: name => { this.className = `${this.className} ${name}`.trim(); }}; }
+}
+const words = node => [node.textContent, ...node.children.map(words)].filter(Boolean).join(' | ');
+globalThis.Node = FakeNode;
+globalThis.window = {addEventListener() {}};
+globalThis.document = {createElement: tag => new FakeNode(tag), createElementNS: (_, tag) => new FakeNode(tag), body: new FakeNode('body'), addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => []};
+const {devicesBlock} = await import('../../../renderer/account-devices.js');   // its parts read `document` as they load
+const DEVICE = {id: 'd1', kind: 'mac', name: 'Demo computer', added: '2026-12-02T09:00:00Z', seen: '2027-01-01T08:00:00Z', this: true};
+
+test('a computer that is not signed in gets no list', () => {
+  assert.equal(devicesBlock({signedIn: false}), null);
+  assert.equal(devicesBlock(null), null);
+});
+
+test('each device shows its name, whether it is this one, its dates and Sign out', () => {
+  const block = devicesBlock({signedIn: true, ok: true, devices: [DEVICE, {...DEVICE, id: 'd2', name: 'Demo phone', kind: 'iphone', this: false}]}, () => {});
+  const said = words(block);
+  for (const part of ['Demo computer', 'Demo phone', 'This computer', 'Added ', 'Last used ', 'Sign out']) assert.ok(said.includes(part), part);
+  assert.equal(said.split('This computer').length, 2);
+});
+
+test('a list that could not be loaded says so, and a sign-out the site did not hear of is said', () => {
+  assert.match(words(devicesBlock({signedIn: true, ok: false, devices: []}, () => {})), /Couldn't load your devices/);
+  assert.match(words(devicesBlock({signedIn: false}, () => {}, 'Signed out here.')), /Signed out here/);
+});
+
+test('every word exists in all 7 languages and none names a Mac', async () => {
+  const {setLocale} = await import('../../../i18n/index.js');
+  const keys = ['title', 'lead', 'thisComputer', 'added', 'seen', 'signOut', 'confirmTitle', 'confirmBody', 'cancel', 'loadFailed', 'signOutFailed', 'notTold'];
+  const english = keys.map(key => t(`accountDevices.${key}`, {date: 'x'}));
+  for (const lang of ['de', 'fr', 'it', 'es', 'ro', 'ru']) {
+    setLocale(lang);
+    keys.forEach((key, at) => { const said = t(`accountDevices.${key}`, {date: 'x'}); assert.notEqual(said, english[at], `${lang}.${key}`); assert.doesNotMatch(said, /\bMac\b/); });
+  }
+  setLocale('en');
+});
