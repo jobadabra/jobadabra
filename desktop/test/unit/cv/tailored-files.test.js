@@ -85,6 +85,17 @@ test('a CV whose page needs the shared design or pictures is not printed again: 
   }
 });
 
+test('a page with a picture is what stops the fixed-page design: the same record without it is printed', async () => {
+  for (const [banner, state, printed] of [['band.png', 'gone', 0], [undefined, undefined, 1]]) {
+    const storage = home(), file = storage.path('cv/tailored/J1.json'), record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    record.cv.layout = {pages: [{jobs: [0], banner}]};
+    fs.writeFileSync(file, JSON.stringify(record));
+    const made = [];
+    assert.deepEqual([(await stopFor(storage, URL_, {printPdf: printer(made)}))?.state, made.length], [state, printed]);
+    assert.equal(fs.readFileSync(storage.path('cv/tailored/J1.html'), 'utf8').includes('<img'), !!banner);
+  }
+});
+
 test('a print that comes out empty is not the file: nothing is written, the form stays stopped', async () => {
   const storage = home();
   const problem = await stopFor(storage, URL_, {printPdf: async () => ({pdf: Buffer.alloc(0), overflow: []})});

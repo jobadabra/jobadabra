@@ -43,7 +43,8 @@ export function tailoredProblem(storage, url, {read = file => fs.readFileSync(fi
 
 // Printed again only when the record says everything on the page: a letter's text, or a template CV in the plain design. The person's own design file and the pictures
 // of a rich one are shared by every job and may have changed or gone since; an edited copy of their own PDF or Word file cannot be promised the same.
-const plain = (storage, drawn, page) => drawn.look !== 'rich' && !cv.style(storage) && !fs.readFileSync(page, 'utf8').includes('<img');
+const drawsNoPicture = page => { try { return !fs.readFileSync(page, 'utf8').includes('<img'); } catch { return false; } };   // a page that cannot be read is not known to be plain
+const plain = (storage, drawn, page) => drawn.look !== 'rich' && !cv.style(storage) && drawsNoPicture(page);
 async function printAgain(storage, {what, record}, printPdf) {
   const code = record.job.code;
   if (what === 'letter') {
