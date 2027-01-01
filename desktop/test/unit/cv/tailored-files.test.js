@@ -4,8 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {setLocale} from '../../../i18n/index.js';
 import {applyOne, openInChrome} from '../../../lib/apply.js';
 import * as cv from '../../../lib/cv.js';
+import {jobCode} from '../../../lib/job-code.js';
 import * as jobLetter from '../../../lib/job-letter.js';
 import {me} from '../../../lib/server-contact.js';
 import {createStorage} from '../../../lib/storage.js';
@@ -113,4 +115,28 @@ test('the extension stops before it touches the page, with no file of its own ei
   const touched = [], debug = {errors: []};
   const result = await fillKnownFields({tab: {id: 1}, config: {resume: {data: 'x', name: 'old.pdf'}}, answers: [], me: {filesStopped: 'Make it again.'}, debug, inPage: async () => { touched.push(1); }, useRemembered: () => { touched.push(2); }});
   assert.deepEqual([result.error, result.filled, touched, debug.errors], ['Make it again.', 0, [], ['Make it again.']]);
+});
+
+test('another job’s broken record does not stop this one', async () => {
+  const storage = home();
+  fs.rmSync(storage.path('cv/tailored/J1.json'));
+  fs.writeFileSync(storage.path(`cv/tailored/${jobCode('https://jobs.example.test/other')}.json`), '{"job":');
+  assert.equal(await stopFor(storage, URL_, {printPdf: printer()}), null);
+});
+
+test('this job’s own broken record stops it, on the posting and on the form under it', async () => {
+  const storage = home();
+  fs.rmSync(storage.path('cv/tailored/J1.json'));
+  fs.writeFileSync(storage.path(`cv/tailored/${jobCode(URL_)}.json`), '{"job":');
+  for (const url of [URL_, `${URL_}/application`, `${URL_}/apply/`]) assert.equal((await stopFor(storage, url, {printPdf: printer()}))?.state, 'unreadable', url);
+  assert.equal((await me(storage, URL_)).resume, null);
+});
+
+test('the sentence is in the app’s language, with the computer named for its system', async () => {
+  const storage = home({template: '', inPlace: {pages: 1}});
+  try {
+    setLocale('de');
+    assert.match((await stopFor(storage, URL_, {printPdf: printer(), platform: 'darwin'})).error, /nicht mehr auf diesem Mac/);
+    assert.match((await stopFor(storage, URL_, {printPdf: printer(), platform: 'win32'})).error, /nicht mehr auf diesem PC/);
+  } finally { setLocale('en'); }
 });

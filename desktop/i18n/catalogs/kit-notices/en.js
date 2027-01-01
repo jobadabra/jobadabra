@@ -34,5 +34,9 @@ export const messages = {
   "cvTemplateTitle": "Your CV was tailored in the standard design",
   "cvTemplateNoText": "Your CV file has no selectable text (it may be a scan), so it can't be edited in its own design. Choose another file in Profile → CV.",
   "cvTemplateUnreadable": "Your CV file could not be opened for editing, so it can't be edited in its own design. Choose another file in Profile → CV.",
-  "cvTemplateNotFound": "Most of your CV's text was not found on its pages, so it can't be edited in its own design. Choose another file in Profile → CV."
+  "cvTemplateNotFound": "Most of your CV's text was not found on its pages, so it can't be edited in its own design. Choose another file in Profile → CV.",
+  "tailoredCvGone": "The CV made for this job is no longer on this Mac. Make it again in the job’s Documents, then apply.",
+  "tailoredCvUnreadable": "The CV made for this job could not be read just now. Try again.",
+  "tailoredLetterGone": "The cover letter made for this job is no longer on this Mac. Make it again in the job’s Documents, then apply.",
+  "tailoredLetterUnreadable": "The cover letter made for this job could not be read just now. Try again."
 };

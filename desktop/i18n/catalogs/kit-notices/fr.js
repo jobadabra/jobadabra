@@ -28,5 +28,9 @@ export const messages = {
   "cvTemplateTitle": "Votre CV a été adapté dans le design standard",
   "cvTemplateNoText": "Votre fichier CV ne contient pas de texte sélectionnable (peut-être un scan), il ne peut donc pas être modifié dans son propre design. Choisissez un autre fichier dans Profil → CV.",
   "cvTemplateUnreadable": "Votre fichier CV n'a pas pu être ouvert pour modification, il ne peut donc pas être modifié dans son propre design. Choisissez un autre fichier dans Profil → CV.",
-  "cvTemplateNotFound": "La plupart du texte de votre CV n'a pas été trouvé sur ses pages, il ne peut donc pas être modifié dans son propre design. Choisissez un autre fichier dans Profil → CV."
+  "cvTemplateNotFound": "La plupart du texte de votre CV n'a pas été trouvé sur ses pages, il ne peut donc pas être modifié dans son propre design. Choisissez un autre fichier dans Profil → CV.",
+  "tailoredCvGone": "Le CV créé pour cette offre n’est plus sur ce Mac. Recréez-le dans les Documents de l’offre, puis postulez.",
+  "tailoredCvUnreadable": "Le CV créé pour cette offre n’a pas pu être lu pour le moment. Réessayez.",
+  "tailoredLetterGone": "La lettre de motivation créée pour cette offre n’est plus sur ce Mac. Recréez-la dans les Documents de l’offre, puis postulez.",
+  "tailoredLetterUnreadable": "La lettre de motivation créée pour cette offre n’a pas pu être lue pour le moment. Réessayez."
 };

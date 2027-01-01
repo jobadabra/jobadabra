@@ -36,5 +36,9 @@ export const messages = {
   "cvTemplateTitle": "CV-ul tău a fost adaptat în designul standard",
   "cvTemplateNoText": "Fișierul CV-ului tău nu are text selectabil (poate e o scanare), așa că nu poate fi editat în designul propriu. Alege alt fișier în Profil → CV.",
   "cvTemplateUnreadable": "Fișierul CV-ului tău nu a putut fi deschis pentru editare, așa că nu poate fi editat în designul propriu. Alege alt fișier în Profil → CV.",
-  "cvTemplateNotFound": "Cea mai mare parte din textul CV-ului tău nu a fost găsită pe pagini, așa că nu poate fi editat în designul propriu. Alege alt fișier în Profil → CV."
+  "cvTemplateNotFound": "Cea mai mare parte din textul CV-ului tău nu a fost găsită pe pagini, așa că nu poate fi editat în designul propriu. Alege alt fișier în Profil → CV.",
+  "tailoredCvGone": "CV-ul creat pentru acest job nu mai este pe acest Mac. Creează-l din nou în Documente la job, apoi aplică.",
+  "tailoredCvUnreadable": "CV-ul creat pentru acest job nu a putut fi citit acum. Încearcă din nou.",
+  "tailoredLetterGone": "Scrisoarea de intenție creată pentru acest job nu mai este pe acest Mac. Creează-o din nou în Documente la job, apoi aplică.",
+  "tailoredLetterUnreadable": "Scrisoarea de intenție creată pentru acest job nu a putut fi citită acum. Încearcă din nou."
 };

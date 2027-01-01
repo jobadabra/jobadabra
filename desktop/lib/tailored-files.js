@@ -1,7 +1,7 @@
 // The CV and cover letter made for one job: whether their files can still go to its form, printed again when that gives the same document, else why the form is stopped. Never the general ones instead.
 // Why (1 Jan 2027): a tailored PDF missing on disk (a new Mac, restored data) sent the general CV, with no word to the person. Guard: test/unit/cv/tailored-files.test.js.
 import fs from 'node:fs';
-import {osText} from '../i18n/platform.js';
+import {t} from '../i18n/kit-notices.js';
 import * as contactDetails from './contact.js';
 import * as letters from './cover-letter.js';
 import * as cv from './cv.js';
@@ -12,10 +12,8 @@ import {letterPdf} from './prepare-letter.js';
 import {writePrivate} from './private-file.js';
 
 const SAY = {
-  cv: {gone: platform => osText('The CV made for this job is no longer on this Mac. Make it again in the job’s Documents, then apply.', platform),
-    unreadable: () => 'The CV made for this job could not be read just now. Try again.'},
-  letter: {gone: platform => osText('The cover letter made for this job is no longer on this Mac. Make it again in the job’s Documents, then apply.', platform),
-    unreadable: () => 'The cover letter made for this job could not be read just now. Try again.'},
+  cv: {gone: 'kitNotice.tailoredCvGone', unreadable: 'kitNotice.tailoredCvUnreadable'},
+  letter: {gone: 'kitNotice.tailoredLetterGone', unreadable: 'kitNotice.tailoredLetterUnreadable'},
 };
 
 // Only a file that is not there is 'gone'; a disk, sync or permission trouble is 'unreadable' and worth another try.
@@ -28,7 +26,7 @@ export function setPrinter(printPdf) { printer = printPdf; }
 /** -> null (nothing was made for this job, or all of it can be read) | {what: 'cv' | 'letter', state: 'gone' | 'unreadable', record, error} */
 export function tailoredProblem(storage, url, {read = file => fs.readFileSync(file), platform = process.platform} = {}) {
   if (!url) return null;
-  const problem = (what, state, record) => ({what, state, record, error: SAY[what][state](platform)});
+  const problem = (what, state, record) => ({what, state, record, error: t(SAY[what][state], {}, platform)});
   let record;
   try { record = cv.recordFor(storage, url); } catch { return problem('cv', 'unreadable', null); }
   if (!record) return null;
