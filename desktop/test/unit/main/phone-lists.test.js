@@ -1,12 +1,12 @@
 // Guard: privacy — without it a salary, a recruiter's message, an answer or a note could reach the phone's copy when somebody adds a field to a job, a step or an application (lib/phone-lists.js). Every name is made up.
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {LIMITS, phoneLists} from '../../../lib/phone-lists.js';
+import {chosenJobs, LIMITS, phoneLists} from '../../../lib/phone-lists.js';
 
 const NOW = Date.parse('2026-12-24T10:00:00Z');
 // The owner approved these fields and no others (24 Dec 2026). A new one is their decision, on the design page and on /privacy first.
@@ -125,5 +125,30 @@ test('saved jobs never take every place: new matches keep at least 30, the stron
     assert.deepEqual([count(got, true), count(got, false)], gives, `${saved} saved, ${unsaved} new`);
     assert.equal(count(got.slice(0, 100), false), Math.min(gives[1], Math.max(30, 100 - saved)), 'a phone that keeps the first 100 still gets the new ones');
     assert.equal(got.filter(one => !one.saved && one.fit === 90).length, Math.min(unsaved, 5), 'an older strong match is not pushed out by newer weak ones');
+    assert.ok(got.filter(one => !one.saved).slice(0, Math.min(unsaved, 5)).every(one => one.fit === 90), 'strong ones come first');
   }
+});
+// The account copy's builder reads the same file (jobadabra-web), so both choose the same jobs in the same order. The order the store or the window holds them in does not count.
+test('the shared list: which jobs go to the phone, and in what order', () => {
+  const {cases} = JSON.parse(readFileSync(fileURLToPath(new URL('../../fixtures/phone-jobs-order.json', import.meta.url)), 'utf8'));
+  for (const {name, jobs, order} of cases) {
+    const rows = jobs.map(job => row(job.code, {url: job.url, status: job.saved ? 'saved' : 'unreviewed', fit: job.fit, first_seen_at: job.day}));
+    for (const given of [rows, [...rows].reverse()]) assert.deepEqual(chosenJobs(given).map(one => one.url), order, name);
+  }
+});
+test('130 jobs with the longest postings fit the copy, and every one still says why it fits and what it asks', () => {
+  for (const letter of ['e', '語']) {   // one and three bytes
+    const words = most => `${letter.repeat(7)} `.repeat(Math.ceil(most / 8)).slice(0, most);
+    const jobs = Array.from({length: 200}, (_, n) => row(`j${n}`, {status: n < 100 ? 'saved' : 'unreviewed', reason: words(200), fit_detail: {strengths: words(40), gaps: words(60)}}));
+    const matches = jobs.map(one => ({code: one.code, salary: words(20), technologies: [words(10), words(10)], responsibilities: [words(100), words(100), words(100)]}));
+    const lists = phoneLists({jobs, matches, about: Object.fromEntries(jobs.map(one => [one.code, words(LIMITS.about)])), applying: Array.from({length: 100}, (_, n) => form(`s${n}`, 'needs')), now: NOW});
+    assert.ok(Buffer.byteLength(JSON.stringify(lists)) <= LIMITS.copy);
+    assert.equal(lists.jobs.length, LIMITS.jobs + LIMITS.newJobs);
+    assert.ok(lists.jobs.every(one => one.about.length >= 1000 && one.reason && one.fits.length && one.check.length && one.does.length === 3 && one.salary && one.technologies));
+  }
+});
+test('codes are ordered letter by letter, not by the language of this computer', () => {
+  const real = String.prototype.localeCompare;
+  String.prototype.localeCompare = function (other) { return real.call(this, other, 'da'); };
+  try { assert.deepEqual(chosenJobs([row('b0000000'), row('aa000000'), row('ab000000')]).map(one => one.code), ['aa000000', 'ab000000', 'b0000000']); } finally { String.prototype.localeCompare = real; }
 });
