@@ -1,4 +1,4 @@
-// The words of the one server-store consent, shown once: version 3, jobs and applications only, as the owner typed them on 1 Jan 2027 (passed on by the Coordinator session). A changed word goes back
+// The words of the one server-store consent, shown once: version 3, jobs and applications only, as the owner approved them on 1 Jan 2027 (passed on by the Coordinator session). A changed word goes back
 // to the owner, and a changed meaning is a new version (the version the record of the yes carries, lib/store-consent.js). English only until the owner approves a translation.
 export const STORE_WORDS = {
   title: 'Keep a copy on Jobadabra\'s servers?',
