@@ -174,11 +174,35 @@ class Sync(server_aside.Aside, server_jobfiles.Waiting):
                         (table, key, json.dumps({'opId': uuid.uuid4().hex, 'table': table, **({'id': site_id} if site_id else {}), **op}, ensure_ascii=False)))
         self._remember(table, key, site_id, rev, data)
 
+    def home(self):
+        """Whether this copy is still where it was opened. An engine left open on a folder since moved or deleted holds nothing of the person's to send."""
+        return (self.folder / 'tracker.sqlite').is_file()
+
+    def _text(self, name):
+        """-> a text's words ('' for one never written), or None when nothing may be concluded from its file. Why (2 Jan 2027): after a move the account is the only copy, and a
+        missing file was read as an emptied text and sent. Only a file that is there and empty empties it; one missing is written back from what the account was last seen
+        to hold; one that cannot be read is left."""
+        path = self.stores.texts.path(name)
+        try:
+            if path.is_file():
+                return path.read_text(encoding='utf-8')
+            held = self._seen('texts', name)[2]
+            if held is None:
+                return ''
+            self.stores.texts.set(name, held.get('markdown') or '')
+        except (OSError, ValueError):
+            pass
+        return None
+
     def collect(self):
         """Turns the noted rows into queued changes, in the order each was first touched, and each text whose file differs: the window writes those files itself."""
+        if not self.home():
+            return
         with writing(self.db):
             for name in base.TEXTS:
-                text = self.stores.texts.get(name)
+                text = self._text(name)
+                if text is None:
+                    continue
                 if text or self._seen('texts', name)[2] is not None:
                     self.queue('texts', name, {'markdown': text})
             noted = self.db.execute('SELECT MIN(seq) AS first, tbl, key FROM sync_dirty GROUP BY tbl, key ORDER BY first').fetchall()
@@ -268,6 +292,8 @@ class Sync(server_aside.Aside, server_jobfiles.Waiting):
 
     def _call(self, ops):
         """One call to the site -> its answer, or None: not reached, busy, signed out (`signed_out` says so), or begun anew."""
+        if not self.home():
+            return None
         try:
             got = self.site.sync(ops, self._mark('upto', 0), self._mark('store', None))
         except StoreChanged:
@@ -339,6 +365,8 @@ class Sync(server_aside.Aside, server_jobfiles.Waiting):
     def refresh(self):
         """Writes the account's changes since the last time into the cache. A row with a change still waiting here is left, and asked for again. -> whether the site answered."""
         self.flush()
+        if not self.home():
+            return False
         held_back = None
         since = self._mark('upto', 0)
         while True:
