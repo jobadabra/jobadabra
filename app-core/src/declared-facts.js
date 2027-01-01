@@ -37,6 +37,8 @@ export function savedLines({ profile = '', standard = '', cvFacts = '', mine = [
 // enough (Claude's review of #5007: a permit question named "home" would be typed): the second question reads the question, the answer and the saved line together.
 // Why (owner, 23 Dec 2026): a home answer only suggested is read the same way, and typed only when the saved line states it.
 const isHome = (a, field) => ['fill', 'propose'].includes(a.use) && a.category === 'knockout' && a.fact === 'home_location' && !!field?.options?.includes(a.value) && !regionsOf(a.value).length;
+/** True when the answer call was asked to quote a saved line for this answer (DECLARES_RULE: a declaration, worked here, a yes/no about the home); for every other question it is told to send none. */
+export const sourceAsked = (a, field) => ['person', 'worked_here', 'stated'].includes(a.declares) || isHome(a, field);
 /** The whole saved line that holds the quoted words, '' when none does; a quote under 8 characters ("No") shows nothing. */
 export function lineOf(source, lines) {
   const quote = plain(source);

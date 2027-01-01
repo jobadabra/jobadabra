@@ -51,7 +51,7 @@
   // A choice field's own option names, as the person sees them (a menu's placeholder, an empty value, is none): the app holds a detail it proposes to them
   // (review-payload.js `choices`; owner's 0.9.71 retest A07: Geneva offered for a yes/no question). Only a complete list, every name whole: a longer menu (countries) or a longer name reports none,
   // so a proposal past a cut is never refused (review of #4928).
-  const SENT = {count: 60, name: 80};   // what review-payload.js sends: a name past it could read the same as another (review of #4928)
+  const SENT = {count: 300, name: 80};   // what review-payload.js sends: a name past it could read the same as another (review of #4928)
   const whole = (names, {count, name}) => (names.length <= count && names.every(item => item.length <= name) ? names : null);
   const choiceNames = (options, limit = SENT) => whole([...new Set(options.map(option => clean(option.labels?.[0]?.textContent || option.getAttribute?.('aria-label') || option.textContent || option.value || '')).filter(Boolean))], limit);
   const isMenu = el => el.matches(window.__jobadabraReadBack.MENU);   // a menu drawn as a button or a box: its choices are in the page, or kept on it by the fill (page/menu-lists.js)

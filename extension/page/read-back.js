@@ -305,7 +305,7 @@
   // A menu whose list is in the page only while open: what the fill read there once (page/menu-lists.js), kept on the control.
   const listed = el => { try { return JSON.parse(el.getAttribute('data-jobadabra-listed') || '[]'); } catch { return []; } };
   const choicesOf = el => {
-    const now = optionsOf(el).map(o => String(o.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 80);
+    const now = optionsOf(el).map(o => String(o.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 301);   // one past what panel-form.js takes as a whole list, so a longer one still reads as cut
     return now.length ? now : listed(el);
   };
   // A text box that searches a list (an input with role=combobox): its choices are what the fill read with nothing typed (page/menu-lists.js), never what the list shows now, which is what the typed words left of it.

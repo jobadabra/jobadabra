@@ -25,17 +25,18 @@ export function storeLists(copy, focus = [], applying = []) {
 }
 
 /**
- * -> {run(), changed(name, value), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'many gone' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
+ * -> {run(), changed(name, value), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'restarted' | 'many gone' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
  * `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
 export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
   const use = {agreed: storeConsent.agreed, readLinks, readTables, pushStore, ...parts};
-  let running = null, waitUntil = 0;
+  let running = null, waitUntil = 0, waitedOn = '';
+  const yes = () => storage.settings().storeConsent?.yes?.at || '';   // a new yes ends the wait: the person did what a refusal asks for
   const kept = () => ({stopped: storage.settings().storeStopped || null, copiedAt: storage.settings().storeCopiedAt || null});
   const say = patch => { const was = kept(); if (Object.entries(patch).some(([key, value]) => was[key] !== value)) storage.saveSettings({...('stopped' in patch ? {storeStopped: patch.stopped} : {}), ...('copiedAt' in patch ? {storeCopiedAt: patch.copiedAt} : {})}); };
   const off = () => demo || !storeConsent.storeOn(env);
 
   async function once() {
-    if (off() || now() < waitUntil) return null;
+    if (off() || (now() < waitUntil && yes() === waitedOn)) return null;
     if (!use.agreed(storage)) { say({stopped: null, copiedAt: null}); return null; }
     const tables = await use.readTables(storage).catch(() => undefined);   // not read: the jobs are left as they are
     const shown = tables && await lists?.().catch(() => null);   // without the jobs no row could name its job: the lists wait
@@ -50,7 +51,7 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
       if (pushed.held) log('deletes held back: most of a table is gone here', {reason: pushed.held});
     }
     else {
-      if (['not trusted', 'taken'].includes(pushed.reason)) { waitUntil = now() + UNTRUSTED_MS; say({stopped: pushed.reason}); }
+      if (['not trusted', 'taken', 'restarted'].includes(pushed.reason)) { waitUntil = now() + UNTRUSTED_MS; waitedOn = yes(); say({stopped: pushed.reason}); }
       log('the copy was not brought up to date', {reason: pushed.reason});
     }
     return pushed;

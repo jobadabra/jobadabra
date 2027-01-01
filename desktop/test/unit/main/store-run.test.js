@@ -129,3 +129,13 @@ test('the lists go only with the link keys of their rows: without them nothing i
   assert.equal(got[1], undefined);
   assert.ok(got[0]);
 });
+
+test('a new yes ends the long wait after a refusal', async () => {
+  let at = 'first', pushes = 0;
+  const storage = {settings: () => ({storeConsent: {yes: {at}}}), saveSettings: () => {}};
+  const run = createStoreRun(storage, {env: ON, log: () => {}, lists: async () => null, parts: {agreed: () => true, readTables: async () => ({}), pushStore: async () => { pushes++; return {ok: false, reason: 'restarted'}; }}});
+  await run.run(); await run.run();
+  assert.equal(pushes, 1);
+  at = 'second'; await run.run();
+  assert.equal(pushes, 2);
+});

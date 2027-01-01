@@ -317,7 +317,7 @@ function takeCommands(id, payload, tab, boot, now) {
 }
 // An empty choice field's own options, cleaned: a detail proposed for it must be one of them (renderer/proposal-pick.js; owner's 0.9.71 retest A07).
 const cleanChoices = choices => (Array.isArray(choices) ? choices : []).slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120),
-  options: (Array.isArray(item?.options) ? item.options : []).slice(0, 60).map(option => String(option).trim().slice(0, 80)).filter(Boolean)}))
+  options: (Array.isArray(item?.options) ? item.options : []).slice(0, 300).map(option => String(option).trim().slice(0, 80)).filter(Boolean)}))
   .filter(item => item.label && item.options.length > 1);
 // Each question still open, as the form draws it (extension/page/open-asks.js): its type, whole choices, and an agreement's whole wording with its links. A list or a text past a cap is dropped whole,
 // never cut: a choice or an agreement is shown as the page has it, or not at all. `label` is cut like `pending`, so the two match.
@@ -368,7 +368,7 @@ export function report(sessions, payload, now = Date.now()) {
   // What the fill proposed for a field it left (a value), or the contact detail it asks for (a key): the session page's rows offer it.
   if (Array.isArray(payload.proposals)) state.proposals = payload.proposals.slice(0, 30).map(item => ({label: String(item?.label || '').slice(0, 120),
     value: String(item?.value || '').slice(0, 200), key: CONTACT_KEYS.includes(item?.key) ? item.key : '', guess: item?.guess === true,   // the AI's likely answer, not a stated fact
-    options: (Array.isArray(item?.options) ? item.options : []).slice(0, 60).map(option => String(option).slice(0, 80)).filter(Boolean)}))
+    options: (Array.isArray(item?.options) ? item.options : []).slice(0, 300).map(option => String(option).slice(0, 80)).filter(Boolean)}))
     .filter(item => item.label && (item.value || item.key));
   Object.assign(state, fullField(payload, last.get(state.id)?.full));
   state.choices = cleanChoices(payload.choices);
