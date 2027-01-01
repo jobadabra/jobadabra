@@ -51,9 +51,8 @@ const stoppedWords = (reason, back) => {
   return STOPS[reason] && (back || ['claude', 'account', 'empty'].includes(reason)) ? say(STOPS[reason]) : toward(back)('stopped');
 };
 
-// A record our servers would not take (src/stores/move_fit.py `refused`). Its own sentences wait for the owner's yes: until then the general stop, with the record named.
-export const REFUSED_WORDS = {on: false};
-const refusedWords = ([first] = []) => (!REFUSED_WORDS.on || !first ? '' : first.word ? say('stopWord', {word: first.word, record: first.record}) : first.long ? say('stopLong', {record: first.record}) : '');
+// A record our servers would not take (src/stores/move_fit.py `refused`): its own sentence, with the record named.
+const refusedWords = ([first] = []) => (!first ? '' : first.word ? say('stopWord', {word: first.word, record: first.record}) : first.long ? say('stopLong', {record: first.record}) : '');
 
 /** The view of a move that stopped: why, what can be done, and "Cancel the move" on the way there. */
 function stoppedView({files, names, back, reason, records = [], cancel, failed, only, tick}) {
