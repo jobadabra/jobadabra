@@ -283,6 +283,7 @@ export function gate(env = process.env, run = gh) {
   out('reason', verdict.reason);
   if (!verdict.go) {
     summary(`Claude review of #${number}: not run: ${verdict.reason === 'cap' ? `the daily cap of ${cap} reviews is reached` : verdict.reason}.`);
+    if (verdict.reason === 'cap') out('pr', number);   // the label step says "limit reached" (tools/claude-label.mjs)
     const mark = `<!-- claude-review-cap ${new Date().toISOString().slice(0, 10)} -->`;
     if (verdict.reason === 'cap' && !comments.some(c => (c || '').includes(mark))) run('pr', 'comment', String(number), '-R', repo, '--body', `Claude review cap reached today (${cap} reviews); no review of this head.\n\n${mark}`);
     return;
