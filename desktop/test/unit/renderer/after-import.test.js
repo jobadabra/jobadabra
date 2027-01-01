@@ -18,6 +18,12 @@ test('what works again leaves the list, and nothing is left at the end', () => {
 test('what was never used is not listed: no Gmail, no Telegram, data kept on this computer, nothing automatic', () => {
   assert.deepEqual(leftToReconnect({settings: {afterImport: {mode: false, times: false}}, hasCv: true, aiWorks: true, notion: null, gmail: false}), []);
 });
+test('after a restore from our servers nobody knows what was used: Gmail and Telegram are listed until they are connected', () => {
+  const restored = {afterImport: {mode: false, times: false, servers: true}};
+  assert.deepEqual(leftToReconnect({settings: restored, gmail: false}), ['ai', 'cv', 'gmail', 'telegram']);
+  assert.deepEqual(leftToReconnect({settings: restored, gmail: true, secrets: {TELEGRAM_BOT_TOKEN: true}, hasCv: true, aiWorks: true}), []);
+  assert.equal(leftToReconnect({settings: restored, gmail: null}).includes('gmail'), false);
+});
 test('Gmail not asked yet is not called missing, and without an import there is no list', () => {
   assert.equal(left({gmail: null}).includes('gmail'), false);
   assert.deepEqual(leftToReconnect({settings: {...settings, afterImport: null}, gmail: false}), []);
