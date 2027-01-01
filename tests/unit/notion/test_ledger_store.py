@@ -187,6 +187,8 @@ class ScheduledTests(unittest.TestCase):
         stores, _ = stores_with('Saved')
         stores.applications.create({'url': 'https://x.test/live', 'title': 'Live'}, 'Kit ready')
         with mock.patch.object(ledger_store.ats, 'is_live', side_effect=lambda url, company: url != URL), redirect_stdout(StringIO()):
+            ledger_store.close_gone(stores, dry_run=True)
+            self.assertEqual(stores.applications.get(URL)['stage'], 'Saved')   # a dry run says what it would close and closes nothing
             line, closed = ledger_store.close_gone(stores)
         self.assertEqual((line, closed), ('Taken-down postings: 2 saved/kit-ready job(s), 1 closed; 0 unsaved match(es) closed, 0 on their own pages.', ['SRE (Acme)']))
         self.assertEqual(stores.applications.get(URL)['stage'], 'Closed')
