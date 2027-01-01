@@ -6,7 +6,7 @@ import * as storeConsent from './store-consent.js';
 export const PHONE_WORDS_VERSION = 1;
 export const PHONE_MOVED_WORDS_VERSION = 2;   // the words once the data is on our servers: a phone asked before the move is asked once more, in these
 const under = (storage, id) => `${storage.settings().store === 'server' ? PHONE_MOVED_WORDS_VERSION : PHONE_WORDS_VERSION}:${id}`;
-const asked = storage => ({copy: false, phones: [], reads: [], no: [], unsure: [], waiting: [], ...storage.settings().storeAsked});
+const asked = storage => ({copy: false, phones: [], reads: [], no: [], unsure: [], waiting: [], leaving: [], ...storage.settings().storeAsked});
 /** Answered once before this computer changed accounts (lib/account-move.js): what our site allows it there is not known here. */
 const movedWith = (storage, id) => !!storage.settings().storePhonesMoved?.includes(id);
 
@@ -37,15 +37,21 @@ export function shown(storage, {question, id}) {
 export function setReads(storage, id, allow) {
   shown(storage, {question: 'phone', id});
   const mine = asked(storage), reads = without(mine.reads, id), no = without(mine.no, id);
-  storage.saveSettings({storeAsked: {...mine, reads: allow ? [...reads, id] : reads, no: allow ? no : [...no, id], unsure: without(mine.unsure, id), waiting: without(mine.waiting, id)}});
+  storage.saveSettings({storeAsked: {...mine, reads: allow ? [...reads, id] : reads, no: allow ? no : [...no, id], unsure: without(mine.unsure, id), waiting: without(mine.waiting, id), leaving: without(mine.leaving, id)}});
 }
 
 /** The person pressed Allow before our servers hold anything from this computer: kept, and sent after the first round (lib/phone-link.js sendWaiting). Asked, so the question does not come again. */
 export function setWaiting(storage, id) {
   shown(storage, {question: 'phone', id});
   const mine = asked(storage);
-  storage.saveSettings({storeAsked: {...mine, no: without(mine.no, id), unsure: without(mine.unsure, id), waiting: [...without(mine.waiting, id), id]}});
+  storage.saveSettings({storeAsked: {...mine, no: without(mine.no, id), unsure: without(mine.unsure, id), waiting: [...without(mine.waiting, id), id], leaving: without(mine.leaving, id)}});
 }
+/** "Turn off" that our site has not taken yet: kept and sent before anything else. The phone stays on record as it was, since it may still read. */
+export function setLeaving(storage, id) {
+  const mine = asked(storage);
+  storage.saveSettings({storeAsked: {...mine, waiting: without(mine.waiting, id), leaving: [...without(mine.leaving, id), id]}});
+}
+export const leaving = storage => asked(storage).leaving;
 /** The phones whose kept Allow has not reached our site yet. */
 export const waiting = storage => asked(storage).waiting;
 /** Our site said a clear "no" to a kept Allow: it is not sent again, and the phone is on record as not allowed. */
@@ -58,7 +64,7 @@ export function dropWaiting(storage, id) {
 // Not "asked": a yes that did not get through is asked again at the next start (renderer/store-ask-once.js).
 export function setUnknown(storage, id) {
   const mine = asked(storage);
-  storage.saveSettings({storeAsked: {...mine, no: without(mine.no, id), unsure: [...without(mine.unsure, id), id]}});
+  storage.saveSettings({storeAsked: {...mine, no: without(mine.no, id), unsure: [...without(mine.unsure, id), id], leaving: without(mine.leaving, id)}});
 }
 
 /** The site said a clear "no" to the yes `setUnknown` announced: nothing changed there, so this phone's mark goes back. Only this phone's, on what is on record now: the rest may have changed meanwhile. */

@@ -72,10 +72,14 @@ test('a yes that does not get through is kept, sent after a later round, and not
     const two = computer(), refused = linkFor(two, [{ok: false, status: 409, error: 'not connected'}]);
     assert.deepEqual(await refused.app.storeAccess(PHONE, true), {ok: false, error: 'not connected'});
     assert.deepEqual([await due(two), storeAsk.waiting(two.storage)], [null, []]);
-    const three = computer(), back = linkFor(three, [{ok: false, status: 0, error: ''}, {ok: false, status: 0, error: ''}]);
+    const lost = {ok: false, status: 0, error: ''}, three = computer(), back = linkFor(three, [lost, lost, lost, {ok: true}]);
     await back.app.storeAccess(PHONE, true);
     assert.equal((await back.app.storeAccess(PHONE, false)).ok, false);
-    assert.deepEqual([await back.app.sendWaiting(), storeAsk.waiting(three.storage)], [{sent: 0}, []], 'a yes taken back is never sent later');
+    assert.deepEqual([storeAsk.waiting(three.storage), back.app.view().phones[0].leaving], [[], true], 'the kept yes is gone, and the no is shown as not done');
+    await back.app.sendWaiting();
+    await back.app.sendWaiting();
+    assert.deepEqual(back.asked.map(body => body.allow), [true, false, false, false], 'only the no is sent again, never the yes');
+    assert.deepEqual([storeAsk.leaving(three.storage), storeAsk.reads(three.storage, PHONE)], [[], false]);
   } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
 });
 

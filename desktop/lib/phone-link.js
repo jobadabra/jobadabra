@@ -106,12 +106,11 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
   const finalNo = done => done.status === 400 || done.error === 'not connected' || (movedHere(storage) && done.status === 404);   // 'not trusted yet', a busy site or a refused sign-in is not final
   // Moved: a yes that did not get through is kept and sent after a later round (also after the next sign-in), so the question does not come back; a clear "no" is on record.
   async function tellMoved(id, allow) {
-    const kept = storeAsk.waiting(storage).includes(id);
-    if (!allow && kept) storeAsk.setReads(storage, id, false);   // taken back: never send the kept yes
-    else if (allow) storeAsk.setUnknown(storage, id);
+    if (allow) storeAsk.setUnknown(storage, id);
+    else storeAsk.setLeaving(storage, id);   // first: also drops a kept yes, and stands until our site has taken it
     const done = said('account copy', await giveView({id, allow}));
     if (done.ok) { storeAsk.setReads(storage, id, allow); return {ok: true}; }
-    if (!allow) { if (kept) storeAsk.setUnknown(storage, id); return {ok: false, error: done.error}; }
+    if (!allow) return {ok: false, error: done.error};
     if (finalNo(done)) { storeAsk.setReads(storage, id, false); return {ok: false, error: done.error}; }
     storeAsk.setWaiting(storage, id);
     return {ok: true, waiting: true};
@@ -134,7 +133,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     /** For Settings: the phones, and whether the site has yet to hear of a disconnect. Never a key. */
     view() {
       const moved = storage.settings?.().store === 'server';   // on our servers there is no copy: the phone question says so (renderer/store-consent-words.js)
-      try { const state = read(); return {ok: true, moved, phones: state.phones.map(({id, model, allowed, seen = null}) => ({id, model, allowed, seen, reads: storeAsk.reads(storage, id)})), telling: state.all || state.owed.length > 0, max: MAX_PHONES}; } catch { return {ok: false, phones: [], telling: false, moved, max: MAX_PHONES}; }
+      try { const state = read(); return {ok: true, moved, phones: state.phones.map(({id, model, allowed, seen = null}) => ({id, model, allowed, seen, reads: storeAsk.reads(storage, id), leaving: storeAsk.leaving(storage).includes(id)})), telling: state.all || state.owed.length > 0, max: MAX_PHONES}; } catch { return {ok: false, phones: [], telling: false, moved, max: MAX_PHONES}; }
     },
     /** Whether our site has this on. Asked once in 10 minutes at most; no answer means not now. */
     async offered() { if (now() - asked.at > 600_000) asked = {at: now(), on: (await site('GET', 'phones')).ok === true}; return asked.on; },
@@ -207,6 +206,11 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     sendWaiting: () => choose(async () => {
       let sent = 0;
       afterMoveBack(storage);
+      // Taking back first, and with no yes or first round asked for: it only takes away.
+      for (const id of storeAsk.leaving(storage)) {
+        const done = said('account copy', await giveView({id, allow: false}));
+        if (done.ok || done.status === 400) storeAsk.setReads(storage, id, false);
+      }
       if (!storeConsent.storeOn() || !storeConsent.agreed(storage) || !storage.settings().storeCopiedAt) return {sent};
       for (const id of storeAsk.waiting(storage)) {
         if (!read().phones.some(phone => phone.id === id)) { storeAsk.dropWaiting(storage, id); continue; }   // gone meanwhile: its kept yes goes with it
@@ -219,7 +223,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     /** Out here at once. -> {ok, told}: told = the site has confirmed. */
     disconnect: id => queued(async () => {
       save(drop(read(), [id]));
-      if (storeAsk.waiting(storage).includes(id)) storeAsk.dropWaiting(storage, id);
+      if (storeAsk.waiting(storage).includes(id) || storeAsk.leaving(storage).includes(id)) storeAsk.setReads(storage, id, false);   // gone: nothing more is sent for it
       const told = await pay();
       said('disconnected', {ok: told});
       if (read().phones.length) await send().catch(() => {});

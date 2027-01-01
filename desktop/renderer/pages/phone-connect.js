@@ -103,7 +103,7 @@ function phoneRow(phone) {
 }
 function showPhones(said = '') {
   turn += 1;
-  const full = view.phones.length >= view.max, note = said || (view.telling ? words('telling') : ''), list = el('div', 'service-grid is-rows');
+  const full = view.phones.length >= view.max, note = said || (view.telling ? words('telling') : view.phones.some(phone => phone.leaving) ? words('readsFail') : ''),   // a "Turn off" our site has not taken yet: kept, and said list = el('div', 'service-grid is-rows');
   list.append(...view.phones.map(phoneRow));
   draw(words('phonesTitle'), [...(note ? [line(note, true)] : []), ...(view.ok ? [] : [line(words('unreadable'))]), list, ...(view.phones.length ? [line(words(full ? 'full' : 'phonesText'))] : [])],
     [button(t('pagesCommon.close'), 'secondary', close), ...(full || !view.ok ? [] : [button(words('another'), view.phones.some(phone => !stalePhone(phone)) ? 'secondary' : 'primary', view.phones.length ? showCode : ask)])]);
