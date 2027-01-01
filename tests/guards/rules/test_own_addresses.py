@@ -10,10 +10,11 @@ ROOT = Path(__file__).resolve().parents[3]
 # The domains we own. A new one is added here only when it is registered to us.
 OURS = {'jobadabra.top', 'jobpilotto.top'}
 TLDS = 'com|app|io|net|org|dev|ch|eu|co|ai|info|xyz|me|jobs|de|fr|it|es|pt|nl|uk|us|sg|in|top|site|online'
-# Our name (old or new) followed by a domain ending, and nothing that would make it a longer name: `jobadabra.google.client-id` is a Keychain service.
-ADDRESS = re.compile(rf'(?<![\w])(job-?adabra|job-?pilott?o)\.({TLDS})(?![\w-])(?!\.[a-z])', re.I)
-# Not addresses: the Mac bundle's file name, and reverse-DNS ids (com.jobadabra.app).
-NOT_ADDRESS = re.compile(r'Jobadabra\.app|Job ?Pilotto\.app|(?:com|ch|top|io)\.(?:jobadabra|jobpilotto)\.\w+')
+# Our name (old or new) followed by a domain ending, with whatever labels follow it (.co.uk, .com.evil.example). `jobadabra.google.client-id` is a Keychain
+# service: "google" is no ending listed above.
+ADDRESS = re.compile(rf'(?<![\w])(?:job-?adabra|job-?pilott?o)\.(?:{TLDS})(?![\w-])(?:\.[a-z][\w-]*)*', re.I)
+# Not addresses: the Mac bundle's file name (never after "//" or "www."), our reverse-DNS ids, and Keychain services that end in a key or a password.
+NOT_ADDRESS = re.compile(r'(?<!//)(?<!www\.)(?:Jobadabra|Job ?Pilotto)\.app(?![\w.-])|(?<![\w./-])(?:com|ch|top)\.(?:jobadabra|jobpilotto)\.[\w.-]+|(?<![\w./-])(?:jobadabra|job-pilotto)\.(?:site|jobs)\.[\w.-]*(?:_key|\.password)')
 
 
 def foreign(text):
@@ -38,7 +39,9 @@ class OwnAddresses(unittest.TestCase):
     def test_the_guard_sees_an_address_and_leaves_ids_and_file_names(self):
         self.assertEqual(foreign('from jobadabra.com, then'), ['jobadabra.com'])
         self.assertEqual(foreign('https://www.JobAdabra.io/x'), ['JobAdabra.io'])
-        self.assertEqual(foreign('www.jobadabra.top/open Applications/Jobadabra.app com.jobadabra.app jobadabra.google.client-id jobadabra.sqlite'), [])
+        for host in ('jobadabra.co.uk', 'jobadabra.com.au', 'jobadabra.com.evil.example', 'https://Jobadabra.app', 'www.Jobadabra.app', 'io.jobadabra.com'):
+            self.assertTrue(foreign(f'see {host} now'), host)
+        self.assertEqual(foreign('www.jobadabra.top/open Applications/Jobadabra.app com.jobadabra.app jobadabra.google.client-id jobadabra.sqlite jobadabra.site.api_key'), [])
 
 
 if __name__ == '__main__':
