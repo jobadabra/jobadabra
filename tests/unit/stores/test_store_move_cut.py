@@ -50,6 +50,24 @@ class CutTests(unittest.TestCase):
         self.assertTrue(move.move(self.home, account)['ok'])
         return site, env, account
 
+    def test_two_files_whose_names_clean_to_the_same_one_survive_there_and_back_under_their_stored_names(self):
+        """Why (1 Jan 2027, #5558 and #5620): a file is kept under a name every system can write, and the second of two gets "(2)"."""
+        self.home = sqlite.open_store(folder(self))
+        jobs = self.home.applications
+        app = jobs.create({'url': 'https://jobs.example.test/names', 'title': 'SRE', 'company': 'Made up'}, 'Saved')['id']
+        jobs.attach(app, 'report?final.pdf', b'first', 'application/pdf')
+        jobs.attach(app, 'report-final.pdf', b'second', 'application/pdf')
+        jobs.append_entry(app, 'Notes', 'Both', 'See report-final.pdf and report-final (2).pdf.')
+        both = {'report-final.pdf': b'first', 'report-final (2).pdf': b'second'}
+        held = lambda stores: ({name: data for name, data, _ in stores.applications.files(app)}, stores.applications.section(app, 'Notes'))
+        before = held(self.home)
+        self.assertEqual(before[0], both)
+        _, _, account = self.moved()
+        self.assertEqual(held(account), before)
+        back = sqlite.open_store(folder(self))
+        self.assertTrue(move.move(account, back)['ok'])
+        self.assertEqual(held(back), before)
+
     def attempt(self, *args, **more):
         try:
             return move.move(*args, **more)['ok']
