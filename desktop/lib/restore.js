@@ -108,8 +108,8 @@ export async function apply(storage, {call, runEngine, now = new Date(), ...opti
  *  'replace' (its restore is switched off: a clear 404), false, or null when the site gave no answer (nothing may be sent then).
  *  Why 'replace' (1 Jan 2027): with the restore off this said "nothing there", so a new computer after a lost disk wrote its almost empty profile over the only copy, unasked. */
 export async function heldThere(storage, options = {}) {
-  const mine = hosted.state(storage);
-  if (mine.on || mine.copiedAt || !hosted.keyOf(storage)) return false;
+  const which = await hosted.settleAccount(storage, options), mine = hosted.state(storage);
+  if (!hosted.keyOf(storage) || (which !== 'unsure' && (mine.on || mine.copiedAt))) return false;   // unsure: the copy may be the other account's, so it is asked
   const there = await hosted.call(storage, '/api/hosted/schedule', options);
   if (!there.ok) return there.status === 401 || there.status === 404 ? false : null;   // no account, or Always on is closed there: answers too
   if (!there.schedule || there.schedule.state === 'off') return false;

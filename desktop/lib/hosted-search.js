@@ -1,6 +1,7 @@
 // Hosted Always on, the app's side (private spec jobadabra-lab:docs/specs/2026-10-16-hosted-always-on.md §2, §4b): "Search for me every day" runs on our servers while the Mac is off.
 // The app sets the schedule (with the e-mail), pushes the profile and search settings, pulls the matches that arrived (the inbox) into this Mac's own store, and exports or deletes
 // what we hold. The install's own key (the one Free AI uses) is the only credential. Settings: settings.hostedSearch. Guard: test/unit/main/hosted-search.test.js.
+import {settle, unsure} from './account-move.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,6 +42,9 @@ export async function ensureKey(storage, {fetcher} = {}) {
 /** This install's Always on state from its settings: {on, skipped, email, after?, copiedAt?, ...}. Never reads the site, and holds no news answer (the site keeps those). */
 export const state = storage => ({on: false, skipped: false, email: '', ...storage.settings().hostedSearch});
 const save = (storage, patch) => storage.saveSettings({hostedSearch: {...state(storage), ...patch}});
+
+/** lib/account-move.js settle, asked with this install's key. */
+export const settleAccount = (storage, options = {}, how) => settle(storage, () => call(storage, '/api/account/email', options), how);
 
 export const NO_ANSWER = 'Could not reach Jobadabra just now. Check your connection.';
 export const UNAVAILABLE = 'Always on is not available just now.';   // the line when the site gave no reason of its own (lib/ready-site.js tells them apart)
@@ -114,7 +118,7 @@ export async function pushConfig(storage, options = {}) {
   try { body = await config(storage, options); } catch (error) { why = error.message; }
   if (!body?.profile.trim()) { appLog('hosted', 'profile not sent to our servers', {why}); return {ok: false, error: 'Your profile could not be read just now.'}; }
   try { boards = boardsOf ? await boardsOf(storage) : undefined; } catch (error) { appLog('hosted', 'boards not sent to our servers', {why: error.message}); return {ok: false, error: 'Your job boards could not be read just now.'}; }
-  if (on && !state(storage).on) return {ok: true, skipped: true};   // turned off, or moved to another account (lib/email-join.js), while this was read: it would go over that account's copy
+  if (await settleAccount(storage, options) === 'unsure' || (on && !state(storage).on)) return {ok: true, skipped: true};   // maybe or surely on another account since (lib/account-move.js), or turned off while this was read
   const done = await call(storage, '/api/hosted/config', {method: 'PUT', body: {...body, ...(boards ? {boards} : {})}, ...options});
   if (done.ok) save(storage, {copiedAt: new Date().toISOString()});
   return done;
@@ -133,7 +137,7 @@ const heldBy = (freqHours, answer) => (freqHours > 0 ? freqHours : answer.freqHo
 // Sends the chosen hours to the site's schedule and remembers which hours it took. -> {ok, skipped?, error?}. Nothing to send while Always on is off; unchanged hours send nothing.
 export async function pushSchedule(storage, options = {}) {
   const wanted = hoursOf(storage);
-  if (!state(storage).on) return {ok: true, skipped: true};
+  if (await settleAccount(storage, options) === 'unsure' || !state(storage).on) return {ok: true, skipped: true};
   if (state(storage).hoursHeld === (wanted.freqHours || 'off')) return {ok: true, skipped: true};
   const done = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, ...wanted}, ...options});
   if (done.ok) save(storage, {hoursHeld: heldBy(wanted.freqHours, done)});
@@ -172,9 +176,12 @@ export async function deleteData(storage, options = {}) {
 // Turning Always on off and "Delete server data" are one delete (the store design: both delete everything stored). "Deleted" only when our site confirms `everything`, its
 // account store included; until then it is owed and tried again at the next start.
 async function erase(storage, options) {
-  const gone = await call(storage, '/api/hosted/data', {method: 'DELETE', ...options});
+  const which = await settleAccount(storage, options, {atOnce: true});
+  if (which === 'moved') return {ok: false, stored: true};   // the copy there is another computer's: this was not meant for it
   // An older "deleted" line must not stand over a delete that failed.
   const owe = () => save(storage, {deleteOwed: true, ...(state(storage).deletedAt ? {deletedAt: ''} : {})});
+  if (which === 'unsure') { owe(); return {ok: false, error: NO_ANSWER}; }
+  const gone = await call(storage, '/api/hosted/data', {method: 'DELETE', ...options});
   if (!gone.ok && gone.status !== 401) { owe(); return gone; }
   await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: false}, ...options});
   save(storage, {on: false, skipped: true, after: 0, copiedAt: '', hoursHeld: 0, ...(gone.everything === true || gone.status === 401 ? {deletedAt: new Date().toISOString()} : {})});
@@ -241,7 +248,9 @@ export async function pullInbox(storage, runEngine, options = {}) {
 }
 
 async function pullOnce(storage, runEngine, options) {
-  if (!state(storage).on) return {ok: true, added: 0};
+  const open = unsure(storage), which = await settleAccount(storage, options);
+  if (which === 'unsure' || !state(storage).on) return {ok: true, added: 0};
+  if (open) pushConfig(storage, options).catch(() => {});   // what was held back meanwhile
   const got = await call(storage, `/api/hosted/inbox?after=${state(storage).after || 0}`, options);
   if (!got.ok) return got;
   const matches = got.matches || [];

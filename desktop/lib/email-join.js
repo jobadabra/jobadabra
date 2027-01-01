@@ -2,6 +2,7 @@
 // Settings → Notifications. The site's half: jobadabra-web api/pro-signin.js joinStart, joinVerify. Guard: test/journeys-email-join.js (run by test/unit/main/journeys.test.js).
 // Why (13 Dec 2026, owner): one address is one account on the site, so a reinstall was refused its own address with no way on.
 import {notificationFailure} from '../i18n/notification-notices.js';
+import * as account from './account-move.js';
 import {call, save} from './notify-channel.js';
 import {notificationLanguage} from './notification-language.js';
 import {installNames} from './install-names.js';
@@ -27,9 +28,8 @@ const kept = storage => { const join = storage.settings().notifyJoin; return joi
 /** The address a code is awaited for, '' when none. */
 export const waitingFor = storage => kept(storage)?.email || '';
 
-/** The account this computer is on, as the site says it: {ok: true, email ('' = none)}, or call's refusal when it does not answer. */
+// The account this computer is on, as the site says it: {ok: true, email ('' = none)}, or call's refusal when it does not answer.
 const accountThere = (storage, fetcher) => call(storage, 'GET', '/api/account/email', null, fetcher);
-const isAt = (account, email) => !!account?.ok && String(account.email || '').toLowerCase() === email;
 
 const askCode = (storage, email, fetcher) => call(storage, 'POST', '/api/account/email/join', {email, language: notificationLanguage(storage)}, fetcher);
 
@@ -68,21 +68,24 @@ export async function enter(storage, code, fetcher = globalThis.fetch, {stop = n
   const join = kept(storage), digits = String(code || '').replace(/\D/g, '');
   if (!join) return refuse('expired');
   if (digits.length !== 6) return refuse('digits');
-  const always = storage.settings().hostedSearch, wasOn = !!always?.on, used = wasOn || !!always?.copiedAt, before = used ? await accountThere(storage, fetcher) : null;
-  if (used && !before.ok) return before;   // offline: nothing was sent and nothing changes
-  // From a right code on this computer is on another account, and what Always on sends would go over that account's copy. So before the code goes out it is off here and no copy counts as ours; both come back only when
-  // the site clearly says that nothing moved. Why (1 Jan 2027): the site can move the computer while its answer is lost, comes late or finds the app closed; Always on then wrote over the copy.
-  const setAlways = patch => { if (used) storage.saveSettings({hostedSearch: {...always, ...patch}}); }, moving = {on: false, copiedAt: '', after: 0, hoursHeld: 0};
-  setAlways(moving);
-  let answer = await call(storage, 'POST', '/api/account/email/join/verify', {email: join.email, code: digits, ask: true, ...(Array.isArray(stop) ? {stop: stop.map(String)} : {}), ...await installNames(storage)}, fetcher);
-  if (answer.choose) { setAlways({}); return {ok: false, error: '', choose: answer.choose}; }
-  if (!answer.ok) {
-    if (Object.hasOwn(WORDS, answer.error)) { setAlways({}); return said(answer); }
-    if (!used || !isAt(await accountThere(storage, fetcher), join.email)) return {...said(answer), ...(wasOn ? {turnOnAgain: true} : {})};   // it may still be moving there: nothing is sent before the person is asked
-    answer = {ok: true};   // it did move: only the answer was lost
+  const ask = () => accountThere(storage, fetcher), always = storage.settings().hostedSearch, wasOn = !!always?.on, open = account.unsure(storage);   // open: an earlier code whose answer got lost
+  let moves = false, answer = null;
+  if (open && await account.settle(storage, ask) === 'moved') answer = {ok: true, was: 'moved'};
+  else if (wasOn || always?.copiedAt || always?.deleteOwed) {   // what Always on sends or deletes must not reach the other account's copy (lib/account-move.js)
+    const before = await ask();
+    if (!before.ok) return before;   // offline: nothing was sent and nothing changes
+    moves = String(before.email || '').toLowerCase() !== join.email;   // a second code for the account it is on already moves nothing
   }
-  const moved = used && !isAt(before, join.email);   // a second code for the account it is on already moves nothing
-  if (!moved) setAlways({});
+  if (!answer) {
+    if (moves) account.began(storage, join.email);
+    answer = await call(storage, 'POST', '/api/account/email/join/verify', {email: join.email, code: digits, ask: true, ...(Array.isArray(stop) ? {stop: stop.map(String)} : {}), ...await installNames(storage)}, fetcher);
+  }
+  if (answer.choose || (!answer.ok && Object.hasOwn(WORDS, answer.error))) {   // a clear answer: nothing moved by this code
+    if (!open) account.settled(storage);
+    return answer.choose ? {ok: false, error: '', choose: answer.choose} : said(answer);
+  }
+  if (!answer.ok && !(moves && await account.settle(storage, ask) === 'moved')) return said(answer);   // lost: it stays open until the site says which account this is
+  if (answer.ok && moves) account.moved(storage);
   const {at: _at, ...choice} = join;
-  return {...await saveOrJoin(storage, choice, fetcher), ...(moved && wasOn ? {turnOnAgain: true} : {})};
+  return {...await saveOrJoin(storage, choice, fetcher), ...((moves || answer.was) && wasOn ? {turnOnAgain: true} : {})};
 }

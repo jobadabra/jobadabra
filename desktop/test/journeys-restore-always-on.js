@@ -20,7 +20,7 @@ function world(t, files = {}) {
   const storage = {dir, path: (...parts) => path.join(dir, ...parts), settings: () => structuredClone(kept), saveSettings: patch => Object.assign(kept, structuredClone(patch)), secret: name => (name === 'ANTHROPIC_API_KEY' ? KEY : ''), setSecret: () => {}, secretsPresent: () => ({}),
     readText: name => { try { return fs.readFileSync(at(name), 'utf8'); } catch { return ''; } }, writeText: (name, text) => { fs.mkdirSync(path.dirname(at(name)), {recursive: true}); fs.writeFileSync(at(name), text); }};
   for (const [name, text] of Object.entries(files)) storage.writeText(name, text);
-  const site = {copy: structuredClone(OLD), by: 'old', down: false, restore: true, mine: false, kept};
+  const site = {copy: structuredClone(OLD), by: 'old', down: false, restore: true, mine: false, deleted: 0};
   const answer = {
     'GET /api/hosted/restore': () => [site.restore ? 401 : 404, {ok: false}],
     'POST /api/hosted/restore/start': () => [200, {ok: true, minutes: 10}],
@@ -33,12 +33,13 @@ function world(t, files = {}) {
     'POST /api/account/email/join': () => [200, {ok: true, minutes: 10}],
     'GET /api/account/email': () => (site.silent && site.asked ? [503, {}] : [200, {ok: true, email: site.mine ? ME : 'new@example.com'}]),
     'POST /api/account/email/join/verify': ({code, stop}) => {
-      site.asked = structuredClone(site.kept.hostedSearch || null);   // what is on the disk while the code is on its way
+      site.asked = true;
       if (code !== '123456') return [400, {ok: false, error: 'wrong', left: 4}];
       if (site.others && !stop) return [409, {ok: false, error: 'choose', full: false, installs: []}];
       if (site.lost !== 'request') site.mine = true;
       return site.lost ? [503, {}] : [200, {ok: true}];
     },
+    'DELETE /api/hosted/data': () => { site.deleted++; return [200, {ok: true, everything: true}]; },
     'GET /api/hosted/inbox': () => [200, {ok: true, matches: []}],
   };
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
@@ -46,8 +47,9 @@ function world(t, files = {}) {
     return Response.json(body, {status});
   });
   registerNotifyHandlers({ipcMain: {handle: (name, run) => handles.set(name, run)}, storage, DEMO: false, log: () => {}});
-  registerHostedHandlers({DEMO: false, dialog: {}, engine: async () => ({code: 0, stdout: ''}), getWindow: () => null, ipcMain: {handle: (name, run) => handles.set(name, run)}, powerMonitor: null, storage, toWindow: () => {}});
-  return {kept, site, storage, invoke: (name, ...args) => handles.get(name)({}, ...args)};
+  const start = () => registerHostedHandlers({DEMO: false, dialog: {}, engine: async () => ({code: 0, stdout: ''}), getWindow: () => null, ipcMain: {handle: (name, run) => handles.set(name, run)}, powerMonitor: null, storage, toWindow: () => {}});
+  start();
+  return {kept, site, storage, restart: start, pulled: () => new Promise(resolve => setTimeout(resolve, 50)), invoke: (name, ...args) => handles.get(name)({}, ...args)};
 }
 const FEW = {'profile.md': 'Alex', 'config/search.json': '{"target_roles":[]}'};
 
@@ -124,14 +126,74 @@ async function joining(t, more = {}) {
 }
 
 // Why (1 Jan 2027): the site had moved the computer, its answer was lost, and Always on went on sending, over the other account's copy.
-test('scenario: the answer to the right code is lost: nothing goes over the old copy, whether or not the site can say where this computer is now', async t => {
-  for (const [more, ok] of [[{lost: 'answer'}, true], [{lost: 'answer', silent: true}, false], [{lost: 'request'}, false]]) {   // the last: the site may still finish after the app stopped waiting
-    const {site, kept, invoke} = await joining(t, more);
-    const joined = await invoke('notifyJoin', '123456');
-    assert.deepEqual([joined.ok, joined.turnOnAgain], [ok, true]);
-    assert.deepEqual([site.asked.on, site.asked.copiedAt], [false, ''], 'the app closed in this moment asks before the next "Turn on"');
-    await invoke('hostedPush');
-    assert.deepEqual([site.copy, kept.hostedSearch.on], [OLD, false]);
+test('scenario: the code moved this computer and only the answer was lost: the site says so at once, Always on is off and the old copy stays', async t => {
+  const {site, kept, invoke} = await joining(t, {lost: 'answer'});
+  const joined = await invoke('notifyJoin', '123456');
+  assert.deepEqual([joined.ok, joined.turnOnAgain], [true, true]);
+  await invoke('hostedPush');
+  assert.deepEqual([site.copy, kept.hostedSearch.on, kept.accountCheck], [OLD, false, null]);
+});
+
+/** The code was sent, its answer got lost, and the site cannot be asked: nobody knows which account this computer is on. */
+async function unsure(t, lost) {
+  const w = await joining(t, {lost, silent: true});
+  assert.equal((await w.invoke('notifyJoin', '123456')).ok, false);
+  assert.deepEqual(w.kept.hostedSearch, w.before, 'the card still says on, with its "Turn off"');
+  await w.invoke('hostedPush');
+  await w.invoke('hostedOn', {});
+  assert.deepEqual([w.site.copy, w.site.by], [OLD, 'old'], 'nothing is sent');
+  return w;
+}
+const later = w => { w.site.silent = false; w.kept.accountCheck.at = '2026-12-31T00:00:00Z'; };
+
+test('scenario: the connection drops as the code is sent and nothing moved: Always on stays on, sends nothing meanwhile, and goes on by itself', async t => {
+  const w = await unsure(t, 'request');
+  w.site.silent = false;
+  await w.invoke('hostedState');
+  assert.ok(w.kept.accountCheck, 'the site may still be finishing the move: not settled in the first minute');
+  later(w);
+  assert.equal((await w.invoke('hostedState')).on, true);
+  assert.deepEqual([w.kept.accountCheck, w.kept.hostedSearch], [null, w.before]);
+  await w.invoke('hostedPush');
+  assert.equal(w.site.copy.profile, 'Alex', 'its own account: sent as before');
+});
+
+test('scenario: the same, but the site did move it, and the app was started again in between: off and asked, the old copy stays', async t => {
+  const w = await unsure(t, 'answer');
+  later(w);
+  w.restart();
+  await w.pulled();
+  assert.deepEqual([w.site.copy, w.kept.hostedSearch.on, w.kept.hostedSearch.copiedAt, w.kept.accountCheck], [OLD, false, '', null]);
+  assert.deepEqual(await w.invoke('hostedOn', {}), {ok: false, stored: true, restore: true});
+});
+
+test('scenario: a look in the background found the move before the card was drawn again: "Delete" on the old card deletes nothing there', async t => {
+  const w = await unsure(t, 'answer');
+  later(w);
+  w.restart();
+  await w.pulled();
+  assert.deepEqual([await w.invoke('hostedDelete'), w.site.deleted], [{ok: false, stored: true}, 0]);
+  await w.invoke('hostedState');
+  assert.equal((await w.invoke('hostedDelete')).ok, true, 'the card shows the other account now: its "Delete" means it');
+  assert.equal(w.site.deleted, 1);
+});
+
+test('scenario: "Turn off" or "Delete" pressed meanwhile: owed without an answer, done on its own account, and never on the other one', async t => {
+  for (const press of ['hostedOff', 'hostedDelete']) {
+    const own = await unsure(t, 'request');
+    assert.match((await own.invoke(press)).error, /Check your connection/);
+    assert.deepEqual([own.site.deleted, own.kept.hostedSearch.deleteOwed], [0, true]);
+    own.site.silent = false;
+    assert.equal((await own.invoke(press)).ok, true);
+    assert.deepEqual([own.site.deleted, own.kept.hostedSearch.on, own.kept.accountCheck], [1, false, null]);
+    const other = await unsure(t, 'answer');
+    await other.invoke(press);
+    other.site.silent = false;
+    assert.deepEqual(await other.invoke(press), {ok: false, stored: true});
+    assert.deepEqual(await other.invoke(press), {ok: false, stored: true}, 'also a second press on the same card');
+    other.restart();
+    await other.pulled();
+    assert.deepEqual([other.site.deleted, other.site.copy, other.kept.hostedSearch.on, other.kept.hostedSearch.deleteOwed], [0, OLD, false, false]);
   }
 });
 

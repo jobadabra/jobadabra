@@ -1,0 +1,38 @@
+// Which account this computer is on, while an e-mailed code that may move it to another one is on its way or its answer got lost (lib/email-join.js). Until the site says it, `settings.accountCheck` stands and
+// nothing of Always on is uploaded or deleted: it could go over, or take away, the other account's copy. What the person sees stays as it was. Guard: test/journeys-restore-always-on.js.
+// Why (1 Jan 2027, independent read): the site can move the computer while its answer is lost, late or finds the app closed. Switching Always on off in that moment was no way out: with nothing moved, the card said "off"
+// while our servers went on searching.
+import {log} from './log.js';
+
+// A site that answered nothing may still finish the move after the app stopped waiting (8 s): "still the old account" counts only from here on.
+export const SAME_AFTER_MS = 60 * 1000;
+const lower = email => String(email || '').toLowerCase();
+
+/** Whether nobody can say yet which account this computer is on. */
+export const unsure = storage => !!storage.settings().accountCheck;
+/** The code for the account of `to` goes out now. */
+export const began = (storage, to) => storage.saveSettings({accountCheck: {to: lower(to), at: new Date().toISOString()}});
+/** Nothing moved, or the person chose "Replace it" knowing that a copy is there. Writes only when something was open. */
+export const settled = storage => { if (unsure(storage)) storage.saveSettings({accountCheck: null}); };
+/** It is on the other account: Always on is off here and no copy there counts as ours, so the next "Turn on" asks. A delete still owed was for the account it left, and must never reach this one. */
+export function moved(storage) {
+  storage.saveSettings({accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false}});
+  log('hosted', 'this computer is on another account now: Always on is off here');
+}
+
+/** Whether it moved since a screen last read Always on: a "Turn off" or "Delete" pressed there was meant for the account it left, and must not delete the other one's copy. */
+export const movedUnseen = storage => !!storage.settings().accountMoved;
+/** A screen reads Always on now, so its buttons are for the account this computer is on. */
+export const seen = storage => { if (movedUnseen(storage)) storage.saveSettings({accountMoved: null}); };
+
+/** Asks the site when it is open. `ask`: () -> {ok, email}, the account this computer is on. `atOnce`: the old address counts at once (the person waits, and the call follows directly). -> 'same' | 'moved' | 'unsure'. */
+export async function settle(storage, ask, {atOnce = false} = {}) {
+  const open = storage.settings().accountCheck;
+  if (!open) return 'same';
+  const got = await ask();
+  if (!got.ok) return 'unsure';
+  if (lower(got.email) === open.to) { moved(storage); return 'moved'; }
+  if (!atOnce && Date.now() - Date.parse(open.at) < SAME_AFTER_MS) return 'unsure';
+  settled(storage);
+  return 'same';
+}
