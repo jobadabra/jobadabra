@@ -20,15 +20,15 @@ const NO_WORDS = new Set(['', 'Starting', 'Running']);   // a task's or a histor
 const SAYS_STARTING_MS = 60_000;
 // Why (owner, 1 Jan 2027: "Finding jobs · Starting… · 15 min 52 s" for a run this computer was not doing): a run read from run history carries where it ran (lib/run-rows.js);
 // this computer's own task has none. "Starting…" is true only for a minute.
-const elsewhere = run => run.where === 'mac' || run.where === 'elsewhere';
+const AWAY = {mac: 'findingElsewhere', elsewhere: 'findingElsewhere', cloud: 'findingOnServer'};   // GitHub keeps its own words
 function stepSaid(run, step, now) {
   if (!NO_WORDS.has(step)) return step;
-  if (elsewhere(run)) return '';
+  if (AWAY[run.where]) return '';
   return now - Date.parse(run.startedAt) < SAYS_STARTING_MS ? t('pagesCommon.starting') : w('noStep');
 }
 function runningView({run, kind, name, step, took, queued}, now) {
   const count = stepCount(run.step), said = count && !/\d/.test(step) ? w('count', count) : '';   // the phrase may hold the numbers already
-  const title = kind === 'search' && elsewhere(run) ? w('findingElsewhere') : RUNNING[kind] ? w(RUNNING[kind]) : name;
+  const title = kind === 'search' && AWAY[run.where] ? w(AWAY[run.where]) : RUNNING[kind] ? w(RUNNING[kind]) : name;
   return {icon: 'spin', tone: 'info', title, detail: line(run.note, stepSaid(run, step, now), said, count ? '' : took, queued ? w('queued', {count: queued}) : ''), percent: count?.percent ?? null};
 }
 

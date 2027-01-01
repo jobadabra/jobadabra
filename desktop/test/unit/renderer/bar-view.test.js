@@ -62,5 +62,7 @@ test('a run that is not this computer\'s says so, and one with no step after a m
   assert.deepEqual(view({where: 'mac'}, '', 900_000), ['Finding jobs on another device', '15 min']);
   assert.deepEqual(view({where: 'elsewhere'}, 'Running', 30_000), ['Finding jobs on another device', '15 min']);
   assert.deepEqual(view({where: 'mac'}, 'Matching jobs', 900_000), ['Finding jobs on another device', 'Matching jobs · 15 min']);
+  assert.deepEqual(view({where: 'cloud'}, '', 900_000), ['Finding jobs on our server', '15 min']);
+  assert.deepEqual(view({where: 'cloud'}, 'Matching jobs', 900_000), ['Finding jobs on our server', 'Matching jobs · 15 min']);
   assert.deepEqual(view({where: 'github'}, 'Starting on GitHub…', 900_000), ['Finding jobs', 'Starting on GitHub… · 15 min'], 'a job sent to GitHub keeps its own words');
 });
