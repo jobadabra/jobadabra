@@ -105,3 +105,31 @@ test('a refusal dated a moment before or after the view\'s stamp frees the app\'
     assert.equal((await appSend(store)).pressed, 1, String(off));
   }
 });
+
+// Why (1 Jan 2027, Coordinator's read): a refusal that named the field left the press open, on our site or in the store, so the corrected form could not be sent.
+for (const order of ['before the hand-over', 'after the hand-over', 'never']) {
+  test(`a refusal naming a field, the extension's "refused" ${order}: the corrected form's Send goes exactly once`, async () => {
+    const {store, told} = await ready();
+    const refused = () => store.pressRefused(URL, chrome);
+    await store.pressedInChrome(URL, {...chrome, view: true});
+    if (order === 'before the hand-over') await refused();
+    await store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period']);
+    if (order === 'after the hand-over') await refused();
+    const names = told.map(([name]) => name);
+    assert.ok(names.lastIndexOf('ended') > names.lastIndexOf('pressed'), `our site is left with an open press: ${names}`);
+    assert.ok(!(await store.read(URL)).personPressAt);
+    await store.resume(URL, SESSION, OWNER);
+    await store.ready(URL, SESSION, OWNER, judged);
+    assert.equal((await appSend(store)).pressed, 1);
+    assert.equal((await appSend(store)).pressed, 0);
+  });
+}
+
+test('a named refusal of this form settles no other press: one in their own Chrome still holds the Send', async () => {
+  const {store} = await ready();
+  await store.pressedInChrome(URL, {session: 'their-chrome', press: NOW - 60000});
+  await store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period']);
+  await store.resume(URL, SESSION, OWNER);
+  await store.ready(URL, SESSION, OWNER, judged);
+  assert.equal((await appSend(store)).pressed, 0);
+});

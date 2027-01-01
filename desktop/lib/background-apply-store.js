@@ -195,7 +195,13 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
     if (replacesWord(state, reason, afterPress, readAt)) return manual(app, {...state, afterPress, afterAt: readAt || state.afterAt}, UNKNOWN);
     return state.manualOverride && !ends && !movesOff(state, reason) ? state : manual(app, {...state, stopSource, afterPress: handedWord(state, reason, afterPress, readAt), afterAt: readAt || state.afterAt}, String(reason).slice(0, 80));   // stopSource: who or what stopped it (user, browser, refill, unknown), for the row's words
   };
-  const takeRefusal = async (app, state, session, missing) => { const attempt = state.attempt || state.refusedPress || uuid(); if (!await hasReservation(app)) await reserveFor(app, session, attempt, 'Your Submit on the page'); return save(app, refusedState(state, {missing, attempt, at: now(), realAt: realNow()})); };
+  // The page named what it needs: that press sent nothing, so it is settled, here and at our site, whether or not the extension's own "refused" arrives (1 Jan 2027).
+  const takeRefusal = async (app, url, state, session, missing) => {
+    const attempt = state.attempt || state.refusedPress || uuid();
+    if (!await hasReservation(app)) await reserveFor(app, session, attempt, 'Your Submit on the page');
+    await settleOpen(app, session); sendOwner.chromeEnded(url, 'no');
+    return save(app, refusedState({...state, personPressAt: 0}, {missing, attempt, at: now(), realAt: realNow()}));
+  };
   // A prepared window move holds this application's turn until its destination confirms the handoff.
   async function handoff(url, session, owner, reason = 'needs_user', prepare, stopSource = '', afterPress = '', readAt = 0, missing = []) {
     const ownStep = !prepare && FILL_ENDS.has(reason);
@@ -213,8 +219,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (state.owner && state.owner !== owner && !ends && !(OPENED.has(reason) && !prepare)) return {ok: false};
       if (prepare && (!noPress(state) || state.state === 'submitting' || state.state === 'cloud' || state.reason === 'submission_outcome_unknown' || !await prepare())) return {ok: false};
       // The person's own Submit on the page with no word yet: our site hears of it, as of one in Chrome (1 Jan 2027). Never one the extension says did not leave.
-      if (reason === UNKNOWN && !state.attempt && state.reason !== UNKNOWN && afterPress !== 'unsent') sendOwner.chromePressed(url, {session, press: readAt || realNow()});
-      if (namedRefusal(state, {reason, afterPress, missing})) return takeRefusal(app, state, session, missing);
+      const refused = namedRefusal(state, {reason, afterPress, missing});
+      if (!refused && reason === UNKNOWN && !state.attempt && state.reason !== UNKNOWN && afterPress !== 'unsent') sendOwner.chromePressed(url, {session, press: readAt || realNow()});
+      if (refused) return takeRefusal(app, url, state, session, missing);
       // Why (19 Dec 2026, ae's journey run 14, via 27): on a form the check handed back, the person's press of the page's own Submit in the live view with no receipt came as
       // submission_outcome_unknown and was dropped here, so it read "incomplete" and could be filled again. Only that reason upgrades a held form, never a stopped or cancelled one or one already pressed.
       if (reason === UNKNOWN && state.manualOverride && !state.attempt && !LET_GO_REASONS.has(state.reason) && state.reason !== UNKNOWN) {

@@ -68,8 +68,8 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
     return presses.filter(each => !refusals.some(no => matches(each, no)));
   };
   const openPress = async app => (await openPresses(app)).length > 0;
-  /** The person's "No, it wasn't": every press open now is answered by it. */
-  const settleOpen = async app => { for (const {session, press} of await openPresses(app)) await ask('events', 'add', {app_id: app.id, kind: REFUSED, at: new Date(realNow()).toISOString(), source: 'Your Submit in Chrome', source_id: `said-no:${session}:${press}`, changes: {session, press}}); };
+  /** The person's "No, it wasn't": every press open now is answered by it. With `only`, the presses of that run (the page refused its form). */
+  const settleOpen = async (app, only) => { for (const {session, press} of (await openPresses(app)).filter(each => !only || each.session === only)) await ask('events', 'add', {app_id: app.id, kind: REFUSED, at: new Date(realNow()).toISOString(), source: 'Your Submit in Chrome', source_id: `said-no:${session}:${press}`, changes: {session, press}}); };
   /**
    * The ids of the job's reserved presses. The person's "No" settles those there were and the run's own (lib/not-sent.js), never one made after it.
    * Ids, not a count or a time: a reservation may be written after that answer (reserveBehind), and a store may keep times to the minute only.
