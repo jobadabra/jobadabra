@@ -13,6 +13,10 @@ const ANSWER_MS = 8000;   // as long as a Send waits for the site's lock
 const HELD_MS = 4000;   // how long a delete waits to hear whether it takes a copy too (held)
 /** The version of the approved words this app shows. A changed word is a new version. */
 export const WORDS_VERSION = 3;
+/** The words that say EVERYTHING goes to our servers, private answers and recorded calls too (renderer/move-data.js; owner, 1 Jan 2027). Asked only before the move of the data, which comes later: nothing gives this yes yet.
+ *  A yes to them covers the copy's words too; a yes to the copy's words never covers these. The site takes them only once it says `whole` (its privacy page then says the same). */
+export const WHOLE_WORDS = 4;
+const yesVersion = theirs => (theirs.agreed !== true ? 0 : theirs.agreedVersion === WHOLE_WORDS ? WHOLE_WORDS : WORDS_VERSION);
 /** Whether the server store is switched on for this run: unless JOBADABRA_SERVER_STORE=0 (`env`: the process's). Who may use it is the site's answer (`consentState`). */
 export const storeOn = (env = process.env) => env.JOBADABRA_SERVER_STORE !== '0';
 
@@ -45,8 +49,11 @@ const closedNow = storage => deleting(storage) || unsure(storage);
 
 /** Whether this computer holds a yes for the current words, and may send. No request. */
 export function agreed(storage) {
-  return copyKept(storage) && kept(storage).yes.version === WORDS_VERSION;
+  return copyKept(storage) && [WORDS_VERSION, WHOLE_WORDS].includes(kept(storage).yes.version);
 }
+
+/** Whether they agreed that everything goes there. No request. */
+export const agreedWhole = storage => copyKept(storage) && kept(storage).yes.version === WHOLE_WORDS;
 
 /** Whether there is a copy of this account as far as this computer knows: a yes to older words counts too, since what it allowed is still stored. No request. */
 export function copyKept(storage) {
@@ -120,12 +127,12 @@ export async function consentState(storage, options = {}) {
   note(storage, theirs);
   remember(storage, got.ok && got[KIND]);
   if (theirs.open !== true || theirs.version !== WORDS_VERSION || closedNow(storage)) return closed();
-  if (theirs.version === kept(storage).yes?.version && (theirs.agreedAt || '') !== kept(storage).yes.at) { forgetPhones(storage); forgetCopied(storage); }   // deleted, and perhaps agreed to again, on another computer
+  if ([WORDS_VERSION, WHOLE_WORDS].includes(kept(storage).yes?.version) && (theirs.agreedAt || '') !== kept(storage).yes.at) { forgetPhones(storage); forgetCopied(storage); }   // deleted, and perhaps agreed to again, on another computer
   // Not agreed, yet with a date: a yes to older words, whose copy is still there.
-  keep(storage, {yes: theirs.agreed === true || theirs.agreedAt ? yesAt(storage, theirs.agreed === true ? WORDS_VERSION : 0, theirs.agreedAt || '') : null});   // the site's record is the truth, also after a restore
+  keep(storage, {yes: theirs.agreed === true || theirs.agreedAt ? yesAt(storage, yesVersion(theirs), theirs.agreedAt || '') : null});   // the site's record is the truth, also after a restore
   if (!kept(storage).yes) forgetPhones(storage);   // no copy at all; a yes to older words keeps the copy, and each phone's Allow in it
   await noteAccount(storage, options);
-  return {open: true, agreed: agreed(storage)};
+  return {open: true, agreed: agreed(storage), ...(theirs.whole === WHOLE_WORDS ? {whole: true} : {})};
 }
 
 /**
@@ -144,7 +151,7 @@ export async function accountYes(storage, {fetcher = globalThis.fetch, ...option
   note(storage, theirs);
   remember(storage, got[KIND]);
   if (theirs.open !== true || theirs.version !== WORDS_VERSION || theirs.agreed !== true || kept(storage).owed) return 'no';
-  keep(storage, {yes: yesAt(storage, WORDS_VERSION, theirs.agreedAt || '')});   // keeps whose copy it is
+  keep(storage, {yes: yesAt(storage, yesVersion(theirs), theirs.agreedAt || '')});   // keeps whose copy it is
   return closedNow(storage) ? 'silent' : 'yes';
 }
 
@@ -168,14 +175,14 @@ export async function held(storage, {fetcher = globalThis.fetch, wait = HELD_MS,
 /** Whether the site takes the yes now, in these words (asks it; false when switched off or it does not answer). */
 export const open = async (storage, options) => (await consentState(storage, options)).open;
 
-/** The person said yes to the words on screen. -> {ok: true} once the site kept it, else {ok: false, error}: then nothing counts here. */
-export async function give(storage, options = {}) {
+/** The person said yes to the words on screen (`version`: which). -> {ok: true} once the site kept it, else {ok: false, error}: then nothing counts here. */
+export async function give(storage, {version = WORDS_VERSION, ...options} = {}) {
   // A delete still owed goes first: our site keeps the old copy, each phone's Allow in it, until it arrives, and a yes must not clear the debt.
   if (!usable() || closedNow(storage) || !await repeatWithdrawn(storage, options)) return {ok: false, error: 'not available'};
-  const sent = await hosted.call(storage, ROUTE, {...options, method: 'PUT', body: {kind: KIND, version: WORDS_VERSION}});
+  const sent = await hosted.call(storage, ROUTE, {...options, method: 'PUT', body: {kind: KIND, version}});
   if (!sent.ok) return {ok: false, error: sent.error};
   if (!copyKept(storage)) forgetCopied(storage);   // a yes to changed words keeps the copy that is there
-  keep(storage, {yes: {version: WORDS_VERSION, at: sent.agreedAt || ''}, owed: 0, known: true, there: true});
+  keep(storage, {yes: {version, at: sent.agreedAt || ''}, owed: 0, known: true, there: true});
   storeId.forget(storage);   // a yes given again: the next answer names the store
   await noteAccount(storage, options);
   nothingLeft(storage);

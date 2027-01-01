@@ -94,6 +94,7 @@ import {messages as shortSettings} from './catalogs/pages/short-settings.js';
 import {messages as auditpunct} from './catalogs/pages/audit-punct.js';
 import {messages as finalCopy} from './catalogs/pages/final-copy.js';
 import {messages as common} from './catalogs/pages/common.js';
+import {messages as moveData} from './catalogs/pages/move-data.js';
 
 for (const [locale, messages] of Object.entries(common)) registerMessages(locale, 'pagesCommon', messages);
 for (const [locale, messages] of Object.entries(restore)) registerMessages(locale, 'pagesRestore', messages);
@@ -189,3 +190,4 @@ for (const [locale, messages] of Object.entries(auditpunct)) registerMessages(lo
 for (const [locale, messages] of Object.entries(grow)) registerMessages(locale, 'pagesGrow', messages);
 for (const [locale, messages] of Object.entries(finalCopy)) registerMessages(locale, 'pagesFinalCopy', messages);
 for (const [locale, messages] of Object.entries(learned)) registerMessages(locale, 'pagesLearned', messages);
+for (const [locale, messages] of Object.entries(moveData)) registerMessages(locale, 'pagesMoveData', messages);
