@@ -18,6 +18,7 @@ test('the next run of both schedules goes, Apply for me first, each job in one o
   assert.equal(await r.runs.leave('lock'), 2);
   assert.deepEqual(r.site.posts.map(batch => [batch.task, batch.run, batch.jobs.map(each => each.id)]), [['auto', runName(SLOT), ['J1']], ['fill', runName(SLOT), ['J3']]]);
   assert.equal(Date.parse(r.site.posts[0].fillAt), SLOT + START_AFTER_MS);
+  assert.deepEqual(r.site.posts.flatMap(batch => batch.jobs.map(each => each.urlKey)), ['key-J1', 'key-J3']);   // our server's own Send claims the job by it
   assert.equal(await r.state(1), 'cloud');
   assert.equal((await r.store.claim(url(1), [...r.records.keys()][0], 'mac', AUTO)).ok, false, 'the hidden browser cannot take it');
   assert.equal(r.runs.elsewhere('apply', SLOT), true);

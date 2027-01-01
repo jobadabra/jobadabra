@@ -59,6 +59,7 @@ import {backgroundApplyFor} from './background-apply-controller.js';
 import {isDocx, setDocxCv} from './cv-docx.js';
 import {keepPrevious} from './ai-needed.js';
 import {openOrThrow} from './open-outside.js';
+import {createPagePress} from './page-press.js';
 export {aiNeed, planTrouble} from './ai-needed.js';   // main.js hands aiNeed to Apply and planTrouble to state() (one import line there: main.js is at its size limit)
 
 // Stop on one session: its own mark (a visible session) and, for a hidden-browser job, the hand-over to the person at once, before its next fill report can clear the mark (review of [ap] 6/7).
@@ -93,7 +94,7 @@ export function registerSetupHandlers(ctx) {
     port: Number(process.env.JOBADABRA_PORT || 47111), token: () => extensionToken(storage), log: appLog, report: id => terminals.report(id, {event: 'note', message: ''}), packaged: !!ctx.app?.isPackaged});
   liveViews = registerLiveViewHandlers({served: tell => heldFormsFor(storage, {tell, log: (what, data) => appLog('apply', what, data)}), DEMO, storage, ipcMain, toWindow, dialog, getWindow, log: appLog, page: own.page(heldPage), openCdp: own.openCdp(openCdpSession),   // a hidden-browser session's held tab, or its own-browser copy (3/4)
     // submitControl with `press`: the person's Send, held as a press (store.personPress).
-    submitControl: (id, press) => backgroundApplyFor(storage).submitControl(id, press), stop: id => stopSession(storage, id),
+    submitControl: (id, press) => backgroundApplyFor(storage).submitControl(id, press), onPagePress: createPagePress({item: id => terminals.record(id), background: () => backgroundApplyFor(storage), log: appLog}), stop: id => stopSession(storage, id),
     onPerson: (id, acted) => { parts()?.browser().checkTried(id, acted).catch(() => appLog('apply', 'check: the person could not be said to the page', {session: id})); },
     keepEdit, savedAt, liveWindow: ctx.BrowserWindow ? createLiveWindow({BrowserWindow: ctx.BrowserWindow, here: ctx.here, hidden: ctx.HIDDEN, getMain: getWindow, background: ctx.windowBackground, onClosed: (session, owner) => { liveViews?.retireOwnedBy(session, owner); toWindow('liveWindow', {session, open: false}); }}) : null,
     review: createReviewAnswers({page: heldPage, kept: id => keptFormsFor(storage).keptAnswers(id), savedAt, keepEdit, keepFile, handBack: id => handBack(terminals.record(id), backgroundApplyFor(storage).heldParts), log: appLog, ready: id => terminals.record(id)?.background?.state === 'ready_for_review', stands: id => formStands(terminals.record(id)?.background)}),

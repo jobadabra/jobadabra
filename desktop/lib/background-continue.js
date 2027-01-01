@@ -20,7 +20,7 @@ export const reopenedNow = (state, now) => [...(state.reopens || []).filter(at =
 const triedEnough = (state, now) => !!state.manualOverride && reopenedNow(state, now).length > TRIES;
 
 /** Pure: whether no Submit of this run, ours or the person's, was pressed or may have been. The reservation events are the store's to check. */
-export const noPress = state => !state.attempt && !state.submittedAt && !state.humanSubmittedAt && !state.receiptAt && !state.notSentAt;
+export const noPress = state => !state.attempt && !state.submittedAt && !state.humanSubmittedAt && !state.receiptAt && !state.notSentAt && !state.personPressAt;
 
 const unfinished = state => (state.manualOverride ? state.state === 'needs_user_handoff' && UNFINISHED.has(state.reason) : LIVE.has(state.state));   // words-ok: our own state id
 /** Pure: whether a card's kept `background` state is worth asking the store about; the store decides with continuesAfterRestart. */

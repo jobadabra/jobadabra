@@ -8,6 +8,7 @@ import {KEY} from './tab-identity.js';
 import {LATE_CONFIRMATION_MS} from './tab-pages.js';
 import {SUBMIT_WAIT_MS} from './tab-pages.js';
 import {accountOutcomePending} from './account-step.js';
+import {clickMoment} from './person-press.js';
 import {readAfterPress} from './after-press-read.js';
 import {trafficSince} from './press-traffic.js';
 import {apiFor} from './flow.js';
@@ -116,7 +117,7 @@ export function createSubmitWatch(ctx) {
   // The person is asked, or told what the page was. A page that is not clearly refused or moved on is looked at once more when it changes.
   // `mayLook`: the press has had one AI read at most; the later read is its second and last.
   async function handOver(tabId, word, reading, gate, pressAt, mayLook, missing = []) {
-    await backgroundChallenge(tabId, 'submission_outcome_unknown', word, Date.now(), false, 0, missing);
+    await backgroundChallenge(tabId, 'submission_outcome_unknown', word, Date.now(), false, 0, missing, await clickMoment(tabId, pressAt));
     if (mayLook && (word === '' || word === 'form')) lookLater(tabId, reading, gate, pressAt, word, missing.length > 0).catch(error => decide('submitted', `the later look failed: ${error.message}`, {host: gate.host}));
     const {left, statuses} = await trafficSince(tabId, pressAt);
     decide('submitted?', 'what left the page after the press', {host: gate.host, path: gate.path, after: word, left, statuses: statuses.join(' ')});
@@ -136,7 +137,7 @@ export function createSubmitWatch(ctx) {
       last = text;
       if (!now || text === seen || still < 1) continue;   // unchanged, or still changing
       const looked = await askAboutOutcome(tabId, tab, now, gate, pressAt, {late: true});
-      if (looked.read && !named) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, Date.now(), false, 0, looked.missing);
+      if (looked.read && !named) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, Date.now(), false, 0, looked.missing, await clickMoment(tabId, pressAt));
       return;
     }
     if (word === 'form' && !named) await settleUnsent(tabId, gate, pressAt);
