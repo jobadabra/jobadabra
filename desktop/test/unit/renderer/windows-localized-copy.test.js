@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {test, afterEach} from 'node:test';
 import '../../../i18n/screens-helpers.js';
 import '../../../i18n/screens-pages.js';
+import '../../../i18n/kit-notices.js';
 import windowsTemplates from '../../../i18n/catalogs/windows-platform.js';
 import {osText} from '../../../i18n/platform.js';
 import {guide} from '../../../renderer/ai-plan-guide.js';

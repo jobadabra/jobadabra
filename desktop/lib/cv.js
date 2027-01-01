@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {isFormOf} from './form-address.js';
+import {jobCode} from './job-code.js';
 import {render} from '../cv/template.js';
 import {osText} from '../renderer/os.js';
 import {jobKeyOf, sameJob} from '../renderer/same-job.js';
@@ -374,23 +375,43 @@ export function tailoredCvs(storage) {
 // employer's form is then recognised by the company's name in its address (careers.kestrel.com, boards.greenhouse.io/kestrel/...).
 const NO_POSTING_LINK = /mail\.google|linkedin\.com\/messaging|(?:jobpilotto|jobadabra)\.(?:workers\.dev|top)\/lead/;
 const slug = text => String(text || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-export function forUrl(storage, url) {
+// The names of the tailored records. An unreadable folder is none, except for `withoutPdf` (recordFor), where only a folder that is not there is none.
+function recordNames(storage, withoutPdf) {
+  try { return fs.readdirSync(tailoredDir(storage)).filter(n => n.endsWith('.json')); }
+  catch (error) { if (withoutPdf && error.code && error.code !== 'ENOENT') throw error; return []; }
+}
+/**
+ * The tailored record for the page at `url`, from the person's cv/tailored folder; only one whose PDF is there, unless `withoutPdf`. -> the record, or null.
+ * With `withoutPdf`, a folder that cannot be read for now throws, and a record that cannot be read is logged and passed over (recordFor stops for this job's own).
+ */
+export function forUrl(storage, url, {withoutPdf = false} = {}) {
   const key = jobKeyOf(url);
   if (!key) return null;
-  let names = [];
-  try { names = fs.readdirSync(tailoredDir(storage)).filter(n => n.endsWith('.json')); } catch { return null; }
   const address = slug(key.replace(/^https?:\/\//, '')), ours = [];
-  for (const name of names) {
+  for (const name of recordNames(storage, withoutPdf)) {
     try {
       const record = JSON.parse(fs.readFileSync(path.join(tailoredDir(storage), name), 'utf8'));
-      if (!fs.existsSync(file(storage, record.job.code, 'pdf'))) continue;
+      if (!withoutPdf && !fs.existsSync(file(storage, record.job.code, 'pdf'))) continue;
       // The posting, or its form: Ashby, Lever and Workable open the application at <posting>/application (or /apply), another address.
       if (sameJob(url, record.job?.url) || isFormOf(key, record.job?.url)) return record;
       if (NO_POSTING_LINK.test(record.job?.url || '') && slug(record.job?.company).length >= 4 && address.includes(slug(record.job.company))) ours.push(record);
-    } catch {}
+    } catch (error) { if (withoutPdf && error.code !== 'ENOENT') appLog('cv', 'a tailored record could not be read', {file: name, code: error.code || error.name}); }
   }
   // One candidate only: two tailored CVs for the same employer would be a guess, so the base CV goes (never the wrong one).
   return ours.length === 1 ? ours[0] : null;
+}
+// The codes this job's record may be filed under: its address's own, and its posting's when the address is the form under it (…/application, …/apply).
+const ownCodes = url => { const plain = String(url || '').split('#')[0].replace(/\/+$/, ''); return new Set([url, plain, plain.replace(/\/(application|apply)$/, '')].map(jobCode)); };
+/**
+ * The record made for this job, also when its PDF is not there; one with a PDF wins. Throws when this job's own record (named after its address) is there but cannot
+ * be read, so the general CV never goes in its place; another job's broken record does not stop this one.
+ */
+export function recordFor(storage, url) {
+  for (const code of ownCodes(url)) {
+    try { JSON.parse(fs.readFileSync(file(storage, code, 'json'), 'utf8')); }
+    catch (error) { if (error instanceof SyntaxError || (error.code && error.code !== 'ENOENT')) throw error; }
+  }
+  return forUrl(storage, url) || forUrl(storage, url, {withoutPdf: true});
 }
 
 // The review page: the tailored CV with its changes marked, the reasons, and a switch to see it clean.

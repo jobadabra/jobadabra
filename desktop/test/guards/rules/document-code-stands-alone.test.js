@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const ENTRIES = ['lib/cv.js', 'lib/cv-inplace-run.js', 'lib/cv-docx-tailor.js', 'lib/job-letter.js', 'lib/cv-windows.js', 'lib/prepare-cv.js', 'lib/prepare-letter.js'];
 // Every file those may load, apart from the words (i18n/). Adding one is fine when it stands alone too: no Electron, no store, no window of the app.
 const ALLOWED = new Set([
-  'cv/template.js', 'lib/ai/anthropic-api.js', 'lib/ai/chosen.js', 'lib/ai/contract.js', 'lib/ai/free-key.js',
+  'cv/template.js', 'lib/ai/anthropic-api.js', 'lib/ai/chosen.js', 'lib/ai/contract.js', 'lib/ai/free-key.js', 'lib/job-code.js',
   'lib/ai/models.js', 'lib/ai/names.js', 'lib/ai/refusals.js', 'lib/ai/schema.js', 'lib/cv-docx-tailor.js',
   'lib/cv-docx.js', 'lib/cv-inplace-review.js', 'lib/cv-inplace-run.js', 'lib/cv-inplace.js', 'lib/cv-look.js',
   'lib/cv-windows.js', 'lib/cv.js', 'lib/docx/edit.js', 'lib/docx/fonts.js', 'lib/docx/xml.js',

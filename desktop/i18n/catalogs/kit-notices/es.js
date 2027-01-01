@@ -28,5 +28,9 @@ export const messages = {
   "cvTemplateTitle": "Tu CV se adaptó con el diseño estándar",
   "cvTemplateNoText": "Tu archivo de CV no tiene texto seleccionable (quizá es un escaneo), así que no se puede editar con su propio diseño. Elige otro archivo en Perfil → CV.",
   "cvTemplateUnreadable": "Tu archivo de CV no se pudo abrir para editarlo, así que no se puede editar con su propio diseño. Elige otro archivo en Perfil → CV.",
-  "cvTemplateNotFound": "La mayor parte del texto de tu CV no se encontró en sus páginas, así que no se puede editar con su propio diseño. Elige otro archivo en Perfil → CV."
+  "cvTemplateNotFound": "La mayor parte del texto de tu CV no se encontró en sus páginas, así que no se puede editar con su propio diseño. Elige otro archivo en Perfil → CV.",
+  "tailoredCvGone": "El CV creado para esta oferta ya no está en este Mac. Vuelve a crearlo en Documentos de la oferta y luego envía la candidatura.",
+  "tailoredCvUnreadable": "No se pudo leer el CV creado para esta oferta. Inténtalo de nuevo.",
+  "tailoredLetterGone": "La carta de presentación creada para esta oferta ya no está en este Mac. Vuelve a crearla en Documentos de la oferta y luego envía la candidatura.",
+  "tailoredLetterUnreadable": "No se pudo leer la carta de presentación creada para esta oferta. Inténtalo de nuevo."
 };

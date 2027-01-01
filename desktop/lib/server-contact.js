@@ -11,6 +11,7 @@ import {changedFactsFor, setContactSource} from './changed-facts.js';
 import {keptFormsFor} from './kept-forms.js';
 import {log} from './log.js';
 import {choicesFor} from './menu-choices.js';
+import {stopFor} from './files-check.js';
 import {isTwin} from './twin.js';
 import {byStore} from './store/words.js';
 export const withholdFiles = (storage, env = process.env) => isTwin(env) && fs.existsSync(storage.path('twin-no-files'));
@@ -52,14 +53,17 @@ export const contactOf = storage => kept(storage, 'contact', () => readContact(s
 // After an edit in Settings → Your details: the kept copy is the new one at once.
 export function contactSaved(storage, contact) { lastContact = contact; viewCache.remember(storage, 'contact', {contact}); }
 
-// The CV a form gets: the job's tailored one, else the general one (twin, 9 Oct 2026: a tailored PDF missing on disk left the form with NO CV,
-// silently: an empty catch). Each miss is logged with why (never the file's content). Guard: test/unit/main/server-contact-cv.test.js.
+// The CV a form gets: the job's tailored one where one was made, else the general one; never the general one in place of a tailored one that cannot be read (1 Jan 2027).
+// Each miss is logged with why (never the file's content). Guard: test/unit/main/server-contact-cv.test.js.
 export function pickCv({tailored, general, url = '', read = file => fs.readFileSync(file), say = log}) {
   const host = (() => { try { return new URL(url).hostname; } catch { return ''; } })();
   for (const [kind, choice] of [['tailored', tailored], ['general', general]]) {
     if (!choice) continue;
     try { return {name: cv.pdfNameOf(choice.name), type: 'application/pdf', data: read(choice.path).toString('base64'), tailored: kind === 'tailored'}; }
-    catch (error) { say('extension', `CV: the ${kind} CV could not be read${kind === 'tailored' ? ', using the general one' : ''}`, {host, error: String(error?.code || error?.message || error).slice(0, 60)}); }
+    catch (error) {
+      say('extension', `CV: the ${kind} CV could not be read`, {host, error: String(error?.code || error?.message || error).slice(0, 60)});
+      if (kind === 'tailored') return null;
+    }
   }
   return null;
 }
@@ -84,6 +88,7 @@ export function wordOf(storage, resume, read = file => fs.readFileSync(file)) {
 
 export async function me(storage, url = '') {
   const settings = storage.settings();
+  const stopped = url ? await stopFor(storage, url) : null;
   const tailored = url ? cv.forUrl(storage, url) : null;
   // A tailored CV goes up under its own name (CV_<Name>_<Company>.pdf), so the form shows which one it got.
   const picked = pickCv({tailored: tailored ? {path: cv.pdfPath(storage, tailored.job.code), name: cv.finalName(storage, tailored)} : null,
@@ -95,6 +100,10 @@ export async function me(storage, url = '') {
   // Logged only when Notion was actually read or failed: an answer from the kept copy is the normal case (no noise).
   if (!details.contactSource?.startsWith('kept')) log('extension', `details for ${(() => { try { return new URL(url).hostname; } catch { return 'a form'; } })()}: ${Object.keys(details.contact).length} contact fields from ${details.contactSource}`,
     {fields: Object.keys(details.contact), cv: resume?.name || null, tailored: !!resume?.tailored, coverLetter: !!coverLetterFile, tailoredLetter: !!coverLetterFile?.tailored, coverLetterState: coverLetterStatus.state, ...(details.contactError ? {error: details.contactError} : {})});
+  if (stopped) {   // nothing goes to this form: the extension stops before it touches the page (extension/fill-tab-inputs.js)
+    log('extension', `form stopped: the job's ${stopped.what} is ${stopped.state}`);
+    return {...details, resume: null, coverLetterFile: null, coverLetterText: '', coverLetterStatus: {ready: false, state: 'withheld', reason: stopped.error, action: '', target: stopped.what}, filesStopped: stopped.error};
+  }
   // Twin only: while the file "twin-no-files" is in its folder, no CV and no cover letter go to the form (owner, 9 Oct 2026: test fills on
   // employers outside the owner's list, where a slot that uploads on choice would send the CV to their server). Never checked by a real install.
   if (withholdFiles(storage)) {

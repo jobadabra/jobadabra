@@ -34,5 +34,9 @@ export const messages = {
   "cvTemplateTitle": "Dein Lebenslauf wurde im Standarddesign angepasst",
   "cvTemplateNoText": "Deine Lebenslauf-Datei enthält keinen markierbaren Text (vielleicht ein Scan), daher lässt sie sich nicht im eigenen Design bearbeiten. Wähle unter Profil → Lebenslauf eine andere Datei.",
   "cvTemplateUnreadable": "Deine Lebenslauf-Datei ließ sich nicht zum Bearbeiten öffnen, daher lässt sie sich nicht im eigenen Design bearbeiten. Wähle unter Profil → Lebenslauf eine andere Datei.",
-  "cvTemplateNotFound": "Der meiste Text deines Lebenslaufs wurde auf den Seiten nicht gefunden, daher lässt er sich nicht im eigenen Design bearbeiten. Wähle unter Profil → Lebenslauf eine andere Datei."
+  "cvTemplateNotFound": "Der meiste Text deines Lebenslaufs wurde auf den Seiten nicht gefunden, daher lässt er sich nicht im eigenen Design bearbeiten. Wähle unter Profil → Lebenslauf eine andere Datei.",
+  "tailoredCvGone": "Der für diese Stelle erstellte Lebenslauf ist nicht mehr auf diesem Mac. Erstelle ihn in den Dokumenten der Stelle neu und bewirb dich dann.",
+  "tailoredCvUnreadable": "Der für diese Stelle erstellte Lebenslauf konnte gerade nicht gelesen werden. Versuche es noch einmal.",
+  "tailoredLetterGone": "Das für diese Stelle erstellte Anschreiben ist nicht mehr auf diesem Mac. Erstelle es in den Dokumenten der Stelle neu und bewirb dich dann.",
+  "tailoredLetterUnreadable": "Das für diese Stelle erstellte Anschreiben konnte gerade nicht gelesen werden. Versuche es noch einmal."
 };
