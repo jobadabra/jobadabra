@@ -30,38 +30,38 @@ const reportLines = value => {
     : rows.map(row => row.replace(/^- /, ''));
 };
 
-export function open(storage, {call = engine.call} = {}) {
-  const page = name => {
-    const file = FILES[name];
-    if (!file) throw new Error(`No text called ${name}`);
-    const read = () => storage.readText(file);
-    const edit = change => storage.writeText(file, change(read()));
-    return {
-      blocks: async () => md.blocks(read()),
-      outline: async () => md.outline(read()),
-      text: async () => md.readable(read()),
-      write: async markdown => storage.writeText(file, String(markdown).replace(/\s*$/, '\n')),
-      setText: async (block, value) => edit(text => md.setText(text, block, value)),
-      async remove(block, {ifUnchanged = false} = {}) {
-        const text = read();
-        if (ifUnchanged) {
-          const outline = md.outline(text), current = outline.flatMap(item => item.rows || [item]).find(item => item.id === block.id);
-          if (!current || JSON.stringify(current.cells ?? current.text) !== JSON.stringify(block.cells ?? block.text)) return false;
-        }
-        storage.writeText(file, md.remove(text, block));
-        return true;
-      },
-      append: async values => { if (values.length) edit(text => md.append(text, values)); },
-      insertAfter: async (blockId, values) => edit(text => md.insertAfter(text, blockId, values)),
-      async appendHeading(value) {
-        const [text, id] = md.appendHeading(read(), value);
-        storage.writeText(file, text);
-        return id;
-      },
-      setCell: async (row, index, value) => edit(text => md.setCell(text, row, index, value)),
-    };
+// One text page over a Markdown file: `read()` gives it, `save(markdown)` keeps it (the account's store sends it on, too). Where saving takes a while,
+// `inTurn(work)` runs one change at a time, so that the next one reads what this one saved.
+export function pageOver(read, save, inTurn = work => work()) {
+  const edit = change => inTurn(() => save(change(read())));
+  return {
+    blocks: async () => md.blocks(read()),
+    outline: async () => md.outline(read()),
+    text: async () => md.readable(read()),
+    write: async markdown => inTurn(() => save(String(markdown).replace(/\s*$/, '\n'))),
+    setText: async (block, value) => edit(text => md.setText(text, block, value)),
+    remove: async (block, {ifUnchanged = false} = {}) => inTurn(async () => {
+      const text = read();
+      if (ifUnchanged) {
+        const outline = md.outline(text), current = outline.flatMap(item => item.rows || [item]).find(item => item.id === block.id);
+        if (!current || JSON.stringify(current.cells ?? current.text) !== JSON.stringify(block.cells ?? block.text)) return false;
+      }
+      await save(md.remove(text, block));
+      return true;
+    }),
+    append: async values => { if (values.length) await edit(text => md.append(text, values)); },
+    insertAfter: async (blockId, values) => edit(text => md.insertAfter(text, blockId, values)),
+    appendHeading: async value => inTurn(async () => {
+      const [text, id] = md.appendHeading(read(), value);
+      await save(text);
+      return id;
+    }),
+    setCell: async (row, index, value) => edit(text => md.setCell(text, row, index, value)),
   };
-  // The run history (src/stores cron_runs), through the engine.
+}
+
+// The run history (src/stores cron_runs), through the engine.
+export function runsThrough(storage, call) {
   const runs = {
     async list({size = 25} = {}) {
       const since = new Date(Date.now() - RUN_DAYS * 86400000).toISOString();
@@ -80,5 +80,14 @@ export function open(storage, {call = engine.call} = {}) {
       return {message: row?.result || null, log: log.length ? log : report, report};
     },
   };
-  return {name: NAME, label: LABEL, caps: CAPS, page, runs, link: () => null, textLink: () => null};
+  return runs;
+}
+
+export function open(storage, {call = engine.call} = {}) {
+  const page = name => {
+    const file = FILES[name];
+    if (!file) throw new Error(`No text called ${name}`);
+    return pageOver(() => storage.readText(file), markdown => storage.writeText(file, markdown));
+  };
+  return {name: NAME, label: LABEL, caps: CAPS, page, runs: runsThrough(storage, call), link: () => null, textLink: () => null};
 }
