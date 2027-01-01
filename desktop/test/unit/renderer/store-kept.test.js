@@ -76,7 +76,7 @@ test('turning Always on off deletes the copy too: asked first when there is one,
 });
 
 test('the lines are drawn again when a round of copying ends, with no new request to our site', async () => {
-  const now = new Date().toISOString(), drawn = [];
+  const now = '2026-12-31T17:05:00.000Z', drawn = [];
   let ended = null, copiedAt = null;
   follow({onStoreCopied: callback => { ended = callback; }, storeCopyState: async () => ({copiedAt})}, () => ({at: AT, owed: false}), lines => drawn.push(lines));
   copiedAt = now;
