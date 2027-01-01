@@ -253,7 +253,6 @@ function searchOnce(storage, onLine, mode, trigger = 'you', {employers = false, 
     const {code, result, endedByTime, newEmployers} = await besideSteps(storage, onLine, signal, {mode, trigger, employers, note}, steps);
     const unreached = await finishSearch(storage, {trigger, code, result, startedAt});
     if (unreached) {   // nothing to offer, plan or read ahead from a search that reached nothing
-      searchDone({startedAt, ok: false, stopped: false, trigger, endedByTime: false});
       return {ok: false, result: null, notRun: true, unreached: t('native.searchUnreached')};
     }
     searchDone({startedAt, ok: code === 0, stopped: code === null, trigger, endedByTime: !!endedByTime});

@@ -180,7 +180,7 @@ export function tracked(storage, kind, trigger, onLine, work, resume, summarize,
         log: log.slice(-400), ...(endedByTime ? {endedByTime: true} : {}), ...(notRun ? {notRun: true} : {}), ...(newEmployers == null ? {} : {newEmployers}), ...summarize(record, log, {ok: !!ok && !ticket.stopped, stopped: !!ticket.stopped})});   // the outcome is handed over: the record does not hold it yet (Claude review of #4713)
       const skipped = skippedBy(log);
       if (skipped) { ok = false; Object.assign(record, {ok: false, skipped, summary: skipped, result: skipped}); }
-      if (unreached) Object.assign(record, {summary: unreached, result: unreached, offline: true});
+      if (unreached && !ticket.stopped) Object.assign(record, {summary: unreached, result: unreached, offline: true});
       if (ticket.stopped) {   // the app's own work can return normally after Stop: still not a success
         ok = false;
         Object.assign(record, {ok: false, stopped: 'you', summary: 'Stopped by you. What it saved is kept; the next run continues from there.'});

@@ -9,8 +9,9 @@ export const RETRIES = 2;
 /** What a finished search writes to settings; -> true when it was a scheduled one that never got to the internet: not the slot's search, so it runs when the connection is back.
  * Why (1 Jan 2027, telemetry): 21 of 22 scheduled searches of one install ended "done" with 0 jobs while nothing could be reached. */
 export async function finishSearch(storage, {trigger, code, result, startedAt}, {answers = siteAnswers, now = () => new Date().toISOString()} = {}) {
-  const unreached = trigger === 'schedule' && code === 0 && !result?.new && !await answers();
-  storage.saveSettings(unreached ? {lastSearchOk: false} : searchDonePatch(storage.settings(), {code, result, startedAt, endedAt: now()}));
+  const tries = Number(storage.settings()?.searchRetries) || 0;   // the same cap as a crash at the start: a network that only ever blocks the two hosts asked must not search for ever
+  const unreached = trigger === 'schedule' && code === 0 && !result?.new && tries < RETRIES && !await answers();
+  storage.saveSettings(unreached ? {lastSearchOk: false, searchRetries: tries + 1} : searchDonePatch(storage.settings(), {code, result, startedAt, endedAt: now()}));
   return unreached;
 }
 

@@ -86,3 +86,10 @@ test('its row says "Not run" and the sentence, not "Failed" and not "done"', () 
   assert.equal(runPill(row, {long: true})[1], 'warn');
   assert.equal(cleanTop(row, {kind: 'search'}).title, words);
 });
+
+test('a network that never answers the check after it is not searched for ever: the third such search counts', async () => {
+  const saved = {lastSearchAt: hoursAgo(5)}, storage = {settings: () => saved, saveSettings: patch => Object.assign(saved, patch)};
+  const run = {trigger: 'schedule', code: 0, result: {new: 0}, startedAt: hoursAgo(0)}, said = [];
+  for (let i = 0; i < 3; i++) said.push(await finishSearch(storage, run, {answers: async () => false}));
+  assert.deepEqual([said, due(saved), saved.searchRetries], [[true, true, false], false, 0]);
+});
