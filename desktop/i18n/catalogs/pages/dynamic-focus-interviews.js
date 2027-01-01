@@ -51,7 +51,7 @@ export const messages = {
     m213: "Deleted \"{title}\": in Notion's trash for 30 days{value2}.",
     nowStage: ", now {stage}",
     recordingRemoved: ", its recording removed from this Mac",
-    recordingKept: ", a recording stayed on this computer: another interview’s ID begins the same",
+    recordingKept: ", a recording stayed on this computer, because it may belong to another interview",
     recordingFailed: ", a recording could not be deleted from this computer",
   },
   de: {
@@ -105,7 +105,7 @@ export const messages = {
     m213: "„{title}“ gelöscht: 30 Tage im Notion-Papierkorb{value2}.",
     nowStage: ", jetzt {stage}",
     recordingRemoved: ", die Aufnahme von diesem Mac entfernt",
-    recordingKept: ", eine Aufnahme bleibt auf diesem Computer: Die ID eines anderen Interviews beginnt gleich",
+    recordingKept: ", eine Aufnahme bleibt auf diesem Computer, weil sie zu einem anderen Interview gehören könnte",
     recordingFailed: ", eine Aufnahme konnte nicht von diesem Computer gelöscht werden",
   },
   fr: {
@@ -159,7 +159,7 @@ export const messages = {
     m213: "« {title} » supprimé : 30 jours dans la corbeille Notion{value2}.",
     nowStage: ", maintenant {stage}",
     recordingRemoved: ", son enregistrement retiré de ce Mac",
-    recordingKept: ", un enregistrement reste sur cet ordinateur : l’identifiant d’un autre entretien commence pareil",
+    recordingKept: ", un enregistrement reste sur cet ordinateur, car il appartient peut-être à un autre entretien",
     recordingFailed: ", un enregistrement n’a pas pu être supprimé de cet ordinateur",
   },
   it: {
@@ -213,7 +213,7 @@ export const messages = {
     m213: "«{title}» eliminato: nel cestino Notion per 30 giorni{value2}.",
     nowStage: ", ora {stage}",
     recordingRemoved: ", registrazione rimossa da questo Mac",
-    recordingKept: ", una registrazione resta su questo computer: l’ID di un altro colloquio inizia allo stesso modo",
+    recordingKept: ", una registrazione resta su questo computer, perché potrebbe appartenere a un altro colloquio",
     recordingFailed: ", non è stato possibile eliminare una registrazione da questo computer",
   },
   es: {
@@ -267,7 +267,7 @@ export const messages = {
     m213: "«{title}» eliminado: en la papelera de Notion 30 días{value2}.",
     nowStage: ", ahora {stage}",
     recordingRemoved: ", su grabación eliminada de este Mac",
-    recordingKept: ", una grabación queda en este ordenador: el ID de otra entrevista empieza igual",
+    recordingKept: ", una grabación queda en este ordenador, porque puede ser de otra entrevista",
     recordingFailed: ", no se pudo eliminar una grabación de este ordenador",
   },
   ro: {
@@ -321,7 +321,7 @@ export const messages = {
     m213: "„{title}” șters: în coșul Notion 30 de zile{value2}.",
     nowStage: ", acum {stage}",
     recordingRemoved: ", înregistrarea eliminată de pe Mac",
-    recordingKept: ", o înregistrare rămâne pe acest computer: ID-ul altui interviu începe la fel",
+    recordingKept: ", o înregistrare rămâne pe acest computer, deoarece poate aparține altui interviu",
     recordingFailed: ", o înregistrare nu a putut fi ștearsă de pe acest computer",
   },
   ru: {
@@ -375,7 +375,7 @@ export const messages = {
     m213: "«{title}» удалено: в корзине Notion на 30 дней{value2}.",
     nowStage: ", теперь {stage}",
     recordingRemoved: ", запись удалена с этого Mac",
-    recordingKept: ", одна запись осталась на этом компьютере: ID другого собеседования начинается так же",
+    recordingKept: ", одна запись осталась на этом компьютере, потому что она может относиться к другому собеседованию",
     recordingFailed: ", одну запись не удалось удалить с этого компьютера",
   },
 };
