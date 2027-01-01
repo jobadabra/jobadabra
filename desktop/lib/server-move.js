@@ -123,6 +123,11 @@ const tellUnsorted = (log, count) => { if (count) log('store', 'files nobody sor
 // The engine's tables (src/stores/move.py ENTITIES, and 'own'). Why (2 Jan 2027): a run stopped with 'differs' and nothing said where. Only these names and whole numbers reach the log.
 const COMPARED = ['texts', 'applications', 'matches', 'events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs', 'own'];
 const differing = differs => Object.fromEntries(COMPARED.filter(name => Number.isInteger(differs[name])).map(name => [name, differs[name]]));
+// What stayed behind, as counts by table and kind, never names. Why (2 Jan 2027): the window shows none of it, so the log is where it can be told from.
+const leftCounts = left => left.reduce((counts, {where, kind}) => {
+  const key = `${[...COMPARED, 'profile', 'account'].includes(where) ? where : 'other'}.${['page_text', 'page_files', 'cv_version', 'cv_not_fetched'].includes(kind) ? kind : 'text'}`;
+  return {...counts, [key]: (counts[key] || 0) + 1};
+}, {});
 const stoppedWith = log => answer => { log('store', 'move to the account stopped', {why: answer.why, ...(answer.differs && {differs: differing(answer.differs)})}); return {ok: false, reason: answer.why, ...(answer.files && {files: answer.files}), ...(answer.records && {records: answer.records})}; };
 
 /** One reading of Notion and what this computer alone holds, sent to the account. -> pass()'s answer, or {ok: false, why: 'account'}: signed in elsewhere since. */
@@ -167,7 +172,7 @@ async function switchAndCommit(storage, {id, account, checked, held, now, call, 
   note(storage, {id, account, to: 'server', state: 'commit', counts: checked.held}, {store: 'server', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
   const said = await settle(storage, {call, wait, log, id, account, place, backup});
   if (said.refused) return stopped({why: said.refused});
-  log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, answered: said.confirmed});
+  log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, ...(checked.left.length && {kinds: leftCounts(checked.left)}), answered: said.confirmed});
   return {ok: true, counts: checked.counts, joined: checked.joined, left: checked.left, ...(!said.confirmed && {unconfirmed: true})};
 }
 

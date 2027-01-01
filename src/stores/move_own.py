@@ -9,8 +9,10 @@ import hashlib
 import json
 import mimetypes
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
+from ..notion.client import job_code
 from . import sqlite
 from .notion_page import named
 
@@ -57,6 +59,28 @@ class Own:
         if not path.is_relative_to(self.root):
             raise ValueError('a file outside the app\'s folder')
         return path
+
+    def cv_prints(self):
+        """The SHA-256 of every CV file made for a job, and of the versions brought from Notion, that the folder holds."""
+        return {_sha(self._path(name).read_bytes()) for name in self.files
+                if name.startswith(('cv/tailored/', f'{FROM_NOTION}/')) and self._path(name).is_file()}
+
+    def tailored(self, row, name, body):
+        """A job's CV that only Notion held. -> True when it is now the job's own, False when it is kept beside the CV's other versions."""
+        url = (row.get('url') or '').strip()
+        code = job_code(url) if url else ''
+        pdf, record = f'cv/tailored/{code}.pdf', f'cv/tailored/{code}.json'
+        if not code or not body.startswith(b'%PDF') or self._path(pdf).exists():
+            self.add([(name, body, '')])
+            return False
+        self._path(pdf).parent.mkdir(parents=True, exist_ok=True)
+        self._path(pdf).write_bytes(body)
+        if not self._path(record).exists():
+            job = {'code': code, 'url': url, 'company': row.get('company') or '', 'title': row.get('title') or ''}
+            self._path(record).write_text(json.dumps({'job': job, 'fromNotion': True, 'changes': [], 'warnings': [], 'model': '',
+                                                      'createdAt': datetime.now(timezone.utc).isoformat()}, ensure_ascii=False), encoding='utf-8')
+        self.files += [each for each in (pdf, record) if each not in self.files]
+        return True
 
     def add(self, files):
         """Files the person put on a text's page in Notion [(name, bytes, type)]: kept with the CV's other versions, unless the app has the same file already."""

@@ -180,3 +180,12 @@ test('no move while an Apply with Claude session runs, and one started during th
   const done = await moveToOurServers(storage, {...second.options, run, claude: () => open});
   assert.deepEqual([done.reason, second.calls.map(each => each.act), storage.settings().store, pause.moving()], ['claude', ['begin'], 'notion', false]);
 });
+
+test('what stayed behind is in the log as counts by table and kind, never a name', async () => {
+  const left = [{where: 'applications', kind: 'cv_not_fetched', what: 'Acme · SRE: its tailored CV'}, {where: 'agent_runs', kind: 'page_files', what: 'Acme'},
+    {where: 'agent_runs', kind: 'page_files', what: 'Beta'}, {where: 'profile', what: 'scan.pdf'}, {where: 'Acme', kind: 'Beta', what: ''}];
+  const storage = home(), {options} = world(storage, {passes: [DONE, {...DONE, left}]}), lines = [];
+  assert.equal((await moveToOurServers(storage, {...options, log: (_area, message, data) => lines.push([message, data])})).ok, true);
+  assert.deepEqual(lines.find(([message]) => message === 'moved to the account')[1].kinds,
+    {'applications.cv_not_fetched': 1, 'agent_runs.page_files': 2, 'profile.text': 1, 'other.text': 1});
+});

@@ -19,7 +19,7 @@ import urllib.error
 from pathlib import Path
 
 from .. import paths
-from . import base, move_account, move_doubles, move_fit, move_known, move_own, move_since, open_stores, site_http
+from . import base, move_account, move_cvs, move_doubles, move_fit, move_known, move_own, move_since, open_stores, site_http
 from .sqlite_rows import file_name
 
 ROWS = ('events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs')
@@ -106,7 +106,7 @@ class Reading:
         self.stores, self.left, self.joined, self.notes, self.files = stores, [], [], [], []
         self.posting = texts   # move_account.postings when the target is the account, else None
         self.known = move_known.Known(before, getattr(stores, 'stamps', None), files=getattr(stores, 'files_seen', None))
-        self.made_of, self.now = {}, {}
+        self.made_of, self.now, self.jobs = {}, {}, []
         self.typed = stores.typed_by_hand() if hasattr(stores, 'typed_by_hand') else None
         self.columns = stores.own_columns() if hasattr(stores, 'own_columns') else {}
 
@@ -129,10 +129,11 @@ class Reading:
         rows = _rows(self.stores, entity, self.known)
         self.pages(entity, rows)
         if entity == 'agent_runs':
-            self.left += [{'where': entity, 'what': f'{_named_row(row)}: its field table could not be read, its words are kept with the record'}
+            self.left += [{'where': entity, 'kind': 'page_text', 'what': f'{_named_row(row)}: its field table could not be read, its words are kept with the record'}
                           for row in rows if 'page_text' in _data(row)]
         if entity == 'applications':
             rows, self.made_of, self.joined = move_doubles.jobs(rows)
+            self.jobs = rows
             self.now = {old: kept for kept, olds in self.made_of.items() for old in olds}
         elif entity in ('matches', 'employers'):
             rows = getattr(move_doubles, entity)(rows)
@@ -150,7 +151,7 @@ class Reading:
         for row in rows if left and entity != 'applications' else ():   # a job's page is read whole in job()
             self._leave(' · '.join(filter(None, (row.get('title') or row.get('name') or row.get('kind'), row.get('company'), row.get('at')))) or entity, [*self._left(_without_page_text(row), left), *self.columns.get(row['id'], ())])
             if pictures := self.known.pictures(row['id']):
-                self.left.append({'where': entity, 'what': f"{_named_row(row)}: {pictures} pictures or files stay on its page in Notion, https://www.notion.so/{row['id'].replace('-', '')}"})
+                self.left.append({'where': entity, 'kind': 'page_files', 'what': f"{_named_row(row)}: {pictures} pictures or files stay on its page in Notion, https://www.notion.so/{row['id'].replace('-', '')}"})
 
     def _left(self, row, read):
         was = self.known.get(row['id']) or self.known.now.get(row['id'], {})
@@ -289,6 +290,7 @@ def _rounds(source, target, report, before, keep, own, jobs_db, live=None):
             own.add(reading.files)
         else:
             reading.left += [{'where': 'profile', 'what': name} for name, _, _ in reading.files]
+        move_cvs.bring(source.applications, reading, own)
         keep(reading.known)   # a whole reading, whatever the target lacked: that is told by comparing. Before the files: a file too big stops there, and the next try reads only what changed
         differed['own'] = _files(target, own, report)
         before = reading.known.now   # the next round reads again only what changed since, as a later run does

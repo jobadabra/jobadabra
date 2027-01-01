@@ -1,7 +1,10 @@
 """Moving home from Notion to this Mac (src/stores/move.py), from the Notion stand-in with made-up data: what is on the pages comes too, and Notion is only read."""
+import io
 import json
 import shutil
 import unittest
+import urllib.request
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
@@ -182,6 +185,37 @@ class MoveFromNotionTests(unittest.TestCase):
         named = [each['what'] for each in done['left'] if each['where'] == 'agent_runs']
         self.assertTrue(any('could not be read' in what for what in named), named)
         self.assertTrue(any('1 pictures or files stay' in what for what in named), named)
+
+    def test_a_tailored_cv_that_only_notion_holds_comes_to_the_job_and_none_is_passed_over(self):
+        from src.notion.client import job_code
+        jobs = [self.notion.applications.create({'url': f'{URL}?cv={n}', 'company': f'Acme{n}', 'title': 'SRE'}, 'Applied')['id'] for n in range(3)]
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        here, there, broken = (job_code(f'{URL}?cv={n}') for n in range(3))
+        (root / 'cv/tailored').mkdir(parents=True)
+        (root / f'cv/tailored/{here}.pdf').write_bytes(b'%PDF both')
+        column = {jobs[0]: [('CV.pdf', 'https://files/both')], jobs[1]: [('CV.pdf', 'https://files/only')], jobs[2]: [('CV.pdf', 'https://files/broken')]}
+        bodies = {'https://files/both': b'%PDF both', 'https://files/only': b'%PDF only in Notion'}
+
+        real = urllib.request.urlopen
+
+        def open_(url, *rest, **options):
+            if not str(url).startswith('https://files/'):
+                return real(url, *rest, **options)
+            if url not in bodies:
+                raise OSError('404')
+            return io.BytesIO(bodies[url])
+        own = move_own.Own(root, [f'cv/tailored/{here}.pdf'])
+        with mock.patch.object(type(self.notion.applications), 'tailored', lambda table, app_id: column.get(app_id, [])), \
+                mock.patch('urllib.request.urlopen', open_), mock.patch.object(move_own.Own, 'copy', lambda *a: 0):
+            done = self.move(own=own)
+        self.assertTrue(done['ok'], done)
+        self.assertEqual((root / f'cv/tailored/{there}.pdf').read_bytes(), b'%PDF only in Notion')
+        self.assertEqual(json.loads((root / f'cv/tailored/{there}.json').read_text())['job']['company'], 'Acme1')
+        self.assertIn(f'cv/tailored/{there}.pdf', own.files)
+        self.assertEqual(sorted(p.name for p in (root / 'cv/tailored').iterdir()), sorted([f'{here}.pdf', f'{there}.pdf', f'{there}.json']))
+        self.assertEqual([(e['kind'], e['what'].split(' · ')[0]) for e in done['left'] if e['where'] == 'applications'], [('cv_not_fetched', 'Acme2')])
 
     def test_a_job_without_a_link_stays_the_same_row_when_the_link_comes(self):
         made = self.notion.applications.put({'title': 'By hand', 'stage': 'Saved'})

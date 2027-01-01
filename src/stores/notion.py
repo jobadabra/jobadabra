@@ -134,7 +134,13 @@ class Applications(_Database):
         if stages is not None and not list(stages):
             return []
         filter_ = {'or': [{'property': 'Stage', 'select': {'equals': stage}} for stage in stages]} if stages else None
-        return [self._record(page) for page in self._query(filter_)]
+        pages = self._query(filter_)
+        self.__dict__.setdefault('_cv_column', {}).update({page['id']: _column_files(page, 'Tailored CV') for page in pages})
+        return [self._record(page) for page in pages]
+
+    def tailored(self, app_id):
+        """[(name, address)] in the row's 'Tailored CV' column, as the last list() saw it: the CV made for this job, which is no block of its page."""
+        return self.__dict__.get('_cv_column', {}).get(app_id, [])
 
     def _find(self, url):
         url, key = (url or '').strip(), base.url_key(url)
@@ -341,6 +347,14 @@ class Applications(_Database):
                 found.append((body.get('name') or url.rsplit('/', 1)[-1], response.read(),
                               response.headers.get_content_type()))
         return found
+
+
+def _column_files(page, column):
+    found = []
+    for each in ((page.get('properties') or {}).get(column) or {}).get('files') or []:
+        url = (each.get(each.get('type') or 'file') or {}).get('url')
+        found.append((each.get('name') or 'file', url or ''))
+    return found
 
 
 class Events(_Database):
