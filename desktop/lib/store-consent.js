@@ -1,7 +1,7 @@
 // The person's yes to the account's copy on our servers: kept on our site first, then here (GET, PUT and DELETE /api/store/consent, kind "store").
 // Off for everyone until the server store ships (JOBADABRA_SERVER_STORE=1): no request, never open, never agreed. Invariants: a yes counts here only after the site kept it and only for these words' version;
 // a withdrawal counts here at once and is told to the site until it confirms. Spec: private jobadabra-web docs/superpowers/specs/2026-12-30-server-store-design.md. Guard: test/unit/main/store-consent.test.js.
-import {movedUnseen, unsure} from './account-move.js';
+import {movedUnseen, nothingLeft, unsure} from './account-move.js';
 import * as hosted from './hosted-search.js';
 import * as storeId from './store-id.js';
 import {isTwin} from './twin.js';
@@ -100,6 +100,7 @@ export async function give(storage, options = {}) {
   if (!copyKept(storage)) forgetCopied(storage);   // a yes to changed words keeps the copy that is there
   keep(storage, {yes: {version: WORDS_VERSION, at: sent.agreedAt || ''}, owed: 0});
   storeId.forget(storage);   // a yes given again: the next answer names the store
+  nothingLeft(storage);
   return {ok: true};
 }
 

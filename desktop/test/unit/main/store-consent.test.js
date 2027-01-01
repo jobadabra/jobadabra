@@ -4,7 +4,7 @@ import {afterEach, beforeEach, test} from 'node:test';
 import {WORDS_VERSION, agreed, consentState, copyKept, erasedHere, forgetPhones, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
 import {due as askDue, shown} from '../../../lib/store-ask.js';
 import {began, moved, notDeletedThere, seen, settle, settled} from '../../../lib/account-move.js';
-import {deleteData, turnOff} from '../../../lib/hosted-search.js';
+import {deleteData, turnOff, turnOn} from '../../../lib/hosted-search.js';
 
 const AT = '2026-12-31T10:00:00.000Z';
 beforeEach(() => { process.env.JOBADABRA_SERVER_STORE = '1'; });
@@ -203,6 +203,38 @@ test('a take-back left undone at the old account is owed again once this compute
   assert.deepEqual([agreed(storage), copyKept(storage)], [false, false]);
   assert.equal(await repeatWithdrawn(storage, options), true);
   assert.equal(calls.filter(line => line.startsWith('DELETE')).length, 1);
+});
+
+test('back at the old account the undone take-back goes once: a yes given again there survives a later move away and back', async () => {
+  for (const choose of [give, null]) {
+    const {storage, calls, options} = rig(), go = (to, from) => { began(storage, to, from); moved(storage); seen(storage); };
+    storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}, owed: 0}});
+    began(storage, 'b@example.com', 'a@example.com');
+    await withdraw(storage, options);
+    moved(storage); seen(storage);
+    go('a@example.com', 'b@example.com');
+    if (!choose) {   // moved on before it was told: still owed the next time
+      go('b@example.com', 'a@example.com'); go('a@example.com', 'b@example.com');
+      assert.ok(storage.settings().storeConsent.owed);
+      continue;
+    }
+    assert.equal(await repeatWithdrawn(storage, options), true);
+    assert.equal((await give(storage, options)).ok, true);
+    assert.equal(storage.settings().accountLeft, null, 'the new yes ends the old matter');
+    const told = calls.filter(line => line.startsWith('DELETE')).length;
+    go('b@example.com', 'a@example.com'); go('a@example.com', 'b@example.com');
+    await consentState(storage, options);
+    assert.equal(calls.filter(line => line.startsWith('DELETE')).length, told, 'the new copy is not deleted');
+  }
+});
+
+test('turning Always on on again at the old account ends the note about the delete left undone there, not elsewhere', async () => {
+  for (const back of [true, false]) {
+    const {storage, options} = rig();
+    storage.saveSettings({accountLeft: {at: new Date().toISOString(), email: 'a@example.com', back}});
+    assert.equal((await turnOn(storage, {email: 'a@example.com'}, options)).ok, true);
+    assert.equal(!storage.settings().accountLeft, back);
+  }
 });
 
 test('new words: nothing counts as agreed, and the copy made under the older ones is still known', async () => {

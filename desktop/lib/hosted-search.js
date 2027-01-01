@@ -158,6 +158,7 @@ export async function turnOn(storage, {email}, options = {}) {
   const set = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, email: address, ...hoursOf(storage)}, ...options});
   if (!set.ok) return set;
   save(storage, {on: true, skipped: false, deleteOwed: false, ask: undefined, email: address, after: state(storage).after || 0, hoursHeld: heldBy(hoursOf(storage).freqHours, set)});
+  nothingLeft(storage);   // on again for this account by the person's own press: an older delete left undone here is over
   const pushed = await pushConfig(storage, options);
   return pushed.ok ? {ok: true} : {ok: true, warning: 'On, but your profile was not sent yet; it is sent again at the next start.'};
 }

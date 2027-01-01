@@ -53,13 +53,13 @@ function leftBehind({hostedSearch: always, storeConsent, accountCheck, accountLe
   if (always?.deleteOwed || always?.ask?.owed || storeConsent?.owed) return {accountLeft: {at: new Date().toISOString(), email: lower(accountCheck?.from || always?.email), ...(storeConsent?.owed ? {copy: true} : {})}};
   if (!accountLeft) return {};
   const back = !!accountLeft.email && accountLeft.email === accountCheck?.to;
-  return {accountLeft: {...accountLeft, back}, ...(back && accountLeft.copy ? {storeConsent: {yes: null, owed: Date.now()}} : {})};   // the copy they asked to delete: owed again, or copying would go on there
+  return {accountLeft: {...accountLeft, back, ...(back ? {copy: undefined} : {})}, ...(back && accountLeft.copy ? {storeConsent: {yes: null, owed: Date.now()}} : {})};   // the copy they asked to delete: owed again, once, or copying would go on there
 }
 /** Whether a delete asked for here was left undone at the account this computer moved away from. */
 export const notDeletedThere = (storage, now = Date.now()) => { const left = storage.settings().accountLeft; return !!left && !left.back && now - Date.parse(left.at) < TELL_MS; };
 /** Whether this computer is back on the account whose delete was left undone: the site then says what it still holds. */
 export const backThere = storage => !!storage.settings().accountLeft?.back;
-/** The site holds nothing of it any more. */
+/** That matter is over: the site holds nothing of it any more, or the person chose to keep something there again. */
 export const nothingLeft = storage => { if (backThere(storage)) storage.saveSettings({accountLeft: null}); };
 const noStore = storage => Object.fromEntries(STORE.filter(key => storage.settings()[key] != null).map(key => [key, null]));
 /** It is on the other account: Always on is off here and no copy there counts as ours, so the next "Turn on" asks. A delete still owed was for the account it left, and must never reach this one. */
