@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
+import {leftThere} from '../lib/account-move.js';
 import {registerHostedHandlers} from '../lib/hosted-handlers.js';
 import {registerNotifyHandlers} from '../lib/notify-handlers.js';
 import {WORDS_VERSION} from '../lib/store-consent.js';
@@ -287,4 +288,27 @@ test('scenario: a late delete after a newer "Ready to send" yes: not called dele
   assert.deepEqual([kept.hostedSearch.deleteOwed, kept.hostedSearch.deletedAt || ''], [false, '']);
   site.saysConsent = [200, {ok: true, kept: ['copy']}];
   assert.deepEqual(await invoke('storeConsentWithdraw'), {ok: true, kept: true});
+});
+
+// Why (1 Jan 2027, Codex on #5583): "Try again" stamped the debt with now, so a copy agreed to since the first press went with it.
+test('scenario: "Try again" an hour later: the take-back and the delete still count from the first press; asked anew with Always on visibly on, from now', async t => {
+  const {kept, site, invoke} = world(t);
+  assert.equal((await invoke('storeConsentWithdraw')).ok, false);
+  kept.storeConsent.owed -= HOUR * 1000;
+  await invoke('storeConsentWithdraw');
+  assert.ok(site.ages.at(-1) >= HOUR, 'a yes from half an hour ago stays');
+  await invoke('hostedOff');
+  Object.assign(kept.hostedSearch, {on: false, deleteAskedAt: kept.hostedSearch.deleteAskedAt - HOUR * 1000});
+  await invoke('hostedDelete');
+  assert.ok(site.ages.at(-1) >= HOUR, 'pressed again with Always on off: the first press counts');
+  kept.hostedSearch.on = true;
+  await invoke('hostedDelete');
+  assert.equal(site.ages.at(-1), 0, 'the question asked with Always on visibly on is a new one');
+});
+
+test('a note that takes a copy back is left as it is by a later delete of another account', () => {
+  const was = {at: '2026-12-20T10:00:00.000Z', email: 'bea@example.com', removed: true, copy: true, asked: 5};
+  const kept = {hostedSearch: {email: 'alex@example.com'}, accountLeft: was}, storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch)};
+  leftThere(storage);
+  assert.deepEqual(kept.accountLeft, was);
 });

@@ -21,7 +21,7 @@ const whose = storage => { const {yes, copyOf} = kept(storage); return yes ? yes
 const yesAt = (storage, version, at) => { const was = kept(storage).yes; return {version, at, ...(was?.at === at && was.account ? {account: was.account} : {})}; };
 async function noteAccount(storage, options) {
   const {yes} = kept(storage);
-  if (!yes || yes.account) return;
+  if (!yes?.at || yes.account) return;   // no time on it: two yeses could not be told apart once the answer is here
   const account = await hosted.accountOf(storage, options);
   if (account && kept(storage).yes?.at === yes.at) keep(storage, {yes: {...kept(storage).yes, account}});
 }
@@ -142,7 +142,9 @@ export async function give(storage, options = {}) {
 export async function withdraw(storage, options = {}) {
   if (!usable()) return {ok: false, error: 'not available'};
   if (movedUnseen(storage)) return {ok: false, stored: true};   // pressed on a card drawn before this computer changed accounts
-  keep(storage, {yes: null, owed: Date.now(), copyOf: whose(storage)});
+  // "Try again" is the same ask and keeps its time, so a copy agreed to since stays; with a yes on show it is a new one.
+  const {yes, owed} = kept(storage);
+  keep(storage, {yes: null, owed: (!yes && owed) || Date.now(), copyOf: whose(storage)});
   storeId.forget(storage);
   // The site keeps each phone's "Allow" inside the copy, so it goes too: with a new yes each phone is asked again (store-ask.js), or it would stay shut out unasked.
   forgetPhones(storage);

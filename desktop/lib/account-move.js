@@ -64,7 +64,10 @@ function leftBehind({hostedSearch: always, storeConsent, accountCheck, accountLe
  *  Only a note with that account takes the copy back by itself later: the last Always on address may be an account this computer has left since, whose copy nobody asked to delete. */
 export function leftThere(storage, {copy = false, asked = 0, account = ''} = {}) {
   const {hostedSearch, accountLeft: was} = storage.settings(), whose = copy ? lower(account) : '', at = new Date().toISOString();
-  if (!whose && was?.copy) return storage.saveSettings({accountLeft: {...was, at, removed: true}});   // a take-back already noted for its account stays noted
+  if (!whose && was?.copy) {   // a take-back already noted for its account stays noted; only a delete at that same account renews it
+    if (lower(hostedSearch?.email) === was.email) storage.saveSettings({accountLeft: {...was, at, removed: true}});
+    return;
+  }
   const email = whose || lower(hostedSearch?.email);
   if (!email) return;
   storage.saveSettings({accountLeft: {at, email, removed: true, ...(whose ? {copy: true, asked: (was?.email === email && was.asked) || asked || Date.now()} : {})}});

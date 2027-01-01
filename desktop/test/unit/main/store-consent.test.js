@@ -288,3 +288,9 @@ test('a new yes waits for the delete still owed: it goes first, and while it can
   assert.deepEqual(await give(storage, options), {ok: true});
   assert.deepEqual(calls.map(call => call.split(' ')[0]), ['DELETE', 'PUT', 'GET']);
 });
+
+test('a yes with no time on it gets no account: two such yeses could not be told apart', async () => {
+  const {storage, calls, options} = rig({GET: site({agreed: true, agreedAt: ''})});
+  await consentState(storage, options);
+  assert.equal(calls.some(call => call.includes('/api/account/email')), false);
+});

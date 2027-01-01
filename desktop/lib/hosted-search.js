@@ -210,7 +210,8 @@ export async function noAccountThere(storage, {fetcher, key} = {}) {
 async function erase(storage, {again = false, ...options}) {
   const which = await settleAccount(storage, options, {atOnce: true});
   if (which === 'moved') return {ok: false, stored: true};   // the copy there is another computer's: this was not meant for it
-  const asked = (again && state(storage).deleteAskedAt) || Date.now();
+  // Told again, or pressed again while an ask is still open: the first press's time, so what was chosen since stays. With Always on visibly on, the question was asked anew.
+  const {deleteOwed, deleteAskedAt, on} = state(storage), asked = ((again || (deleteOwed && !on)) && deleteAskedAt) || Date.now();
   // An older "deleted" line must not stand over a delete that failed.
   const owe = () => save(storage, {deleteOwed: true, deleteAskedAt: asked, ask: undefined, ...(state(storage).deletedAt ? {deletedAt: ''} : {})});
   if (which === 'unsure') { owe(); return {ok: false, error: NO_ANSWER}; }
