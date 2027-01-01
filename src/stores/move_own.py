@@ -60,25 +60,28 @@ class Own:
             raise ValueError('a file outside the app\'s folder')
         return path
 
-    def cv_prints(self):
-        """The SHA-256 of every CV file made for a job, and of the versions brought from Notion, that the folder holds."""
+    def cv_prints(self, versions=True):
+        """The SHA-256 of the CVs the folder holds as a job's own, and with `versions` of those brought from Notion beside them. A PDF without its
+        record is neither: the app cannot find it (a move cut off between the two writes)."""
         return {_sha(self._path(name).read_bytes()) for name in self.files
-                if name.startswith(('cv/tailored/', f'{FROM_NOTION}/')) and self._path(name).is_file()}
+                if (name.startswith('cv/tailored/') and self._path(name).is_file() and self._path(name).with_suffix('.json').is_file())
+                or (versions and name.startswith(f'{FROM_NOTION}/') and self._path(name).is_file())}
 
     def tailored(self, row, name, body):
         """A job's CV that only Notion held. -> True when it is now the job's own, False when it is kept beside the CV's other versions."""
         url = (row.get('url') or '').strip()
         code = job_code(url) if url else ''
         pdf, record = f'cv/tailored/{code}.pdf', f'cv/tailored/{code}.json'
-        if not code or not body.startswith(b'%PDF') or self._path(pdf).exists():
+        there = self._path(pdf)
+        if not code or not body.startswith(b'%PDF') or (there.exists() and there.read_bytes() != body):
             self.add([(name, body, '')])
             return False
-        self._path(pdf).parent.mkdir(parents=True, exist_ok=True)
-        self._path(pdf).write_bytes(body)
+        there.parent.mkdir(parents=True, exist_ok=True)
+        _put(there, body)
         if not self._path(record).exists():
             job = {'code': code, 'url': url, 'company': row.get('company') or '', 'title': row.get('title') or ''}
-            self._path(record).write_text(json.dumps({'job': job, 'fromNotion': True, 'changes': [], 'warnings': [], 'model': '',
-                                                      'createdAt': datetime.now(timezone.utc).isoformat()}, ensure_ascii=False), encoding='utf-8')
+            _put(self._path(record), json.dumps({'job': job, 'fromNotion': True, 'changes': [], 'warnings': [], 'model': '',
+                                                 'createdAt': datetime.now(timezone.utc).isoformat()}, ensure_ascii=False).encode())
         self.files += [each for each in (pdf, record) if each not in self.files]
         return True
 
@@ -118,6 +121,13 @@ class Own:
                 target.settings.set(key, data)
                 differed += 1
         return differed
+
+
+def _put(path, body):
+    """Whole or not at all: the engine may be ended mid-write, and half a PDF would go on a form."""
+    part = path.with_name(f'{path.name}.part')
+    part.write_bytes(body)
+    part.replace(path)
 
 
 def _sha(body):

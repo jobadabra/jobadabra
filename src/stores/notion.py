@@ -138,8 +138,10 @@ class Applications(_Database):
         self.__dict__.setdefault('_cv_column', {}).update({page['id']: _column_files(page, 'Tailored CV') for page in pages})
         return [self._record(page) for page in pages]
 
-    def tailored(self, app_id):
+    def tailored(self, app_id, fresh=False):
         """[(name, address)] in the row's 'Tailored CV' column, as the last list() saw it: the CV made for this job, which is no block of its page."""
+        if fresh:
+            return _column_files(self._page(app_id), 'Tailored CV')
         return self.__dict__.get('_cv_column', {}).get(app_id, [])
 
     def _find(self, url):

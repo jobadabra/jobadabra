@@ -195,6 +195,7 @@ class MoveFromNotionTests(unittest.TestCase):
         here, there, broken = (job_code(f'{URL}?cv={n}') for n in range(3))
         (root / 'cv/tailored').mkdir(parents=True)
         (root / f'cv/tailored/{here}.pdf').write_bytes(b'%PDF both')
+        (root / f'cv/tailored/{here}.json').write_text('{}')
         column = {jobs[0]: [('CV.pdf', 'https://files/both')], jobs[1]: [('CV.pdf', 'https://files/only')], jobs[2]: [('CV.pdf', 'https://files/broken')]}
         bodies = {'https://files/both': b'%PDF both', 'https://files/only': b'%PDF only in Notion'}
 
@@ -207,15 +208,44 @@ class MoveFromNotionTests(unittest.TestCase):
                 raise OSError('404')
             return io.BytesIO(bodies[url])
         own = move_own.Own(root, [f'cv/tailored/{here}.pdf'])
-        with mock.patch.object(type(self.notion.applications), 'tailored', lambda table, app_id: column.get(app_id, [])), \
+        with mock.patch.object(type(self.notion.applications), 'tailored', lambda table, app_id, fresh=False: column.get(app_id, [])), \
                 mock.patch('urllib.request.urlopen', open_), mock.patch.object(move_own.Own, 'copy', lambda *a: 0):
             done = self.move(own=own)
         self.assertTrue(done['ok'], done)
         self.assertEqual((root / f'cv/tailored/{there}.pdf').read_bytes(), b'%PDF only in Notion')
         self.assertEqual(json.loads((root / f'cv/tailored/{there}.json').read_text())['job']['company'], 'Acme1')
         self.assertIn(f'cv/tailored/{there}.pdf', own.files)
-        self.assertEqual(sorted(p.name for p in (root / 'cv/tailored').iterdir()), sorted([f'{here}.pdf', f'{there}.pdf', f'{there}.json']))
+        self.assertEqual(sorted(p.name for p in (root / 'cv/tailored').iterdir()), sorted([f'{here}.pdf', f'{here}.json', f'{there}.pdf', f'{there}.json']))
         self.assertEqual([(e['kind'], e['what'].split(' · ')[0]) for e in done['left'] if e['where'] == 'applications'], [('cv_not_fetched', 'Acme2')])
+
+    def test_what_stayed_behind_is_still_named_when_the_last_round_has_everything_from_memory(self):
+        from src.notion.client import job_code
+        job = self.notion.applications.create({'url': URL + '?two', 'company': 'Acme', 'title': 'SRE'}, 'Applied')['id']
+        run = self.notion.agent_runs.add({'url': URL, 'ats': 'Greenhouse', 'outcome': 'Ready'})['id']
+        self.write(run, {'type': 'image', 'image': {'type': 'external', 'external': {'url': 'https://example.com/shot.png'}}},
+                   {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': 'Salary left'}}]}})
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root, code = Path(folder.name), job_code(URL + '?two')
+        (root / 'cv/tailored').mkdir(parents=True)
+        for ext, body in (('pdf', b'%PDF here'), ('json', b'{}')):
+            (root / f'cv/tailored/{code}.{ext}').write_bytes(body)
+        column = {job: [('CV.pdf', 'https://files/other'), ('no.pdf', 'file:///etc/hosts')]}
+        real = urllib.request.urlopen
+
+        def open_(url, *rest, **options):
+            if str(url).startswith('file:'):
+                raise AssertionError('a file on this computer was opened')
+            return io.BytesIO(b'%PDF from the other computer') if url == 'https://files/other' else real(url, *rest, **options)
+        table, kept = type(self.notion.applications), {}
+        with mock.patch.object(table, 'tailored', lambda _, app_id, fresh=False: column.get(app_id, [])), mock.patch('urllib.request.urlopen', open_), \
+                mock.patch.object(move_own.Own, 'copy', lambda *a: 0), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            own = move_own.Own(root, [f'cv/tailored/{code}.pdf', f'cv/tailored/{code}.json'])
+            first = self.move(own=own, keep=lambda known: kept.update(known.now))
+            check = self.move(own=move_own.Own(root, own.files), before=kept, begun=True)
+        for done in (first, check):
+            self.assertTrue(done['ok'], done)
+            self.assertEqual(sorted(e['kind'] for e in done['left'] if 'kind' in e), ['cv_not_fetched', 'cv_version', 'page_files', 'page_text'], done['left'])
 
     def test_a_job_without_a_link_stays_the_same_row_when_the_link_comes(self):
         made = self.notion.applications.put({'title': 'By hand', 'stage': 'Saved'})
