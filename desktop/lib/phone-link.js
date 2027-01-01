@@ -205,7 +205,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
       afterMoveBack(storage);
       if (!storeConsent.storeOn() || !storeConsent.agreed(storage) || !storage.settings().storeCopiedAt) return {sent};
       for (const id of storeAsk.waiting(storage)) {
-        if (!read().phones.some(phone => phone.id === id)) continue;
+        if (!read().phones.some(phone => phone.id === id)) { storeAsk.dropWaiting(storage, id); continue; }   // gone meanwhile: its kept yes goes with it
         const done = said('account copy', await giveView({id, allow: true}));
         if (done.ok) { storeAsk.setReads(storage, id, true); sent += 1; }
         else if (finalNo(done)) storeAsk.dropWaiting(storage, id);
@@ -215,6 +215,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     /** Out here at once. -> {ok, told}: told = the site has confirmed. */
     disconnect: id => queued(async () => {
       save(drop(read(), [id]));
+      if (storeAsk.waiting(storage).includes(id)) storeAsk.dropWaiting(storage, id);
       const told = await pay();
       said('disconnected', {ok: told});
       if (read().phones.length) await send().catch(() => {});

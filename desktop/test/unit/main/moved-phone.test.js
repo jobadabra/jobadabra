@@ -53,7 +53,7 @@ test('after the move only the phone\'s lists go, onto the new store, with the he
 function linkFor(one, answers) {
   const asked = [], phones = [{id: PHONE, model: 'iPhone17,3', sign: generateKeyPairSync('ec', {namedCurve: 'P-256'}).publicKey.export({format: 'jwk'}), has: 'k', allowed: 'now'}];
   one.storage.writeText('phone-link.sealed', one.storage.seal(JSON.stringify({phones, key: null, past: [], taken: {}, n: 0, owed: [], all: false})));
-  const app = createPhoneLink({storage: one.storage, lists: async () => null, call: async () => { throw new Error('the install key'); }, account: async (_, route, options) => { asked.push(options.body); return answers.shift(); }, twin: () => false, hasKey: () => true});
+  const app = createPhoneLink({storage: one.storage, lists: async () => null, call: async (_, route) => { if (route.includes('phones?id=')) return {ok: true}; throw new Error('the install key'); }, account: async (_, route, options) => { asked.push(options.body); return answers.shift(); }, twin: () => false, hasKey: () => true});
   return {app, asked};
 }
 const due = one => storeAsk.due(one.storage, [{id: PHONE}], {state: async () => ({open: true, agreed: true})});
@@ -87,5 +87,19 @@ test('after Move back the old store id is forgotten and an Allow waits for the f
     one.storage.writeText(STATE_FILE, JSON.stringify({yes: 'now', moved_home: true, sent: {}, pending: [], braked: {}}));
     assert.deepEqual(await app.storeAccess(PHONE, true), {ok: true, waiting: true});
     assert.deepEqual([asked.length, one.storage.settings().storeId, one.storage.settings().storeCopiedAt], [0, '', null]);
+  } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
+});
+
+test('a phone disconnected while its yes waits is taken off the waiting list, and nothing is sent for it', async () => {
+  const before = process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try {
+    const one = computer(), {app, asked} = linkFor(one, [{ok: false, status: 503, error: 'later'}]);
+    assert.deepEqual(await app.storeAccess(PHONE, true), {ok: true, waiting: true});
+    await app.disconnect(PHONE);
+    assert.deepEqual([storeAsk.waiting(one.storage), await app.sendWaiting(), asked.length], [[], {sent: 0}, 1]);
+    storeAsk.setWaiting(one.storage, 'gone-another-way');
+    await app.sendWaiting();
+    assert.deepEqual([storeAsk.waiting(one.storage), asked.length], [[], 1]);
   } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
 });
