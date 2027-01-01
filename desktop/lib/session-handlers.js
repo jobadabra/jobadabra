@@ -112,7 +112,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (ended.why === 'unsure') { say.leftAlone(); return UNSURE; }
     const closed = ended.closed;
     say.store();
-    const reset = DEMO ? {ok: true} : await storeTurn(() => pipeline.unapply(storage, old.url)).catch(error => ({ok: false, error: error.message}));
+    const reset = DEMO ? {ok: true} : await storeTurn(() => pipeline.unapply(storage, old.url, {by: 'you'})).catch(error => ({ok: false, error: error.message}));
     if (!reset.ok) return {ok: false, error: `Notion: ${reset.error || 'not updated'}. The session stays; try again.`, closed};
     if (!DEMO) { skipCancelled(storage, old.url); answerChainsFor(storage).forget(old.url); }
     appLog('sessions', 'cancelled by the user: job back to Kit ready, session removed', {id: old.id, closed: !!closed, ms: Date.now() - started});

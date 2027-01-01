@@ -1,7 +1,7 @@
 // Hosted Always on, the app's side (private spec jobadabra-lab:docs/specs/2026-10-16-hosted-always-on.md §2, §4b): "Search for me every day" runs on our servers while the Mac is off.
 // The app sets the schedule (with the e-mail), pushes the profile and search settings, pulls the matches that arrived (the inbox) into this Mac's own store, and exports or deletes
 // what we hold. The install's own key (the one Free AI uses) is the only credential. Settings: settings.hostedSearch. Guard: test/unit/main/hosted-search.test.js.
-import {flying, settle, unsure} from './account-move.js';
+import {backThere, flying, nothingLeft, settle, unsure} from './account-move.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -158,13 +158,14 @@ export async function turnOn(storage, {email}, options = {}) {
   const set = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, email: address, ...hoursOf(storage)}, ...options});
   if (!set.ok) return set;
   save(storage, {on: true, skipped: false, deleteOwed: false, ask: undefined, email: address, after: state(storage).after || 0, hoursHeld: heldBy(hoursOf(storage).freqHours, set)});
+  nothingLeft(storage);   // on again for this account by the person's own press: an older delete left undone here is over
   const pushed = await pushConfig(storage, options);
   return pushed.ok ? {ok: true} : {ok: true, warning: 'On, but your profile was not sent yet; it is sent again at the next start.'};
 }
 
 // Turn off: the schedule stops and everything we hold is deleted at once (the person's own words in the wizard: "turn it off anytime and it's deleted").
 export async function turnOff(storage, options = {}) {
-  if (!state(storage).on && !state(storage).ask) { save(storage, {skipped: true}); return {ok: true, receipt: null}; }   // never turned on here (Skip in the wizard): nothing to delete, no call to the site
+  if (!state(storage).on && !state(storage).ask) { save(storage, {skipped: true}); return {ok: true, receipt: null, nothing: true}; }   // never turned on here (Skip in the wizard): nothing to delete, no call to the site
   return erase(storage, options);
 }
 
@@ -178,6 +179,16 @@ export async function deleteData(storage, options = {}) {
   }
   return erase(storage, options);
 }
+/** Back on the account whose delete was left undone (lib/account-move.js): whether our site still holds Always on's data for it. Its own word, never this computer's; nothing there ends the matter. */
+export async function stillHeld(storage, options = {}) {
+  if (!backThere(storage) || state(storage).on) return false;
+  const got = await call(storage, '/api/hosted/schedule', options);
+  if (!got.ok || got.schedule === undefined) return false;   // no answer: asked again
+  const held = !!got.copy || ['on', 'paused'].includes(got.schedule?.state);   // an 'off' row alone stays behind a delete made on another computer
+  if (!held) nothingLeft(storage);
+  return held;
+}
+
 // Turning Always on off and "Delete server data" are one delete (the store design: both delete everything stored). "Deleted" only when our site confirms `everything`, its
 // account store included; until then it is owed and tried again at the next start.
 async function erase(storage, options) {
@@ -194,6 +205,7 @@ async function erase(storage, options) {
   // A site from before `everything` answers ok without it: what it deleted stands, but it never said the store is gone, so neither do we.
   if (gone.everything !== true && gone.status !== 401) { owe(); return {ok: false, error: NOT_ALL_DELETED, partly: true}; }   // partly: what it holds for the app is gone, so the app's own follow-ups still run
   save(storage, {deleteOwed: false});
+  nothingLeft(storage);
   return {ok: true, receipt: gone.receipt || null};
 }
 
@@ -210,7 +222,7 @@ export async function askAfterImport(storage, options = {}) {
   if (!(await ensureKey(storage, options)).ok) return false;
   const got = await call(storage, '/api/hosted/schedule', options), {ask} = state(storage);
   if (!ask) return true;   // turned on, off or deleted while we asked
-  if (!got.ok && got.status !== 401) return false;   // 401: no such computer there, so nothing runs
+  if (got.ok ? got.schedule === undefined : got.status !== 401) return false;   // null: no schedule there, so nothing runs; no such field: a page we cannot read, no answer. 401: no such computer there
   const on = ['on', 'paused'].includes(got.schedule?.state);
   save(storage, {on, ask: undefined, hoursHeld: 0, deleteOwed: !on && ask.owed, ...(on ? {skipped: false} : {after: 0, copiedAt: ''})});
   return true;

@@ -1,6 +1,8 @@
 // Settings → Data & backup → "On our servers": what the person agreed to keep there, since when, and "Stop and delete" (lib/store-consent.js holds the one record; the site deletes). Shown only while there is a yes, a
-// deletion our servers have not confirmed, or (after "Not now", or a deletion) while our servers take a yes: then it asks the one question again (store-consent-ask.js). Invariant: "Deleted" is said only once the site confirmed; until then the line says it is not. Everything on this computer stays. English only, words proposed on 31 Dec 2026: the
-// owner has not approved them. Off for everyone with the server store. Guard: test/unit/renderer/store-kept.test.js.
+// deletion our servers have not confirmed, or (after "Not now", or a deletion) while our servers take a yes: then it asks the one question again (store-consent-ask.js). Invariant: "Deleted" is said only once the site confirmed; until then the line says it is not. Everything on this computer stays. Words proposed on 31 Dec 2026, in seven languages:
+// the owner has not approved them. Off for everyone with the server store. Guard: test/unit/renderer/store-kept.test.js.
+import '../../i18n/screens-pages.js';
+import {t} from '../../i18n/index.js';
 import {el, tile} from '../components.js';
 import {askConsent} from '../consent-ask.js';
 import {shortDay} from '../date.js';
@@ -8,20 +10,21 @@ import {settingDone} from '../setting-save.js';
 import {askStore} from '../store-consent-ask.js';
 
 export const CHANGED = 'store-consent-changed';   // sent to `window` by whoever records a yes, so the card is read again
-const STAYS = 'Everything on this computer stays.';
-export const WORDS = {
-  offer: 'If this computer is lost, a copy on our servers brings your data back. Nothing is stored there now.', keep: 'Keep a copy', kept: 'You agreed to a copy on our servers', failed: 'Not saved: our servers did not answer. Nothing is stored. Try again.',
-  title: 'On our servers', lead: `What you agreed to keep on our servers. You can stop and delete it any time. ${STAYS}`, name: 'A copy of your data', what: 'Your profile, CV, letters, answers, jobs and applications. Answers to private questions stay on this computer.',
-  since: day => `You agreed on ${day}.`, stop: 'Stop and delete', again: 'Try again', cancel: 'Cancel', ask: 'Stop and delete the copy on our servers?',
-  text: ['Everything in the copy is deleted from our servers. You can no longer get it back on a new computer.', `${STAYS} Always on is separate: you turn it off on its own card.`],
-  waiting: 'Not deleted yet: our servers have not confirmed it. Nothing more is stored. We try again each time the app starts.', deleted: 'Deleted from our servers', stays: STAYS,
-  later: 'Not deleted yet: our servers did not confirm it. Press Try again, or leave it: we try again each time the app starts.',
-};
+const word = (key, values) => t(`pagesServerCopy.${key}`, values);
+/** The card's words, each read when it is shown (the display language can change). What they may promise, and when:
+ * `offerBack` only once our site offers the restore; `heldBack`: lib/store-push.js brake(), held at least a week, and for as long as none are here at all; `copied`: without "everything", or it would say that the profile and CV are
+ * safe too; `stopped`: two words of our site for one thing (jobadabra-web #912); `goes`: Always on off and "Delete our copy of your data" delete everything our servers hold, this copy too (lib/hosted-search.js erase). */
+const PLAIN = ['offer', 'offerBack', 'keep', 'kept', 'failed', 'heldBack', 'none', 'title', 'lead', 'name', 'what', 'stop', 'again', 'cancel', 'ask', 'waiting', 'deleted', 'stays', 'goes', 'offAsk', 'allAsk', 'later'];
+export const WORDS = Object.defineProperties({
+  get stopped() { return {'not trusted': word('stopped'), taken: word('stopped'), full: word('full')}; },
+  get text() { return [word('askGone'), word('askStays')]; },
+  copied: when => word('copied', {when}), since: day => word('since', {day}),
+}, Object.fromEntries(PLAIN.map(key => [key, {enumerable: true, get: () => word(key)}])));
 
-/** The line to show. `held`: {at, owed} (lib/store-consent.js held), null while switched off; `open`: our servers take a yes now. -> {line, button}, or null for a card that stays hidden. Pure. */
-export function rowOf(held, open = false) {
+/** The line to show. `held`: {at, owed} (lib/store-consent.js held), null while switched off; `open`: our servers take a yes now; `back`: they give the copy back on a new computer now. -> {line, button}, or null for a card that stays hidden. Pure. */
+export function rowOf(held, open = false, back = false) {
   if (held?.owed) return {line: WORDS.waiting, button: WORDS.again};
-  if (held && !held.at) return open ? {line: WORDS.offer, button: WORDS.keep} : null;
+  if (held && !held.at) return open ? {line: back ? WORDS.offerBack : WORDS.offer, button: WORDS.keep} : null;
   return held ? {line: [WORDS.what, shortDay(held.at) && WORDS.since(shortDay(held.at))].filter(Boolean).join(' '), button: WORDS.stop} : null;
 }
 
@@ -29,8 +32,22 @@ export function rowOf(held, open = false) {
 export async function stop({again = false, pilot = window.pilot, ask = askConsent, told = settingDone} = {}) {
   if (!again && await ask({title: WORDS.ask, text: WORDS.text, yes: WORDS.stop, no: WORDS.cancel, even: true}) !== true) return 'none';
   const done = await pilot.storeConsentWithdraw().catch(() => ({ok: false}));
-  told(done.ok ? {ok: true} : {ok: false, error: WORDS.later}, {done: WORDS.deleted, body: WORDS.stays, target: done.ok ? null : {card: 'store-kept'}});
+  told(done.ok ? {ok: true} : {ok: false, error: done.stored ? word('leftThere') : WORDS.later}, {done: WORDS.deleted, body: WORDS.stays, target: done.ok ? null : {card: 'store-kept'}});
   return done.ok ? 'deleted' : 'later';
+}
+
+/** How far the copy is, while there is one. `state`: storeCopyState's {stopped, copiedAt}. -> the lines to show, first why new changes do not go. Pure. */
+export function stateLines(held, {stopped, copiedAt} = {}, now = Date.now()) {
+  if (!held?.at || held.owed) return [];
+  const at = new Date(copiedAt || NaN), time = Number.isNaN(at.getTime()) ? '' : at.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+  const when = at.toDateString() === new Date(now).toDateString() ? word('todayAt', {time}) : word('onAt', {day: shortDay(copiedAt, now), time});
+  return [WORDS.stopped[stopped], time ? WORDS.copied(when) : WORDS.none, stopped === 'many gone' && WORDS.heldBack].filter(Boolean);
+}
+
+/** Before something else deletes everything on our servers: asks when that takes the copy too, so nobody loses it unasked. `title`, `yes`: that action's own words. -> whether to go on. */
+export async function mayGo(title, yes, {pilot = window.pilot, ask = askConsent} = {}) {
+  const held = await pilot.storeConsentHeld().catch(() => null);
+  return !held?.at || await ask({title, text: WORDS.goes, yes, no: WORDS.cancel, even: true}) === true;
 }
 
 /** Asks the one question again, and says so when our servers did not keep the yes. -> whether there is a yes now. */
@@ -42,13 +59,15 @@ export async function keepCopy({pilot = window.pilot, ask = askStore, told = set
   return yes;
 }
 
-let card = null, lead = null, line = null, press = null;
+let card = null, lead = null, line = null, notes = null, press = null;
 /** Reads what is held and draws the card again. */
 export async function refresh() {
   const held = await window.pilot.storeConsentHeld().catch(() => null), nothing = !!held && !held.at && !held.owed;
-  const row = rowOf(held, nothing && await window.pilot.storeConsentOpen().catch(() => false));
+  const open = nothing && await window.pilot.storeConsentOpen().catch(() => false);
+  const row = rowOf(held, open, open && await window.pilot.restoreOffered().then(offered => offered === true, () => false));
   card.hidden = !row;
   if (!row) return;
+  notes.replaceChildren(...stateLines(held, await window.pilot.storeCopyState().catch(() => ({}))).map(text => el('p', 'small', text)));
   line.textContent = row.line; press.textContent = row.button;
   press.className = row.button === WORDS.stop ? 'danger-outline' : 'secondary';
   lead.hidden = row.button === WORDS.keep;   // it speaks of what they agreed to
@@ -60,10 +79,12 @@ export function init() {
   card = el('div', 'setting panel'); card.id = 'setting-store-kept'; card.hidden = true;
   line = el('p', 'muted small'); press = el('button', 'danger-outline', WORDS.stop); press.type = 'button';
   press.addEventListener('click', async () => { press.disabled = true; await (press.textContent === WORDS.keep ? keepCopy() : stop({again: press.textContent === WORDS.again})).finally(() => { press.disabled = false; }); refresh(); });
-  words.append(line); row.append(tile('cloud'), words, el('div', 'aon-actions', press));
+  notes = el('div');
+  words.append(notes, line); row.append(tile('cloud'), words, el('div', 'aon-actions', press));
   lead = el('p', 'muted panel-lead', WORDS.lead);
   card.append(el('div', 'summary-head', el('h3', '', WORDS.title)), lead, row);
   document.getElementById('setting-store').after(card);
   window.addEventListener(CHANGED, refresh);
+  document.addEventListener('page-opened', event => { if (event.detail === 'settings') refresh(); });   // copied again since
   refresh();
 }

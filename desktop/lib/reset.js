@@ -31,6 +31,10 @@ export const LEFT_OUT = [/cache/i, /^own-install\.json$/, /\.private-tmp$/, /^(D
 // A save killed before its rename (lib/private-file.js, #2279) leaves a *.private-tmp beside the file: never exported.
 // notion-tables: the copy of Notion's tables (src/notion/kept_table.py), read again from Notion wherever the export is opened.
 const LEFT_OUT_INSIDE = ['*.lock', '*.private-tmp', '*/notion-tables'];
+// The app's own browsers' profiles: they hold the sign-ins to sites (Cookies, Login Data), which are keys too, so they go in only when the person ticked their keys (Bug fixes' read, 1 Jan 2027: an export said to be
+// without keys carried them, and so did the weekly backup). The patterns are the second lock, for a folder nobody listed here.
+export const BROWSERS = ['background-browser', 'page-browsers', 'linkedin-read', 'linkedin-messages-read', 'board-read'];   // the last three live for one read only
+const SIGN_INS = ['*/Cookies', '*/Cookies-journal', '*/Login Data*', '*/Web Data*'];
 export const exported = dir => fs.readdirSync(dir).filter(name => !LEFT_OUT.some(rule => rule.test(name)));
 const stamp = now => now.toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
 // A name not taken yet: a reset and then an import in the same minute (the setup's "Import an export…") wanted the same folder, the rename
@@ -89,9 +93,9 @@ export async function exportTo(dir, file, {keys = null, sealed = '', realSeal = 
   let snapshots = [], aside = null;
   try {   // inside: a tracker that cannot be copied fails the export and still takes the keys file away (Claude review on #4958)
     snapshots = tracker.take(dir);   // the tracker's and the jobs file's (both run in WAL)
-    const skip = [...LEFT_OUT_INSIDE, ...tracker.liveFiles(snapshots)];
+    const skip = [...LEFT_OUT_INSIDE, ...(keys ? [] : SIGN_INS), ...tracker.liveFiles(snapshots)];
     aside = changedCopies(dir, {keys, sealed, realSeal});
-    const names = [...exported(dir), ...extra].filter(name => !aside?.names.includes(name) && (realSeal || !SEALED_FILES.includes(name)));
+    const names = [...exported(dir), ...extra].filter(name => !aside?.names.includes(name) && (realSeal || !SEALED_FILES.includes(name)) && (keys || !BROWSERS.includes(name)));
     await archive.pack(dir, file, {names, more: aside, excludes: skip, onProgress, signal});
   } finally {
     for (const name of extra) fs.rmSync(path.join(dir, name), {force: true});
@@ -187,6 +191,7 @@ export function applyPending(dir, now = new Date(), {tries = 40} = {}) {
     else unlocked(() => fs.renameSync(wanted.import, dir));
     fs.rmSync(path.join(dir, 'manifest.json'), {force: true});
     fs.rmSync(path.join(dir, NOTION_FILE), {force: true});  // a copy for the user to keep; Notion stays the truth
+    noteBefore(dir, done.backup);
     done.imported = true;
     if (notionLeftBehind(dir)) done.notionElsewhere = true;
   }
@@ -239,12 +244,35 @@ export function adoptKeys(storage) {
   return adopted;
 }
 
+// Where this computer's data went at the swap, kept beside its own number until that is settled: the app may end in between.
+const cameFrom = dir => { try { return JSON.parse(fs.readFileSync(path.join(dir, OWN_FILE), 'utf8')).before || ''; } catch { return ''; } };
+function noteBefore(dir, before) {
+  const file = path.join(dir, OWN_FILE);
+  if (before && fs.existsSync(file)) try { writePrivate(file, JSON.stringify({...JSON.parse(fs.readFileSync(file, 'utf8')), before})); } catch { /* unreadable: settled without it */ }
+}
+
 /** Whether an import was swapped in and the app ended before this computer's own number was settled. */
 export const unsettled = storage => fs.existsSync(storage.path(OWN_FILE));
+
+// The browsers' sign-ins are keys: a file with keys brings its own and they win; one without brings none, also one made before exports left them out. This computer's own, in the data it had just before this import (`from`,
+// never an older folder), stay where the file brings none, whoever made it, so nobody signs in again for nothing. Copied: that folder stays whole. (Coordinator's rule, 1 Jan 2027.)
+function keepBrowsers(storage, {from, keys}) {
+  for (const name of BROWSERS) {
+    const was = from && path.join(from, name), here = storage.path(name);
+    try {
+      if (!keys) fs.rmSync(here, {recursive: true, force: true});
+      if (was && fs.existsSync(was) && !fs.existsSync(here)) fs.cpSync(was, here, {recursive: true, mode: fs.constants.COPYFILE_FICLONE, filter: file => !/cache|^Singleton/i.test(path.basename(file))});
+    } catch (error) {
+      fs.rmSync(here, {recursive: true, force: true});
+      appLog('data', 'import: a browser\'s sign-ins were not kept, its sites ask again', {name, error: error.code || 'error'});
+    }
+  }
+}
 
 /** The first start after an import, before anything asks the site: the keys it brings, or this computer still has, then whose install number is used (lib/own-install.js). */
 export function adoptImported(storage, options = {}) {
   const keys = fs.existsSync(path.join(storage.dir, KEYS_FILE)), opened = Object.values(storage.secretsPresent()).some(Boolean);   // before this computer's own backups add theirs
+  keepBrowsers(storage, {from: cameFrom(storage.dir), keys});   // first: the plain keys, which say what kind of file it was, are deleted below
   const kept = adoptBackupKeys(storage);
   if (kept) appLog('data', 'import: keys taken from this computer\'s backup of the same Profile', {from: path.basename(kept.from), names: kept.names});
   adoptKeys(storage);

@@ -22,7 +22,7 @@ import * as consent from './cloud-consent-site.js';
 import * as storeConsent from './store-consent.js';
 import {cloudYes} from './cloud-consent.js';
 import {sending} from './quit-always-on.js';
-import {finishDeleteWith, movedUnseen, seen, settled} from './account-move.js';
+import {finishDeleteWith, movedUnseen, notDeletedThere, seen, settled} from './account-move.js';
 import {heldThere} from './restore.js';
 import {registerRestoreHandlers} from './restore-handlers.js';
 
@@ -43,14 +43,23 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     powerMonitor?.on('resume', () => { moments.note(); if (moments.next()) toWindow('hostedMoment'); });
     onSearchDone(info => { moments.searched(info); if (moments.next()?.moment === 'first') toWindow('hostedMoment', info.trigger === 'first'); });
   }
+  const elsewhere = async () => { await hosted.settleAccount(storage, {}, {atOnce: true}); return movedUnseen(storage); };   // the press was for the account it left (lib/account-move.js)
   const erased = async work => {
-    await hosted.settleAccount(storage, {}, {atOnce: true});
-    if (movedUnseen(storage)) return {ok: false, stored: true};   // before anything else asks the site: the press was for the account it left (lib/account-move.js)
+    if (await elsewhere()) return {ok: false, stored: true};   // before anything else asks the site
     await hosted.pullInbox(storage, engine).catch(() => {}); const done = await eraseKeepingResults(storage, cloudRunsOf(storage), work); if (done.ok || done.partly) await phoneTelegram.turnOff(storage).catch(() => {}); return done; };   // what our servers found is fetched first, and what they sent is collected before and after their copies go
-  if (!DEMO) finishDeleteWith(() => erased(() => hosted.deleteData(storage)));   // before a code moves this computer to another account (lib/email-join.js)
+  const everything = async work => { const done = await erased(work); storeConsent.erasedHere(storage, done); return done; };   // the account's copy goes with it
+  // A "Delete server data" our site has not finished yet, asked again at the start only: our site cannot tell a late delete from a new one, so asked more often it could take a copy another computer agreed to since. Turning Always on on waits for it,
+  // or a delete on its way would take what was just sent.
+  let finishing = null;
+  const finishDelete = () => {
+    if (DEMO || finishing || !hosted.state(storage).deleteOwed) return;
+    finishing = everything(async () => (hosted.state(storage).deleteOwed ? hosted.deleteData(storage) : {ok: true, nothing: true})).catch(() => {}).finally(() => { finishing = null; });
+  };
+  // Before a code moves this computer to another account (lib/email-join.js): one on its way is waited for, and only what is still owed is asked again.
+  if (!DEMO) finishDeleteWith(async () => { await finishing; return hosted.state(storage).deleteOwed ? everything(() => hosted.deleteData(storage)) : {ok: true}; });
   // What the start does for Always on, once it is known whether it is on.
   const begin = () => {
-    if (!DEMO && hosted.state(storage).deleteOwed) erased(() => hosted.deleteData(storage)).catch(() => {});   // a "Delete server data" our site has not finished yet
+    finishDelete();
     if (!DEMO && hosted.state(storage).on && !hosted.state(storage).deleteOwed) { hosted.pushConfig(storage).catch(() => {}); hosted.pushSchedule(storage).then(done => { if (done.ok && !done.skipped) toWindow('hostedArrived', {added: 0}); }).catch(() => {}); }   // the profile, search settings and How-often hours as they are now (they may have changed since)
   };
   // An import brought this number back: our site is asked first, every minute until it answers (lib/hosted-search.js askAfterImport). -> whether it is known.
@@ -68,8 +77,8 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   ipcMain.handle('hostedState', async () => {
     if (!await Promise.race([known(), new Promise(done => setTimeout(() => done(false), ANSWER_MS).unref?.())])) return {...hosted.state(storage), unsure: true, available: false, open: true, schedule: null};
     if (!DEMO) { await hosted.settleAccount(storage).catch(() => {}); seen(storage); }   // before the card is drawn: which account is this (lib/account-move.js)
-    const [open, schedule] = await Promise.all([DEMO ? true : hosted.isOpen(storage), !DEMO && hosted.state(storage).on ? hosted.schedule(storage) : null]);   // together: one slow answer does not wait for the other
-    return {...hosted.state(storage), awayDays: PAUSE_AFTER_DAYS, canRun: !DEMO && hosted.canRun(storage), canGetKey: DEMO ? demoFirst : hosted.canGetKey(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
+    const [open, schedule, stillHeld] = await Promise.all([DEMO ? true : hosted.isOpen(storage), !DEMO && hosted.state(storage).on ? hosted.schedule(storage) : null, !DEMO && hosted.stillHeld(storage)]);   // together: one slow answer does not wait for the other
+    return {...hosted.state(storage), notDeletedThere: !DEMO && notDeletedThere(storage), stillHeld, awayDays: PAUSE_AFTER_DAYS, canRun: !DEMO && hosted.canRun(storage), canGetKey: DEMO ? demoFirst : hosted.canGetKey(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
   });
   // Picking "On our servers" with no key here: the free key, then whether our servers take a schedule (the site can only say so to an install with a key).
   ipcMain.handle('hostedKey', async () => {
@@ -79,6 +88,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   });
   ipcMain.handle('hostedOn', async (_, given) => {
     if (DEMO) return {ok: true};
+    await finishing;
     // The question about the data comes first (lib/cloud-consent-site.js): the window asks and calls again with the version the person agreed to.
     const key = await hosted.ensureKey(storage), {version: asks, copy} = key.ok ? await consent.askFirst(storage) : {version: 0, copy: false};
     // Another computer of this person has Always on: turning it on here would write over that copy, so the window asks first ("Restore it, or replace it?").
@@ -113,8 +123,8 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   });
   ipcMain.handle('storeConsentHeld', async () => (DEMO ? demoHeld() : storeConsent.held(storage)));
   ipcMain.handle('storeConsentWithdraw', async () => (DEMO ? {ok: true} : storeConsent.withdraw(storage)));
-  ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : erased(() => hosted.turnOff(storage))));
-  ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; await forgetPhones().catch(() => {}); return erased(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
+  ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : everything(() => hosted.turnOff(storage))));
+  ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; if (await elsewhere()) return {ok: false, stored: true}; await forgetPhones().catch(() => {}); return everything(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
   ipcMain.handle('hostedPush', async () => (DEMO || !hosted.state(storage).on ? {ok: true} : hosted.pushConfig(storage)));
   // The Test row on our servers' card (renderer/pages/always-on-test.js): one real run, then its steps. The demo ticks through the same steps without touching the site.
   ipcMain.handle('hostedTestStart', async () => (DEMO ? {ok: true, run: 'demo', since: Date.now()} : hosted.testStart(storage).then(done => ({...done, since: Date.now()}))));

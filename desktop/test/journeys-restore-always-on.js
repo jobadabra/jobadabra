@@ -10,6 +10,7 @@ import {listBoardsWith} from '../lib/hosted-search.js';
 import {registerNotifyHandlers} from '../lib/notify-handlers.js';
 import {asked, check, settle} from '../lib/quit-always-on.js';
 import {leftToReconnect} from '../renderer/after-import-model.js';
+import {model} from '../renderer/hosted-words.js';
 
 const ME = 'alex@example.com', KEY = `JPF1.install-0002.${'a'.repeat(32)}`;
 const OLD = {profile: 'Alex, a nurse in Bern', search: {target_roles: ['nurse']}};
@@ -27,7 +28,7 @@ function world(t, files = {}) {
     'POST /api/hosted/restore/start': () => [200, {ok: true, minutes: 10}],
     'POST /api/hosted/restore/verify': body => (body.code === '123456' ? [200, {ok: true, minutes: 15}] : [400, {ok: false, error: 'wrong', left: 4}]),
     'POST /api/hosted/restore/take': () => [200, {ok: true, found: true, copiedAt: '2026-12-28T15:40:00Z', config: site.copy, jobs: 0}],
-    'GET /api/hosted/schedule': () => (site.down ? [503, {}] : [200, {ok: true, schedule: {state: 'on'}}]),
+    'GET /api/hosted/schedule': () => (site.down ? [503, {}] : site.away ? [200, {ok: true, copy: site.awayCopy, schedule: site.awayRow || null}] : [200, {ok: true, schedule: {state: 'on'}}]),
     'PUT /api/hosted/schedule': () => { site.by = 'new'; return [200, {ok: true}]; },
     'PUT /api/hosted/config': async body => { await site.slow; site.landedOn = site.mine ? 'theirs' : 'own'; site.copy = body; return [200, {ok: true}]; },
     'PUT /api/account/email': ({email}) => (email === ME && !site.mine ? [409, {ok: false, error: 'taken'}] : [200, {ok: true, email, confirmed: true}]),
@@ -41,6 +42,7 @@ function world(t, files = {}) {
       return site.lost ? [503, {}] : [200, {ok: true}];
     },
     'DELETE /api/hosted/data': async () => { if (site.noDelete) return [503, {}]; await site.slow; site.deleted++; site.deletedOf = site.mine ? ME : 'new@example.com'; return [200, {ok: true, everything: true}]; },
+    'DELETE /api/store/consent': () => { if (!site.takesBack) return [503, {}]; site.takenBackOf = site.mine ? ME : 'new@example.com'; return [200, {ok: true}]; },
     'GET /api/hosted/inbox': () => [200, {ok: true, matches: []}],
   };
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
@@ -48,7 +50,7 @@ function world(t, files = {}) {
     return Response.json(body, {status});
   });
   registerNotifyHandlers({ipcMain: {handle: (name, run) => handles.set(name, run)}, storage, DEMO: false, log: () => {}});
-  const start = () => registerHostedHandlers({DEMO: false, dialog: {}, engine: async () => ({code: 0, stdout: ''}), getWindow: () => null, ipcMain: {handle: (name, run) => handles.set(name, run)}, powerMonitor: null, storage, toWindow: () => {}});
+  const start = () => registerHostedHandlers({DEMO: false, dialog: {}, forgetPhones: async () => { site.phonesForgotten = true; }, engine: async () => ({code: 0, stdout: ''}), getWindow: () => null, ipcMain: {handle: (name, run) => handles.set(name, run)}, powerMonitor: null, storage, toWindow: () => {}});
   start();
   return {kept, site, storage, restart: start, pulled: () => new Promise(resolve => setTimeout(resolve, 50)), invoke: (name, ...args) => handles.get(name)({}, ...args)};
 }
@@ -268,4 +270,48 @@ test('scenario: the profile was being read for our servers while the code moved 
   read([]);
   assert.equal((await push).skipped, true);
   assert.deepEqual(site.copy, OLD);
+});
+
+test('scenario: taking back the yes to the copy was not confirmed yet: a code waits until the old account\'s copy is deleted', async t => {
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  t.after(() => { delete process.env.JOBADABRA_SERVER_STORE; });
+  const {site, kept, invoke} = await joining(t);
+  Object.assign(kept, {storeConsent: {yes: null, owed: 5}, hostedSearch: {...kept.hostedSearch, on: false, copiedAt: ''}});
+  assert.equal((await invoke('notifyJoin', '123456')).ok, false);
+  assert.deepEqual([site.asked, site.mine, kept.storeConsent.owed], [undefined, false, 5], 'our site does not confirm it: the code was not sent');
+  site.takesBack = true;
+  assert.equal((await invoke('notifyJoin', '123456')).ok, true);
+  assert.deepEqual([site.takenBackOf, site.mine, kept.storeConsent], ['new@example.com', true, null]);
+});
+
+test('scenario: "Delete server data" on a card drawn before this computer changed accounts: nothing is deleted, the phones stay, and a delete asked for while the move was open is said to be undone', async t => {
+  const w = await unsure(t, 'answer'), {site, kept, invoke} = w;
+  assert.equal((await invoke('hostedDelete')).ok, false, 'the site cannot be asked: owed');
+  site.phonesForgotten = false;
+  later(w);
+  assert.deepEqual(await invoke('hostedDelete'), {ok: false, stored: true});
+  assert.deepEqual([site.phonesForgotten, site.deleted, site.copy, kept.hostedSearch.deleteOwed], [false, 0, OLD, false]);
+  const shown = await invoke('hostedState');
+  assert.equal(shown.notDeletedThere, true);
+  assert.match(model(shown).held, /^Not deleted: this computer changed accounts first/);
+  assert.equal(model(shown).erase, false, 'this is the other account');
+  // Back with a code for the old address: the site says it still holds that data, so the button the sentence promises is there, and the delete really clears it.
+  Object.assign(site, {lost: '', silent: false, away: true, awayCopy: true});
+  Object.assign(kept, {notifyJoin: {by: ['email'], email: 'new@example.com', at: new Date().toISOString()}, accountCheck: {to: 'new@example.com', from: ME, at: '2026-12-31T00:00:00Z'}});   // clock: relative the code under test compares it with its own now
+  site.mine = false;
+  const back = await invoke('hostedState');
+  assert.deepEqual([back.notDeletedThere, back.stillHeld, model(back).erase, model(back).held], [false, true, true, '']);
+  site.down = true;
+  assert.equal(model(await invoke('hostedState')).erase, false, 'no answer: nothing is claimed, and it is asked again');
+  site.down = false;
+  assert.equal((await invoke('hostedDelete')).ok, true);
+  assert.deepEqual([site.deletedOf, kept.accountLeft], ['new@example.com', null]);
+  site.awayCopy = false;
+  // Deleted from another computer meanwhile: only the "off" row is left there, so there is nothing to offer and nothing to say.
+  Object.assign(kept, {accountLeft: {at: new Date().toISOString(), email: 'new@example.com', back: true}});   // clock: relative the code under test compares it with its own now
+  site.awayRow = {state: 'off'};
+  assert.equal(model(await invoke('hostedState')).erase, false);
+  assert.equal(kept.accountLeft, null);
+  const after = model(await invoke('hostedState'));
+  assert.deepEqual([after.erase, /^Not deleted/.test(after.held)], [false, false]);
 });

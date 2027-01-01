@@ -88,6 +88,17 @@ test('jobs that could not be read do not move the date the copy was last up to d
   assert.equal(run.state().copiedAt, '2026-12-30T10:00:00.000Z');
 });
 
+test('the words changed: nothing is sent until a new yes, and the card still says when the copy was made', async () => {
+  const mine = {storeCopiedAt: '2026-12-31T10:00:00.000Z', storeStopped: 'taken'}, storage = {settings: () => mine, saveSettings: patch => Object.assign(mine, patch)};
+  let there = true;
+  const run = createStoreRun(storage, {env: ON, log: () => {}, parts: {agreed: () => false, copyKept: () => there, readTables: async () => assert.fail('nothing is read')}});
+  await run.run();
+  assert.deepEqual(run.state(), {stopped: null, copiedAt: '2026-12-31T10:00:00.000Z'});
+  there = false;
+  await run.run();
+  assert.deepEqual([run.state().copiedAt, mine.storeCopiedAt], [null, null]);
+});
+
 test('changes are sent once, after a quiet moment; the same value again asks for nothing; a refusal still waits', async t => {
   t.mock.timers.enable({apis: ['setTimeout']});
   const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };

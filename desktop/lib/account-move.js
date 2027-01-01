@@ -40,13 +40,31 @@ export async function landed(storage, ms = LANDS_MS) {
 
 /** Whether nobody can say yet which account this computer is on. */
 export const unsure = storage => !!storage.settings().accountCheck;
-/** The code for the account of `to` goes out now. */
-export const began = (storage, to) => storage.saveSettings({accountCheck: {to: lower(to), at: new Date().toISOString()}});
+/** The code for the account of `to` goes out now; `from`: the one it is on. */
+export const began = (storage, to, from = '') => storage.saveSettings({accountCheck: {to: lower(to), ...(from ? {from: lower(from)} : {}), at: new Date().toISOString()}});
 /** Nothing moved, or the person chose "Replace it" knowing that a copy is there. Writes only when something was open. */
 export const settled = storage => { if (unsure(storage)) storage.saveSettings({accountCheck: null}); };
+// The yes to the account's copy, and what follows from it (lib/settings-snapshot.js storeConsent), belong to the account it left: kept, they would copy to the other account, or delete its copy, unasked.
+const STORE = ['storeConsent', 'storeId', 'storeStopped', 'storeCopiedAt', 'storeAsked'];
+// A delete the person asked for while the move was still open can no longer be done from here (the old account does not know this computer any more), so the card says so for a while, and offers the delete again once
+// this computer is back on that account (Server applying's read, 1 Jan 2027). `accountLeft`: {at, email: the account it was asked for, back}.
+const TELL_MS = 14 * 24 * 3600 * 1000;
+function leftBehind({hostedSearch: always, storeConsent, accountCheck, accountLeft}) {
+  if (always?.deleteOwed || always?.ask?.owed || storeConsent?.owed) return {accountLeft: {at: new Date().toISOString(), email: lower(accountCheck?.from || always?.email), ...(storeConsent?.owed ? {copy: true} : {})}};
+  if (!accountLeft) return {};
+  const back = !!accountLeft.email && accountLeft.email === accountCheck?.to;
+  return {accountLeft: {...accountLeft, back, ...(back ? {copy: undefined} : {})}, ...(back && accountLeft.copy ? {storeConsent: {yes: null, owed: Date.now()}} : {})};   // the copy they asked to delete: owed again, once, or copying would go on there
+}
+/** Whether a delete asked for here was left undone at the account this computer moved away from. */
+export const notDeletedThere = (storage, now = Date.now()) => { const left = storage.settings().accountLeft; return !!left && !left.back && now - Date.parse(left.at) < TELL_MS; };
+/** Whether this computer is back on the account whose delete was left undone: the site then says what it still holds. */
+export const backThere = storage => !!storage.settings().accountLeft?.back;
+/** That matter is over: the site holds nothing of it any more, or the person chose to keep something there again. */
+export const nothingLeft = storage => { if (backThere(storage)) storage.saveSettings({accountLeft: null}); };
+const noStore = storage => Object.fromEntries(STORE.filter(key => storage.settings()[key] != null).map(key => [key, null]));
 /** It is on the other account: Always on is off here and no copy there counts as ours, so the next "Turn on" asks. A delete still owed was for the account it left, and must never reach this one. */
 export function moved(storage) {
-  storage.saveSettings({accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false, ask: undefined}});
+  storage.saveSettings({...noStore(storage), ...leftBehind(storage.settings()), accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false, ask: undefined}});
   log('hosted', 'this computer is on another account now: Always on is off here');
 }
 

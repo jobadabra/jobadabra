@@ -3,8 +3,8 @@
 //  - the file brings the number's key and secret in a way that opens (made with keys, or opened where it was made, whose sealed keys open): the number stays, as before. A key that merely stands in an older file's settings
 //    proves nothing: that file's secret opens only on the computer that made it, and our site refuses the number without it. For that the export carries the site's keys once more,
 //    sealed and naming the machine (SEALED): an own-AI person's key is in the settings only, and after a reset nothing else could bring it back (review of #5547, 31 Dec 2026);
-//  - the same computer: it keeps its number, and what the file left out is put back;
 //    What our servers do for that number may have changed since the file was made: its Always on answer is set aside and our site is asked first (lib/hosted-search.js askAfterImport);
+//  - the same computer: it keeps its number, and what the file left out is put back, its own Always on answer included;
 //  - another computer: it keeps ITS number and keys, and joins the account with a mailed code like any new one. Always on is then off here, and Focus says so (renderer/after-import-model.js).
 // Why the number cannot stay without its key: the site gives a number its AI key once (jobadabra-web shared/first-key.js), so the computer would have no Built-in AI and no Always on for good.
 // Invariants: the running app hands this computer's own over in OWN_FILE (plain, readable by this user only: on Windows what sealed it does not outlive the swap), read once at the next start and deleted, never exported.
@@ -21,7 +21,7 @@ const TIED = ['telemetryId', ...TOKENS, 'deviceProof', 'plan', 'trialServer'];  
 const ADDRESS = ['notifyEmail', 'notifyEmailAt', 'notifyJoin', 'emailConsent'];
 // What this computer last said about what our servers do for it. On the same computer a file's older answer never wins: Always on would look off while it runs, or a delete long done would be asked again.
 // So does the open question which account it is on (lib/account-move.js): another computer's would hold this one's uploads back.
-const ANSWERS = ['hostedSearch', 'phoneTelegram', 'cloudConsent', 'heldCopy', 'alwaysOnGmail', 'accountCheck', 'accountMoved'];
+const ANSWERS = ['hostedSearch', 'phoneTelegram', 'cloudConsent', 'heldCopy', 'alwaysOnGmail', 'accountCheck', 'accountMoved', 'accountLeft'];
 const SECRETS = [TRIAL_KEY, REPO_KEY, DEVICE_SECRET], SLOT = 'ANTHROPIC_API_KEY';
 const pick = (from, names) => Object.fromEntries(names.filter(name => from[name] !== undefined).map(name => [name, from[name]]));
 const keyFor = (key, install) => String(key || '').startsWith(`JPF1.${install}.`);
@@ -88,6 +88,7 @@ function replace(storage, own) {
   storage.saveSettings({...none, ...Object.fromEntries(ANSWERS.filter(name => name !== 'hostedSearch').map(name => [name, own?.answers?.[name]])), ...noGmail, ...own?.settings, ...licenseOf(settings, own?.licenseKey),
     ...(theirs || mine ? {hostedSearch: {...theirs, on: false, deleteOwed: false, deletedAt: '', after: 0, copiedAt: '', hoursHeld: 0, ask: undefined, ...mine, email: mine?.email || theirs?.email || ''}} : {}),
     ...(stopped && settings.afterImport ? {afterImport: {...settings.afterImport, always: true}} : {})});
+  if (/^JPF1\./.test(storage.secret(SLOT) || '') && !keyFor(storage.secret(SLOT), own?.settings?.telemetryId)) storage.setSecret(SLOT, '');   // older files keep the site's key for their number here; where the seal is worth nothing it opens anywhere
   for (const name of SECRETS) { storage.keepUnopened(name); storage.setSecret(name, own?.secrets[name] || ''); }   // one this computer cannot open would never be made again (lib/device-proof.js made)
 }
 

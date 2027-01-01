@@ -26,11 +26,25 @@ export function storeLists(copy, focus = [], applying = []) {
   }), applying: copy.applying.map((row, i) => ({...row, url: rows[i]?.url || ''}))};
 }
 
+// What the log says of a round that ended well but did not copy everything.
+const remarks = ({differs, invalid, held}) => [
+  differs && ['the copy kept its own value for some rows', {rows: differs}],
+  invalid && ['the copy cannot take some rows as they are: they go again when they change', {rows: invalid}],
+  held && ['deletes held back: most of a table is gone here', {reason: held}],
+].filter(Boolean);
+
+// The person's own changes under their jobs' link keys, for the push; nothing when none are noted, or their keys cannot be read: they then go without an age.
+async function noted(storage, readLinks) {
+  const mine = changes(storage), urls = Object.keys(mine);
+  const keys = urls.length ? await readLinks(storage, urls).catch(() => null) : null;
+  return keys ? {changed: byKey(mine, keys)} : {};
+}
+
 /**
  * -> {run(), changed(name, value), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'restarted' | 'many gone' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
  * `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
 export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
-  const use = {agreed: storeConsent.agreed, readLinks, readTables, pushStore, ...parts};
+  const use = {agreed: storeConsent.agreed, copyKept: storeConsent.copyKept, readLinks, readTables, pushStore, ...parts};
   let running = null, waitUntil = 0, waitedOn = '';
   const yes = () => storage.settings().storeConsent?.yes?.at || '';   // a new yes ends the wait: the person did what a refusal asks for
   const kept = () => ({stopped: storage.settings().storeStopped || null, copiedAt: storage.settings().storeCopiedAt || null});
@@ -39,23 +53,22 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
 
   async function once() {
     if (off() || (now() < waitUntil && yes() === waitedOn)) return null;
-    if (!use.agreed(storage)) { say({stopped: null, copiedAt: null}); return null; }
+    if (!use.agreed(storage)) { say({stopped: null, ...(use.copyKept(storage) ? {} : {copiedAt: null})}); return null; }   // a yes to older words: nothing is sent, and the copy is still as old as it was
     const tables = await use.readTables(storage).catch(() => undefined);   // not read: the jobs are left as they are
     const shown = tables && await lists?.().catch(() => null);   // without the jobs no row could name its job: the lists wait
     let cut = shown ? storeLists(shown.copy, shown.focus, shown.applying) : null;
     // A row's link may be spelled another way than its job's: without the keys the lists wait, or such rows would look gone and be taken off the phone.
     const links = cut && await use.readLinks(storage, cut.applying.map(row => row.url).filter(Boolean)).catch(() => null);
-    const mine = tables ? changes(storage) : {};
-    const keys = Object.keys(mine).length ? await use.readLinks(storage, Object.keys(mine)).catch(() => null) : null;   // not read: they go without an age
-    const pushed = await use.pushStore(storage, {tables, ...(keys ? {changed: byKey(mine, keys)} : {}), ...(links ? {lists: {...cut, links}, made: shown.copy.made, language: shown.copy.language} : {})});
+    const ages = tables ? await noted(storage, use.readLinks) : {};
+    const pushed = await use.pushStore(storage, {tables, ...ages, ...(links ? {lists: {...cut, links}, made: shown.copy.made, language: shown.copy.language} : {})});
     if (pushed.ok) {
       // Also when there was nothing to send; never when the jobs could not be read: nothing current was copied then.
       say({stopped: pushed.held || null, ...(tables ? {copiedAt: new Date(now()).toISOString()} : {})});
-      if (pushed.differs) log('the copy kept its own value for some rows', {rows: pushed.differs});
-      if (pushed.held) log('deletes held back: most of a table is gone here', {reason: pushed.held});
+      for (const [line, more] of remarks(pushed)) log(line, more);
     }
     else {
       if (['not trusted', 'taken', 'restarted'].includes(pushed.reason)) { waitUntil = now() + UNTRUSTED_MS; waitedOn = yes(); say({stopped: pushed.reason}); }
+      if (pushed.reason === 'full') say({stopped: 'full'});   // said until a round ends well: deletes here make room
       log('the copy was not brought up to date', {reason: pushed.reason});
     }
     return pushed;
@@ -88,6 +101,6 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     setInterval(run, EVERY_MS).unref?.();
     powerMonitor?.on('resume', () => setTimeout(run, AWAKE_MS).unref?.());
   }
-  const state = () => (off() || !use.agreed(storage) ? {stopped: null, copiedAt: null} : kept());
+  const state = () => (off() || !(use.agreed(storage) || use.copyKept(storage)) ? {stopped: null, copiedAt: null} : kept());
   return {run, changed, start, state};
 }

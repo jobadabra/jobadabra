@@ -1,5 +1,6 @@
 // Journey: a lost computer, its weekly backup opened on a new one (31 Dec 2026): the backup holds none of the old computer's own keys, the new one gets its own AI key, and Focus says Always on has to be turned on again (lib/own-install.js).
 // Why the key matters: the site gives a number its key once, so a new computer that went on under the old number without its key would have no Built-in AI. Loaded by unit/main/journeys.test.js.
+import {askAfterImport} from '../lib/hosted-search.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -103,4 +104,14 @@ test('scenario: a file with a yes to our servers opened on another computer: wit
     await repeatNo(next, site);
     assert.deepEqual(calls.filter(call => !call.startsWith('GET')), tells, name);
   }
+});
+
+test('after an import, a page with no schedule in it is no answer: nothing is called off, no delete goes, and it is asked again', async () => {
+  const kept = {siteTokens: {}, hostedSearch: {on: false, email: 'alex@example.com', ask: {owed: true}}}, key = `JPF1.install-0001.${'a'.repeat(32)}`;
+  const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch), secret: name => (name === 'ANTHROPIC_API_KEY' ? key : ''), setSecret: () => {}};
+  const answers = [new Response('<html>sign in to the network</html>'), Response.json({ok: true, schedule: null})], fetcher = async () => answers.shift();
+  assert.equal(await askAfterImport(storage, {fetcher}), false);
+  assert.deepEqual([kept.hostedSearch.ask, kept.hostedSearch.deleteOwed], [{owed: true}, undefined]);
+  assert.equal(await askAfterImport(storage, {fetcher}), true);
+  assert.deepEqual([kept.hostedSearch.ask, kept.hostedSearch.on, kept.hostedSearch.deleteOwed], [undefined, false, true]);
 });

@@ -305,3 +305,33 @@ test('a row answered "busy" stays to be sent, and the round does not count as co
   assert.equal(run.state().copiedAt, null);
   assert.equal(JSON.parse(mac.files[STATE_FILE]).pending.length, 1);
 }));
+
+test('a full copy: the round stops and the card keeps the older time, but what was deleted here still goes, and the rest once there is room', on(async () => {
+  const site = server(), mac = computer(), many = Array.from({length: OPS_MAX + 5}, (_, i) => job(`n${i}`));
+  let full = false;
+  const post = async batch => { if (!full) return site.post(batch); site.requests.push(batch); return {ok: true, results: batch.map(op => ({opId: op.opId, ...(op.delete ? site.apply(op) : {status: 'refused', why: 'full'})}))}; };
+  const settings = mac.settings(), all = {now: [job('a'), job('b'), job('c')]};
+  let clock = Date.parse('2027-01-01T08:00:00Z');
+  const copy = createStoreRun(mac, {env: {JOBADABRA_SERVER_STORE: '1'}, now: () => clock, parts: {readTables: async () => tables(...all.now), readLinks: async () => ({}), pushStore: (storage, options) => pushStore(storage, {...options, post})}});
+  assert.equal((await copy.run()).ok, true);
+  const first = settings.storeCopiedAt;
+  full = true; clock += 3600_000; all.now = [job('a'), job('b'), ...many]; site.requests.length = 0;
+  assert.deepEqual(await copy.run(), {ok: false, reason: 'full', sent: 1});
+  assert.deepEqual([settings.storeCopiedAt, settings.storeStopped], [first, 'full'], 'nothing new was taken: the older time stays, and the card says why');
+  assert.equal(site.records.has('applications/c'), false, 'the deleted one is gone there too');
+  assert.equal(site.requests.length, 2, 'one refused request, one for the delete');
+  full = false; clock += 3600_000;
+  assert.equal((await copy.run()).ok, true);
+  assert.equal(site.records.size, many.length + 2);
+  assert.notEqual(settings.storeCopiedAt, first);
+  assert.equal(settings.storeStopped, null);
+}));
+
+test('a row the copy cannot take is never counted as sent: reported, told once, and sent again only when it changes', on(async () => {
+  const site = server(), mac = computer();
+  const post = async batch => { site.requests.push(batch); return {ok: true, results: batch.map(op => ({opId: op.opId, ...(op.set?.title === 'Bad' ? {status: 'invalid'} : site.apply(op))}))}; };
+  const go = title => pushStore(mac, {tables: tables(job('a'), job('b', {title})), post});
+  assert.deepEqual(await go('Bad'), {ok: true, sent: 1, differs: 1, invalid: 1});
+  assert.deepEqual(await go('Bad'), {ok: true, sent: 0, differs: 1}, 'not asked again, and still not called copied');
+  assert.deepEqual(await go('Nurse'), {ok: true, sent: 1});
+}));
