@@ -17,6 +17,7 @@ reports the answer (`answer`) when it fetches another way (the headless browser)
   Its age is counted from the site's last slow-down.
 Tests: tests/unit/sources/test_host_pace.py (fake local server, every reader in the class).
 """
+import contextlib
 import email.utils
 import ipaddress
 import json
@@ -46,6 +47,19 @@ FILE = None         # tests point it at a temp file; else data/host_pace.json
 
 _lock = threading.Lock()
 _state = None       # domain -> {'gap', 'calm', 'ok', 'at'}; 'next' (the next free slot) lives only in this process
+
+
+@contextlib.contextmanager
+def patient(until, floor=0.0):
+    """While the block runs, this thread may wait in OUR queue for a site until `until` (a clock() time) instead of MAX_WAIT, its requests at least `floor` seconds
+    apart. The site's own waits are as for everyone: one that asks for more than MAX_WAIT is Busy. For the central scout's slow lanes (src/scout_lanes.py)."""
+    thread = threading.current_thread()   # kept on the thread itself: it lasts as long as the block, and no module state
+    before = getattr(thread, 'pace_queue', None)
+    thread.pace_queue = (until, floor)
+    try:
+        yield
+    finally:
+        thread.pace_queue = before
 
 
 class NotAsked(Exception):
@@ -120,12 +134,14 @@ def turn(url):
     with _lock:
         line = _line(_load(), key)
         now = clock()
-        if line['calm'] - now > MAX_WAIT:
-            raise Busy(url, line['calm'])
+        queue = getattr(threading.current_thread(), 'pace_queue', None)
+        until, floor = queue or (now + MAX_WAIT, 0.0)
+        if line['calm'] - now > MAX_WAIT or (queue and line['gap'] > MAX_WAIT):   # the site needs longer than we wait
+            raise Busy(url, max(line['calm'], now + line['gap']))
         at = max(line.get('next', 0), line['calm'], now)
-        if at - now > MAX_WAIT:   # the queue of waiting requests counts too, not only the site's calm-until (23 Oct 2026: 6 workers x a 120 s gap = minutes asleep)
+        if at > until:   # the queue of waiting requests counts too, not only the site's calm-until (23 Oct 2026: 6 workers x a 120 s gap = minutes asleep)
             raise Busy(url, at)
-        line['next'] = at + line['gap']
+        line['next'] = at + max(line['gap'], floor)
         line['recent'] = [t for t in line.get('recent', []) if t > at - BURST_WINDOW] + [at]
     if at > now:
         sleep(at - now)

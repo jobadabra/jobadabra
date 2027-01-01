@@ -97,7 +97,7 @@ POOL_CALL = re.compile(r'\b(pool|executor|_worker)\.(submit|map)\(\s*(?!slots\.c
 # Pools whose work never reaches a slot, or never runs under a FIRST or LATER caller: (file, the function handed to the pool) -> why.
 NO_CARRY = {
     ('src/scout_run.py', 'check'): 'the scout runs after the slice, always at NORMAL (at its 500-line limit)',
-    ('src/scout_index.py', 'check'): 'the central scout, on CI, always at NORMAL',
+    ('src/scout_index.py', 'first'): 'the central scout, on CI, always at NORMAL',
     ('src/scout_notion.py', 'check'): 'Notion feed rows, no AI',
     ('src/doctor.py', '_safe'): 'the doctor screen, no search',
     ('src/stores/job_page.py', 'stores.applications.sections'): 'store reads, no AI',

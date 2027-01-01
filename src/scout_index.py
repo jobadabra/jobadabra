@@ -14,7 +14,7 @@ from collections import Counter
 from . import read_methods
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime, timedelta
-from . import geo, pool_tags, regions, scout_asked, scout_carry, scout_core, scout_kind_counts, scout_timing, scout_title_seed
+from . import geo, pool_tags, regions, scout_asked, scout_carry, scout_lanes, scout_core, scout_kind_counts, scout_timing, scout_title_seed
 from .notion import cron_runs
 from .sources import ats, careers, host_pace
 from .scout_core import OUTCOMES, ensure_tables, _get_text, clean_name, key_for, now
@@ -217,15 +217,17 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
                     entry['recipe'] = recipe
             return {**entry, 'fits': tags} if tags else entry
         except Exception as error:  # noqa: BLE001 — a dead feed is reported, not fatal
-            return {'company': meta['company'], 'ats': system, 'slug': slug, 'error': f'{type(error).__name__}: {error}', 'busy': isinstance(error, host_pace.Busy), 'unasked': scout_asked.never(error)}
+            return {'company': meta['company'], 'ats': system, 'slug': slug, 'error': f'{type(error).__name__}: {error}', 'busy': isinstance(error, host_pace.Busy), 'unasked': scout_asked.never(error), 'slow': error}
 
     items = scout_carry.order(db, list(known.items()), today) if carry else list(known.items())
     judged_before = scout_carry.mixes(db) if carry else {}
     pool = ThreadPoolExecutor(max_workers=workers)
+    lanes = scout_lanes.Lanes(deadline, paced=carry)
     timing = scout_timing.feed_pass(workers) if carry else contextlib.nullcontext()   # the central run only: where the workers' time goes (jobadabra-lab #87)
     try:
         with timing, scout_asked.watching():
-            futures = [(item, pool.submit(check, item)) for item in items]
+            first = lanes.reading(check)
+            futures = [(item, pool.submit(first, item)) for item in items]
             # No waiting past the deadline (+ a short grace): a fetch already under way may sit for minutes behind a slow site, and the job's limit does not
             # wait for it (23 Oct 2026: 20 workers were in a fetch when the run was cancelled). Such a feed is skipped, and carried over when `carry` is on.
             stop = None if deadline is None else deadline + FETCH_GRACE_S
@@ -235,8 +237,10 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
                     results.append(future.result(timeout=None if stop is None else max(0.0, stop - time.monotonic())))
                 except FutureTimeout:
                     results.append({'skipped': True, 'ats': system, 'slug': slug})
+            results = lanes.collect(results, stop)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
+        lanes.close()
     skipped = sum(1 for r in results if r.get('skipped'))
     left_over = [(r['ats'], r['slug']) for r in results if r.get('skipped')]
     if skipped:

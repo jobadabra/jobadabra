@@ -51,6 +51,19 @@ class OrderByNeedTest(unittest.TestCase):
 
 
 
+class JobsBeforeEmptyTest(unittest.TestCase):
+    """A slowed site may not be read to the end in one run (src/scout_lanes.py): of the feeds read the same day, those that listed jobs go first."""
+    def test_within_one_day_feeds_with_jobs_come_first_and_an_older_empty_feed_still_before_them(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        db = job_store.connect(Path(tmp.name) / 'j.sqlite').__enter__()
+        db.executescript(scout.TABLES)
+        for slug, day, jobs in (('empty', '2026-11-05', 0), ('hiring', '2026-11-05', 4), ('older-empty', '2026-11-03', 0)):
+            scout_carry.keep(db, [{'ats': 'lever', 'slug': slug, 'checked': day, 'jobs': jobs, 'kinds': {'software': 1.0}}], day)
+        order = scout_carry.order(db, [(('lever', slug), {}) for slug in ('empty', 'hiring', 'older-empty')], '2026-11-09')
+        self.assertEqual([item[0][1] for item in order], ['older-empty', 'hiring', 'empty'])
+
+
 class FailedFeedsWaitTest(unittest.TestCase):
     """Why (29 Dec 2026): a feed that never answered had no row, so it counted as never read and led every run; about 1,500 of each run's 2,100 reads went to them,
     the good feeds were re-verified too slowly, a cohort passed CARRY_DAYS together and every publish was refused (13,267 feeds frozen from 24 Dec)."""
