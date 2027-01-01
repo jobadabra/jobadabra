@@ -145,9 +145,10 @@ def record_ops(folder, before, records, now=None):
     for table in TAKEN:
         there = {(base.url_key(d['url']) if table == 'matches' else d['name'].casefold()): (row_id, rev, d) for row_id, (rev, d) in records.get(table, {}).items()}
         for key, row in after[table].items():
-            old = before.get(table, {}).get(key)
-            changed = {k: v for k, v in row.items() if k != 'id' and (old is None or old.get(k) != v)}
             row_id, rev, held = there.get(key, ('', 0, None))
+            # Why (1 Jan 2027, Codex on #5598): a row only the old state file held is also in `before`; the account has none, so it goes up whole.
+            old = None if held is None else before.get(table, {}).get(key)
+            changed = {k: v for k, v in row.items() if k != 'id' and (old is None or old.get(k) != v)}
             if set(changed) == {'last_update'}:
                 changed = {}
             posting = _posting(row, held, texts.get(key), now) if table == 'matches' else None

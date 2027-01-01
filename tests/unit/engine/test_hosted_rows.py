@@ -150,6 +150,16 @@ class Rows(unittest.TestCase):
         with closing(sqlite3.connect(folder / 'data' / 'tracker.sqlite')) as db:
             self.assertEqual(db.execute('SELECT stage FROM applications').fetchall(), [('Applied',)])
 
+    def test_what_only_the_old_state_file_held_reaches_the_account_whole(self):
+        folder = Path(tempfile.mkdtemp())
+        (folder / 'data').mkdir(parents=True)
+        stores = hosted_database._open(folder)
+        stores.matches.upsert({'url': job(1)['url'], 'title': 'Role 1', 'company': 'Example', 'fit': 80, 'status': 'Open'})
+        stores.matches.db.close()
+        before = hosted_database.take_records(folder, {})   # the account has no row for it
+        [op] = hosted_database.record_ops(folder, before, {})
+        self.assertEqual((op['table'], op['base'], op['set']['title'], op['set']['fit']), ('matches', 0, 'Role 1', 80))
+
     def test_seeing_a_job_again_does_not_rewrite_it(self):
         folder = Path(tempfile.mkdtemp())
 
