@@ -6,9 +6,9 @@ import {LIMITS, phoneLists} from '../../../lib/phone-lists.js';
 const NOW = Date.parse('2026-12-24T10:00:00Z');
 // The owner approved these fields and no others (24 Dec 2026). A new one is their decision, on the design page and on /privacy first.
 const FIELDS = {
-  top: ['version', 'made', 'language', 'focus', 'jobs', 'applying'],
+  top: ['version', 'made', 'language', 'atLeast', 'focus', 'jobs', 'applying'],
   focus: ['kind', 'title', 'company', 'line', 'due', 'tone', 'button', 'link', 'job'],
-  jobs: ['id', 'role', 'company', 'place', 'mode', 'fit', 'reason', 'fits', 'check', 'found', 'posted', 'link', 'about', 'saved'],
+  jobs: ['id', 'role', 'company', 'place', 'mode', 'fit', 'reason', 'fits', 'check', 'found', 'posted', 'link', 'about', 'saved', 'kit', 'salary', 'contract', 'workload', 'seniority', 'languages', 'technologies', 'does', 'remote', 'visa', 'onCall', 'deadline'],
   applying: ['id', 'role', 'company', 'place', 'fit', 'step', 'section', 'mark', 'sent', 'form'],
 };
 const SECRET = 'NEVER ON THE PHONE';
@@ -36,7 +36,26 @@ test('Sent holds the last 7 days only; a done or suggested Focus step is not a s
 test('the limits hold, so the copy stays under the size the site takes; a button opens a web page or nothing', () => {
   const long = 'é'.repeat(9000), lists = phoneLists({jobs: Array.from({length: 150}, (_, n) => row(`j${n}`, {reason: long, title: long})), about: Object.fromEntries(Array.from({length: 150}, (_, n) => [`j${n}`, long])),
     focus: Array.from({length: 30}, () => step({link: 'javascript:alert(1)'})), applying: Array.from({length: 130}, (_, n) => form(`s${n}`, 'needs')), now: NOW});
-  assert.deepEqual([lists.focus.length, lists.jobs.length, lists.applying.length, lists.jobs[0].about.length], [LIMITS.focus, LIMITS.jobs, LIMITS.applying, LIMITS.about]);
+  assert.deepEqual([lists.focus.length, lists.jobs.length, lists.applying.length, lists.jobs.length], [LIMITS.focus, LIMITS.jobs, LIMITS.applying, LIMITS.jobs]);
+  assert.ok(lists.jobs[0].about.length >= 1000 && lists.jobs[0].about.length < LIMITS.about, 'a hundred long postings are trimmed to fit');
   assert.equal(lists.focus[0].link, '');
-  assert.ok(Buffer.byteLength(JSON.stringify(lists)) < 1_000_000, `${Buffer.byteLength(JSON.stringify(lists))} bytes`);
+  assert.ok(Buffer.byteLength(JSON.stringify(lists)) <= LIMITS.copy, `${Buffer.byteLength(JSON.stringify(lists))} bytes`);
+});
+
+test('what the posting itself says comes along, by name; the person\'s own salary wishes never do', () => {
+  const match = {url: 'https://jobs.example/a', salary: '60-70k CHF', contract: 'Permanent', workload: '80-100%', seniority: 'Mid', languages: ['English', 'German +'], technologies: 'SAP, Excel', responsibilities: 'Run the desk\nBook rooms', remote_scope: 'Switzerland', visa: 'No sponsorship', on_call: 'No', deadline: '2027-01-31', reason: SECRET, notes: SECRET, recruiter: SECRET};
+  const [one] = phoneLists({jobs: [row('a', {kit_state: 'current'})], matches: [match], now: NOW}).jobs;
+  assert.deepEqual([one.salary, one.contract, one.workload, one.seniority, one.languages, one.technologies, one.does, one.remote, one.visa, one.onCall, one.deadline, one.kit],
+    ['60-70k CHF', 'Permanent', '80-100%', 'Mid', 'English, German (a plus)', 'SAP, Excel', ['Run the desk', 'Book rooms'], 'Switzerland', 'No sponsorship', 'No', '2027-01-31', true]);
+  assert.ok(!JSON.stringify(one).includes(SECRET));
+});
+test('a short posting goes whole beside long ones: only the longest are trimmed', () => {
+  const jobs = Array.from({length: 100}, (_, n) => row(`j${n}`)), about = Object.fromEntries(jobs.map((job, n) => [job.code, 'é'.repeat(n < 50 ? 3000 : 12000)]));
+  const lists = phoneLists({jobs, about, now: NOW}), sizes = lists.jobs.map(one => one.about.length);
+  assert.equal(sizes.filter(size => size === 3000).length, 50);
+  assert.ok(sizes.filter(size => size > 3000).every(size => size > 5000), `${Math.max(...sizes)}`);
+  assert.ok(Buffer.byteLength(JSON.stringify(lists)) <= LIMITS.copy);
+});
+test('the digest minimum goes along, for what Always on found and this computer has not seen', () => {
+  assert.deepEqual([phoneLists({atLeast: 65, now: NOW}).atLeast, phoneLists({now: NOW}).atLeast, phoneLists({atLeast: 'x', now: NOW}).atLeast], [65, 50, 50]);
 });
