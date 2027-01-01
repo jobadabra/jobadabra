@@ -44,7 +44,7 @@ test('the limits hold, so the copy stays under the size the site takes; a button
 
 test('what the posting itself says comes along, by name; the person\'s own salary wishes never do', () => {
   const match = {url: 'https://jobs.example/a', salary: '60-70k CHF', contract: 'Permanent', workload: '80-100%', seniority: 'Mid', languages: ['English', 'German +'], technologies: 'SAP, Excel', responsibilities: 'Run the desk\nBook rooms', remote_scope: 'Switzerland', visa: 'No sponsorship', on_call: 'No', deadline: '2027-01-31', reason: SECRET, notes: SECRET, recruiter: SECRET};
-  const [one] = phoneLists({jobs: [row('a', {kit_state: 'current'})], matches: [match], now: NOW}).jobs;
+  const [one] = phoneLists({jobs: [row('a', {kit: true})], matches: [match], now: NOW}).jobs;
   assert.deepEqual([one.salary, one.contract, one.workload, one.seniority, one.languages, one.technologies, one.does, one.remote, one.visa, one.onCall, one.deadline, one.kit],
     ['60-70k CHF', 'Permanent', '80-100%', 'Mid', 'English, German (a plus)', 'SAP, Excel', ['Run the desk', 'Book rooms'], 'Switzerland', 'No sponsorship', 'No', '2027-01-31', true]);
   assert.ok(!JSON.stringify(one).includes(SECRET));
@@ -58,4 +58,8 @@ test('a short posting goes whole beside long ones: only the longest are trimmed'
 });
 test('the digest minimum goes along, for what Always on found and this computer has not seen', () => {
   assert.deepEqual([phoneLists({atLeast: 65, now: NOW}).atLeast, phoneLists({now: NOW}).atLeast, phoneLists({atLeast: 'x', now: NOW}).atLeast], [65, 50, 50]);
+});
+test('a row with no score card takes why it fits from the stored match', () => {
+  const [one] = phoneLists({jobs: [row('a', {fit_detail: null})], matches: [{url: 'https://jobs.example/a', fit_detail: {strengths: 'Kubernetes; Bern', gaps: 'No salary'}}], now: NOW}).jobs;
+  assert.deepEqual([one.fits, one.check], [['Kubernetes', 'Bern'], ['No salary']]);
 });
