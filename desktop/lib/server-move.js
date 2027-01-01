@@ -120,7 +120,10 @@ function idOfThisTry(storage) {
 }
 
 const tellUnsorted = (log, count) => { if (count) log('store', 'files nobody sorted stay here', {count}); };
-const stoppedWith = log => answer => { log('store', 'move to the account stopped', {why: answer.why}); return {ok: false, reason: answer.why, ...(answer.files && {files: answer.files}), ...(answer.records && {records: answer.records})}; };
+// The engine's tables (src/stores/move.py ENTITIES, and 'own'). Why (2 Jan 2027): a run stopped with 'differs' and nothing said where. Only these names and whole numbers reach the log.
+const COMPARED = ['texts', 'applications', 'matches', 'events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs', 'own'];
+const differing = differs => Object.fromEntries(COMPARED.filter(name => Number.isInteger(differs[name])).map(name => [name, differs[name]]));
+const stoppedWith = log => answer => { log('store', 'move to the account stopped', {why: answer.why, ...(answer.differs && {differs: differing(answer.differs)})}); return {ok: false, reason: answer.why, ...(answer.files && {files: answer.files}), ...(answer.records && {records: answer.records})}; };
 
 /** One reading of Notion and what this computer alone holds, sent to the account. -> pass()'s answer, or {ok: false, why: 'account'}: signed in elsewhere since. */
 async function copyOnce(storage, {id, boards, run, onProgress, log}) {

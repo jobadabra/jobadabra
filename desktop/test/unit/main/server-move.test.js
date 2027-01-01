@@ -71,6 +71,14 @@ test('stopped anywhere before the commit: still on Notion, not paused, and the n
   }
 });
 
+test('a stop over differences says in the log how many in which table, and nothing else the engine sent', async () => {
+  const differs = {applications: 2, own: 1, matches: 'SRE at Acme', 'job-1234': 5, events: 1.5};
+  const storage = home(), {options} = world(storage, {passes: [DONE, {ok: false, why: 'differs', differs}]}), lines = [];
+  const stopped = await moveToOurServers(storage, {...options, log: (_area, message, data) => lines.push([message, data])});
+  assert.deepEqual([stopped, storage.settings().store], [{ok: false, reason: 'differs'}, 'notion']);
+  assert.deepEqual(lines.filter(([message]) => message === 'move to the account stopped').map(([, data]) => data), [{why: 'differs', differs: {applications: 2, own: 1}}]);
+});
+
 test('a commit nobody answered: this computer is on the account and asks again until it is answered, never on Notion beside it', async () => {
   const storage = home(), {calls, options} = world(storage, {answers: {commit: [GONE]}});
   const moved = await moveToOurServers(storage, options);
