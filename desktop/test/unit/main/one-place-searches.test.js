@@ -36,6 +36,9 @@ test('servers run the search: only while on and not paused; unreachable or no an
   const answers = schedule => ({schedule: async () => schedule});
   assert.equal(await serversRunSearch(off, answers({state: 'active'})), false);
   assert.equal(await serversRunSearch(on, answers({state: 'active', next_run_at: '2026-11-07T07:00:00Z'})), true);
+  const unknown = {settings: () => ({hostedSearch: {on: false, ask: {owed: false}}})};   // after an import, until our site said whether it runs
+  assert.equal(await serversRunSearch(unknown, answers({state: 'active', next_run_at: '2026-11-07T07:00:00Z'})), true);
+  assert.equal(await serversRunSearch(unknown, answers(null)), false);
   assert.equal(await serversRunSearch(on, answers({state: 'paused', pause_reason: 'budget'})), false);   // paused: nothing runs there, the Mac must
   assert.equal(await serversRunSearch(on, answers(null)), false);                                        // no answer: the Mac must
   assert.equal(await serversRunSearch(on, {schedule: async () => { throw new Error('offline'); }}), false);

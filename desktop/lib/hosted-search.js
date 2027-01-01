@@ -40,6 +40,8 @@ export async function ensureKey(storage, {fetcher} = {}) {
 }
 /** This install's Always on state from its settings: {on, skipped, email, after?, copiedAt?, ...}. Never reads the site, and holds no news answer (the site keeps those). */
 export const state = storage => ({on: false, skipped: false, email: '', ...storage.settings().hostedSearch});
+/** Whether our servers may be running for this number: on, or not known since an import (`ask`, askAfterImport). For whoever must not act twice; uploads and hand-overs wait for a real "on". */
+export const mayRun = storage => !!state(storage).on || !!state(storage).ask;
 // `ask` ({owed}): an import brought this number back, and only our site knows whether Always on runs for it now. Until it said so `on` and `deleteOwed` are false: nothing is shown, sent or deleted on the file's word.
 const save = (storage, patch) => storage.saveSettings({hostedSearch: {...state(storage), ...patch}});
 

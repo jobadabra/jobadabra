@@ -4,7 +4,7 @@
 // Without Always on nothing here calls the site. Guard: test/guards/safety/one-send-asks-first.test.js.
 import {createHash} from 'node:crypto';
 import {realInstall} from './cloud-on.js';
-import {state as hostedSearch} from './hosted-search.js';
+import {mayRun} from './hosted-search.js';
 import {jobCode} from './job-code.js';
 import {log as appLog} from './log.js';
 import {heldDone, lock} from './ready-site.js';
@@ -16,8 +16,8 @@ const GIVE_UP_MS = 24 * 60 * 60_000;   // an answer the site still refuses as `s
 const ENDS_HERE = new Set(['stopped', 'cancelled']);   // words-ok: our own hand-off reason ids
 const NOT_OUT = new Set(['person_not_sent', 'not_taken']);
 
-/** Always on, on our servers: only then can another machine hold the same job. The person's own GitHub never sends an application to our servers (lib/cloud-on.js). */
-const alwaysOn = storage => typeof storage?.settings === 'function' && realInstall() && !storage.settings()?.cloud?.repo && !!hostedSearch(storage)?.on;
+/** Always on, on our servers, or not known yet since an import (1 Jan 2027: the Send then asked nobody while our server could be sending the same job): only then can another machine hold it. The person's own GitHub never sends an application to our servers (lib/cloud-on.js). */
+const alwaysOn = storage => typeof storage?.settings === 'function' && realInstall() && !storage.settings()?.cloud?.repo && mayRun(storage);
 /** Always on was turned off, but a run handed over before still has this job. */
 const stillThere = (storage, job) => typeof storage?.settings === 'function' && realInstall() && (storage.settings()?.cloudRuns?.entries || []).some(entry => entry.jobs?.some(each => each.code === job));
 
