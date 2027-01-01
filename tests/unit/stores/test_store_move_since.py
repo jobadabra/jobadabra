@@ -18,6 +18,14 @@ class MoveSinceTests(unittest.TestCase):
         pages['applications'] = {'a': '11:00', 'b': '10:05', 'new': '11:01'}
         self.assertEqual(move_since.changed(stores, before), 2)
 
+    def test_with_a_page_below_one_nothing_seen_is_not_nothing_changed(self):
+        pages = {'applications': {'a': '10:00'}}
+        stores = types.SimpleNamespace(stamps=lambda table: pages.get(table, {}))
+        before = {'a': '10:00', move_since.BELOW: ['a']}
+        self.assertIsNone(move_since.changed(stores, before))
+        pages['applications']['a'] = '11:00'
+        self.assertEqual(move_since.changed(stores, before), 1, 'what was seen is still told')
+
 
 if __name__ == '__main__':
     unittest.main()

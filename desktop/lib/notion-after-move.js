@@ -25,6 +25,7 @@ export async function notionChanges(storage, {run = pipelineRun.run, now = Date.
   const {code, stdout} = await run(storage, ['src.stores.move_since', storage.path(FILE)], undefined, {...storage.settings().notionIds, JOBADABRA_STORE: 'notion', NOTION_TOKEN: storage.keptNotionKey()}).catch(() => ({code: 1}));
   if (code !== 0) return failed(now - DAY_MS + HOUR_MS);
   const {changed} = JSON.parse(String(stdout).trim().split('\n').pop());
+  if (changed === null) return failed(now);   // nothing seen, but not all could be: never worded as "nothing changed", and an earlier warning stays
   looked(now, {notionChanged: changed});
   return changed;
 }

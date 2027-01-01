@@ -38,6 +38,10 @@ class Known:
         seen = self._files().get(row_id) if self._files else None
         return len(seen) if seen else self.now.get(row_id, {}).get('pictures', 0)
 
+    def below(self):
+        """The pages read that show what is kept elsewhere."""
+        return sorted(self._beyond()) if self._beyond else []
+
     def look(self, entity):
         """The last edit of every page of a table, asked before its pages are read."""
         if self._ask:

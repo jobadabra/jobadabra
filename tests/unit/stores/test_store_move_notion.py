@@ -345,6 +345,29 @@ class MoveFromNotionTests(unittest.TestCase):
             self.assertTrue(self.move(before=kept, begun=True)['ok'])
         self.assertIn('added below', str(self.mac.applications.sections(job['id'])))
 
+    def test_a_synced_copy_edited_elsewhere_is_seen_though_the_page_keeps_its_time(self):
+        job = self.notion.applications.create({'url': URL, 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        text = lambda said: {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': said}}]}}
+        self.write(job['id'], {'type': 'synced_block', 'synced_block': {'synced_from': {'block_id': 'an-original-on-another-page'}}})
+        copy = next(b['id'] for b in self.tracker._children(job['id']) if b['type'] == 'synced_block')
+        self.write(copy, text('old words'))   # Notion hands out the original's blocks under the copy
+        real = self.tracker._request
+        frozen = real('GET', f"pages/{job['id']}")['last_edited_time']
+
+        def still(*args, **kwargs):   # an edit of the original does not move this page's own last edit
+            answer = real(*args, **kwargs)
+            for page in [answer, *(answer.get('results') or [] if isinstance(answer, dict) else [])]:
+                if isinstance(page, dict) and page.get('id') == job['id'] and 'last_edited_time' in page:
+                    page['last_edited_time'] = frozen
+            return answer
+
+        kept = {}
+        with mock.patch.object(self.tracker, '_request', still), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            self.assertTrue(self.move(keep=lambda known: kept.update(known.now) or self.assertIn(job['id'], known.below()))['ok'])
+            self.write(copy, text('added at the original'))
+            self.assertTrue(self.move(before=kept, begun=True)['ok'])
+        self.assertIn('added at the original', str(self.mac.applications.sections(job['id'])))
+
     def test_a_job_without_a_link_stays_the_same_row_when_the_link_comes(self):
         made = self.notion.applications.put({'title': 'By hand', 'stage': 'Saved'})
         self.assertTrue(self.move()['ok'])

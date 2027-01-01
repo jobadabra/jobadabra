@@ -365,7 +365,8 @@ def _begun(marker, names):
 
 def _keep(folder, known):
     move_known.save(folder / READ, known)
-    (folder / move_since.STAMPS).write_text(json.dumps(known.stamps), encoding='utf-8')
+    below = known.below()   # their own time does not tell what changed under them: the later look says so instead of "nothing"
+    (folder / move_since.STAMPS).write_text(json.dumps({**known.stamps, **({move_since.BELOW: below} if below else {})}), encoding='utf-8')
 
 
 def _print_step(entity, done, total, reading=False, again=False):
