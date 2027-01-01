@@ -3,6 +3,7 @@
 // Guarded by: test/unit/renderer/mail-report.test.js, test/unit/main/run-join.test.js, test/unit/main/run-note.test.js, test/unit/renderer/run-cards.test.js, test/unit/main/run-kinds.test.js, test/unit/main/stop-task.test.js.
 // Split out of pipeline.js (a pure move); pipeline.js re-exports everything.
 import {osText} from '../i18n/platform.js';
+import {cadence} from './cadence.js';
 import {awakeSinceWake, sleptMs} from './awake.js';
 import {searchDonePatch} from './search-retry.js';
 import {engineOf, familyOfEngine} from './ai/names.js';
@@ -22,7 +23,7 @@ import {searchFlow} from './search-flow.js';
 import {mailFlow} from './everyday-flows.js';
 import {offer as offerBrowserReads} from './refused-offer.js';
 import {save as saveNextStep} from './next-step.js';
-import {besideSteps} from './search-beside.js';
+import {besideSteps, linkedinTurn} from './search-beside.js';
 import {readAhead, stopReadAhead} from './read-ahead.js';
 import {JOB_STOPPED} from './run-failure.js';
 
@@ -204,6 +205,20 @@ export function insightEnded(storage) {
     storage.saveSettings({insightRetry: retry || taken(before)});   // the day's count stays; only the time goes
     return retry ? {retryAt: retry.at} : {};
   };
+}
+// The signed-in LinkedIn read on schedule while our servers run the search (lib/schedule.js linkedinDue); what it finds is scored into this Mac's store.
+export function linkedinRead(storage, onLine, trigger = 'schedule', {start = work, turn = linkedinTurn} = {}) {
+  if (!turn(storage)) return Promise.resolve({ok: true, skipped: true});   // off, signed out, paused, or today's two turns used
+  // Nothing is marked until LinkedIn is opened: a run that waits, is joined to another or is ended with the app is asked again at the next check.
+  return start(storage, 'today', onLine, async (tee, signal) => {
+    const read = turn(storage);
+    if (!read) return true;
+    let opened = false;
+    const mark = at => storage.saveSettings({linkedinScheduledAt: new Date(at).toISOString()});
+    try { await read(tee, signal, () => { opened = true; mark(Date.now()); }); }
+    finally { if (!opened) mark(Date.now() - (cadence(storage.settings()).search - 1) * 3600 * 1000); }   // it ran and never got there (no searches, no browser, Stop): again in an hour
+    return true;
+  }, trigger);
 }
 // A tracked task whose work is the app's own code, not an engine command (Tailor CVs): the same banner, live log, history row and result line. Not resumed after a restart.
 // Stop (owner, 7 Oct 2026: "I miss a Stop button"): doWork gets an AbortSignal and ends at its next step; the engine commands it runs are ended as for any task.
