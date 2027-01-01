@@ -24,6 +24,7 @@ The commands run on the active store (src/ledger_store.py, the same rules on rec
 Notion `tracker` stay for the callers that still hold one.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -401,6 +402,7 @@ def main(argv=None):
     ev.add_argument('stage', choices=EVENT_KINDS)
     ev.add_argument('--note', default='')
     ev.add_argument('--source', default='CLI', choices=('CLI', 'Watcher', 'Telegram', 'Backfill'))
+    ev.add_argument('--person', action='store_true')   # the person said it in the app, not a run
     sy = sub.add_parser('sync', help='log hand-edited stages and apply the no-response rule')
     sy.add_argument('--dry-run', action='store_true')
     ad = sub.add_parser('add', help='track an application made outside Jobadabra')
@@ -417,7 +419,8 @@ def main(argv=None):
         _, outcome = ledger_store.record(stores, args.url, force=args.force)
         print(f'{args.url}: {outcome}')
     elif args.command == 'event':
-        print(ledger_store.set_stage(stores, args.url, args.stage, args.source, args.note))
+        with stores.by_person() if args.person else contextlib.nullcontext():
+            print(ledger_store.set_stage(stores, args.url, args.stage, args.source, args.note))
     elif args.command == 'add':
         applied, approx = parse_applied(args.applied)
         print(ledger_store.add_application(stores, args.url, applied=applied, approx=approx, channel=args.channel,

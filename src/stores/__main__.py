@@ -8,6 +8,7 @@ say it is there. Exit 2 on a refused or unknown call, 1 when the method raised (
 Guarded by tests/unit/stores/test_store_cli.py.
 """
 import base64
+import contextlib
 import json
 import os
 import stat
@@ -86,7 +87,9 @@ def call(stores, entity, method, kwargs):
 
 
 def main(argv=None, out=sys.stdout):
-    argv = sys.argv[1:] if argv is None else argv
+    argv = list(sys.argv[1:] if argv is None else argv)
+    person = '--person' in argv[3:]   # the person's own press (a button, Telegram, the phone), never a run: stores.by_person()
+    argv = argv[:3] + [arg for arg in argv[3:] if arg != '--person']
     if len(argv) not in (3, 4) or argv[0] != 'call':
         print(__doc__.splitlines()[0], file=sys.stderr)
         return 2
@@ -95,7 +98,8 @@ def main(argv=None, out=sys.stdout):
         kwargs = json.loads(rest[0]) if rest else {}
         stores = open_stores()
         try:
-            result = call(stores, entity, method, kwargs)
+            with stores.by_person() if person else contextlib.nullcontext():
+                result = call(stores, entity, method, kwargs)
         except PermissionError as refused:
             print(json.dumps({'error': str(refused)}), file=out)
             return 2

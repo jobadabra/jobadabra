@@ -29,6 +29,14 @@ class StoreCliTests(unittest.TestCase):
         code, answer = self.run_cli('call', 'applications', 'stages', stores=stores)
         self.assertEqual(answer['result'], {'https://x.example/1': 'Saved'})
 
+    def test_only_a_call_marked_as_the_persons_own_runs_as_theirs(self):
+        for extra, expected in (((), 0), (('--person',), 1)):
+            stores = memory.open_store()
+            with mock.patch.object(stores, 'by_person', wraps=stores.by_person) as said:
+                code, _ = self.run_cli('call', 'applications', 'set_stage',
+                                       json.dumps({'job': {'url': 'https://x.example/1'}, 'stage': 'Saved'}), *extra, stores=stores)
+            self.assertEqual((code, said.call_count), (0, expected), extra)
+
     def test_the_server_copys_read_gives_every_record_its_one_normalised_link(self):
         stores = memory.open_store()
         self.run_cli('call', 'applications', 'set_stage',

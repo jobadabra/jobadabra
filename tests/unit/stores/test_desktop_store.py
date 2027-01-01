@@ -55,6 +55,22 @@ class DesktopOnThisMacsStoreTests(unittest.TestCase):
         self.assertEqual(parts['role_fit'], 70)
         self.assertEqual(parts['compensation'], 70, 'the None part is left out, not counted as 0')
 
+    def test_a_status_set_is_the_persons_only_when_the_window_says_so(self):
+        from src.stores import base
+        for extra, expected in (((), 0), (('--person',), 1)):
+            with mock.patch.object(base.Stores, 'by_person', autospec=True, side_effect=lambda stores: contextlib.nullcontext()) as said:
+                self.assertTrue(self.command('status', 'https://jobs.example/ops', 'dismissed', *extra)['ok'])
+            self.assertEqual(said.call_count, expected, extra)
+
+    def test_every_command_that_moves_a_stage_can_say_the_person_asked(self):
+        from src.stores import base
+        url = 'https://jobs.example/ops'
+        for argv in (('unapply', url), ('not-submitted', url), ('undo-dismiss', url), ('unsave', url)):
+            for extra, expected in (((), 0), (('--person',), 1)):
+                with mock.patch.object(base.Stores, 'by_person', autospec=True, side_effect=lambda stores: contextlib.nullcontext()) as said:
+                    self.command(*argv, *extra)
+                self.assertEqual(said.call_count, expected, (argv[0], extra))
+
     def test_the_calendar_lists_the_stores_applications(self):
         jobs = self.command('calendar')['jobs']
         self.assertEqual([(j['title'], j['next_interview']) for j in jobs if j['next_interview']], [('SRE', '2026-10-20T10:00:00+02:00')])
