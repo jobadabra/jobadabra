@@ -16,7 +16,7 @@ export function linkedinSeams(storage, {browser = null, readBrowser = linkedinRe
     const {code, stdout} = await runEngine(storage, ['src.desktop', 'linkedin-searches']).catch(() => ({code: 1, stdout: ''}));
     try { return code === 0 ? JSON.parse(String(stdout).trim().split('\n').pop()).searches || [] : []; } catch { return []; }
   };
-  // Why (#3711, 10 Nov 2026): each read gets its OWN short-lived browser (lib/linkedin-browser.js), deleted when the step ends: the kept, shared profile is where the session leaked to disk. Since #5590 the step also takes `opening`, asked when LinkedIn is about to be opened, where a scheduled read is counted.
+  // Why (#3711, 10 Nov 2026; #5590): a short-lived browser of its own for every read (lib/linkedin-browser.js), removed when the step ends, because the session leaked to disk from the shared profile that was kept. `opening` is asked right before LinkedIn is opened: a scheduled read is counted there, so one that never gets that far costs nothing.
   const step = async (signal, onLine, ended, opening) => {
     const own = browser || readBrowser(storage);
     try {
