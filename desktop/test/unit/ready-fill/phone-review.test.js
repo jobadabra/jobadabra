@@ -32,3 +32,16 @@ test('a form showing a private answer is not pictured: the list hides it, a pict
   // Empty private boxes, and a password the browser draws as dots, show nothing.
   assert.equal(showsPrivate([row('City', 'Bern'), row('Disability', ''), row('Password', 'x', {type: 'password'})], trace), false);
 });
+
+test('a picture never holds a field the list hides', () => {
+  const cases = [
+    {after: [row('City', 'Bern'), row('Notes', 'held', {readable: false})], trace: []},   // unread: hidden in the list
+    {after: [row('City', 'Bern')], trace: [said('Criminal record', {category: 'legal'})]},   // typed, but the reading did not find the box
+    {after: [], trace: [said('Disability', {category: 'demographic'})]},   // the page could not be read after the fill
+    {after: [row('Disability', 'None')], trace: [said('Disability', {category: 'demographic'})]},
+  ];
+  for (const given of cases) assert.equal(showsPrivate(given.after, given.trace), true, JSON.stringify(given));
+  // Whatever the list hides and the page holds, there is no picture.
+  for (const given of cases) if (reviewOf(given).some(field => ['yours', 'unread'].includes(field.state))) assert.equal(showsPrivate(given.after, given.trace), true);
+  assert.equal(showsPrivate([row('City', 'Bern')], [said('Disability', {category: 'demographic', outcome: 'left'})]), false);
+});

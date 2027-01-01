@@ -29,8 +29,12 @@ const told = (rows, label) => { const words = plain(label); return rows.find(row
 
 const isPrivate = (now, said) => PRIVATE.includes(said?.category) || now.type === 'password' || secretLabel(now.label);
 
-/** Pure. Whether the filled page shows a private answer, or a private box we cannot read: then no picture is taken, since it would keep what the list leaves out. A password is drawn as dots. */
-export const showsPrivate = (after = [], trace = []) => after.some(now => now.type !== 'password' && isPrivate(now, told(trace, now.label)) && (now.readable === false || !!String(now.value ?? '')));
+/** Pure. Whether a picture of the filled page could hold what the list hides: a private answer or a box we cannot read on the page, or a private field the fill typed that the
+ * reading did not find. A password is drawn as dots. */
+export function showsPrivate(after = [], trace = []) {
+  const onPage = after.some(now => now.type !== 'password' && (now.readable === false || (isPrivate(now, told(trace, now.label)) && !!String(now.value ?? ''))));
+  return onPage || trace.some(said => PRIVATE.includes(said.category) && said.outcome === 'filled' && !after.some(now => told([said], now.label)));
+}
 
 function stateOf({now, was, said, offered}) {
   const hidden = isPrivate(now, said);
