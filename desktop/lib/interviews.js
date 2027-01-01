@@ -302,14 +302,14 @@ export async function remove(storage, pageId, run = pipeline.run) {
   const result = await notionCall(storage, ['delete', pageId], run);
   if (!result.ok) return result;
   const dir = storage.path('recordings');
-  let removed = 0, kept = 0;
-  try {
-    for (const name of fs.readdirSync(dir)) {
-      const whose = belongs(name, pageId, all.ids);
-      if (whose === 'delete') { fs.rmSync(path.join(dir, name), {force: true}); removed += 1; } else if (whose) kept += 1;
-    }
-  } catch {}
-  return {ok: true, removed, kept};
+  let removed = 0, kept = 0, failed = 0;
+  for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    const whose = belongs(name, pageId, all.ids);
+    if (whose === 'keep') kept += 1;
+    if (whose !== 'delete') continue;
+    try { fs.rmSync(path.join(dir, name), {force: true}); removed += 1; } catch (error) { failed += 1; appLog('interviews', `a recording could not be deleted: ${error.code || 'error'}`); }
+  }
+  return {ok: true, removed, kept, failed};
 }
 
 // Claude's review of a saved row (question by question), written into that Notion page.

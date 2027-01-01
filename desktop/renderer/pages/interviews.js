@@ -10,7 +10,7 @@ import {el, holdMenu, moreButton, pill} from '../components.js';
 import {searchSelect} from '../search-select.js';
 import {avatar, interviewJob, placeAndMode} from '../jobs-view.js';
 import {insightCard, insightSkeleton, insightView} from '../interview-insight.js';
-import {afterLoad} from '../interview-library.js';
+import {afterLoad, recordingSaid} from '../interview-library.js';
 import {humanError, plainError} from '../run-warnings.js';
 import {byStore, inNotion, storeName} from '../store-words.js';
 import {showReview} from '../interview-review-view.js';
@@ -395,8 +395,8 @@ function renderSaved() {
         if (!await confirmPopup(byStore(t('pagesDynamicFocusInterviews.m211', {"title": row.title}),
           t('pagesDynamicFocusInterviews.m212', {"title": row.title})), t('ownPopup.delete'), {danger: true, popup: 'delete-interview'})) return;
         const done = await iv.remove(row.id);
-        message('iv-message', done.ok ? byStore(t('pagesDynamicFocusInterviews.m213', {"title": row.title, "value2": done.kept ? t('pagesDynamicFocusInterviews.recordingKept') : done.removed ? t('pagesDynamicFocusInterviews.recordingRemoved') : ''}),
-          t('pagesShortJobs.m163', {"title": row.title, "value2": done.kept ? t('pagesDynamicFocusInterviews.recordingKept') : done.removed ? t('pagesAuditSecond.a94') : ''}))
+        message('iv-message', done.ok ? byStore(t('pagesDynamicFocusInterviews.m213', {"title": row.title, "value2": recordingSaid(done, t('pagesDynamicFocusInterviews.recordingRemoved'))}),
+          t('pagesShortJobs.m163', {"title": row.title, "value2": recordingSaid(done, t('pagesAuditSecond.a94'))}))
           : done.error, done.ok ? 'ok' : 'error');
         readAgain();
       }},

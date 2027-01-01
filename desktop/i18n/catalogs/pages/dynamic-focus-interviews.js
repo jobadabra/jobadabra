@@ -52,6 +52,7 @@ export const messages = {
     nowStage: ", now {stage}",
     recordingRemoved: ", its recording removed from this Mac",
     recordingKept: ", a recording stayed on this computer: another interview’s ID begins the same",
+    recordingFailed: ", a recording could not be deleted from this computer",
   },
   de: {
     m164: {"one":"{total} beworben · {length} Tag im Ziel","other":"{total} beworben · {length} Tage im Ziel"},
@@ -105,6 +106,7 @@ export const messages = {
     nowStage: ", jetzt {stage}",
     recordingRemoved: ", die Aufnahme von diesem Mac entfernt",
     recordingKept: ", eine Aufnahme bleibt auf diesem Computer: Die ID eines anderen Interviews beginnt gleich",
+    recordingFailed: ", eine Aufnahme konnte nicht von diesem Computer gelöscht werden",
   },
   fr: {
     m164: {"one":"{total} candidatures · objectif atteint {length} jour","other":"{total} candidatures · objectif atteint {length} jours","many":"{total} candidatures · objectif atteint {length} jours"},
@@ -158,6 +160,7 @@ export const messages = {
     nowStage: ", maintenant {stage}",
     recordingRemoved: ", son enregistrement retiré de ce Mac",
     recordingKept: ", un enregistrement reste sur cet ordinateur : l’identifiant d’un autre entretien commence pareil",
+    recordingFailed: ", un enregistrement n’a pas pu être supprimé de cet ordinateur",
   },
   it: {
     m164: {"one":"{total} candidature · obiettivo raggiunto {length} giorno","other":"{total} candidature · obiettivo raggiunto {length} giorni","many":"{total} candidature · obiettivo raggiunto {length} giorni"},
@@ -211,6 +214,7 @@ export const messages = {
     nowStage: ", ora {stage}",
     recordingRemoved: ", registrazione rimossa da questo Mac",
     recordingKept: ", una registrazione resta su questo computer: l’ID di un altro colloquio inizia allo stesso modo",
+    recordingFailed: ", non è stato possibile eliminare una registrazione da questo computer",
   },
   es: {
     m164: {"one":"{total} solicitudes · objetivo logrado {length} día","other":"{total} solicitudes · objetivo logrado {length} días","many":"{total} solicitudes · objetivo logrado {length} días"},
@@ -264,6 +268,7 @@ export const messages = {
     nowStage: ", ahora {stage}",
     recordingRemoved: ", su grabación eliminada de este Mac",
     recordingKept: ", una grabación queda en este ordenador: el ID de otra entrevista empieza igual",
+    recordingFailed: ", no se pudo eliminar una grabación de este ordenador",
   },
   ro: {
     m164: {"one":"{total} candidaturi · obiectiv atins în {length} zi","other":"{total} candidaturi · obiectiv atins în {length} zile","few":"{total} candidaturi · obiectiv atins în {length} zile"},
@@ -317,6 +322,7 @@ export const messages = {
     nowStage: ", acum {stage}",
     recordingRemoved: ", înregistrarea eliminată de pe Mac",
     recordingKept: ", o înregistrare rămâne pe acest computer: ID-ul altui interviu începe la fel",
+    recordingFailed: ", o înregistrare nu a putut fi ștearsă de pe acest computer",
   },
   ru: {
     m164: "Подано: {total} · дней с выполненной целью: {length}",
@@ -370,5 +376,6 @@ export const messages = {
     nowStage: ", теперь {stage}",
     recordingRemoved: ", запись удалена с этого Mac",
     recordingKept: ", одна запись осталась на этом компьютере: ID другого собеседования начинается так же",
+    recordingFailed: ", одну запись не удалось удалить с этого компьютера",
   },
 };
