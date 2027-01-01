@@ -4,7 +4,7 @@
 // The job boards that refuse plain reading are read beside it the same way, in their own headless Chrome (lib/headless-boards.js; owner, 12 Nov 2026: "Yes, as boards (Recommended)").
 // The steps are registered once by the visits handlers (they need visits.js, which imports pipeline.js: registering here keeps the imports one-way).
 // Guards: test/unit/main/search-beside.test.js, test/guards/safety/headless-boards-gate.test.js.
-import {noteRun, takeScheduledRead} from './linkedin-session.js';
+import {noteRun, scheduledReadAllowed, takeScheduledRead} from './linkedin-session.js';
 
 let registered = null, registeredScore = null, registeredBoards = null, registeredTell = null;
 /** Register the LinkedIn step: (signal, onLine) -> Promise<{state, jobs, fits?, ...}>, and the light scoring (fits, onLine). null removes them (tests, tools). */
@@ -33,11 +33,13 @@ export const besideSteps = (storage, onLine, signal, press, steps, {turn = takeS
 
 /**
  * The scheduled LinkedIn read alone, for a Mac whose search our servers run (owner, 15 Dec 2026: a scheduled Find jobs reads it, at most twice a day).
- * -> (onLine, signal) => Promise, or null when there is no turn; the turn is counted when this returns a read. No engine search and no job boards.
+ * -> (onLine, signal, opened) => Promise, or null when none may start now. The turn is counted, and `opened` called, only when LinkedIn is really opened,
+ * so a read that never got there costs nothing. No engine search and no job boards.
  */
-export function linkedinTurn(storage, {turn = takeScheduledRead, ...options} = {}) {
-  if (!registered || !turn(storage)) return null;
-  return (onLine, signal) => withBeside(storage, onLine, signal, async () => true, {...options, boards: null});
+export function linkedinTurn(storage, {allowed = scheduledReadAllowed, turn = takeScheduledRead, ...options} = {}) {
+  if (!registered || !allowed(storage)) return null;
+  return (onLine, signal, opened = () => {}) => withBeside(storage, onLine, signal, async () => true,
+    {...options, boards: null, opening: () => { if (!turn(storage)) return false; opened(); return true; }});
 }
 
 const SCORE_NEEDS_MS = 40000;   // under this much of the press left, the jobs wait for the next search (an engine step needs a few seconds to start)
@@ -47,12 +49,12 @@ const SCORE_NEEDS_MS = 40000;   // under this much of the press left, the jobs w
  * Each step is called (signal, onLine, ended): `ended` aborts when the engine's steps ended (or failed), so a step that waits for the engine's news
  * (the boards step: boards refused during this press) stops waiting then, not at the deadline; it is not Stop, what a step began it may finish.
  */
-export async function withBeside(storage, onLine, signal, main, {step = registered, boards = registeredBoards, score = registeredScore, tell = registeredTell, deadlineMs = 170000, budgetMs = 180000, now = Date.now, record = noteRun} = {}) {
+export async function withBeside(storage, onLine, signal, main, {step = registered, boards = registeredBoards, score = registeredScore, tell = registeredTell, opening, deadlineMs = 170000, budgetMs = 180000, now = Date.now, record = noteRun} = {}) {
   if (!step && !boards) return main();
   const startedAt = now(), own = new AbortController(), stop = () => own.abort();
   if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, {once: true});
   const timer = setTimeout(stop, deadlineMs), ended = new AbortController();
-  const beside = fn => (fn ? Promise.resolve().then(() => fn(own.signal, onLine, ended.signal)).catch(() => null) : Promise.resolve(null));
+  const beside = fn => (fn ? Promise.resolve().then(() => fn(own.signal, onLine, ended.signal, opening)).catch(() => null) : Promise.resolve(null));
   const aside = Promise.all([beside(step), beside(boards)]);
   let outcome;
   try { outcome = await main(); } catch (error) { stop(); ended.abort(); await aside; clearTimeout(timer); signal?.removeEventListener('abort', stop); throw error; }   // Stop stays wired until the steps end: it can come after the engine's steps

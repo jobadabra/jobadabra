@@ -210,11 +210,14 @@ export function noteAnswer(storage, answer) {
 // the sign-in rules unchanged); a person's own press is not counted. The day is this computer's own calendar day.
 export const SCHEDULED_PER_DAY = 2;
 const dayOf = at => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const scheduledToday = (storage, day) => { const kept = storage.settings().linkedinJobs?.scheduled || {}; return kept.day === day ? Number(kept.count) || 0 : 0; };
+/** Whether a scheduled read could start now; counts nothing. */
+export const scheduledReadAllowed = (storage, {now = Date.now} = {}) => !!state(storage).on && signedIn(storage) && !(pausedUntil(storage) > now())
+  && scheduledToday(storage, dayOf(now())) < SCHEDULED_PER_DAY;
 /** A scheduled run asks for its LinkedIn read: true (and counted) only while LinkedIn jobs is on, signed in, not paused and today's turns are not used up. */
 export function takeScheduledRead(storage, {now = Date.now} = {}) {
-  if (!state(storage).on || !signedIn(storage) || pausedUntil(storage) > now()) return false;
-  const day = dayOf(now()), kept = storage.settings().linkedinJobs?.scheduled || {}, count = kept.day === day ? Number(kept.count) || 0 : 0;
-  if (count >= SCHEDULED_PER_DAY) return false;
-  save(storage, {scheduled: {day, count: count + 1}});
+  if (!scheduledReadAllowed(storage, {now})) return false;
+  const day = dayOf(now());
+  save(storage, {scheduled: {day, count: scheduledToday(storage, day) + 1}});
   return true;
 }

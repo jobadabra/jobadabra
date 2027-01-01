@@ -17,10 +17,10 @@ export function linkedinSeams(storage, {browser = null, readBrowser = linkedinRe
     try { return code === 0 ? JSON.parse(String(stdout).trim().split('\n').pop()).searches || [] : []; } catch { return []; }
   };
   // Why (#3711, 10 Nov 2026): each read gets its OWN short-lived browser (lib/linkedin-browser.js), deleted when the step ends: the kept, shared profile is where the session leaked to disk.
-  const step = async (signal, onLine) => {
+  const step = async (signal, onLine, ended, opening) => {
     const own = browser || readBrowser(storage);
     try {
-      return await linkedinStep({storage, browser: own, openCdp, run, end, ...(readSession ? {readSession} : {}), tee: onLine, signal, searches, port, token: () => extensionToken(storage), refresh: options => refresh.ask(options)});   // read only when the browser starts (the switch is on)
+      return await linkedinStep({storage, browser: own, openCdp, run, end, ...(readSession ? {readSession} : {}), tee: onLine, signal, ...(opening ? {opening} : {}), searches, port, token: () => extensionToken(storage), refresh: options => refresh.ask(options)});   // read only when the browser starts (the switch is on)
     } finally {
       if (!browser && !(await own.dispose())) appLog('linkedin-jobs', 'the read browser\'s folder was not removed; the next start removes it', {folder: 'linkedin-read'});
     }

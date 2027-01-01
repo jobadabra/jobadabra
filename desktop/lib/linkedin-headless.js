@@ -92,7 +92,7 @@ async function readAll(total, {list, run, openTab, signal, tee, pause, seen, clo
  * -> {state: 'off'|'no-session'|'no-browser'|'done'|'signed-out'|'check'|'limited'|'stopped'|'failed', jobs, read?, of?, pauseUntil?}; the caller records it (linkedin-session.js noteRun).
  */
 export async function linkedinStep({storage, browser, openCdp = openCdpSession, run, end, tee = () => {}, signal = null, now = Date.now, searches, readSession = realSession.readSession,
-  port, token, refresh = null, pause = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
+  port, token, refresh = null, opening = () => true, pause = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
   const say = state => { if (WORDS[state]) tee(WORDS[state]); return {state, jobs: 0}; };
   // Why (#2731, spec Behaviour 1): the Keychain copy is only as fresh as the last time the extension copied it, so a press asks for a new one first (lib/linkedin-refresh.js); only when the read can happen.
   if (refresh && realSession.state(storage).on && !signal?.aborted && realSession.pausedUntil(storage) <= now() && browser.ready()) await refresh({signal, say: tee}).catch(() => {});
@@ -101,6 +101,7 @@ export async function linkedinStep({storage, browser, openCdp = openCdpSession, 
   try { await browser.start({port, token: typeof token === 'function' ? token() : token}); } catch (error) { return say(error?.code === 'BACKGROUND_BROWSER_MISSING' ? 'no-browser' : 'failed'); }
   const list = (await searches().catch(() => [])).slice(0, SEARCHES);
   if (!list.length) { tee('LinkedIn: no search to read for your strategy'); return {state: 'done', jobs: 0, read: 0, of: 0}; }
+  if (!opening()) return {state: 'off', jobs: 0};   // LinkedIn is opened from here on: a scheduled read counts its turn now (lib/search-beside.js linkedinTurn)
   const cookies = Object.entries(gated.session), tabs = [], sessions = [], seen = {status: 0};
   const closeTabs = async () => { for (const id of tabs.splice(0)) await browser.send('Target.closeTarget', {targetId: id}).catch(() => {}); for (const cdp of sessions.splice(0)) await cdp.detach().catch(() => {}); };
   const openTab = tabOpener({browser, openCdp, end, tabs, sessions, seen});
