@@ -72,7 +72,7 @@ async function owedDelete() {
 }
 
 // What Always on sends or deletes must not reach the other account's copy (lib/account-move.js), so the site says first which account this is. `to`: the code's address.
-// -> {moves: the code would move this computer, there: an earlier code already did, stop: the answer instead of sending the code}
+// -> {moves: the code would move this computer, from: the account it is on, there: an earlier code already did, stop: the answer instead of sending the code}
 async function beforeCode(storage, ask, to, fetcher) {
   if (!await askAfterImport(storage, {fetcher})) return {moves: false, stop: unreachable()};   // since an import nobody knows whether Always on runs here, or a delete is owed: first that
   const always = storage.settings().hostedSearch;
@@ -81,7 +81,7 @@ async function beforeCode(storage, ask, to, fetcher) {
   const here = await ask();
   if (!here.ok) return {moves: false, stop: here};   // offline: nothing was sent and nothing changes
   if (String(here.email || '').toLowerCase() === to) return {moves: false};   // a second code for the account it is on already moves nothing
-  return {moves: true, stop: always?.deleteOwed ? await owedDelete() : concerned(storage) && !await repeatWithdrawn(storage, {fetcher}) ? unreachable() : null};
+  return {moves: true, from: here.email, stop: always?.deleteOwed ? await owedDelete() : concerned(storage) && !await repeatWithdrawn(storage, {fetcher}) ? unreachable() : null};
 }
 
 // Sends the code. -> null once this computer is on the account, or the answer for the person. `open`: an earlier code's answer is still missing, so this one's refusal settles nothing.
@@ -106,10 +106,10 @@ export async function enter(storage, code, fetcher = globalThis.fetch, {stop = n
   if (digits.length !== 6) return refuse('digits');
   const ask = () => accountThere(storage, fetcher), wanted = () => { const always = storage.settings().hostedSearch; return !!always?.on && !always.deleteOwed; }, open = account.unsure(storage);
   let wasOn = wanted();
-  const {moves, there, stop: instead} = await beforeCode(storage, ask, join.email, fetcher);
+  const {moves, there, from, stop: instead} = await beforeCode(storage, ask, join.email, fetcher);
   if (instead) return instead;
   if (!there) {
-    if (moves) account.began(storage, join.email);
+    if (moves) account.began(storage, join.email, from);
     if (moves && !await account.landed(storage)) {   // an upload hangs: nothing was sent, so nothing moved
       if (!open) account.settled(storage);
       return unreachable();

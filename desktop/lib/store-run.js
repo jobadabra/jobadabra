@@ -68,6 +68,7 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     }
     else {
       if (['not trusted', 'taken', 'restarted'].includes(pushed.reason)) { waitUntil = now() + UNTRUSTED_MS; waitedOn = yes(); say({stopped: pushed.reason}); }
+      if (pushed.reason === 'full') say({stopped: 'full'});   // said until a round ends well: deletes here make room
       log('the copy was not brought up to date', {reason: pushed.reason});
     }
     return pushed;

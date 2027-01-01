@@ -77,8 +77,8 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   ipcMain.handle('hostedState', async () => {
     if (!await Promise.race([known(), new Promise(done => setTimeout(() => done(false), ANSWER_MS).unref?.())])) return {...hosted.state(storage), unsure: true, available: false, open: true, schedule: null};
     if (!DEMO) { await hosted.settleAccount(storage).catch(() => {}); seen(storage); }   // before the card is drawn: which account is this (lib/account-move.js)
-    const [open, schedule] = await Promise.all([DEMO ? true : hosted.isOpen(storage), !DEMO && hosted.state(storage).on ? hosted.schedule(storage) : null]);   // together: one slow answer does not wait for the other
-    return {...hosted.state(storage), notDeletedThere: !DEMO && notDeletedThere(storage), awayDays: PAUSE_AFTER_DAYS, canRun: !DEMO && hosted.canRun(storage), canGetKey: DEMO ? demoFirst : hosted.canGetKey(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
+    const [open, schedule, stillHeld] = await Promise.all([DEMO ? true : hosted.isOpen(storage), !DEMO && hosted.state(storage).on ? hosted.schedule(storage) : null, !DEMO && hosted.stillHeld(storage)]);   // together: one slow answer does not wait for the other
+    return {...hosted.state(storage), notDeletedThere: !DEMO && notDeletedThere(storage), stillHeld, awayDays: PAUSE_AFTER_DAYS, canRun: !DEMO && hosted.canRun(storage), canGetKey: DEMO ? demoFirst : hosted.canGetKey(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
   });
   // Picking "On our servers" with no key here: the free key, then whether our servers take a schedule (the site can only say so to an install with a key).
   ipcMain.handle('hostedKey', async () => {

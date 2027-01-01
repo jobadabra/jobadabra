@@ -177,7 +177,7 @@ test('on another account: the old account\'s yes and its unconfirmed withdrawal 
   }
 });
 
-test('a delete asked for while the move was open is said to be undone afterwards, for 14 days or until the next move', async () => {
+test('a delete asked for while the move was open is said to be undone afterwards, for 14 days also over a move to a third account', async () => {
   for (const ask of [async w => { await withdraw(w.storage, w.options); }, async w => { w.storage.saveSettings({hostedSearch: {deleteOwed: true}}); }, null]) {
     const w = rig();
     w.storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}, owed: 0}});
@@ -187,7 +187,7 @@ test('a delete asked for while the move was open is said to be undone afterwards
     assert.equal(notDeletedThere(w.storage), !!ask);
     assert.equal(notDeletedThere(w.storage, Date.now() + 15 * 86400000), false);
     moved(w.storage);
-    assert.equal(notDeletedThere(w.storage), false);
+    assert.equal(notDeletedThere(w.storage), !!ask);
   }
 });
 

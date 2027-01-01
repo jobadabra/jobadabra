@@ -317,13 +317,14 @@ test('a full copy: the round stops and the card keeps the older time, but what w
   const first = settings.storeCopiedAt;
   full = true; clock += 3600_000; all.now = [job('a'), job('b'), ...many]; site.requests.length = 0;
   assert.deepEqual(await copy.run(), {ok: false, reason: 'full', sent: 1});
-  assert.equal(settings.storeCopiedAt, first, 'nothing new was taken: the older time stays');
+  assert.deepEqual([settings.storeCopiedAt, settings.storeStopped], [first, 'full'], 'nothing new was taken: the older time stays, and the card says why');
   assert.equal(site.records.has('applications/c'), false, 'the deleted one is gone there too');
   assert.equal(site.requests.length, 2, 'one refused request, one for the delete');
   full = false; clock += 3600_000;
   assert.equal((await copy.run()).ok, true);
   assert.equal(site.records.size, many.length + 2);
   assert.notEqual(settings.storeCopiedAt, first);
+  assert.equal(settings.storeStopped, null);
 }));
 
 test('a row the copy cannot take is never counted as sent: reported, told once, and sent again only when it changes', on(async () => {

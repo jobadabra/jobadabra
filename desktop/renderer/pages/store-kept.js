@@ -16,7 +16,7 @@ const word = (key, values) => t(`pagesServerCopy.${key}`, values);
  * safe too; `stopped`: two words of our site for one thing (jobadabra-web #912); `goes`: Always on off and "Delete our copy of your data" delete everything our servers hold, this copy too (lib/hosted-search.js erase). */
 const PLAIN = ['offer', 'offerBack', 'keep', 'kept', 'failed', 'heldBack', 'none', 'title', 'lead', 'name', 'what', 'stop', 'again', 'cancel', 'ask', 'waiting', 'deleted', 'stays', 'goes', 'offAsk', 'allAsk', 'later'];
 export const WORDS = Object.defineProperties({
-  get stopped() { return {'not trusted': word('stopped'), taken: word('stopped')}; },
+  get stopped() { return {'not trusted': word('stopped'), taken: word('stopped'), full: word('full')}; },
   get text() { return [word('askGone'), word('askStays')]; },
   copied: when => word('copied', {when}), since: day => word('since', {day}),
 }, Object.fromEntries(PLAIN.map(key => [key, {enumerable: true, get: () => word(key)}])));

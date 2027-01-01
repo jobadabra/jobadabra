@@ -28,7 +28,7 @@ function world(t, files = {}) {
     'POST /api/hosted/restore/start': () => [200, {ok: true, minutes: 10}],
     'POST /api/hosted/restore/verify': body => (body.code === '123456' ? [200, {ok: true, minutes: 15}] : [400, {ok: false, error: 'wrong', left: 4}]),
     'POST /api/hosted/restore/take': () => [200, {ok: true, found: true, copiedAt: '2026-12-28T15:40:00Z', config: site.copy, jobs: 0}],
-    'GET /api/hosted/schedule': () => (site.down ? [503, {}] : [200, {ok: true, schedule: {state: 'on'}}]),
+    'GET /api/hosted/schedule': () => (site.down ? [503, {}] : site.away ? [200, {ok: true, copy: site.awayCopy, schedule: null}] : [200, {ok: true, schedule: {state: 'on'}}]),
     'PUT /api/hosted/schedule': () => { site.by = 'new'; return [200, {ok: true}]; },
     'PUT /api/hosted/config': async body => { await site.slow; site.landedOn = site.mine ? 'theirs' : 'own'; site.copy = body; return [200, {ok: true}]; },
     'PUT /api/account/email': ({email}) => (email === ME && !site.mine ? [409, {ok: false, error: 'taken'}] : [200, {ok: true, email, confirmed: true}]),
@@ -294,4 +294,19 @@ test('scenario: "Delete server data" on a card drawn before this computer change
   const shown = await invoke('hostedState');
   assert.equal(shown.notDeletedThere, true);
   assert.match(model(shown).held, /^Not deleted: this computer changed accounts first/);
+  assert.equal(model(shown).erase, false, 'this is the other account');
+  // Back with a code for the old address: the site says it still holds that data, so the button the sentence promises is there, and the delete really clears it.
+  Object.assign(site, {lost: '', silent: false, away: true, awayCopy: true});
+  Object.assign(kept, {notifyJoin: {by: ['email'], email: 'new@example.com', at: new Date().toISOString()}, accountCheck: {to: 'new@example.com', from: ME, at: '2026-12-31T00:00:00Z'}});
+  site.mine = false;
+  const back = await invoke('hostedState');
+  assert.deepEqual([back.notDeletedThere, back.stillHeld, model(back).erase, model(back).held], [false, true, true, '']);
+  site.down = true;
+  assert.equal(model(await invoke('hostedState')).erase, false, 'no answer: nothing is claimed, and it is asked again');
+  site.down = false;
+  assert.equal((await invoke('hostedDelete')).ok, true);
+  assert.deepEqual([site.deletedOf, kept.accountLeft], ['new@example.com', null]);
+  site.awayCopy = false;
+  const after = model(await invoke('hostedState'));
+  assert.deepEqual([after.erase, /^Not deleted/.test(after.held)], [false, false]);
 });
