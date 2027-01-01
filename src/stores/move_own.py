@@ -60,12 +60,20 @@ class Own:
             raise ValueError('a file outside the app\'s folder')
         return path
 
-    def cv_prints(self, versions=True):
-        """The SHA-256 of the CVs the folder holds as a job's own, and with `versions` of those brought from Notion beside them. A PDF without its
-        record is neither: the app cannot find it (a move cut off between the two writes)."""
+    def cv_print(self, row):
+        """The SHA-256 of the job's own CV: the PDF under its code, with its record; '' when it has none."""
+        url = (row.get('url') or '').strip()
+        if not url:
+            return ''
+        pdf, record = (self._path(f'cv/tailored/{job_code(url)}.{end}') for end in ('pdf', 'json'))
+        return _sha(pdf.read_bytes()) if pdf.is_file() and record.is_file() else ''
+
+    def cv_prints(self):
+        """The SHA-256 of the CVs the folder holds, as a job's own or brought from Notion beside them. A PDF without its record is neither: the app
+        cannot find it (a move cut off between the two writes)."""
         return {_sha(self._path(name).read_bytes()) for name in self.files
                 if (name.startswith('cv/tailored/') and self._path(name).is_file() and self._path(name).with_suffix('.json').is_file())
-                or (versions and name.startswith(f'{FROM_NOTION}/') and self._path(name).is_file())}
+                or (name.startswith(f'{FROM_NOTION}/') and self._path(name).is_file())}
 
     def tailored(self, row, name, body):
         """A job's CV that only Notion held. -> True when it is now the job's own, False when it is kept beside the CV's other versions."""

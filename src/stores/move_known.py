@@ -12,7 +12,7 @@ from datetime import datetime
 MARGIN_S = 600
 # Raise it whenever what is remembered about a page, or what is read from one, changes. Why (2 Jan 2027, Server applying): a resumed move crashed on a run
 # remembered without its 'row', and would have kept rows read the old way, without the text the new reading brings.
-VERSION = 2
+VERSION = 3
 
 
 def _seconds(stamp):

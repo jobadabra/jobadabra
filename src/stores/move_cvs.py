@@ -12,16 +12,17 @@ def bring(table, reading, own):
     """For each job of `reading`: its column's files into `own`. What cannot come is named in `reading.left`, never passed over."""
     if not hasattr(table, 'tailored'):
         return
-    have, own_place = (own.cv_prints(), own.cv_prints(versions=False)) if own else (set(), set())
+    have = own.cv_prints() if own else set()
     for row in reading.jobs:
         for app_id in reading.made_of[row['id']]:
             files = table.tailored(app_id)
             if not files:
                 continue
-            known = (reading.known.get(app_id) or reading.known.now.get(app_id, {})).get('cv')
-            if known and set(known) <= have:
-                _name_versions(reading, row, set(known) - own_place)
-                continue   # unchanged since it was fetched, and here
+            seen = reading.known.get(app_id) or reading.known.now.get(app_id, {})
+            known, mine = seen.get('cv'), own.cv_print(row) if own else ''
+            if known and set(known) <= have and mine == seen.get('own_cv'):
+                _name_versions(reading, row, set(known) - {mine})
+                continue   # unchanged since it was fetched, here, and this job's own place holds what it held then
             prints, whole = [], True
             for at, (name, url) in enumerate(files):
                 try:
@@ -32,16 +33,16 @@ def bring(table, reading, own):
                     except (OSError, http.client.HTTPException):   # Notion's address runs out after an hour, and a long move may get here later than that: the row is asked once more
                         data = _fetch(table.tailored(app_id, fresh=True)[at][1])
                     prints.append(hashlib.sha256(data).hexdigest())
-                    if prints[-1] not in have:
+                    if prints[-1] != mine:   # not by content alone: two jobs may have the same file, and each needs it in its own place
                         if own.tailored(row, name, data):
-                            own_place.add(prints[-1])
+                            mine = prints[-1]
                         have.add(prints[-1])
                 except (OSError, http.client.HTTPException, ValueError, LookupError):
                     whole = False
                     reading.left.append({'where': 'applications', 'kind': 'cv_not_fetched', 'what': f"{_job(row)}: its tailored CV could not be fetched, it stays in Notion"})
             if whole:
-                reading.known.keep(app_id, cv=prints)
-            _name_versions(reading, row, set(prints) - own_place)
+                reading.known.keep(app_id, cv=prints, own_cv=mine)
+            _name_versions(reading, row, set(prints) - {mine})
 
 
 def _name_versions(reading, row, prints):

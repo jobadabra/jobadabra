@@ -189,22 +189,24 @@ class MoveFromNotionTests(unittest.TestCase):
 
     def test_a_tailored_cv_that_only_notion_holds_comes_to_the_job_and_none_is_passed_over(self):
         from src.notion.client import job_code
-        jobs = [self.notion.applications.create({'url': f'{URL}?cv={n}', 'company': f'Acme{n}', 'title': 'SRE'}, 'Applied')['id'] for n in range(3)]
+        jobs = [self.notion.applications.create({'url': f'{URL}?cv={n}', 'company': f'Acme{n}', 'title': 'SRE'}, 'Applied')['id'] for n in range(4)]
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         root = Path(folder.name)
-        here, there, broken = (job_code(f'{URL}?cv={n}') for n in range(3))
+        here, there, broken, twin = (job_code(f'{URL}?cv={n}') for n in range(4))
         (root / 'cv/tailored').mkdir(parents=True)
         (root / f'cv/tailored/{here}.pdf').write_bytes(b'%PDF both')
         (root / f'cv/tailored/{here}.json').write_text('{}')
-        column = {jobs[0]: [('CV.pdf', 'https://files/both')], jobs[1]: [('CV.pdf', 'https://files/only')], jobs[2]: [('CV.pdf', 'https://files/broken')]}
+        column = {jobs[0]: [('CV.pdf', 'https://files/both')], jobs[1]: [('CV.pdf', 'https://files/only')], jobs[2]: [('CV.pdf', 'https://files/broken')],
+                  jobs[3]: [('CV.pdf', 'https://files/both')]}   # the same file as the job that already has it here
         bodies = {'https://files/both': b'%PDF both', 'https://files/only': b'%PDF only in Notion'}
 
-        real = urllib.request.urlopen
+        real, fetched = urllib.request.urlopen, []
 
         def open_(url, *rest, **options):
             if not str(url).startswith('https://files/'):
                 return real(url, *rest, **options)
+            fetched.append(url)
             if url == 'https://files/broken':
                 raise http.client.IncompleteRead(b'%PDF ha')   # cut short: no OSError
             if url not in bodies:
@@ -212,15 +214,18 @@ class MoveFromNotionTests(unittest.TestCase):
             return io.BytesIO(bodies[url])
         own = move_own.Own(root, [f'cv/tailored/{here}.pdf'])
         with mock.patch.object(type(self.notion.applications), 'tailored', lambda table, app_id, fresh=False: column.get(app_id, [])), \
-                mock.patch('urllib.request.urlopen', open_), mock.patch.object(move_own.Own, 'copy', lambda *a: 0):
+                mock.patch('urllib.request.urlopen', open_), mock.patch.object(move_own.Own, 'copy', lambda *a: 0), \
+                mock.patch('src.stores.move_known.MARGIN_S', float('-inf')):   # these pages are seconds old: else each is read again anyway
             done = self.move(own=own)
         self.assertTrue(done['ok'], done)
         self.assertEqual((root / f'cv/tailored/{there}.pdf').read_bytes(), b'%PDF only in Notion')
         self.assertEqual(json.loads((root / f'cv/tailored/{there}.json').read_text())['job']['company'], 'Acme1')
         self.assertIn(f'cv/tailored/{there}.pdf', own.files)
+        self.assertEqual((root / f'cv/tailored/{twin}.pdf').read_bytes(), b'%PDF both')
+        self.assertEqual((fetched.count('https://files/only'), fetched.count('https://files/both')), (1, 2))   # the round inside the pause fetched nothing again
         move_own._put(root / 'x.pdf', b'whole')
         self.assertEqual(list(root.rglob('*.private-tmp')), [])
-        self.assertEqual(sorted(p.name for p in (root / 'cv/tailored').iterdir()), sorted([f'{here}.pdf', f'{here}.json', f'{there}.pdf', f'{there}.json']))
+        self.assertEqual(sorted(p.name for p in (root / 'cv/tailored').iterdir()), sorted([f'{here}.pdf', f'{here}.json', f'{there}.pdf', f'{there}.json', f'{twin}.pdf', f'{twin}.json']))
         self.assertEqual([(e['kind'], e['what'].split(' · ')[0]) for e in done['left'] if e['where'] == 'applications'], [('cv_not_fetched', 'Acme2')])
 
     def test_what_stayed_behind_is_still_named_when_the_last_round_has_everything_from_memory(self):
