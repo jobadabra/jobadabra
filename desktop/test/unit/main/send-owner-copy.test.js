@@ -402,7 +402,7 @@ test('after a move to another account an owed word goes without the job\'s link,
   const w = rig(), owner = w.start();
   Object.assign(w.kept, {hostedSearch: {on: true}, sendKeys: {[JOB]: {urlKey: KEY, named: 'a1', claim: 'c1', attempt: 'a1'}}, sendWords: [{do: 'told', job: JOB, attempt: 'a1', ended: 'confirmed', chrome: true, urlKey: KEY, claim: 'c1'}]});
   moved({settings: () => w.kept, saveSettings: patch => Object.assign(w.kept, patch)});
-  assert.equal(w.kept.sendKeys, null);
+  assert.deepEqual(w.kept.sendKeys, {[JOB]: {attempt: 'a1'}});
   await owner.renew(); await settle();
   assert.deepEqual(w.of('told'), [{do: 'told', job: JOB, attempt: 'a1', ended: 'confirmed'}]);
 });

@@ -115,7 +115,12 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
   // The attempts a permit was asked for and never answered: nothing was pressed for them, though the site may hold the job for one (a lost answer, a quit).
   const asking = (job, attempt, open) => keep(job, {asked: [...(keys()[job]?.asked || []).filter(one => one !== attempt), ...(open ? [attempt] : [])].slice(-20)});
   /** Which of those the refusal may be about: the one the site names as another computer's, or any while the Send it holds never ended. */
-  const unpressed = (job, sent) => { const asked = keys()[job]?.asked || []; return sent?.other ? asked.filter(one => one === sent.attempt) : sent?.ended ? [] : asked; };
+  const unpressed = (job, attempt, sent) => {
+    // A press in their own Chrome that is still open holds the job by itself: the site may have dropped its word, so freeing ours could send it twice (Server store's read of #5584).
+    if (inChrome()[job]) return [];
+    const asked = (keys()[job]?.asked || []).filter(one => one !== attempt);
+    return sent?.other ? asked.filter(one => one === sent.attempt) : sent?.ended ? [] : asked;
+  };
   /**
    * Says that none of them went, each by its name, so it frees that attempt and no other. -> whether the site heard it all.
    * Why (1 Jan 2027, second read of #5584): such a hold refused every later press, and the "No" that followed named an older attempt, which the site drops: held for good.
@@ -127,12 +132,15 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     }
     return true;
   }
-  /** One request for the permit of `attempt`, noted as asked until it is answered. */
+  // One permit of a job at a time: with two on their way, one refusal could call the other "not taken" just before it is permitted and pressed.
+  const line = new Map();
+  const permit = (job, attempt, person) => { const next = (line.get(job) || Promise.resolve()).then(() => permitInTurn(job, attempt, person)); line.set(job, next.catch(() => {})); return next; };
+  /** One request for the permit of `attempt`, noted as asked until it is permitted: only then may Send be pressed for it. */
   async function request(job, attempt, person) {
     const name = permitName(job, attempt);
     asking(job, attempt, true);   // noted before the request: a quit while it is on its way leaves it noted too
     const got = await say({do: 'send', job, turn: turns.get(job), attempt, ...(person ? {person: true} : {}), ...name});
-    if (got.ok || got.status === 409) asking(job, attempt);
+    if (got.ok) asking(job, attempt);
     return got;
   }
   function granted(job, attempt, claim) {
@@ -141,12 +149,12 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     return '';
   }
   /** A refusal that may be about an attempt never pressed: says so, once. -> why the Send is refused, or null to ask again. */
-  async function held(job, sent, freed) {
-    const never = freed ? [] : unpressed(job, sent);
+  async function held(job, attempt, sent, freed) {
+    const never = freed ? [] : unpressed(job, attempt, sent);
     if (!never.length) return refusal(job, sent);
     return await notPressed(job, never) ? null : 'silent';
   }
-  async function permit(job, attempt, person) {
+  async function permitInTurn(job, attempt, person) {
     let freed = false;
     for (let tries = 0; tries < 3; tries++) {
       if (!turns.has(job)) { const refused = await take(job); if (refused) return refused; }
@@ -154,7 +162,7 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
       if (got.ok) return granted(job, attempt, got.claim);
       if (got.status !== 409) return 'silent';
       if (got.error === 'old_turn') { turns.delete(job); continue; }   // our server had it meanwhile (a sleep, no network): taken again only when it let go
-      const why = await held(job, got.sent, freed);
+      const why = await held(job, attempt, got.sent, freed);
       if (why !== null) return why;
       freed = true;
     }
@@ -300,7 +308,8 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
    */
   function chromePressed(url, {session, press}) {
     const job = jobCode(url);
-    if (!asks(job) || inChrome()[job]) return;
+    // Also with Always on off since, while a permit of this job was never answered: the site may still hold it, and that press must not be freed over.
+    if (!(asks(job) || keys()[job]?.asked?.length) || inChrome()[job]) return;
     const attempt = attemptOf({session: `chrome:${session}`, notSentAt: press});
     storage.saveSettings({chromeSends: Object.fromEntries([...Object.entries(inChrome()), [job, attempt]].slice(-MAX_OWED))});
     dropNo(job);   // a newer Send: an old "No" told after it would call this one not sent
