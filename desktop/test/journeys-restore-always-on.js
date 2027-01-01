@@ -41,6 +41,7 @@ function world(t, files = {}) {
       return site.lost ? [503, {}] : [200, {ok: true}];
     },
     'DELETE /api/hosted/data': async () => { if (site.noDelete) return [503, {}]; await site.slow; site.deleted++; site.deletedOf = site.mine ? ME : 'new@example.com'; return [200, {ok: true, everything: true}]; },
+    'DELETE /api/store/consent': () => { if (!site.takesBack) return [503, {}]; site.takenBackOf = site.mine ? ME : 'new@example.com'; return [200, {ok: true}]; },
     'GET /api/hosted/inbox': () => [200, {ok: true, matches: []}],
   };
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
@@ -268,4 +269,16 @@ test('scenario: the profile was being read for our servers while the code moved 
   read([]);
   assert.equal((await push).skipped, true);
   assert.deepEqual(site.copy, OLD);
+});
+
+test('scenario: taking back the yes to the copy was not confirmed yet: a code waits until the old account\'s copy is deleted', async t => {
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  t.after(() => { delete process.env.JOBADABRA_SERVER_STORE; });
+  const {site, kept, invoke} = await joining(t);
+  Object.assign(kept, {storeConsent: {yes: null, owed: 5}, hostedSearch: {...kept.hostedSearch, on: false, copiedAt: ''}});
+  assert.equal((await invoke('notifyJoin', '123456')).ok, false);
+  assert.deepEqual([site.asked, site.mine, kept.storeConsent.owed], [undefined, false, 5], 'our site does not confirm it: the code was not sent');
+  site.takesBack = true;
+  assert.equal((await invoke('notifyJoin', '123456')).ok, true);
+  assert.deepEqual([site.takenBackOf, site.mine, kept.storeConsent], ['new@example.com', true, null]);
 });
