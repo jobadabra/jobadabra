@@ -37,15 +37,17 @@ export const choices = ({open, canRun = true, canGetKey = false, now = null}) =>
   ];
 };
 
+const LINES = {both: 'dataBoth', own: 'dataOwn'};
+// The line key for what searches now.
+const searching = (now, paused, here) => (now !== 'ours' ? LINES[now] || 'dataOff' : paused ? 'dataPaused' : here ? 'dataOursHere' : 'dataOursNotion');
+
 /**
  * The row at the top of the card: where jobs and applications are kept and what searches. -> {badge, line}. `store`: settings.store, the store really in use, never read from
  * whether Always on is on. Why (owner, 1 Jan 2027: "It shows that I'm using our servers... but behind the scenes I'm relying on Notion", "let's make it clear the data source").
  */
 export function dataRow({store, now = null, paused = false, unsure = false} = {}) {
   const here = store === 'sqlite';
-  const line = unsure ? '' : now === 'both' ? t('helperMore.dataBoth') : now === 'own' ? t('helperMore.dataOwn')
-    : now === 'ours' ? t(paused ? 'helperMore.dataPaused' : here ? 'helperMore.dataOursHere' : 'helperMore.dataOursNotion') : t('helperMore.dataOff');
-  return {badge: t(here ? 'helperMore.dataHere' : 'helperMore.dataNotion'), line};
+  return {badge: t(here ? 'helperMore.dataHere' : 'helperMore.dataNotion'), line: unsure ? '' : t(`helperMore.${searching(now, paused, here)}`)};
 }
 
 /** -> the ways that carry the tick: only what runs. A card that is only opened is never ticked (owner, 1 Jan 2027: looking and running looked the same). */
