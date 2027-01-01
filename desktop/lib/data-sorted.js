@@ -15,7 +15,7 @@ const json = (...names) => any(...names.map(name => `${name}\\.json`));
 /** [what it matches, its sort, why]; the first that matches counts. Paths are relative to the data folder, with "/". */
 export const FILES = [
   [/(\.before-account$|^account-removed(\/|$)|^account-forgotten\.json$)/, COMPUTER, 'what carrying kept aside here, and what was deleted here'],
-  [/(^|\/)(\.DS_Store|[^/]*\.(lock|private-tmp|log|sock|mark)|[^/]*-(wal|shm|journal)|[^/]*\.bak[^/]*|[^/]*\.previous|install_id)$/, COMPUTER, 'locks, logs, half-written files and older copies'],
+  [/(^|\/)(\.DS_Store|[^/]*\.(lock|private-tmp|log|sock|mark)|[^/]*-(wal|shm|journal)|[^/]*\.bak[^/]*|[^/]*\.previous|install_id)$/, COMPUTER, 'locks, logs, half-written files and older copies'],   // words-ok: file names on this computer
   [any('secrets\\.json', 'secrets\\.[a-z]+-keychain-move\\.json', 'keychain-move-tries\\.json', 'isolated-secrets\\.json', 'keys\\.json', 'accounts\\.json', 'notion\\.json', 'kept-forms', 'phone-link\\.sealed', 'own-install\\.json', 'pending-license\\.txt',
     'data/site_tokens\\.json', 'twin-secrets\\.env', 'twin-mcp\\.json', 'token\\.dpapi', ...BROWSERS), SECRET, 'keys, sealed sign-ins and the browsers that hold them'],
 

@@ -43,7 +43,7 @@ function savedLine(id, words, file) {
 // ---------- your data: where it lives (lib/store-handlers.js) ----------
 // The card's one line of news (an error, "kept on this Mac ✓"): shown only when there is one, so an empty line leaves no gap.
 const say = (text, tone) => { message('store-message', text, tone); show($('store-message'), !!text); };
-async function showStore() {
+export async function showStore() {
   const store = await window.pilot.storeState();
   const cloud = store.caps.includes('cloud'), links = store.caps.includes('links');
   const unconnected = !store.trying && store.tracking === false;   // Notion chosen, not connected (#410): it asks to connect, as while trying
@@ -60,6 +60,10 @@ async function showStore() {
   show($('store-keep'), store.trying && store.choice);
   show($('store-connect'), store.trying || unconnected);
   show($('store-move'), !store.trying && !cloud);
+  // Moved to our servers (lib/server-move.js): Notion is no place to go any more, and a person's own GitHub cannot reach the data.
+  const moved = shared.state.settings.store === 'server';
+  if (moved) { pill.textContent = t('pagesServerCopy.title'); show($('store-move'), false); }
+  show($('store-lead'), !moved); show($('store-cloud').parentNode.parentNode, !moved);   // both facts: the badge says where
   // The other cards mention Notion only when it holds the data.
   show($('backup-notion-line'), links);
   show($('data-notion-line'), links);

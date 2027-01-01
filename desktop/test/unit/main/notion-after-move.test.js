@@ -20,5 +20,7 @@ test('asked once a day after the move, and a failed look keeps what was known', 
   assert.deepEqual([await look(DAY * 10), await look(DAY * 10 + 1), asked], [2, 2, 1]);
   answer = {code: 1, stdout: ''};
   assert.deepEqual([await look(DAY * 12), asked], [2, 2]);
+  assert.deepEqual([await look(DAY * 12 + DAY / 48), asked], [2, 2], 'refused (the access was taken away): not asked again at once');
+  assert.deepEqual([await look(DAY * 12 + DAY / 24 + 1), asked], [2, 3]);
   fs.rmSync(dir, {recursive: true});
 });

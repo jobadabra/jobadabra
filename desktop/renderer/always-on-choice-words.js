@@ -21,21 +21,21 @@ export const unknown = ({hosted, state} = {}) => !!hosted?.unsure && !state?.set
 export const runModePress = (wants, now) => ((wants === 'cloud') === !!now ? '' : now === 'own' ? 'off' : 'ours');
 
 /** -> the way the card shows first: the running one (the own way when both run, it has the way to turn it off), else ours when it can run, else the person's own. */
-export const startWay = ({now, open}) => (now === 'both' ? 'own' : now || (open ? 'ours' : 'own'));
+export const startWay = ({now, open, store = ''}) => (now === 'both' ? 'own' : now || (open || store === 'server' ? 'ours' : 'own'));
 
 /** -> whether the "our servers" choice can be picked: our servers take a schedule (`open`) and this install has the in-house key (`canRun`) or can get it by itself (`canGetKey`: picking the card fetches it), or they are what runs now (then it must stay reachable: it is where Always on is turned off). */
 export const oursPickable = ({open, canRun = true, canGetKey = false, now = null}) => now === 'ours' || now === 'both' || (open && (canRun || canGetKey));
 
 /** -> the two choice cards (components.js choiceCards). `open`: whether our servers can take a schedule yet; `canRun`: whether this install holds the in-house key they need; `canGetKey`: whether picking the card can fetch it (neither only when the site is switched off for this run); `now`: what runs now.
  * Why (#3158, 5 Nov 2026): the running way is always pickable; with hosted Always on running and the site closed, picking "your own accounts" hid the server card and the way back to turn it off. */
-export const choices = ({open, canRun = true, canGetKey = false, now = null}) => {
+export const choices = ({open, canRun = true, canGetKey = false, now = null, store = ''}) => {
   const pickable = oursPickable({open, canRun, canGetKey, now}), oursRuns = now === 'ours' || now === 'both';
   return [
     {id: 'ours', icon: 'cloud', title: t('helperMore.onOurServers'), badge: [t('helperMore.easiest'), 'good'], disabled: !pickable, note: oursRuns ? '' : !open ? t('helperMore.notOpenYet') : canRun || canGetKey ? '' : t('helperMore.needsFreePro'),
       text: t('helperMore.oursMorning')},
     {id: 'own', icon: 'github', title: t('helperMore.onOwnAccounts'), badge: [t('helperMore.advanced'), 'info'], disabled: false,
       text: t('helperMore.ownAccountsText')}, // about Notion
-  ];
+  ].filter(way => way.id !== 'own' || store !== 'server' || now === 'own' || now === 'both');   // the own way reads Notion: not offered once the data is on our servers
 };
 
 const LINES = {both: 'dataBoth', own: 'dataOwn'};
