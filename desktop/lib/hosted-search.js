@@ -182,8 +182,10 @@ export async function deleteData(storage, options = {}) {
 export async function stillHeld(storage, options = {}) {
   if (!backThere(storage) || state(storage).on) return false;
   const got = await call(storage, '/api/hosted/schedule', options);
-  if (got.ok && got.schedule === null && !got.copy) nothingLeft(storage);
-  return got.ok && !!(got.copy || got.schedule);
+  if (!got.ok || got.schedule === undefined) return false;   // no answer: asked again
+  const held = !!got.copy || ['on', 'paused'].includes(got.schedule?.state);   // an 'off' row alone stays behind a delete made on another computer
+  if (!held) nothingLeft(storage);
+  return held;
 }
 
 // Turning Always on off and "Delete server data" are one delete (the store design: both delete everything stored). "Deleted" only when our site confirms `everything`, its

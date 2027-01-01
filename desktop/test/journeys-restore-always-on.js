@@ -28,7 +28,7 @@ function world(t, files = {}) {
     'POST /api/hosted/restore/start': () => [200, {ok: true, minutes: 10}],
     'POST /api/hosted/restore/verify': body => (body.code === '123456' ? [200, {ok: true, minutes: 15}] : [400, {ok: false, error: 'wrong', left: 4}]),
     'POST /api/hosted/restore/take': () => [200, {ok: true, found: true, copiedAt: '2026-12-28T15:40:00Z', config: site.copy, jobs: 0}],
-    'GET /api/hosted/schedule': () => (site.down ? [503, {}] : site.away ? [200, {ok: true, copy: site.awayCopy, schedule: null}] : [200, {ok: true, schedule: {state: 'on'}}]),
+    'GET /api/hosted/schedule': () => (site.down ? [503, {}] : site.away ? [200, {ok: true, copy: site.awayCopy, schedule: site.awayRow || null}] : [200, {ok: true, schedule: {state: 'on'}}]),
     'PUT /api/hosted/schedule': () => { site.by = 'new'; return [200, {ok: true}]; },
     'PUT /api/hosted/config': async body => { await site.slow; site.landedOn = site.mine ? 'theirs' : 'own'; site.copy = body; return [200, {ok: true}]; },
     'PUT /api/account/email': ({email}) => (email === ME && !site.mine ? [409, {ok: false, error: 'taken'}] : [200, {ok: true, email, confirmed: true}]),
@@ -307,6 +307,11 @@ test('scenario: "Delete server data" on a card drawn before this computer change
   assert.equal((await invoke('hostedDelete')).ok, true);
   assert.deepEqual([site.deletedOf, kept.accountLeft], ['new@example.com', null]);
   site.awayCopy = false;
+  // Deleted from another computer meanwhile: only the "off" row is left there, so there is nothing to offer and nothing to say.
+  Object.assign(kept, {accountLeft: {at: new Date().toISOString(), email: 'new@example.com', back: true}});
+  site.awayRow = {state: 'off'};
+  assert.equal(model(await invoke('hostedState')).erase, false);
+  assert.equal(kept.accountLeft, null);
   const after = model(await invoke('hostedState'));
   assert.deepEqual([after.erase, /^Not deleted/.test(after.held)], [false, false]);
 });
