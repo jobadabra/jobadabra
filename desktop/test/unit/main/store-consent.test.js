@@ -1,7 +1,7 @@
 // Guard: privacy — nothing counts as agreed to the server store unless the site kept that yes for the words this app shows; off for everyone until the store ships (lib/store-consent.js).
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
-import {WORDS_VERSION, accountYes, agreed, consentState, copyKept, erasedHere, forgetPhones, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
+import {WHOLE_WORDS, WORDS_VERSION, accountYes, agreed, agreedWhole, consentState, copyKept, erasedHere, forgetPhones, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
 import {due as askDue, shown} from '../../../lib/store-ask.js';
 import {began, moved, notDeletedThere, seen, settle, settled} from '../../../lib/account-move.js';
 import {deleteData, turnOff, turnOn} from '../../../lib/hosted-search.js';
@@ -425,4 +425,18 @@ test('held: a 200 that is not our site\'s answer is no answer, not "no copy"', a
   await consentState(storage, options);
   answers.GET = NOT_OURS;
   assert.deepEqual(await held(storage, options), {at: AT, owed: false}, 'its own yes');
+});
+
+test('a yes that everything goes covers the copy too; a yes to the copy never covers everything, and the site says when it takes the bigger one', async () => {
+  const {storage, calls, options, answers} = rig({GET: site({agreed: true, agreedAt: AT})});
+  assert.deepEqual([(await consentState(storage, options)).whole, agreed(storage), agreedWhole(storage)], [undefined, true, false]);
+  answers.GET = site({agreed: true, agreedAt: AT, whole: WHOLE_WORDS});
+  assert.deepEqual([(await consentState(storage, options)).whole, agreedWhole(storage)], [true, false]);
+  assert.equal((await give(storage, {...options, version: WHOLE_WORDS})).ok, true);
+  assert.match(calls.find(each => each.startsWith('PUT')), new RegExp(`"version":${WHOLE_WORDS}`));
+  assert.deepEqual([agreed(storage), agreedWhole(storage)], [true, true]);
+  answers.GET = site({agreed: true, agreedVersion: WHOLE_WORDS, agreedAt: AT, whole: WHOLE_WORDS}); await consentState(storage, options);
+  assert.equal(agreedWhole(storage), true);
+  answers.GET = site({whole: WHOLE_WORDS}); await consentState(storage, options);   // taken back on another computer
+  assert.deepEqual([agreed(storage), agreedWhole(storage)], [false, false]);
 });

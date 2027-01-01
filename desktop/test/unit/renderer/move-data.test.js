@@ -1,0 +1,100 @@
+// Guard: data. "Moving your data" (renderer/move-data.js) says "done" only when the move said so, moves nothing before Start, and is offered only when the app says it can.
+import assert from 'node:assert/strict';
+import {beforeEach, test} from 'node:test';
+import {install} from '../../tiny-dom.js';
+
+install();
+const {document} = globalThis;
+const {mountMove, percentOf, viewOf} = await import('../../../renderer/move-data.js');
+
+const dialogs = () => [...document.body.children].filter(node => node.className.includes('move-dialog'));
+const words = view => view.body.map(node => node.textContent).join(' ');
+const press = (root, label) => [...root.querySelectorAll('button')].find(node => node.textContent === label).click();
+const turn = () => new Promise(resolve => setImmediate(resolve));
+/** An app that offers the move; `answer` is what the move ends with. */
+function app(answer, {offered = true, now, ask = false, agree = async () => ({ok: true})} = {}) {
+  const seen = {starts: 0};
+  seen.pilot = {moveData: async () => ({offered, ask, now}), moveDataAgree: agree, moveDataStart: () => { seen.starts++; return new Promise((resolve, reject) => { seen.end = () => (answer instanceof Error ? reject(answer) : resolve(answer)); }); }, onMoveData: tell => { seen.tell = tell; }};
+  return seen;
+}
+beforeEach(() => {
+  document.body.replaceChildren();
+  for (const id of ['hosted-move', 'hosted-move-line']) { const node = document.createElement('div'); node.id = id; document.body.append(node); }
+});
+const row = () => document.getElementById('hosted-move'), line = () => document.getElementById('hosted-move-line').textContent;
+
+test('no button unless the app offers the move', async () => {
+  for (const pilot of [app({}, {offered: false}).pilot, {}, {moveData: async () => { throw new Error('x'); }}]) assert.equal(await mountMove(pilot), null);
+  assert.equal(row().children.length, 0);
+});
+
+test('nothing moves before Start; then the row shows how far it is, and done is said only after the answer', async () => {
+  const seen = app({ok: true});
+  await mountMove(seen.pilot);
+  press(row(), 'Move from Notion to our servers');
+  assert.equal(seen.starts, 0);
+  const [dialog] = dialogs();
+  assert.match(dialog.textContent, /All your data moves to our servers.*recorded calls.*Close Jobadabra on your other computers/s);
+  press(dialog, 'Start moving');
+  seen.tell({state: 'copying', step: {entity: 'applications', done: 120, total: 340}});
+  assert.match(dialog.textContent, /Applications: 120 of 340/);
+  assert.equal(line(), 'Moving to our servers: 13%');
+  seen.tell({state: 'checking', step: {entity: 'files', done: 9, total: 9}});
+  assert.doesNotMatch(dialog.textContent, /now keeps your data/);
+  assert.equal(seen.starts, 1);
+  seen.end(); await turn();
+  assert.match(dialog.textContent, /now keeps your data on our servers/);
+  assert.equal(row().children.length, 0);
+  seen.tell({state: 'copying'});   // a late word changes nothing
+  assert.match(dialog.textContent, /now keeps your data/);
+});
+
+test('without a yes to everything the question comes first; "Not now" opens nothing, and a yes our site did not keep starts nothing', async () => {
+  let said = false, kept = false;
+  const asked = [], seen = app({ok: true}, {ask: true, agree: async () => ({ok: kept})});
+  await mountMove(seen.pilot, undefined, async words => { asked.push(words); return said; });
+  press(row(), 'Move from Notion to our servers'); await turn();
+  assert.equal(dialogs().length, 0);
+  assert.match([...asked[0].lines, ...asked[0].text].join(' '), /health or a criminal record.*Recorded calls.*our servers can read it.*30 days/);
+  said = true;
+  press(row(), 'Move from Notion to our servers'); await turn();
+  const [dialog] = dialogs();
+  press(dialog, 'Start moving'); await turn();
+  assert.equal(seen.starts, 0);
+  assert.match(dialog.textContent, /still on Notion and nothing was lost/);
+  kept = true;
+  press(dialog, 'Try again'); await turn();
+  assert.equal(seen.starts, 1);
+});
+
+test('a stop, an error or no answer says: still on Notion, with Try again', async () => {
+  for (const answer of [{ok: false, files: ['cv/big.pdf']}, new Error('gone'), undefined]) {
+    row().replaceChildren();
+    const seen = app(answer), popup = await mountMove(seen.pilot);
+    popup.open({state: 'start'});
+    press(popup.dialog, 'Start moving'); seen.end(); await turn();
+    assert.match(popup.dialog.textContent, /still on Notion and nothing was lost/);
+    assert.equal(/cv\/big\.pdf/.test(popup.dialog.textContent), !!answer?.files);
+    press(popup.dialog, 'Try again');
+    assert.equal(seen.starts, 2);
+  }
+});
+
+test('the check shows itself when the window was closed, and can\'t be closed while the app is paused', async () => {
+  const seen = app({ok: true}, {now: {state: 'copying'}});
+  await mountMove(seen.pilot);
+  assert.equal(dialogs().length, 0);
+  seen.tell({state: 'checking'});
+  const [dialog] = dialogs();
+  assert.equal(dialog.open, true);
+  assert.equal(viewOf({state: 'checking'}).foot.length, 0);
+  dialog.close();
+  assert.equal(dialog.open, true, 'a close that gets through opens it again');
+});
+
+test('the bar never says 100 before the answer, and an unknown part is 0', () => {
+  assert.equal(percentOf({entity: 'files', done: 5, total: 5}), 99);
+  assert.equal(percentOf({entity: 'new'}), 0);
+  assert.equal(percentOf(), 0);
+  assert.match(words(viewOf({state: 'stopped'})), /nothing was lost/);
+});
