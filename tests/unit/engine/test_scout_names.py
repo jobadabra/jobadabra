@@ -1,0 +1,42 @@
+"""The central scout adds a real name only where the feed's name is its address. No network. Names are fictional."""
+import unittest
+from unittest import mock
+
+from src import scout_names
+from src.sources import ats
+
+
+class ScoutNamesTest(unittest.TestCase):
+    def test_the_systems_name_is_added_only_to_an_address_name(self):
+        jobs = [{'employer_name': 'Acme IT Business Systeme'}]
+        self.assertEqual(scout_names.of('smartrecruiters', 'AcmeBusiness', 'AcmeBusiness', jobs), {'name': 'Acme IT Business Systeme'})
+        self.assertEqual(scout_names.of('smartrecruiters', 'AcmeBusiness', 'Acme Business AG', jobs), {})
+        self.assertEqual(scout_names.of('greenhouse', 'acme', 'Acme', [{'employer_name': 'Acme'}]), {})   # the same name
+        self.assertEqual(scout_names.of('lever', 'acme30', 'Acme30', [{}]), {})
+
+    def test_personio_is_asked_once_for_its_page_title(self):
+        asked = []
+
+        def page(url):
+            asked.append(url)
+            return b'<title>Jobs at Acme Link Deutschland GmbH</title>'
+        jobs = [{'title': 'x'}]
+        self.assertEqual(scout_names.of('personio', 'acme-link-gmbh', 'Acme Link GmbH', jobs, None, page), {'name': 'Acme Link Deutschland GmbH'})
+        self.assertEqual(scout_names.of('personio', 'acme-link-gmbh', 'Acme Link GmbH', jobs, 'Acme Link Deutschland GmbH', page), {'name': 'Acme Link Deutschland GmbH'})
+        self.assertEqual(len(asked), 1)
+        for empty in (b'<title>Jobs bei </title>', b'<title>Welcome</title>'):
+            self.assertEqual(scout_names.of('personio', 'acme-ag', 'Acme Ag', jobs, None, lambda url: empty), {})
+
+    def test_the_readers_carry_what_the_system_says(self):
+        answer = {'jobs': [{'id': 1, 'title': 'Engineer', 'location': {'name': 'Bern'}, 'absolute_url': 'u', 'content': '', 'company_name': 'Acme (UK)'}]}
+        with mock.patch.object(ats, '_json', lambda url: answer):
+            self.assertEqual(ats.greenhouse('acme30')[0]['employer_name'], 'Acme (UK)')
+
+    def test_the_log_counts_address_names_by_system(self):
+        feeds = [{'ats': 'greenhouse', 'slug': 'acme30', 'company': 'Acme30', 'name': 'Acme (UK)'}, {'ats': 'lever', 'slug': 'beta', 'company': 'Beta'},
+                 {'ats': 'lever', 'slug': 'gamma', 'company': 'Gamma Works AG'}]
+        self.assertIn('1 of 2 have a real name (greenhouse 1 of 1, lever 0 of 1)', scout_names.line(feeds))
+
+
+if __name__ == '__main__':
+    unittest.main()

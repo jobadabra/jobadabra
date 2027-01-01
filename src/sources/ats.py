@@ -70,24 +70,23 @@ def plain(markup):
     return posting_text.html_to_text(markup, DESCRIPTION_LIMIT)
 
 
+def _named(job, employer_name):
+    """The job, with the employer's name as its system says it, when it says one (the central scout's names, src/scout_names.py)."""
+    return {**job, 'employer_name': str(employer_name)} if employer_name else job
+
+
 def _job(id, title, location, url, date_posted='', description='', remote=False, salary=''):
     return {'id': str(id), 'title': posting_text.label(title), 'location': posting_text.label(location),
             'url': url, 'date_posted': date_posted or '', 'description': description or '',
             'remote': bool(remote), 'salary': salary or ''}
 
 
-def _by(name, job):
-    """The job with the employer's name as its feed says it. The scout publishes it to be shown (employer_shown.py); no job is stored under it."""
-    name = (name or '').strip()
-    return {**job, 'feed_name': name} if name else job
-
-
 def greenhouse(slug, text=plain):
     """Greenhouse's public feed of one company's open jobs; `text` turns a description's markup into its text. Raises on network or format errors."""
     data = _json(f'https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true')
-    return [_by(j.get('company_name'), _job(j['id'], j['title'], (j.get('location') or {}).get('name', ''), j['absolute_url'],
-                                            j.get('first_published') or j.get('updated_at', ''), text(j.get('content')),
-                                            'remote' in ((j.get('location') or {}).get('name', '')).lower()))
+    return [_named(_job(j['id'], j['title'], (j.get('location') or {}).get('name', ''), j['absolute_url'],
+                        j.get('first_published') or j.get('updated_at', ''), text(j.get('content')),
+                        'remote' in ((j.get('location') or {}).get('name', '')).lower()), j.get('company_name'))
             for j in data['jobs']]
 
 
@@ -134,8 +133,8 @@ def smartrecruiters(slug):
         for j in data.get('content', []):
             location = j.get('location') or {}
             where = ', '.join(p for p in (location.get('city'), location.get('country')) if p)
-            jobs.append(_by((j.get('company') or {}).get('name'), _job(j['id'], j.get('name'), where, f"https://jobs.smartrecruiters.com/{slug}/{j['id']}",
-                                                                       j.get('releasedDate', ''), '', location.get('remote'))))
+            jobs.append(_named(_job(j['id'], j.get('name'), where, f"https://jobs.smartrecruiters.com/{slug}/{j['id']}",
+                                    j.get('releasedDate', ''), '', location.get('remote')), (j.get('company') or {}).get('name')))
         offset += 100
         if offset >= data.get('totalFound', 0) or offset >= 1000:
             return jobs
