@@ -148,3 +148,18 @@ test('a kept "Turn off" is tried after every round, also while the account stays
     assert.deepEqual([asked.length, storeAsk.leaving(one.storage)], [3, []], 'tried after each full round until our site took it');
   } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
 });
+
+test('a yes kept from before the move is never sent: it was to other words, so the question comes again; a kept "Turn off" stays', async () => {
+  const before = process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try {
+    const one = computer({store: 'notion'}), {app, asked} = linkFor(one, [{ok: false, status: 0, error: ''}]);
+    storeAsk.setWaiting(one.storage, PHONE);   // pressed under the words about a copy
+    storeAsk.setLeaving(one.storage, 'another-phone');
+    one.storage.saveSettings({store: 'server', storeCopiedAt: null});   // the move, before the first round from there
+    await app.sendWaiting();
+    assert.deepEqual(asked.map(body => body.allow), [false], 'only the "no" goes');
+    assert.deepEqual([storeAsk.waiting(one.storage), storeAsk.leaving(one.storage), storeAsk.reads(one.storage, PHONE)], [[], ['another-phone'], false]);
+    assert.deepEqual(await due(one), {question: 'phone', id: PHONE});
+  } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
+});

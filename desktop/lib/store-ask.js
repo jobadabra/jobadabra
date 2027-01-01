@@ -55,6 +55,11 @@ export function setLeaving(storage, id) {
 export const leaving = storage => asked(storage).leaving;
 /** The phones whose kept Allow has not reached our site yet. */
 export const waiting = storage => asked(storage).waiting;
+/** Drops each kept Allow whose phone was never asked in the words that hold now: after a move a yes to the words about a copy is not sent, and the question comes again. Nothing else changes. */
+export function dropStaleWaiting(storage) {
+  if (storage.settings().store !== 'server') return;   // after Move back the wider yes still covers the copy
+  for (const id of asked(storage).waiting) if (!asked(storage).phones.includes(under(storage, id))) dropWaiting(storage, id);
+}
 /** Our site said a clear "no" to a kept Allow: it is not sent again, and the phone is on record as not allowed. */
 export function dropWaiting(storage, id) {
   const mine = asked(storage);

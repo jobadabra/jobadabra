@@ -206,6 +206,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     sendWaiting: () => choose(async () => {
       let sent = 0;
       afterMoveBack(storage);
+      storeAsk.dropStaleWaiting(storage);
       // Taking back first, and with no yes or first round asked for: it only takes away.
       for (const id of storeAsk.leaving(storage)) {
         const done = said('account copy', await giveView({id, allow: false}));
