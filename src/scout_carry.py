@@ -159,7 +159,7 @@ def mixes(db):
     out = {}
     for system, slug, text in db.execute('SELECT ats, slug, entry FROM feed_entries'):
         entry = json.loads(text)
-        out[(system, slug)] = {**_mix(entry), 'judged': _judged(entry), **{name: entry.get(name) or [] for name in ANSWER_FIELDS}}
+        out[(system, slug)] = {**_mix(entry), 'judged': _judged(entry), 'name': entry.get('name'), **{name: entry.get(name) or [] for name in ANSWER_FIELDS}}
     return out
 
 

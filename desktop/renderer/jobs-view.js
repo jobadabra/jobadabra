@@ -146,7 +146,7 @@ export const toReview = jobs => byFilter(jobs, 'open').length;
 // and the jobs you applied to that reached a screening or interviews; those with a next step first.
 const OVER = new Set([...ENDED, 'Dismissed', 'Closed']);
 export const inConversation = jobs => jobs.filter(job => isInbound(job) ? !OVER.has(job.stage) : TALKING.has(job.stage))
-  .sort((a, b) => (b.next_step ? 1 : 0) - (a.next_step ? 1 : 0) || String(a.company).localeCompare(String(b.company)));
+  .sort((a, b) => (b.next_step ? 1 : 0) - (a.next_step ? 1 : 0) || String(a.company_shown || a.company).localeCompare(String(b.company_shown || b.company)));
 /** Focus's "Waiting on them" tab (owner, 8 Dec 2026: "Each conversation appears in exactly one tab"): the conversations with no Up next item of yours, matched by page id or job link. */
 // The exact rule (owner, 8 Dec 2026: "Ship, exact rule next (Recommended)"): `turns` is the engine's who-wrote-last per page (src/focus_state.py turns).
 // Their message last makes it your move (theirTurn); yours last, or no message yet, keeps it Waiting. Without turns (an older engine): Waiting as before.
@@ -203,7 +203,7 @@ export function sorted(jobs, by) {
   const list = [...jobs];
   if (by === 'activity') list.sort((a, b) => lastActivity(b) - lastActivity(a));
   if (by === 'newest') list.sort((a, b) => (Date.parse(b.first_seen_at) || 0) - (Date.parse(a.first_seen_at) || 0));
-  if (by === 'company') list.sort((a, b) => (a.company || '').localeCompare(b.company || ''));
+  if (by === 'company') list.sort((a, b) => (a.company_shown || a.company || '').localeCompare(b.company_shown || b.company || ''));
   return list;
 }
 

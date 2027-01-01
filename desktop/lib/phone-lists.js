@@ -80,10 +80,19 @@ function fit(lists) {
  * The lists for the copy. `jobs`, `focus`: the last good reads (lib/view-cache.js). `applying`: the rows as Applying's own window drew them (stage, section, line), so the phone never says another thing about an application than this computer.
  * `about`: a job's code -> its posting's text. `matches`: the store's Job Matches rows. `atLeast`: the person's digest minimum. A job already applied to, dismissed or closed is not in Jobs; its application is in Applying.
  */
+// The iPhone offers Apply only where no application has this title and company (jobadabra-phone lib/copy.mjs), so one stored company is sent under one name, jobs and applications alike: an application
+// at another address of the posting carries no real name. Only where every job and application of that company says the same one is it sent; otherwise all keep the stored one, and no row borrows a name.
+function namesOf(rows) {
+  const said = new Map();
+  for (const row of rows) said.set(row.company, said.has(row.company) && said.get(row.company) !== (row.company_shown || '') ? '' : row.company_shown || '');
+  return row => ({...row, company: said.get(row.company) || row.company});
+}
+
 export function phoneLists({jobs = [], focus = [], applying = [], about = {}, matches = [], atLeast = AT_LEAST, language = 'en', now = Date.now()}) {
   const found = new Map(matches.flatMap(match => [match.url, match.code].filter(Boolean).map(key => [key, match])));
+  const named = namesOf([...jobs, ...applying]);
   return fit({version: 1, made: new Date(now).toISOString(), language: text(language, 10), atLeast: Number.isFinite(atLeast) ? atLeast : AT_LEAST,
     focus: shownSteps(focus).map(step),
-    jobs: chosenJobs(jobs).map(row => job(row, about[row.code], found.get(row.url) || found.get(row.code))),
-    applying: shownApplying(applying, now).map(application)});
+    jobs: chosenJobs(jobs).map(row => job(named(row), about[row.code], found.get(row.url) || found.get(row.code))),
+    applying: shownApplying(applying, now).map(row => application(named(row)))});
 }

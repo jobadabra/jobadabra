@@ -45,7 +45,7 @@ export function drawerHeader(job, page, {at, back, expanded, on, read = null, pr
   const gain = ringGain(job);
   cell.append(fitRing(job.fit, 'lg', old, gain, press));
   const words = el('div', 'jd-title');
-  words.append(el('h2', '', job.title), el('p', 'muted', [job.company, job.location || page?.app?.location].filter(Boolean).join(' · ')));
+  words.append(el('h2', '', job.title), el('p', 'muted', [job.company_shown || job.company, job.location || page?.app?.location].filter(Boolean).join(' · ')));
   const chips = el('div', 'jd-chips');
   const stage = page?.app?.stage || job.stage;
   if (stage) chips.append(pill(stageText(stage), 'info'));
