@@ -5,6 +5,7 @@ import {rowModel} from '../../../renderer/job-row-model.js';
 import {phoneLists} from '../../../lib/phone-lists.js';
 import {applicationRows} from '../../../renderer/phone-view.js';
 import {matches} from '../../../renderer/filter.js';
+import {sorted} from '../../../renderer/jobs-view.js';
 
 const job = {company: 'Ably30', company_shown: 'Ably (UK)', title: 'Engineer', location: 'London', url: 'https://example.test/1', code: 'a1', status: 'saved', fit: 80};
 
@@ -18,10 +19,29 @@ test('the iPhone copy carries the shown name', () => {
   assert.equal(copy.jobs[0].company, 'Ably (UK)');
 });
 
-test('the iPhone Applying rows say the same name as its Jobs', () => {
+test('an application at another address of the posting makes both lists say the stored name', () => {
+  const none = () => null, elsewhere = 'https://ably.example/careers/engineer';
+  const rows = applicationRows({jobs: [job], sent: [], waiting: [{code: 'b2', key: elsewhere, title: 'Engineer', company: 'Ably30', step: []}], stageOf: none, stepAt: none, sectionOf: () => '', buttonOf: () => ''});
+  const copy = phoneLists({jobs: [job], applying: rows});
+  assert.deepEqual([copy.jobs[0].company, copy.applying[0].company], ['Ably30', 'Ably30']);
+});
+
+test('an application whose own link carries the name keeps it on both lists', () => {
   const none = () => null;
-  const rows = applicationRows({jobs: [job], sent: [job], waiting: [{code: 'a1', key: job.url, title: 'Engineer', company: 'Ably30', step: []}], stageOf: none, stepAt: none, sectionOf: () => '', buttonOf: () => ''});
-  assert.deepEqual(rows.map(row => row.company), ['Ably (UK)', 'Ably (UK)']);
+  const rows = applicationRows({jobs: [job], sent: [{...job, applied_on: new Date().toISOString()}], waiting: [], stageOf: none, stepAt: none, sectionOf: () => '', buttonOf: () => ''});
+  const copy = phoneLists({jobs: [job], applying: rows});   // clock: relative, sent just now
+  assert.deepEqual([copy.jobs[0].company, copy.applying[0].company], ['Ably (UK)', 'Ably (UK)']);
+});
+
+test('where one company is not named alike on every job, both lists keep the stored one', () => {
+  const other = {...job, code: 'c3', url: 'https://example.test/3', company_shown: undefined};
+  const copy = phoneLists({jobs: [job, other], applying: [{id: 'z', url: '', stage: 'sent', title: 'Engineer', company: 'Ably30', location: '', sentAt: new Date().toISOString()}]});   // clock: relative, an application sent just now
+  assert.deepEqual([...copy.jobs, ...copy.applying].map(row => row.company), ['Ably30', 'Ably30', 'Ably30']);
+});
+
+test('sorting by company goes by the name shown', () => {
+  const rows = [{company: 'Zed', company_shown: 'Able'}, {company: 'Mid'}];
+  assert.deepEqual(sorted(rows, 'company').map(row => row.company), ['Zed', 'Mid']);
 });
 
 test('search finds either name, and a company with its place as before', () => {

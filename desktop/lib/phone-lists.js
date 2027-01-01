@@ -22,7 +22,7 @@ const LISTS = ['does', 'fits', 'check'], FACT_WORDS = Object.keys(facts({})).fil
 const WORDS = ['role', 'company', 'place', 'reason', 'mark', 'title', 'line', 'due'];
 /** The lines under a Focus step's title. A recruiter's own words (`detail`), what they pay and who wrote are left out: `meta` alone mixes them, so only the job and the day are taken. */
 const step = item => ({kind: text(item.kind, 40), title: text(item.headline), company: text(item.company), line: text(item.job), due: text(item.badge), tone: text(item.tone, 20), button: text(item.link_label, 60), link: web(item.link), job: web(item.job_url)});
-const job = (row, about, match = {}, why = row.fit_detail?.strengths || row.fit_detail?.gaps ? row.fit_detail : match.fit_detail) => ({id: text(row.code, 60), role: text(row.title), company: text(row.company_shown || row.company), place: text(row.location), mode: text(row.work_mode, 40), fit: number(row.fit), reason: text(row.reason),
+const job = (row, about, match = {}, why = row.fit_detail?.strengths || row.fit_detail?.gaps ? row.fit_detail : match.fit_detail) => ({id: text(row.code, 60), role: text(row.title), company: text(row.company), place: text(row.location), mode: text(row.work_mode, 40), fit: number(row.fit), reason: text(row.reason),
   fits: parts(why?.strengths), check: parts(why?.gaps), found: day(row.first_seen_at), posted: day(row.posted_at), link: web(row.url), about: text(about, LIMITS.about), saved: row.status === 'saved', kit: !!row.kit, ...facts(match)});
 const application = row => ({id: text(row.id, 60), role: text(row.title), company: text(row.company), place: text(row.location), fit: number(row.fit), step: row.stage, section: text(row.section, 20), mark: text(row.line), sent: row.stage === 'sent' ? day(row.sentAt) : '', form: text(row.form, 60)});
 
@@ -80,10 +80,19 @@ function fit(lists) {
  * The lists for the copy. `jobs`, `focus`: the last good reads (lib/view-cache.js). `applying`: the rows as Applying's own window drew them (stage, section, line), so the phone never says another thing about an application than this computer.
  * `about`: a job's code -> its posting's text. `matches`: the store's Job Matches rows. `atLeast`: the person's digest minimum. A job already applied to, dismissed or closed is not in Jobs; its application is in Applying.
  */
+// The iPhone offers Apply only where no application has this title and company (jobadabra-phone lib/copy.mjs), so one stored company is sent under one name, jobs and applications alike: an application
+// at another address of the posting carries no real name. Only where every job and application of that company says the same one is it sent; otherwise all keep the stored one, and no row borrows a name.
+function namesOf(rows) {
+  const said = new Map();
+  for (const row of rows) said.set(row.company, said.has(row.company) && said.get(row.company) !== (row.company_shown || '') ? '' : row.company_shown || '');
+  return row => ({...row, company: said.get(row.company) || row.company});
+}
+
 export function phoneLists({jobs = [], focus = [], applying = [], about = {}, matches = [], atLeast = AT_LEAST, language = 'en', now = Date.now()}) {
   const found = new Map(matches.flatMap(match => [match.url, match.code].filter(Boolean).map(key => [key, match])));
+  const named = namesOf([...jobs, ...applying]);
   return fit({version: 1, made: new Date(now).toISOString(), language: text(language, 10), atLeast: Number.isFinite(atLeast) ? atLeast : AT_LEAST,
     focus: shownSteps(focus).map(step),
-    jobs: chosenJobs(jobs).map(row => job(row, about[row.code], found.get(row.url) || found.get(row.code))),
-    applying: shownApplying(applying, now).map(application)});
+    jobs: chosenJobs(jobs).map(row => job(named(row), about[row.code], found.get(row.url) || found.get(row.code))),
+    applying: shownApplying(applying, now).map(row => application(named(row)))});
 }
