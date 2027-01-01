@@ -49,12 +49,17 @@ test("only a write the caller calls the person's own is noted, and only when it 
 const links = async (_storage, urls) => Object.fromEntries(urls.map(url => [url, url.split('?')[0]]));
 const noted = (...urls) => { const mac = computer(); for (const url of urls) note(mac, url, {stage: 'Dismissed'}, ON); return mac; };
 
-test("a deleted job's link leaves the file, under every spelling of it; links that cannot be had take every note", async () => {
+const failing = async () => { throw new Error('engine'); };
+
+test("a deleted job's link leaves the file, under every spelling of it; with no links to be had, only the link itself, never another job's note", async () => {
   const mac = noted('a', 'a?utm=1', 'b');
   await forget(mac, 'a', {links});
   assert.deepEqual(Object.keys(changes(mac)), ['b']);
-  await forget(mac, 'x', {links: async () => { throw new Error('engine'); }});
-  assert.deepEqual(changes(mac), {});
+  const other = noted('a', 'a?utm=1', 'b');
+  await forget(other, 'a', {links: failing});
+  assert.deepEqual(Object.keys(changes(other)).sort(), ['a?utm=1', 'b']);
+  await forget(other, 'a', {links: async () => ({})});   // no key for any of them is not one key
+  assert.deepEqual(Object.keys(changes(other)).sort(), ['a?utm=1', 'b']);
 });
 
 test('after a clear only the notes of jobs still in the store stay; one written meanwhile is not lost', async () => {
@@ -62,4 +67,12 @@ test('after a clear only the notes of jobs still in the store stay; one written 
   const tables = async () => { note(mac, 'new', {status: 'saved'}, ON); return {applications: [{url_key: 'kept'}], matches: [{url_key: 'found'}]}; };
   await prune(mac, {tables, links});
   assert.deepEqual(Object.keys(changes(mac)).sort(), ['found?utm=1', 'kept', 'new']);
+});
+
+test('a clear that cannot look takes no note, and neither does a link with no key', async () => {
+  for (const readers of [{tables: failing, links}, {tables: async () => ({}), links: failing}, {tables: async () => ({}), links: async () => ({})}]) {
+    const mac = noted('a', 'b');
+    await prune(mac, readers);
+    assert.deepEqual(Object.keys(changes(mac)), ['a', 'b']);
+  }
 });

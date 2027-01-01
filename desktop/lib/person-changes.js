@@ -28,23 +28,23 @@ export function theirs(storage, url, by, result, values) {
   return result;
 }
 
-// Takes out the notes `gone` names among those there at the start; one written while it looks is kept. A note that cannot be matched goes: "time unknown" is all that costs.
-async function drop(storage, gone) {
+// Takes out the notes `gone` names among those there at the start; one written while it looks is kept. When it cannot look, only `unsure` goes: another job's note is the person's newer choice.
+async function drop(storage, gone, unsure = []) {
   const noted = Object.keys(changes(storage));
   if (!noted.length) return;
-  const out = new Set(await gone(noted).catch(() => noted));
+  const out = new Set(await gone(noted).catch(() => unsure));
   storage.writeText(FILE, JSON.stringify(Object.fromEntries(Object.entries(changes(storage)).filter(([url]) => !out.has(url)))));
 }
 
-/** The job at `url` was deleted: its notes go, also under another spelling of its link. `links`: lib/store-push-read.js readLinks; when it fails, every note goes. */
+/** The job at `url` was deleted: its notes go, also under another spelling of its link. `links`: lib/store-push-read.js readLinks; when it fails, only `url`'s own note goes. */
 export const forget = (storage, url, {links}) => drop(storage, async noted => {
   const keys = await links(storage, [...noted, url]);
-  return noted.filter(each => each === url || keys[each] === keys[url]);
-});
+  return noted.filter(each => each === url || (keys[url] !== undefined && keys[each] === keys[url]));
+}, [url]);
 
-/** After "Clear my job list": only the notes of jobs the store still holds stay. `tables`, `links`: lib/store-push-read.js; when either fails, every note goes. */
+/** After "Clear my job list": only the notes of jobs the store still holds stay. `tables`, `links`: lib/store-push-read.js; when either fails, the notes stay. */
 export const prune = (storage, {tables, links}) => drop(storage, async noted => {
   const {applications = [], matches = []} = await tables(storage), there = new Set([...applications, ...matches].map(row => row.url_key));
   const keys = await links(storage, noted);
-  return noted.filter(each => !there.has(keys[each]));
+  return noted.filter(each => keys[each] !== undefined && !there.has(keys[each]));
 });
