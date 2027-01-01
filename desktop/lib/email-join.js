@@ -27,6 +27,9 @@ const kept = storage => { const join = storage.settings().notifyJoin; return joi
 /** The address a code is awaited for, '' when none. */
 export const waitingFor = storage => kept(storage)?.email || '';
 
+/** The address of the account this computer is on, as the site says it; '' when it has none or does not answer. */
+const addressThere = async (storage, fetcher) => String((await call(storage, 'GET', '/api/account/email', null, fetcher)).email || '').toLowerCase();
+
 const askCode = (storage, email, fetcher) => call(storage, 'POST', '/api/account/email/join', {email, language: notificationLanguage(storage)}, fetcher);
 
 /** Saves the choice like notify-channel.js save; a taken address asks for the code instead. -> save's answer, or {ok: false, error, join: <address>} when a code was sent. */
@@ -64,12 +67,22 @@ export async function enter(storage, code, fetcher = globalThis.fetch, {stop = n
   const join = kept(storage), digits = String(code || '').replace(/\D/g, '');
   if (!join) return refuse('expired');
   if (digits.length !== 6) return refuse('digits');
-  const answer = await call(storage, 'POST', '/api/account/email/join/verify', {email: join.email, code: digits, ask: true, ...(Array.isArray(stop) ? {stop: stop.map(String)} : {}), ...await installNames(storage)}, fetcher);
-  if (answer.choose) return {ok: false, error: '', choose: answer.choose};
-  if (!answer.ok) return said(answer);
-  // This computer is on another account from here on, and what Always on sends would go over that account's copy: it is off at once, before anything else, and the window asks as for any first "Turn on" (renderer/pages/joined-always-on.js).
-  const always = storage.settings().hostedSearch, wasOn = !!always?.on;
-  if (wasOn) storage.saveSettings({hostedSearch: {...always, on: false, copiedAt: '', after: 0, hoursHeld: 0}});
+  const always = storage.settings().hostedSearch, wasOn = !!always?.on, own = wasOn ? await addressThere(storage, fetcher) : '';
+  // From a right code on this computer is on another account, and what Always on sends would go over that account's copy. So it is off while the code is on its way, and back on only when the site says that nothing moved.
+  // Why (1 Jan 2027): the site can move the computer and its answer get lost; Always on then stayed on and wrote over the copy.
+  const setAlways = patch => { if (wasOn) storage.saveSettings({hostedSearch: {...always, ...patch}}); };
+  setAlways({on: false});
+  let answer = await call(storage, 'POST', '/api/account/email/join/verify', {email: join.email, code: digits, ask: true, ...(Array.isArray(stop) ? {stop: stop.map(String)} : {}), ...await installNames(storage)}, fetcher);
+  if (answer.choose) { setAlways({}); return {ok: false, error: '', choose: answer.choose}; }
+  let moved = wasOn && own !== join.email;   // a second code for the account it is on already moves nothing
+  if (!answer.ok) {
+    const there = wasOn && !Object.hasOwn(WORDS, answer.error) ? await addressThere(storage, fetcher) : own;   // no clear refusal: ask where this computer is now
+    if (there === own && (own || Object.hasOwn(WORDS, answer.error))) moved = false;
+    if (moved && there === join.email) answer = {ok: true};
+    else if (!moved) { setAlways({}); return said(answer); }
+  }
+  setAlways(moved ? {on: false, copiedAt: '', after: 0, hoursHeld: 0} : {});   // moved: the window asks as for any first "Turn on" (renderer/pages/joined-always-on.js)
+  if (!answer.ok) return {...said(answer), turnOnAgain: true};   // nobody knows where it is: nothing is sent before the person is asked
   const {at: _at, ...choice} = join;
-  return {...await saveOrJoin(storage, choice, fetcher), ...(wasOn ? {turnOnAgain: true} : {})};
+  return {...await saveOrJoin(storage, choice, fetcher), ...(moved ? {turnOnAgain: true} : {})};
 }

@@ -30,7 +30,13 @@ function world(t, files = {}) {
     'PUT /api/hosted/config': body => { site.copy = body; return [200, {ok: true}]; },
     'PUT /api/account/email': ({email}) => (email === ME && !site.mine ? [409, {ok: false, error: 'taken'}] : [200, {ok: true, email, confirmed: true}]),
     'POST /api/account/email/join': () => [200, {ok: true, minutes: 10}],
-    'POST /api/account/email/join/verify': () => { site.mine = true; return [200, {ok: true}]; },
+    'GET /api/account/email': () => (site.silent ? [503, {}] : [200, {ok: true, email: site.mine ? ME : 'new@example.com'}]),
+    'POST /api/account/email/join/verify': ({code, stop}) => {
+      if (code !== '123456') return [400, {ok: false, error: 'wrong', left: 4}];
+      if (site.others && !stop) return [409, {ok: false, error: 'choose', full: false, installs: []}];
+      if (site.lost !== 'request') site.mine = true;
+      return site.lost ? [503, {}] : [200, {ok: true}];
+    },
     'GET /api/hosted/inbox': () => [200, {ok: true, matches: []}],
   };
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
@@ -103,5 +109,34 @@ test('scenario: Always on runs here for another address, then the code of the ol
     await invoke('hostedPush');
     assert.deepEqual([site.by, site.copy, kept.hostedSearch.on], ['old', OLD, false]);
     assert.deepEqual(await invoke('hostedOn', {}), {ok: false, stored: true, restore});
+  }
+});
+
+/** Always on runs here for another address, and the code of ME was asked for. */
+async function joining(t, more = {}) {
+  const w = world(t, FEW);
+  Object.assign(w.kept, {hostedSearch: {on: true, email: 'new@example.com', copiedAt: '2027-01-01T08:00:00Z', after: 9}, notifyBy: ['email'], notifyEmail: 'new@example.com'});
+  await w.invoke('notifySave', {by: ['email'], email: ME});
+  Object.assign(w.site, more);
+  return {...w, before: structuredClone(w.kept.hostedSearch)};
+}
+
+// Why (1 Jan 2027): the site had moved the computer, its answer was lost, and Always on went on sending, over the other account's copy.
+test('scenario: the answer to the right code is lost: nothing goes over the old copy, whether or not the site can say where this computer is now', async t => {
+  for (const silent of [false, true]) {
+    const {site, kept, invoke} = await joining(t, {lost: 'answer', silent});
+    const joined = await invoke('notifyJoin', '123456');
+    assert.deepEqual([joined.ok, joined.turnOnAgain], [!silent, true]);
+    await invoke('hostedPush');
+    assert.deepEqual([site.copy, kept.hostedSearch.on], [OLD, false]);
+  }
+});
+
+test('scenario: a code that moves nothing leaves Always on as it was: a wrong one, one the site never took, the question which computers stay, and a second one for the account it is on', async t => {
+  for (const [code, more] of [['000000', {}], ['123456', {lost: 'request'}], ['123456', {others: true}], ['123456', {mine: true}]]) {
+    const {kept, before, invoke} = await joining(t, more);
+    assert.equal((await invoke('notifyJoin', code)).turnOnAgain, undefined);
+    if (more.mine) assert.deepEqual([kept.hostedSearch.on, kept.hostedSearch.email, kept.hostedSearch.after], [true, ME, 9], 'its own account: it only takes the address');
+    else assert.deepEqual(kept.hostedSearch, before);
   }
 });
