@@ -45,6 +45,7 @@ export function setWaiting(storage, id) {
   const mine = asked(storage);
   storage.saveSettings({storeAsked: {...mine, no: without(mine.no, id), unsure: without(mine.unsure, id), waiting: [...without(mine.waiting, id), id]}});
 }
+/** The phones whose kept Allow has not reached our site yet. */
 export const waiting = storage => asked(storage).waiting;
 /** Our site said a clear "no" to a kept Allow: it is not sent again, and the phone is on record as not allowed. */
 export function dropWaiting(storage, id) {
