@@ -5,7 +5,7 @@ import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {jobCode} from '../../../lib/job-code.js';
 import {lock} from '../../../lib/ready-site.js';
-import {attemptOf, createSendOwner, endWord} from '../../../lib/send-owner.js';
+import {attemptOf, createSendOwner, endWord, movedHere} from '../../../lib/send-owner.js';
 
 const URL = 'https://jobs.example.test/one', JOB = jobCode(URL), OWNER = 'hidden-browser';
 const judged = {answer: 'ready', step: 'final', submitControl: 'Send application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p1'};
@@ -39,7 +39,7 @@ function fakeSite() {
   return site;
 }
 
-function rig({mode = 'auto', alwaysOn = true, site = fakeSite(), letGo = async () => ({ok: false})} = {}) {
+function rig({mode = 'auto', alwaysOn = true, moved = false, site = fakeSite(), letGo = async () => ({ok: false})} = {}) {
   const sections = new Map([['job-1:📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], kept = {}, clock = {now: Date.parse('2026-12-23T12:00:00Z')};
   const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch)};
   const call = async (_s, entity, method, args) => {
@@ -52,7 +52,7 @@ function rig({mode = 'auto', alwaysOn = true, site = fakeSite(), letGo = async (
     throw new Error(`unexpected ${entity}.${method}`);
   };
   let n = 0;
-  const start = () => { const sendOwner = createSendOwner(storage, {site: site.call, on: () => alwaysOn, there: () => false, letGo, now: () => clock.now, log: () => {}});   // a new one is the app started again
+  const start = () => { const sendOwner = createSendOwner(storage, {site: site.call, on: () => alwaysOn, moved: () => moved, there: () => false, letGo, now: () => clock.now, log: () => {}});   // a new one is the app started again
     return {sendOwner, store: createBackgroundApplyStore(storage, {call, now: () => clock.now, realNow: () => clock.now, uuid: () => `attempt-${++n}`, sendOwner, log: () => {}})}; };
   const fill = async (store, session) => {
     await store.queue(URL, session, mode, {...config, mode});
@@ -78,6 +78,22 @@ test('Full automation: no answer from our site means no press; the Send goes out
   const state = await again.store.read(URL);
   assert.deepEqual([state.state, state.sendWaits], ['submitting', undefined]);
   assert.equal(r.site.sent.attempt, attemptOf({session: 's1'}), 'the same attempt, however often it was asked');
+});
+
+test('a moved account asks before every Send also with Always on off, and with no answer nothing is sent', async () => {
+  const r = rig({alwaysOn: false, moved: true}), {store} = r.start();
+  await r.fill(store, 's1');
+  r.site.down = true;
+  assert.equal((await r.auto(store, 's1')).submit, false);
+  r.site.down = false;
+  r.clock.now += 60_000;
+  assert.equal((await r.auto(r.start().store, 's1')).submit, true);
+  assert.equal(r.site.sent.attempt, attemptOf({session: 's1'}));
+});
+
+test('a computer counts as moved when its data is on our servers, and only on a real install', () => {
+  const on = store => ({settings: () => ({store})});
+  assert.deepEqual([movedHere(on('server'), () => true), movedHere(on('notion'), () => true), movedHere(on('sqlite'), () => true), movedHere(on('server'), () => false)], [true, false, false, false]);
 });
 
 test('a permit whose answer got lost is found again, not refused as a second Send', async () => {
