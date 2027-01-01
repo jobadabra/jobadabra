@@ -124,8 +124,9 @@ def job_files_up(stores, report=lambda entity, done, total: None):
 def job_files_down(stores):
     """Before the account is read as the source: a file another computer added is fetched into this cache, or the move would leave it behind unseen."""
     here = {(app['id'], name): _sha(body) for app in stores.applications.list() for name, body, _ in files_here(stores, app['id'])}
+    jobs = {app['id'] for app in stores.applications.list()}
     for (app, name), sha in stores.files.every().items():
-        if app and here.get((app, name)) != sha:
+        if app in jobs and here.get((app, name)) != sha:   # a deleted job's files stay on the account and belong to nothing
             body = stores.files.get(app, name)
             if body is None or _sha(body) != sha:
                 raise OSError('a file of a job could not be read whole')

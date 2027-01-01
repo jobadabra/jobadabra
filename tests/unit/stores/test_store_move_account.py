@@ -97,6 +97,15 @@ class MoveAccountTests(unittest.TestCase):
         back = sqlite.open_store(folder(self))
         self.assertTrue(move.move(other, back)['ok'])
         self.assertEqual(back.applications.sections(self.app)['Empty'], '')
+    def test_a_job_deleted_after_the_move_stops_no_way_back_though_the_account_still_holds_its_file(self):
+        self.home.applications.attach(self.app, 'offer.pdf', b'made-up offer', 'application/pdf')
+        account = self.account()
+        self.assertTrue(self.move(account)['ok'])
+        account.applications.delete(self.app)
+        self.assertEqual(account.sync.flush(), 0)
+        back = sqlite.open_store(folder(self))
+        self.assertTrue(move.move(self.account(folder(self)), back)['ok'])
+        self.assertNotIn(self.app, [row['id'] for row in back.applications.list()])
 
     def test_a_change_the_account_refused_stops_no_way_back_and_is_kept_in_a_file(self):
         account = self.account()
