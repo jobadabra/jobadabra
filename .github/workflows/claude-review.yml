@@ -1,5 +1,5 @@
 name: CI · Claude review
-run-name: Claude review · ${{ inputs.prs || github.event.issue.number || github.event.pull_request.number }}${{ github.event_name == 'issue_comment' && ' (asked by comment)' || '' }}
+run-name: Claude review · ${{ inputs.prs || github.event.issue.number || github.event.pull_request.number }}${{ github.event_name == 'issue_comment' && ' (asked by comment)' || '' }}${{ inputs.sha != '' && format(' @ {0}', inputs.sha) || '' }}
 # jobadabra's caller of the shared Claude reviewer (claude-review-shared.yml): only the events that start it. Three ways in (owner, 13 Nov 2026, "Trial Claude on jobadabra" then "replace Gitar"; 14 Nov: "On every push, in parallel with CI"):
 #   every push: a pull_request_target event (opened, synchronize, reopened, ready_for_review) of a PR (a draft too, except the AI fixer's) starts the job `start`, which dispatches this workflow with `prs` and `sha`, in parallel with CI, not after green
 #     (a dispatch is the path the review action is proven on; the gate skips a draft, a "DONT MERGE" title, a fork and a head already reviewed; a newer push cancels the older head's review in the shared workflow's per-PR group);
@@ -36,7 +36,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: gh workflow run claude-review.yml -R "$GITHUB_REPOSITORY" -f prs="$PR" -f sha="$HEAD"
+        # Why (31 Dec 2026, #5552): GitHub answered the dispatch with one HTTP 500 and the PR stayed without a review. A 5xx or no answer is tried again, a 4xx never. Such a failure can
+        #   still have started the run, so each new try first looks for a run of this head (its name ends "@ <sha>"), and dispatches nothing while the list cannot be read.
+        run: |
+          since="$(date -u -d '1 minute ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1M +%Y-%m-%dT%H:%M:%SZ)"
+          for pause in 0 5 15 30; do
+            if [ "$pause" != 0 ]; then
+              sleep "$pause"
+              runs="$(gh run list -R "$GITHUB_REPOSITORY" --workflow claude-review.yml --event workflow_dispatch --limit 100 --json displayTitle,createdAt -q ".[] | select(.createdAt >= \"$since\") | .displayTitle")" || { echo "the runs could not be read: not starting another"; continue; }
+              if grep -qxF "Claude review · $PR @ $HEAD" <<<"$runs"; then echo "the review of this head was started after all"; exit 0; fi
+            fi
+            if said="$(gh workflow run claude-review.yml -R "$GITHUB_REPOSITORY" -f prs="$PR" -f sha="$HEAD" 2>&1)"; then echo "$said"; exit 0; fi
+            echo "$said"
+            if grep -q 'HTTP 4[0-9][0-9]' <<<"$said"; then exit 1; fi
+          done
+          echo "::error::the review of $HEAD was not started"; exit 1
 
   plan:
     name: Which PRs

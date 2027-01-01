@@ -84,15 +84,12 @@ async function notePhone(page, tab) {
   const stands = await page(() => window.__jobadabraPhoneCheck?.());
   if (stands) decide('fill', 'the phone and its country read back', {tab, ...stands}).catch(() => {});
 }
-async function clickCombosNow(tabId) {
-  let gaveUp = false, lastStep = null, steps = 0;   // a step timed out: the work still running behind it stops at its next step (the debugger is detached below)
-  const bound = (label, fn) => (...args) => { if (gaveUp) return Promise.reject(new Error('given up')); steps += 1; const at = Date.now(); lastStep = {label, at, done: 0}; const mine = lastStep; return within(STEP_MS[label], label, () => fn(...args)).finally(() => { mine.done = Date.now(); if (Date.now() - at > 1500) decide('fill', 'a dropdown step was slow', {step: label, ms: Date.now() - at}).catch(() => {}); }); };
+/** One menu's page, click, type and AI-pick tools, each step with its deadline; `run.over` stops whatever is still running behind a menu that was given up. */
+function comboTools(tabId, clock) {
+  const run = {over: false}, target = {tabId};
+  const bound = (label, fn) => (...args) => { if (run.over) return Promise.reject(new Error('given up')); clock.steps += 1; const at = Date.now(); clock.last = {label, at, done: 0}; const mine = clock.last; return within(STEP_MS[label], label, () => fn(...args)).finally(() => { mine.done = Date.now(); if (Date.now() - at > 1500) decide('fill', 'a dropdown step was slow', {step: label, ms: Date.now() - at}).catch(() => {}); }); };
   const page = bound('page', (func, args = []) => chrome.scripting.executeScript({target: {tabId}, world: 'MAIN', func, args})
     .then(([r]) => r?.result));
-  const results = [];
-  if (!(await page(() => window.__jobadabraArmedCount?.() || 0))) return results;
-  const target = {tabId};
-  await within(STEP_MS.attach, 'attach', () => attachDebugger(tabId));
   const mouse = bound('mouse', (type, x, y) => chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent',
     {type, x, y, button: 'left', clickCount: 1}));
   const click = async (x, y) => { if ((await page((px, py) => globalThis.__jobadabraAim?.hits(px, py) !== false && globalThis.__jobadabraSubmitPress?.markAt(px, py), [x, y]).catch(() => true)) === false) { decide('fill', 'a press was not made: its control is not at that point', {tab: tabId, step: 'menu'}).catch(() => {}); return; } await driving(tabId, async () => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); }); };   // the extension's own press: marked first (page/submit-press.js markAt)
@@ -108,34 +105,59 @@ async function clickCombosNow(tabId) {
     const config = await settings().catch(() => null), reply = config ? await apiFor(tabId, config, '/extension/pick-choice', {method: 'POST', body: JSON.stringify({label, value: asked, options: choices, searchable, tried, consent})}).catch(() => null) : null;
     return chosenOf(reply, searchable);
   });
+  return {run, page, click, type, choose};
+}
+/** What is logged when a menu's pick never answered: which step, and where the time went. */
+function noteStall(spot, error, {steps, last}, marks) {
+  decide('fill', 'a dropdown did not settle: given up', {step: error instanceof StepTimeout ? error.step : 'error', ms: error.ms ?? 0, field: spot.label.slice(0, 60), steps, last: last?.label || '', lastAgo: last ? Date.now() - last.at : 0, lastDone: !!last?.done, marks: marks.slice(-14).join(' ')}).catch(() => {});
+}
+/** One menu's row from what its pick observed; a capped wait is not repeated, and a choice not shown is logged. */
+function menuRow(tabId, spot, outcome, started) {
+  const {picked, last} = outcome;
+  if (outcome.capped && !outcome.picked) giveUp(tabId, spot.label);
+  if (outcome.capped) decide('fill', 'a dropdown kept the wait going: stopped waiting', {tab: tabId, field: spot.label.slice(0, 60), ms: Date.now() - started}).catch(() => {});
+  const matched = tookAsked(picked, last);
+  // What was observed for this menu (fill card reasons: opened, found, selectedAfter, trusted), never assumed.
+  if (!picked && last && last.found === false) decide('fill', 'a menu showed no choice that matched', {tab: tabId, field: spot.label.slice(0, 60), choices: last.choices || [], peek: last.peek || ''}).catch(() => {});   // the form's wording, not the answer
+  return {label: spot.label, picked, matched, ...pickedAs(picked, last), ms: Date.now() - started, opened: last?.opened ?? null, found: last?.found ?? null, selectedAfter: last?.selectedAfter ?? null, trusted: last?.trusted ?? null};
+}
+async function clickCombosNow(tabId) {
+  const clock = {last: null, steps: 0};
+  let stalled = 0;   // stalled: ms this pass lost to menus that never answered, never more than one whole menu's limit
+  // Each menu gets its own tools: the work still running behind a menu that was given up stops at its next step, and the menus after it are still picked.
+  const target = {tabId}, results = [];
+  let tools = comboTools(tabId, clock);
+  if (!(await tools.page(() => window.__jobadabraArmedCount?.() || 0))) return results;
+  await within(STEP_MS.attach, 'attach', () => attachDebugger(tabId));
   const skip = [];   // the ids of the menus passed over in this pass (page/fill-menus.js __jobadabraNextCombo): never a count, a disarmed one shifted the rest
   try {
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 40 && stalled < STEP_MS.combo; i++) {
+      const {run, page, click, type, choose} = tools;
       const spot = await page(n => window.__jobadabraNextCombo(n), [skip]);
       if (!spot) break;
-      if (givenUp.get(tabId)?.has(spot.label)) { skip.push(spot.id); continue; }
+      if (givenUp.get(tabId)?.has(spot.label)) { skip.push(spot.id); results.push({label: spot.label, picked: false, gaveUp: true, ms: 0}); continue; }
       const started = Date.now();
       let outcome;
       const marks = [];
-      try { outcome = await within(STEP_MS.combo, 'dropdown', () => clickCombo({page, click, spot, skip, type, choose, marks})); }
+      try { outcome = await within(STEP_MS.combo - stalled, 'dropdown', () => clickCombo({page, click, spot, skip, type, choose, marks})); }
       catch (error) {   // this menu never settled (a suggest-only box whose list never opens): given up, the others and the late answers go on
-        gaveUp = true;
+        run.over = true;
+        stalled += Date.now() - started;
         giveUp(tabId, spot.label);
-        decide('fill', 'a dropdown did not settle: given up', {step: error instanceof StepTimeout ? error.step : 'error', ms: error.ms ?? 0, field: spot.label.slice(0, 60), steps, last: lastStep?.label || '', lastAgo: lastStep ? Date.now() - lastStep.at : 0, lastDone: !!lastStep?.done, marks: marks.slice(-14).join(' ')}).catch(() => {});
-        results.push({label: spot.label, picked: false, matched: null, ms: Date.now() - started, opened: null, found: null, selectedAfter: null, trusted: null});
-        break;
+        noteStall(spot, error, clock, marks);
+        results.push({label: spot.label, picked: false, matched: null, ms: Date.now() - started, gaveUp: true, opened: null, found: null, selectedAfter: null, trusted: null});
+        skip.push(spot.id);
+        tools = comboTools(tabId, clock);
+        await clearLists(tools.page, tools.click, tabId).catch(() => {});
+        continue;
       }
-      const {picked, last} = outcome;
-      if (outcome.capped && !outcome.picked) giveUp(tabId, spot.label);
-      if (outcome.capped) decide('fill', 'a dropdown kept the wait going: stopped waiting', {tab: tabId, field: spot.label.slice(0, 60), ms: Date.now() - started}).catch(() => {});
-      const matched = tookAsked(picked, last);
-      // What was observed for this menu (fill card reasons: opened, found, selectedAfter, trusted), never assumed.
-      results.push({label: spot.label, picked, matched, ...pickedAs(picked, last), ms: Date.now() - started, opened: last?.opened ?? null, found: last?.found ?? null, selectedAfter: last?.selectedAfter ?? null, trusted: last?.trusted ?? null});
-      if (!picked && last && last.found === false) decide('fill', 'a menu showed no choice that matched', {tab: tabId, field: spot.label.slice(0, 60), choices: last.choices || [], peek: last.peek || ''}).catch(() => {});   // the form's wording, not the answer
-      if (!picked) skip.push(spot.id);
+      const row = menuRow(tabId, spot, outcome, started);
+      results.push(row);
+      if (!row.picked) skip.push(spot.id);
       await clearLists(page, click, tabId);
     }
     // A phone widget whose country was just picked: type the number for real, so the form registers it.
+    const {page, click} = tools;
     const phone = await page(() => window.__jobadabraPhoneSpot?.());
     if (phone) {
       await click(phone.x, phone.y);

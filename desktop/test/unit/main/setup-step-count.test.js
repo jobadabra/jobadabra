@@ -50,7 +50,7 @@ test('Welcome keeps its original first-run and completion wording', () => {
   const view = wizardFixture();
   view.goStep('draft');
   assert.deepEqual(view.document.querySelector('.step[data-step="welcome"]').querySelectorAll('.eyebrow').map(node => node.textContent),
-    ['Check-in · about 5 minutes', 'Setup complete']);
+    ['Check-in · about 5 minutes · Have your CV ready', 'Setup complete']);   // "Have your CV ready": owner, 31 Dec 2026
 });
 
 // A setup must end after strategy, with the one finish action saving setupDone and opening Jobs.

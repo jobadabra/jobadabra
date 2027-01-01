@@ -23,7 +23,7 @@ const {shared} = await import('../../../renderer/pages/shared.js');
 const {bindEngineToast, engineName, mountEngine} = await import('../../../renderer/pages/ai-engine.js');
 const {modelRows} = await import('../../../renderer/pages/model-menu.js');
 const {CLI_OF, ENGINE, ENGINE_IDS, FAMILIES} = await import('../../../renderer/ai-engines.js');
-const {ENGINE_CHOICES, FAMILY_CARDS, TEXT, canContinue, showFallback, withOwnKey} = await import('../../../renderer/ai-engine-view.js');
+const {ENGINE_CHOICES, FAMILY_CARDS, TEXT, canContinue, showFallback, showSkip, withOwnKey} = await import('../../../renderer/ai-engine-view.js');
 const {guide, consent, whileTrying} = await import('../../../renderer/ai-plan-guide.js');
 const {aiProblem} = await import('../../../renderer/ai-switch-guard.js');
 const {alwaysOnNeeds} = await import('../../../renderer/always-on-needs.js');
@@ -194,4 +194,24 @@ test('the Model menu: Claude per step first, then every model, the one in use ma
   assert.deepEqual(picks, ['', 'a/one']);
   assert.equal(modelRows(list, '', () => {})[0].current, true);
   assert.deepEqual(FAMILY_CARDS.openrouter, ['openrouter']);
+});
+
+// A new person has Built-in AI selected: its own button moves on, and "Skip for now" answered "No AI is chosen" (owner, 31 Dec 2026).
+test('the setup\'s AI step offers Skip only once another company\'s card is open', async t => {
+  shared.state = {settings: {}, secrets: {}, ownSecrets: {}};
+  const box = document.createElement('div');
+  body.append(box);
+  t.after(() => box.remove());
+  const chooser = mountEngine(box, {context: 'wizard'});
+  await settle();
+  assert.equal(chooser.picked(), 'free');
+  assert.equal(showSkip(chooser.picked()), false);
+  for (const family of FAMILIES) {
+    card(box, `family-${family}`).click();
+    await settle();
+    assert.equal(showSkip(chooser.picked()), true, family);
+    card(box, 'free').click();
+    await settle();
+    assert.equal(showSkip(chooser.picked()), false, `${family}, then back to Built-in AI`);
+  }
 });

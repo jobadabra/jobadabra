@@ -79,7 +79,8 @@ def _job_name(row):
     """The job as every plain line of a check names it, its updates and its email trail: "Who — Role", unescaped.
     Why (5 Nov 2026, #3187): the desktop card joins an email to its update by this name (renderer/mail-report.js mailResults); a second
     wording (a lead's long label, or _label's HTML escaping of "R&D") drew one email as two cards. Telegram's HTML keeps _label."""
-    return f"{_who(row)} — {re.sub(r'\s*\|\s*Remote\s*$', '', _role(row))[:70]}"
+    role = re.sub(r'\s*\|\s*Remote\s*$', '', _role(row))[:70]
+    return f"{_who(row)} — {role}"
 
 
 def _who(row):

@@ -18,6 +18,9 @@ export function withoutPrivate(run) {
   return { ...run, debug: { ...run.debug, answers: run.debug.answers.map(answer => (ids.has(answer.field) ? { ...answer, value: '' } : answer)) } };
 }
 
+/** True when the label asks for a secret (the floor above). */
+export const secretLabel = label => SECRET_LABEL.test(String(label || ''));
+
 /** A value fit to keep beside `label`, at most KEPT_CHARS; null for a secret or nothing. */
 export function keptValue(label, value) {
   const text = String(value ?? '').trim();

@@ -6,6 +6,7 @@ import {test} from 'node:test';
 import {MENU_REASONS, OLD_MENU_REASON} from '../../../../extension/menu-reason.js';
 import {MECHANICAL} from '../../../lib/reports.js';
 import {LEFT_REASONS, leftReason} from '../../../lib/question-labels.js';
+import {fieldCounts} from '../../../lib/learning-counts.js';
 
 test('every menu reason the fill writes is a failure the app reports and a reason word it counts', () => {
   const worker = fs.readFileSync(new URL('../../../../app-core/src/report.js', import.meta.url), 'utf8');
@@ -16,4 +17,12 @@ test('every menu reason the fill writes is a failure the app reports and a reaso
     assert.ok(LEFT_REASONS.includes(cause), cause);
   }
   assert.equal(leftReason('dropdown not clicked: the click failed'), 'menu_not_clicked');
+});
+
+// Why (31 Dec 2026, review of #5541): the learning counts keep their own set of the causes a click failed on, and a new one was counted as "not known".
+test('a question left by any menu reason counts as a failed click in the learning numbers', () => {
+  for (const {text} of [...MENU_REASONS, {text: OLD_MENU_REASON}]) {
+    const record = {fields: {a: {question: 'Country', reason: `${text} (1.0 s)`, outcome: 'left', type: 'combobox', looked: [{category: 'contact'}]}}};
+    assert.equal(fieldCounts(record).fields_needed_why.click_failed, 1, text);
+  }
 });

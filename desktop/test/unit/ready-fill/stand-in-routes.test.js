@@ -14,7 +14,7 @@ const called = [...new Set(sources.flatMap(text => text.split('\n').filter(line 
 
 test('a fill on our server answers every route the extension can call, or says why not', async () => {
   const batch = {contact: {}, facts: {}, jobs: []}, unanswered = [];
-  const standIn = await createStandIn(batch, {...await answeringFor({batch, site: 'https://site.example', token: 't', fetchImpl: async () => ({ok: false, status: 500})}), log: (_, {route}) => unanswered.push(route)});
+  const standIn = await createStandIn(batch, {...await answeringFor({batch, site: 'https://site.example', token: 't', fetchImpl: async () => ({ok: false, status: 500})}), log: (what, {route}) => { if (what === 'route not answered') unanswered.push(route); }});
   try {
     assert.ok(called.length > 40 && called.includes('/extension/pick-choice') && called.includes('/extension/log'), `the scan found the routes (${called.length})`);
     for (const route of called) await fetch(`http://127.0.0.1:${standIn.port}${route}`, {method: 'POST', body: '{}'}).then(reply => reply.text());
@@ -34,4 +34,14 @@ test('a call still arriving when the stand-in closes is answered, not a crash', 
   sending.end('}');
   assert.equal(await answered, 200);
   await closed;
+});
+
+// Why (31 Dec 2026): two measured forms ran out of time and the log could not say which step took it.
+test('each AI ask is in the log by name and seconds, with nothing of what was asked or answered', async () => {
+  const lines = [], standIn = await createStandIn({contact: {}, facts: {}, jobs: []}, {answer: async () => ({answers: [{field: 'a', value: 'secret answer'}], usd: 0}), log: (what, row) => lines.push([what, row])});
+  try { await (await fetch(`http://127.0.0.1:${standIn.port}/extension/answer`, {method: 'POST', body: JSON.stringify({url: 'https://forms.example/apply', fields: [{field: 'a', label: 'secret question'}]})})).json(); }
+  finally { await standIn.close(); }
+  const asks = lines.filter(([what]) => what === 'ai ask').map(([, row]) => row);
+  assert.deepEqual(asks.map(row => [row.step, typeof row.at, typeof row.s]), [['answers', 'number', 'number']]);
+  assert.doesNotMatch(JSON.stringify(lines), /secret/);
 });

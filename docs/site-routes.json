@@ -1,5 +1,5 @@
 {
- "_about": "Every route the website answers for anything outside itself, listed in public so the app, extension and engine can be audited and tested without the site code. kind: app = called by shipped code (desktop, extension, engine, hosted container, Telegram worker); ci = called by our own CI/tools with a key; webhook = a provider calls it; page = a link or beacon from our own pages; owner = the owner only (Bearer or browser login). retired = an old app version's call that no shipped code makes any more; the site still answers it (with an 'update the app' answer) until those versions are gone, then both entries go. Checked by desktop/test/guards/rules/site-routes.test.js (public) and test/guards/rules/site-routes.test.js (the site).",
+ "_about": "Every route the website answers for anything outside itself, listed in public so the app, extension and engine can be audited and tested without the site code. kind: app = called by shipped code (desktop, extension, engine, hosted container, Telegram worker); ci = called by our own CI/tools with a key; webhook = a provider calls it; page = a link or beacon from our own pages; owner = the owner only (Bearer or browser login). retired = an old app version's call that no shipped code makes any more; the site still answers it (with an 'update the app' answer) until those versions are gone, then both entries go. \"from\": \"jobadabra-phone\" marks an app route that only the iPhone app calls (its code is in another repository), so no code here has to write it. Checked by desktop/test/guards/rules/site-routes.test.js (public) and test/guards/rules/site-routes.test.js (the site).",
  "routes": [
   {
    "path": "/open",
@@ -541,6 +541,12 @@
    "path": "/api/phone/",
    "prefix": true,
    "kind": "app"
+  },
+  {
+   "path": "/api/phone/store",
+   "kind": "app",
+   "methods": ["GET"],
+   "from": "jobadabra-phone"
   },
   {
    "path": "/admin/join",
