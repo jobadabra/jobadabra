@@ -54,9 +54,11 @@ def read_memory(site, token, call=_call):
         page = call(f'{site}/api/store/run/memory', token, {'after': after} if after else {})
         for row in page.get('rows', []):
             rows[row['table'], row.get('kind') or '', row['key']] = row['data']
-        after = page.get('next')
+        before, after = after, page.get('next')
         if not after:
             return rows
+        if after == before:   # as in read_records: a run never asks the same page for ever
+            raise RuntimeError(f'the database says there is more memory but its cursor did not move past {after}')
 
 
 def _save(url, token, ops, call):

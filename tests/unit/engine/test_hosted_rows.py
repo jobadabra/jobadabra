@@ -113,6 +113,7 @@ class Rows(unittest.TestCase):
         self.server = http.server.HTTPServer(('127.0.0.1', 0), FakeSite)
         self.server.state, self.server.posted, self.server.memory, self.server.held, self.server.records, self.server.bodies_left = None, [], {}, {}, {}, None
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.site = f'http://127.0.0.1:{self.server.server_port}'
 
@@ -170,6 +171,11 @@ class Rows(unittest.TestCase):
     def test_a_read_that_says_more_and_stands_still_stops_with_an_error(self):
         with self.assertRaisesRegex(RuntimeError, 'did not move past 7'):
             hosted_database.read_records('https://example.test', 'HR1.r.t', lambda url, token, body: {'changes': [], 'rev': 7, 'more': True})
+
+    def test_a_memory_read_whose_cursor_stands_still_stops_with_an_error(self):
+        pages = iter([{'rows': [], 'next': 'a'}, {'rows': [], 'next': 'a'}])   # a third ask would end the iterator, not the test run
+        with self.assertRaisesRegex(RuntimeError, 'did not move past a'):
+            hosted_database.read_memory('https://example.test', 'HR1.r.t', lambda url, token, body: next(pages))
 
     def test_a_memory_save_refused_after_the_records_is_made_good_by_the_next_run(self):
         self.server.memory_refused = True
