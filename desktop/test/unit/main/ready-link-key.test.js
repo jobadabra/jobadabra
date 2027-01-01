@@ -60,7 +60,9 @@ test('every sender posts the key with its job', async () => {
 });
 
 test('the app\'s own builder names the job: Ready to send posts it with the copy on, and not without', async () => {
-  const realFetch = globalThis.fetch;
+  // The app names a job to our server on a real install only (lib/cloud-on.js), and a CI machine is none: this test plays one. Its site is the fake below.
+  const realFetch = globalThis.fetch, marks = ['JOBADABRA_DEMO', 'JOBADABRA_E2E', 'JOBADABRA_SMOKE', 'CI'].map(name => [name, process.env[name]]);
+  for (const [name] of marks) delete process.env[name];
   bindJobKey(async () => KEY);
   process.env.JOBADABRA_SERVER_STORE = '1';
   try {
@@ -72,5 +74,8 @@ test('the app\'s own builder names the job: Ready to send posts it with the copy
       await handlers.readySend(null, {confirmed: true});
       assert.equal(posted[0]?.jobs[0].urlKey, expected);
     }
-  } finally { globalThis.fetch = realFetch; delete process.env.JOBADABRA_SERVER_STORE; }
+  } finally {
+    globalThis.fetch = realFetch; delete process.env.JOBADABRA_SERVER_STORE;
+    for (const [name, value] of marks) if (value !== undefined) process.env[name] = value;
+  }
 });

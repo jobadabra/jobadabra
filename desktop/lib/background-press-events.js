@@ -52,13 +52,13 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
    * The person's Submit in their own Chrome (extension/messages-learning.js): an event of its own kind, so it outlives the run's state. `reserve` and `sendToCloud` send nothing while one is open.
    * Why not a reservation (A34, agreed with fa, 21 Dec 2026): nobody removes one, so after a press the page refused "Fill it again" would never work on a form that was not sent.
    */
-  const latestOpen = (open, session) => Math.max(0, ...open.filter(each => each.session === session).map(each => each.press));
+  const latestOpen = open => Math.max(0, ...open.map(each => each.press));   // of the job, whichever browser: a press in their own Chrome holds this run too
   // The press is also marked on the run itself, which a quit and a restart read anyway (lib/background-continue.js noPress): no list of events there.
   const mark = async (app, kind, press) => {
     const state = await load(app);
     if (!state) return;
     if (kind === PRESSED) await save(app, {...state, personPressAt: press});
-    else if (state.personPressAt) await save(app, {...state, personPressAt: latestOpen(await openPresses(app), state.session)});
+    else if (state.personPressAt) await save(app, {...state, personPressAt: latestOpen(await openPresses(app))});
   };
   const noteChrome = (kind, name) => (url, {session, press, view}) => serial(url, async app => { await ask('events', 'add', {app_id: app.id, kind, at: new Date(realNow()).toISOString(), source: 'Your Submit in Chrome', source_id: `${name}:${session}:${press}`, changes: {session, press, ...(view ? {view} : {})}}); pressLines.chrome(url, press, kind === REFUSED); await mark(app, kind, press); });
   const inChrome = noteChrome(PRESSED, 'chrome-press'), refusedInChrome = noteChrome(REFUSED, 'chrome-refused');
@@ -71,8 +71,8 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
     add(noted, url, 1); add(writing, url, 1); sendOwner.chromePressed(url, press);
     return inChrome(url, press).finally(() => add(writing, url, -1));
   };
-  // Our site holds one mark for the job: it is told "not sent" only when no press is left open.
-  const pressRefused = async (url, press) => { await refusedInChrome(url, press); if (!await serial(url, openPress)) sendOwner.chromeEnded(url, 'no'); };
+  // Our site holds one mark for the job: it is told "not sent" only when no press is left open, none still being written either.
+  const pressRefused = async (url, press) => { await refusedInChrome(url, press); const since = watch(url); if (!await serial(url, openPress) && !since()) sendOwner.chromeEnded(url, 'no'); };
   // Whether a press in Chrome may have arrived: only the page's own refusal of that very press settles it (extension/panel-learn.js refusal), or the person's "No" (settleOpen).
   // One noted by the live view (lib/page-press.js) is stamped by the app a moment before the page's own stamp, so its refusal may be dated either side of it.
   const matches = (each, no) => no.session === each.session && each.press <= no.press + ONE_PRESS_MS && each.press >= no.press - (each.view ? ONE_PRESS_MS : 0);
@@ -87,12 +87,12 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
   /**
    * The page named what it needs: that refuses the press the extension was watching (`press`, its moment) only. Any other with no word may have sent the application (a sent form may come back
    * empty), so it stays open; so does every one when the hand-over names none.
-   * -> {left: a press of this job is still open, at: this run's latest open one, 0 for none}.
+   * -> {left: a press of this job is still open, at: the latest open one, 0 for none}.
    */
   const settleRefused = async (app, session, press) => {
     await settle(app, (await openPresses(app)).filter(each => each.session === session && press > 0 && Math.abs(each.press - press) <= ONE_PRESS_MS), 'Your Submit in Chrome');
     const open = await openPresses(app);
-    return {left: open.length > 0, at: latestOpen(open, session)};
+    return {left: open.length > 0, at: latestOpen(open)};
   };
   /**
    * What a hand-over means for the person's own Submit on the page. Our site hears of one with no word yet (never a named refusal, never one the extension says did not leave).

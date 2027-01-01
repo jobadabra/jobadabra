@@ -1,4 +1,5 @@
 // Guard: safety — the person's own Send on the page (the live view's page, or their own Chrome) is held like any press: no second Send from the app, no refill, and our site hears of it (double-send table, 1 Jan 2027).
+import {createPressEvents} from '../../../lib/background-press-events.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
@@ -211,3 +212,30 @@ for (const [what, which] of [['a press nobody noted', NOW], ['a hand-over that n
     assert.equal((await appSend(store)).pressed, 0);
   });
 }
+
+// Why (1 Jan 2027): the run's mark was the run's own presses only, so refusing one in their own Chrome forgot another still open there, and a quit no longer asked.
+test('one of two presses in their own Chrome refused: a quit still asks "did it go?"', async () => {
+  const {store} = await ready();
+  await store.pressedInChrome(URL, {session: 'their-chrome', press: NOW - 60000});
+  await store.pressedInChrome(URL, {session: 'their-chrome', press: NOW});
+  await store.pressRefused(URL, {session: 'their-chrome', press: NOW});
+  const after = await store.interrupted(URL, SESSION, {quit: true});
+  assert.deepEqual([after?.state, after?.reason], ['needs_user_handoff', 'submission_outcome_unknown']);
+});
+
+// Why (1 Jan 2027, the review of #5586): a newer press is told to the site at once and written after; a refusal of the older one must not say "not sent" over it.
+test('a refusal does not tell our site "not sent" while a newer press is still being written', async () => {
+  const events = [], told = [];
+  let during = null;
+  const ask = async (_, method, args) => {
+    if (method === 'add') return args.changes.press === NOW ? new Promise(() => {}) : events.push(args);
+    during?.(); during = null;
+    return events.filter(event => event.kind === args.kind);
+  };
+  const presses = createPressEvents({ask, serial: async (_, work) => work({id: 'app-1'}), realNow: () => NOW, pressLines: {chrome() {}},
+    sendOwner: {chromePressed() {}, chromeEnded: (...said) => told.push(said)}, load: async () => null, save: async () => {}});
+  await presses.pressedInChrome(URL, {session: 'their-chrome', press: NOW - 60000});
+  during = () => presses.pressedInChrome(URL, {session: 'their-chrome', press: NOW});
+  await presses.pressRefused(URL, {session: 'their-chrome', press: NOW - 60000});
+  assert.deepEqual(told, []);
+});
