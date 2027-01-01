@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {registerHostedHandlers} from '../lib/hosted-handlers.js';
+import {registerNotifyHandlers} from '../lib/notify-handlers.js';
 import {WORDS_VERSION} from '../lib/store-consent.js';
 import {pushStore} from '../lib/store-push.js';
 import {createStoreRun} from '../lib/store-run.js';
@@ -17,18 +18,20 @@ function world(t) {
   t.after(() => { delete process.env.JOBADABRA_SERVER_STORE; fs.rmSync(dir, {recursive: true, force: true}); });
   t.mock.timers.enable({apis: ['setInterval']});
   const kept = {hostedSearch: {on: true, email: 'alex@example.com', hoursHeld: 24}, storeConsent: {yes: {version: WORDS_VERSION, at: AT}}, storeCopiedAt: AT};
-  const storage = {dir, path: (...parts) => path.join(dir, ...parts), settings: () => structuredClone(kept), saveSettings: patch => Object.assign(kept, structuredClone(patch)), secret: name => (name === 'ANTHROPIC_API_KEY' ? `JPF1.install-0002.${'a'.repeat(32)}` : ''), setSecret: () => {}, secretsPresent: () => ({}),
+  const secrets = {};
+  const storage = {dir, path: (...parts) => path.join(dir, ...parts), settings: () => structuredClone(kept), saveSettings: patch => Object.assign(kept, structuredClone(patch)), setSecret: (name, value) => { secrets[name] = value; }, secret: name => (secrets[name] ? secrets[name] : name === 'ANTHROPIC_API_KEY' ? `JPF1.install-0002.${'a'.repeat(32)}` : ''), secretsPresent: () => ({}),
     readText: name => { try { return fs.readFileSync(at(name), 'utf8'); } catch { return ''; } }, writeText: (name, text) => { fs.mkdirSync(path.dirname(at(name)), {recursive: true}); fs.writeFileSync(at(name), text); }};
-  const site = {down: true, agreedAt: AT, rows: 0, deletes: 0, answer: 'ok', gate: null, schedule: {state: 'on'}};
+  const site = {down: true, agreedAt: AT, rows: 0, deletes: 0, answer: 'ok', gate: null, schedule: {state: 'on'}, ages: [], takeBacks: [], offs: 0, says: null, saysConsent: null, who: null};
   const consent = () => ({ok: true, store: {open: true, version: WORDS_VERSION, agreed: !!site.agreedAt, agreedAt: site.agreedAt}});
   const answer = {
     // The consent goes first at our site; then its store is emptied, and that is what fails while `down`.
-    'DELETE /api/hosted/data': async () => { site.deletes++; await site.gate; site.agreedAt = ''; return site.down ? [503, {ok: false, error: 'later'}] : [200, {ok: true, everything: true, receipt: 'r-1'}]; },
-    'DELETE /api/store/consent': () => (site.down ? [503, {ok: false}] : [200, {ok: true}]),
-    'GET /api/store/consent': () => [200, consent()],
+    'DELETE /api/hosted/data': async ({age}) => { site.deletes++; site.ages.push(age); if (site.says) return site.says; await site.gate; site.agreedAt = ''; return site.down ? [503, {ok: false, error: 'later'}] : [200, {ok: true, everything: true, receipt: 'r-1'}]; },
+    'GET /api/account/email': () => site.who || [200, {ok: true, email: null}], 'POST /api/account/email/join/verify': () => { site.joined = true; return [200, {ok: true}]; }, 'PUT /api/account/email': () => [200, {ok: true, email: 'new@example.com', confirmed: true}], 'POST /api/account/language': () => [200, {ok: true}],
+    'DELETE /api/store/consent': ({age}) => (site.ages.push(age), site.takeBacks.push(age), site.saysConsent) || (site.down ? [503, {ok: false}] : [200, {ok: true}]),
+    'GET /api/store/consent': () => (site.saysConsent?.[0] === 401 ? site.saysConsent : [200, consent()]), 'POST /api/install-proof': () => [200, {ok: true}],
     'PUT /api/store/consent': () => { site.agreedAt = AT; return [200, {ok: true, agreedAt: AT}]; },
     'POST /api/store/sync': body => { site.rows += body.ops.length; return [200, {ok: true, results: body.ops.map(op => ({opId: op.opId, status: site.answer, rev: 1, id: op.id}))}]; },
-    'PUT /api/hosted/schedule': () => [200, {ok: true}], 'GET /api/hosted/schedule': () => [200, {ok: true, schedule: site.schedule}], 'PUT /api/hosted/config': () => [200, {ok: true}], 'GET /api/hosted/inbox': () => [200, {ok: true, matches: []}],
+    'PUT /api/hosted/schedule': ({on}) => { if (!on) site.offs++; return [200, {ok: true}]; }, 'GET /api/hosted/schedule': () => [200, {ok: true, schedule: site.schedule}], 'PUT /api/hosted/config': () => [200, {ok: true}], 'GET /api/hosted/inbox': () => [200, {ok: true, matches: []}],
   };
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
     const [status, body] = await answer[`${init.method || 'GET'} ${new URL(url).pathname}`]?.(init.body ? JSON.parse(init.body) : null) || [404, {}];
@@ -37,6 +40,7 @@ function world(t) {
   const copy = createStoreRun(storage, {log: () => {}, parts: {readTables: async () => ({store: 's1', applications: [], matches: [{id: 'm1', url: 'https://jobs.example/1', url_key: 'jobs.example/1', title: 'Nurse'}]}), pushStore}});
   const start = () => registerHostedHandlers({DEMO: false, dialog: {}, getWindow: () => null, ipcMain: {handle: (name, run) => handles.set(name, run)}, powerMonitor: null, storage, toWindow: () => {}, storeRun: copy});
   start();
+  registerNotifyHandlers({ipcMain: {handle: (name, run) => handles.set(name, run)}, storage, DEMO: false, log: () => {}});
   return {kept, site, copy, restart: async () => { start(); await settled(); }, hours: async () => { t.mock.timers.tick(6 * 3600_000); await settled(); }, invoke: (name, ...args) => handles.get(name)({}, ...args)};
 }
 
@@ -116,4 +120,125 @@ test('scenario: an import brings back a delete still owed: no copy is sent or of
   await restart();
   assert.deepEqual([site.deletes, kept.hostedSearch.ask, kept.hostedSearch.deleteOwed], [1, undefined, false]);
   assert.deepEqual([await invoke('storeConsentOpen'), (await invoke('storeConsentGive')).ok], [true, true], 'then a new copy may be kept');
+});
+
+// Why (31 Dec 2026, Server store's reading of #5549): a delete pressed offline here reached our site after another computer had agreed to a new copy, and took that copy.
+const HOUR = 3600, LATER = '2026-12-31T12:00:00.000Z';
+test('scenario: a delete that reaches our site late says how long ago it was asked; a copy and Always on chosen since stay, and nobody is told "deleted"', async t => {
+  const {kept, site, restart, invoke} = world(t);
+  assert.equal((await invoke('hostedOff')).ok, false);
+  assert.equal(site.ages.at(-1), 0, 'a fresh press: delete all of it');
+  kept.hostedSearch.deleteAskedAt -= HOUR * 1000;
+  await restart();
+  assert.ok(site.ages.at(-1) >= HOUR && site.ages.at(-1) < HOUR + 60, 'still our site is down: the first press counts, not the last try');
+  Object.assign(site, {agreedAt: LATER, offs: 0, says: [200, {ok: true, everything: false, kept: ['copy', 'alwaysOn'], receipt: 'r-2'}]});
+  await restart();
+  assert.deepEqual([kept.hostedSearch.deleteOwed, kept.hostedSearch.deletedAt || '', kept.hostedSearch.on, site.offs], [false, '', false, 0]);
+  assert.deepEqual(await invoke('storeConsentHeld'), {at: LATER, owed: false}, 'the card shows the copy that is there');
+});
+
+test('scenario: the copy taken back while our site is down, and agreed to again on another computer: that yes is taken over, not taken back', async t => {
+  const {kept, site, invoke} = world(t);
+  assert.equal((await invoke('storeConsentWithdraw')).ok, false);
+  kept.storeConsent.owed -= HOUR * 1000;
+  Object.assign(site, {agreedAt: LATER, saysConsent: [200, {ok: true, kept: ['copy']}]});
+  assert.deepEqual(await invoke('storeConsentHeld'), {at: LATER, owed: false});
+  assert.ok(site.ages.at(-1) >= HOUR);
+  await invoke('storeConsentOpen');
+  assert.deepEqual(kept.storeConsent.yes, {version: WORDS_VERSION, at: LATER});
+});
+
+// Why (1 Jan 2027, Coordinator and Bug fixes' probes): an owed delete stops a mailed code (#5581), so a computer our site has no account for could never join one again.
+const UNKNOWN = [401, {ok: false, error: 'unauthorized'}];
+const join = async (kept, invoke) => { kept.notifyJoin = {by: ['email'], email: 'new@example.com', at: new Date().toISOString()}; return invoke('notifyJoin', '123456'); };
+
+test('scenario: a computer taken off its account: nothing is called deleted, both debts end, and a mailed code still joins an account', async t => {
+  const {kept, site, invoke} = world(t);
+  kept.hostedSearch.copiedAt = AT;
+  site.says = site.saysConsent = UNKNOWN;
+  const back = await invoke('storeConsentWithdraw');
+  assert.deepEqual([back.ok, back.left], [false, true]);
+  const off = await invoke('hostedOff');
+  assert.deepEqual([off.ok, off.left, kept.hostedSearch.on, kept.hostedSearch.deleteOwed, kept.storeConsent.owed, kept.hostedSearch.deletedAt || ''], [false, true, false, false, 0, '']);
+  assert.deepEqual(await invoke('storeConsentHeld'), {at: '', owed: false});
+  assert.deepEqual(await join(kept, invoke), {ok: true});
+  assert.ok(site.joined && kept.accountLeft?.at, 'the card goes on saying what was left there');
+  assert.equal(kept.accountLeft.removed, true, 'taken off, not moved: the card says this computer is no longer on that account');
+  site.says = site.saysConsent = null;
+  assert.equal((await invoke('hostedOn', {email: 'new@example.com', replace: true})).ok, true);
+});
+
+test('scenario: a new computer after an import with a delete still owed: our site knows no such computer, the mailed code goes out and Always on can be turned on', async t => {
+  const {kept, site, restart, invoke} = world(t);
+  kept.hostedSearch = {on: false, deleteOwed: false, email: 'alex@example.com', ask: {owed: true}};
+  kept.storeConsent = {yes: null, owed: Date.now() - HOUR * 1000};
+  Object.assign(site, {down: false, schedule: null, says: UNKNOWN, saysConsent: UNKNOWN});
+  await restart();
+  assert.deepEqual([kept.hostedSearch.deleteOwed, kept.hostedSearch.ask, kept.storeConsent.owed, kept.hostedSearch.deletedAt || ''], [false, undefined, 0, '']);
+  assert.deepEqual(await join(kept, invoke), {ok: true});
+  site.says = site.saysConsent = null;
+  assert.equal((await invoke('hostedOn', {email: 'new@example.com', replace: true})).ok, true);
+});
+
+// The retry before a code keeps the first press's time, and `kept` with `everything: false` (the exact answer of the site's switch-on branch) is done: not owed, not asked again.
+test('scenario: asked an hour ago, chosen on another computer since: the retry before a mailed code says how long ago, and what was chosen since stays', async t => {
+  const {kept, site, restart, invoke} = world(t);
+  await invoke('hostedOff');
+  kept.hostedSearch.deleteAskedAt -= HOUR * 1000;
+  Object.assign(site, {agreedAt: LATER, offs: 0, says: [200, {ok: true, everything: false, kept: ['copy', 'alwaysOn'], receipt: {objects: 0, inbox: 0, runs: 0, schedules: 0}}], saysConsent: null});
+  kept.storeConsent = {yes: null, owed: 0};
+  assert.deepEqual(await join(kept, invoke), {ok: true});
+  assert.ok(site.ages.at(-1) >= HOUR, 'the first press counts');
+  assert.deepEqual([kept.hostedSearch.deleteOwed, kept.hostedSearch.deletedAt || '', site.offs], [false, '', 0]);
+  const deletes = site.deletes;
+  await restart();
+  assert.equal(site.deletes, deletes, 'not asked again');
+});
+
+test('scenario: a delete owed by an older version, without its time: it goes as asked now, and that time is kept for the next tries', async t => {
+  const {kept, site, restart} = world(t);
+  kept.hostedSearch = {...kept.hostedSearch, on: false, deleteOwed: true};
+  await restart();
+  assert.equal(site.ages.at(-1), 0);
+  const noted = kept.hostedSearch.deleteAskedAt;
+  assert.ok(noted);
+  kept.hostedSearch.deleteAskedAt = noted - HOUR * 1000;
+  await restart();
+  assert.ok(site.ages.at(-1) >= HOUR);
+  assert.equal(kept.hostedSearch.deleteAskedAt, noted - HOUR * 1000);
+});
+
+test('scenario: a delete refused with no word that this computer has no account (a key problem passing by) stays owed, both of them, and is finished later', async t => {
+  for (const who of [UNKNOWN, [503, {ok: false}], [200, {ok: true, email: 'alex@example.com'}]]) {
+    const {kept, site, restart, invoke} = world(t);
+    Object.assign(site, {says: UNKNOWN, saysConsent: UNKNOWN, who});
+    assert.equal((await invoke('storeConsentWithdraw')).ok, false);
+    const off = await invoke('hostedOff');
+    assert.deepEqual([off.ok, off.left, kept.hostedSearch.on, kept.hostedSearch.deleteOwed, !!kept.storeConsent.owed, kept.hostedSearch.deletedAt || ''], [false, undefined, false, true, true, ''], JSON.stringify(who));
+    Object.assign(site, {says: null, saysConsent: null, down: false});
+    await restart();
+    assert.deepEqual([kept.hostedSearch.deleteOwed, kept.storeConsent.owed], [false, 0], 'the key passed: finished');
+    t.mock.restoreAll(); t.mock.timers.reset();
+  }
+});
+
+test('scenario: taken off its account, joined to another, then back on the first: the note is there, the take-back is told once with its first time, and a copy agreed to since stays', async t => {
+  const {kept, site, restart, invoke} = world(t);
+  Object.assign(site, {says: UNKNOWN, saysConsent: UNKNOWN, down: false});
+  assert.equal((await invoke('storeConsentWithdraw')).left, true);
+  await invoke('hostedOff');
+  assert.deepEqual([kept.accountLeft.email, kept.accountLeft.copy], ['alex@example.com', true]);
+  kept.accountLeft.asked -= HOUR * 1000;   // an hour passes
+  assert.deepEqual(await join(kept, invoke), {ok: true});
+  assert.deepEqual([kept.accountLeft.email, kept.accountLeft.back], ['alex@example.com', false]);
+  Object.assign(site, {says: null, saysConsent: [200, {ok: true, kept: ['copy']}], agreedAt: LATER, takeBacks: []});
+  kept.notifyJoin = {by: ['email'], email: 'alex@example.com', at: new Date().toISOString()};
+  assert.deepEqual(await invoke('notifyJoin', '123456'), {ok: true});
+  assert.equal(kept.accountLeft.back, true);
+  await restart();
+  assert.deepEqual(await invoke('storeConsentHeld'), {at: LATER, owed: false}, 'the newer copy is there');
+  await restart();
+  await invoke('storeConsentHeld');
+  assert.equal(site.takeBacks.length, 1, 'told once');
+  assert.ok(site.takeBacks[0] >= HOUR, 'with the time the person asked');
 });

@@ -47,7 +47,7 @@ test('the yes goes with every delete our servers confirmed, with a receipt or no
   for (const [name, answer, options, stays, owed = false] of [
     ['receipt', {ok: true, everything: true, receipt: 'r-1'}, {}, false],
     ['no receipt', {ok: true, everything: true}, {}, false],
-    ['no account there', {status: 401, error: 'no'}, {}, false],
+    ['no account there for this computer', {status: 401, error: 'no'}, {}, false],   // nothing of it can be reached again: no debt (1 Jan 2027)
     ['not all deleted', {ok: true}, {}, false, true],
     ['failed', {status: 500, error: 'no'}, {}, false, true],
     ['never asked', {ok: true, everything: true}, {noKey: true}, true],

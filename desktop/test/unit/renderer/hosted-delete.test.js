@@ -53,11 +53,12 @@ test('delete my data works while Always on is off: it asks our servers and delet
   assert.ok(recent(state(st).deletedAt));
 });
 
-test('delete my data with no account on our servers (401) is done: nothing is held', async () => {
+// Until 31 Dec 2026 a 401 counted as "nothing held"; a computer taken off its account gets one too, and there the account's data is still held.
+test('delete my data that our site does not take from this computer (401) is not called deleted', async () => {
   const st = store({hostedSearch: {skipped: true}});
   const done = await deleteData(st, {fetcher: site({'DELETE /api/hosted/data': {status: 401, body: {ok: false}}, 'PUT /api/hosted/schedule': {status: 401, body: {ok: false}}}).fetcher});
-  assert.equal(done.ok, true);
-  assert.ok(recent(state(st).deletedAt));
+  assert.equal(done.ok, false);
+  assert.deepEqual([state(st).deletedAt, state(st).deleteOwed], [undefined, true]);
 });
 
 test('a failed delete says so and claims nothing', async () => {
@@ -112,4 +113,10 @@ test('an owed delete with no install key left is dropped, so it does not hold th
   const st = store({hostedSearch: {on: true, deleteOwed: true}}, '');
   assert.deepEqual(await deleteData(st, {fetcher: site({}).fetcher}), {ok: true, nothing: true});
   assert.equal(state(st).deleteOwed, false);
+});
+
+test('what was left behind is named for its cause: a computer taken off its account, or one that moved to another', () => {
+  const held = mine => model({skipped: true, email: 'a@example.com', ...mine}, null, new Date('2027-01-01T10:00:00Z')).held;
+  assert.equal(held({notDeletedThere: true, removedThere: true}), 'This computer is no longer on that account, so it cannot delete what is kept there.');
+  assert.match(held({notDeletedThere: true}), /^Not deleted: this computer changed accounts first\./);
 });

@@ -50,13 +50,25 @@ const STORE = ['storeConsent', 'storeId', 'storeStopped', 'storeCopiedAt', 'stor
 // this computer is back on that account (Server applying's read, 1 Jan 2027). `accountLeft`: {at, email: the account it was asked for, back}.
 const TELL_MS = 14 * 24 * 3600 * 1000;
 function leftBehind({hostedSearch: always, storeConsent, accountCheck, accountLeft}) {
-  if (always?.deleteOwed || always?.ask?.owed || storeConsent?.owed) return {accountLeft: {at: new Date().toISOString(), email: lower(accountCheck?.from || always?.email), ...(storeConsent?.owed ? {copy: true} : {})}};
+  if (always?.deleteOwed || always?.ask?.owed || storeConsent?.owed) return {accountLeft: {at: new Date().toISOString(), email: lower(accountCheck?.from || always?.email), ...(storeConsent?.owed ? {copy: true, asked: storeConsent.owed} : {})}};
   if (!accountLeft) return {};
   const back = !!accountLeft.email && accountLeft.email === accountCheck?.to;
-  return {accountLeft: {...accountLeft, back, ...(back ? {copy: undefined} : {})}, ...(back && accountLeft.copy ? {storeConsent: {yes: null, owed: Date.now()}} : {})};   // the copy they asked to delete: owed again, once, or copying would go on there
+  // The copy they asked to delete: owed again, once, or copying would go on there. Counted from when they asked (`asked`), so a copy agreed to since stays.
+  return {accountLeft: {...accountLeft, back, ...(back ? {copy: undefined} : {})}, ...(back && accountLeft.copy ? {storeConsent: {yes: null, owed: accountLeft.asked || Date.parse(accountLeft.at)}} : {})};
+}
+/** A delete that can never reach its account from here (the site's 401): noted like one left behind by a move, where an account is known. `copy`: the copy's take-back was among what ended, asked at `asked`.
+ *  -> whether there is a note. */
+export function leftThere(storage, {copy = false, asked = 0} = {}) {
+  const {hostedSearch, accountLeft: was} = storage.settings(), email = lower(hostedSearch?.email);
+  if (!email) return false;
+  const before = was?.email === email && was.copy ? was : null;
+  storage.saveSettings({accountLeft: {at: new Date().toISOString(), email, removed: true, ...(copy || before ? {copy: true, asked: before?.asked || asked || Date.now()} : {})}});
+  return true;
 }
 /** Whether a delete asked for here was left undone at the account this computer moved away from. */
 export const notDeletedThere = (storage, now = Date.now()) => { const left = storage.settings().accountLeft; return !!left && !left.back && now - Date.parse(left.at) < TELL_MS; };
+/** That note is one of `leftThere`'s: this computer was taken off the account, it did not move. */
+export const removedThere = (storage, now = Date.now()) => notDeletedThere(storage, now) && !!storage.settings().accountLeft.removed;
 /** Whether this computer is back on the account whose delete was left undone: the site then says what it still holds. */
 export const backThere = storage => !!storage.settings().accountLeft?.back;
 /** That matter is over: the site holds nothing of it any more, or the person chose to keep something there again. */
