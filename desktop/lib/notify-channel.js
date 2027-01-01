@@ -10,6 +10,7 @@ import {installNames} from './install-names.js';
 import {log as appLog} from './log.js';
 import {siteHeaders} from './device-secret.js';
 import {keptToken} from './install-token.js';
+import {signedIn} from './store/device.js';
 
 const BASE = FREE_BASE.replace(/\/api\/ai$/, '');
 export {BASE as SITE_BASE};
@@ -76,8 +77,10 @@ export async function call(storage, method, path, body, fetcher) {   // exported
   const key = installKey(storage);
   if (!key) return notificationFailure({ok: false, error: 'No install key yet: open the app online once, then try again.'}, 'keyMissing');
   const limit = new AbortController(), timer = setTimeout(() => limit.abort(), SLOW_MS);
+  // A moved account takes the daily message's list only from its signed-in computer (jobadabra-web api/daily.js), so the sign-in goes with it.
+  const device = path === '/api/notify/daily' ? signedIn(storage).token : '';
   try {
-    const response = await fetcher(`${BASE}${path}`, {method, signal: limit.signal, headers: {...siteHeaders(storage, key), ...(body ? {'content-type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
+    const response = await fetcher(`${BASE}${path}`, {method, signal: limit.signal, headers: {...siteHeaders(storage, key), ...(body ? {'content-type': 'application/json'} : {}), ...(device ? {'x-account-device': device} : {})}, ...(device ? {redirect: 'error'} : {}), ...(body ? {body: JSON.stringify(body)} : {})});
     const answer = await response.json().catch(() => ({}));
     if (answer.ok) return answer;
     const result = {ok: false, error: WORDS[answer.error] || answer.error || 'The website did not accept it.', ...(answer.reason ? {reason: answer.reason} : {}), ...(answer.error === 'taken' ? {code: 'taken'} : {}), ...(answer.error === 'choose' ? {choose: {full: !!answer.full, installs: answer.installs || []}} : {})};   // code: lib/email-join.js asks for the e-mailed code
