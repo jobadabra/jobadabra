@@ -207,7 +207,13 @@ class Reading:
         ids = self.made_of[row['id']]
         was = [self.known.get(app_id) for app_id in ids]
         if all(was) and was[0].get('made_of') == ids:
-            return lambda: self._job_parts(row), was[0]['parts']
+
+            def again():   # read because the target differs from what is remembered: remember what is there now, or it differs for good
+                parts = self._job_parts(row)
+                for app_id in ids:
+                    self.known.keep(app_id, parts=_parts_print(*parts))
+                return parts
+            return again, was[0]['parts']
         parts = self._job_parts(row)
         mark = _parts_print(*parts)
         for app_id in ids:

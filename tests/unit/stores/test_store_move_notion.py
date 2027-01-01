@@ -311,6 +311,17 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertEqual(self.mac.agent_runs.get(run)['fields']['data']['page_text'], 'Salary left')
         self.assertEqual(self.mac.cron_runs.get(cron)['report'], 'Two boards did not answer')
 
+    def test_a_remembered_job_that_no_longer_matches_its_page_differs_once_not_for_good(self):
+        job = self.notion.applications.create({'url': URL, 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        self.notion.applications.set_section(job['id'], 'Notes', 'old')
+        kept = {}
+        with mock.patch.object(move_known, 'MARGIN_S', -3600):
+            self.assertTrue(self.move(keep=lambda known: kept.update(known.now))['ok'])
+            for found in kept.values():   # remembered otherwise than the page is, its edit time the same
+                if 'parts' in found:
+                    found['parts'] = 'of another reading'
+            self.assertTrue(self.move(before=kept, begun=True)['ok'])
+
     def test_a_job_without_a_link_stays_the_same_row_when_the_link_comes(self):
         made = self.notion.applications.put({'title': 'By hand', 'stage': 'Saved'})
         self.assertTrue(self.move()['ok'])
