@@ -43,8 +43,11 @@ class _Head:
     def read(self, size=-1):
         if not self.head:
             return self.source.read(size)
+        if 0 <= size < len(self.head):
+            head, self.head = self.head[:size], self.head[size:]
+            return head
         head, self.head = self.head, b''
-        return head + self.source.read(size - len(head) if size > 0 else size)
+        return head + self.source.read(size - len(head) if size >= 0 else size)
 
 
 def name_key(name):

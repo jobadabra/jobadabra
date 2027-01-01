@@ -65,6 +65,10 @@ class WorkableFeed(unittest.TestCase):
         self.read()
         self.assertEqual(len(self.asked), 1)
 
+    def test_a_read_shorter_than_the_peeked_bytes_gives_just_those(self):
+        head = scout_workable._Head(io.BytesIO(b'abcdef'))
+        self.assertEqual([head.read(0), head.read(1), head.read(1), head.read(2), head.read()], [b'', b'a', b'b', b'cd', b'ef'])
+
     def test_a_trial_run_never_asks(self):
         scout_workable.run(self.db, FEEDS, time.monotonic() + 600, trial=True, opened=lambda *a, **k: self.fail('asked'), out=self.lines.append)
         self.assertEqual(self.lines, [])
