@@ -10,6 +10,7 @@ import sqlite3
 import uuid
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from . import hosted_rows
@@ -198,9 +199,26 @@ class Run:
             hosted_rows.build(self.folder, self.memory)
         return bool(self.memory)
 
+    def moved(self):
+        """Reads the account's live rows once. -> True only when its move to the database is committed. False while it is filling (`moving`), when it never moved,
+        and without the person's yes (403); raises when the site cannot be read. The run then goes on as before: no row is read or written."""
+        flags = []
+
+        def call(*sent):
+            page = self.call(*sent)
+            flags.append((bool(page.get('moving')), page.get('moved') is True))
+            return page
+
+        try:
+            self.records = read_records(self.site, self.token, call)
+        except HTTPError as error:
+            if error.code == 403:
+                return False
+            raise
+        return flags[-1][1] and not any(moving for moving, _ in flags)
+
     def pull_records(self):
-        """Lays the account's applications, matches and other records into the run's store; raises when the site cannot be read."""
-        self.records = read_records(self.site, self.token, self.call)
+        """Lays the rows moved() read (applications, matches and other records) into the run's store."""
         self.local = take_records(self.folder, self.records)
 
     def push(self):
