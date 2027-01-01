@@ -3,6 +3,7 @@
 // Why (13 Dec 2026, owner): one address is one account on the site, so a reinstall was refused its own address with no way on.
 import {notificationFailure} from '../i18n/notification-notices.js';
 import * as account from './account-move.js';
+import {askAfterImport} from './hosted-search.js';
 import {call, save} from './notify-channel.js';
 import {notificationLanguage} from './notification-language.js';
 import {installNames} from './install-names.js';
@@ -71,7 +72,8 @@ async function owedDelete() {
 
 // What Always on sends or deletes must not reach the other account's copy (lib/account-move.js), so the site says first which account this is. `to`: the code's address.
 // -> {moves: the code would move this computer, there: an earlier code already did, stop: the answer instead of sending the code}
-async function beforeCode(storage, ask, to) {
+async function beforeCode(storage, ask, to, fetcher) {
+  if (!await askAfterImport(storage, {fetcher})) return {moves: false, stop: unreachable()};   // since an import nobody knows whether Always on runs here, or a delete is owed: first that
   const always = storage.settings().hostedSearch;
   if (account.unsure(storage) && await account.settle(storage, ask) === 'moved') return {moves: true, there: true};
   if (!always?.on && !always?.copiedAt && !always?.deleteOwed) return {moves: false};
@@ -103,7 +105,7 @@ export async function enter(storage, code, fetcher = globalThis.fetch, {stop = n
   if (digits.length !== 6) return refuse('digits');
   const ask = () => accountThere(storage, fetcher), wanted = () => { const always = storage.settings().hostedSearch; return !!always?.on && !always.deleteOwed; }, open = account.unsure(storage);
   let wasOn = wanted();
-  const {moves, there, stop: instead} = await beforeCode(storage, ask, join.email);
+  const {moves, there, stop: instead} = await beforeCode(storage, ask, join.email, fetcher);
   if (instead) return instead;
   if (!there) {
     if (moves) account.began(storage, join.email);

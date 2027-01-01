@@ -215,6 +215,17 @@ for (const [what, press] of [['an upload', 'hostedPush'], ['a delete', 'hostedOf
   assert.deepEqual([press === 'hostedPush' ? site.landedOn : site.deletedOf, site.mine, kept.hostedSearch.on, kept.hostedSearch.copiedAt], [press === 'hostedPush' ? 'own' : 'new@example.com', true, false, '']);
 });
 
+test('scenario: an import left open whether Always on runs: a code waits for that answer, then moves this computer as any other', async t => {
+  const {site, kept, invoke} = await joining(t);
+  kept.hostedSearch = {...kept.hostedSearch, on: false, ask: {owed: true}};
+  site.down = true;
+  assert.equal((await invoke('notifyJoin', '123456')).ok, false);
+  assert.deepEqual([site.asked, site.mine, !!kept.hostedSearch.ask], [undefined, false, true], 'the code was not sent, and the question stays open');
+  site.down = false;
+  assert.equal((await invoke('notifyJoin', '123456')).ok, true);
+  assert.deepEqual([site.mine, kept.hostedSearch.on, kept.hostedSearch.ask, kept.hostedSearch.deleteOwed, site.copy], [true, false, undefined, false, OLD]);
+});
+
 test('scenario: a delete our servers have not confirmed is finished before a code moves this computer, and without it the code is not sent', async t => {
   const {site, kept, invoke} = await joining(t, {noDelete: true});
   assert.equal((await invoke('hostedOff')).ok, false);

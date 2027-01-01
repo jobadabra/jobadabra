@@ -37,6 +37,8 @@ export function createStorage(dir, crypto) {
     // Seals a short-lived sign-in kept beside the secrets (lib/kept-forms.js's cookies) with the same Keychain-held key; unseal throws when this computer cannot open it.
     seal: value => crypto.encrypt(value),
     unseal: sealed => crypto.decrypt(sealed),
+    // Whether a sealed value is worth anything outside this computer: an export leaves every one out where it is not (lib/reset.js). Unknown counts as no.
+    sealIsReal: () => { try { return crypto.real?.() === true; } catch { return false; } },
     settings: () => readJson('settings.json', {}),
     saveSettings: patch => {
       const before = readJson('settings.json', {}), next = {...before, ...patch};
@@ -74,8 +76,10 @@ export function createStorage(dir, crypto) {
 }
 
 // Electron's safeStorage wraps a key kept in the macOS Keychain; tests pass a stand-in.
-export function safeStorageCrypto(safeStorage) {
+export function safeStorageCrypto(safeStorage, platform = process.platform) {
   return {
+    // Linux without a keyring: Electron seals with one password everybody knows ('basic_text'), or does not know yet what it seals with.
+    real: () => safeStorage.isEncryptionAvailable() && (platform !== 'linux' || !['basic_text', 'unknown', undefined].includes(safeStorage.getSelectedStorageBackend?.())),
     encrypt: value => safeStorage.encryptString(value).toString('base64'),
     decrypt: sealed => safeStorage.decryptString(Buffer.from(sealed, 'base64')),
   };

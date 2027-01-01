@@ -52,7 +52,7 @@ test('an export without keys keeps them on the computer that made it, and only t
   const a = profile();
   a.storage.saveSettings({notionIds: {NOTION_PROFILE_PAGE_ID: 'page-1'}});
   const file = path.join(a.base, 'export.tar.gz');
-  await reset.exportTo(a.dir, file);
+  await reset.exportTo(a.dir, file, {realSeal: true});
   await reset.stageImport(a.dir, file);
   assert.equal(reset.applyPending(a.dir).notionElsewhere, true);   // decided before the keys can be opened: main.js checks again
   assert.equal(createStorage(a.dir, fakeCrypto).secret('NOTION_TOKEN'), 'ntn_real');
@@ -72,7 +72,7 @@ test('an older export without keys takes them from this computer\'s backup of th
   a.storage.saveSettings({notionIds: {NOTION_PROFILE_PAGE_ID: 'page-1'}});
   a.storage.setSecret('GITHUB_TOKEN', 'gh_real');
   const file = path.join(a.base, 'export.tar.gz');
-  await reset.exportTo(a.dir, file);
+  await reset.exportTo(a.dir, file, {realSeal: true});
   const old = path.join(a.base, 'old.tar.gz');   // as exports were made before 8 Oct 2026: no secrets.json
   const unpacked = fs.mkdtempSync(path.join(a.base, 'u-'));
   execFileSync(tar(), ['-xzf', file, '-C', unpacked]);
@@ -121,7 +121,7 @@ test('export then import brings back every file of the user, 1:1, and none of Ch
     fs.writeFileSync(path.join(a.dir, name), `content of ${name}`);
   }
   const file = path.join(a.base, 'export.tar.gz');
-  await reset.exportTo(a.dir, file, {keys: {NOTION_TOKEN: 'ntn_real'}});
+  await reset.exportTo(a.dir, file, {realSeal: true, keys: {NOTION_TOKEN: 'ntn_real'}});
   const b = profile();
   await reset.stageImport(b.dir, file);
   reset.applyPending(b.dir);

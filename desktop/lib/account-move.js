@@ -46,7 +46,7 @@ export const began = (storage, to) => storage.saveSettings({accountCheck: {to: l
 export const settled = storage => { if (unsure(storage)) storage.saveSettings({accountCheck: null}); };
 /** It is on the other account: Always on is off here and no copy there counts as ours, so the next "Turn on" asks. A delete still owed was for the account it left, and must never reach this one. */
 export function moved(storage) {
-  storage.saveSettings({accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false}});
+  storage.saveSettings({accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false, ask: undefined}});
   log('hosted', 'this computer is on another account now: Always on is off here');
 }
 

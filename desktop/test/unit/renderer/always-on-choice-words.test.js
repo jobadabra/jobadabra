@@ -47,3 +47,8 @@ test('the way that runs now stays pickable whatever the site and the key say (#3
   const running = choices({open: false, canRun: false, now: 'ours'})[0];
   assert.deepEqual([running.disabled, running.note], [false, '']);
 });
+
+test('after an import, until our site answered, the badge says neither On nor Off; a GitHub of their own is known', async () => {
+  const {unknown} = await import('../../../renderer/always-on-choice-words.js');
+  assert.deepEqual([unknown({hosted: {on: false, unsure: true}, state: {settings: {}}}), unknown({hosted: {on: false}}), unknown({}), unknown({hosted: {unsure: true}, state: {settings: {cloud: {repo: 'me/jobs'}}}})], [true, false, false, false]);
+});

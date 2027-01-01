@@ -34,8 +34,12 @@ test('the app asks the engine for the day\'s insight only when it is due, never 
 test('servers run the search: only while on and not paused; unreachable or no answer means this Mac keeps searching', async () => {
   const on = {settings: () => ({hostedSearch: {on: true}})}, off = {settings: () => ({hostedSearch: {on: false}})};
   const answers = schedule => ({schedule: async () => schedule});
-  assert.equal(await serversRunSearch(off, answers({state: 'active'})), false);
-  assert.equal(await serversRunSearch(on, answers({state: 'active', next_run_at: '2026-11-07T07:00:00Z'})), true);
+  assert.equal(await serversRunSearch(off, answers({state: 'on'})), false);
+  assert.equal(await serversRunSearch(on, answers({state: 'on', next_run_at: '2026-11-07T07:00:00Z'})), true);
+  const unknown = {settings: () => ({hostedSearch: {on: false, ask: {owed: false}}})};   // after an import, until our site said whether it runs
+  assert.equal(await serversRunSearch(unknown, answers({state: 'on', next_run_at: '2026-11-07T07:00:00Z'})), true);
+  assert.equal(await serversRunSearch(unknown, answers(null)), false);
+  for (const either of [on, unknown]) assert.equal(await serversRunSearch(either, answers({state: 'off', next_run_at: '2026-11-07T07:00:00Z'})), false);   // off there, whatever this computer believes: it searches itself
   assert.equal(await serversRunSearch(on, answers({state: 'paused', pause_reason: 'budget'})), false);   // paused: nothing runs there, the Mac must
   assert.equal(await serversRunSearch(on, answers(null)), false);                                        // no answer: the Mac must
   assert.equal(await serversRunSearch(on, {schedule: async () => { throw new Error('offline'); }}), false);
@@ -72,7 +76,7 @@ test('the scheduler with the real server check: hostedSearch on and active stand
     const storage = {settings: () => settings};
     return {settings, covered: () => serversRunSearch(storage, {schedule: async () => state})};
   };
-  const active = withServers({state: 'active', next_run_at: '2026-11-07T07:00:00Z'});
+  const active = withServers({state: 'on', next_run_at: '2026-11-07T07:00:00Z'});
   assert.deepEqual(await tick(active.settings, {covered: active.covered}), ['insight']);
   const paused = withServers({state: 'paused', pause_reason: 'budget'});
   assert.deepEqual(await tick(paused.settings, {covered: paused.covered}), ['search']);   // paused: the Mac searches and its search carries the insight
@@ -80,12 +84,12 @@ test('the scheduler with the real server check: hostedSearch on and active stand
 
 test('Activity and Runs show the servers\' next search while they run it, not the Mac\'s overdue time', async () => {
   const storage = on => ({settings: () => ({hostedSearch: {on}})});
-  await serversRunSearch(storage(true), {schedule: async () => ({state: 'active', next_run_at: '2026-11-07T07:00:00Z'})});
+  await serversRunSearch(storage(true), {schedule: async () => ({state: 'on', next_run_at: '2026-11-07T07:00:00Z'})});
   assert.equal(serversNextAt(), Date.parse('2026-11-07T07:00:00Z'));
   assert.equal(serversNextAt(Date.now() + 31 * 60 * 1000), null);   // an old answer is not shown. clock: relative serversNextAt stamps the answer with the real now
   await serversRunSearch(storage(true), {schedule: async () => ({state: 'paused', pause_reason: 'guard'})});
   assert.equal(serversNextAt(), null);                                          // paused: the Mac's own time is the true one
-  await serversRunSearch(storage(true), {schedule: async () => ({state: 'active', next_run_at: '2026-11-07T07:00:00Z'})});
+  await serversRunSearch(storage(true), {schedule: async () => ({state: 'on', next_run_at: '2026-11-07T07:00:00Z'})});
   await serversRunSearch(storage(false), {});
   assert.equal(serversNextAt(), null);                                          // turned off: forgotten at once
 });

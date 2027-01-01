@@ -17,13 +17,13 @@ function say(log, next) {
 export const serversNextAt = (now = Date.now()) => (last && now - last.at < FRESH_MS && Date.parse(last.next) > 0 ? Date.parse(last.next) : null);
 const HANG_MS = 4000;   // Why (6 Nov 2026): hosted-search call() has no timeout and the scheduler awaits this inside its busy lock; a hung answer must not stop Gmail and every later check (isOpen guards the same way)
 
-/** True when Always on "on our servers" is on and its schedule is running (not paused). Guarded by test/unit/main/one-place-searches.test.js. */
+/** True when Always on "on our servers" is on (or not known yet since an import) and its schedule is running (not paused). Guarded by test/unit/main/one-place-searches.test.js. */
 export async function serversRunSearch(storage, {schedule = hosted.schedule, hangMs = HANG_MS, log = appLog} = {}) {
-  if (!storage.settings().hostedSearch?.on) { last = null; say(log, ''); return false; }
+  if (!hosted.mayRun(storage)) { last = null; say(log, ''); return false; }
   let timer;
   try {
     const got = await Promise.race([schedule(storage), new Promise(resolve => { timer = setTimeout(() => resolve(null), hangMs); })]);
-    const covered = !!got && got.state !== 'paused';
+    const covered = got?.state === 'on';   // the site says on, paused or off (Gitar on #5547: "off" counted as running, so nobody searched)
     last = covered ? {next: got.next_run_at, at: Date.now()} : null;
     say(log, covered ? String(got.next_run_at || 'no time given') : '');
     return covered;

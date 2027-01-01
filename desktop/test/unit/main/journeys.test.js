@@ -3,7 +3,7 @@
 // A live bug becomes one scenario here, failing first. The push hook runs this file when a flow-core file changed (tools/journey-gate.mjs).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import './journeys-letter-fallback.test.js';
+import './journeys-letter-fallback.test.js'; import '../../journeys-own-install.js';
 import './journeys-apply-batch.test.js'; import '../../journeys-apply-destination.js';
 import './journeys-fill-twice.test.js';
 import './journeys-email-buttons.test.js'; import '../../journeys-quiet-run.js'; import '../../journeys-two-writers.js';

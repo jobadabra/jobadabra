@@ -255,6 +255,20 @@ test('a job marked Applied without a Send in Chrome says nothing of Chrome, and 
   assert.deepEqual([r.site.calls, off.site.calls], [[], []]);
 });
 
+test('after an import, until our site said whether Always on runs: the Send waits for the site, by itself and by the person', async t => {
+  for (const name of ['CI', 'JOBADABRA_E2E', 'JOBADABRA_SMOKE', 'JOBADABRA_DEMO']) { const was = process.env[name]; delete process.env[name]; if (was !== undefined) t.after(() => { process.env[name] = was; }); }
+  const ask = async (hostedSearch, got, person) => {
+    const kept = {hostedSearch}, asked = [];
+    const owner = createSendOwner({settings: () => kept, saveSettings: patch => Object.assign(kept, patch)}, {site: async (_s, body) => { asked.push(body.do); return got; }, log: () => {}});
+    return {...await owner.ask(URL, 'attempt-1', {person}), asked: asked.length > 0};
+  };
+  for (const person of [true, false]) {
+    assert.deepEqual(await ask({on: false, ask: {owed: false}}, {ok: false}, person), {ok: false, why: 'silent', asked: true}, 'not known, and no answer');
+    assert.deepEqual(await ask({on: false, ask: {owed: true}}, {ok: true, turn: 1}, person), {ok: true, attempt: 'attempt-1', asked: true}, 'not known, and the site allows it');
+    assert.deepEqual(await ask({on: false}, {ok: false}, person), {ok: true, attempt: '', asked: false}, 'known to be off');
+  }
+});
+
 test('without Always on nothing is asked and the Send goes as before; only the job\'s code ever leaves', async () => {
   const off = rig({alwaysOn: false}), {store} = off.start();
   await off.fill(store, 's1');

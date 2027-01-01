@@ -79,5 +79,5 @@ test('the class: every request to our site takes its headers from siteHeaders', 
   const by = fs.readdirSync(LIB).filter(name => name.endsWith('.js') && !own.includes(name) && /'x-api-key':/.test(fs.readFileSync(new URL(name, LIB), 'utf8')));
   assert.deepEqual(by, []);
   const users = fs.readdirSync(LIB).filter(name => name.endsWith('.js') && /DEVICE_SECRET|deviceSecret\(/.test(fs.readFileSync(new URL(name, LIB), 'utf8')));
-  assert.deepEqual(users.sort(), ['device-proof.js', 'device-secret.js', 'storage.js'], 'no other file reads the secret');
+  assert.deepEqual(users.sort(), ['device-proof.js', 'device-secret.js', 'own-install.js', 'storage.js'], 'no other file reads the secret');
 });

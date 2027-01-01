@@ -26,6 +26,7 @@ export async function offerNow(storage, {isOpen = hosted.isOpen} = {}) {
 }
 function kindOf(storage) {
   if (hosted.state(storage).on) return 'on';
+  if (hosted.state(storage).ask) return '';   // not known yet (lib/hosted-search.js askAfterImport)
   if (storage.settings().cloud?.repo) return 'github';
   if (isTwin() || !(hosted.canRun(storage) || hosted.canGetKey(storage))) return '';
   return consented(storage) && emailOf(storage) ? 'off' : 'setup';

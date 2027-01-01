@@ -402,10 +402,9 @@ startWhenReady({app, ready, firstCopy, getWindows: () => BrowserWindow.getAllWin
   registerLocaleHandlers({ipcMain, app, storage, onChange: () => { buildMenu(); void refreshDeliveryLanguage(storage, {demo: DEMO, cloud: true}); }});
   buildMenu(); void refreshDeliveryLanguage(storage, {demo: DEMO});   // saved appearance is ready; refresh derived delivery caches without blocking startup
   // An import on the Mac that made it: its sealed keys open here; an older export without them takes them from the same Profile's backup (lib/reset.js adoptBackupKeys).
-  if (resetDone?.imported) {
-    const kept = reset.adoptBackupKeys(storage);
-    if (kept) appLog('data', 'import: keys taken from this computer\'s backup of the same Profile', {from: path.basename(kept.from), names: kept.names});
-    if (storage.secret('NOTION_TOKEN')) resetDone.notionElsewhere = false;
+  if (resetDone?.imported || reset.unsettled(storage)) {
+    reset.adoptImported(storage);
+    if (resetDone && storage.secret('NOTION_TOKEN')) resetDone.notionElsewhere = false;
   }
   if (resetDone?.notionElsewhere) appLog('data', 'import: Profile and tracking are in the backup\'s Notion workspace, no key came with it', {decidedBy: 'reset.notionLeftBehind'});
   // An import whose Profile is in a Notion workspace it brought no key for (lib/reset.js notionLeftBehind): the Notion dialog says to pick that one, until connected.

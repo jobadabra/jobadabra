@@ -71,13 +71,13 @@ function finish(child, signal, label, {tolerateChange = false} = {}) {
   });
 }
 
-// Packs `names` (relative to dir) into the .tar.gz `file`. Removes a half-written file when it fails or is cancelled.
-export async function pack(dir, file, {names, excludes = [], onProgress, signal} = {}) {
+// Packs `names` (relative to dir) into the .tar.gz `file`, and `more` ({dir, names}) from a second folder beside them. Removes a half-written file when it fails or is cancelled.
+export async function pack(dir, file, {names, more = null, excludes = [], onProgress, signal} = {}) {
   const tell = throttled(onProgress);
   tell(0, null, true);
-  const total = await countEntries(dir, names, excludes, signal);
+  const total = await countEntries(dir, names, excludes, signal) + (more ? await countEntries(more.dir, more.names, excludes, signal) : 0);
   let done = 0;
-  const child = startTar(['-czvf', file, ...excludes.map(pattern => `--exclude=${pattern}`), '-C', dir, ...names], ['ignore', 'pipe', 'pipe'], signal);
+  const child = startTar(['-czvf', file, ...excludes.map(pattern => `--exclude=${pattern}`), '-C', dir, ...names, ...(more ? ['-C', path.resolve(more.dir), ...more.names] : [])], ['ignore', 'pipe', 'pipe'], signal);
   const count = chunk => { done += String(chunk).split('\n').length - 1; tell(Math.min(done, total), total); };
   child.stdout.on('data', count);   // GNU tar lists the entries on stdout, bsdtar on stderr
   child.stderr.on('data', count);

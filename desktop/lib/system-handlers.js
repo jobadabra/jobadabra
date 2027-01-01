@@ -6,6 +6,7 @@ import {olderFolder, LEGACY_NAME} from './app-identity.js';
 import * as backup from './backup.js';
 import * as contactDetails from './contact.js';
 import * as pipeline from './pipeline.js';
+import {ownInstall, sealOwnKeys} from './own-install.js';
 import * as reset from './reset.js';
 import * as viewCache from './view-cache.js';
 import * as profileAccounts from './profile-accounts.js';   // job-site accounts per profile: exported when ticked, removed at a reset
@@ -113,7 +114,7 @@ export function registerSystemHandlers(ctx) {
     // This Mac's data only: Notion data stays in Notion, with Notion's own history, Duplicate, Export and Move (owner, 8 Oct 2026).
     try {
       const siteAccounts = accounts ? profileAccounts.exportable() : null;   // only this profile's, only when ticked
-      await dataJob.run('export', options => reset.exportTo(storage.dir, picked.filePath, {keys: secrets, accounts: siteAccounts, version: about.label, ...options}));
+      await dataJob.run('export', options => reset.exportTo(storage.dir, picked.filePath, {keys: secrets, sealed: secrets ? '' : sealOwnKeys(storage), realSeal: storage.sealIsReal(), accounts: siteAccounts, version: about.label, ...options}));
       appLog('data', 'exported', {keys: !!secrets, accounts: siteAccounts ? Object.keys(siteAccounts).length : false});
       return {ok: true, file: picked.filePath};
     } catch (error) {
@@ -130,7 +131,7 @@ export function registerSystemHandlers(ctx) {
     const {response: answer} = await dialog.showMessageBox(getWindow(), {popup: 'import-data', type: 'warning', danger: true, buttons: [t('native.cancel'), t('native.importButton')], defaultId: 0, cancelId: 0,
       message: t('native.importTitle'), detail: t('native.importDetail')});
     if (answer !== 1) return {ok: false};
-    try { await dataJob.run('import', options => reset.stageImport(storage.dir, picked.filePaths[0], options)); }
+    try { await dataJob.run('import', options => reset.stageImport(storage.dir, picked.filePaths[0], {own: ownInstall(storage), ...options})); }
     catch (error) { return error.code === 'cancelled' ? {ok: false, cancelled: true} : {ok: false, error: error.message}; }
     restartApp('import');
     return {ok: true};
