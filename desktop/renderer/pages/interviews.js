@@ -1,7 +1,6 @@
 // Interviews page: record a call, then list, relink and review its transcript, notes and recording (saved in Notion).
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
-import {confirmPopup} from '../own-popup.js';
 import {t} from '../../i18n/index.js';
 import {ai} from '../ai-name.js';
 import * as pendingReviews from '../review-pending.js';
@@ -10,6 +9,7 @@ import {el, holdMenu, moreButton, pill} from '../components.js';
 import {searchSelect} from '../search-select.js';
 import {avatar, interviewJob, placeAndMode} from '../jobs-view.js';
 import {insightCard, insightSkeleton, insightView} from '../interview-insight.js';
+import {askDelete} from './interview-delete.js';
 import {afterLoad, recordingSaid} from '../interview-library.js';
 import {humanError, plainError} from '../run-warnings.js';
 import {byStore, inNotion, storeName} from '../store-words.js';
@@ -392,10 +392,10 @@ function renderSaved() {
       ...(row.overall ? [{again: true, run: () => reviewAgainRow(row.id)}] : []),  // built when the menu opens (busy or not)
       '-',
       {label: t('pagesCommon.delete'), danger: true, title: byStore(t('pagesControlStatus.deleteInterviewNotion'), t('pagesControlStatus.deleteInterviewLocal')), run: async () => {
-        if (!await confirmPopup(byStore(t('pagesDynamicFocusInterviews.m211', {"title": row.title}),
-          t('pagesDynamicFocusInterviews.m212', {"title": row.title})), t('ownPopup.delete'), {danger: true, popup: 'delete-interview'})) return;
+        const said = await askDelete(byStore(t('pagesDynamicFocusInterviews.m211', {"title": row.title}), t('pagesDynamicFocusInterviews.m212', {"title": row.title})), {pageId: row.id, job: [job?.company, job?.title].filter(Boolean).join(' · ')}, {iv, failed: words => message('iv-message', words, 'error')});
+        if (!said) return;
         const done = await iv.remove(row.id);
-        message('iv-message', done.ok ? byStore(t('pagesDynamicFocusInterviews.m213', {"title": row.title, "value2": recordingSaid(done, t('pagesDynamicFocusInterviews.recordingRemoved'))}),
+        message('iv-message', done.ok ? said.copied ? t('pagesDynamicFocusInterviews.copyThenDeleted', {"title": row.title, "value2": recordingSaid(done, '')}) : byStore(t('pagesDynamicFocusInterviews.m213', {"title": row.title, "value2": recordingSaid(done, t('pagesDynamicFocusInterviews.recordingRemoved'))}),
           t('pagesShortJobs.m163', {"title": row.title, "value2": recordingSaid(done, t('pagesAuditSecond.a94'))}))
           : done.error, done.ok ? 'ok' : 'error');
         readAgain();
@@ -479,7 +479,7 @@ export async function init() {
   });
   $('iv-save').addEventListener('click', () => saveToNotion(false)); $('iv-save-review').addEventListener('click', () => saveToNotion(true));
   $('iv-discard').addEventListener('click', async () => {
-    if (!ivOpen) return;
+    if (!ivOpen || !await askDelete(t('pagesDynamicFocusInterviews.m195', {"title": $('iv-title').value}), {draftId: ivOpen}, {iv, failed: words => message('iv-message', words, 'error')})) return;
     await iv.discard(ivOpen);
     ivOpen = null;
     show($('iv-editor'), false);

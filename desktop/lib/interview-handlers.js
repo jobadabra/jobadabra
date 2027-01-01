@@ -1,6 +1,7 @@
 // The Interviews page's IPC (moved out of main.js, 8 Oct 2026): drafts on this Mac (recording, transcribing, editing), saved interviews in
 // Notion 🎤 Interviews, their review and the recordings folder. Demo mode shows fictional ones and changes nothing. main.js passes in the
 // services it shares (registerInterviewHandlers). Guards: interviews tests in desktop/test and the interviews e2e suite.
+import {copyInfo, saveCopy} from './interview-copy.js';
 import {validationNotice} from '../i18n/validation-notices.js';
 import {activityText} from '../i18n/activity-notices.js';
 import {t} from '../i18n/native.js';
@@ -114,6 +115,14 @@ export function registerInterviewHandlers(ctx) {
       if (!result?.ok) reviewingStarted.delete(id);  // it failed: a retry must be able to start at once
       return result;
     });
+  });
+  // Before a delete (lib/interview-copy.js): what the copy would lack, and the copy itself in a folder the person picks.
+  ipcMain.handle('ivCopyInfo', async (_, what) => (DEMO ? {missing: false, accountToo: false}
+    : copyInfo(storage, what).catch(() => ({missing: false, accountToo: storage.settings().store === 'server'}))));
+  ipcMain.handle('ivSaveCopy', async (_, what, label) => {
+    const picked = await dialog.showOpenDialog(getWindow(), {buttonLabel: String(label || ''), properties: ['openDirectory', 'createDirectory']});
+    if (picked.canceled || !picked.filePaths[0]) return {ok: false, cancelled: true};
+    try { return {ok: true, folder: await saveCopy(storage, what, picked.filePaths[0])}; } catch (error) { appLog('interviews', `a copy was not saved: ${error.code || error.message}`); return {ok: false}; }
   });
   writeHandle('ivDelete', (_, pageId) => (DEMO ? {ok: true} : interviews.remove(storage, pageId)));
   // Interviews → Open review with no page to open (the data on this Mac): the interview's record from the store, for the app's own view.
