@@ -72,6 +72,11 @@ def files_seen(tracker):
     return tracker.__dict__.setdefault('_files_seen', {})
 
 
+def beyond(tracker):
+    """The ids of pages read with something on them that is kept elsewhere (a page or table inside, a synced copy): it can change while the page's own last edit stays."""
+    return tracker.__dict__.setdefault('_beyond', set())
+
+
 class Page:
     """One page's blocks, each level asked of Notion once."""
 
@@ -111,10 +116,12 @@ class Page:
         return notion_blocks.to_markdown(list(self.carried(blocks)), children=lambda block_id: list(self.carried(self.under(block_id))))
 
     def everything(self, blocks=None):
-        """Every block of the page, whatever it lies in; not the pages inside it."""
+        """Every block of the page, whatever it lies in; not the pages inside it. A page that shows what is kept elsewhere is noted in `tracker.beyond`."""
         for block in self.under(self.page_id) if blocks is None else blocks:
             if block['type'] in FILES:
                 files_seen(self.tracker).setdefault(self.root, set()).add(block['id'])
+            if block['type'] in PAGES or (block.get('synced_block') or {}).get('synced_from'):
+                beyond(self.tracker).add(self.root)
             yield block
             if block['type'] not in PAGES:
                 yield from self.everything(self.kids(block))

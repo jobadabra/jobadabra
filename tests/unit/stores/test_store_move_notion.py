@@ -322,6 +322,29 @@ class MoveFromNotionTests(unittest.TestCase):
                     found['parts'] = 'of another reading'
             self.assertTrue(self.move(before=kept, begun=True)['ok'])
 
+    def test_an_edit_below_a_page_is_seen_though_the_page_keeps_its_time(self):
+        job = self.notion.applications.create({'url': URL, 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        text = lambda said: {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': said}}]}}
+        self.write(job['id'], {'type': 'child_page', 'child_page': {'title': 'My page inside'}})
+        child = self.inner(job['id'])
+        self.write(child, text('old words'))
+        real = self.tracker._request
+        frozen = real('GET', f"pages/{job['id']}")['last_edited_time']
+
+        def still(*args, **kwargs):   # the job page's own last edit never moves, wherever it is told
+            answer = real(*args, **kwargs)
+            for page in [answer, *(answer.get('results') or [] if isinstance(answer, dict) else [])]:
+                if isinstance(page, dict) and page.get('id') == job['id'] and 'last_edited_time' in page:
+                    page['last_edited_time'] = frozen
+            return answer
+
+        kept = {}
+        with mock.patch.object(self.tracker, '_request', still), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            self.assertTrue(self.move(keep=lambda known: kept.update(known.now))['ok'])
+            self.write(child, text('added below'))
+            self.assertTrue(self.move(before=kept, begun=True)['ok'])
+        self.assertIn('added below', str(self.mac.applications.sections(job['id'])))
+
     def test_a_job_without_a_link_stays_the_same_row_when_the_link_comes(self):
         made = self.notion.applications.put({'title': 'By hand', 'stage': 'Saved'})
         self.assertTrue(self.move()['ok'])

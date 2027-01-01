@@ -117,7 +117,7 @@ class Reading:
         self.report, self.told = report, (False, 0)
         self.stores, self.left, self.joined, self.notes, self.files = stores, [], [], [], []
         self.posting = texts   # move_account.postings when the target is the account, else None
-        self.known = move_known.Known(before, getattr(stores, 'stamps', None), files=getattr(stores, 'files_seen', None))
+        self.known = move_known.Known(before, getattr(stores, 'stamps', None), files=getattr(stores, 'files_seen', None), beyond=getattr(stores, 'beyond', None))
         self.made_of, self.now, self.jobs = {}, {}, []
         self.typed = stores.typed_by_hand() if hasattr(stores, 'typed_by_hand') else None
         self.columns = stores.own_columns() if hasattr(stores, 'own_columns') else {}

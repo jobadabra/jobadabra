@@ -448,6 +448,10 @@ class NotionStores(base.Stores):
         """The pictures and files read on pages so far (notion_page.files_seen)."""
         return notion_page.files_seen(self.applications.tracker)
 
+    def beyond(self):
+        """Pages whose own last edit does not tell whether what was read from them changed (notion_page.beyond): known once they were read."""
+        return notion_page.beyond(self.applications.tracker)
+
     def stamps(self, entity):
         """{page id: when Notion last changed it} of a table, or of the Profile, answers and form knowledge pages ('texts') (src/stores/move_known.py)."""
         if entity == 'texts':
