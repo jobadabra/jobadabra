@@ -262,10 +262,16 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     });
     return flushing;
   }
+  // A batch names its jobs one after another: the site is asked about the account's yes once for all of them, not again for each (up to 8 s each while it is silent).
+  let learnt = null;
+  const learnOnce = () => {
+    if (!learnt || now() - learnt.at >= 60_000) learnt = {at: now(), done: Promise.resolve().then(() => learn(storage)).catch(() => {})};
+    return learnt.done;
+  };
   /** The job's link key for a hand-over to our server, whose own Send claims the job by it: the value and the conditions of the lock calls (permitName). '' when it may not or cannot be named. */
   async function linkKey(url) {
     if (!on(storage)) return '';
-    if (!copy(storage)) await Promise.resolve().then(() => learn(storage)).catch(() => {});   // the yes may have been given on another computer of the account
+    if (!copy(storage)) await learnOnce();   // the yes may have been given on another computer of the account
     await named(url);
     return mayName() ? naming(jobCode(url)).urlKey || '' : '';
   }

@@ -32,6 +32,16 @@ test('a yes given on another computer of the account is learnt first', async () 
   assert.equal(await one.linkKey(URL_), KEY);
 });
 
+test('a batch of many jobs asks about the account\'s yes once, and again a minute later', async () => {
+  let asked = 0, at = 10_000_000;
+  const one = createSendOwner(storage(), {site: async () => ({ok: true}), on: () => true, there: () => false, copy: () => false, learn: async () => { asked++; return 'silent'; }, keyOf: async () => KEY, now: () => at, log: () => {}});
+  for (const n of [1, 2, 3]) assert.equal(await one.linkKey(`https://jobs.example.test/${n}`), '');
+  assert.equal(asked, 1);
+  at += 60_000;
+  await one.linkKey(URL_);
+  assert.equal(asked, 2);
+});
+
 test('a batch carries it per job, and leaves it out when there is none, it fails or it is longer than the site takes', async () => {
   const one = async linkKey => (await buildBatch([JOB], {...deps, linkKey})).batch.jobs[0];
   assert.equal((await one(async () => KEY)).urlKey, KEY);
