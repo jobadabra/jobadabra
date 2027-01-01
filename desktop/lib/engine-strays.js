@@ -7,7 +7,9 @@ import fs from 'node:fs';
 import {log as appLog} from './log.js';
 
 const FOLDER = 'running';
+/** Notes that engine process `pid` runs `module`, as a file under the app's folder. A write that fails is ignored: that run is then not ended before a move. */
 export const note = (storage, pid, module) => { try { fs.mkdirSync(storage.path(FOLDER), {recursive: true}); fs.writeFileSync(storage.path(FOLDER, String(pid)), module); } catch {} };
+/** Takes the note of `pid` away: its run ended. A note that cannot be removed is ignored; end() finds no such command and leaves the process alone. */
 export const forget = (storage, pid) => { try { fs.rmSync(storage.path(FOLDER, String(pid)), {force: true}); } catch {} };
 
 const commandOf = pid => new Promise(resolve => execFile('ps', ['-o', 'command=', '-p', String(pid)], (error, out) => resolve(error ? '' : out.trim())));
