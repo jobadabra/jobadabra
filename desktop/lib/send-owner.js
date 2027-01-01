@@ -39,10 +39,11 @@ export function endWord(state) {
 /** `site(storage, body)`: the route; `letGo(storage, job)`: our server closes the form it holds open for the person; `on(storage)`: Always on. */
 export function createSendOwner(storage, {site = lock, letGo = (from, job) => heldDone(from, job, 'kept'), on = alwaysOn, there = stillThere, now = Date.now, log = appLog} = {}) {
   const turns = new Map(), told = new Set();   // job -> its turn; the words already in line
-  const stillSending = new Set();   // jobs whose answer the site refused while that Send was on its way
+  const heldUntil = new Map();   // an answer the site refused while that Send was on its way -> not told again before this, except by the minute's round or the person's press
   let quietUntil = 0, flushing = null;
   const asks = job => on(storage) || there(storage, job);
   const owed = () => storage.settings().sendWords || [];
+  const stillSending = job => owed().some(each => each.job === job && heldUntil.has(JSON.stringify(each)));
   const say = body => Promise.resolve().then(() => site(storage, body)).catch(() => ({ok: false}));
   const answered = got => got.ok || [400, 409].includes(got.status);   // anything else (no network, a 401, a 404, a 5xx) is no answer
 
@@ -71,12 +72,12 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     const job = jobCode(url);
     if (!asks(job)) return {ok: true, attempt: ''};
     if (!person && now() < quietUntil) return {ok: false, why: 'silent'};
-    await flush();   // the site knows how the last one ended, and the person's "No", before it is asked again
+    await flush(person);   // the site knows how the last one ended, and the person's "No", before it is asked again
     const waiting = owed().some(each => each.job === job);   // what the person said of the last Send is not heard yet: no new one, also not by their own press
     let why = waiting ? 'silent' : await permit(job, attempt, person);
     // The person sends the form they see here: the copy our server keeps open for them closes, and the job is taken once more.
     if (why === 'server' && person && (await Promise.resolve(letGo(storage, job)).catch(() => null))?.ok) why = await permit(job, attempt, person);
-    if (!(waiting && stillSending.has(job))) quietUntil = why === 'silent' ? now() + QUIET_MS : 0;   // the site answers: other jobs are not slowed
+    if (!(waiting && stillSending(job))) quietUntil = why === 'silent' ? now() + QUIET_MS : 0;   // the site answers: other jobs are not slowed
     if (why) log('apply', 'the site gave no permit to send', {job, why, person});
     if (!why) for (const key of told) if (key.includes(attempt)) told.delete(key);   // the same attempt may go again after `not_taken`, and ends again
     return why ? {ok: false, why} : {ok: true, attempt};
@@ -101,19 +102,19 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
    * Tells the site everything it has not heard, in order. Kept until it answers. An answer refused with `sending` was not recorded: it stays for the next round and holds back nothing behind it,
    * also not the "told" of its own job, which may be what settles it.
    */
-  function flush() {
+  function flush(again = false) {
     flushing ||= (async () => {
-      const held = new Set();
-      stillSending.clear();
+      const held = new Set(again ? [] : [...heldUntil].filter(([, until]) => now() < until).map(([key]) => key));
       for (;;) {
         const next = owed().find(each => !held.has(JSON.stringify(each)));
         if (!next) return;
         const key = JSON.stringify(next), got = await say(next);
-        if (!answered(got)) return;
+        if (!answered(got)) return heldUntil.clear();   // silent: the pause for every job takes over
         if (next.do === 'answer' && got.status === 409 && got.error === 'sending') {
-          if (!(now() - next.at > GIVE_UP_MS)) { held.add(key); stillSending.add(next.job); continue; }
+          if (Number.isFinite(next.at) && !(now() - next.at > GIVE_UP_MS)) { held.add(key); heldUntil.set(key, now() + QUIET_MS); continue; }   // no time on it: its age is unknown, given up
           log('apply', 'the site still called that Send on its way after a day: your answer is given up', {job: next.job, sent: next.sent});
         }
+        heldUntil.delete(key);
         storage.saveSettings({sendWords: owed().filter(each => JSON.stringify(each) !== key)});
       }
     })().catch(error => log('apply', 'how a Send ended was not told, asked again', {error: String(error?.message || error).slice(0, 120)})).finally(() => { flushing = null; });
@@ -155,7 +156,7 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
   /** Every minute: what is owed is told, and each job held here is renewed; one somebody else took is no longer ours. */
   async function renew() {
     if (typeof storage?.settings !== 'function') return;
-    if (owed().length) await flush();
+    if (owed().length) await flush(true);
     await Promise.all([...turns].map(async ([job, turn]) => { const got = await say({do: 'renew', job, turn}); if (got.status === 409 && turns.get(job) === turn) turns.delete(job); }));
   }
   /** After every save of a run: its Send's end is told, and a job that is over here is given back. */

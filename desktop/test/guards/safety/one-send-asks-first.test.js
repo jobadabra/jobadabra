@@ -353,3 +353,23 @@ test('a "No" the site keeps refusing is given up after a day, and the log says s
   await sendOwner.renew();
   assert.deepEqual([words(r), lines.filter(line => line.includes('given up')).length], [[], 1]);
 });
+
+test('a held "No" is not sent again at every look of Full automation', async () => {
+  const {r, sendOwner} = await saidNoTooSoon();
+  const told = () => r.site.calls.filter(call => call.do === 'answer').length;
+  const look = async after => { r.clock.now += after; assert.equal((await sendOwner.ask(URL, attemptOf({session: 's2'}))).why, 'silent'); };
+  for (let i = 0; i < 4; i++) await look(4_000);
+  assert.equal(told(), 1);
+  await look(5_000);
+  await look(4_000);
+  assert.equal(told(), 2, 'once more when the quiet spell is over');
+});
+
+test('a "No" with no time on it does not stay owed for ever', async () => {
+  const r = rig({mode: 'fill'});
+  const sendOwner = createSendOwner({settings: () => r.kept, saveSettings: patch => Object.assign(r.kept, patch)}, {site: r.site.call, on: () => true, there: () => false, now: () => r.clock.now, log: () => {}});
+  r.site.busy = true;
+  sendOwner.saidNo(URL);
+  await settled();
+  assert.deepEqual(words(r), []);
+});
