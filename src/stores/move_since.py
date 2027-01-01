@@ -15,6 +15,7 @@ TABLES = ('texts', 'applications', 'matches', 'events', 'interviews', 'insights'
 
 
 def changed(stores, before):
+    """How many pages Notion holds now that `before` ({page id: last edit}) lacks or knows with another time. A refused or failed read raises: no count is better than a wrong one."""
     return sum(before.get(page) != stamp for table in TABLES for page, stamp in stores.stamps(table).items())
 
 

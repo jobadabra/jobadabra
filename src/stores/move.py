@@ -209,6 +209,7 @@ def _together(stores):
 
 
 def is_empty(stores):
+    """Whether a store holds no text and no row at all: the only target a new move may fill. A failed read raises."""
     return not any(prints(stores, 'texts')) and not any(_rows(stores, entity) for entity in ENTITIES if entity != 'texts')
 
 

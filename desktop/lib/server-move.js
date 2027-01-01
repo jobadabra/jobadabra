@@ -31,6 +31,7 @@ export const offered = storage => !!signedIn(storage).token && !cannotMove(stora
 
 /** Where a move stands: {id, to: 'server' | 'mac', state: 'copying' | 'commit' | 'drop' (the way back stopped: the account is to take changes again) | 'done', counts}, or null. */
 export const standing = storage => storage.settings().serverMove || null;
+/** Writes where the move stands (`undefined`: no move), with `more` settings in the same save, so the store and the move never disagree. Throws when settings.json cannot be written. */
 export const note = (storage, serverMove, more = {}) => storage.saveSettings({serverMove, ...more});
 
 /** What lies only in the app's folder and goes too, as the engine reads it (src/stores/move_own.py). */

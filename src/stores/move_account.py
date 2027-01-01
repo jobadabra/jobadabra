@@ -17,6 +17,7 @@ COUNTED = ('applications', 'sections', 'matches', 'events', 'interviews', 'insig
 
 
 def is_account(stores):
+    """Whether these stores are the account's on our servers (src/stores/server.py), which keeps a queue and needs its own reading and finishing."""
     return hasattr(stores, 'sync')
 
 

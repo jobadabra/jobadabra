@@ -43,6 +43,7 @@ function savedLine(id, words, file) {
 // ---------- your data: where it lives (lib/store-handlers.js) ----------
 // The card's one line of news (an error, "kept on this Mac ✓"): shown only when there is one, so an empty line leaves no gap.
 const say = (text, tone) => { message('store-message', text, tone); show($('store-message'), !!text); };
+/** Draws Settings → Your data from the app's own answer (storeState) and settings.store; rejects when the app gives no answer. */
 export async function showStore() {
   const store = await window.pilot.storeState();
   const cloud = store.caps.includes('cloud'), links = store.caps.includes('links');

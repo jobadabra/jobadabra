@@ -46,6 +46,7 @@ class Known:
 
 
 def load(path):
+    """What `save` kept of an earlier reading; {} when the file is missing or broken, and then every page is read again."""
     try:
         return json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):

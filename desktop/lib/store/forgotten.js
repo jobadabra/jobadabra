@@ -6,10 +6,12 @@ import {writePrivate} from '../private-file.js';
 
 const FILE = 'account-forgotten.json';
 
+/** -> the names kept in account-forgotten.json; [] when there is no such file or it cannot be read (then nothing is deleted). */
 export function forgotten(storage) {
   try { const {entries} = JSON.parse(fs.readFileSync(storage.path(FILE), 'utf8')); return Array.isArray(entries) ? entries.filter(each => typeof each === 'string') : []; } catch { return []; }
 }
 
+/** Adds `entries` to the list; empty ones and those already there change nothing. Throws when the file cannot be written. */
 export function forget(storage, ...entries) {
   const held = forgotten(storage), all = [...new Set([...held, ...entries.filter(Boolean)])].sort();
   if (all.length === held.length) return;
