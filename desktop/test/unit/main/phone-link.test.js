@@ -27,7 +27,7 @@ function phoneSide(w) {
   return {keyOf, pressOf};
 }
 // The one route the world's site below does not know: who may read the account's copy.
-const storeToo = (w, call) => async (storage, route, options) => (route.endsWith('/store') ? (w.allowedStore = options.body, w.meanwhile?.(storage), w.lost ? {ok: false, error: 'no answer'} : w.refuses ? {ok: false, status: 409, error: 'not connected'} : {ok: true}) : call(storage, route, options));
+const storeToo = (w, call) => async (storage, route, options) => (route.endsWith('/store') ? (w.allowedStore = options.body, w.meanwhile?.(storage), w.lost ? {ok: false, error: 'no answer'} : w.refuses ? {ok: false, status: 409, error: 'not connected', ...w.refuses} : {ok: true}) : call(storage, route, options));
 
 function world() {
   const w = {now: 1_800_000_000_000, down: false, files: new Map(), phones: [], copy: null, calls: [], link: '', twin: false, lists: JOBS, key: true};
@@ -179,7 +179,7 @@ test('the account copy is given to one phone of this computer, by one press, onl
     process.env.JOBADABRA_SERVER_STORE = '1';
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'no consent'});
     assert.equal(w.allowedStore, undefined);
-    w.settings = {storeConsent: {yes: {version: 3, at: 'now'}}, storeId: 'copy-1'};
+    w.settings = {storeConsent: {yes: {version: 3, at: 'now'}}, storeId: 'copy-1', storeCopiedAt: 'now'};
     assert.deepEqual(await w.app.storeAccess('another phone', true), {ok: false, error: 'not this computer'});
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: true});
     assert.deepEqual(w.allowedStore, {id: one.id, allow: true, store: 'copy-1'});
@@ -188,7 +188,7 @@ test('the account copy is given to one phone of this computer, by one press, onl
     assert.deepEqual(await w.app.storeAccess(one.id, false), {ok: true});
     assert.deepEqual(w.allowedStore, {id: one.id, allow: false});
     // A yes the site took whose answer got lost: the line must not go on saying "off".
-    w.settings = {storeConsent: {yes: {version: 3, at: 'now'}}, storeId: 'copy-1', storeAsked: w.settings.storeAsked};
+    w.settings = {storeConsent: {yes: {version: 3, at: 'now'}}, storeId: 'copy-1', storeCopiedAt: 'now', storeAsked: w.settings.storeAsked};
     w.refuses = true;   // a clear "no" from the site: the line stays as it was
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'not connected'});
     assert.equal(w.app.view().phones[0].reads, false);
@@ -201,5 +201,54 @@ test('the account copy is given to one phone of this computer, by one press, onl
     w.lost = true;
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'no answer'});
     assert.equal(w.app.view().phones[0].reads, 'unknown');
+  } finally { delete process.env.JOBADABRA_SERVER_STORE; }
+});
+
+// Why (1 Jan 2027, the owner's Mac): yes to the copy, Allow at once, then the first upload. The site trusts no writer before it, so the early Allow was refused (409).
+test('Allow before the first upload is kept and sent after it, without waiting behind a slow list read; never "on" before the site said so', async () => {
+  const w = world(), one = await w.connects();
+  try {
+    process.env.JOBADABRA_SERVER_STORE = '1';
+    w.settings = {storeConsent: {yes: {version: 3, at: 'now'}}};
+    let listsRead;
+    w.lists = new Promise(resolve => { listsRead = resolve; });
+    const round = w.app.send();   // the phone's list upload, stuck reading
+    assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: true, waiting: true});
+    assert.deepEqual([w.allowedStore, w.app.view().phones[0].reads], [undefined, 'waiting']);
+    assert.deepEqual(await w.app.sendWaiting(), {sent: 0}, 'no round has ended yet');
+    w.settings = {...w.settings, storeCopiedAt: 'now', storeId: 'copy-1'};   // the first round ended well (and this holds after a restart: all of it is in settings)
+    w.down = true;
+    w.lost = true;
+    assert.deepEqual([await w.app.sendWaiting(), w.app.view().phones[0].reads], [{sent: 0}, 'waiting'], 'not reached: tried after the next round');
+    w.lost = false; w.down = false;
+    assert.deepEqual(await w.app.sendWaiting(), {sent: 1});
+    assert.deepEqual([w.allowedStore, w.app.view().phones[0].reads], [{id: one.id, allow: true, store: 'copy-1'}, true]);
+    assert.deepEqual(await w.app.sendWaiting(), {sent: 0});
+    listsRead(JOBS); await round;
+  } finally { delete process.env.JOBADABRA_SERVER_STORE; }
+});
+test('a kept Allow outlives "not trusted yet" and other passing refusals; only a final answer ends it', async () => {
+  const w = world(), one = await w.connects();
+  try {
+    process.env.JOBADABRA_SERVER_STORE = '1';
+    w.settings = {storeConsent: {yes: {version: 3, at: 'now'}}};
+    await w.app.storeAccess(one.id, true);
+    w.settings = {...w.settings, storeCopiedAt: 'now'};
+    for (const refusal of [{status: 409, error: 'not trusted'}, {status: 401, error: 'unauthorized'}, {status: 429, error: 'slow down'}, {status: 403, error: 'no consent'}]) {
+      w.refuses = refusal;
+      assert.deepEqual([await w.app.sendWaiting(), w.app.view().phones[0].reads], [{sent: 0}, 'waiting'], refusal.error);
+    }
+    w.refuses = {status: 409, error: 'not connected'};
+    assert.deepEqual([await w.app.sendWaiting(), w.app.view().phones[0].reads], [{sent: 0}, false]);
+  } finally { delete process.env.JOBADABRA_SERVER_STORE; }
+});
+test('a kept Allow can be taken back before it was ever sent', async () => {
+  const w = world(), one = await w.connects();
+  try {
+    process.env.JOBADABRA_SERVER_STORE = '1';
+    w.settings = {storeConsent: {yes: {version: 3, at: 'now'}}};
+    await w.app.storeAccess(one.id, true);
+    assert.deepEqual(await w.app.storeAccess(one.id, false), {ok: true});
+    assert.deepEqual([w.allowedStore, w.app.view().phones[0].reads], [undefined, false]);
   } finally { delete process.env.JOBADABRA_SERVER_STORE; }
 });

@@ -33,7 +33,7 @@ async function noteAccount(storage, options) {
 export function forgetPhones(storage) {
   const {storeAsked: mine, storePhonesMoved} = storage.settings(), moved = storePhonesMoved || [];
   // A phone answered under another account stays on that list (an Allow may still stand there: after a move back the line must not read "off"). For this account's copy, now gone, it is off.
-  if (mine?.phones?.length || mine?.reads?.length || mine?.unsure?.length || moved.some(id => !mine?.no?.includes(id))) storage.saveSettings({storeAsked: {...mine, phones: [], reads: [], no: [...moved], ...(mine?.unsure ? {unsure: []} : {})}});
+  if (mine?.phones?.length || mine?.reads?.length || mine?.unsure?.length || mine?.waiting?.length || moved.some(id => !mine?.no?.includes(id))) storage.saveSettings({storeAsked: {...mine, phones: [], reads: [], waiting: [], no: [...moved], ...(mine?.unsure ? {unsure: []} : {})}});
 }
 // What the card says about a copy (lib/store-run.js) ends with that copy: over a new, still empty one the old time would be wrong.
 const forgetCopied = storage => { const {storeCopiedAt, storeStopped} = storage.settings(); if (storeCopiedAt || storeStopped) storage.saveSettings({storeCopiedAt: null, storeStopped: null}); };

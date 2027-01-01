@@ -97,10 +97,11 @@ test('scenario: deleted, then agreed again: until the first round has ended the 
   site.answer = 'busy';   // the first round does not end well
   assert.equal((await invoke('storeConsentGive')).ok, true);
   await copy.run();
-  assert.deepEqual(copy.state(), {stopped: null, copiedAt: null});
+  assert.deepEqual(copy.state(), {stopped: null, copiedAt: null, failed: true});   // and that the try did not get through (1 Jan 2027)
   site.answer = 'ok';
   await copy.run();
   assert.ok(copy.state().copiedAt);
+  assert.equal(copy.state().failed, undefined);
 });
 
 test('scenario: Always on was never on here: "Turn off" asks our servers nothing, so the copy and its yes stay', async t => {

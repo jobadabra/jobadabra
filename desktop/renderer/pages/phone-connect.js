@@ -96,7 +96,7 @@ function phoneRow(phone) {
   });
   // Two buttons share one group, which takes its own line in a narrow list (components.css .service-buttons): side by side they would lie on each other.
   if (phone.reads === null || phone.reads === undefined) actions.append(off);
-  else { if (phone.reads !== 'unknown') text.append(el('span', 'muted small', words(phone.reads ? 'readsOn' : 'readsOff')));   // not known: "Turn off" stays offered, and nothing says "off"
+  else { if (phone.reads !== 'unknown') text.append(el('span', 'muted small', words(phone.reads === 'waiting' ? 'readsWaiting' : phone.reads ? 'readsOn' : 'readsOff')));   // not known: "Turn off" stays offered, and nothing says "off"
     const both = el('span', 'service-buttons'); both.append(readsButton(phone), off); actions.append(both); }
   row.append(tile('smartphone', stalePhone(phone) ? 'neutral' : 'good'), text, actions);
   return row;

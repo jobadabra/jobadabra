@@ -121,3 +121,11 @@ test('"Keep a copy" in Settings leads to the next question that is due, only aft
     assert.equal(due, asks, JSON.stringify([said, give]));
   }
 });
+
+// Why (1 Jan 2027, the owner's Mac): "it is a copying in the background? if yes, why we don't show a progress/loading bar?" The card said "Nothing is copied yet" for the whole first round.
+test('while a round runs the card says how far it is, and never that nothing is copied', () => {
+  const held = {at: AT, owed: false};
+  const reading = stateLines(held, {progress: {step: 'reading'}}), sending = stateLines(held, {progress: {step: 'sending', sent: 200, total: 1340}});
+  assert.deepEqual([reading, sending], [['Reading your data…'], ['Sending your data: 200 of 1,340']]);
+  assert.equal(stateLines(held, {failed: true}).length, 2, 'why it stopped, then how far it is');
+});

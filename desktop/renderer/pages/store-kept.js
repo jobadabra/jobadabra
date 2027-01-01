@@ -6,6 +6,7 @@ import {t} from '../../i18n/index.js';
 import {el, tile} from '../components.js';
 import {askConsent} from '../consent-ask.js';
 import {shortDay} from '../date.js';
+import {number as displayNumber} from '../../i18n/format.js';
 import {settingDone} from '../setting-save.js';
 import {askStore} from '../store-consent-ask.js';
 import {offerStore} from '../store-ask-once.js';
@@ -39,11 +40,12 @@ export async function stop({again = false, pilot = window.pilot, ask = askConsen
 }
 
 /** How far the copy is, while there is one. `state`: storeCopyState's {stopped, copiedAt}. -> the lines to show, first why new changes do not go. Pure. */
-export function stateLines(held, {stopped, copiedAt} = {}, now = Date.now()) {
+export function stateLines(held, {stopped, copiedAt, progress, failed} = {}, now = Date.now()) {
   if (!held?.at || held.owed) return [];
+  if (progress) return [WORDS.stopped[stopped], progress.step === 'sending' ? word('sending', {sent: displayNumber(progress.sent), total: displayNumber(progress.total)}) : word('reading')].filter(Boolean);
   const at = new Date(copiedAt || NaN), time = Number.isNaN(at.getTime()) ? '' : at.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
   const when = at.toDateString() === new Date(now).toDateString() ? word('todayAt', {time}) : word('onAt', {day: shortDay(copiedAt, now), time});
-  return [WORDS.stopped[stopped], time ? WORDS.copied(when) : WORDS.none, stopped === 'many gone' && WORDS.heldBack].filter(Boolean);
+  return [WORDS.stopped[stopped], failed && word('retries'), time ? WORDS.copied(when) : WORDS.none, stopped === 'many gone' && WORDS.heldBack].filter(Boolean);
 }
 
 const HELD_MS = 6000;   // only for an app that does not answer at all: main's own read gives up sooner and answers from memory (lib/store-consent.js held)
@@ -78,12 +80,22 @@ const lineTurn = turns();
 export function follow(pilot, held, draw, turn = lineTurn) {
   pilot.onStoreCopied(async () => {
     const still = turn(), state = await pilot.storeCopyState().catch(() => null);
-    if (state && still()) draw(stateLines(held(), state));
+    if (state && still()) draw(stateLines(held(), state), state);
   });
 }
 
 let card = null, lead = null, line = null, notes = null, press = null, shown = null;
-const drawLines = lines => notes.replaceChildren(...lines.map(text => el('p', 'small', text)));
+const drawLines = (lines, {progress} = {}) => notes.replaceChildren(...lines.map(text => el('p', 'small', text)), ...(progress ? [bar(progress)] : []));
+/** The shared bar (style.css): sliding while the data is read, filled by what has been sent. */
+function bar({step, sent = 0, total = 0}) {
+  const track = el('div', 'bar'), fill = el('span');
+  track.setAttribute('role', 'progressbar');
+  track.setAttribute('aria-label', WORDS.name);
+  if (step === 'sending' && total) { fill.style.width = `${Math.round(sent / total * 100)}%`; track.setAttribute('aria-valuemin', '0'); track.setAttribute('aria-valuemax', String(total)); track.setAttribute('aria-valuenow', String(sent)); }
+  else track.classList.add('is-sliding');
+  track.append(fill);
+  return track;
+}
 /** Reads what is held and draws the card again. */
 export async function refresh() {
   const held = shown = await window.pilot.storeConsentHeld().catch(() => null), nothing = !!held && !held.at && !held.owed;
@@ -92,7 +104,7 @@ export async function refresh() {
   card.hidden = !row;
   if (!row) return;
   const still = lineTurn(), state = await window.pilot.storeCopyState().catch(() => ({}));
-  if (still()) drawLines(stateLines(shown, state));
+  if (still()) drawLines(stateLines(shown, state), state);
   line.textContent = row.line; press.textContent = row.button;
   press.className = row.button === WORDS.stop ? 'danger-outline' : 'secondary';
   lead.hidden = row.button === WORDS.keep;   // it speaks of what they agreed to

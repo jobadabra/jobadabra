@@ -10,7 +10,7 @@ import * as storeConsent from './store-consent.js';
 import {pushStore} from './store-push.js';
 import {readLinks, readTables} from './store-push-read.js';
 
-export const FIRST_MS = 60_000, AWAKE_MS = 30_000, EVERY_MS = 15 * 60_000, SOON_MS = 45_000, UNTRUSTED_MS = 6 * 60 * 60_000;
+export const SLOW_MS = 3000, FIRST_MS = 60_000, AWAKE_MS = 30_000, EVERY_MS = 15 * 60_000, SOON_MS = 45_000, UNTRUSTED_MS = 6 * 60 * 60_000;
 
 /** A Focus step's id on the server: from what it is about, so it stays while the step stays and its words change. */
 export const stepId = item => crypto.createHash('sha256').update([item.kind, item.page_id || item.job_url || item.title].join('|')).digest('hex').slice(0, 16);
@@ -41,11 +41,20 @@ async function noted(storage, readLinks) {
 }
 
 /**
- * -> {run(), changed(name, value), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'restarted' | 'many gone' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
+ * -> {run(), changed(name, value), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'restarted' | 'many gone' | null, progress?: {step: 'reading'} | {step: 'sending', sent, total}, failed?: true, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
  * `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
-export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, told = () => {}, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
+export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, told = () => {}, moved = () => {}, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
   const use = {agreed: storeConsent.agreed, copyKept: storeConsent.copyKept, readLinks, readTables, pushStore, ...parts};
-  let running = null, waitUntil = 0, waitedOn = '';
+  let running = null, waitUntil = 0, waitedOn = '', progress = null, failed = false;
+  // How far the round under way is, for the card: the first one from its start, a later one only once it has taken SLOW_MS.
+  function follow() {
+    let step = {step: 'reading'}, shown = !kept().copiedAt;
+    const show = () => { if (shown) { progress = step; moved(); } };
+    const slow = shown ? null : setTimeout(() => { shown = true; show(); }, SLOW_MS);
+    slow?.unref?.();
+    show();
+    return {sending: sent => { step = {step: 'sending', ...sent}; show(); }, end: () => { clearTimeout(slow); if (progress) { progress = null; moved(); } }};
+  }
   const yes = () => storage.settings().storeConsent?.yes?.at || '';   // a new yes ends the wait: the person did what a refusal asks for
   const kept = () => ({stopped: storage.settings().storeStopped || null, copiedAt: storage.settings().storeCopiedAt || null});
   const say = patch => { const was = kept(); if (Object.entries(patch).some(([key, value]) => was[key] !== value)) { storage.saveSettings({...('stopped' in patch ? {storeStopped: patch.stopped} : {}), ...('copiedAt' in patch ? {storeCopiedAt: patch.copiedAt} : {})}); told(); } };
@@ -53,14 +62,20 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
 
   async function once() {
     if (off() || (now() < waitUntil && yes() === waitedOn)) return null;
-    if (!use.agreed(storage)) { say({stopped: null, ...(use.copyKept(storage) ? {} : {copiedAt: null})}); return null; }   // a yes to older words: nothing is sent, and the copy is still as old as it was
+    if (!use.agreed(storage)) { failed = false; say({stopped: null, ...(use.copyKept(storage) ? {} : {copiedAt: null})}); return null; }   // a yes to older words: nothing is sent, and the copy is still as old as it was
+    const going = follow();
+    try { return await round(going); } finally { going.end(); }
+  }
+
+  async function round(going) {
     const tables = await use.readTables(storage).catch(() => undefined);   // not read: the jobs are left as they are
     const shown = tables && await lists?.().catch(() => null);   // without the jobs no row could name its job: the lists wait
     let cut = shown ? storeLists(shown.copy, shown.focus, shown.applying) : null;
     // A row's link may be spelled another way than its job's: without the keys the lists wait, or such rows would look gone and be taken off the phone.
     const links = cut && await use.readLinks(storage, cut.applying.map(row => row.url).filter(Boolean)).catch(() => null);
     const ages = tables ? await noted(storage, use.readLinks) : {};
-    const pushed = await use.pushStore(storage, {tables, ...ages, ...(links ? {lists: {...cut, links}, made: shown.copy.made, language: shown.copy.language} : {})});
+    const pushed = await use.pushStore(storage, {onProgress: going.sending, tables, ...ages, ...(links ? {lists: {...cut, links}, made: shown.copy.made, language: shown.copy.language} : {})});
+    failed = !pushed.ok && !['not trusted', 'taken', 'restarted', 'full', 'no consent'].includes(pushed.reason);   // four have their own words; without a yes nothing is tried again
     if (pushed.ok) {
       // Also when there was nothing to send; never when the jobs could not be read: nothing current was copied then.
       say({stopped: pushed.held || null, ...(tables ? {copiedAt: new Date(now()).toISOString()} : {})});
@@ -101,6 +116,6 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     setInterval(run, EVERY_MS).unref?.();
     powerMonitor?.on('resume', () => setTimeout(run, AWAKE_MS).unref?.());
   }
-  const state = () => (off() || !(use.agreed(storage) || use.copyKept(storage)) ? {stopped: null, copiedAt: null} : kept());
+  const state = () => (off() || !(use.agreed(storage) || use.copyKept(storage)) ? {stopped: null, copiedAt: null} : {...kept(), ...(progress ? {progress} : {}), ...(failed ? {failed} : {})});
   return {run, changed, start, state};
 }
