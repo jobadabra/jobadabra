@@ -103,9 +103,22 @@ export function moveWindow({start, drop}) {
   return {dialog, draw, open: now => { ticked = false; draw(now); show(); }};
 }
 
+const drawn = new WeakMap();   // per page: how to hear the move's progress and a changed sign-in, subscribed once
+
+function listen(pilot, find, question) {
+  let heard = drawn.get(pilot);
+  if (heard) return heard;
+  drawn.set(pilot, heard = {progress: () => {}});
+  pilot.onMoveData?.(next => heard.progress(next));
+  document.addEventListener('signin-changed', () => { mountMove(pilot, find, question).catch(() => {}); });
+  return heard;
+}
+
 /** Puts the button and the line into the data row when the app offers the move. Before the first move it asks the question above; nothing starts without a yes that our site kept. `pilot`: moveData() -> {offered, ask, now}, moveDataAgree() -> {ok}, moveDataStart() -> the move's answer, onMoveData(now => …). */
 export async function mountMove(pilot = window.pilot, find = id => document.getElementById(id), question = askConsent) {
-  const place = find('hosted-move'), line = find('hosted-move-line');
+  const place = find('hosted-move'), line = find('hosted-move-line'), heard = listen(pilot, find, question);
+  if (heard.shown) { place?.replaceChildren(); if (line) line.textContent = ''; heard.progress = () => {}; }   // drawn before: nothing of the other sign-in stays
+  heard.shown = true;
   const {offered = false, back = false, ask = false, now = {state: 'start'}, notionChanged, notice = ''} = await pilot.moveData?.().catch(() => ({})) || {};
   // After the move: what Notion got since. `notionChanged` undefined: nothing to say; null: the newest check failed, which is never "nothing changed".
   const since = notionChanged === undefined ? '' : notionChanged === null ? say('notionUnknown') : notionChanged ? say('notionChanged', {count: notionChanged}) : say('notionNone');
@@ -144,7 +157,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     if (!(await pilot.moveData().catch(() => null))?.offered) place.replaceChildren();   // no longer offered here: no button that only leads to "stopped"
   };
   const popup = moveWindow({start: begin, drop});
-  pilot.onMoveData?.(next => { if (['copying', 'checking'].includes(at.state)) show({...at, ...next}); });
+  heard.progress = next => { if (['copying', 'checking'].includes(at.state)) show({...at, ...next}); };
   show(at);
   return popup;
 }

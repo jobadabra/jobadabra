@@ -72,6 +72,8 @@ export function devicesBlock(state, sign, note = '', form = null, changes = {}) 
   return block;
 }
 
+const signedInAt = new WeakMap();   // per page: whether it was signed in when last drawn
+
 /** Draws the list into its spot and draws it again after each sign-out. Without the spot, or signed out, nothing shows. */
 export async function mountDevices(doc = document, pilot = globalThis.window?.pilot, note = '') {
   const spot = doc.getElementById('account-devices');
@@ -89,6 +91,11 @@ export async function mountDevices(doc = document, pilot = globalThis.window?.pi
     if (answer.cancelled) { button.disabled = false; return; }
     await mountDevices(doc, pilot, answer.message || '');
   }};
-  const block = devicesBlock(await pilot?.accountDevices?.().catch(() => null), sign, note, form, changes);
+  const state = await pilot?.accountDevices?.().catch(() => null);
+  const block = devicesBlock(state, sign, note, form, changes);
   spot.replaceChildren(...(block ? [block] : []));
+  if (!state) return;
+  const was = signedInAt.get(doc);
+  signedInAt.set(doc, state.signedIn);
+  if (was !== undefined && was !== state.signedIn) doc.dispatchEvent(new Event('signin-changed'));   // what depends on the sign-in draws itself again (move-data.js)
 }
