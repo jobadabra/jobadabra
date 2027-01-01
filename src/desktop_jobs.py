@@ -2,6 +2,7 @@
 
 Guarded by tests/unit/stores/test_desktop.py, tests/unit/notion/test_desktop_notion_list.py, tests/unit/ai/test_refresh_batch.py, tests/unit/sources/test_places_strict.py.
 """
+import json
 import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
@@ -131,6 +132,17 @@ def languages_asked(rows, local, facts):
     return found
 
 
+def _closed(row):
+    """True when the window may list the row under Closed: its stage, or its stored form check found the posting gone (desktop/lib/apply-readiness.js writes it; whether it still
+    holds is the window's rule, desktop/renderer/open-to-apply.js, so a few rows more than it shows may come through)."""
+    if row['stage'] == 'Closed':
+        return True
+    try:
+        return json.loads(row.get('apply_readiness') or '{}')['read']['why'] == 'posting_gone'
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
 def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=None, hide_unscored=False):
     """The Jobs list, best fit first (unscored after scored, then the rule-based rank).
 
@@ -243,8 +255,9 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
     rows = merge_copies(rows)   # one row per posting listed under several links; the stored rows stay as they are
     rows.sort(key=lambda r: (r['fit'] is not None, r['fit'] or 0, r['rank']), reverse=True)
     # Every application stays in the list, however low its fit, so the app's application counters are complete; so does every strong match
-    # (owner, 8 Dec 2026: "70+, never cut"), so the New strong matches card and its list count them all.
-    kept = rows[:limit] + [r for r in rows[limit:] if r['status'] == 'applied' or (r['fit'] or 0) >= STRONG_FIT]
+    # (owner, 8 Dec 2026: "70+, never cut"), so the New strong matches card and its list count them all. So does every job found closed: its view
+    # (Closed) has no "Show more" and counts the rows it was sent (#5559).
+    kept = rows[:limit] + [r for r in rows[limit:] if r['status'] == 'applied' or _closed(r) or (r['fit'] or 0) >= STRONG_FIT]
     loaded = {id(r) for r in kept}
     beyond = [r for r in rows if id(r) not in loaded]
     # New this week among the rows not sent: the app adds them to its own count, so a cut list's counts stay whole (7 Oct 2026: "200 new

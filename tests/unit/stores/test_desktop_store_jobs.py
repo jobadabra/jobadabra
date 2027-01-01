@@ -124,6 +124,27 @@ class StoreJobsTests(unittest.TestCase):
         row = next(job for job in listed if job['url'] == 'https://jobs.test/added')
         self.assertEqual((row['page_id'], row['notion_url']), (app['id'], ''))
 
+    def test_a_job_found_closed_is_never_cut_from_the_list(self):
+        """#5559: the Closed view has no "Show more" and counts the rows it was sent, so one past the best rows was out of reach."""
+        import tempfile
+        from pathlib import Path
+        from src import store as job_store
+        stores = memory.open_store()
+        stores.matches.upsert({'url': 'https://jobs.test/best', 'title': 'SRE', 'company': 'Acme', 'fit': 65, 'status': 'Open'})
+        stores.applications.set_stage({'url': 'https://jobs.test/gone', 'title': 'Platform', 'company': 'Beta'}, 'Closed')
+        # The window also lists a saved job as Closed when its stored form check found the posting gone (renderer/open-to-apply.js listedAsClosed).
+        checked = json.dumps({'v': 3, 'at': '2026-12-31', 'posted': '', 'read': {'unreadable': True, 'why': 'posting_gone'}})
+        stores.applications.set_stage({'url': 'https://jobs.test/checked', 'title': 'SRE', 'company': 'Gamma', 'apply_readiness': checked}, 'Saved')
+        with tempfile.TemporaryDirectory() as tmp:
+            db = job_store.connect(Path(tmp) / 'jobs.sqlite')
+            listed = desktop.jobs(db, 1, notion_jobs=store_jobs(stores))
+            db.close()
+        urls = [job['url'] for job in listed['jobs']]
+        self.assertIn('https://jobs.test/gone', urls)
+        self.assertIn('https://jobs.test/checked', urls)
+        self.assertEqual((listed['total'], listed['unscored_beyond']), (3, 0))
+
+
 if __name__ == '__main__':
     unittest.main()
 
