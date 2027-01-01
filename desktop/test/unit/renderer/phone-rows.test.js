@@ -12,3 +12,8 @@ test('each application is there once, in the state the window shows, with the st
   assert.deepEqual([rows[0].title, rows[0].company, rows[0].fit, rows[4].sentAt], ['Clerk', 'Practice Co', 80, '2026-12-23']);
   assert.ok(!/salary|Notice/.test(JSON.stringify(rows)));
 });
+test('a row shows the job\'s score as it is now, not the one the form was started with', () => {
+  const [row] = applicationRows({...rules, jobs: [{url: 'u1', title: 'Clerk', company: 'Practice Co', fit: 92}], sessions: [{id: 's1', url: 'u1', is: 'needs', fit: 84}]});
+  assert.equal(row.fit, 92);
+  assert.equal(applicationRows({...rules, sessions: [{id: 's2', url: 'u2', is: 'needs', fit: 84}]})[0].fit, 84);   // a job no longer listed keeps the form's own
+});
