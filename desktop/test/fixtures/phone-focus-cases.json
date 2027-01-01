@@ -1,5 +1,5 @@
 {
- "about": "Made-up records and what Focus shows for them, on the Mac and (for a moved account) on the site. place: move = \"Your move\", waiting = \"Waiting on them\", suggestions. their_turn: they wrote last and no item says so. Times are hours from `now`.",
+ "about": "Made-up records and what Focus shows for them, on the Mac and (for a moved account) on the site. Each case's `expect` has three lists: move (\"Your move\"), waiting (\"Waiting on them\") and suggestions. their_turn: they wrote last and no item says so. Times are hours from `now`.",
  "now": "2027-01-04T10:00:00+00:00",
  "timeZone": "UTC",
  "cases": [

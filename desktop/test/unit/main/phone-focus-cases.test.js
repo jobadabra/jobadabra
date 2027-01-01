@@ -36,10 +36,14 @@ print(json.dumps(out))
 test('the shared cases: what is your move, what waits on them, what is suggested', () => {
   const {cases} = JSON.parse(readFileSync(FILE, 'utf8'));
   const home = mkdtempSync(path.join(tmpdir(), 'focus-cases-'));
-  const run = spawnSync(process.env.JOBADABRA_CHECK_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', MADE, FILE],
-    {cwd: ROOT, encoding: 'utf8', env: {...process.env, TZ: 'UTC', JOBADABRA_DATA_DIR: home, CONFIG_DIR: home, PYTHONUTF8: '1'}});
-  rmSync(home, {recursive: true, force: true});
-  assert.equal(run.status, 0, run.stderr);
+  let run;
+  try {
+    run = spawnSync(process.env.JOBADABRA_CHECK_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', MADE, FILE],
+      {timeout: 60000, cwd: ROOT, encoding: 'utf8', env: {...process.env, TZ: 'UTC', JOBADABRA_DATA_DIR: home, CONFIG_DIR: home, PYTHONUTF8: '1'}});
+  } finally {
+    rmSync(home, {recursive: true, force: true});
+  }
+  assert.equal(run.status, 0, String(run.error || run.stderr));
   const built = JSON.parse(run.stdout);
   cases.forEach(({name, applications, expect}, n) => {
     const {items, turns} = built[n];
