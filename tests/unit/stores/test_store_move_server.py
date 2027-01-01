@@ -83,6 +83,8 @@ class NamedStopTests(unittest.TestCase):
         limited = urllib.error.HTTPError('u', 429, 'slow down', {}, None)
         for error, why in ((site_http.NoLine('x'), 'offline'), (urllib.error.URLError('x'), 'offline'), (site_http.TooMany(5), 'busy'), (limited, 'busy')):
             self.assertEqual(move._named(raising(error)), {'ok': False, 'why': why}, type(error).__name__)
+        with self.assertRaises(site_http.NoLine):   # a move to this computer answers as before
+            move._named(raising(site_http.NoLine('x')), False)
         for error in (urllib.error.HTTPError('u', 500, 'x', {}, None), site_http.Away('503'), ValueError()):
             with self.assertRaises(type(error)):
                 move._named(raising(error))

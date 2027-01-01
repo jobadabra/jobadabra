@@ -283,13 +283,13 @@ def _keep(folder, known):
     (folder / move_since.STAMPS).write_text(json.dumps(known.stamps), encoding='utf-8')
 
 
-def _named(run):
+def _named(run, named=True):
     """`run()`'s answer; a stop the window has its own words for ('offline', 'busy') is answered as one, every other failure raises as before."""
     try:
         return run()
     except (site_http.NoLine, site_http.TooMany, urllib.error.URLError) as error:
         why = 'busy' if isinstance(error, site_http.TooMany) or getattr(error, 'code', None) == 429 else None if isinstance(error, urllib.error.HTTPError) else 'offline'
-        if not why:
+        if not why or not named:
             raise
         print(f'the move stopped: {type(error).__name__}', file=sys.stderr)
         return {'ok': False, 'why': why}
@@ -313,7 +313,8 @@ def main(argv=None):
         folder.mkdir(parents=True, exist_ok=True)
         marker.write_text(json.dumps(names))
     done = _named(lambda: move(source, target, begun, lambda entity, now, total: print(f'moving {entity} {now}/{total}', flush=True),
-                move_known.load(folder / READ) if begun else None, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None))
+                move_known.load(folder / READ) if begun else None, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None),
+                  args.to == 'server')   # the window of the way there has words for them; the other moves answer as before
     done = move_account.instead_of_a_home(done, os.environ.get('JOBADABRA_DATA_DIR') or paths.DATA,
                                             os.environ.get('JOBADABRA_HOME_ACCOUNT') or os.environ.get('JOBADABRA_ACCOUNT_ID') or '')
     print(json.dumps(done, ensure_ascii=False), flush=True)
