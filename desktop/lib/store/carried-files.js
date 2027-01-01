@@ -1,6 +1,7 @@
 // The person's own files between this computer and the account: which go (lib/data-sorted.js, the one list), and in what pieces (the move's: src/stores/move_own.py pieces).
 // Invariants: a file is taken away here only when the account says it deleted it, and not being listed says nothing; a file that cannot be read, or lies half on the account, deletes nothing; nothing the account names is written unless the list says it is the person's own.
 // Guarded by desktop/test/unit/main/store-carry.test.js.
+import {writePrivate} from '../private-file.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -105,9 +106,7 @@ async function both(storage, call, name, here, there, seen, was) {
   await down(storage, call, name, there, theirs);
   const made = joined(name, fs.readFileSync(file, 'utf8'), fs.readFileSync(theirs, 'utf8'), was);
   if (made) {
-    const half = `${file}.private-tmp`;
-    fs.writeFileSync(half, made.text, {mode: 0o600});
-    fs.renameSync(half, file);
+    writePrivate(file, made.text);
     if (made.whole) fs.rmSync(theirs);
   }
   const now = entryOf(storage.dir, name, seen);
@@ -177,7 +176,7 @@ export function noteList(storage, name, done) {
   if (shape === null) return;
   for (const copy of was ? copiesOf(storage, name) : []) {
     const made = pruned(name, fs.readFileSync(copy, 'utf8'), was[1], text);
-    if (made !== null) fs.writeFileSync(copy, made, {mode: 0o600});
+    if (made !== null) writePrivate(copy, made);
   }
   done.lists[name] = [sig, shape];
 }

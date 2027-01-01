@@ -153,7 +153,8 @@ test('after the account began anew, nothing is carried until this computer moves
   one.state.store = 'another';
   one.account.clear();
   fs.writeFileSync(path.join(one.dir, 'cv.pdf'), 'changed again');
-  await one.run(); await one.run();
+  await one.run();
+  assert.deepEqual((await one.run()).failed.map(each => each.name), ['move'], 'said, not silent');
   assert.equal(one.account.size, 0);
   assert.equal(fs.readFileSync(path.join(one.dir, 'cv.pdf'), 'utf8'), 'changed again');
 });

@@ -87,7 +87,7 @@ export async function carry(storage, {call, cache, boards = addedBoards, moving 
 
   // The account begun anew ("Delete everything") ends that move: this computer carries nothing until the person moves again, which writes the book anew.
   const store = await call(storage, 'sync', 'store');
-  if (done.store && store && store !== done.store) return result;
+  if (done.store && store && store !== done.store) { result.failed.push({name: 'move', error: 'the account began anew: nothing is carried until this computer moves again'}); return result; }
   done.store = store || done.store;
 
   let listed;
