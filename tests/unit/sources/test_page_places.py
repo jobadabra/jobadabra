@@ -12,19 +12,36 @@ from src.sources import careers
 
 def places(*lines, title='Platform Engineer'):
     markup = f'<h1>{title}</h1>' + ''.join(f'<p>{line}</p>' for line in lines)
-    with mock.patch.object(careers, '_places', lambda: place_regex(['Basel', 'Switzerland', 'Nice', 'Zurich'])):
+    with mock.patch.object(careers, '_places', lambda: place_regex(['Basel', 'Switzerland', 'Nice', 'Zurich', 'Reading', 'Split'])):
         return careers.job_from_page(markup, 'https://example.test/job/1')['location']
 
 
 class PagePlaces(unittest.TestCase):
-    def test_a_word_that_opens_a_sentence_of_ordinary_text_is_no_place(self):
+    def test_a_name_that_is_also_a_word_is_no_place_where_it_opens_ordinary_text(self):
         self.assertEqual(places('You work in Basel.', 'Nice to have: experience with containers'), 'Basel')
         self.assertEqual(places('Requirements • Nice to have a degree', 'Based in Switzerland'), 'Switzerland')
-        self.assertEqual(places('- Nice if you know Go'), '')
-        self.assertEqual(places('● Nice to have a degree'), '')
+        for line in ('- Nice if you know Go', '● Nice to have a degree', 'Nice To Have', 'Nice-to-have skills', 'Reading, writing and speaking',
+                     'What we ask: Split shifts'):
+            self.assertEqual(places(line), '', line)
+
+    def test_any_other_place_counts_where_it_opens_a_sentence(self):
+        self.assertEqual(places('Zurich is our office.'), 'Zurich')
+        self.assertEqual(places('Our team is small. Basel offers great transport'), 'Basel')
+
+    def test_a_word_written_small_is_no_place(self):
+        self.assertEqual(places('We are nice people in Basel'), 'Basel')
+
+    def test_a_place_named_as_one_stays(self):
+        for line in ('Location: Nice, France', 'Nice, France', 'Our office is in Nice and we meet weekly', 'Nice', 'Nice | Full-time',
+                     'Nice – France'):
+            self.assertEqual(places(line), 'Nice', line)
+        self.assertEqual(places('ZURICH', 'We build tools.'), 'Zurich')
+
+    def test_a_page_written_all_small_or_all_capitals_is_read_as_before(self):
+        self.assertEqual(places('we hire in basel and zurich', title='platform engineer'), 'Basel, Zurich')
 
     def test_case_is_judged_where_places_are_read(self):
-        self.assertEqual(places('NICE TO HAVE', 'A DEGREE. ' * 700, 'and a footnote'), 'Nice')   # all capitals where read: as before
+        self.assertEqual(places('NICE TO HAVE', 'A DEGREE. ' * 700, 'and a footnote', title='PLATFORM ENGINEER'), 'Nice')   # all capitals where read
 
     def test_a_word_written_small_is_no_place(self):
         self.assertEqual(places('We are nice people in Basel'), 'Basel')

@@ -103,16 +103,26 @@ def _places():
     return place_regex([*groups.get('top_tier', []), *groups.get('country_wide', []), *groups.get('abroad', [])] or [r'(?!x)x'])
 
 
-def _named(text, match):
-    """Whether this match is written as a place's name: "Nice to have" is no place, "Nice, France" and "based in Nice." are.
+# Places whose name is also a common word in the languages of our postings: at a sentence's start the capital says nothing of which is meant.
+# words-ok: the offline floor for a page with no job data, where no AI reads the place
+ALSO_WORDS = frozenset(('bar', 'bath', 'cork', 'deal', 'essen', 'halle', 'hope', 'march', 'mobile', 'most', 'nice', 'of', 'reading', 'sale', 'sens',
+                        'split', 'tours', 'wells'))
 
-    Why (1 Jan 2027): a Basel posting was listed under "Basel, Switzerland, Nice". On text with capitals and small letters a name is capitalised,
-    and a word that opens a line or sentence and runs on in small letters is ordinary wording; text all in one case says neither."""
+
+def _named(text, match):
+    """Whether this match is written as a place's name: "Nice to have" is no place; "Nice, France", "based in Nice." and "Zurich is our office." are.
+
+    Why (1 Jan 2027): a Basel posting was listed under "Basel, Switzerland, Nice". On text with capitals and small letters a name is capitalised. At a
+    line's or sentence's start, a name that is also a word (ALSO_WORDS) counts only where it stands as one: alone, or before a comma and a capital,
+    or a separator. Any other name counts there too: a page left without a place can lose the person a job. Text all in one case says neither."""
     if text.islower() or text.isupper():
         return True
-    before, after = text[:match.start()].rstrip(' \t'), re.match(r'[ \t]+(\S)', text[match.end():])
-    opens = not before or before[-1] in '\n.!?•·*-–●▪‣◦■'
-    return not match.group(0)[0].islower() and not (opens and after and after.group(1).islower())
+    if match.group(0)[0].islower():
+        return False
+    before = text[:match.start()].rstrip(' \t')
+    if match.group(0).strip().casefold() not in ALSO_WORDS or before and before[-1] not in '\n.!?:;(•·*-–—●▪‣◦■':
+        return True
+    return bool(re.match(r'[ \t]*($|\n|\.|[|·/)(]|,[ \t]*[A-ZÀ-Þ]|[–—][ \t]*[A-ZÀ-Þ])', text[match.end():]))
 
 
 def job_from_page(markup, url):
