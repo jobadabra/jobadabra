@@ -260,7 +260,7 @@ test('the record of what was sent is lost: what the copy does not take is not co
   assert.deepEqual(JSON.parse(mac.files[STATE_FILE]).sent['applications/a'].kept, ['stage']);
   site.requests.length = 0;
   assert.equal((await pushStore(mac, {tables: tables(job('a', {stage: 'Dismissed'})), post})).differs, 1, 'still said, not asked again');
-  assert.deepEqual(site.requests.flat(), []);   // only the empty ask
+  assert.deepEqual(site.requests, [[]]);   // only the empty ask
   const later = await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), post: site.post});
   assert.deepEqual([later.sent, later.differs], [1, undefined]);
   assert.equal(site.records.get('applications/a').data.stage, 'Applied');
@@ -284,6 +284,7 @@ test('a copy deleted and started again by another computer takes nothing from th
   mac.saveSettings({storeConsent: {yes: {...mac.settings().storeConsent.yes, at: 'another yes, made elsewhere'}}});
   assert.deepEqual(await pushStore(mac, {tables: tables(job('a')), post}), {ok: false, reason: 'restarted', sent: 0});
   assert.equal(mac.settings().storeId, 'one', 'not adopted');
+  assert.deepEqual(bodies, [1, 1], 'one round, refused for the id it named, and nothing after it');
 }));
 
 test('with nothing to send the site is still asked, so a computer that lost the right to write learns it', on(async () => {
