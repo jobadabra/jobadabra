@@ -10,6 +10,7 @@ import * as hosted from './hosted-search.js';
 import {log as appLog} from './log.js';
 import {checked, codeText, lockFor, newHello, newSecret, openPress} from './phone-pair.js';
 import * as storeConsent from './store-consent.js';
+import * as storeId from './store-id.js';
 import {isTwin} from './twin.js';
 
 export const WORDS_VERSION = 1, MAX_PHONES = 3, READ_MS = 1500, MAX_COPY = 1_000_000;   // WORDS_VERSION: the question's words; the site keeps the same number
@@ -29,7 +30,7 @@ export function lockCopy(lists, {name, bytes}, n) {
 
 /** `lists()` -> what the copy holds (lib/phone-lists.js), to which this file adds `took`. `act(what, code)`: lib/phone-presses.js; `changed()`: a press changed a job. `call`, `now`, `twin` and `hasKey` are for a test. */
 export function createPhoneLink({storage, lists, act = async () => 'later', changed = () => {}, call = hosted.call, now = Date.now, twin = isTwin, hasKey = () => !!hosted.keyOf(storage)}) {
-  const site = (method, path, body) => (twin() ? Promise.resolve({ok: false, error: 'twin'}) : call(storage, `${SITE_PATH}${path}`, {method, ...(body ? {body} : {})}));   // the twin holds the owner's install key: it never touches the owner's phones
+  const site = (method, path, body) => (twin() ? Promise.resolve({ok: false, error: 'twin'}) : call(storage, path.startsWith('/') ? path : `${SITE_PATH}${path}`, {method, ...(body ? {body} : {})}));   // the twin holds the owner's install key: it never touches the owner's phones
   let open = null, asked = {at: -Infinity, on: false}, last = Promise.resolve();
   const queued = job => { const run = last.then(job); last = run.catch(() => {}); return run; };   // one change at a time
   const read = () => { const sealed = storage.readText(FILE); return sealed ? {...fresh(), ...JSON.parse(storage.unseal(sealed))} : fresh(); };   // throws when this computer cannot open it: never taken for "no phones"
@@ -157,7 +158,8 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
       if (!storeConsent.storeOn()) return {ok: false, error: 'off'};
       if (!read().phones.some(phone => phone.id === id)) return {ok: false, error: 'not this computer'};
       if (allow === true && !storeConsent.agreed(storage)) return {ok: false, error: 'no consent'};
-      const done = said('account copy', await site('PUT', 'store', {id, allow: allow === true}));
+      // A yes names the copy this computer knows (the site's field `store`): one started again elsewhere refuses it instead of this computer taking its place.
+      const done = said('account copy', await site('PUT', '/api/app/phone/store', {id, allow: allow === true, ...(allow === true ? storeId.asked(storage) : {})}));
       return done.ok ? {ok: true} : {ok: false, error: done.error};
     }),
     /** Out here at once. -> {ok, told}: told = the site has confirmed. */

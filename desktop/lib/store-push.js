@@ -9,11 +9,12 @@
 import crypto from 'node:crypto';
 import {call} from './hosted-search.js';
 import * as storeConsent from './store-consent.js';
+import * as storeId from './store-id.js';
 
 export const STATE_FILE = 'store-push.json';
 export const OPS_MAX = 200, BYTES_MAX = 3_500_000;   // the route takes 200 changes and 4 MB a request
 export const ROUTE = '/api/store/sync';
-export const META_MS = 60 * 60_000;   // how old the header's date gets before it is sent again with nothing else changed
+export const META_MS = 10 * 60_000;   // how old the header's date gets before it is sent again with nothing else changed: under the quarter-hour, so each one carries it and the phone's "Updated" stays true
 export const MANY_GONE = 'many gone';   // the fixed reason: deletes held back (brake())
 const REFUSALS = ['no consent', 'not trusted', 'taken'];   // the site's own words for a no; anything else reads as offline
 
@@ -154,8 +155,18 @@ function load(storage, yes) {
   return state?.yes === yes ? {braked: {}, ...state} : {yes, first: false, metaDue: true, sent: {}, pending: [], braked: {}};   // another yes (given again after a withdrawal): the copy may be gone, send everything
 }
 
-/** This computer's own way to the route: {ok, results} or {ok: false, status, error}. */
-export const sitePost = (storage, options) => ops => call(storage, ROUTE, {...options, method: 'POST', body: {ops}});
+/** This computer's own way to the route: {ok, store, results} or {ok: false, status, error}. It names the copy it knows, and asks for no records back. */
+export const sitePost = (storage, options) => ops => call(storage, ROUTE, {...options, method: 'POST', body: {ops, since: Number.MAX_SAFE_INTEGER, ...storeId.asked(storage)}});
+
+/** One request to the route -> why it was refused, or null. */
+async function request(storage, post, ops, keepAnswer) {
+  let answer;
+  try { answer = await post(ops); } catch { answer = null; }
+  if (!storeId.same(storage, answer)) return 'restarted';   // the copy was started again from another computer: this one sends nothing there
+  if (!answer?.ok) return REFUSALS.includes(answer?.error) ? answer.error : 'offline';   // 'not trusted' / 'taken': the account's copy is another computer's, and this one may not write it
+  keepAnswer?.(answer);
+  return null;
+}
 
 // Only what the copy really took counts as sent.
 function count(counts, op, result) {
@@ -169,8 +180,9 @@ async function send(storage, state, post, counts) {
     if (!storeConsent.agreed(storage)) return 'no consent';   // taken back while we were sending
     save();   // the opIds are on disk before they leave
     let answer;
-    try { answer = await post(batch.map(item => item.op)); } catch { answer = null; }
-    if (!answer?.ok) return REFUSALS.includes(answer?.error) ? answer.error : 'offline';   // 'not trusted' / 'taken': the account's copy is another computer's, and this one may not write it
+    const failed = await request(storage, post, batch.map(item => item.op), got => { answer = got; });
+    if (failed) return failed;
+    counts.asked = true;
     const results = new Map((answer.results || []).map(result => [result.opId, result]));
     if ([...results.values()].some(result => result.why === 'no consent')) return 'no consent';
     const done = new Set();
@@ -207,7 +219,7 @@ async function run(storage, {tables, lists, made, language = 'en', now = Date.no
   if (failed) return stop(failed);
   if (Object.keys(FIELDS).every(table => read.has(table))) state.first = true;
   // The header the phone reads the date from: after the first upload, and whenever any list changed, with the locked copy's own `made`.
-  // Also when its date is an hour old after a round that read everything: a quiet day must not look like a computer that sends nothing.
+  // Also when its date is META_MS old after a round that read everything: with the computer on and nothing new, the phone must not say "Updated 75 min ago".
   const held = state.sent[META], aged = held && Object.keys(FIELDS).every(table => read.has(table)) && Date.parse(made) - Date.parse(held.data?.made) >= META_MS;
   if (state.first && (state.metaDue || aged) && lists && made) {
     state.pending = [{key: META, data: {made, language, version: 1}, op: {opId: crypto.randomUUID(), table: 'lists', id: 'lists:meta', base: held?.rev || 0, set: {made, language, version: 1}}}];
@@ -217,6 +229,8 @@ async function run(storage, {tables, lists, made, language = 'en', now = Date.no
     if (failed) { storage.writeText(STATE_FILE, JSON.stringify(state)); return stop(failed); }
   }
   storage.writeText(STATE_FILE, JSON.stringify(state));
+  // Nothing to send proves nothing: ask with no change, so a copy another computer now writes, or started again, is not called up to date here.
+  if (!counts.asked && (failed = await request(storage, post, []))) return stop(failed);
   const differs = counts.refused + Object.values(state.sent).filter(held => held.kept).length;
   return {ok: true, sent: counts.sent, ...(differs ? {differs} : {}), ...(Object.keys(state.braked).length ? {held: MANY_GONE} : {})};
 }
@@ -230,7 +244,7 @@ function follow(state, store) {
 }
 /**
  * Sends what changed since the last time. `tables`: recordsOf's (a table left out is not touched); `lists`, `made`, `language`: the phone's lists
- * and the locked copy's own date; `post(ops)`: the route; `ask()`: lib/store-consent.js consentState. -> {ok, sent, held?: 'many gone'} or {ok: false, reason: 'no consent' | 'not trusted' | 'taken' | 'offline' | 'busy', sent}. One push at a time:
+ * and the locked copy's own date; `post(ops)`: the route; `ask()`: lib/store-consent.js consentState. -> {ok, sent, held?: 'many gone'} or {ok: false, reason: 'no consent' | 'not trusted' | 'taken' | 'restarted' | 'offline' | 'busy', sent}. One push at a time:
  * a call made while one runs waits for it and then runs.
  */
 export function pushStore(storage, options = {}) {
