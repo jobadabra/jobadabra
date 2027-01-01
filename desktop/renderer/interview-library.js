@@ -31,3 +31,10 @@ export function afterLoad(result, shown = {}) {
   return {ok: false, rows, error,
     stats: !rows.length ? '' : offline ? t('helperTail.libraryOfflineStale', {when: copy}) : t('helperTail.libraryStale', {where: where(), when: copy})};
 }
+
+// What a delete did with the recordings on this computer, for the end of its message.
+export function recordingSaid(done, removedWords) {
+  if (done.failed) return t('pagesDynamicFocusInterviews.recordingFailed');
+  if (done.kept) return t('pagesDynamicFocusInterviews.recordingKept');
+  return done.removed ? removedWords : '';
+}

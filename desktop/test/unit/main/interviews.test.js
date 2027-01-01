@@ -86,16 +86,47 @@ test('deleting a draft whose transcript is already in Notion trashes that row to
   assert.deepEqual(interviews.drafts(storage), []);
 });
 
-test('deleting a saved interview trashes the Notion row and its recordings on the Mac', async () => {
+// The store's answers: every interview's id, then the delete itself.
+const storeWith = (ids, calls = []) => async (_s, args) => { calls.push(args); return {code: 0, stdout: JSON.stringify(args[1] === 'ids' ? {ok: true, ids} : {ok: true})}; };
+const recordings = (...names) => {
   const storage = tempStorage();
   fs.mkdirSync(storage.path('recordings'));
-  fs.writeFileSync(storage.path('recordings/Call 20260928 [abcd1234].webm'), 'x');
-  fs.writeFileSync(storage.path('recordings/Other 20260928 [ffff0000].webm'), 'x');
-  let args;
-  const result = await interviews.remove(storage, 'abcd1234-5678', async (_s, a) => { args = a; return {code: 0, stdout: '{"ok": true}'}; });
-  assert.deepEqual(args, ['src.ai.interviews', 'delete', 'abcd1234-5678']);
-  assert.deepEqual(result, {ok: true, removed: 1});
-  assert.deepEqual(fs.readdirSync(storage.path('recordings')), ['Other 20260928 [ffff0000].webm']);
+  for (const name of names) fs.writeFileSync(storage.path(`recordings/${name}`), 'made up');
+  return {storage, left: () => fs.readdirSync(storage.path('recordings')).sort()};
+};
+
+test('deleting a saved interview trashes its row and its recordings on the Mac', async () => {
+  const {storage, left} = recordings('Call 20260928 [abcd1234].webm', 'Other 20260928 [ffff0000].webm', 'No tag.webm');
+  const calls = [];
+  const result = await interviews.remove(storage, 'abcd1234-5678', storeWith(['abcd1234-5678', 'ffff0000-1'], calls));
+  assert.deepEqual(calls.map(each => each.slice(1)), [['ids'], ['delete', 'abcd1234-5678']]);
+  assert.deepEqual(result, {ok: true, removed: 1, kept: 0, failed: 0});
+  assert.deepEqual(left(), ['No tag.webm', 'Other 20260928 [ffff0000].webm']);
+});
+
+test('two interviews whose ids begin alike: only the whole id deletes, and a name holding 8 characters stays', async () => {
+  const one = 'abcd1234-1111-aaaa', two = 'abcd1234-2222-bbbb';
+  const {storage, left} = recordings('First [abcd12341111aaaa].webm', 'Second [abcd12342222bbbb].webm', 'Older [abcd1234].webm');
+  const result = await interviews.remove(storage, one, storeWith([one, two]));
+  assert.deepEqual(result, {ok: true, removed: 1, kept: 1, failed: 0});
+  assert.deepEqual(left(), ['Older [abcd1234].webm', 'Second [abcd12342222bbbb].webm']);
+});
+
+test('a recording that cannot be deleted is counted, and the others still go', async () => {
+  const {storage, left} = recordings('Other [abcd1234].webm');
+  fs.mkdirSync(storage.path('recordings/A [abcd1234].webm'));   // a folder: removing it as a file fails
+  const result = await interviews.remove(storage, 'abcd1234-5678', storeWith(['abcd1234-5678']));
+  assert.deepEqual(result, {ok: true, removed: 1, kept: 0, failed: 1});
+  assert.deepEqual(left(), ['A [abcd1234].webm']);
+});
+
+test('when the interviews cannot be read, nothing is deleted', async () => {
+  const {storage, left} = recordings('Call [abcd1234].webm');
+  const calls = [];
+  const result = await interviews.remove(storage, 'abcd1234-5678', async (_s, args) => { calls.push(args); return {code: 1, stdout: '{"ok": false, "error": "made up"}'}; });
+  assert.equal(result.ok, false);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(left(), ['Call [abcd1234].webm']);
 });
 
 test('a failed Notion save keeps the draft; a missing add-on says how to install it', async () => {

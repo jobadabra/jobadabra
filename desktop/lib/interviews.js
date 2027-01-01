@@ -4,6 +4,7 @@
 // the app and written to that same row by Save. This Mac keeps the recordings (large files: <data
 // folder>/recordings after saving) and the draft being edited (<data folder>/interviews/<id>/: meta.json, the
 // audio, transcript.txt). Transcription is local and free (src/ai/transcribe.py).
+import {belongs, tagFor} from './recording-tag.js';
 import {osText} from '../i18n/platform.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -101,14 +102,13 @@ export function stopRecording(storage, id, seconds, extra = {}) {
 }
 
 // A draft is dropped after it's saved to Notion; its recording (if any) moves to recordings/.
-// Recordings kept after saving are named "<title> <draft id> [<Notion page tag>]…", so deleting the Notion row
-// can delete them too.
-const pageTag = pageId => `[${String(pageId || '').replace(/-/g, '').slice(0, 8)}]`;
+// Recordings kept after saving are named "<title> <draft id> [<interview's id>]…", so deleting the interview
+// can delete them too (lib/recording-tag.js).
 export function discard(storage, id, {keepRecording = false, pageId = null} = {}) {
   const meta = get(storage, id);
   if (keepRecording && meta?.kind === 'audio') {
-    const tag = pageId ? ` ${pageTag(pageId)}` : '';
-    const target = storage.path(path.join('recordings', `${(meta.title || id).replace(/[^\w ,.-]+/g, '_')} ${id.slice(0, 8)}${tag}.${extension(meta.file)}`));
+    const tag = pageId ? ` ${tagFor(pageId)}` : '';
+    const target = storage.path(path.join('recordings', `${(meta.title || id).replace(/[^\w ,.-]+/g, '_').slice(0, 100)} ${id.slice(0, 8)}${tag}.${extension(meta.file)}`));
     fs.mkdirSync(path.dirname(target), {recursive: true});
     fs.renameSync(path.join(folder(storage, id), meta.file), target);
     const call = meta.callFile && path.join(folder(storage, id), meta.callFile);
@@ -295,18 +295,21 @@ export async function drop(storage, id, run = pipeline.run) {
 }
 
 // Delete a saved interview: the Notion row goes to Notion's trash (restorable for 30 days) and the
-// recordings kept on this Mac for it are deleted.
+// recordings kept on this Mac for it are deleted. Every id is read first: without them nothing is deleted.
 export async function remove(storage, pageId, run = pipeline.run) {
+  const all = await notionCall(storage, ['ids'], run);
+  if (!all.ok || !Array.isArray(all.ids)) return {ok: false, error: all.error, detail: all.detail};
   const result = await notionCall(storage, ['delete', pageId], run);
   if (!result.ok) return result;
   const dir = storage.path('recordings');
-  let removed = 0;
-  try {
-    for (const name of fs.readdirSync(dir)) {
-      if (name.includes(pageTag(pageId))) { fs.rmSync(path.join(dir, name), {force: true}); removed += 1; }
-    }
-  } catch {}
-  return {ok: true, removed};
+  let removed = 0, kept = 0, failed = 0;
+  for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    const whose = belongs(name, pageId, all.ids);
+    if (whose === 'keep') kept += 1;
+    if (whose !== 'delete') continue;
+    try { fs.rmSync(path.join(dir, name), {force: true}); removed += 1; } catch (error) { failed += 1; appLog('interviews', `a recording could not be deleted: ${error.code || 'error'}`); }
+  }
+  return {ok: true, removed, kept, failed};
 }
 
 // Claude's review of a saved row (question by question), written into that Notion page.

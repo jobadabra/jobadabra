@@ -348,6 +348,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=main.__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('list')
+    sub.add_parser('ids')   # every interview's, past the list's 100: which recordings a delete may take
     sub.add_parser('calendar', help='the rows only: no places, no insight (the Calendar)')
     saving = sub.add_parser('save', help='a transcript file as a new interview')
     saving.add_argument('file', type=Path)
@@ -379,6 +380,8 @@ def main(argv=None):
             out = {'ok': True, 'interviews': listing(stores), 'insight': saved_insight(stores, problems)}
             if problems:
                 out['insight_error'] = problems[0]  # the app logs it and says so on the card; the list still shows
+        elif args.command == 'ids':
+            out = {'ok': True, 'ids': [row['id'] for row in stores.interviews.list()]}
         elif args.command == 'calendar':
             out = {'ok': True, 'interviews': listing(stores, places=False)}
         elif args.command == 'save':
