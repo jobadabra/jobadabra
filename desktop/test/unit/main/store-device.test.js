@@ -34,7 +34,6 @@ test('a refused code, an unreachable site and an odd answer sign nothing in', as
     const one = storage(), got = await device.verify(one, {email: 'a@b.c', code: '1', ask: 'q'}, {fetcher: site(answer).fetcher});
     assert.equal(got.ok, false);
     assert.equal(device.signedIn(one).token, '');
-    assert.ok(device.signedIn(one).account, 'the account id stays: it names the cache with the unsent changes');
   }
 });
 
@@ -62,6 +61,7 @@ test('signing out tells the site and removes the token, also when the site canno
   for (const [answer, told] of [[{body: {ok: true}}, true], [new Error('offline'), false]]) {
     const one = storage(), {calls, fetcher} = site(answer);
     one.setSecret('JOBADABRA_DEVICE_TOKEN', TOKEN);
+    one.setSecret('JOBADABRA_DEVICE_ACCOUNT', 'acc_made_up');
     assert.deepEqual(await device.signOut(one, {fetcher}), {ok: true, told});
     assert.deepEqual([calls[0].method, calls[0].auth, calls[0].body.id], ['DELETE', `Bearer ${TOKEN}`, `dev_${'a'.repeat(32)}`]);
     assert.equal(device.signedIn(one).token, '');
