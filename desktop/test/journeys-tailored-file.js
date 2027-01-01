@@ -8,6 +8,7 @@ import * as apply from '../lib/apply.js';
 import * as cv from '../lib/cv.js';
 import {me} from '../lib/server-contact.js';
 import {createStorage} from '../lib/storage.js';
+import '../lib/tailored-files.js';   // as main.js does: it answers the check
 import * as terminals from '../lib/terminals.js';
 
 const URL_ = 'https://jobs.example.test/lost-cv';

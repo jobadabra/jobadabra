@@ -75,6 +75,12 @@ test('a stopped job is not opened: not by its own button, not in a batch', async
   assert.deepEqual([batch.outcomes.map(o => o.status), opened], [['not-started'], []]);
 });
 
+test('the app loads the answer: without it a form start would not be checked', () => {
+  const main = fs.readFileSync(new URL('../../../main.js', import.meta.url), 'utf8');
+  assert.match(main, /import \{setPrinter\} from '\.\/lib\/tailored-files\.js';/);
+  assert.match(main, /setPrinter\(printPdf\)/);
+});
+
 test('the extension stops before it touches the page, with no file of its own either', async () => {
   const {fillKnownFields} = await import('../../../../extension/fill-tab-inputs.js');
   const touched = [], debug = {errors: []};

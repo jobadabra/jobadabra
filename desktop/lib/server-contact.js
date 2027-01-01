@@ -11,7 +11,7 @@ import {changedFactsFor, setContactSource} from './changed-facts.js';
 import {keptFormsFor} from './kept-forms.js';
 import {log} from './log.js';
 import {choicesFor} from './menu-choices.js';
-import {stopFor} from './tailored-files.js';
+import {stopFor} from './files-check.js';
 import {isTwin} from './twin.js';
 import {byStore} from './store/words.js';
 export const withholdFiles = (storage, env = process.env) => isTwin(env) && fs.existsSync(storage.path('twin-no-files'));

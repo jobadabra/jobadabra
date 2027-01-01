@@ -3,7 +3,7 @@
 //   agents: one Claude session per job in Terminal (tools/apply-batch-claude.sh), driving Chrome with
 //     Claude in Chrome; it follows a job board's Apply to the employer's site, signs up there if asked,
 //     and fills every page. Recommended when Claude Code is installed; needs Notion kits.
-import {stopFor} from './tailored-files.js';
+import {stopFor} from './files-check.js';
 import {spawn} from 'node:child_process';
 import {guarded} from './real-world.js';
 import crypto from 'node:crypto';

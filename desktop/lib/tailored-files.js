@@ -5,6 +5,7 @@ import {osText} from '../i18n/platform.js';
 import * as contactDetails from './contact.js';
 import * as letters from './cover-letter.js';
 import * as cv from './cv.js';
+import {setFilesCheck} from './files-check.js';
 import * as jobLetter from './job-letter.js';
 import {log} from './log.js';
 import {letterPdf} from './prepare-letter.js';
@@ -67,3 +68,4 @@ export async function stopFor(storage, url, {printPdf = printer, read, platform}
     log('apply', 'a job’s missing file was printed again from its record', {what: problem.what});
   }
 }
+setFilesCheck(stopFor);   // what apply.js and server-contact.js ask through lib/files-check.js
