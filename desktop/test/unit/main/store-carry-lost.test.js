@@ -56,12 +56,13 @@ test('with the record of what was carried lost, a change not yet sent is replace
 
 test('the record of what was carried is replaced whole, never written over in place', async () => {
   const it = await moved(), record = path.join(it.cache, 'carried.json');
-  const inode = () => fs.statSync(record).ino;
-  let last = inode();
+  // A second name keeps the old file alive, so its number cannot be given to the new one (Linux reuses a freed one).
+  const heldOld = name => { fs.linkSync(record, `${record}.${name}`); return () => fs.statSync(record).ino !== fs.statSync(`${record}.${name}`).ino; };
+  const carried = heldOld('carried');
   it.storage.writeText('config/search.json', mine('again'));
   await it.run();
-  assert.notEqual(inode(), last, 'carry wrote it in place');
-  last = inode();
+  assert.equal(carried(), true, 'carry wrote it in place');
+  const moved = heldOld('moved');
   bookAfterMove(it.storage, it.cache, heldNow(it.storage, []));
-  assert.notEqual(inode(), last, 'the move wrote it in place');
+  assert.equal(moved(), true, 'the move wrote it in place');
 });
