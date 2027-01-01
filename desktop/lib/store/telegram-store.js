@@ -18,7 +18,7 @@ const newest = key => (a, b) => String(b[key] || '').localeCompare(String(a[key]
  * Returns the reads and writes the bot asks for; a failed one throws, and the bot shows its message (app-core/src/index.js handleButton).
  */
 export function telegramStore(storage, {call = engine.call, act = feedbackAction, now = () => new Date()} = {}) {
-  const store = (entity, method, kwargs) => call(storage, entity, method, kwargs);
+  const store = (entity, method, kwargs, options) => call(storage, entity, method, kwargs, options);
   // A button carries the id without dashes (callback data is short): back to the store's own id.
   const ownId = async id => {
     const bare = String(id).replace(/-/g, '');
@@ -37,7 +37,7 @@ export function telegramStore(storage, {call = engine.call, act = feedbackAction
     // Stage on the application plus one event: the history the learning reports read (as the bot's Notion recordOutcome).
     async recordOutcome(id, stage, source = 'Telegram') {
       const appId = await ownId(id);
-      const app = await store('applications', 'update', {app_id: appId, fields: {stage}});
+      const app = await store('applications', 'update', {app_id: appId, fields: {stage}}, {person: true});
       await store('events', 'add', {app_id: appId, kind: stage, at: now().toISOString(), source});
       theirs(storage, app?.url, 'you', {ok: true}, {stage});   // a button is their own press; Telegram names no press time, so it is when it is carried out here
       return app?.title || 'Application';

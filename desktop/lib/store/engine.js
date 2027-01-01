@@ -30,7 +30,7 @@ const RETRY_WAIT_MS = 10_000;   // the least wait before the one more ask; it wa
  * once more once the wake has settled (at least RETRY_WAIT_MS). A clean answer always wins, even at the deadline. `run`, `wait`, `now`, `every`, `stop`, `slept`: injectable for tests.
  */
 export async function call(storage, entity, method, kwargs = {}, options = {}) {
-  const {silent = true, run = pipelineRun.run, wait = ms => new Promise(done => setTimeout(done, ms)), again = true, now = Date.now, every = (fn, ms) => setInterval(fn, ms), stop = child => killTree(child), slept: asleep = sleptMs} = options;
+  const {person = false, silent = true, run = pipelineRun.run, wait = ms => new Promise(done => setTimeout(done, ms)), again = true, now = Date.now, every = (fn, ms) => setInterval(fn, ms), stop = child => killTree(child), slept: asleep = sleptMs} = options;
   const started = now(), sleptBefore = asleep();
   let child = null, late = false;
   // Timers stand still while the computer sleeps; the first tick after it (a dark wake or the real one) finds the deadline passed by the wall clock and stops the call.
@@ -38,7 +38,7 @@ export async function call(storage, entity, method, kwargs = {}, options = {}) {
   deadline?.unref?.();
   let done;
   try {
-    done = await run(storage, ['src.stores', 'call', entity, method, JSON.stringify(kwargs)], undefined, {},
+    done = await run(storage, ['src.stores', 'call', entity, method, JSON.stringify(kwargs), ...(person ? ['--person'] : [])], undefined, {},
       {logArgs: ['src.stores', 'call', entity, method], privateOutput: true, asksAgain: silent && READS.has(method) ? ['NoAnswer'] : [], onChild: spawned => { child = spawned; if (late) stop(spawned); }});
   } finally { if (deadline) clearInterval(deadline); }
   const {code, stdout, slept} = done;

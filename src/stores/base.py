@@ -5,6 +5,7 @@ Spec: docs/superpowers/specs/2026-10-09-store-adapters.md. Ids are adapter-opaqu
 its URL (normalised by `url_key`). Records carry the keys listed in the *_FIELDS tuples; a missing value is ''
 or None, never an absent key.
 """
+import contextlib
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Optional, Protocol
@@ -316,6 +317,11 @@ class Stores:
     cron_runs: CronRuns
     texts: Texts
     caps: frozenset = field(default_factory=frozenset)
+
+    def by_person(self):
+        """`with stores.by_person():` — a stage or status set inside was set by the person (a screen, a button, the phone), never by a run.
+        Only the account's store uses it (their change wins over a run's); the rest do nothing."""
+        return contextlib.nullcontext()
 
     def link(self, record_id) -> Optional[str]:
         """A URL the user can open for a record, when the adapter has LINKS; else None."""

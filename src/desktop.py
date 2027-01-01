@@ -10,6 +10,7 @@ The app sets JOBADABRA_CONFIG_DIR / JOBADABRA_DATA_DIR / JOBADABRA_PROFILE_FILE,
 here reads and writes the user's own folder. Output is one JSON document on stdout.
 """
 import argparse
+import contextlib
 import json
 import os
 from datetime import datetime, timezone
@@ -73,6 +74,7 @@ def _parse_args(argv):
     marking = sub.add_parser('status')
     marking.add_argument('url')
     marking.add_argument('status', choices=STATUSES)
+    marking.add_argument('--person', action='store_true')   # a screen, a button or the phone, never a run: on the account's store it wins over a run's
     marking.add_argument('--on', default=None)   # an Applied's day, YYYY-MM-DD (Applying's "If yes, when?"); else today
     undoing = sub.add_parser('undo-dismiss')   # the Undo of a dismissal: back to the stage it had
     undoing.add_argument('url')
@@ -333,18 +335,23 @@ def _status(db, args):
     tracker = _tracker()
     from .stores import open_stores
     stores = open_stores(tracker=tracker)
-    return set_status(db, args.url, args.status, stores, **({'on': args.on} if args.on else {})), False
+    with stores.by_person() if args.person else contextlib.nullcontext():
+        return set_status(db, args.url, args.status, stores, **({'on': args.on} if args.on else {})), False
 
 
 # -> the result of undoing a dismissal.
 def _undo_dismiss(db, args):
     from .stores import open_stores
-    return undo_dismiss(db, args.url, args.to, open_stores(tracker=_tracker())), False
+    stores = open_stores(tracker=_tracker())
+    with stores.by_person():
+        return undo_dismiss(db, args.url, args.to, stores), False
 
 
 def _unsave(db, args):
     from .stores import open_stores
-    return unsave(db, args.url, open_stores(tracker=_tracker())), False
+    stores = open_stores(tracker=_tracker())
+    with stores.by_person():
+        return unsave(db, args.url, stores), False
 
 
 # -> the browser-only sites for the current search.
