@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const TOP = ['desktop/test', 'desktop/e2e/test', 'desktop/integration/extension', 'tests'];
+// Why-changed: fix — a list of folders missed the app's integration tests, where a written-in year broke main on 1 Jan 2027 (#5565); a test file is now told by its path.
+const TEST_FILE = /(^|\/)(test|tests|integration)\/|\.test\.(m|c)?js$|(^|\/)test_[^/]*\.py$/;
 const READ = /\bDate\.now\(\)|\bnew Date\(\)|\bdatetime\.(?:utc)?(?:now|today)\(|\bdate\.today\(\)|\btime\.time\(\)/;
 const NOW = String.raw`(?:Date\.now\(\)|time\.time\(\))`;
 // Why (31 Oct 2026, a8; Gitar on #2734): a span is one reading minus an earlier one, a comparison against a deadline, the anchor a span starts from, or a poll deadline set from now: all measure a duration and cannot depend on the calendar day.
@@ -29,7 +30,7 @@ export function countLines(text) {
 /** `{path: count}` for every tracked test file that reads the real clock unpinned. */
 export function scan(root = ROOT) {
   const found = {};
-  const files = execFileSync('git', ['ls-files', '-z', ...TOP], {cwd: root}).toString().split('\0').filter(name => /\.(m?js|py)$/.test(name));
+  const files = execFileSync('git', ['ls-files', '-z'], {cwd: root, maxBuffer: 64 * 1024 * 1024}).toString().split('\0').filter(name => /\.(m?js|cjs|py)$/.test(name) && TEST_FILE.test(name));
   for (const file of files) {
     if (!fs.existsSync(path.join(root, file))) continue;
     const count = countLines(fs.readFileSync(path.join(root, file), 'utf8'));
