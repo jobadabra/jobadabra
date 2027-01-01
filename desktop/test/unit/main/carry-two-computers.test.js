@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {carry, changedHere} from '../../../lib/store/carry.js';
+import {forget, noteRemoval, removals} from '../../../lib/store/forgotten.js';
 
 const sha = text => crypto.createHash('sha256').update(text).digest('hex');
 
@@ -16,9 +17,11 @@ function setup(name, {was, here, there}) {
   if (here !== undefined) { fs.mkdirSync(path.dirname(path.join(dir, name)), {recursive: true}); fs.writeFileSync(path.join(dir, name), here); }
   fs.mkdirSync(cache, {recursive: true});
   fs.writeFileSync(path.join(cache, 'carried.json'), JSON.stringify({files: {[name]: sha(was)}}));
-  const account = new Map([[name, Buffer.from(there)]]), gone = [];
+  const account = new Map([[name, Buffer.from(there)]]), gone = [], interviews = [], state = {store: 'first'};
   const call = async (_, entity, method, args = {}) => {
     if (method === 'refresh') return true;
+    if (method === 'store') return state.store;
+    if (entity === 'interviews') return interviews;
     if (entity !== 'files') return null;
     if (method === 'held') return [...account].map(([each, body]) => ({name: each, sha256: sha(body)}));
     if (method === 'get') { fs.mkdirSync(path.dirname(args.path), {recursive: true}); fs.writeFileSync(args.path, account.get(args.name)); return true; }
@@ -28,7 +31,7 @@ function setup(name, {was, here, there}) {
     return true;
   };
   const everywhere = () => [...account.values(), ...fs.readdirSync(dir, {recursive: true}).map(each => path.join(dir, each)).filter(each => fs.statSync(each).isFile()).map(each => fs.readFileSync(each))].map(String);
-  return {dir, cache, account, gone, storage, run: () => carry(storage, {call, cache, boards: async () => undefined, agreed: () => true}), everywhere};
+  return {dir, cache, account, gone, interviews, state, storage, run: () => carry(storage, {call, cache, boards: async () => undefined, agreed: () => true}), everywhere};
 }
 
 test('answers asked on both computers since the last look: neither computer\'s are lost', async () => {
@@ -112,11 +115,47 @@ test('a file only written again (a new time stamp) is no change: the deletion se
   assert.equal(one.account.has('cv.pdf'), false);
 });
 
-test('a CV deleted here and replaced on the other computer leaves the account', async () => {
-  const one = setup('cv.pdf', {was: 'old CV', there: 'new CV'});
+test('a CV gone from this disk is nobody\'s deletion: it comes back, the newer one when the other computer replaced it', async () => {
+  for (const there of ['old CV', 'new CV']) {
+    const one = setup('cv.pdf', {was: 'old CV', there});
+    await one.run();
+    assert.equal(one.account.get('cv.pdf').toString(), there);
+    assert.equal(fs.readFileSync(path.join(one.dir, 'cv.pdf'), 'utf8'), there);
+  }
+});
+
+test('the app\'s own removal takes the account\'s copy, unless the other computer changed it since', async () => {
+  for (const [there, left] of [['old letter', false], ['new letter', true]]) {
+    const one = setup('cover-letter/letter.pdf', {was: 'old letter', there});
+    noteRemoval(one.storage, 'cover-letter/letter.pdf');
+    await one.run();
+    assert.equal(one.account.has('cover-letter/letter.pdf'), left, there);
+    assert.equal(fs.existsSync(path.join(one.dir, 'cover-letter/letter.pdf')), left, there);
+    assert.deepEqual(removals(one.storage), [], 'the note is used once');
+  }
+});
+
+test('a recording tag that another interview\'s id starts with is set aside, never deleted', async () => {
+  for (const [others, deleted] of [[[{id: 'abcd1234-9999'}], false], [[{id: 'ffff0000-1111'}], true]]) {
+    const name = 'recordings/Call 11112222 [abcd1234].webm', one = setup(name, {was: 'made up sound', here: 'made up sound', there: 'made up sound'});
+    one.interviews.push(...others);
+    forget(one.storage, 'recordings/*[abcd1234]');
+    await one.run();
+    assert.equal(one.account.has(name), !deleted);
+    assert.equal(fs.existsSync(path.join(one.dir, name)), false);
+    assert.equal(fs.existsSync(path.join(one.dir, 'account-removed', name)), !deleted);
+  }
+});
+
+test('after the account began anew, nothing is carried until this computer moves again', async () => {
+  const one = setup('cv.pdf', {was: 'old', here: 'changed', there: 'old'});
   await one.run();
-  assert.equal(one.account.has('cv.pdf'), false);
-  assert.equal(fs.existsSync(path.join(one.dir, 'cv.pdf')), false);
+  one.state.store = 'another';
+  one.account.clear();
+  fs.writeFileSync(path.join(one.dir, 'cv.pdf'), 'changed again');
+  await one.run(); await one.run();
+  assert.equal(one.account.size, 0);
+  assert.equal(fs.readFileSync(path.join(one.dir, 'cv.pdf'), 'utf8'), 'changed again');
 });
 
 test('after a deletion no copy of the file is kept, and a kept copy never goes to the account', async () => {

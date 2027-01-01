@@ -9,7 +9,7 @@ import {createStorage} from '../../../lib/storage.js';
 import {bookAfterMove, carry, changedHere} from '../../../lib/store/carry.js';
 import {LARGEST} from '../../../lib/store/carried-files.js';
 import {MOVED} from '../../../lib/desktop-ai-changes.js';
-import {forget, forgotten} from '../../../lib/store/forgotten.js';
+import {forget, forgotten, noteRemoval} from '../../../lib/store/forgotten.js';
 
 const plain = {encrypt: value => Buffer.from(value).toString('base64'), decrypt: value => Buffer.from(value, 'base64').toString()};
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -17,7 +17,8 @@ function account() {
   const files = new Map(), gone = new Set(), settings = new Map(), state = {offline: false, fails: null, puts: []};
   const call = async (storage, entity, method, args = {}) => {
     if (state.offline && entity === 'files' && method !== 'held' && method !== 'gone') throw new Error('offline');
-    if (entity === 'sync') return true;
+    if (entity === 'sync') return method === 'store' ? 'first' : true;
+    if (entity === 'interviews') return [];
     if (entity === 'settings') return method === 'get' ? structuredClone(settings.get(args.id) ?? null) : void settings.set(args.id, structuredClone(args.data));
     if (method === 'held' || method === 'list') return [...files].map(([name, data]) => ({app: '', name, size: data.length, sha256: sha(data)}));
     if (method === 'put') {
@@ -64,6 +65,7 @@ test('a file removed on one Mac is moved aside on the other, never deleted; an e
   await one.run(); await two.run();
   assert.deepEqual([...shared.files.keys()], ['cv/style.css']);
   fs.rmSync(path.join(one.storage.dir, 'cv', 'style.css'));
+  noteRemoval(one.storage, 'cv/style.css');   // the app's own removal
   await one.run(); await two.run();
   assert.deepEqual([shared.files.size, two.text('cv/style.css'), two.text('account-removed/cv/style.css')], [0, null, 'a{}']);
 });
@@ -219,6 +221,7 @@ test('a recording or a form answer that is merely gone here stays on the account
   one.write('cv.pdf', 'cv'); one.write('recordings/call.webm', 'made up'); one.write('answer-chains/x.json', '{}');
   await one.run();
   for (const name of ['cv.pdf', 'recordings', 'answer-chains']) fs.rmSync(path.join(one.storage.dir, name), {recursive: true});
+  noteRemoval(one.storage, 'cv.pdf');
   assert.deepEqual((await one.run()).failed, []);
   assert.deepEqual([...shared.files.keys()].sort(), ['answer-chains/x.json', 'recordings/call.webm']);
 });

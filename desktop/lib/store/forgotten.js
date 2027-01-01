@@ -18,6 +18,28 @@ export function forget(storage, ...entries) {
   writePrivate(storage.path(FILE), JSON.stringify({entries: all}));
 }
 
+const REMOVED = 'account-removals.json';
+
+/** -> the files the app itself took away here (a CV's or a letter's), not yet carried. A file merely missing is never one of them. */
+export function removals(storage) {
+  try { const {names} = JSON.parse(fs.readFileSync(storage.path(REMOVED), 'utf8')); return Array.isArray(names) ? names : []; } catch { return []; }
+}
+
+/** Notes that the app removed `name` (its path under the data folder). Throws when the note cannot be written. */
+export function noteRemoval(storage, name) {
+  const held = removals(storage);
+  if (!held.includes(name)) writePrivate(storage.path(REMOVED), JSON.stringify({names: [...held, name]}));
+}
+
+/** The note on `name` is done with: carried, or the file is there again. */
+export function removalDone(storage, name) {
+  const held = removals(storage);
+  if (held.includes(name)) writePrivate(storage.path(REMOVED), JSON.stringify({names: held.filter(each => each !== name)}));
+}
+
 // An entry that names anything else (a row from the account is data) covers nothing.
 export const covers = (entries, name) => entries.some(each => (/^interviews\/[^/]+\/$/.test(each) && name.startsWith(each))
   || (/^recordings\/\*\[[^\]/]{1,12}\]$/.test(each) && name.startsWith('recordings/') && name.includes(each.slice('recordings/*'.length))));
+
+/** The 8 characters of an entry that names a recording by its interview's tag, or '' when `name` is covered by a whole id. */
+export const tagOf = (entries, name) => (name.startsWith('recordings/') && entries.find(each => /^recordings\/\*\[[^\]/]{1,12}\]$/.test(each) && name.includes(each.slice('recordings/*'.length)))?.slice('recordings/*['.length, -1)) || '';

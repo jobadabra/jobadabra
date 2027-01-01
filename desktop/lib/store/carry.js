@@ -85,6 +85,11 @@ export async function carry(storage, {call, cache, boards = addedBoards, moving 
   // An account that was not read is never taken for an empty one: nothing is compared, moved or sent, and the next look tries again. refresh answers false, without throwing, when the site is not reached, the data is not there or this computer was signed out.
   try { if (await call(storage, 'sync', 'refresh') !== true) throw new Error('the account could not be read'); } catch (error) { result.failed.push({name: 'refresh', error: String(error?.message || error)}); return result; }
 
+  // The account begun anew ("Delete everything") ends that move: this computer carries nothing until the person moves again, which writes the book anew.
+  const store = await call(storage, 'sync', 'store');
+  if (done.store && store && store !== done.store) return result;
+  done.store = store || done.store;
+
   let listed;
   try { listed = await boards(storage); } catch (error) { result.failed.push({name: 'boards', error: String(error?.message || error)}); }
   for (const [id, row] of Object.entries(rows(storage, listed))) {

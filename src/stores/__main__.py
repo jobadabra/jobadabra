@@ -106,6 +106,8 @@ def account_call(stores, entity, method, kwargs):
         return stores.settings.set(kwargs['id'], kwargs['data'])
     if (entity, method) == ('sync', 'refresh') and not kwargs:
         return stores.sync.refresh()
+    if (entity, method) == ('sync', 'store') and not kwargs:
+        return stores.sync.known_store()
     if (entity, method) == ('sync', 'state') and not kwargs:
         return stores.sync.state()
     if entity == 'sync' and method == 'refused' and not kwargs:
