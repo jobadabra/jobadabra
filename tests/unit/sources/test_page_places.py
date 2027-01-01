@@ -40,21 +40,13 @@ class PagePlaces(unittest.TestCase):
     def test_a_page_written_all_small_or_all_capitals_is_read_as_before(self):
         self.assertEqual(places('we hire in basel and zurich', title='platform engineer'), 'Basel, Zurich')
 
+    def test_a_word_name_counts_after_a_label_that_names_a_place(self):
+        for line in ('Location: Nice or remote', 'Standort : Nice und Umgebung', 'Lieu: Nice ou télétravail'):
+            self.assertEqual(places(line), 'Nice', line)
+        self.assertEqual(places('What we ask: Split shifts'), '')
+
     def test_case_is_judged_where_places_are_read(self):
         self.assertEqual(places('NICE TO HAVE', 'A DEGREE. ' * 700, 'and a footnote', title='PLATFORM ENGINEER'), 'Nice')   # all capitals where read
-
-    def test_a_word_written_small_is_no_place(self):
-        self.assertEqual(places('We are nice people in Basel'), 'Basel')
-
-    def test_a_place_named_as_one_stays(self):
-        self.assertEqual(places('Location: Nice, France'), 'Nice')
-        self.assertEqual(places('Nice, France'), 'Nice')
-        self.assertEqual(places('Our office is in Nice and we meet weekly'), 'Nice')
-        self.assertEqual(places('Nice'), 'Nice')
-        self.assertEqual(places('ZURICH', 'We build tools.'), 'Zurich')
-
-    def test_a_page_written_all_small_or_all_capitals_is_read_as_before(self):
-        self.assertEqual(places('we hire in basel and zurich', title='platform engineer'), 'Basel, Zurich')
 
 
 if __name__ == '__main__':

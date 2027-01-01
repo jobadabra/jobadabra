@@ -107,20 +107,25 @@ def _places():
 # words-ok: the offline floor for a page with no job data, where no AI reads the place
 ALSO_WORDS = frozenset(('bar', 'bath', 'cork', 'deal', 'essen', 'halle', 'hope', 'march', 'mobile', 'most', 'nice', 'of', 'reading', 'sale', 'sens',
                         'split', 'tours', 'wells'))
+# words-ok: the same floor: after one of these and a colon, what follows is a place
+PLACE_LABELS = frozenset(('arbeitsort', 'lieu', 'localisation', 'localidad', 'location', 'locations', 'locatie', 'lokalizacja', 'luogo', 'office',
+                          'ort', 'place', 'sede', 'standort', 'ubicación'))
 
 
 def _named(text, match):
     """Whether this match is written as a place's name: "Nice to have" is no place; "Nice, France", "based in Nice." and "Zurich is our office." are.
 
     Why (1 Jan 2027): a Basel posting was listed under "Basel, Switzerland, Nice". On text with capitals and small letters a name is capitalised. At a
-    line's or sentence's start, a name that is also a word (ALSO_WORDS) counts only where it stands as one: alone, or before a comma and a capital,
-    or a separator. Any other name counts there too: a page left without a place can lose the person a job. Text all in one case says neither."""
+    line's or sentence's start, a name that is also a word (ALSO_WORDS) counts only after a place's label (PLACE_LABELS) or where it stands as one:
+    alone, or before a comma and a capital, or a separator. Any other name counts there too: a page left without a place can lose the person a job. Text all in one case says neither."""
     if text.islower() or text.isupper():
         return True
     if match.group(0)[0].islower():
         return False
     before = text[:match.start()].rstrip(' \t')
     if match.group(0).strip().casefold() not in ALSO_WORDS or before and before[-1] not in '\n.!?:;(•·*-–—●▪‣◦■':
+        return True
+    if before.endswith(':') and (label := re.findall(r'\w+', before[-40:])) and label[-1].casefold() in PLACE_LABELS:
         return True
     return bool(re.match(r'[ \t]*($|\n|\.|[|·/)(]|,[ \t]*[A-ZÀ-Þ]|[–—][ \t]*[A-ZÀ-Þ])', text[match.end():]))
 
