@@ -9,7 +9,7 @@ export const FRESH_MS = 60_000, REFUSED_MS = 15_000;
 export function createAiCaps({getStorage, getPlan, now = () => Date.now(), onCapped = () => {}, log = () => {}}) {
   let last = null;      // the site's last answer {at, capped, message, resetsAt}
   let asking = null;    // one question at a time
-  const on = () => aiFree.isOn(getStorage().settings());
+  const on = () => aiFree.inCharge(getStorage().settings());
   // The cap in force now -> {capped, message, resetsAt} or null. A line with a reset time holds until then; the others until a fresh answer.
   function known() {
     if (!last?.capped || !on()) return null;

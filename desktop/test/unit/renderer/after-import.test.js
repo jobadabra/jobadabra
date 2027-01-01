@@ -23,6 +23,12 @@ test('Always on that stayed with the other computer is listed until it is on her
   assert.deepEqual(leftToReconnect({settings: {...list, hostedSearch: {on: false}}, ...known}), ['always']);
   assert.deepEqual(leftToReconnect({settings: {...list, hostedSearch: {on: true}}, ...known}), []);
 });
+test('after a restore from our servers nobody knows what was used: Gmail and Telegram are listed until they are connected', () => {
+  const restored = {afterImport: {mode: false, times: false, servers: true}};
+  assert.deepEqual(leftToReconnect({settings: restored, gmail: false}), ['ai', 'cv', 'gmail', 'telegram']);
+  assert.deepEqual(leftToReconnect({settings: restored, gmail: true, secrets: {TELEGRAM_BOT_TOKEN: true}, hasCv: true, aiWorks: true}), []);
+  assert.equal(leftToReconnect({settings: restored, gmail: null}).includes('gmail'), false);
+});
 test('Gmail not asked yet is not called missing, and without an import there is no list', () => {
   assert.equal(left({gmail: null}).includes('gmail'), false);
   assert.deepEqual(leftToReconnect({settings: {...settings, afterImport: null}, gmail: false}), []);

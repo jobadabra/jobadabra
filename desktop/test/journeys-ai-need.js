@@ -20,6 +20,19 @@ test('scenario: on Built-in AI the API key card is clicked, then Apply: the pres
   assert.equal(aiNeed(storage), null);
 });
 
+// Seen on the owner's Mac, 1 Jan 2027: own Claude Code picked after Built-in AI, whose trial was used up. Apply was refused with "You've used the Built-in AI in your trial".
+test("scenario: Built-in AI's trial is used, the person moves to their own Claude Code, then Apply: it starts, no pop-up; back on Built-in AI the line holds again", async () => {
+  const {createAppAllowance} = await import('../lib/app-allowance.js');
+  const storage = createStorage(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-need-')), 'x'), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({aiFree: true, aiEngine: 'cli'});   // the Claude Code card's save: Free's flag stays on
+  const told = [];
+  const allowance = createAppAllowance({DEMO: false, getLicense: () => ({state: () => ({licensed: false, used: 3, limit: 20, daysLeft: 40, ended: false})}), log() {}, getStorage: () => storage, getTelemetry: () => null, toWindow: (...args) => told.push(args)});
+  allowance.getPlan().caps = async () => ({lane: 'free', capped: 'trial', message: 'Trial used.', resetsAt: null});
+  assert.deepEqual([await allowance.allowanceGate(), told], [null, []]);
+  storage.saveSettings({aiEngine: 'api'});
+  assert.equal((await allowance.allowanceGate()).cap, 'trial');
+});
+
 // Met live, 30 Dec 2026: an export without keys, imported on a new computer. Built-in AI stayed chosen, its key could not be opened there, and the app said no AI was connected until Built-in AI was pressed again.
 test('scenario: on Built-in AI, export without keys, import on another computer, start: Apply asks for no AI, the key is back by itself', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-ai-need-'));

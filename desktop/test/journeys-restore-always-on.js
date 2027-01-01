@@ -7,6 +7,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {registerHostedHandlers} from '../lib/hosted-handlers.js';
 import {asked, check, settle} from '../lib/quit-always-on.js';
+import {leftToReconnect} from '../renderer/after-import-model.js';
 
 const ME = 'alex@example.com', KEY = `JPF1.install-0002.${'a'.repeat(32)}`;
 const OLD = {profile: 'Alex, a nurse in Bern', search: {target_roles: ['nurse']}};
@@ -48,6 +49,7 @@ test('scenario: a lost computer: the code from the e-mail brings the profile bac
   assert.equal((await invoke('restoreApply')).ok, true);
   assert.deepEqual([storage.readText('profile.md'), JSON.parse(storage.readText('config/search.json'))], [OLD.profile, OLD.search]);
   assert.deepEqual([kept.setupDone, kept.hostedSearch.on, kept.apply.mode], [true, true, 'fill']);
+  assert.deepEqual(leftToReconnect({settings: kept, gmail: false, aiWorks: true}), ['cv', 'gmail', 'telegram'], 'Focus says what to connect again');
   assert.deepEqual([site.by, site.copy], ['new', OLD], 'this computer searches now, and the copy is the same');
 });
 
