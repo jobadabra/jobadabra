@@ -54,7 +54,9 @@ class SiteHttpTests(unittest.TestCase):
         self.assertEqual([body.get('move') for _, _, body in Handler.seen], ['move-1', 'move-1'])
 
     def test_a_move_waits_where_the_site_says_too_many_and_daily_use_does_not(self):
-        with mock.patch.object(site_http.time, 'sleep') as slept:
+        # site_http's own name for `time`, never the module's sleep: other tests' threads pause too, and were counted (CI, 2 Jan 2027: 207 for 2)
+        with mock.patch.object(site_http, 'time') as clock:
+            slept = clock.sleep
             Handler.answers = [(429, {}), (429, {})]
             self.assertEqual(site_http.HttpSite('DT1.made-up', self.url, 'move-1').sync([self.op], 0, None)['results'][0]['status'], 'ok')
             self.assertEqual(slept.call_count, 2)
