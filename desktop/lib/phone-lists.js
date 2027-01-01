@@ -29,8 +29,8 @@ const application = row => ({id: text(row.id, 60), role: text(row.title), compan
 /** The jobs that go in: open ones, saved first, then the newest and strongest, at most LIMITS.jobs. */
 export const chosenJobs = jobs => jobs.filter(row => row.code && OPEN.includes(row.status)).sort((a, b) => (b.status === 'saved') - (a.status === 'saved') || day(b.first_seen_at).localeCompare(day(a.first_seen_at)) || (b.fit ?? -1) - (a.fit ?? -1)).slice(0, LIMITS.jobs);
 
-/** The Focus steps that are shown, in the order they go in. */
-export const shownSteps = focus => focus.filter(item => item.done !== true && item.place === 'up_next' && item.headline).slice(0, LIMITS.focus);
+/** The Focus steps that are shown, in the order they go in: the Mac's Up next. An item's `done` says it has a Done button (src/focus_items.py _item), not that it is done. */
+export const shownSteps = focus => focus.filter(item => item.place === 'up_next' && item.headline).slice(0, LIMITS.focus);
 /** The Applying rows that are shown, in the order they go in. A Sent row with no day is not shown: nothing says it is from this week. */
 export const shownApplying = (applying, now = Date.now()) => applying.filter(row => STAGES.includes(row.stage) && (row.stage !== 'sent' || now - Date.parse(row.sentAt) <= LIMITS.sentDays * DAY)).slice(0, LIMITS.applying);
 

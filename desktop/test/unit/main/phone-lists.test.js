@@ -1,4 +1,9 @@
 // Guard: privacy — without it a salary, a recruiter's message, an answer or a note could reach the phone's copy when somebody adds a field to a job, a step or an application (lib/phone-lists.js). Every name is made up.
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {LIMITS, phoneLists} from '../../../lib/phone-lists.js';
@@ -14,7 +19,7 @@ const FIELDS = {
 const SECRET = 'NEVER ON THE PHONE';
 const row = (code, more = {}) => ({code, title: 'Office Assistant', company: 'Practice Co', location: 'Bern', work_mode: 'Hybrid', fit: 80, reason: 'Close to your last role.', status: 'unreviewed', url: `https://jobs.example/${code}`, first_seen_at: '2026-12-20T08:00:00Z', posted_at: '2026-12-19',
   fit_detail: {strengths: 'Office work; Bern', gaps: 'No salary stated', evidence: {cv: SECRET}, parts: {compensation: SECRET}}, notes: SECRET, salary: SECRET, cover_letter: SECRET, check: {answers: SECRET}, notion_url: SECRET, ...more});
-const step = (more = {}) => ({kind: 'reply', headline: 'Reply to Practice Co', company: 'Practice Co', job: 'Office Assistant', badge: 'Reply today', tone: 'bad', place: 'up_next', done: false, link: 'https://mail.example/1', link_label: 'Open email', job_url: 'https://jobs.example/a', detail: SECRET, meta: [SECRET], page_id: SECRET, ...more});
+const step = (more = {}) => ({kind: 'reply', headline: 'Reply to Practice Co', company: 'Practice Co', job: 'Office Assistant', badge: 'Reply today', tone: 'bad', place: 'up_next', done: true, link: 'https://mail.example/1', link_label: 'Open email', job_url: 'https://jobs.example/a', detail: SECRET, meta: [SECRET], page_id: SECRET, ...more});
 const form = (id, stage, more = {}) => ({id, stage, section: 'one', line: 'Sign in', title: 'Office Assistant', company: 'Practice Co', location: 'Bern', fit: 80, question: SECRET, answers: SECRET, background: {note: SECRET}, ...more});
 
 test('only the approved fields go in, whatever else the rows hold', () => {
@@ -29,8 +34,8 @@ test('saved jobs first, then the newest and strongest; decided ones are not ther
   const lists = phoneLists({jobs: [row('old', {first_seen_at: '2026-12-01'}), row('new-weak', {fit: 50}), row('new', {fit: 90}), row('kept', {status: 'saved', first_seen_at: '2026-11-01'}), row('gone', {status: 'dismissed'}), row('sent', {status: 'applied'})], now: NOW});
   assert.deepEqual(lists.jobs.map(one => [one.id, one.saved]), [['kept', true], ['new', false], ['new-weak', false], ['old', false]]);
 });
-test('Sent holds the last 7 days only; a done or suggested Focus step is not a step', () => {
-  const lists = phoneLists({applying: [form('a', 'sent', {sentAt: '2026-12-23T09:00:00Z'}), form('b', 'sent', {sentAt: '2026-12-10T09:00:00Z'}), form('c', 'sent'), form('d', 'ready'), form('e', 'other')], focus: [step({done: true}), step({place: 'suggestions'}), step()], now: NOW});
+test('Sent holds the last 7 days only; a suggested Focus step is not a step', () => {
+  const lists = phoneLists({applying: [form('a', 'sent', {sentAt: '2026-12-23T09:00:00Z'}), form('b', 'sent', {sentAt: '2026-12-10T09:00:00Z'}), form('c', 'sent'), form('d', 'ready'), form('e', 'other')], focus: [step({place: 'suggestions'}), step()], now: NOW});
   assert.deepEqual(lists.applying.map(one => [one.id, one.sent]), [['a', '2026-12-23'], ['d', '']]); assert.equal(lists.focus.length, 1);
 });
 test('the limits hold, so the copy stays under the size the site takes; a button opens a web page or nothing', () => {
@@ -80,4 +85,33 @@ test('the facts leave the weakest jobs first', () => {
   const lists = phoneLists({jobs, matches, now: NOW}), held = lists.jobs.filter(one => one.salary).map(one => one.fit), gone = lists.jobs.filter(one => !one.salary).map(one => one.fit);
   assert.ok(held.length && gone.length, `${held.length} kept, ${gone.length} without`);
   assert.ok(Math.min(...held) > Math.max(...gone));
+});
+
+// Why (1 Jan 2027): the phone dropped every step with a Done button (Reply, Offer, Book the call, Follow up): the test above was written with `done` meaning "finished". This one takes the engine's own output.
+test('the phone gets the same steps as the Mac\'s Up next, from what the engine really writes', () => {
+  const made = `
+import json
+from datetime import datetime, timedelta, timezone
+from src import focus
+from src.ai import meanings
+meanings.asks_to_book = lambda note: 'Booking link' in note
+now = datetime(2027, 1, 4, 10, tzinfo=timezone.utc)
+ago = lambda hours: (now - timedelta(hours=hours)).isoformat()
+job = lambda key, company, stage, **more: {'id': key, 'title': 'Office Assistant', 'company': company, 'stage': stage, 'url': 'https://jobs.example/' + key, **more}
+rows = [job('a', 'Reply Co', 'Applied'), job('b', 'Offer Co', 'Offer'), job('c', 'Book Co', 'Screening'), job('d', 'Quiet Co', 'Applied'),
+        job('e', 'Interview Co', 'Interview scheduled', next_interview=(now + timedelta(hours=30)).isoformat())]
+said = lambda key, kind, hours, note='': {'id': 'e' + key, 'app_id': key, 'kind': kind, 'at': ago(hours), 'note': note, 'source_id': 'm' + key, 'source': 'Gmail'}
+events = [said('a', 'Reply received', 3, 'They wrote'), said('b', 'Offer', 4), said('c', 'Reply received', 5, 'Booking link: https://book.example/x'), said('d', 'Replied', 48)]
+print(json.dumps(focus.build(rows, events, now=now, gmail=True)['items']))
+`;
+  const home = mkdtempSync(path.join(tmpdir(), 'phone-focus-'));
+  const run = spawnSync(process.env.JOBADABRA_CHECK_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-c', made],
+    {cwd: fileURLToPath(new URL('../../../..', import.meta.url)), encoding: 'utf8', env: {...process.env, JOBADABRA_DATA_DIR: home, CONFIG_DIR: home, PYTHONUTF8: '1'}});
+  rmSync(home, {recursive: true, force: true});
+  assert.equal(run.status, 0, run.stderr);
+  const items = JSON.parse(run.stdout), upNext = items.filter(item => item.place === 'up_next');
+  const sent = phoneLists({focus: items, now: NOW}).focus;
+  assert.deepEqual(upNext.map(item => item.kind).sort(), ['book', 'follow_up', 'offer', 'prepare', 'reply']);
+  assert.deepEqual(sent.map(one => [one.kind, one.title]), upNext.map(item => [item.kind, item.headline]));
+  assert.deepEqual(sent.filter(one => one.kind === 'book').map(one => [one.button, one.link]), [['Open booking link', 'https://book.example/x']]);
 });
