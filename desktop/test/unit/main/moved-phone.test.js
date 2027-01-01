@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
 import {test} from 'node:test';
 import {createPhoneLink} from '../../../lib/phone-link.js';
+import {registerPhoneHandlers} from '../../../lib/phone-handlers.js';
 import {asThisComputer} from '../../../lib/store/device.js';
 import * as storeAsk from '../../../lib/store-ask.js';
 import {pushStore, sitePost, STATE_FILE} from '../../../lib/store-push.js';
@@ -122,4 +123,13 @@ test('moved with no kept state: the old id is not sent to the new store; signed 
     assert.deepEqual(await app.storeAccess(PHONE, false), {ok: true});
     assert.deepEqual(keyed, [{id: PHONE, allow: false}]);
   } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
+});
+
+test('what is kept for our site is also tried every five minutes, with no good round', async () => {
+  const did = [], timers = [], link = {settle: async () => did.push('settle'), sync: async () => did.push('sync'), sendWaiting: async () => did.push('kept'), view: () => ({phones: []})};
+  registerPhoneHandlers({ipcMain: {handle() {}}, link, setTimer: job => { timers.push(job); return {}; }});
+  await new Promise(done => setImmediate(done));
+  timers[0]();
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual(did, ['settle', 'sync', 'kept', 'settle', 'sync', 'kept']);
 });
