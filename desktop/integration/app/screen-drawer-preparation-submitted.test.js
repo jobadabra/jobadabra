@@ -70,7 +70,7 @@ test('Preparation before a Send: a draft, how it was written, the checks, the an
 
 test('a sent job: Submitted shows the form\'s own fields, and Preparation says where to find them', live, () => {
   const {Preparation, Submitted} = states.sent;
-  assert.match(Submitted.text, /Submitted 22 Dec This is a snapshot/);
+  assert.match(Submitted.text, /Submitted 22 Dec( 2026)? This is a snapshot/);   // the screen adds the year once it is not this year (renderer/date.js)
   assert.match(Submitted.sign, /is-good/);
   assert.match(Submitted.text, /Accepted for you Jobadabra accepted these while filling the form, because Consent boxes is on in Settings → Apply\. I agree to the Mutual Arbitration Agreement\. Ticked while filling .* could not read whether they were still ticked when the form was sent\. I agree to the terms\./);
   assert.match(Submitted.text, /Email Copy alex@example\.com.*Salary\? Copy 150,000 CHF Edited from the draft/);
