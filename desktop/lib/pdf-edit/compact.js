@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream, decodePDFRawStream} from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import {lex, SHOW} from './lex.js';
+import {shrinkPictures} from './photos.js';
 
 const name = key => PDFName.of(key);
 const get = (dict, key) => dict?.get(name(key));
@@ -196,6 +197,7 @@ export async function compact(pdf, contentOf) {
     live = refsOf(pdf.context, aliases);
   }
   subsetPrograms(pdf, live.dicts, contentOf);
+  shrinkPictures(pdf, live.dicts, contentOf);
   const {refs} = refsOf(pdf.context);
   for (const [ref] of pdf.context.enumerateIndirectObjects()) if (!refs.has(ref)) pdf.context.delete(ref);
 }
