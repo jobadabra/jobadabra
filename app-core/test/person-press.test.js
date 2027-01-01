@@ -22,3 +22,13 @@ test('a hidden tab tells a refused press, and not the press', async () => {
     assert.deepEqual(asked.filter(Boolean), ['submit-refused']);
   } finally { globalThis.fetch = real; }
 });
+
+// Why (1 Jan 2027): the app notes a press at the page's click; a worker that heard of it seconds later must still name that moment, or a real refusal matches nothing.
+test('a press is named by the page\'s click, not by when the worker heard of it', async () => {
+  const held = { 'submit:7': { at: 8000, clickedAt: 5000 } }, had = globalThis.chrome.storage.session;
+  globalThis.chrome.storage.session = { get: async key => (key in held ? { [key]: held[key] } : {}) };
+  try {
+    const { clickMoment } = await import('../../extension/person-press.js');
+    assert.deepEqual([await clickMoment(7, 8000), await clickMoment(7, 9000), await clickMoment(8, 8000)], [5000, 9000, 8000]);
+  } finally { globalThis.chrome.storage.session = had; }
+});

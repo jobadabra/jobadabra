@@ -16,6 +16,12 @@ export function firstPress(tabId, press) {
   return name;
 }
 
+/** The moment the page's own click had, for the press the worker heard at `pressAt` (messages-learning.js keeps both): the app noted it by the click. */
+export async function clickMoment(tabId, pressAt) {
+  const key = `submit:${tabId}`, {[key]: submit} = await chrome.storage.session.get(key).catch(() => ({}));
+  return submit?.at === pressAt && submit.clickedAt || pressAt;
+}
+
 async function told(tab, press, send, {hidden = false} = {}) {
   if (!Number.isFinite(press) || (!hidden && await backgroundContext(tab.id))) return;
   await send(await settings(), await identityOf(tab));
