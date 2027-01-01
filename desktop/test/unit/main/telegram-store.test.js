@@ -134,3 +134,13 @@ test('an insight feedback tap on this Mac: kept on the insight, its other fields
   assert.equal(writes[0].fields.fields.basis, 'funnel');
   assert.ok(writes[0].fields.fields.feedback);
 });
+
+test("an outcome button is the person's own change, noted with the server store on", async () => {
+  const files = {}, storage = {readText: name => files[name] || '', writeText: (name, text) => { files[name] = text; }}, was = process.env.JOBADABRA_SERVER_STORE;
+  const call = async (_, entity, method) => (method === 'list' ? [] : entity === 'applications' ? {title: 'Nurse', url: 'https://jobs.example.test/n'} : {});
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try {
+    await telegramStore(storage, {call}).recordOutcome('a1', 'Rejected');
+    assert.equal(JSON.parse(files['person-changes.json'])['https://jobs.example.test/n'].stage.value, 'Rejected');
+  } finally { if (was === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = was; }
+});

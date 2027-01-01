@@ -19,10 +19,10 @@ export function pressesFor(storage, {read = () => recall(storage, 'jobs')?.resul
     if (!jobs) return 'later';
     const job = jobs.find(one => one.code === code);
     if (!job || !OPEN.includes(job.status)) return 'kept';   // gone or decided meanwhile: the newer decision stays
-    if (what === 'save') return job.status === 'saved' ? 'done' : each(job, url => write.setStatus(storage, url, 'saved'));
+    if (what === 'save') return job.status === 'saved' ? 'done' : each(job, url => write.setStatus(storage, url, 'saved', {by: 'you'}));
     if (what === 'unsave' && job.status !== 'saved') return 'done';
     if (!['unsave', 'dismiss'].includes(what) || await started(job).catch(() => true)) return 'kept';
-    if (what === 'unsave') return each(job, url => write.unsave(storage, url));
-    return each(job, async url => { const done = await write.setStatus(storage, url, 'dismissed'); if (done?.ok) dropped(url); return done; });
+    if (what === 'unsave') return each(job, url => write.unsave(storage, url, {by: 'you'}));
+    return each(job, async url => { const done = await write.setStatus(storage, url, 'dismissed', {by: 'you'}); if (done?.ok) dropped(url); return done; });
   };
 }

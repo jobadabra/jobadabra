@@ -13,7 +13,7 @@ test('a drop goes through the app\'s own stage paths (setStatus, setStage → th
   assert.match(read('lib/demo.js'), /'setStage'/);
   const handler = read('lib/apply-handlers.js').match(/ipcMain\.handle\('setStage'[\s\S]*?\n {2}\}\);/)[0];
   assert.match(handler, /BOARD_STAGES\.includes\(to\)/, 'only outcome stages');
-  assert.match(handler, /pipeline\.markOutcome\(storage, job, to\)/, 'the same engine step as How did it go?');
+  assert.match(handler, /pipeline\.markOutcome\(storage, job, to, \{by: 'you'\}\)/, 'the same engine step as How did it go?, noted as the person\'s own move');
   assert.match(handler, /appLog\('outcome'/, 'logged');
 });
 

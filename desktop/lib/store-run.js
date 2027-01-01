@@ -3,7 +3,9 @@
 // Today it sends the jobs, applications and the phone's lists (lib/store-push.js). Guard: test/unit/main/store-run.test.js.
 import crypto from 'node:crypto';
 import {log as appLog} from './log.js';
+import {changes} from './person-changes.js';
 import {shownApplying, shownSteps} from './phone-lists.js';
+import {byKey} from './store-age.js';
 import * as storeConsent from './store-consent.js';
 import {pushStore} from './store-push.js';
 import {readLinks, readTables} from './store-push-read.js';
@@ -43,7 +45,9 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     let cut = shown ? storeLists(shown.copy, shown.focus, shown.applying) : null;
     // A row's link may be spelled another way than its job's: without the keys the lists wait, or such rows would look gone and be taken off the phone.
     const links = cut && await use.readLinks(storage, cut.applying.map(row => row.url).filter(Boolean)).catch(() => null);
-    const pushed = await use.pushStore(storage, {tables, ...(links ? {lists: {...cut, links}, made: shown.copy.made, language: shown.copy.language} : {})});
+    const mine = tables ? changes(storage) : {};
+    const keys = Object.keys(mine).length ? await use.readLinks(storage, Object.keys(mine)).catch(() => null) : null;   // not read: they go without an age
+    const pushed = await use.pushStore(storage, {tables, ...(keys ? {changed: byKey(mine, keys)} : {}), ...(links ? {lists: {...cut, links}, made: shown.copy.made, language: shown.copy.language} : {})});
     if (pushed.ok) {
       // Also when there was nothing to send; never when the jobs could not be read: nothing current was copied then.
       say({stopped: pushed.held || null, ...(tables ? {copiedAt: new Date(now()).toISOString()} : {})});

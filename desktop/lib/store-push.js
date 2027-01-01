@@ -8,6 +8,7 @@
 // Called by lib/store-run.js. Guard: test/unit/main/store-push.test.js.
 import crypto from 'node:crypto';
 import {call} from './hosted-search.js';
+import {aged, personAt, pushAgain} from './store-age.js';
 import * as storeConsent from './store-consent.js';
 import * as storeId from './store-id.js';
 
@@ -175,12 +176,12 @@ function count(counts, op, result) {
 }
 
 async function send(storage, state, post, counts) {
-  const save = () => storage.writeText(STATE_FILE, JSON.stringify(state));
+  const save = () => storage.writeText(STATE_FILE, JSON.stringify(state)), more = [];
   for (const batch of batches(state.pending)) {
     if (!storeConsent.agreed(storage)) return 'no consent';   // taken back while we were sending
     save();   // the opIds are on disk before they leave
     let answer;
-    const failed = await request(storage, post, batch.map(item => item.op), got => { answer = got; });
+    const failed = await request(storage, post, batch.map(item => aged(item, counts.now())), got => { answer = got; });
     if (failed) return failed;
     counts.asked = true;
     const results = new Map((answer.results || []).map(result => [result.opId, result]));
@@ -191,21 +192,23 @@ async function send(storage, state, post, counts) {
       if (!settle(state, item, result)) continue;
       done.add(item.op.opId);
       count(counts, item.op, result);
+      more.push(...[pushAgain(item, result, counts.now(), () => crypto.randomUUID())].filter(Boolean));
     }
     state.pending = state.pending.filter(item => !done.has(item.op.opId));
     save();
   }
+  if (more.length) { state.pending.push(...more); return send(storage, state, post, counts); }   // once each: the second try asks for no third
   return state.pending.length ? 'busy' : null;
 }
 
-async function run(storage, {tables, lists, made, language = 'en', now = Date.now, post = sitePost(storage), ask = () => storeConsent.consentState(storage)}) {
+async function run(storage, {tables, lists, made, changed, language = 'en', now = Date.now, post = sitePost(storage), ask = () => storeConsent.consentState(storage)}) {
   const refused = reason => ({ok: false, reason, sent: 0});
   if (!storeConsent.agreed(storage)) return refused('no consent');
   // Asked first: another computer may have withdrawn (which deletes the copy) and agreed again. The site's own date of the yes then differs, and everything is sent anew.
   const site = await ask().catch(() => null);
   if (!site?.open) return refused('offline');
   if (!storeConsent.agreed(storage)) return refused('no consent');
-  const state = load(storage, storage.settings().storeConsent?.yes?.at || ''), counts = {sent: 0, refused: 0};
+  const state = load(storage, storage.settings().storeConsent?.yes?.at || ''), counts = {sent: 0, refused: 0, now};
   const stop = reason => ({ok: false, reason, sent: counts.sent});
   follow(state, tables?.store);
   // What was on its way when we last stopped goes first, with the same opIds.
@@ -213,15 +216,15 @@ async function run(storage, {tables, lists, made, language = 'en', now = Date.no
   if (failed) return stop(failed);
   const read = new Set([...Object.keys(FIELDS).filter(table => Array.isArray(tables?.[table])), ...(lists ? ['lists'] : [])]);
   const records = recordsOf(tables, lists), changes = changesOf(records, state.sent, read, {forget: state.moved});
-  state.pending = brake(state, changes, records, now());
+  state.pending = brake(state, changes, records, now()).map(item => ({...item, at: personAt(item.op, changed) || undefined}));
   if (Object.keys(FIELDS).every(table => read.has(table))) delete state.moved;
   failed = await send(storage, state, post, counts);
   if (failed) return stop(failed);
   if (Object.keys(FIELDS).every(table => read.has(table))) state.first = true;
   // The header the phone reads the date from: after the first upload, and whenever any list changed, with the locked copy's own `made`.
   // Also when its date is META_MS old after a round that read everything: with the computer on and nothing new, the phone must not say "Updated 75 min ago".
-  const held = state.sent[META], aged = held && Object.keys(FIELDS).every(table => read.has(table)) && Date.parse(made) - Date.parse(held.data?.made) >= META_MS;
-  if (state.first && (state.metaDue || aged) && lists && made) {
+  const held = state.sent[META], old = held && Object.keys(FIELDS).every(table => read.has(table)) && Date.parse(made) - Date.parse(held.data?.made) >= META_MS;
+  if (state.first && (state.metaDue || old) && lists && made) {
     state.pending = [{key: META, data: {made, language, version: 1}, op: {opId: crypto.randomUUID(), table: 'lists', id: 'lists:meta', base: held?.rev || 0, set: {made, language, version: 1}}}];
     state.metaDue = false;
     failed = await send(storage, state, post, counts);
@@ -244,7 +247,7 @@ function follow(state, store) {
 }
 /**
  * Sends what changed since the last time. `tables`: recordsOf's (a table left out is not touched); `lists`, `made`, `language`: the phone's lists
- * and the locked copy's own date; `post(ops)`: the route; `ask()`: lib/store-consent.js consentState. -> {ok, sent, held?: 'many gone'} or {ok: false, reason: 'no consent' | 'not trusted' | 'taken' | 'restarted' | 'offline' | 'busy', sent}. One push at a time:
+ * and the locked copy's own date; `changed`: the person's own changes by link key (lib/store-age.js byKey); `post(ops)`: the route; `ask()`: lib/store-consent.js consentState. -> {ok, sent, held?: 'many gone'} or {ok: false, reason: 'no consent' | 'not trusted' | 'taken' | 'restarted' | 'offline' | 'busy', sent}. One push at a time:
  * a call made while one runs waits for it and then runs.
  */
 export function pushStore(storage, options = {}) {
