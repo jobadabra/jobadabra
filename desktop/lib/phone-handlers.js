@@ -18,7 +18,7 @@ export function registerPhoneHandlers({ipcMain, link, applying = () => {}, DEMO 
   ipcMain.handle('phoneDisconnect', (_, id) => app.disconnect(String(id)));
   ipcMain.handle('phoneApplying', (_, rows) => { if (Array.isArray(rows)) applying(rows); return {ok: true}; });
   if (DEMO) return;
-  const settle = () => app.settle().then(() => app.sync()).then(() => app.sendWaiting()).catch(() => {});   // a kept "Turn off" does not wait for a round that keeps failing
+  const settle = () => app.settle().then(() => app.sync()).catch(() => {}).then(() => app.sendWaiting()).catch(() => {});   // a kept "Turn off" does not wait for a round that keeps failing
   settle();
   setTimer(settle, EVERY_MS).unref?.();
 }

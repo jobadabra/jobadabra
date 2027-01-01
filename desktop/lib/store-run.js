@@ -43,7 +43,7 @@ async function noted(storage, readLinks) {
 /**
  * -> {run(), changed(name, value), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'restarted' | 'many gone' | null, progress?: {step: 'reading'} | {step: 'sending', sent, total}, failed?: true, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
  * `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
-export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, told = () => {}, moved = () => {}, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
+export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, told = () => {}, moved = () => {}, ended = () => {}, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
   const use = {agreed: storeConsent.agreed, copyKept: storeConsent.copyKept, readLinks, readTables, pushStore, ...parts};
   let running = null, waitUntil = 0, waitedOn = '', progress = null, failed = false;
   // How far the round under way is, for the card: the first one from its start, a later one only once it has taken SLOW_MS.
@@ -64,7 +64,7 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     if (off() || (now() < waitUntil && yes() === waitedOn)) return null;
     if (!use.agreed(storage)) { failed = false; say({stopped: null, ...(use.copyKept(storage) ? {} : {copiedAt: null})}); return null; }   // a yes to older words: nothing is sent, and the copy is still as old as it was
     const going = follow();
-    try { return await round(going); } finally { going.end(); }
+    try { return await round(going); } finally { going.end(); ended(); }   // `ended`: after every round, however it went
   }
 
   async function round(going) {

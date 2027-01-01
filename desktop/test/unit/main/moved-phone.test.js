@@ -7,6 +7,7 @@ import {registerPhoneHandlers} from '../../../lib/phone-handlers.js';
 import {asThisComputer} from '../../../lib/store/device.js';
 import * as storeAsk from '../../../lib/store-ask.js';
 import {pushStore, sitePost, STATE_FILE} from '../../../lib/store-push.js';
+import {createStoreRun} from '../../../lib/store-run.js';
 import {SITE} from '../../../lib/updater.js';
 
 const PHONE = 'made-up-phone';
@@ -132,4 +133,18 @@ test('what is kept for our site is also tried every five minutes, with no good r
   timers[0]();
   await new Promise(done => setImmediate(done));
   assert.deepEqual(did, ['settle', 'sync', 'kept', 'settle', 'sync', 'kept']);
+});
+
+test('a kept "Turn off" is tried after every round, also while the account stays full', async () => {
+  const before = process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try {
+    const lost = {ok: false, status: 0, error: ''}, one = computer(), {app, asked} = linkFor(one, [lost, lost, {ok: true}]);
+    assert.equal((await app.storeAccess(PHONE, false)).ok, false);
+    let sent;
+    const run = createStoreRun(one.storage, {env: {JOBADABRA_SERVER_STORE: '1'}, log: () => {}, lists: async () => null, ended: () => { sent = app.sendWaiting(); },
+      parts: {agreed: () => true, readTables: async () => TABLES, readLinks: async () => ({}), pushStore: async () => ({ok: false, reason: 'full'})}});
+    for (let round = 0; round < 2; round++) { await run.run(); await sent; }
+    assert.deepEqual([asked.length, storeAsk.leaving(one.storage)], [3, []], 'tried after each full round until our site took it');
+  } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
 });
