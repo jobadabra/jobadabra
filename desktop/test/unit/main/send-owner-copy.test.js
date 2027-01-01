@@ -334,3 +334,17 @@ test('a "No" dropped while its turn to leave was being prepared does not leave',
   while (asked.length) { asked.shift()('no'); await settle(); }
   assert.deepEqual(w.of('answer'), []);
 });
+
+// The site answers 503 'later' for a person's own press while it cannot read their account (1 Jan 2027). The 10 minutes are only for the question about the copy, never for the Send's own lock.
+test('a lock that answers "later" holds the person\'s own press every time, also long after the word on the copy was given up waiting for', async () => {
+  for (const down of ['take', 'send']) {
+    let clock = 1000;
+    const w = rig({copy: false, answer: body => (body.do === down ? {ok: false, status: 503, error: 'later'} : {})});
+    const owner = w.start({learn: async () => 'silent', enabled: () => true, now: () => clock});
+    for (const after of [0, 11 * 60_000, 24 * 3600_000]) {
+      clock = 1000 + after;
+      assert.deepEqual(await owner.ask(URL, 'a1', {person: true}), {ok: false, why: 'silent'}, `${down}, ${after}`);
+    }
+    assert.equal(w.of('send').length, down === 'send' ? 2 : 0, 'asked for a permit once the copy question stopped holding, and refused each time');
+  }
+});
