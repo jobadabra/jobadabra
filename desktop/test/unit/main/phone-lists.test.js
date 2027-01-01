@@ -135,3 +135,14 @@ test('the shared list: which jobs go to the phone, and in what order', () => {
     for (const given of [rows, [...rows].reverse()]) assert.deepEqual(chosenJobs(given).map(one => one.url), order, name);
   }
 });
+test('130 jobs with the longest postings fit the copy, and every one still says why it fits and what it asks', () => {
+  for (const letter of ['e', '語']) {   // one and three bytes
+    const words = most => `${letter.repeat(7)} `.repeat(Math.ceil(most / 8)).slice(0, most);
+    const jobs = Array.from({length: 200}, (_, n) => row(`j${n}`, {status: n < 100 ? 'saved' : 'unreviewed', reason: words(200), fit_detail: {strengths: words(40), gaps: words(60)}}));
+    const matches = jobs.map(one => ({code: one.code, salary: words(20), technologies: [words(10), words(10)], responsibilities: [words(100), words(100), words(100)]}));
+    const lists = phoneLists({jobs, matches, about: Object.fromEntries(jobs.map(one => [one.code, words(LIMITS.about)])), applying: Array.from({length: 100}, (_, n) => form(`s${n}`, 'needs')), now: NOW});
+    assert.ok(Buffer.byteLength(JSON.stringify(lists)) <= LIMITS.copy);
+    assert.equal(lists.jobs.length, LIMITS.jobs + LIMITS.newJobs);
+    assert.ok(lists.jobs.every(one => one.about.length >= 1000 && one.reason && one.fits.length && one.check.length && one.does.length === 3 && one.salary && one.technologies));
+  }
+});
