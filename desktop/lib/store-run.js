@@ -43,12 +43,12 @@ async function noted(storage, readLinks) {
 /**
  * -> {run(), changed(name, value), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'restarted' | 'many gone' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
  * `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
-export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
+export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, told = () => {}, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
   const use = {agreed: storeConsent.agreed, copyKept: storeConsent.copyKept, readLinks, readTables, pushStore, ...parts};
   let running = null, waitUntil = 0, waitedOn = '';
   const yes = () => storage.settings().storeConsent?.yes?.at || '';   // a new yes ends the wait: the person did what a refusal asks for
   const kept = () => ({stopped: storage.settings().storeStopped || null, copiedAt: storage.settings().storeCopiedAt || null});
-  const say = patch => { const was = kept(); if (Object.entries(patch).some(([key, value]) => was[key] !== value)) storage.saveSettings({...('stopped' in patch ? {storeStopped: patch.stopped} : {}), ...('copiedAt' in patch ? {storeCopiedAt: patch.copiedAt} : {})}); };
+  const say = patch => { const was = kept(); if (Object.entries(patch).some(([key, value]) => was[key] !== value)) { storage.saveSettings({...('stopped' in patch ? {storeStopped: patch.stopped} : {}), ...('copiedAt' in patch ? {storeCopiedAt: patch.copiedAt} : {})}); told(); } };
   const off = () => demo || !storeConsent.storeOn(env);
 
   async function once() {

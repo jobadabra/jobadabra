@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
-const {WORDS, keepCopy, mayGo, rowOf, stateLines, stop} = await import('../../../renderer/pages/store-kept.js');
+const {WORDS, keepCopy, mayGo, follow, rowOf, stateLines, stop} = await import('../../../renderer/pages/store-kept.js');
 const AT = '2020-12-28T12:00:00Z';
 
 test('one line with its date; nothing without a yes or while the store is off; an unconfirmed deletion keeps its line and says so', () => {
@@ -81,5 +81,43 @@ test('when it cannot be known whether there is a copy, the question is asked: no
     const asked = [];
     assert.equal(await mayGo('Off?', 'Turn off', {pilot: {storeConsentHeld}, ask: async words => { asked.push(words.text); return false; }, wait: 5}), false);
     assert.deepEqual(asked, [WORDS.goes]);
+  }
+});
+
+test('the lines are drawn again when a round of copying ends, with no new request to our site', async () => {
+  const now = '2026-12-31T17:05:00.000Z', drawn = [];
+  let ended = null, copiedAt = null;
+  follow({onStoreCopied: callback => { ended = callback; }, storeCopyState: async () => ({copiedAt})}, () => ({at: AT, owed: false}), lines => drawn.push(lines));
+  copiedAt = now;
+  await ended();
+  assert.deepEqual(drawn, [stateLines({at: AT, owed: false}, {copiedAt: now})]);
+});
+
+// Why (1 Jan 2027, review of #5587): a read started by a round of copying could answer after "Stop and delete" and put the old line back.
+test('a round that ends just as the copy is taken back does not draw the old line again, and a failed read draws nothing', async () => {
+  const drawn = [], answers = [];
+  let ended = null, held = {at: AT, owed: false};
+  follow({onStoreCopied: callback => { ended = callback; }, storeCopyState: () => new Promise((resolve, reject) => answers.push({resolve, reject}))}, () => held, lines => drawn.push(lines));
+  const first = ended();
+  held = {at: '', owed: false};   // "Stop and delete" went through while the read was on its way
+  answers[0].resolve({copiedAt: AT}); await first;
+  assert.deepEqual(drawn, [[]]);
+  held = {at: AT, owed: false};
+  const older = ended(), newer = ended();
+  answers[2].resolve({copiedAt: AT}); await newer;
+  answers[1].resolve({copiedAt: null}); await older;
+  assert.deepEqual(drawn.slice(1), [stateLines(held, {copiedAt: AT})], 'the overtaken answer is dropped');
+  const failed = ended();
+  answers[3].reject(new Error('gone')); await failed;
+  assert.equal(drawn.length, 2);
+});
+
+// Why (1 Jan 2027, Robot check's rehearsal): "Keep a copy" in Settings, with an iPhone already connected, never led to the iPhone's question.
+test('"Keep a copy" in Settings leads to the next question that is due, only after a yes that was kept', async () => {
+  for (const [said, give, asks] of [[true, true, 1], [false, true, 0], [true, false, 0]]) {
+    let due = 0;
+    const pilot = {storeConsentOpen: async () => true, storeConsentGive: async () => ({ok: give}), storeAskDue: async () => { due++; return null; }};
+    await keepCopy({pilot, told: () => {}, ask: async ({pilot: p}) => said && (await p.storeConsentGive()).ok === true});
+    assert.equal(due, asks, JSON.stringify([said, give]));
   }
 });

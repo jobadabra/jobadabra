@@ -410,3 +410,19 @@ test('held, knew of a copy: a silent site leaves it unknown; an answer that show
   moved(storage);
   assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'another account');
 });
+
+// Why (1 Jan 2027, Backup's probe): a proxy's page with 200 read as "no copy", so a delete went on unasked for someone who has one, and what this computer remembered was forgotten.
+test('held: a 200 that is not our site\'s answer is no answer, not "no copy"', async () => {
+  const NOT_OURS = {ok: true};
+  const {storage, options, answers} = quiet({GET: NOT_OURS});
+  assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'never heard of a copy');
+  answers.GET = site({agreedAt: AT});
+  await held(storage, options);
+  answers.GET = NOT_OURS;
+  await consentState(storage, options);
+  assert.deepEqual(await held(storage, options), {at: '', owed: false, unknown: true}, 'knew of one, and still does');
+  answers.GET = site({agreed: true, agreedAt: AT});
+  await consentState(storage, options);
+  answers.GET = NOT_OURS;
+  assert.deepEqual(await held(storage, options), {at: AT, owed: false}, 'its own yes');
+});

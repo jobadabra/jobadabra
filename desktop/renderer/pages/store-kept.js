@@ -8,6 +8,7 @@ import {askConsent} from '../consent-ask.js';
 import {shortDay} from '../date.js';
 import {settingDone} from '../setting-save.js';
 import {askStore} from '../store-consent-ask.js';
+import {offerStore} from '../store-ask-once.js';
 
 export const CHANGED = 'store-consent-changed';   // sent to `window` by whoever records a yes, so the card is read again
 const word = (key, values) => t(`pagesServerCopy.${key}`, values);
@@ -57,24 +58,41 @@ export async function mayGo(title, yes, {pilot = window.pilot, ask = askConsent,
   return !held || !(held.at || held.unknown) || await ask({title, text: WORDS.goes, yes, no: WORDS.cancel, even: true}) === true;
 }
 
-/** Asks the one question again, and says so when our servers did not keep the yes. -> whether there is a yes now. */
-export async function keepCopy({pilot = window.pilot, ask = askStore, told = settingDone} = {}) {
+/** Asks the one question again, and says so when our servers did not keep the yes. After a yes, whatever is due next follows (each iPhone's question, once each: store-ask-once.js).
+ *  -> whether there is a yes now. */
+export async function keepCopy({pilot = window.pilot, ask = askStore, told = settingDone, next = from => offerStore(true, {pressed: true, pilot: from})} = {}) {
   let failed = false;
   const storeConsentGive = async () => { const given = await pilot.storeConsentGive().catch(() => ({ok: false})); failed = !given?.ok; return given; };
   const yes = await ask({pilot: {storeConsentOpen: () => pilot.storeConsentOpen(), storeConsentGive}});
   if (yes || failed) told(yes ? {ok: true} : {ok: false, error: WORDS.failed}, {done: WORDS.kept, target: {card: 'store-kept'}});
+  if (yes) await next(pilot).catch(() => {});   // not asked: it is due again at the next start
   return yes;
 }
 
-let card = null, lead = null, line = null, notes = null, press = null;
+/** -> a function that takes a turn at drawing and answers whether it is still the latest: an answer that was overtaken is dropped. */
+const turns = () => { let latest = 0; return () => { const mine = ++latest; return () => mine === latest; }; };
+const lineTurn = turns();
+
+/** Draws the lines of how far the copy is again whenever a round of copying ends. `held`: () -> what the card last read of the yes (no new request to our site for it), read once the
+ *  round's state is in; `draw`(lines). A state that could not be read, or was overtaken, draws nothing. */
+export function follow(pilot, held, draw, turn = lineTurn) {
+  pilot.onStoreCopied(async () => {
+    const still = turn(), state = await pilot.storeCopyState().catch(() => null);
+    if (state && still()) draw(stateLines(held(), state));
+  });
+}
+
+let card = null, lead = null, line = null, notes = null, press = null, shown = null;
+const drawLines = lines => notes.replaceChildren(...lines.map(text => el('p', 'small', text)));
 /** Reads what is held and draws the card again. */
 export async function refresh() {
-  const held = await window.pilot.storeConsentHeld().catch(() => null), nothing = !!held && !held.at && !held.owed;
+  const held = shown = await window.pilot.storeConsentHeld().catch(() => null), nothing = !!held && !held.at && !held.owed;
   const open = nothing && await window.pilot.storeConsentOpen().catch(() => false);
   const row = rowOf(held, open, open && await window.pilot.restoreOffered().then(offered => offered === true, () => false));
   card.hidden = !row;
   if (!row) return;
-  notes.replaceChildren(...stateLines(held, await window.pilot.storeCopyState().catch(() => ({}))).map(text => el('p', 'small', text)));
+  const still = lineTurn(), state = await window.pilot.storeCopyState().catch(() => ({}));
+  if (still()) drawLines(stateLines(shown, state));
   line.textContent = row.line; press.textContent = row.button;
   press.className = row.button === WORDS.stop ? 'danger-outline' : 'secondary';
   lead.hidden = row.button === WORDS.keep;   // it speaks of what they agreed to
@@ -92,6 +110,7 @@ export function init() {
   card.append(el('div', 'summary-head', el('h3', '', WORDS.title)), lead, row);
   document.getElementById('setting-store').after(card);
   window.addEventListener(CHANGED, refresh);
+  follow(window.pilot, () => shown, drawLines);
   document.addEventListener('page-opened', event => { if (event.detail === 'settings') refresh(); });   // copied again since
   refresh();
 }

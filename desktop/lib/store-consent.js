@@ -80,7 +80,7 @@ const note = (storage, theirs) => { if (!kept(storage).known && (theirs.open ===
 // What a delete asks from while our site is silent (`there`): the last answer showed a yes or a copy's date, not merely an open store. Forgotten on a confirmed delete, an answer that shows none, and another
 // account (lib/account-move.js drops all of storeConsent). Left open: a yes given on another computer since, with the site silent right now.
 const shows = theirs => theirs.agreed === true || !!theirs.agreedAt;
-const remember = (storage, there) => { if (!!kept(storage).there !== there) keep(storage, {there}); };
+const remember = (storage, answer) => { if (answer && !!kept(storage).there !== shows(answer)) keep(storage, {there: shows(answer)}); };   // `answer`: the site's `store` object, absent when it gave none
 
 /** Whether this computer keeps a yes, also one to older words: the account then has had a copy, which another of its computers may be sending for (lib/send-owner.js). */
 export const yesKept = storage => !!kept(storage).yes;
@@ -118,7 +118,7 @@ export async function consentState(storage, options = {}) {
   const got = await hosted.call(storage, ROUTE, options);
   const theirs = (got.ok && got[KIND]) || {};
   note(storage, theirs);
-  if (got.ok) remember(storage, shows(theirs));
+  remember(storage, got.ok && got[KIND]);
   if (theirs.open !== true || theirs.version !== WORDS_VERSION || closedNow(storage)) return closed();
   if (theirs.version === kept(storage).yes?.version && (theirs.agreedAt || '') !== kept(storage).yes.at) { forgetPhones(storage); forgetCopied(storage); }   // deleted, and perhaps agreed to again, on another computer
   // Not agreed, yet with a date: a yes to older words, whose copy is still there.
@@ -142,7 +142,7 @@ export async function accountYes(storage, {fetcher = globalThis.fetch, ...option
   if (!got.ok) return got.error === hosted.NO_ANSWER || got.status === 429 || got.status >= 500 ? 'silent' : 'no';
   const theirs = got[KIND] || {};
   note(storage, theirs);
-  remember(storage, shows(theirs));
+  remember(storage, got[KIND]);
   if (theirs.open !== true || theirs.version !== WORDS_VERSION || theirs.agreed !== true || kept(storage).owed) return 'no';
   keep(storage, {yes: yesAt(storage, WORDS_VERSION, theirs.agreedAt || '')});   // keeps whose copy it is
   return closedNow(storage) ? 'silent' : 'yes';
@@ -156,10 +156,11 @@ export async function held(storage, {fetcher = globalThis.fetch, wait = HELD_MS,
   const deadline = AbortSignal.timeout(wait), within = {...options, fetcher: (url, init) => fetcher(url, {...init, signal: deadline})};
   await repeatWithdrawn(storage, within);
   const got = await hosted.call(storage, ROUTE, within);
-  if (got.ok) remember(storage, shows(got.store || {}));
+  const answer = got.ok && got.store;   // a 200 without it is not our site speaking (a proxy's page): no answer, not "no copy"
+  remember(storage, answer);
   const {yes, owed, there} = kept(storage);
-  const at = (got.ok ? got.store?.agreedAt : yes?.at) || '';
-  const silent = !got.ok && (got.error === hosted.NO_ANSWER || got.status === 401 || got.status === 429 || got.status >= 500);
+  const at = (answer ? answer.agreedAt : yes?.at) || '';
+  const silent = !answer && (got.ok || got.error === hosted.NO_ANSWER || got.status === 401 || got.status === 429 || got.status >= 500);
   const unknown = silent && !at && !!(yes || owed || there);
   return {at, owed: !!owed || (deleting(storage) && !!(at || yes)), ...(unknown ? {unknown} : {})};
 }
