@@ -34,31 +34,33 @@ export const shownSteps = focus => focus.filter(item => item.done !== true && it
 /** The Applying rows that are shown, in the order they go in. A Sent row with no day is not shown: nothing says it is from this week. */
 export const shownApplying = (applying, now = Date.now()) => applying.filter(row => STAGES.includes(row.stage) && (row.stage !== 'sent' || now - Date.parse(row.sentAt) <= LIMITS.sentDays * DAY)).slice(0, LIMITS.applying);
 
-/**
- * The copy is never over LIMITS.copy, and no job is dropped. Postings give way first (short ones go whole, only the longest are cut, all to the same length), then the lines of the lists,
- * then the facts of the weakest jobs, and for rows that are still too long, their own words.
- */
-function fit(lists) {
-  const size = () => Buffer.byteLength(JSON.stringify(lists)), over = () => size() > LIMITS.copy;
-  if (!over()) return lists;
+const size = lists => Buffer.byteLength(JSON.stringify(lists));
+const over = lists => size(lists) > LIMITS.copy;
+
+/** Short postings go whole; only the longest are cut, all to the same length, the longest that fits. */
+function trimPostings(lists) {
   const whole = lists.jobs.map(one => one.about), trim = most => lists.jobs.forEach((one, n) => { one.about = most ? text(whole[n], most) : ''; });
   let low = 0, high = LIMITS.about;
   while (low < high) {
     const most = Math.ceil((low + high) / 2);
     trim(most);
-    if (over()) high = most - 1; else low = most;
+    if (over(lists)) high = most - 1; else low = most;
   }
   trim(low);
-  for (const most of [6, 3]) { if (!over()) return lists; for (const one of lists.jobs) for (const name of LISTS) one[name] = one[name].slice(0, most); }
-  for (const one of [...lists.jobs].sort((a, b) => (a.fit ?? -1) - (b.fit ?? -1))) {
-    if (!over()) return lists;
-    for (const name of LISTS) one[name] = [];
-    for (const name of FACT_WORDS) one[name] = '';
-  }
-  for (const most of [150, 80, 40]) {
-    if (!over()) break;
-    for (const one of [...lists.jobs, ...lists.applying, ...lists.focus]) for (const name of WORDS) if (typeof one[name] === 'string') one[name] = text(one[name], most);
-  }
+}
+const shortenLines = most => lists => { for (const one of lists.jobs) for (const name of LISTS) one[name] = one[name].slice(0, most); };
+const bare = one => { for (const name of LISTS) one[name] = []; for (const name of FACT_WORDS) one[name] = ''; };
+function dropWeakFacts(lists) {
+  for (const one of [...lists.jobs].sort((a, b) => (a.fit ?? -1) - (b.fit ?? -1))) { if (!over(lists)) return; bare(one); }
+}
+const shortenWords = most => lists => { for (const one of [...lists.jobs, ...lists.applying, ...lists.focus]) for (const name of WORDS) if (typeof one[name] === 'string') one[name] = text(one[name], most); };
+
+/**
+ * The copy is never over LIMITS.copy, and no job is dropped. Postings give way first, then the lines of the lists, then the facts of the weakest jobs,
+ * and for rows that are still too long, their own words.
+ */
+function fit(lists) {
+  for (const give of [trimPostings, shortenLines(6), shortenLines(3), dropWeakFacts, shortenWords(150), shortenWords(80), shortenWords(40)]) if (over(lists)) give(lists);
   return lists;
 }
 
