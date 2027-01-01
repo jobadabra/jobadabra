@@ -105,7 +105,8 @@ export async function give(storage, options = {}) {
 
 /** Taken back: gone here at once, then told to the site (again later when it does not answer). -> {ok: true} when the site confirmed. */
 export async function withdraw(storage, options = {}) {
-  if (!usable() || movedUnseen(storage)) return {ok: false, error: 'not available'};   // pressed on a card drawn before this computer changed accounts
+  if (!usable()) return {ok: false, error: 'not available'};
+  if (movedUnseen(storage)) return {ok: false, stored: true};   // pressed on a card drawn before this computer changed accounts
   keep(storage, {yes: null, owed: Date.now()});
   storeId.forget(storage);
   // The site keeps each phone's "Allow" inside the copy, so it goes too: with a new yes each phone is asked again (store-ask.js), or it would stay shut out unasked.

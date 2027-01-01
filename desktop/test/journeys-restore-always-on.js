@@ -10,6 +10,7 @@ import {listBoardsWith} from '../lib/hosted-search.js';
 import {registerNotifyHandlers} from '../lib/notify-handlers.js';
 import {asked, check, settle} from '../lib/quit-always-on.js';
 import {leftToReconnect} from '../renderer/after-import-model.js';
+import {model} from '../renderer/hosted-words.js';
 
 const ME = 'alex@example.com', KEY = `JPF1.install-0002.${'a'.repeat(32)}`;
 const OLD = {profile: 'Alex, a nurse in Bern', search: {target_roles: ['nurse']}};
@@ -49,7 +50,7 @@ function world(t, files = {}) {
     return Response.json(body, {status});
   });
   registerNotifyHandlers({ipcMain: {handle: (name, run) => handles.set(name, run)}, storage, DEMO: false, log: () => {}});
-  const start = () => registerHostedHandlers({DEMO: false, dialog: {}, engine: async () => ({code: 0, stdout: ''}), getWindow: () => null, ipcMain: {handle: (name, run) => handles.set(name, run)}, powerMonitor: null, storage, toWindow: () => {}});
+  const start = () => registerHostedHandlers({DEMO: false, dialog: {}, forgetPhones: async () => { site.phonesForgotten = true; }, engine: async () => ({code: 0, stdout: ''}), getWindow: () => null, ipcMain: {handle: (name, run) => handles.set(name, run)}, powerMonitor: null, storage, toWindow: () => {}});
   start();
   return {kept, site, storage, restart: start, pulled: () => new Promise(resolve => setTimeout(resolve, 50)), invoke: (name, ...args) => handles.get(name)({}, ...args)};
 }
@@ -281,4 +282,16 @@ test('scenario: taking back the yes to the copy was not confirmed yet: a code wa
   site.takesBack = true;
   assert.equal((await invoke('notifyJoin', '123456')).ok, true);
   assert.deepEqual([site.takenBackOf, site.mine, kept.storeConsent], ['new@example.com', true, null]);
+});
+
+test('scenario: "Delete server data" on a card drawn before this computer changed accounts: nothing is deleted, the phones stay, and a delete asked for while the move was open is said to be undone', async t => {
+  const w = await unsure(t, 'answer'), {site, kept, invoke} = w;
+  assert.equal((await invoke('hostedDelete')).ok, false, 'the site cannot be asked: owed');
+  site.phonesForgotten = false;
+  later(w);
+  assert.deepEqual(await invoke('hostedDelete'), {ok: false, stored: true});
+  assert.deepEqual([site.phonesForgotten, site.deleted, site.copy, kept.hostedSearch.deleteOwed], [false, 0, OLD, false]);
+  const shown = await invoke('hostedState');
+  assert.equal(shown.notDeletedThere, true);
+  assert.match(model(shown).held, /^Not deleted: this computer changed accounts first/);
 });

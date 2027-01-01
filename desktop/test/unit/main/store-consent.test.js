@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
 import {WORDS_VERSION, agreed, consentState, copyKept, erasedHere, forgetPhones, give, held, open, repeatWithdrawn, withdraw} from '../../../lib/store-consent.js';
 import {due as askDue, shown} from '../../../lib/store-ask.js';
-import {began, moved, seen, settled} from '../../../lib/account-move.js';
+import {began, moved, notDeletedThere, seen, settle, settled} from '../../../lib/account-move.js';
 import {deleteData, turnOff} from '../../../lib/hosted-search.js';
 
 const AT = '2026-12-31T10:00:00.000Z';
@@ -174,6 +174,20 @@ test('on another account: the old account\'s yes and its unconfirmed withdrawal 
     seen(storage);
     assert.equal((await give(storage, options)).ok, true);
     assert.equal(agreed(storage), true, 'a new yes is for this account');
+  }
+});
+
+test('a delete asked for while the move was open is said to be undone afterwards, for 14 days or until the next move', async () => {
+  for (const ask of [async w => { await withdraw(w.storage, w.options); }, async w => { w.storage.saveSettings({hostedSearch: {deleteOwed: true}}); }, null]) {
+    const w = rig();
+    w.storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}, owed: 0}});
+    began(w.storage, 'b@example.com');
+    await ask?.(w);
+    assert.equal(await settle(w.storage, async () => ({ok: true, email: 'b@example.com'})), 'moved');
+    assert.equal(notDeletedThere(w.storage), !!ask);
+    assert.equal(notDeletedThere(w.storage, Date.now() + 15 * 86400000), false);
+    moved(w.storage);
+    assert.equal(notDeletedThere(w.storage), false);
   }
 });
 

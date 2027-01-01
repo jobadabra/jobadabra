@@ -41,7 +41,7 @@ function heldLine(mine, now) {
 //   shared: the address Settings → Notifications keeps, the one Always on uses (#1711, owner 27 Oct 2026: one shared e-mail). asksEmail: there is none yet,
 //   and the button goes to Notifications to add it.
 export function model(mine = {}, schedule = null, now = new Date(), shared = '', mail = null) {
-  return {...view(mine, schedule, now, shared, mail), held: heldLine(mine, now), erase: !mine.on && !!mine.copiedAt};
+  return {...view(mine, schedule, now, shared, mail), held: [heldLine(mine, now), mine.notDeletedThere && t('pagesServerCopy.leftThere')].filter(Boolean).join(' '), erase: !mine.on && !!mine.copiedAt};
 }
 function view(mine, schedule, now, shared, mail) {
   // After an import, until our site answered (lib/hosted-search.js askAfterImport): neither On nor Off is known, so neither is said, and no button acts on a guess.

@@ -21,7 +21,7 @@ const TIED = ['telemetryId', ...TOKENS, 'deviceProof', 'plan', 'trialServer'];  
 const ADDRESS = ['notifyEmail', 'notifyEmailAt', 'notifyJoin', 'emailConsent'];
 // What this computer last said about what our servers do for it. On the same computer a file's older answer never wins: Always on would look off while it runs, or a delete long done would be asked again.
 // So does the open question which account it is on (lib/account-move.js): another computer's would hold this one's uploads back.
-const ANSWERS = ['hostedSearch', 'phoneTelegram', 'cloudConsent', 'heldCopy', 'alwaysOnGmail', 'accountCheck', 'accountMoved'];
+const ANSWERS = ['hostedSearch', 'phoneTelegram', 'cloudConsent', 'heldCopy', 'alwaysOnGmail', 'accountCheck', 'accountMoved', 'accountLeft'];
 const SECRETS = [TRIAL_KEY, REPO_KEY, DEVICE_SECRET], SLOT = 'ANTHROPIC_API_KEY';
 const pick = (from, names) => Object.fromEntries(names.filter(name => from[name] !== undefined).map(name => [name, from[name]]));
 const keyFor = (key, install) => String(key || '').startsWith(`JPF1.${install}.`);

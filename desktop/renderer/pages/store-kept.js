@@ -32,7 +32,7 @@ export function rowOf(held, open = false, back = false) {
 export async function stop({again = false, pilot = window.pilot, ask = askConsent, told = settingDone} = {}) {
   if (!again && await ask({title: WORDS.ask, text: WORDS.text, yes: WORDS.stop, no: WORDS.cancel, even: true}) !== true) return 'none';
   const done = await pilot.storeConsentWithdraw().catch(() => ({ok: false}));
-  told(done.ok ? {ok: true} : {ok: false, error: WORDS.later}, {done: WORDS.deleted, body: WORDS.stays, target: done.ok ? null : {card: 'store-kept'}});
+  told(done.ok ? {ok: true} : {ok: false, error: done.stored ? word('leftThere') : WORDS.later}, {done: WORDS.deleted, body: WORDS.stays, target: done.ok ? null : {card: 'store-kept'}});
   return done.ok ? 'deleted' : 'later';
 }
 

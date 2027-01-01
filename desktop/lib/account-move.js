@@ -46,10 +46,15 @@ export const began = (storage, to) => storage.saveSettings({accountCheck: {to: l
 export const settled = storage => { if (unsure(storage)) storage.saveSettings({accountCheck: null}); };
 // The yes to the account's copy, and what follows from it (lib/settings-snapshot.js storeConsent), belong to the account it left: kept, they would copy to the other account, or delete its copy, unasked.
 const STORE = ['storeConsent', 'storeId', 'storeStopped', 'storeCopiedAt', 'storeAsked'];
+// A delete the person asked for while the move was still open can no longer be done from here (the old account does not know this computer any more), so the card says so for a while (Server applying's read, 1 Jan 2027).
+const TELL_MS = 14 * 24 * 3600 * 1000;
+const leftBehind = ({hostedSearch: always, storeConsent, accountLeft}) => (always?.deleteOwed || always?.ask?.owed || storeConsent?.owed ? {accountLeft: {at: new Date().toISOString()}} : accountLeft ? {accountLeft: null} : {});
+/** Whether a delete asked for here was left undone at the account this computer moved away from. */
+export const notDeletedThere = (storage, now = Date.now()) => now - Date.parse(storage.settings().accountLeft?.at) < TELL_MS;
 const noStore = storage => Object.fromEntries(STORE.filter(key => storage.settings()[key] != null).map(key => [key, null]));
 /** It is on the other account: Always on is off here and no copy there counts as ours, so the next "Turn on" asks. A delete still owed was for the account it left, and must never reach this one. */
 export function moved(storage) {
-  storage.saveSettings({...noStore(storage), accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false, ask: undefined}});
+  storage.saveSettings({...leftBehind(storage.settings()), ...noStore(storage), accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false, ask: undefined}});
   log('hosted', 'this computer is on another account now: Always on is off here');
 }
 
