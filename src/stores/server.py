@@ -429,7 +429,7 @@ def open_store(env=None, site=None):
     env = cache_env(os.environ if env is None else env)
     if site is None and env.get('JOBADABRA_DEVICE_TOKEN'):
         from .site_http import SITE, HttpSite   # it names this module's exceptions
-        site = HttpSite(env['JOBADABRA_DEVICE_TOKEN'], env.get('JOBADABRA_SITE') or SITE, env.get('JOBADABRA_MOVE', ''))
+        site = HttpSite(env['JOBADABRA_DEVICE_TOKEN'], env.get('JOBADABRA_SITE') or SITE, env.get('JOBADABRA_MOVE', ''), bool(env.get('JOBADABRA_PATIENT')))
     cache = sqlite.open_store(env)
     db, folder = cache.applications.db, sqlite.root(env)
     cache.applications, cache.matches = Applications(db, folder / 'files'), server_files.Matches(db)

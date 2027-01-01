@@ -90,15 +90,17 @@ class HttpSite:
     """`token`: this device's credential (DT1.…). Every method raises SignedOut on 401, StoreChanged on 409 "store changed", NoConsent on 403,
     and OSError for the rest (offline, 429, 503, an answer that is not ours): the caller keeps its queue and asks again later."""
 
-    def __init__(self, token, site=SITE, move=''):
-        """`move`: the id of the move this run belongs to; while one fills or empties the account, the site takes nothing without it."""
+    def __init__(self, token, site=SITE, move='', patient=False):
+        """`move`: the id of the move this run belongs to; while one fills or empties the account, the site takes nothing without it.
+        `patient`: a move's run that has no such id yet (the way back reads long before it freezes the account): it waits as a move does."""
         self.token, self.site, self.move = token, _checked(site), {'move': move} if move else {}
+        self.patient = bool(move) or patient
         self.opener = urllib.request.build_opener(_NoRedirect())
 
     def _post(self, path, body, content_type='application/json'):
         """A move sends much at once: where the site says "too many" it waits as long as the site asks (up to a minute, its own count) and goes on, and one that is away for a moment is asked again
         after a growing pause. Everything else gives up and asks again later."""
-        waits, pauses = (WAITS, list(AGAIN_S)) if self.move else (0, [])
+        waits, pauses = (WAITS, list(AGAIN_S)) if self.patient else (0, [])
         while True:
             try:
                 return self._posted(path, body, content_type)

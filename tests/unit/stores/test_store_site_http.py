@@ -53,6 +53,19 @@ class SiteHttpTests(unittest.TestCase):
         site.get_file('f1', None)
         self.assertEqual([body.get('move') for _, _, body in Handler.seen], ['move-1', 'move-1'])
 
+    def test_the_way_back_waits_before_it_has_a_move_id_and_still_names_none(self):
+        """Why (2 Jan 2027): one "too many" stopped Move back, which reads long before it freezes the account."""
+        with mock.patch.object(site_http, 'time') as clock:
+            site = site_http.HttpSite('DT1.made-up', self.url, patient=True)
+            Handler.answers = [(429, {})] * 3
+            self.assertEqual(site.sync([self.op], 0, None)['results'][0]['status'], 'ok')
+            self.assertEqual(clock.sleep.call_count, 3)
+            self.assertNotIn('move', Handler.seen[-1][2])
+            Handler.answers = [(429, {})] * 9
+            with self.assertRaises(OSError):
+                site.sync([self.op], 0, None)
+            self.assertEqual(clock.sleep.call_count, 3 + site_http.WAITS, 'it ends')
+
     def test_a_move_waits_where_the_site_says_too_many_and_daily_use_does_not(self):
         # site_http's own name for `time`, never the module's sleep: other tests' threads pause too, and were counted (CI, 2 Jan 2027: 207 for 2)
         with mock.patch.object(site_http, 'time') as clock:
