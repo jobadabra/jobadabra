@@ -91,13 +91,16 @@ def sender(site, token, opener=urllib.request.urlopen):
         request = urllib.request.Request(f'{site}/api/store/prepare', data=json.dumps(body).encode(), method='POST',
                                          headers={'x-run-token': token, 'content-type': 'application/json', 'User-Agent': 'Jobadabra-prepare'})
         try:
-            with opener(request, timeout=180) as reply:
-                return json.load(reply)
-        except urllib.error.HTTPError as error:
             try:
-                return json.load(error)
-            except ValueError:
-                return {'ok': False, 'error': f'site {error.code}'}
+                with opener(request, timeout=180) as reply:
+                    return json.load(reply)
+            except urllib.error.HTTPError as error:
+                try:
+                    return json.load(error)
+                except ValueError:
+                    return {'ok': False, 'error': f'site {error.code}'}
+        except (OSError, ValueError):   # no network, a timeout, or a page that is not our route's answer
+            return {'ok': False, 'error': 'site unreachable'}
 
     return send
 

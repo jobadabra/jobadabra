@@ -1,8 +1,10 @@
 """One job's kit drafted from the account's copy (src/hosted_prepare_kit.py), with a fake route and a fake AI. Invented person and job. Guard: privacy — without it a private
 answer could be kept on our server, or an AI asked after the person took their yes back."""
+import io
 import json
 import os
 import unittest
+import urllib.error
 
 from src import hosted_prepare_kit, paths
 
@@ -59,6 +61,16 @@ class PrepareKit(unittest.TestCase):
         for world, why in ((World(job={**JOB, 'description': ''}), 'no-posting'), (World(inputs=None), 'no-inputs'), (World(answers=''), 'no-inputs')):
             self.assertEqual(hosted_prepare_kit.run(world.send), {'ok': False, 'error': why})
             self.assertEqual((world.asked, world.actions()), ([], ['read']))
+
+    def test_a_site_that_cannot_be_reached_is_said_as_such(self):
+        def down(request, timeout):
+            raise urllib.error.URLError('no route')
+
+        def not_ours(request, timeout):
+            return io.BytesIO(b'<html>')
+
+        for opener in (down, not_ours):
+            self.assertEqual(hosted_prepare_kit.sender('https://x', 't', opener)({'action': 'read'}), {'ok': False, 'error': 'site unreachable'})
 
 
 if __name__ == '__main__':
