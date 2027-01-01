@@ -134,7 +134,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return await save(app, {...state, ...checkAfter(state, reason), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     } finally { if (lowers && (storedMax(app.apply_readiness) !== BACKGROUND || whyOfHandoff(reason) === WALL)) await markBackground(app, whyOfHandoff(reason)); }
   };
-  const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, settleOpen, watch, askAfterTheirPress, hasReservation, reservations} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load, save: (...given) => save(...given)});
+  const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, settleOpen, settleRefused, watch, askAfterTheirPress, hasReservation, reservations} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load, save: (...given) => save(...given)});
   const {recoverBeforePress, requeue, goOn} = createRestartRecovery({save: (...given) => save(...given), manual: (...given) => manual(...given), hasReservation: app => hasReservation(app), limited: (...given) => limited(...given), stopped, realNow, log});   // lib/background-apply-restart.js
   const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, reserveBehind, openPress, watch, sendOwner, now, realNow, uuid});
   /** The stored run. `known`: what this app last wrote of it will do (nothing is decided on it). */
@@ -199,8 +199,9 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
   const takeRefusal = async (app, url, state, session, missing) => {
     const attempt = state.attempt || state.refusedPress || uuid();
     if (!await hasReservation(app)) await reserveFor(app, session, attempt, 'Your Submit on the page');
-    await settleOpen(app, session); sendOwner.chromeEnded(url, 'no');
-    return save(app, refusedState({...state, personPressAt: 0}, {missing, attempt, at: now(), realAt: realNow()}));
+    const {left, at} = state.attempt ? {left: false, at: 0} : await settleRefused(app, session);   // with an attempt it was the app's own press, never a noted one
+    if (!left) sendOwner.chromeEnded(url, 'no');
+    return save(app, refusedState({...state, personPressAt: at}, {missing, attempt, at: now(), realAt: realNow()}));
   };
   // A prepared window move holds this application's turn until its destination confirms the handoff.
   async function handoff(url, session, owner, reason = 'needs_user', prepare, stopSource = '', afterPress = '', readAt = 0, missing = []) {

@@ -11,6 +11,7 @@ const judged = {answer: 'ready', step: 'final', submitControl: 'Send application
 async function ready({add = null, mode = 'fill', onAsk = null} = {}) {
   const sections = new Map(), events = [], told = [];
   const call = async (_s, entity, method, args) => {
+    if (entity === 'applications' && method === 'get' && slow.next) { const wait = slow.next; slow.next = null; await wait; }
     if (entity === 'applications' && method === 'get') return args.url === URL ? {id: 'job', url: URL, stage: 'Kit ready'} : null;
     if (method === 'section') return args.name.endsWith('Application kit') ? '```json\n{"eligible":true,"answers":[]}\n```' : sections.get(`${args.app_id}:${args.name}`) || '';
     if (method === 'set_section') { sections.set(`${args.app_id}:${args.name}`, args.markdown); return null; }
@@ -21,12 +22,13 @@ async function ready({add = null, mode = 'fill', onAsk = null} = {}) {
   const note = name => (...given) => { told.push([name, ...given.slice(1)]); };
   const sendOwner = {ask: async () => { onAsk?.(made); return {ok: true, attempt: ''}; }, tell() {}, hold() {}, give() {}, lateConfirmed() {}, saved() {}, renew() {}, saidNo: note('saidNo'), chromePressed: note('pressed'), chromeEnded: note('ended')};
   let n = 0, made = null;
+  const slow = {next: null};
   const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => `attempt-${++n}`, sendOwner});
   made = store;
   await store.queue(URL, SESSION, mode, {mode, chosenAt: '2027-01-01T11:00:00Z', autoConfirmedAt: '2027-01-01T11:00:00Z'});
   await store.claim(URL, SESSION, OWNER);
   assert.equal((await store.ready(URL, SESSION, OWNER, judged)).state, mode === 'fill' ? 'ready_for_review' : 'waiting_to_submit');
-  return {store, events, told};
+  return {store, events, told, slow};
 }
 const chrome = {session: SESSION, press: NOW};
 async function appSend(store) {
@@ -165,4 +167,34 @@ test('a Full automation item waiting to send has its button named for the view, 
     background: () => ({submitControl: async (...given) => { seen.push(given); return ''; }, personPress: async () => {}})});
   await note(SESSION, {send: async () => ({result: {value: true}})}, {t: 'key', key: 'Enter'});
   assert.deepEqual(seen, [[SESSION, null, {seen: true}]]);
+});
+
+// Why (1 Jan 2027, Server applying's re-read; A34: a sent form may come back empty): a refusal of a later press freed the earlier one, which may have sent it.
+for (const [how, refuse] of [['a field named', store => store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period'])],
+  ['the extension\'s "refused"', store => store.pressRefused(URL, chrome)],
+  ['both, "refused" first', async store => { await store.pressRefused(URL, chrome); await store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period']); }]]) {
+  test(`a later press refused (${how}) frees only itself: the earlier one still holds, here and at our site`, async () => {
+    const {store, told} = await ready();
+    await store.pressedInChrome(URL, {session: SESSION, press: NOW - 60000, view: true});
+    await store.pressedInChrome(URL, {...chrome, view: true});
+    await refuse(store);
+    assert.deepEqual(told.filter(([name]) => name === 'ended'), [], 'our site is not told "not sent"');
+    const state = await store.read(URL);
+    assert.equal(state.personPressAt, NOW - 60000);
+    if (state.state !== 'ready_for_review') { await store.resume(URL, SESSION, OWNER); await store.ready(URL, SESSION, OWNER, judged); }
+    assert.equal((await appSend(store)).pressed, 0);
+  });
+}
+
+test('a click still being written when a Send starts holds that Send', async () => {
+  for (const mode of ['fill', 'auto']) {
+    const {store, slow} = await ready({mode});
+    let release;
+    slow.next = new Promise(done => { release = done; });
+    const clicked = store.pressedInChrome(URL, {...chrome, view: true});
+    if (mode === 'auto') assert.equal((await store.reserve(URL, SESSION, OWNER, judged, {auto: {waitMin: 0}})).submit, false);
+    else assert.equal((await appSend(store)).pressed, 0);
+    release();
+    await clicked;
+  }
 });

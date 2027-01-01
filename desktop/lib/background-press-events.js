@@ -52,22 +52,27 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
    * The person's Submit in their own Chrome (extension/messages-learning.js): an event of its own kind, so it outlives the run's state. `reserve` and `sendToCloud` send nothing while one is open.
    * Why not a reservation (A34, agreed with fa, 21 Dec 2026): nobody removes one, so after a press the page refused "Fill it again" would never work on a form that was not sent.
    */
+  const latestOpen = (open, session) => Math.max(0, ...open.filter(each => each.session === session).map(each => each.press));
   // The press is also marked on the run itself, which a quit and a restart read anyway (lib/background-continue.js noPress): no list of events there.
   const mark = async (app, kind, press) => {
     const state = await load(app);
     if (!state) return;
-    const {personPressAt, ...rest} = state;
-    if (kind === PRESSED) await save(app, {...rest, personPressAt: press});
-    else if (personPressAt && Math.abs(personPressAt - press) <= ONE_PRESS_MS) await save(app, rest);
+    if (kind === PRESSED) await save(app, {...state, personPressAt: press});
+    else if (state.personPressAt) await save(app, {...state, personPressAt: latestOpen(await openPresses(app), state.session)});
   };
   const noteChrome = (kind, name) => (url, {session, press, view}) => serial(url, async app => { await ask('events', 'add', {app_id: app.id, kind, at: new Date(realNow()).toISOString(), source: 'Your Submit in Chrome', source_id: `${name}:${session}:${press}`, changes: {session, press, ...(view ? {view} : {})}}); pressLines.chrome(url, press, kind === REFUSED); await mark(app, kind, press); });
   const inChrome = noteChrome(PRESSED, 'chrome-press'), refusedInChrome = noteChrome(REFUSED, 'chrome-refused');
   // Our site hears of a press first: the store's write may take seconds, and a quit in them left the site with nothing (1 Jan 2027).
-  // Counted at once, before any store call: a Send already past its look at the store asks again right before it presses (Server applying, 1 Jan 2027).
-  const noted = new Map();   // url -> how many presses were noted in this run of the app
-  const watch = url => { const before = noted.get(url) || 0; return () => (noted.get(url) || 0) !== before; };
-  const pressedInChrome = (url, press) => { noted.set(url, (noted.get(url) || 0) + 1); sendOwner.chromePressed(url, press); return inChrome(url, press); };
-  const pressRefused = async (url, press) => { await refusedInChrome(url, press); sendOwner.chromeEnded(url, 'no'); };
+  // Counted at once, before any store call: a Send already past its look at the store asks again right before it presses, also for a click still being written (Server applying, 1 Jan 2027).
+  const noted = new Map(), writing = new Map();   // url -> presses noted in this run of the app; those not yet in the store
+  const add = (map, url, by) => map.set(url, (map.get(url) || 0) + by);
+  const watch = url => { const before = noted.get(url) || 0, had = writing.get(url) > 0; return () => had || writing.get(url) > 0 || (noted.get(url) || 0) !== before; };
+  const pressedInChrome = (url, press) => {
+    add(noted, url, 1); add(writing, url, 1); sendOwner.chromePressed(url, press);
+    return inChrome(url, press).finally(() => add(writing, url, -1));
+  };
+  // Our site holds one mark for the job: it is told "not sent" only when no press is left open.
+  const pressRefused = async (url, press) => { await refusedInChrome(url, press); if (!await serial(url, openPress)) sendOwner.chromeEnded(url, 'no'); };
   // Whether a press in Chrome may have arrived: only the page's own refusal of that very press settles it (extension/panel-learn.js refusal), or the person's "No" (settleOpen).
   // One noted by the live view (lib/page-press.js) is stamped by the app a moment before the page's own stamp, so its refusal may be dated either side of it.
   const matches = (each, no) => no.session === each.session && each.press <= no.press + ONE_PRESS_MS && each.press >= no.press - (each.view ? ONE_PRESS_MS : 0);
@@ -76,8 +81,20 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
     return presses.filter(each => !refusals.some(no => matches(each, no)));
   };
   const openPress = async app => (await openPresses(app)).length > 0;
-  /** The person's "No, it wasn't": every press open now is answered by it. With `only`, the presses of that run (the page refused its form). */
-  const settleOpen = async (app, only) => { for (const {session, press} of (await openPresses(app)).filter(each => !only || each.session === only)) await ask('events', 'add', {app_id: app.id, kind: REFUSED, at: new Date(realNow()).toISOString(), source: 'Your Submit in Chrome', source_id: `said-no:${session}:${press}`, changes: {session, press}}); };
+  const settle = async (app, presses, source) => { for (const {session, press} of presses) await ask('events', 'add', {app_id: app.id, kind: REFUSED, at: new Date(realNow()).toISOString(), source, source_id: `said-no:${session}:${press}`, changes: {session, press}}); };
+  /** The person's "No, it wasn't": every press open now is answered by it. */
+  const settleOpen = async app => settle(app, await openPresses(app), 'Your Submit in Chrome');
+  /**
+   * The page named what it needs: that refuses the run's latest press only. An earlier one with no word may have sent the application (a sent form may come back empty), so it stays open.
+   * -> {left: a press of this job is still open, at: this run's latest open one, 0 for none}.
+   */
+  const settleRefused = async (app, session) => {
+    const all = (await ask('events', 'list', {kind: PRESSED})).filter(event => event.app_id === app.id && event.changes?.session === session);
+    const latest = Math.max(0, ...all.map(event => event.changes.press));
+    await settle(app, (await openPresses(app)).filter(each => each.session === session && each.press >= latest - ONE_PRESS_MS), 'Your Submit in Chrome');
+    const open = await openPresses(app);
+    return {left: open.length > 0, at: latestOpen(open, session)};
+  };
   /**
    * What a hand-over means for the person's own Submit on the page. Our site hears of one with no word yet (never a named refusal, never one the extension says did not leave).
    * -> true when their Cancel must be asked "did it go?" instead: their own click may have sent it.
@@ -99,5 +116,5 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
     const state = await load(app);   // the window's record has no humanPressAt: the store's state says whether it was the person's Send, and when
     if (state?.session === item.id && state.state === 'receipt_confirmed' && msOf(state.humanPressAt) > realNow() - WEEK_MS) await reserveMissing(app, state);
   }).catch(error => log('apply', 'a sent Send\'s reservation could not be added at start', {session: item.id, error: String(error?.message || error).slice(0, 120)}))));
-  return {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, settleOpen, watch, askAfterTheirPress, hasReservation, reservations};
+  return {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, settleOpen, settleRefused, watch, askAfterTheirPress, hasReservation, reservations};
 }
