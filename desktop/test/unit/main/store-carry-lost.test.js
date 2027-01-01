@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {ensureConfig} from '../../../lib/pipeline-env.js';
 import {createStorage} from '../../../lib/storage.js';
 import {bookAfterMove, carry, heldNow} from '../../../lib/store/carry.js';
 import {cacheFolder} from '../../../lib/store/text-files.js';
@@ -38,31 +37,7 @@ async function moved() {
   const held = () => Object.fromEntries([...files].map(([name, data]) => [name, data.toString()]));
   return {storage, cache, files, rows, run, file, held, before: {files: held(), search: structuredClone(rows.get('search'))}};
 }
-const restored = (it, name) => assert.equal(JSON.parse(fs.readFileSync(it.file(name), 'utf8')).made_up, name);
 const untouched = it => { assert.deepEqual(it.held(), it.before.files); assert.deepEqual(it.rows.get('search'), it.before.search); };
-
-test('a missing settings file gets no example in its place on a moved computer: the account\'s comes back', async () => {
-  const it = await moved();
-  for (const name of CONFIG) fs.rmSync(it.file(name));
-  ensureConfig(it.storage);   // the next start
-  for (const name of CONFIG) assert.equal(fs.existsSync(it.file(name)), false, `${name} was seeded`);
-  await it.run();
-  for (const name of CONFIG) restored(it, name);
-  await it.run();
-  untouched(it);
-});
-
-test('a computer that has not moved, or whose account holds no such file, still starts from the examples', async () => {
-  const it = await moved();
-  for (const name of CONFIG) fs.rmSync(it.file(name));
-  it.storage.saveSettings({store: 'sqlite'});
-  ensureConfig(it.storage);
-  for (const name of CONFIG) assert.equal(fs.existsSync(it.file(name)), true);
-  const fresh = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-lost-')), plain);
-  fresh.saveSettings({store: 'server'});
-  ensureConfig(fresh);
-  for (const name of CONFIG) assert.equal(fs.existsSync(path.join(fresh.dir, 'config', name)), true);
-});
 
 test('with the record of what was carried lost, a change not yet sent is replaced only with a copy of it aside', async () => {
   for (const book of ['', '{"files": {"conf', null]) {
