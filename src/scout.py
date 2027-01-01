@@ -26,7 +26,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, wait  # noqa: F401 -- scout_run and tests reach scout.ThreadPoolExecutor / scout.wait
 from html import escape
 from pathlib import Path
-from . import budget_tape, read_methods, run_exit, contribute, employer_index, finder_reads, scout_carry, scout_need, scout_overrun, scout_queue, scout_role_search, run_log, scout_core, store, telegram, notification_cards as cards  # noqa: F401 -- retained public names; scout_run uses the scout dependency seam
+from . import budget_tape, read_methods, run_exit, contribute, employer_index, finder_reads, scout_carry, scout_need, scout_overrun, scout_queue, scout_role_search, scout_workable, run_log, scout_core, store, telegram, notification_cards as cards  # noqa: F401 -- retained public names; scout_run uses the scout dependency seam
 from .features import disabled
 from .notion import client as notion, cron_runs  # noqa: F401 -- notion: tests patch scout.notion (its Tracker)
 from .paths import CONFIG, JOBS_DB, load_search_config
@@ -394,6 +394,8 @@ def main():
             print('Feeds by system: ' + ', '.join(f'{system} {n}' for system, n in Counter(f['ats'] for f in feeds_out).most_common()))
             print('Market coverage (our index / jobs.ch): ' + ', '.join(f"{m['term']} {m['ours']}/{m['jobsch']}" for m in stats['market']))
             print(published_line(count, failed, feeds_out))
+            # after the upload: it takes no time from the feed checks
+            scout_workable.run(db, feeds_out + failed, scout_overrun.publish_deadline(started), trial=args.no_upload)
     from .ai import cost as ai_cost
     if ai_cost.SIDE:   # AI ideas, link picks and page reads of this scout run: logged like any AI step
         log['sources'] = dict(ai_cost.SIDE)

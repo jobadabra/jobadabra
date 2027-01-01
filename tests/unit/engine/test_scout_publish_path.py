@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from src import scout, scout_boards, scout_carry, scout_core, scout_overrun, trial
+from src import scout, scout_boards, scout_carry, scout_core, scout_overrun, scout_workable, trial
 from src.ai import cost
 
 
@@ -40,6 +40,7 @@ class PublishPathTest(unittest.TestCase):
                    mock.patch.object(scout, 'publish_summary', lambda *a, **k: 'summary'), mock.patch.object(scout, 'dead_ends', lambda *a, **k: []),
                    mock.patch.object(scout, 'run_record', lambda *a, **k: {}),
                    mock.patch.object(scout_boards, 'run', board_run),
+                   mock.patch.object(scout_workable, 'run', lambda db, feeds, deadline, trial: seen.setdefault('workable', ([f['slug'] for f in feeds], trial))),   # never the real feed
                    mock.patch.object(scout_overrun, 'arm', lambda *a, **k: None)]
         for patch in patches:
             patch.start()
@@ -91,10 +92,13 @@ class PublishPathTest(unittest.TestCase):
             trial_seen = self.run_main(lambda db, **kwargs: [], flags=['--no-upload'])
         self.assertIn('check_deadline', trial_seen, 'the feeds were checked as in a real run')
         self.assertNotIn('board_facts', trial_seen, 'publish_index was never called')
+        self.assertTrue(trial_seen['workable'][1], 'the Workable count is told this is a trial')
         self.assertIn('nothing was uploaded', out.getvalue())
 
     def test_without_the_flag_the_index_is_published(self):
-        self.assertIn('board_facts', self.run_main(lambda db, **kwargs: []))
+        seen = self.run_main(lambda db, **kwargs: [])
+        self.assertIn('board_facts', seen)
+        self.assertEqual(seen['workable'], (['acme'], False), 'the Workable count follows the upload')
 
     def test_a_board_fact_goes_up_with_the_day_it_was_read(self):
         """Why (14 Nov 2026, zb for sa, #4346): a fact went up with no read day and the site stored the publish date, so a board board discovery read on 13 Nov
