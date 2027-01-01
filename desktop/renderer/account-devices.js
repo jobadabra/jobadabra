@@ -44,7 +44,7 @@ export function signInForm(signIn, done) {
     if (!answer.ok) return refused(answer);
     asked = answer.ask;
     code.hidden = check.hidden = false;
-    said.textContent = t('pagesDynamicProfileReady.m285', {value1: answer.minutes || 10});
+    said.textContent = t('accountDevices.codeSent', {minutes: answer.minutes || 10});
   });
   check.addEventListener('click', async () => {
     check.disabled = true;

@@ -4,7 +4,8 @@ import * as storeConsent from './store-consent.js';
 
 /** The version of the phone question's words (renderer/store-consent-words.js): what a phone was asked with is kept, so changed words are asked again. */
 export const PHONE_WORDS_VERSION = 1;
-const under = id => `${PHONE_WORDS_VERSION}:${id}`;
+export const PHONE_MOVED_WORDS_VERSION = 2;   // the words once the data is on our servers: a phone asked before the move is asked once more, in these
+const under = (storage, id) => `${storage.settings().store === 'server' ? PHONE_MOVED_WORDS_VERSION : PHONE_WORDS_VERSION}:${id}`;
 const asked = storage => ({copy: false, phones: [], reads: [], no: [], unsure: [], waiting: [], ...storage.settings().storeAsked});
 /** Answered once before this computer changed accounts (lib/account-move.js): what our site allows it there is not known here. */
 const movedWith = (storage, id) => !!storage.settings().storePhonesMoved?.includes(id);
@@ -15,7 +16,7 @@ export async function due(storage, phones = [], {state = storeConsent.consentSta
   const now = await state(storage);
   if (!now.open) return null;
   if (!now.agreed) return asked(storage).copy ? null : {question: 'copy'};
-  const next = phones.find(phone => !asked(storage).phones.includes(under(phone.id)));
+  const next = phones.find(phone => !asked(storage).phones.includes(under(storage, phone.id)));
   return next ? {question: 'phone', id: next.id} : null;
 }
 
@@ -27,7 +28,7 @@ export function shown(storage, {question, id}) {
   const mine = asked(storage);
   if (question === 'copy') return storage.saveSettings({storeAsked: {...mine, copy: true}});
   const first = !everAsked(mine, id) && !mine.reads.includes(id) && !mine.unsure.includes(id) && !movedWith(storage, id);
-  storage.saveSettings({storeAsked: {...mine, phones: [...new Set([...mine.phones, under(id)])], no: first ? [...without(mine.no, id), id] : mine.no}});
+  storage.saveSettings({storeAsked: {...mine, phones: [...new Set([...mine.phones, under(storage, id)])], no: first ? [...without(mine.no, id), id] : mine.no}});
 }
 
 // Which phones may read the copy, as far as this computer knows: our site has no way to be asked, so this is the last yes (`reads`) or no (`no`) on record. Cleared with the yes (lib/store-consent.js).

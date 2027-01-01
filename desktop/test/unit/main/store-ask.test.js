@@ -101,3 +101,13 @@ test('a yes that did not get through is "unknown" and still due', async () => {
   assert.equal(reads(w.storage, 'p1'), 'unknown');
   assert.deepEqual(await due(w.storage, PHONES, w.options), {question: 'phone', id: 'p1'});
 });
+
+test('a phone asked before the move is asked once more after it, in the new words, and then never again', async () => {
+  const w = rig({open: true, agreed: true});
+  shown(w.storage, {question: 'phone', id: 'p1'});
+  assert.equal(await due(w.storage, [{id: 'p1'}], w.options), null);
+  w.storage.saveSettings({store: 'server'});
+  assert.deepEqual(await due(w.storage, [{id: 'p1'}], w.options), {question: 'phone', id: 'p1'});
+  shown(w.storage, {question: 'phone', id: 'p1'});
+  assert.equal(await due(w.storage, [{id: 'p1'}], w.options), null);
+});

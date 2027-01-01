@@ -110,7 +110,8 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
   return {
     /** For Settings: the phones, and whether the site has yet to hear of a disconnect. Never a key. */
     view() {
-      try { const state = read(); return {ok: true, phones: state.phones.map(({id, model, allowed, seen = null}) => ({id, model, allowed, seen, reads: storeAsk.reads(storage, id)})), telling: state.all || state.owed.length > 0, max: MAX_PHONES}; } catch { return {ok: false, phones: [], telling: false, max: MAX_PHONES}; }
+      const moved = storage.settings?.().store === 'server';   // on our servers there is no copy: the phone question says so (renderer/store-consent-words.js)
+      try { const state = read(); return {ok: true, moved, phones: state.phones.map(({id, model, allowed, seen = null}) => ({id, model, allowed, seen, reads: storeAsk.reads(storage, id)})), telling: state.all || state.owed.length > 0, max: MAX_PHONES}; } catch { return {ok: false, phones: [], telling: false, moved, max: MAX_PHONES}; }
     },
     /** Whether our site has this on. Asked once in 10 minutes at most; no answer means not now. */
     async offered() { if (now() - asked.at > 600_000) asked = {at: now(), on: (await site('GET', 'phones')).ok === true}; return asked.on; },
