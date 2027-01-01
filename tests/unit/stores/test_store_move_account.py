@@ -139,6 +139,12 @@ class MoveAccountTests(unittest.TestCase):
         self.assertTrue(move.move(account, back)['ok'])
         self.assertEqual(back.texts.get('answers'), '- **Do you have a disability?** made-up answer\n')
 
+    def test_a_file_from_a_notion_page_is_kept_whole_or_not_at_all(self):
+        root = self.jobs.parent
+        with mock.patch('os.replace', side_effect=OSError('ended')), self.assertRaises(OSError):
+            move_own.Own(root, []).add([('cv.pdf', b'made-up cv', 'application/pdf')])
+        self.assertEqual(list((root / move_own.FROM_NOTION).iterdir()), [])
+
     def test_a_recorded_call_over_the_limit_goes_in_pieces_and_a_second_run_sends_nothing(self):
         root = self.jobs.parent
         (root / 'call.pcm').write_bytes(b'0123456789' * 2 + b'ab')

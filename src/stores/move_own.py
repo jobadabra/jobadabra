@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..notion.client import job_code
-from . import sqlite
+from . import sqlite, sqlite_rows
 from .notion_page import named
 
 LARGEST = 10_000_000   # a file the site takes (ONE-DATABASE-API.md, Limits)
@@ -103,7 +103,7 @@ class Own:
                 safe = re.sub(r'[^\w.() -]', '-', Path(name).name)
                 place = f'{FROM_NOTION}/{named(taken, safe)}'   # two files of one name are two files
                 self._path(place).parent.mkdir(parents=True, exist_ok=True)
-                self._path(place).write_bytes(body)
+                sqlite_rows.write_whole(self._path(place), body)   # whole or not at all: a part would be kept beside the whole at the next try
                 self.files.append(place)
 
     def copy(self, target, report=lambda entity, done, total: None):

@@ -62,6 +62,18 @@ class AbsentTests(unittest.TestCase):
         self.mac.sync.flush()
         self.assertEqual((self.sent(), {name: self.mac.texts.get(name) for name in base.TEXTS}), ([], {name: f'my {name}' for name in base.TEXTS}))
 
+    def test_an_edit_saved_while_a_lost_file_is_being_written_back_stays(self):
+        path, seen = self.mac.texts.path('profile'), self.mac.sync._seen
+        path.unlink()
+
+        def saved_meanwhile(table, key):
+            if (table, key) == ('texts', 'profile'):
+                path.write_text('edited', encoding='utf-8')   # as the window writes it
+            return seen(table, key)
+        with mock.patch.object(self.mac.sync, '_seen', side_effect=saved_meanwhile):
+            self.mac.sync.flush()
+        self.assertEqual(self.mac.texts.get('profile'), 'edited')
+
     def test_a_write_cut_short_keeps_the_text_that_was_there(self):
         with mock.patch('os.fsync', side_effect=OSError('power')), self.assertRaises(OSError):
             self.mac.texts.set('profile', 'a newer profile')

@@ -271,12 +271,20 @@ class Applications(_Database):
             self.tracker._request('PATCH', f"blocks/{old[0]['id']}", {'paragraph': blocks[0]['paragraph']})
             records.found(app_id, name, heading, old)
             return
-        for block in old:
-            self.tracker._request('DELETE', f"blocks/{block['id']}")
+        # A person's text goes in before the old goes: a write cut short (a stop, a left engine ended) leaves both, never neither. A record is read as one text, so two would be none.
+        record = name in base.RECORD_SECTIONS
+        if record:
+            self._delete(old)
         if body is None:
             self._append(heading['id'], blocks)
         else:
             self._append(app_id, blocks, after=heading['id'])
+        if not record:
+            self._delete(old)
+
+    def _delete(self, blocks):
+        for block in blocks:
+            self.tracker._request('DELETE', f"blocks/{block['id']}")
 
     def _append(self, parent_id, blocks, after=None):
         for start in range(0, len(blocks), 100):  # Notion takes 100 blocks a request

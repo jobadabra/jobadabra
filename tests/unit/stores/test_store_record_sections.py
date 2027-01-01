@@ -89,6 +89,22 @@ class NotionRecordTests(unittest.TestCase):
         self.assertEqual([method for method in asked if method != 'GET'], ['PATCH'])
         self.assertEqual(store.applications.section(row['id'], RUN), as_text({'state': 'filling', 'reopens': [1]}))
 
+    def test_a_persons_text_cut_short_while_replaced_is_not_lost(self):
+        store = self.make()
+        row = store.applications.create(JOB, 'Saved')
+        store.applications.set_section(row['id'], 'Interview prep', 'what was prepared')
+        send = store.applications.tracker._request
+
+        def stopped_at_the_append(method, path, *rest):
+            if method == 'PATCH' and path.endswith('/children'):
+                raise OSError('ended')
+            return send(method, path, *rest)
+        with mock.patch.object(store.applications.tracker, '_request', side_effect=stopped_at_the_append), self.assertRaises(OSError):
+            store.applications.set_section(row['id'], 'Interview prep', 'prepared anew')
+        self.assertEqual(store.applications.section(row['id'], 'Interview prep'), 'what was prepared')
+        store.applications.set_section(row['id'], 'Interview prep', 'prepared anew')
+        self.assertEqual(store.applications.section(row['id'], 'Interview prep'), 'prepared anew')
+
     def test_a_section_written_before_the_fix_is_read_and_people_text_is_untouched(self):
         store = self.make()
         row = store.applications.create(JOB, 'Saved')
