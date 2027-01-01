@@ -3,10 +3,13 @@ import unittest
 
 from src.stores import memory, move, server
 from tests.unit.stores.test_store_move import fill
-from tests.unit.stores.test_store_server import Site, folder
+from tests.unit.stores.test_store_server import Site, folder, own_jobs_db
 
 
 class MoveASentJobTests(unittest.TestCase):
+    def setUp(self):
+        own_jobs_db(self)
+
     def test_a_sent_job_that_changed_during_the_move_still_moves(self):
         site, home = Site(), memory.open_store({})
         app = fill(home)

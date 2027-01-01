@@ -3,8 +3,10 @@ import hashlib
 import json
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
+from src import paths
 from src.stores import base, server
 from tests.store_contract import JOB, StoreContract
 
@@ -62,6 +64,13 @@ def folder(case):
     made = tempfile.TemporaryDirectory()
     case.addCleanup(made.cleanup)
     return {'JOBADABRA_DATA_DIR': made.name}
+
+
+def own_jobs_db(case):
+    """A job database of this test's own (there is none), not the run's shared one, which another test may have left half made."""
+    patched = mock.patch.object(paths, 'JOBS_DB', Path(folder(case)['JOBADABRA_DATA_DIR']) / 'jobs.sqlite')
+    patched.start()
+    case.addCleanup(patched.stop)
 
 
 class ServerStoreContract(StoreContract, unittest.TestCase):

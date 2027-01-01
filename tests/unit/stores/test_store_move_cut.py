@@ -8,7 +8,7 @@ from unittest import mock
 
 from src.stores import base, memory, move, move_account, server, sqlite
 from tests.unit.stores.test_store_move import fill
-from tests.unit.stores.test_store_server import Site, folder
+from tests.unit.stores.test_store_server import Site, folder, own_jobs_db
 
 CALLS = ('sync', 'put_file', 'get_file', 'delete_file')
 
@@ -40,6 +40,7 @@ def told(stores):
 
 class CutTests(unittest.TestCase):
     def setUp(self):
+        own_jobs_db(self)
         self.home = memory.open_store({})
         self.app = fill(self.home)
         self.home.applications.attach(self.app, 'offer.pdf', b'made-up offer', 'application/pdf')

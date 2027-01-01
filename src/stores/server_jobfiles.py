@@ -6,7 +6,6 @@ import json
 import mimetypes
 from pathlib import Path
 
-from . import sqlite_rows
 
 LAYOUT = """
     CREATE TABLE IF NOT EXISTS sync_files_there (id TEXT PRIMARY KEY, app_id TEXT NOT NULL, name TEXT NOT NULL, sha256 TEXT NOT NULL);
@@ -87,7 +86,7 @@ class JobFiles:
 
     def attach(self, app_id, name, data, content_type):
         path = super().attach(app_id, name, data, content_type)
-        self.sync._want_sent(app_id, sqlite_rows.file_name(Path(name).name), bytes(data))
+        self.sync._want_sent(app_id, Path(path).name, bytes(data))   # the name it was kept under: two names can be made one, then numbered
         return path
 
     def files(self, app_id):

@@ -51,10 +51,12 @@ def instead_of_a_home(done, data, account=''):
 
 
 def postings(jobs_db):
-    """{url_key: text} from this computer's job data; {} when there is none. Only read: a missing file is not made."""
+    """{url_key: text} from this computer's job data; {} when there is none, or none was written yet. Only read: a missing file is not made."""
     if not Path(jobs_db).is_file():
         return {}
     with contextlib.closing(sqlite3.connect(f'{Path(jobs_db).resolve().as_uri()}?mode=ro', uri=True)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'jobs'").fetchone():
+            return {}   # the file is made before its first job is written
         return {base.url_key(url): text[:POSTING_MAX] for url, text in db.execute("SELECT url, description FROM jobs WHERE description <> ''")}
 
 

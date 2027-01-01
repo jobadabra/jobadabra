@@ -4,7 +4,7 @@ from unittest import mock
 
 from src.stores import memory, move, server
 from tests.unit.stores.test_store_move import URL, fill
-from tests.unit.stores.test_store_server import Site, folder
+from tests.unit.stores.test_store_server import Site, folder, own_jobs_db
 
 
 class MoveToTheAccountTests(unittest.TestCase):
@@ -14,6 +14,7 @@ class MoveToTheAccountTests(unittest.TestCase):
         self.calls, sync = [], self.site.sync
         self.site.sync = lambda ops, since, store: self.calls.append(len(ops)) or sync(ops, since, store)
         self.env = folder(self)
+        own_jobs_db(self)
 
     def account(self):
         return server.open_store(self.env, site=self.site)

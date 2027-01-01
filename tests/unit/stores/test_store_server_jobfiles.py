@@ -23,6 +23,12 @@ class JobFilesTests(unittest.TestCase):
         self.mac.applications.attach(self.app, 'cv.pdf', b'made up', 'application/pdf')
         self.assertEqual(self.other().applications.files(self.app), [('cv.pdf', b'made up', 'application/pdf')])
 
+    def test_two_names_kept_as_one_name_reach_the_account_as_two_files(self):
+        for name, body in (('report?final.pdf', b'the first'), ('report-final.pdf', b'the second')):
+            self.mac.applications.attach(self.app, name, body, 'application/pdf')
+        self.mac.sync.refresh()
+        self.assertEqual(sorted(body for _, body, _ in self.other().applications.files(self.app)), [b'the first', b'the second'])
+
     def test_offline_it_waits_and_goes_with_the_next_connection(self):
         self.site.offline = True
         self.mac.applications.attach(self.app, 'cv.pdf', b'made up', 'application/pdf')
