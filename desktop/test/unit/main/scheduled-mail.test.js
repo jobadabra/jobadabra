@@ -36,6 +36,14 @@ test('connected: it runs; lost: it runs once to say so, then stays quiet until c
   assert.equal(state.runs, 3);
 });
 
+test('an install that read mail before this mark existed is told once that the connection is gone', async () => {
+  const {settings, state, ask} = rig();
+  settings.lastMailOkAt = '2026-12-30T08:00:00Z';
+  await ask();
+  await ask();
+  assert.equal(state.runs, 1);
+});
+
 test('a check of a Gmail that is not connected offers no Run again', () => {
   const run = {ok: true, off: true};
   assert.equal(notConnectedHead(run, false).noRerun, true);

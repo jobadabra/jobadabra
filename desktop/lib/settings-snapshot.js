@@ -116,7 +116,7 @@ export const SKIP = {
     'eligibilityFold', 'eligibilityOlder', 'emailConsentAsked', 'employersSyncedTo', 'factAsksDay', 'factsMovedFor', 'factsWaiting', 'fewJobsNudgedFor', 'fewJobsTelegramAt', 'gapsMovedAt',
     'gapsTidy', 'gmailOffer', 'importedAt', 'insightRetry', 'installSourceAsked', 'installedTwiceAsked', 'intelCoverageAt', 'intelSnapshotDay', 'jobsAskFor', 'lastBackupAt', 'lastBackupFile', 'restoresSeen', 'lastInsightAt',
     'lastMailAt', 'lastMailOkAt', 'mailAfterSend', 'sentJobs', 'owedSends', 'lastRunVersion', 'lastScoutAt', 'lastSearchAt', 'lastSearchOk', 'lastSearchStartedAt', 'searchRetries', 'lastStartedVersion', 'leaveAsked', 'mailAutomationOnAt',
-    'mailPressesWritten', 'mailRowsAppOff', 'notificationsHintAt', 'mailRowsPressed', 'mailRowsSettled', 'missingFactsOffered', 'nextStep', 'notifyEmailAt', 'notifyOffer', 'onboarding', 'ownKeyHintSeen', 'planWarned',
+    'mailSkippedAt', 'mailWasConnected', 'mailPressesWritten', 'mailRowsAppOff', 'notificationsHintAt', 'mailRowsPressed', 'mailRowsSettled', 'missingFactsOffered', 'nextStep', 'notifyEmailAt', 'notifyOffer', 'onboarding', 'ownKeyHintSeen', 'planWarned',
     'profileMovedAt', 'ready', 'refusedCheckWaiting', 'refusedIncognitoWaiting', 'refusedOffer', 'reminded', 'reportedFailures', 'reportsSent', 'runsSyncedTo', 'scoutDefaultPinned',
     'searchChangedAt', 'setupFurthest', 'setupLeft', 'shareEmployersChosen', 'siteTokenWait', 'storeTextsWin', 'surveyTidy', 'surveyTries', 'tailorOffer', 'unsureMessageAt', 'updateCheckFailedAt', 'updateFoundSent', 'updateTold', 'updateTried',
     'waitingMessageAt', 'windowBackAt', 'windowSeenAt', 'wizardStep', 'workRightsMovedAt', 'workspaceReady'],

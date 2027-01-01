@@ -4,7 +4,8 @@
 
 /** -> the check's answer, or null when nothing ran. `connected()`: whether there is anything to read; `check()`: the check itself. */
 export async function scheduledMail({storage, connected, check, now = Date.now}) {
-  const had = storage.settings().mailWasConnected === true;
+  // An install from before this mark: a check that read the mail (lastMailOkAt) is proof it was connected.
+  const had = storage.settings().mailWasConnected ?? !!storage.settings().lastMailOkAt;
   if (connected()) {
     if (!had) storage.saveSettings({mailWasConnected: true});
     return check();
