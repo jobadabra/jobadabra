@@ -331,7 +331,7 @@ def _close_gone_matches(stores, silent, dry_run):
     return closed
 
 
-def close_gone(stores, dry_run=False):
+def close_gone(stores, *, dry_run=False):
     """Saved / Kit ready jobs whose posting was taken down → Closed (the kit stays), and unsaved matches too (_close_gone_matches). The job's own board decides; one
     that can't tell closes nothing. Returns (summary line, ["Title (Company)", …] of the saved ones) as the Notion path.
 

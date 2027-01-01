@@ -26,7 +26,7 @@ const modules={
   'experience.js':{withExtras:(_storage,base)=>base,knownText:()=> 'Canonical facts'},
   'files.js':{tailoredToApplication:async(...args)=>{root().calls.push(['fake-notion',...args]);return root().inNotion;}},
   'github.js':{syncDatabase:forbidden('cloud')},
-  'store/files.js':{attachToJob:async(...args)=>{root().calls.push(['fake-store',...args]);if(root().attachError)throw Error(root().attachError);return true;}},
+  'store/files.js':{attachToJob:async(...args)=>{root().calls.push(['fake-store',...args]);if(root().attachError)throw Error(root().attachError);return !root().noJobRow;}},
   'notion-gate.js':{notionInUse:()=>root().notion},
   'feature-steps.js':{featureUsed:record('feature-used')},
   'ai-needed.js':{aiNeed:()=>null},   // the AI switch's question (lib/ai-needed.js): these tests read the words a quiet run prints
@@ -273,4 +273,11 @@ test('a CV the job did not get is not called ready: the notice says so, and Try 
   p.state.attachError='';popup.run();await new Promise(done=>setImmediate(done));
   assert.equal(p.state.notes.at(-1)[0],noticeText('kitNotice.cvKeptTitle'));
   assert.deepEqual(p.state.calls.filter(call=>call[0]==='fake-store').map(call=>call.at(-1).name).length,2);
+});
+test('Try again on a job that has no row yet says the CV is still not kept, and offers to try once more',async t=>{
+  const p=rig(t,{attachError:'OSError'});
+  await p.tailorCv('J1','Fictional',{show:false});
+  p.state.attachError='';p.state.noJobRow=true;p.state.notes[0][4].popup.run();await new Promise(done=>setImmediate(done));
+  assert.deepEqual(p.state.notes.map(note=>note[0]),[noticeText('kitNotice.cvNotKeptTitle'),noticeText('kitNotice.cvNotKeptTitle')]);
+  assert.equal(p.state.notes[1][4].popup.name,'cv-not-kept');
 });
