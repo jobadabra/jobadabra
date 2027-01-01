@@ -47,19 +47,19 @@ FILE = None         # tests point it at a temp file; else data/host_pace.json
 
 _lock = threading.Lock()
 _state = None       # domain -> {'gap', 'calm', 'ok', 'at'}; 'next' (the next free slot) lives only in this process
-_own = threading.local()   # this thread's place in a queue, set by patient()
 
 
 @contextlib.contextmanager
 def patient(until, floor=0.0):
     """While the block runs, this thread may wait in OUR queue for a site until `until` (a clock() time) instead of MAX_WAIT, its requests at least `floor` seconds
     apart. The site's own waits are as for everyone: one that asks for more than MAX_WAIT is Busy. For the central scout's slow lanes (src/scout_lanes.py)."""
-    before = getattr(_own, 'wait', None)
-    _own.wait = (until, floor)
+    thread = threading.current_thread()   # kept on the thread itself: it lasts as long as the block, and no module state
+    before = getattr(thread, 'pace_queue', None)
+    thread.pace_queue = (until, floor)
     try:
         yield
     finally:
-        _own.wait = before
+        thread.pace_queue = before
 
 
 class NotAsked(Exception):
@@ -134,7 +134,7 @@ def turn(url):
     with _lock:
         line = _line(_load(), key)
         now = clock()
-        queue = getattr(_own, 'wait', None)
+        queue = getattr(threading.current_thread(), 'pace_queue', None)
         until, floor = queue or (now + MAX_WAIT, 0.0)
         if line['calm'] - now > MAX_WAIT or (queue and line['gap'] > MAX_WAIT):   # the site needs longer than we wait
             raise Busy(url, max(line['calm'], now + line['gap']))

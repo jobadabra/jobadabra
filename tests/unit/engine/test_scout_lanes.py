@@ -69,14 +69,14 @@ class ScoutLanesTest(unittest.TestCase):
         with mock.patch.object(host_pace, 'sleep', lambda seconds: None):
             kept, failed, log = self.run_pass(self.busy + self.other, workers=20)
         self.assertEqual((len(kept), failed), (45, []))
-        self.assertIn('busy-jobs.example 37', log)
+        self.assertIn('busy-jobs.example 37; 0, 0', log)
 
     def test_a_site_that_asks_for_more_than_10_seconds_is_left_for_the_run(self):
         self.refusals, self.retry_after = 1, '30'
         _, failed, log = self.run_pass(self.busy, workers=1)
         self.assertEqual((len(self.to_busy()), len(failed)), (1, 40))
         self.assertLess(self.now, 1000 + host_pace.MAX_WAIT)
-        self.assertIn('then left for this run', log)
+        self.assertIn('busy-jobs.example 0; 40, 0 (site left for this run)', log)
 
     def test_a_site_that_keeps_refusing_gets_the_3_tries_and_no_more(self):
         self.refusals, self.retry_after = 10_000, '0'
@@ -106,6 +106,15 @@ class ScoutLanesTest(unittest.TestCase):
             host_pace.turn(BUSY + 'a')
             with self.assertRaises(host_pace.Busy):
                 host_pace.turn(BUSY + 'b')
+
+    def test_a_slowed_feed_stays_listed_however_old_its_last_read(self):
+        from src import scout_carry
+        scout_carry.ensure(self.db)
+        self.db.execute('INSERT INTO feed_entries (ats, slug, entry, verified_at) VALUES (?, ?, ?, ?)', ('greenhouse', 'busy0', '{"jobs": 3}', '2026-01-01'))
+        with redirect_stdout(io.StringIO()):
+            slowed = scout_carry.unread(self.db, [], [{'ats': 'greenhouse', 'slug': 'busy0', 'busy': True}], '2026-12-02')
+            gone = scout_carry.unread(self.db, [], [{'ats': 'greenhouse', 'slug': 'busy0', 'error': 'HTTPError: HTTP Error 404'}], '2026-12-02')
+        self.assertEqual((slowed, gone), ([{'jobs': 3}], []))
 
     def test_a_run_with_no_end_has_no_lane(self):
         self.refusals, self.retry_after = 1, '30'

@@ -18,7 +18,8 @@ class Lanes:
     def __init__(self, deadline, paced=True):
         """`deadline`: a time.monotonic() moment or None (no lane then: a run with no end has no queue to finish). paced=False: never (an install's scout)."""
         self.deadline = deadline if paced else None
-        self._lanes, self._left, self._read_count, self._lock = {}, set(), Counter(), threading.Lock()
+        self._lanes, self._left, self._lock = {}, set(), threading.Lock()
+        self._read_count, self._not_site, self._not_time = Counter(), Counter(), Counter()   # per site: read, turned away by the site, by the run's end
 
     def reading(self, check):
         """check(item) for the pool, with a slowed site's feed queued in its lane ('waiting' in the result); check's 'slow' is the error it met."""
@@ -37,8 +38,9 @@ class Lanes:
         """The results with each lane's answer in place; a feed whose lane gave no answer by `stop` (monotonic) stands as it was."""
         out = [self._result(r.pop('waiting'), r, stop) if 'waiting' in r else r for r in results]
         if self._lanes:
-            print('Scout: slowed sites read one feed at a time: ' + ', '.join(
-                f'{site} {self._read_count[site]}{" then left for this run" if site in self._left else ""}' for site in sorted(self._lanes)))
+            print('Scout: slowed sites read one feed at a time (read; not read because of the site, because of run time): ' + ', '.join(
+                f'{site} {self._read_count[site]}; {self._not_site[site]}, {self._not_time[site]}{" (site left for this run)" if site in self._left else ""}'
+                for site in sorted(self._lanes)))
         return out
 
     def _later(self, error, read):
@@ -50,6 +52,7 @@ class Lanes:
             if error.__cause__ is not None:   # the site answered this request with a slow-down after every try: it is left for this run
                 self._left.add(site)
             if site in self._left:
+                self._not_site[site] += 1
                 return None
             lane = self._lanes.get(site)
             if lane is None:
@@ -60,11 +63,15 @@ class Lanes:
         """read()'s result; None when the site is left or the run is over, so the feed stands as it was: never asked."""
         left = self.deadline - time.monotonic()
         if left <= 0 or site in self._left:
+            (self._not_site if site in self._left else self._not_time)[site] += 1
             return None
         with host_pace.patient(host_pace.clock() + left, FLOOR):
             result = read()
-        if result.get('busy'):
+        if result.get('busy'):   # the site's slow-down again, or it needs longer than we wait
             self._left.add(site)
+            self._not_site[site] += 1
+        elif result.get('unasked'):
+            self._not_time[site] += 1
         else:
             self._read_count[site] += 1
         return None if result.get('unasked') else result

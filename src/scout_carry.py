@@ -77,10 +77,10 @@ def keep(db, entries, at):
     db.commit()
 
 
-def carried(db, skipped, at):
-    """The kept entries of feeds this run did not reach, when verified within CARRY_DAYS: [entry]."""
+def carried(db, skipped, at, days=CARRY_DAYS):
+    """The kept entries of feeds this run has no answer about, when verified within `days` (None: however long ago): [entry]."""
     ensure(db)
-    cutoff = (datetime.fromisoformat(at) - timedelta(days=CARRY_DAYS)).date().isoformat()
+    cutoff = '' if days is None else (datetime.fromisoformat(at) - timedelta(days=days)).date().isoformat()
     out = []
     for key in skipped:
         row = db.execute('SELECT entry, verified_at FROM feed_entries WHERE ats = ? AND slug = ?', key).fetchone()
@@ -122,10 +122,11 @@ def unread_line(db, left_over, at):
 
 def unread(db, left_over, failed, at):
     """carried() for the feeds this run has no answer about: those it did not reach (`left_over`) and those whose site told us to slow down (`failed` with `busy`).
-    Why (31 Dec 2026): a slow-down says nothing about the feed. Dropped as failed, the job systems that limit us took thousands of feeds read that week out of one
-    run, and the site refused it (10183 over 11907)."""
+    Why (31 Dec 2026, 1 Jan 2027): a slow-down is no answer about a feed, so a slowed one stays listed with its last read however old; a real answer (not found) or
+    QUIET_DAYS is what removes it. Dropped as failed, the job systems that limit us lost thousands of feeds in one run and the publish was refused (10183 over 11907);
+    dropped at CARRY_DAYS, a system that never lets our runner read would empty in a week."""
     busy = [(r['ats'], r['slug']) for r in failed if r.get('busy')]
-    again = carried(db, busy, at)
+    again = carried(db, busy, at, days=None)
     if busy:
         print(f'Scout: {len(busy)} feeds were told to slow down; {len(again)} of them are carried over from their last read')
     if left_over:
