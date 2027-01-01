@@ -36,8 +36,12 @@ function pr({baseText = 'ok\n', headText = 'ok\n', tests = {'test/unit/guard.tes
   fs.mkdirSync(path.join(repo, '.github/workflows'), {recursive: true});
   for (const file of ['web-tests-reached.mjs', 'web-tests-reached.sh']) fs.copyFileSync(path.join(REPO, 'tools', file), path.join(repo, 'tools', file));
   if (desktop) desktopPackage(repo);
+  const manifest = desktop ? fs.readFileSync(path.join(repo, 'desktop/package.json'), 'utf8') : '';
+  // 'broken base': the base's package list has one the lockfile lacks, so its install is refused while the head's works
+  if (desktop === 'broken base') fs.writeFileSync(path.join(repo, 'desktop/package.json'), manifest.replace('"dependencies": {', '"dependencies": {"not-in-the-lock": "1.0.0", '));
   git('init', '-q'); fs.writeFileSync(path.join(repo, '.github/workflows/x.yml'), baseText); git('add', '-A'); git('commit', '-q', '-m', 'base');
   const baseSha = git('rev-parse', 'HEAD').stdout.trim();
+  if (desktop) fs.writeFileSync(path.join(repo, 'desktop/package.json'), manifest);
   fs.writeFileSync(path.join(repo, '.github/workflows/x.yml'), headText); git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', 'head');
   const headSha = git('rev-parse', 'HEAD').stdout.trim();
   fs.mkdirSync(path.join(web, 'tools'), {recursive: true});
@@ -150,4 +154,11 @@ test('a missing package the app does not list installs nothing', () => {
   assert.equal(done.status, 0, done.out);
   assert.doesNotMatch(done.out, /installing/);
   assert.match(done.out, /::warning::web test NOT run: test\/unit\/missing\.test\.js/);
+});
+
+test('the packages install on the head and not on the base: whether it was red already cannot be told, so it is a warning', () => {
+  const {run, web} = pr({baseText: 'BAD\n', headText: 'BAD BAD\n', tests: {'test/unit/app.test.js': USES_DESKTOP}, desktop: 'broken base'});
+  const done = run({WEB_DIR: web});
+  assert.equal(done.status, 0, done.out);
+  assert.match(done.out, /::warning::web tests NOT run: test\/unit\/app\.test\.js cannot be compared/);
 });

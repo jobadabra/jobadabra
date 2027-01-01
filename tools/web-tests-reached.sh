@@ -61,7 +61,7 @@ run_one() {
     esac
   )
 }
-# The app's own packages in a joined tree, only for a test that stopped on one of them. 0 = installed just now (run it again); 1 = not one of the app's, or there already, or `npm ci` failed.
+# Whether a test stopped on one of the app's own packages: 0 = its output names one (desktop/package.json), 1 = it does not, or there is no lockfile.
 needs_app_package() {   # $1 = tree, $2 = the test's output
   [ -f "$1/desktop/package-lock.json" ] || return 1
   PACKAGES="$1/desktop/package.json" node -e '
@@ -69,6 +69,7 @@ needs_app_package() {   # $1 = tree, $2 = the test's output
     const named = [...require("fs").readFileSync(0, "utf8").matchAll(/Cannot find (?:module|package) .([^ \x27"]+)./g)].map(hit => hit[1].split("/").slice(0, hit[1].startsWith("@") ? 2 : 1).join("/"));
     process.exit(named.some(name => name in dependencies || name in devDependencies) ? 0 : 1);' <<< "$2"
 }
+# The app's packages in a joined tree: 0 = installed just now; 1 = there already, or the install failed (said in a warning).
 install_app() {   # $1 = tree
   [ -e "$1/desktop/node_modules" ] && return 1
   echo "installing the app's packages in the $(basename "$1") tree: a picked test needs them"
@@ -86,8 +87,14 @@ done
 [ "${#red[@]}" = 0 ] && { echo "every jobadabra-web test that reads this PR's files passes$([ "$gaps" -gt 0 ] && echo " (web tests NOT run: $gaps, see above)")"; exit 0; }
 # Red on the head: is it this PR's? Run the same tests on the base.
 mine=()
-if join base "$base" && { [ ! -e "$scratch/head/desktop/node_modules" ] || install_app "$scratch/base"; }; then
-  for test in "${red[@]}"; do if run_one "$scratch/base" "$test" >/dev/null; then mine+=("$test"); else echo "::warning::$test is red on the base too (jobadabra-web main with jobadabra main): not this PR's"; fi; done
+if join base "$base"; then
+  # The base gets the packages the head got. Why (1 Jan 2027, Gitar and Codex on #5569): when only the base's install failed, a test already red there was blamed on the PR.
+  [ ! -e "$scratch/head/desktop/node_modules" ] || install_app "$scratch/base" || true
+  for test in "${red[@]}"; do
+    if out="$(run_one "$scratch/base" "$test")"; then mine+=("$test")
+    elif grep -Eq "$MISSING" <<< "$out"; then echo "::warning::web tests NOT run: $test cannot be compared, the base lacks a package it needs, so whether it was red already is unknown"
+    else echo "::warning::$test is red on the base too (jobadabra-web main with jobadabra main): not this PR's"; fi
+  done
 else
   echo "::warning::could not lay jobadabra-web over the base: cannot tell whether ${red[*]} was red already, so it counts as this PR's"; mine=("${red[@]}")
 fi
