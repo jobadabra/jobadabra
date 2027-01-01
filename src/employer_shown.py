@@ -26,14 +26,14 @@ def shown(company, url, names):
 
 
 def names(feeds):
-    """{(ats, slug): (the stored code, the real name)} of the feeds that have one."""
-    return {(feed['ats'], feed['slug'].casefold()): (feed['company'], feed['name']) for feed in feeds if feed.get('name')}
+    """{(ats, slug): (the stored code, the real name or '')}. Feeds with no name are here too: they make a `gh_jid` link ambiguous."""
+    return {(feed['ats'], feed['slug'].casefold()): (feed['company'], feed.get('name') or '') for feed in feeds}
 
 
 def mark(rows, feeds=None):
     """Give each row its `company_shown`, where it has one. `company` stays as stored."""
     known = names(employer_index.cached_feeds() if feeds is None else feeds)
-    for row in rows if known else []:
+    for row in rows if any(name for _, name in known.values()) else []:
         name = shown(row.get('company'), row.get('url'), known)
         if name:
             row['company_shown'] = name

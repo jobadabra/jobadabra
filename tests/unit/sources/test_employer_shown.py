@@ -25,6 +25,10 @@ class ShownName(unittest.TestCase):
     def test_a_job_on_the_employers_own_site_is_known_by_its_code(self):
         self.assertEqual(shown('Ably30', 'https://ably.example/careers?gh_jid=123'), 'Ably (UK)')
 
+    def test_two_feeds_of_one_code_leave_the_stored_name(self):
+        two = employer_shown.names(FEEDS + [{'company': 'Ably30', 'ats': 'greenhouse', 'slug': 'ably-30'}])
+        self.assertEqual(employer_shown.shown('Ably30', 'https://ably.example/careers?gh_jid=123', two), '')
+
     def test_another_source_of_the_same_word_keeps_its_name(self):
         self.assertEqual(shown('Acme', 'https://board.example/jobs/9'), '')
         self.assertEqual(shown('Acme', 'https://jobs.lever.co/acme/9'), '')

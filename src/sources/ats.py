@@ -75,6 +75,10 @@ def _named(job, employer_name):
     return {**job, 'employer_name': str(employer_name)} if employer_name else job
 
 
+def _name_of(company):
+    return company.get('name') if isinstance(company, dict) else None   # anything else is not a name, and never the feed's failure
+
+
 def _job(id, title, location, url, date_posted='', description='', remote=False, salary=''):
     return {'id': str(id), 'title': posting_text.label(title), 'location': posting_text.label(location),
             'url': url, 'date_posted': date_posted or '', 'description': description or '',
@@ -134,7 +138,7 @@ def smartrecruiters(slug):
             location = j.get('location') or {}
             where = ', '.join(p for p in (location.get('city'), location.get('country')) if p)
             jobs.append(_named(_job(j['id'], j.get('name'), where, f"https://jobs.smartrecruiters.com/{slug}/{j['id']}",
-                                    j.get('releasedDate', ''), '', location.get('remote')), (j.get('company') or {}).get('name')))
+                                    j.get('releasedDate', ''), '', location.get('remote')), _name_of(j.get('company'))))
         offset += 100
         if offset >= data.get('totalFound', 0) or offset >= 1000:
             return jobs

@@ -4,6 +4,7 @@ The job system itself gives the name: SmartRecruiters and Greenhouse with each j
 and then kept with the feed. Published as `name` beside `company`, which stays (src/employer_names.py). Tests: tests/unit/engine/test_scout_names.py."""
 import html
 import re
+import threading
 from collections import Counter
 
 from .scout_core import clean_name
@@ -23,6 +24,15 @@ def from_address(company, slug):
     return bool(_plain(company)) and _plain(company) == _plain(slug)
 
 
+def _title(slug, text, wait):
+    """Personio's name, or '' when the page takes too long: the feed's own read must never be lost to it."""
+    got = []
+    asking = threading.Thread(target=lambda: got.append(_personio(slug, text)), daemon=True)
+    asking.start()
+    asking.join(wait)
+    return got[0] if got else ''
+
+
 def _personio(slug, text):
     try:
         page = text(f'https://{slug}.jobs.personio.de/')
@@ -33,13 +43,17 @@ def _personio(slug, text):
     return (said[1] or said[2]) if said else ''
 
 
-def of(system, slug, company, jobs, kept=None, text=None):
-    """{'name': real name} for this feed's entry, or {}. `kept`: the name a former run found (a run with no answer keeps it)."""
+def of(system, slug, company, jobs, kept=None, text=None, ask=True, wait=5):
+    """{'name': real name} for this feed's entry, or {}. `kept`: the name a former run found (a run with no new answer keeps it). `ask`: there is time to ask Personio."""
     if not from_address(company, slug):
         return {}
-    said = Counter(str(j.get('employer_name') or '').strip() for j in jobs if str(j.get('employer_name') or '').strip())
-    name = said.most_common(1)[0][0] if said else kept or (_personio(slug, text or ats._get) if system == 'personio' and jobs else '')
-    name = clean_name(name)
+    said = {str(j.get('employer_name') or '').strip().casefold(): str(j.get('employer_name') or '').strip() for j in jobs}
+    said.pop('', None)
+    if len(said) > 1:   # one feed, several employers: no one name is right for its jobs
+        return {}
+    name = clean_name(next(iter(said.values()), ''))
+    if not name or name.casefold() == str(company).casefold():   # no answer, or only the address again
+        name = clean_name(kept or (_title(slug, text or ats._get, wait) if system == 'personio' and jobs and ask else ''))
     return {'name': name} if name and name.casefold() != str(company).casefold() else {}
 
 

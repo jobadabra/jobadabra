@@ -14,6 +14,26 @@ class ScoutNamesTest(unittest.TestCase):
         self.assertEqual(scout_names.of('greenhouse', 'acme', 'Acme', [{'employer_name': 'Acme'}]), {})   # the same name
         self.assertEqual(scout_names.of('lever', 'acme30', 'Acme30', [{}]), {})
 
+    def test_a_feed_of_several_employers_has_no_one_name(self):
+        jobs = [{'employer_name': 'Acme'}, {'employer_name': 'Acme'}, {'employer_name': 'Beta Works'}]
+        self.assertEqual(scout_names.of('smartrecruiters', 'jobhub', 'Jobhub', jobs, 'Acme Labs'), {})
+
+    def test_an_answer_that_is_only_the_address_keeps_the_former_name(self):
+        self.assertEqual(scout_names.of('greenhouse', 'acme', 'Acme', [{'employer_name': 'Acme'}], 'Acme Labs'), {'name': 'Acme Labs'})
+
+    def test_a_slow_or_late_personio_page_never_holds_the_feed(self):
+        import threading
+        never = threading.Event()
+        jobs = [{'title': 'x'}]
+        self.assertEqual(scout_names.of('personio', 'acme-ag', 'Acme Ag', jobs, None, lambda url: never.wait(5), wait=0.01), {})
+        self.assertEqual(scout_names.of('personio', 'acme-ag', 'Acme Ag', jobs, None, self.fail, ask=False), {})
+        never.set()
+
+    def test_a_company_that_is_not_an_object_does_not_lose_the_feed(self):
+        answer = {'content': [{'id': '1', 'name': 'Engineer', 'company': 'Acme'}], 'totalFound': 1}
+        with mock.patch.object(ats, '_json', lambda url: answer):
+            self.assertEqual([j.get('employer_name') for j in ats.smartrecruiters('acme')], [None])
+
     def test_personio_is_asked_once_for_its_page_title(self):
         asked = []
 

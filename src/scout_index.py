@@ -206,7 +206,8 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
                 'regions': scout_kind_counts.region_ids([j.get('location') or '' for j in jobs] + (['remote'] if any(j.get('remote') for j in jobs) else [])),
                 'countries': countries}, judged_before.get((system, slug), {}) if jobs else {}))
             entry.update(mix)
-            entry.update(scout_names.of(system, slug, meta['company'], jobs, judged_before.get((system, slug), {}).get('name')))
+            entry.update(scout_names.of(system, slug, meta['company'], jobs, judged_before.get((system, slug), {}).get('name'),
+                                        ask=deadline is None or time.monotonic() < deadline))
             tags = fits(by_feed.get((system, slug), {}))
             pooled = pool_of(by_feed.get((system, slug), {}))
             if pooled:
