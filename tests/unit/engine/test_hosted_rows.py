@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from src import digest, hosted_database, hosted_rows, hosted_run, store
-from src.ai import place_triage, score
+from src.ai import enrich, place_triage, score
 from src.ai.place_triage import norm
 from src.sources import describe
 from src.stores import matches_sync
@@ -55,6 +55,8 @@ class FakeSite(http.server.BaseHTTPRequestHandler):
                 rows = [{'table': t, 'kind': k, 'key': key, 'data': data} for (t, k, key), data in sorted(site.memory.items())]
                 at = int(body.get('after') or 0)
                 return self.reply(200, json.dumps({'rows': rows[at:at + 50], **({'next': str(at + 50)} if at + 50 < len(rows) else {})}).encode())
+            if getattr(site, 'memory_refused', False):
+                return self.reply(403, b'{"error": "no consent"}')
             if site.bodies_left is not None:
                 if not site.bodies_left:
                     return self.reply(403, b'{"error": "no consent"}')
@@ -169,6 +171,17 @@ class Rows(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'did not move past 7'):
             hosted_database.read_records('https://example.test', 'HR1.r.t', lambda url, token, body: {'changes': [], 'rev': 7, 'more': True})
 
+    def test_a_memory_save_refused_after_the_records_is_made_good_by_the_next_run(self):
+        self.server.memory_refused = True
+        status, mailed = self.run_once([job(1), job(2)], True, [])
+        self.assertEqual((status, len(mailed)), ('failed', 2))   # the jobs still go with the failed result
+        self.assertEqual((len(self.server.records['matches']), self.server.memory), (2, {}))
+        self.server.memory_refused = False
+        status, mailed = self.run_once([job(1), job(2)], True, [])
+        self.assertEqual((status, mailed), ('ok', []))   # not mailed twice
+        self.assertTrue(self.server.memory)
+        self.assertEqual((len(self.server.records['matches']), len(self.server.records['employers'])), (2, 2))
+
     def test_seeing_a_job_again_does_not_rewrite_it(self):
         folder = Path(tempfile.mkdtemp())
 
@@ -196,10 +209,14 @@ class Rows(unittest.TestCase):
         folder = Path(tempfile.mkdtemp())
         db = store.connect(folder / 'data' / 'jobs.sqlite')
         db.executescript(score.SCORES_TABLE)
-        for n, location, scored in ((1, 'Geneva', True), (2, 'Switzerland', True), (3, 'Geneva', False), (4, 'Vaud', True), (5, 'Lyon', True)):
+        db.executescript(enrich.ENRICHMENT_TABLE)
+        for n, location, fit, read in ((1, 'Geneva', 80, True), (2, 'Switzerland', 80, True), (3, 'Geneva', None, False), (4, 'Vaud', 80, True),
+                                       (5, 'Lyon', 80, True), (6, 'Geneva', 80, False), (7, 'Geneva', 40, False)):
             found, _ = store.upsert_job(db, job(n, location=location), 'Example board', now=NOW)
-            if scored:
-                db.execute('INSERT INTO scores VALUES (?, 1, ?, ?, ?, ?)', (found, 'h', 'fake', NOW, json.dumps({'score': 80, 'reason': 'fits'})))
+            if fit:
+                db.execute('INSERT INTO scores VALUES (?, 1, ?, ?, ?, ?)', (found, 'h', 'fake', NOW, json.dumps({'score': fit, 'reason': 'fits'})))
+            if read:
+                db.execute('INSERT INTO enrichments VALUES (?, ?, ?, ?, ?, ?)', (found, enrich.EXTRACTOR_VERSION, 'h', 'fake', NOW, '{}'))
         db.commit()
         with mock.patch.object(place_triage, 'STORE', folder / 'data' / place_triage.STORE.name):   # written as a search writes it
             place_triage._keep('search', {norm('Geneva'): 'in', norm('Switzerland'): 'out:vague', norm('Vaud'): 'out', norm('Lyon'): 'out:clear'})
@@ -207,8 +224,8 @@ class Rows(unittest.TestCase):
         hosted_rows.build(again, hosted_rows.dump(folder, hosted_rows.datetime.fromisoformat(NOW)))
         trimmed = store.connect(again / 'data' / 'jobs.sqlite')
         texts = {row['url'][-1]: bool(row['description']) for row in trimmed.execute('SELECT url, description FROM jobs')}
-        # kept: a place read from the text (2), a job not scored yet (3), a plain 'out' nobody has asked about yet (4)
-        self.assertEqual(texts, {'1': False, '2': True, '3': True, '4': True, '5': False})
+        # kept: a place read from the text (2), not scored yet (3), a plain 'out' nobody has asked about yet (4), a good fit still to be read (6)
+        self.assertEqual(texts, {'1': False, '2': True, '3': True, '4': True, '5': False, '6': True, '7': False})
 
         def records(database):
             fits = score.load(database)

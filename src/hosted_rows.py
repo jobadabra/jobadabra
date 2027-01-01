@@ -11,6 +11,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 from . import jobs_file
+from .ai.insights_data import GOOD_FIT
 from .ai.place_triage import norm
 from .hosted_state import JOBS, REFETCHED
 from .store import NOT_OPEN
@@ -75,6 +76,12 @@ def _placed_plainly(data):
     return {place for place, said in verdicts.items() if not any(one == 'out' or 'vague' in one for one in said)}
 
 
+def _to_be_read(kept):
+    """Whether a scored job's posting facts are still to be read from its text: a good fit with none yet (src/ai/good_fits.py reads those a run later)."""
+    good = any((json.loads(score['data_json']).get('score') or 0) >= GOOD_FIT for score in kept.get('scores', []))
+    return good and 'enrichments' not in kept
+
+
 def _database(path, rows, now, plainly):
     """Adds one SQLite file's tables to `rows` as memory rows; `now` ages jobs out, `plainly` drops the text of plainly placed scored jobs."""
     cutoff = (now - timedelta(days=AGE_DAYS)).isoformat(timespec='seconds')
@@ -98,7 +105,8 @@ def _database(path, rows, now, plainly):
             gone = untouched and job.get('state') in NOT_OPEN
             # Why (Coordinator, 1 Jan 2027): posting text was nearly all of the size. A scored job is not scored again, so its text goes: 1 = read again if it
             # reopens, 2 = never read again for the search (describe.backfill).
-            if job.get('description') is not None and 'text_trimmed' in job and (gone or ('scores' in kept and norm(job.get('location')) in plainly)):
+            done = 'scores' in kept and norm(job.get('location')) in plainly and not _to_be_read(kept)
+            if job.get('description') is not None and 'text_trimmed' in job and (gone or done):
                 job = {**job, 'description': None, 'text_trimmed': 1 if gone else 2}
             key = job['canonical_key']
             rows.setdefault((MEMORY, 'last_seen', _shard(key)), {})[key] = job['last_seen_at']
