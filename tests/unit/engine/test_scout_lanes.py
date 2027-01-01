@@ -78,6 +78,11 @@ class ScoutLanesTest(unittest.TestCase):
         self.assertLess(self.now, 1000 + host_pace.MAX_WAIT)
         self.assertIn('busy-jobs.example 0; 40, 0 (site left for this run)', log)
 
+    def test_a_site_left_before_it_had_a_lane_is_still_named(self):
+        self.refusals, self.retry_after = host_pace.RETRIES + 1, '0'   # the first feed uses every try, then the site answers again
+        _, _, log = self.run_pass(self.busy[:1], workers=1)
+        self.assertIn('busy-jobs.example 0; 1, 0 (site left for this run)', log)   # the feed that used the tries
+
     def test_a_site_that_keeps_refusing_gets_the_3_tries_and_no_more(self):
         self.refusals, self.retry_after = 10_000, '0'
         kept, failed, log = self.run_pass(self.busy + self.other, workers=1)

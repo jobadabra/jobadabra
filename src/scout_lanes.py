@@ -37,10 +37,11 @@ class Lanes:
     def collect(self, results, stop):
         """The results with each lane's answer in place; a feed whose lane gave no answer by `stop` (monotonic) stands as it was."""
         out = [self._result(r.pop('waiting'), r, stop) if 'waiting' in r else r for r in results]
-        if self._lanes:
+        sites = sorted(set(self._lanes) | self._left)
+        if sites:
             print('Scout: slowed sites read one feed at a time (read; not read because of the site, because of run time): ' + ', '.join(
                 f'{site} {self._read_count[site]}; {self._not_site[site]}, {self._not_time[site]}{" (site left for this run)" if site in self._left else ""}'
-                for site in sorted(self._lanes)))
+                for site in sites))
         return out
 
     def _later(self, error, read):
@@ -62,18 +63,20 @@ class Lanes:
     def _read(self, site, read):
         """read()'s result; None when the site is left or the run is over, so the feed stands as it was: never asked."""
         left = self.deadline - time.monotonic()
-        if left <= 0 or site in self._left:
-            (self._not_site if site in self._left else self._not_time)[site] += 1
-            return None
+        with self._lock:
+            if left <= 0 or site in self._left:
+                (self._not_site if site in self._left else self._not_time)[site] += 1
+                return None
         with host_pace.patient(host_pace.clock() + left, FLOOR):
             result = read()
-        if result.get('busy'):   # the site's slow-down again, or it needs longer than we wait
-            self._left.add(site)
-            self._not_site[site] += 1
-        elif result.get('unasked'):
-            self._not_time[site] += 1
-        else:
-            self._read_count[site] += 1
+        with self._lock:   # the pool's threads write these too
+            if result.get('busy'):   # the site's slow-down again, or it needs longer than we wait
+                self._left.add(site)
+                self._not_site[site] += 1
+            elif result.get('unasked'):
+                self._not_time[site] += 1
+            else:
+                self._read_count[site] += 1
         return None if result.get('unasked') else result
 
     def _result(self, waiting, otherwise, stop):
