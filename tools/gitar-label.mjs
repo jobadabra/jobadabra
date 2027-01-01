@@ -73,7 +73,8 @@ export function gitarRunOnHead(repo, sha, run = gh) {
 export function newestRun(runs) {
   const some = runs.filter(Boolean);
   if (!some.length) return null;
-  const newest = [...some].sort((a, b) => (a.startedAt || '~') < (b.startedAt || '~') ? -1 : 1).at(-1);
+  const key = r => r.startedAt || '~';   // no start yet sorts after every date; code units, as localeCompare puts '~' before digits
+  const newest = [...some].sort((a, b) => (key(a) > key(b)) - (key(a) < key(b))).at(-1);
   return {running: newest.status !== 'COMPLETED', startedAt: some.map(r => r.startedAt).filter(Boolean).sort().at(-1) || null};
 }
 
