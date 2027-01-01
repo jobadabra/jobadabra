@@ -75,6 +75,16 @@ test('a stopped job is not opened: not by its own button, not in a batch', async
   assert.deepEqual([batch.outcomes.map(o => o.status), opened], [['not-started'], []]);
 });
 
+test('a CV whose page needs the shared design or pictures is not printed again: they may not be the ones it was made with', async () => {
+  for (const change of [record => { record.cv.layout = {pages: [{jobs: [0], banner: 'band.png'}]}; }, record => { record.cv.look = 'rich'; }, (record, storage) => fs.writeFileSync(storage.path('cv/style.css'), 'body{}')]) {
+    const storage = home(), file = storage.path('cv/tailored/J1.json'), record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    change(record, storage);
+    fs.writeFileSync(file, JSON.stringify(record));
+    const made = [];
+    assert.deepEqual([(await stopFor(storage, URL_, {printPdf: printer(made)})).state, made], ['gone', []]);
+  }
+});
+
 test('a print that comes out empty is not the file: nothing is written, the form stays stopped', async () => {
   const storage = home();
   const problem = await stopFor(storage, URL_, {printPdf: async () => ({pdf: Buffer.alloc(0), overflow: []})});

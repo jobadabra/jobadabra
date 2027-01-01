@@ -41,7 +41,9 @@ export function tailoredProblem(storage, url, {read = file => fs.readFileSync(fi
   return state === 'ok' ? null : problem('letter', state, record);
 }
 
-// Only what the template drew is printed again: it comes from the kept text alone. An edited copy of the person's own PDF or Word file cannot be promised the same.
+// Printed again only when the record says everything on the page: a letter's text, or a template CV in the plain design. The person's own design file and the pictures
+// of a rich one are shared by every job and may have changed or gone since; an edited copy of their own PDF or Word file cannot be promised the same.
+const plain = (storage, drawn, page) => drawn.look !== 'rich' && !cv.style(storage) && !fs.readFileSync(page, 'utf8').includes('<img');
 async function printAgain(storage, {what, record}, printPdf) {
   const code = record.job.code;
   if (what === 'letter') {
@@ -51,7 +53,9 @@ async function printAgain(storage, {what, record}, printPdf) {
     return true;
   }
   if (!record.template || record.inPlace || !record.cv) return false;
-  const printed = await printPdf(cv.writeHtml(storage, record.cv, `${record.job.code}.html`));
+  const page = cv.writeHtml(storage, record.cv, `${record.job.code}.html`);
+  if (!plain(storage, record.cv, page)) return false;
+  const printed = await printPdf(page);
   if (printed.overflow?.length || !printed.pdf?.length) return false;
   writePrivate(cv.pdfPath(storage, code), printed.pdf);
   return true;
