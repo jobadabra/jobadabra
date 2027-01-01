@@ -2,6 +2,8 @@
 // Contract: jobadabra-web docs/superpowers/specs/2026-12-30-server-store-design.md, "What the computer must push".
 // Invariants: nothing is sent without the stored yes (lib/store-consent.js), and the site is asked before each push whether it still holds that yes; only the fields named in FIELDS leave (never CV, letters, answers, Profile, notes, messages);
 // a change keeps its opId until the site has answered it, so a repeat does nothing twice; a table that was not read is never taken for emptied; `lists:meta` only after the first upload finished.
+// A field the copy did not take ("kept": its own value stands) is never counted as sent: it is written down on the record (`kept`) and reported (`differs`), so nothing that reads the copy back may
+// overwrite this computer's choice unasked. It goes again when the person changes it. Why: with this file lost, every row goes as new, nothing is read first, and the copy keeps what differs (31 Dec 2026).
 // The copy outlives a loss here: jobs and applications another store does not hold are never deleted there, and a push that would delete most of a table holds those deletes back (brake()).
 // Called by lib/store-run.js. Guard: test/unit/main/store-push.test.js.
 import crypto from 'node:crypto';
@@ -11,6 +13,7 @@ import * as storeConsent from './store-consent.js';
 export const STATE_FILE = 'store-push.json';
 export const OPS_MAX = 200, BYTES_MAX = 3_500_000;   // the route takes 200 changes and 4 MB a request
 export const ROUTE = '/api/store/sync';
+export const META_MS = 60 * 60_000;   // how old the header's date gets before it is sent again with nothing else changed
 export const MANY_GONE = 'many gone';   // the fixed reason: deletes held back (brake())
 const REFUSALS = ['no consent', 'not trusted', 'taken'];   // the site's own words for a no; anything else reads as offline
 
@@ -40,7 +43,7 @@ const picked = (names, row) => Object.fromEntries(names.filter(name => row[name]
 /**
  * The records as they would be sent: {"table/id": {table, id, urlKey, data}}. `tables`: {applications, matches}, each row with its `url_key`
  * (the app's one normalised link); a row without one is left here. Two rows of one link are one record, the first. `lists`: {focus, applying}
- * rows, each with its own `id` (one without is left here), of which only LIST_FIELDS and the order are taken. An Applying row carries `url`; its `urlKey`
+ * rows, each with its own `id` (one without is left here), of which only LIST_FIELDS and the order are taken. An Applying row carries `url`, and `lists.links` that url's `url_key`; its `urlKey`
  * is that job's record's, by which the site joins them, and a row whose job is in no table is left here; undefined when they were not read.
  */
 export function recordsOf(tables = {}, lists) {
@@ -54,8 +57,9 @@ export function recordsOf(tables = {}, lists) {
     }
   }
   const keys = new Map(Object.keys(FIELDS).flatMap(table => tables[table] || []).filter(row => row.url && row.url_key).map(row => [row.url, row.url_key]));
+  const known = new Set([...records.values()].map(record => record.urlKey));
   for (const [name, fields] of lists ? Object.entries(LIST_FIELDS) : []) {
-    const own = name === 'applying' ? (lists[name] || []).map(row => ({...row, urlKey: keys.get(row.url)})).filter(row => row.urlKey) : lists[name] || [];
+    const own = name === 'applying' ? (lists[name] || []).map(row => ({...row, urlKey: lists.links?.[row.url] ?? keys.get(row.url)})).filter(row => known.has(row.urlKey)) : lists[name] || [];
     own.filter(row => row.id).forEach((row, order) => records.set(`lists/${name}:${row.id}`, {table: 'lists', id: `${name}:${row.id}`, data: {...picked(fields, row), order}}));
   }
   return records;
@@ -123,13 +127,19 @@ function batches(pending) {
   return out;
 }
 
+// A value the copy took, or kept its own for: what it did not take stays written on the record until the person changes that field again.
+function taken(held, op, result, data) {
+  const kept = [...(held?.kept || []).filter(field => !(field in op.set)), ...(result.kept || [])];
+  return {rev: result.rev, id: result.id || op.id, urlKey: op.urlKey, data, ...(kept.length ? {kept} : {})};
+}
+
 // What one answer changes in the record of what the site holds. -> false when the same op must be sent again.
 function settle(state, {key, data, op}, result) {
   if (!result || result.status === 'busy') return false;
   const held = state.sent[key], urlKey = op.urlKey;
   if (op.delete) {
     if (result.status === 'ok' || result.why === 'newer' || result.why === 'sent') delete state.sent[key];
-  } else if (result.status === 'ok') state.sent[key] = {rev: result.rev, id: result.id || op.id, urlKey, data};
+  } else if (result.status === 'ok') state.sent[key] = taken(held, op, result, data);
   else if (result.status === 'gone') state.sent[key] = {gone: true};
   else if (result.status === 'taken') state.sent[key] = {rev: result.rev, id: result.id, urlKey, data: {}};   // another record holds this link: the next round sends ours onto it
   else if (result.status === 'invalid' || result.why === 'sent') state.sent[key] = {...held, id: held?.id || op.id, urlKey, data};   // never taken as it is: not asked again until it changes
@@ -147,6 +157,12 @@ function load(storage, yes) {
 /** This computer's own way to the route: {ok, results} or {ok: false, status, error}. */
 export const sitePost = (storage, options) => ops => call(storage, ROUTE, {...options, method: 'POST', body: {ops}});
 
+// Only what the copy really took counts as sent.
+function count(counts, op, result) {
+  if (op.delete && result.why === 'newer') counts.refused++;
+  else if (!result.kept?.length) counts.sent++;
+}
+
 async function send(storage, state, post, counts) {
   const save = () => storage.writeText(STATE_FILE, JSON.stringify(state));
   for (const batch of batches(state.pending)) {
@@ -158,7 +174,12 @@ async function send(storage, state, post, counts) {
     const results = new Map((answer.results || []).map(result => [result.opId, result]));
     if ([...results.values()].some(result => result.why === 'no consent')) return 'no consent';
     const done = new Set();
-    for (const item of batch) if (settle(state, item, results.get(item.op.opId))) { done.add(item.op.opId); counts.sent++; }
+    for (const item of batch) {
+      const result = results.get(item.op.opId);
+      if (!settle(state, item, result)) continue;
+      done.add(item.op.opId);
+      count(counts, item.op, result);
+    }
     state.pending = state.pending.filter(item => !done.has(item.op.opId));
     save();
   }
@@ -172,13 +193,9 @@ async function run(storage, {tables, lists, made, language = 'en', now = Date.no
   const site = await ask().catch(() => null);
   if (!site?.open) return refused('offline');
   if (!storeConsent.agreed(storage)) return refused('no consent');
-  const state = load(storage, storage.settings().storeConsent?.yes?.at || ''), counts = {sent: 0};
+  const state = load(storage, storage.settings().storeConsent?.yes?.at || ''), counts = {sent: 0, refused: 0};
   const stop = reason => ({ok: false, reason, sent: counts.sent});
-  if (tables?.store && state.store !== tables.store) {
-    // Another store than the one this record was made from: what it lacks was not deleted by the person, so it is forgotten here and stays there. Matched by its link, a job both hold is one record.
-    if (state.store) { state.moved = true; state.braked = {}; state.pending = state.pending.filter(item => !item.op.delete || item.op.table === 'lists'); }
-    state.store = tables.store;
-  }
+  follow(state, tables?.store);
   // What was on its way when we last stopped goes first, with the same opIds.
   let failed = await send(storage, state, post, counts);
   if (failed) return stop(failed);
@@ -190,8 +207,9 @@ async function run(storage, {tables, lists, made, language = 'en', now = Date.no
   if (failed) return stop(failed);
   if (Object.keys(FIELDS).every(table => read.has(table))) state.first = true;
   // The header the phone reads the date from: after the first upload, and whenever any list changed, with the locked copy's own `made`.
-  if (state.first && state.metaDue && lists && made) {
-    const held = state.sent[META];
+  // Also when its date is an hour old after a round that read everything: a quiet day must not look like a computer that sends nothing.
+  const held = state.sent[META], aged = held && Object.keys(FIELDS).every(table => read.has(table)) && Date.parse(made) - Date.parse(held.data?.made) >= META_MS;
+  if (state.first && (state.metaDue || aged) && lists && made) {
     state.pending = [{key: META, data: {made, language, version: 1}, op: {opId: crypto.randomUUID(), table: 'lists', id: 'lists:meta', base: held?.rev || 0, set: {made, language, version: 1}}}];
     state.metaDue = false;
     failed = await send(storage, state, post, counts);
@@ -199,10 +217,17 @@ async function run(storage, {tables, lists, made, language = 'en', now = Date.no
     if (failed) { storage.writeText(STATE_FILE, JSON.stringify(state)); return stop(failed); }
   }
   storage.writeText(STATE_FILE, JSON.stringify(state));
-  return {ok: true, sent: counts.sent, ...(Object.keys(state.braked).length ? {held: MANY_GONE} : {})};
+  const differs = counts.refused + Object.values(state.sent).filter(held => held.kept).length;
+  return {ok: true, sent: counts.sent, ...(differs ? {differs} : {}), ...(Object.keys(state.braked).length ? {held: MANY_GONE} : {})};
 }
 
 const running = new WeakMap();
+// Another store than the one this record was made from: what it lacks was not deleted by the person, so it is forgotten here and stays there. Matched by its link, a job both hold is one record.
+function follow(state, store) {
+  if (!store || state.store === store) return;
+  if (state.store) { state.moved = true; state.braked = {}; state.pending = state.pending.filter(item => !item.op.delete || item.op.table === 'lists'); }
+  state.store = store;
+}
 /**
  * Sends what changed since the last time. `tables`: recordsOf's (a table left out is not touched); `lists`, `made`, `language`: the phone's lists
  * and the locked copy's own date; `post(ops)`: the route; `ask()`: lib/store-consent.js consentState. -> {ok, sent, held?: 'many gone'} or {ok: false, reason: 'no consent' | 'not trusted' | 'taken' | 'offline' | 'busy', sent}. One push at a time:

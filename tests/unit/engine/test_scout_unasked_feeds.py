@@ -4,11 +4,13 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
 from src import scout, scout_carry, store as job_store
+from src.ai import slots
 from src.sources import host_pace
 
 JOB = [{'id': '1', 'title': 'Engineer', 'location': 'Zurich', 'url': 'u', 'date_posted': '2099-01-01', 'description': '', 'remote': False, 'salary': ''}]
@@ -82,6 +84,33 @@ class UnaskedFeedsTest(unittest.TestCase):
             self.assertEqual(len([slug for slug in self.tried_on(day) if slug.startswith('busy')]), 1, day)
         self.assertEqual(sum(self.slept), 0)
         self.assertEqual(len({row[0] for row in self.db.execute("SELECT slug FROM feed_health WHERE fails > 0")}), 3)   # a different one each run
+
+    def test_the_log_says_what_each_job_system_was_sent_and_answered_and_names_no_address(self):
+        feeds = self.busy + self.other
+        self.slow = True
+        _, log = self.run_on('2026-12-01', feeds)
+        line = next(line for line in log.splitlines() if line.startswith('Scout requests by job system'))
+        self.assertIn('lever 5, 5', line)
+        self.assertIn('greenhouse 1, 0 (slow: 429, 600)', line)
+        self.assertNotIn('jobs.example', line)
+        self.assertNotIn('busy0', line)
+
+    def test_pages_a_reader_opens_in_its_own_threads_count_for_its_job_system(self):
+        def one(url):
+            try:
+                host_pace.open(urllib.request.Request(url), opener=self.opener)
+            except OSError:
+                pass
+
+        def fetch(system, slug):   # as the Umantis and careers-page readers do: the list, then each job's page in a pool
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                list(pool.map(slots.carry(one), [OTHER + 'page1', OTHER + 'page2']))
+            return list(JOB)
+
+        self.fetch, carry = fetch, slots.carry
+        _, log = self.run_on('2026-12-01', self.other[:1])
+        self.assertIn('lever 2, 2', log)
+        self.assertIs(slots.carry, carry)   # put back after the run
 
     def test_a_feed_that_was_asked_and_refused_counts_as_tried(self):
         feeds = [{'company': 'Shut', 'ats': 'lever', 'slug': 'refused'}]

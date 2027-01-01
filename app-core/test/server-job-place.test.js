@@ -25,11 +25,26 @@ const ask = async location => {
 test("with the job's place a residence question is typed; a question about where they intend to work stays a suggestion", async () => {
   const got = await ask('Zurich, Switzerland');
   assert.deepEqual(got.use, {live: 'fill', from: 'propose'}, got.lines.join('\n'));
-  assert.deepEqual(got.lines, ['night AI home answers: stated,not_a_choice']);
+  assert.deepEqual(got.lines, ['night AI home answers: stated,not_a_choice:0']);
 });
 
 test('without it (an older app) both stay suggestions, and the log names why', async () => {
   const got = await ask(undefined);
   assert.deepEqual(got.use, {live: 'propose', from: 'propose'}, got.lines.join('\n'));
-  assert.deepEqual(got.lines, ['night AI home answers: not_stated_no_place,not_a_choice']);
+  assert.deepEqual(got.lines, ['night AI home answers: not_stated_no_place,not_a_choice:0']);
+});
+
+test('the server run logs how many required answers each origin gave, and hands each answer on with its own', async () => {
+  const lines = [], engine = async env => { await env.onAnswer({origins: {a: 'line', b: 'none', c: 'none'}}); return {answers: [{field: 'a', value: '1'}, {field: 'b', value: '2'}, {field: 'd', value: '4'}]}; };
+  const answer = createAnswerer({batch: {facts: {profile: 'x'}, jobs: []}, site: 'https://site.example', token: 't', answerForm: engine, log: {log: line => lines.push(line), error: line => lines.push(line)}});
+  const got = await answer({url: 'https://forms.example.test/a', fields: [{field: 'a', label: 'A'}]});
+  assert.deepEqual(got.answers.map(each => each.origin), ['line', 'none', undefined]);
+  assert.deepEqual(lines, ['night AI required answer origins: line=1,none=2']);
+});
+
+test('the origin travels too when the drafted answers are checked beside the call', async () => {
+  const engine = async env => { await env.onAnswer({origins: {a: 'none'}}); return {answers: [{field: 'a', value: '1'}]}; };
+  const answer = createAnswerer({batch: {facts: {profile: 'x'}, jobs: []}, site: 'https://site.example', token: 't', answerForm: engine, drafts: {kitDraftsOf: () => []}, log: {log: () => {}, error: () => {}}});
+  const got = await answer({url: 'https://forms.example.test/a', fields: [{field: 'a', label: 'A'}], drafts_later: true});
+  assert.deepEqual(got.answers, [{field: 'a', value: '1', origin: 'none'}]);
 });

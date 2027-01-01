@@ -25,7 +25,12 @@ export function answerEnv(batch, fetchFn = fetch, log = console) {
     store: {findJob: async url => { const job = jobs.get(key(url)); return job ? {id: job.id, title: job.title, company: job.company, url: job.url, location: job.location || ''} : null; },
       kit: async id => { const job = batch.jobs.find(each => each.id === id); return job ? {answers: job.kit?.answers || [], cover_letter: job.letter || ''} : null; }},
     // Fixed names only (app-core declared-facts.js): why an answer about where the person lives was typed or left a suggestion.
-    onAnswer: seen => { if (seen.declared?.homes) log.log?.(`night AI home answers: ${seen.declared.homes.join(',')}`); }};
+    onAnswer: seen => {
+      if (seen.declared?.homes) log.log?.(`night AI home answers: ${seen.declared.homes.join(',')}`);
+      if (seen.declared?.holds) log.log?.(`night AI held answers: ${seen.declared.holds.join(',')}`);
+      const counts = Object.values(seen.origins || {}).reduce((all, word) => ({...all, [word]: (all[word] || 0) + 1}), {});
+      if (Object.keys(counts).length) log.log?.(`night AI required answer origins: ${Object.entries(counts).map(([word, n]) => `${word}=${n}`).join(',')}`);
+    }};
 }
 
 // The fields as the app's route cleans them before the AI sees them.
@@ -51,9 +56,11 @@ export function createAnswerer({batch, site, token, answerForm, drafts = null, f
     if (body?.drafts && drafts) return {answers: (await drafts.takeDrafts(body.drafts))?.answers, usd: 0};
     if (!body?.url || !Array.isArray(body.fields) || !(body.fields.length || drafts && body.kit_drafts?.length)) return {answers: [], usd: 0};
     try {
-      if (drafts && body.drafts_later === true) return await withDraftsCheck(body, {env, client, answerForm, drafts});
-      const done = await answerForm(env, {url: body.url, fields: cleanFields(body.fields), page_text: body.page_text}, client);
-      return {...done, usd: 0};
+      let origins = {};   // by field id, of this call only
+      const heard = {...env, onAnswer: seen => { env.onAnswer?.(seen); origins = seen.origins || {}; }};
+      const done = drafts && body.drafts_later === true ? await withDraftsCheck(body, {env: heard, client, answerForm, drafts})
+        : {...await answerForm(heard, {url: body.url, fields: cleanFields(body.fields), page_text: body.page_text}, client), usd: 0};
+      return done.answers ? {...done, answers: done.answers.map(each => origins[each.field] ? {...each, origin: origins[each.field]} : each)} : done;
     } catch (error) {
       log.error(`night AI: ${String(error.message).slice(0, 120)}`);
       return {answers: [], usd: 0};
