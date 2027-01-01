@@ -33,7 +33,7 @@ class PagePlaces(unittest.TestCase):
 
     def test_a_place_named_as_one_stays(self):
         for line in ('Location: Nice, France', 'Nice, France', 'Our office is in Nice and we meet weekly', 'Nice', 'Nice | Full-time',
-                     'Nice – France'):
+                     'Nice – France', 'Nice - France'):
             self.assertEqual(places(line), 'Nice', line)
         self.assertEqual(places('ZURICH', 'We build tools.'), 'Zurich')
 

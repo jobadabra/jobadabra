@@ -138,7 +138,7 @@ def _named(text, match):
         return True
     if _labelled(text, match.start()):
         return True
-    return bool(re.match(r'[ \t]*($|\n|\.|[|·/)(]|,[ \t]*[A-ZÀ-Þ]|[–—][ \t]*[A-ZÀ-Þ])', text[match.end():]))
+    return bool(re.match(r'[ \t]*($|\n|\.|[|·/)(]|,[ \t]*[A-ZÀ-Þ]|(?:[–—]|(?<=[ \t])-(?=[ \t]))[ \t]*[A-ZÀ-Þ])', text[match.end():]))
 
 
 def job_from_page(markup, url):
