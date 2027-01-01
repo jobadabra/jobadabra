@@ -13,7 +13,8 @@ reports the answer (`answer`) when it fetches another way (the headless browser)
   and a 403 after that is the refusal it always was (#1640).
 - After SPEEDUP_AFTER answers in a row without a slow-down, the gap shrinks by SPEEDUP; under MIN_GAP it is dropped (back to no wait).
 - One pace per registrable domain (careers_parse.registrable): every employer on a shared job system shares it, since the limit is on our address.
-- What was learned (gap, calm-until) is kept in data/host_pace.json, only numbers per domain, so the next run starts at it.
+- What was learned (gap, calm-until, the good answers in a row) is kept in data/host_pace.json, only numbers per domain, so the next run starts at it.
+  Its age is counted from the site's last slow-down.
 Tests: tests/unit/sources/test_host_pace.py (fake local server, every reader in the class).
 """
 import email.utils
@@ -86,13 +87,13 @@ def _load():
         except (OSError, ValueError):
             kept = {}
         since = clock() - KEEP_DAYS * 86400
-        _state = {key: {'gap': float(line.get('gap') or START_GAP), 'calm': float(line.get('calm') or 0), 'ok': 0, 'at': float(line.get('at') or 0)}
+        _state = {key: {'gap': float(line.get('gap') or START_GAP), 'calm': float(line.get('calm') or 0), 'ok': int(line.get('ok') or 0), 'at': float(line.get('at') or 0)}
                   for key, line in (kept.items() if isinstance(kept, dict) else []) if isinstance(line, dict) and float(line.get('at') or 0) >= since}
     return _state
 
 
 def _save(state):
-    learned = {key: {'gap': round(line['gap'], 2), 'calm': round(line['calm']), 'at': round(line['at'])} for key, line in state.items()
+    learned = {key: {'gap': round(line['gap'], 2), 'calm': round(line['calm']), 'ok': line['ok'], 'at': round(line['at'])} for key, line in state.items()
                if line['gap'] > START_GAP or line['calm'] > clock()}
     try:
         path = _file()
@@ -155,8 +156,8 @@ def answer(url, status, wait=None, burst=True):
         if burst and status == 403 and line['gap'] < BURST_GAP and len([t for t in line.get('recent', []) if t > now - BURST_WINDOW]) >= BURST_MIN:
             slow, wait = True, BURST_GAP   # a refusal right after a fast burst: slow down once before it counts
             line['recent'] = []
-        line['at'] = now
         if slow:
+            line['at'] = now
             line['gap'] = min(MAX_GAP, max(line['gap'] * 2, 1.0, wait or 0))
             line['calm'] = max(line['calm'], now + max(wait or 0, line['gap']))
             line['ok'] = 0
@@ -166,6 +167,8 @@ def answer(url, status, wait=None, burst=True):
             if line['ok'] >= SPEEDUP_AFTER and line['gap'] > START_GAP:
                 gap = line['gap'] * SPEEDUP
                 line['gap'], line['ok'] = (gap if gap >= MIN_GAP else START_GAP), 0
+            # Why-changed: fix — a gap over MAX_WAIT allows about one request a run, so SPEEDUP_AFTER answers in one run never came and the site stayed slow.
+            if line['gap'] > START_GAP or line['ok'] == 0:
                 _save(state)
     return slow
 
