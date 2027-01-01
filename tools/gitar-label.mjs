@@ -136,7 +136,7 @@ export function fromGraphql(data) {
   if (!reviews.length && pr.comments.pageInfo.hasPreviousPage) return null;
   const commit = pr.commits.nodes.find(Boolean)?.commit;
   // Why (11 Nov 2026, #3817 run 43026926353): GitHub can answer a null node in a list (a suite or event this token may not see); one crashed the label run red. Every list here skips them, and an answer with no commit node reads as no run.
-  const suites = (commit?.checkSuites.nodes || []).filter(Boolean);
+  const suites = (commit?.checkSuites?.nodes || []).filter(Boolean);
   const latest = reviews.sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt)).at(-1);
   const labels = pr.labels.nodes.filter(Boolean).map(l => l.name);
   return {

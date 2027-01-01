@@ -22,8 +22,8 @@ def notice(body, at):
     return {'user': BOT, 'created_at': at, 'body': body}
 
 
-def label(comments):
-    code = f"import('{TOOL}').then(m => console.log(m.wantedLabel({json.dumps(comments)}, '{HEAD}')))"
+def label(comments, pushed='2027-01-01T12:00:00Z'):
+    code = f"import('{TOOL}').then(m => console.log(m.wantedLabel({json.dumps(comments)}, '{HEAD}', '{pushed}')))"
     return subprocess.run(['node', '-e', code], capture_output=True, text=True, check=True, timeout=30).stdout.strip()
 
 
@@ -34,6 +34,11 @@ class CodexLimitTest(unittest.TestCase):
         self.assertEqual(label([ask, notice(ASKED, '2027-01-01T12:20:16Z')]), 'Codex: usage limit')
         self.assertEqual(label([summary('failed'), notice(AFTER, '2027-01-01T12:29:41Z')]), 'Codex: usage limit')
         self.assertEqual(label([notice(ASKED, '2027-01-01T12:20:16Z')]), 'Codex: usage limit')
+
+    def test_a_notice_older_than_the_push_says_nothing_about_this_head(self):
+        """Gitar on #5607."""
+        self.assertEqual(label([notice(ASKED, '2027-01-01T11:00:00Z')]), 'Codex: not reviewed')
+        self.assertEqual(label([notice(ASKED, '2027-01-01T12:25:00Z'), summary('failed')]), 'Codex: failed')
 
     def test_a_real_answer_wins_and_an_old_limit_says_nothing(self):
         done = summary('completed', has_any_findings=False, has_unresolved_findings=False)
