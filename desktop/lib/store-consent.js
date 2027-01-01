@@ -70,7 +70,7 @@ export function erasedHere(storage, done) {
 /** Whether something of this account's copy is here: a yes, or a withdrawal still owed (lib/email-join.js asks before a move). */
 export const concerned = storage => usable() && !!(kept(storage).yes || kept(storage).owed);
 
-/** Tells the site a take-back it has not confirmed -> 'told' (or nothing was owed), 'unreachable' (a 401, and the site has no account for this computer: the debt ends, and nothing is called deleted), or 'owed'.
+/** Tells the site a take-back it has not confirmed -> 'told' (or nothing was owed), 'kept' (told, and our site kept a newer copy), 'unreachable' (a 401, and the site has no account for this computer: the debt ends, and nothing is called deleted), or 'owed'.
  *  A 401 may only mean an unregistered secret (lib/device-proof.js), so the computer registers and asks once more before it gives up. */
 async function payBack(storage, options) {
   const asked = kept(storage).owed;
@@ -87,7 +87,7 @@ async function payBack(storage, options) {
   if ((told.ok || never) && kept(storage).owed === asked) keep(storage, {owed: 0});
   if (kept(storage).owed) return 'owed';
   if (never) leftThere(storage, {copy: true, asked, account: whose(storage)});
-  return never ? 'unreachable' : 'told';
+  return never ? 'unreachable' : told.kept?.length ? 'kept' : 'told';   // 'kept': told, and a copy agreed to since stayed
 }
 
 /** A withdrawal the site has not confirmed is told again. -> whether nothing is owed any more. */
@@ -148,5 +148,5 @@ export async function withdraw(storage, options = {}) {
   forgetPhones(storage);
   forgetCopied(storage);
   const paid = await payBack(storage, options);
-  return {ok: paid === 'told', ...(paid === 'unreachable' ? {left: true} : {})};
+  return {ok: paid === 'told' || paid === 'kept', ...(paid === 'kept' ? {kept: true} : {}), ...(paid === 'unreachable' ? {left: true} : {})};
 }

@@ -277,3 +277,14 @@ test('scenario: a computer our site has no account for, with no address known he
   assert.equal((await invoke('storeConsentWithdraw')).left, true);
   assert.deepEqual([(await invoke('hostedOff')).left, kept.accountLeft], [true, undefined]);
 });
+
+// Server store (1 Jan 2027): 'applications' = a newer "Ready to send" yes stayed. Any word in `kept` means not everything was deleted.
+test('scenario: a late delete after a newer "Ready to send" yes: not called deleted, nothing owed; a take-back that kept the copy says so', async t => {
+  const {kept, site, restart, invoke} = world(t);
+  await invoke('hostedOff');
+  Object.assign(site, {down: false, says: [200, {ok: true, everything: false, kept: ['applications']}]});
+  await restart();
+  assert.deepEqual([kept.hostedSearch.deleteOwed, kept.hostedSearch.deletedAt || ''], [false, '']);
+  site.saysConsent = [200, {ok: true, kept: ['copy']}];
+  assert.deepEqual(await invoke('storeConsentWithdraw'), {ok: true, kept: true});
+});
