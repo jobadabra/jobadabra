@@ -10,6 +10,7 @@ import * as updater from './updater.js';
 import {createUpdateChannel} from './update-channel.js';
 import {stopped} from './update-download.js';
 import {installedAtStart, trackUpdate} from './update-flow.js';
+import {createCheckReport} from './update-check-report.js';
 import {log as appLog, logFile} from './log.js';
 
 const STEP = {updateDownloading: 'download', updateUnpacking: 'unpack', updateReady: 'ready', updateInstalling: 'restart', updateRestarting: 'restart'};   // lib/updater.js onStep -> the window's step (renderer/update-view.js)
@@ -34,6 +35,7 @@ export function createAppUpdates(ctx) {
   const testerOn = () => betaOn() || testOn();
   // The tester's run-log switch. Saved as `alphaLogs` before 0.5: that choice still counts until the switch is touched.
   const testerLogsOn = () => { const s = storage.settings(); return (s.testerLogs ?? s.alphaLogs) === true; };
+  const seen = createCheckReport({storage, log: appLog, route: process.platform === 'win32' ? 'windows' : 'mac', online: ctx.online, now: ctx.now});
   // `told`: the caller shows this offer itself (Menu → Check for Updates…), so the window's own once-per-version pop-up (renderer/update-ready.js) is marked as told and never opens beside it
   // (owner, 18 Dec 2026, 0.9.68: "it shows two popups. One after another").
   async function checkForUpdate(asked = false, {told = false} = {}) {
@@ -43,14 +45,17 @@ export function createAppUpdates(ctx) {
     // Why (21 Dec 2026, owner's 0.9.77 -> 0.9.78): the 5-minute check offered the version again in the middle of its download, over the button's step.
     if (busy()) return {ok: true, offer: updateOffer, current: app.getVersion()};
     try {
-      const found = await up.check(app.getVersion(), {channel: channel()});
+      let missing = false;
+      const found = await up.check(app.getVersion(), {channel: channel(), onMissing: () => { missing = true; }});
       if (busy()) return {ok: true, offer: updateOffer, current: app.getVersion()};   // an install began while GitHub answered
       updateOffer = triedBefore(found);
       updateCheckedAt = new Date().toISOString();
       if (updateOffer && told) storage.saveSettings({updateTold: updateOffer.version});   // before the window hears of it: its claim then answers false
-      if (updateOffer) { appLog('update', `available: ${updateOffer.version}`); toWindow('update', updateOffer); }
+      if (updateOffer) { appLog('update', `available: ${updateOffer.version}`); toWindow('update', updateOffer); seen.found(updateOffer.version); }
+      if (missing) void seen.failed('no-installer');
       return {ok: true, offer: updateOffer, current: app.getVersion()};
     } catch (error) {
+      void seen.failed(error);
       return {ok: false, text: t('native.updateCheckError', {error: displayText(error, error.message)}), current: app.getVersion()};
     }
   }
