@@ -150,3 +150,16 @@ test('a new yes ends the long wait after a refusal', async () => {
   at = 'second'; await run.run();
   assert.equal(pushes, 2);
 });
+
+// Why (1 Jan 2027, switch-on rehearsal): Settings kept saying "Nothing is copied yet." after the copy had arrived, since nothing told the window a round had ended.
+test('the window is told when what the card shows changes, and not when nothing did', async () => {
+  const mine = {}, told = [], clock = {at: 1_000_000};
+  const storage = {settings: () => mine, saveSettings: patch => Object.assign(mine, patch)};
+  const parts = {agreed: () => true, copyKept: () => true, readTables: async () => undefined, pushStore: async () => ({ok: true})};
+  const withJobs = createStoreRun(storage, {env: ON, now: () => clock.at, log: () => {}, told: () => told.push(mine.storeCopiedAt), parts: {...parts, readTables: async () => ({applications: [], matches: []})}, lists: async () => null});
+  await withJobs.run();
+  assert.equal(told.length, 1);
+  const unread = createStoreRun(storage, {env: ON, now: () => clock.at, log: () => {}, told: () => told.push('again'), parts, lists: async () => null});
+  await unread.run();   // the jobs were not read: nothing new to say
+  assert.equal(told.length, 1);
+});

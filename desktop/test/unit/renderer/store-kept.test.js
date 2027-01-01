@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
-const {WORDS, keepCopy, mayGo, rowOf, stateLines, stop} = await import('../../../renderer/pages/store-kept.js');
+const {WORDS, keepCopy, mayGo, follow, rowOf, stateLines, stop} = await import('../../../renderer/pages/store-kept.js');
 const AT = '2020-12-28T12:00:00Z';
 
 test('one line with its date; nothing without a yes or while the store is off; an unconfirmed deletion keeps its line and says so', () => {
@@ -73,4 +73,13 @@ test('turning Always on off deletes the copy too: asked first when there is one,
   assert.deepEqual(asked, []);
   assert.deepEqual([await go({at: AT}, true), await go({at: AT}, false), await go({at: AT}, null)], [true, false, false]);
   assert.deepEqual(asked, [WORDS.goes, WORDS.goes, WORDS.goes]);
+});
+
+test('the lines are drawn again when a round of copying ends, with no new request to our site', async () => {
+  const now = new Date().toISOString(), drawn = [];
+  let ended = null, copiedAt = null;
+  follow({onStoreCopied: callback => { ended = callback; }, storeCopyState: async () => ({copiedAt})}, () => ({at: AT, owed: false}), lines => drawn.push(lines));
+  copiedAt = now;
+  await ended();
+  assert.deepEqual(drawn, [stateLines({at: AT, owed: false}, {copiedAt: now})]);
 });

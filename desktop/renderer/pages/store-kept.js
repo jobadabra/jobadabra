@@ -60,15 +60,21 @@ export async function keepCopy({pilot = window.pilot, ask = askStore, told = set
   return yes;
 }
 
-let card = null, lead = null, line = null, notes = null, press = null;
+/** Draws the lines of how far the copy is again whenever a round of copying ends. `held`: () -> what the card last read of the yes (no new request to our site for it); `draw`(lines). */
+export function follow(pilot, held, draw) {
+  pilot.onStoreCopied(async () => draw(stateLines(held(), await pilot.storeCopyState().catch(() => ({})))));
+}
+
+let card = null, lead = null, line = null, notes = null, press = null, shown = null;
+const drawLines = lines => notes.replaceChildren(...lines.map(text => el('p', 'small', text)));
 /** Reads what is held and draws the card again. */
 export async function refresh() {
-  const held = await window.pilot.storeConsentHeld().catch(() => null), nothing = !!held && !held.at && !held.owed;
+  const held = shown = await window.pilot.storeConsentHeld().catch(() => null), nothing = !!held && !held.at && !held.owed;
   const open = nothing && await window.pilot.storeConsentOpen().catch(() => false);
   const row = rowOf(held, open, open && await window.pilot.restoreOffered().then(offered => offered === true, () => false));
   card.hidden = !row;
   if (!row) return;
-  notes.replaceChildren(...stateLines(held, await window.pilot.storeCopyState().catch(() => ({}))).map(text => el('p', 'small', text)));
+  drawLines(stateLines(held, await window.pilot.storeCopyState().catch(() => ({}))));
   line.textContent = row.line; press.textContent = row.button;
   press.className = row.button === WORDS.stop ? 'danger-outline' : 'secondary';
   lead.hidden = row.button === WORDS.keep;   // it speaks of what they agreed to
@@ -86,6 +92,7 @@ export function init() {
   card.append(el('div', 'summary-head', el('h3', '', WORDS.title)), lead, row);
   document.getElementById('setting-store').after(card);
   window.addEventListener(CHANGED, refresh);
+  follow(window.pilot, () => shown, drawLines);
   document.addEventListener('page-opened', event => { if (event.detail === 'settings') refresh(); });   // copied again since
   refresh();
 }
