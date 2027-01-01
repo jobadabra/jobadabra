@@ -115,6 +115,7 @@ test('the daily message list names the sign-in of a signed-in computer, and no o
   const fetcher = async (url, init = {}) => { sent.push([new URL(url).pathname, init.headers['x-account-device'] || '', init.redirect || '']); return Response.json({ok: true}); };
   const storage = {settings: () => ({}), secret: name => (name === 'ANTHROPIC_API_KEY' ? 'JPF1.install-0001.tok' : name === 'JOBADABRA_DEVICE_TOKEN' ? 'DT1.dev_demo.secret' : '')};
   await call(storage, 'PUT', '/api/notify/daily', {parts: []}, fetcher);
+  await call(storage, 'GET', '/api/notify/daily', null, fetcher);
   await call(storage, 'GET', '/api/mail/choices', null, fetcher);
-  assert.deepEqual(sent, [['/api/notify/daily', 'DT1.dev_demo.secret', 'error'], ['/api/mail/choices', '', '']]);
+  assert.deepEqual(sent, [['/api/notify/daily', 'DT1.dev_demo.secret', 'error'], ['/api/notify/daily', '', ''], ['/api/mail/choices', '', '']]);
 });

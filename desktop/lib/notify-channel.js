@@ -78,7 +78,7 @@ export async function call(storage, method, path, body, fetcher) {   // exported
   if (!key) return notificationFailure({ok: false, error: 'No install key yet: open the app online once, then try again.'}, 'keyMissing');
   const limit = new AbortController(), timer = setTimeout(() => limit.abort(), SLOW_MS);
   // A moved account takes the daily message's list only from its signed-in computer (jobadabra-web api/daily.js), so the sign-in goes with it.
-  const device = path === '/api/notify/daily' ? signedIn(storage).token : '';
+  const device = method !== 'GET' && path === '/api/notify/daily' ? signedIn(storage).token : '';
   try {
     const response = await fetcher(`${BASE}${path}`, {method, signal: limit.signal, headers: {...siteHeaders(storage, key), ...(body ? {'content-type': 'application/json'} : {}), ...(device ? {'x-account-device': device} : {})}, ...(device ? {redirect: 'error'} : {}), ...(body ? {body: JSON.stringify(body)} : {})});
     const answer = await response.json().catch(() => ({}));

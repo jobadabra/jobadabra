@@ -62,7 +62,7 @@ const ALWAYS_ON = /^\/api\/hosted\//;   // every Always on route, written as a p
 // The account's copy takes writes from one computer: these routes also say which one this is (lib/store-writer.js).
 const WRITES_THE_COPY = /^\/api\/(store\/(?!consent)|app\/phone\/store$|hosted\/restore\/verify$)/;
 // An account moved to our database takes these writes only from its signed-in computer (jobadabra-web shared/store/only-copy.js movedWrite), so the sign-in goes with them.
-const NEEDS_SIGN_IN = /^\/api\/hosted\/(config|schedule|gmail|phone-telegram)/;
+const NEEDS_SIGN_IN = /^\/api\/hosted\/(config|schedule|gmail|phone-telegram)(\/|\?|$)/;
 const twinMayNot = (route, method) => isTwin() && method !== 'GET' && ALWAYS_ON.test(route) && route !== '/api/hosted/test';
 /** One call to the site with the install key. -> {ok, ...answer} or {ok: false, status?, error}. Invariant: a twin sends no Always on write but Test. */
 export const call = (storage, route, options = {}) => ((options.method || 'GET') === 'GET' ? ask(storage, route, options) : flying(storage, ask(storage, route, options)));   // a write is waited for before this computer changes accounts
