@@ -189,6 +189,27 @@ test('many records go in requests of at most 200', on(async () => {
   assert.deepEqual(site.requests.map(batch => batch.length), [OPS_MAX, 5]);
 }));
 
+test("a quiet day still moves the header's date, once it is an hour old, and only after a round that read everything", on(async () => {
+  const site = server(), mac = computer(), lists = {focus: [{id: 'f1', title: 'Call'}], applying: []}, made = () => site.records.get('lists/lists:meta').data.made;
+  const at = (hour, minute = 0) => `2026-12-31T${hour}:${String(minute).padStart(2, '0')}:00.000Z`;
+  await pushStore(mac, {tables: tables(job('a')), lists, made: at(10), post: site.post});
+  await pushStore(mac, {tables: tables(job('a')), lists, made: at(10, 59), post: site.post});
+  assert.equal(made(), at(10));
+  await pushStore(mac, {tables: {matches: []}, lists, made: at(12), post: site.post});
+  assert.equal(made(), at(10), 'applications were not read');
+  await pushStore(mac, {tables: tables(job('a')), lists, made: at(12), post: site.post});
+  assert.equal(made(), at(12));
+}));
+
+test('an Applying row whose link is spelled another way than its job stays on the phone', on(async () => {
+  const site = server(), mac = computer(), url = job('a').url;
+  const lists = spelled => ({focus: [], applying: [{id: 'a', step: 'ready', url: spelled}], links: {[spelled]: url}});   // job('a') has url_key == url
+  await pushStore(mac, {tables: tables(job('a')), lists: lists(url), made: 'T1', post: site.post});
+  assert.ok(site.records.has('lists/applying:a'));
+  for (const spelled of [`${url}/`, `${url}?utm_source=mail`]) await pushStore(mac, {tables: tables(job('a')), lists: lists(spelled), made: 'T2', post: site.post});
+  assert.ok(site.records.has('lists/applying:a'));
+}));
+
 test('lists:meta only after the first upload finished, with the locked copy\'s date, and again when any list changed', on(async () => {
   const site = server(), mac = computer();
   const lists = {focus: [{id: 'f1', title: 'Call'}], applying: []};
@@ -220,4 +241,30 @@ test('a yes withdrawn and given again from another computer sends everything aga
   assert.equal(site.records.size, 1);
   const gone = async () => { mac.saveSettings({storeConsent: {yes: null}}); return {open: true}; };
   assert.equal((await pushStore(mac, {tables: tables(job('a')), post: site.post, ask: gone})).reason, 'no consent');
+}));
+
+// The site's own answer when it keeps its value: "ok", with the fields it did not take.
+const keeping = (site, fields) => async batch => { const answer = await site.post(batch); return {...answer, results: answer.results.map((result, i) => (batch[i].table === 'applications' && !batch[i].delete ? {...result, kept: fields.filter(field => field in batch[i].set)} : result))}; };
+
+test('the record of what was sent is lost: what the copy does not take is not counted as sent, is written down, and the person\'s next change goes', on(async () => {
+  const site = server(), mac = computer(), post = keeping(site, ['stage']);
+  await pushStore(mac, {tables: tables(job('a')), post: site.post});
+  mac.files[STATE_FILE] = '';   // lost: another Mac's first push, or a damaged file
+  const got = await pushStore(mac, {tables: tables(job('a', {stage: 'Dismissed'})), post});
+  assert.deepEqual([got.sent, got.differs], [0, 1]);
+  assert.deepEqual(JSON.parse(mac.files[STATE_FILE]).sent['applications/a'].kept, ['stage']);
+  site.requests.length = 0;
+  assert.equal((await pushStore(mac, {tables: tables(job('a', {stage: 'Dismissed'})), post})).differs, 1, 'still said, not asked again');
+  assert.equal(site.requests.length, 0);
+  const later = await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), post: site.post});
+  assert.deepEqual([later.sent, later.differs], [1, undefined]);
+  assert.equal(site.records.get('applications/a').data.stage, 'Applied');
+}));
+
+test('a delete the copy refuses is not counted as sent', on(async () => {
+  const site = server(), mac = computer();
+  await pushStore(mac, {tables: tables(job('a'), job('b')), post: site.post});
+  site.records.get('applications/a').rev += 50;   // changed there since
+  const got = await pushStore(mac, {tables: tables(job('b')), post: site.post});
+  assert.deepEqual([got.sent, got.differs], [0, 1]);
 }));
