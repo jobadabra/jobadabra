@@ -11,6 +11,7 @@ import {log as appLog} from './log.js';
 import {checked, codeText, lockFor, newHello, newSecret, openPress} from './phone-pair.js';
 import * as storeAsk from './store-ask.js';
 import * as storeConsent from './store-consent.js';
+import {asThisComputer, movedHere} from './store/device.js';
 import * as storeId from './store-id.js';
 import {isTwin} from './twin.js';
 
@@ -30,7 +31,7 @@ export function lockCopy(lists, {name, bytes}, n) {
 }
 
 /** `lists()` -> what the copy holds (lib/phone-lists.js), to which this file adds `took`. `act(what, code)`: lib/phone-presses.js; `changed()`: a press changed a job. `call`, `now`, `twin` and `hasKey` are for a test. */
-export function createPhoneLink({storage, lists, act = async () => 'later', changed = () => {}, call = hosted.call, now = Date.now, twin = isTwin, hasKey = () => !!hosted.keyOf(storage)}) {
+export function createPhoneLink({storage, lists, act = async () => 'later', changed = () => {}, call = hosted.call, account = asThisComputer, now = Date.now, twin = isTwin, hasKey = () => !!hosted.keyOf(storage)}) {
   const site = (method, path, body) => (twin() ? Promise.resolve({ok: false, error: 'twin'}) : call(storage, path.startsWith('/') ? path : `${SITE_PATH}${path}`, {method, ...(body ? {body} : {})}));   // the twin holds the owner's install key: it never touches the owner's phones
   let open = null, asked = {at: -Infinity, on: false}, last = Promise.resolve();
   const queued = job => { const run = last.then(job); last = run.catch(() => {}); return run; };   // one change at a time
@@ -94,11 +95,28 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     if (done.length) await site('POST', 'presses', {done});
     if (wrote) changed();
   }
+  // Who may read the account's copy. Moved: the computer's own sign-in, and no store id (the move made a new store).
+  const giveView = body => (movedHere(storage) ? (twin() ? Promise.resolve({ok: false, error: 'twin'}) : account(storage, '/api/app/phone/store', {method: 'PUT', body}))
+    : site('PUT', '/api/app/phone/store', {...body, ...(body.allow ? storeId.asked(storage) : {})}));
+  const finalNo = done => done.status === 400 || done.error === 'not connected' || (movedHere(storage) && done.status === 404);   // 'not trusted yet', a busy site or a refused sign-in is not final
+  // Moved: a yes that did not get through is kept and sent after a later round (also after the next sign-in), so the question does not come back; a clear "no" is on record.
+  async function tellMoved(id, allow) {
+    const kept = storeAsk.waiting(storage).includes(id);
+    if (!allow && kept) storeAsk.setReads(storage, id, false);   // taken back: never send the kept yes
+    else if (allow) storeAsk.setUnknown(storage, id);
+    const done = said('account copy', await giveView({id, allow}));
+    if (done.ok) { storeAsk.setReads(storage, id, allow); return {ok: true}; }
+    if (!allow) { if (kept) storeAsk.setUnknown(storage, id); return {ok: false, error: done.error}; }
+    if (finalNo(done)) { storeAsk.setReads(storage, id, false); return {ok: false, error: done.error}; }
+    storeAsk.setWaiting(storage, id);
+    return {ok: true, waiting: true};
+  }
   async function tell(id, allow) {
+    if (movedHere(storage)) return tellMoved(id, allow);
     // A yes names the copy this computer knows (the site's field `store`): one started again elsewhere refuses it instead of this computer taking its place.
     const before = storage.settings().storeAsked || null;
     if (allow) storeAsk.setUnknown(storage, id);   // first: the site may take it and the answer be lost
-    const done = said('account copy', await site('PUT', '/api/app/phone/store', {id, allow, ...(allow ? storeId.asked(storage) : {})}));
+    const done = said('account copy', await giveView({id, allow}));
     if (done.ok) storeAsk.setReads(storage, id, allow);
     else if (allow && done.status >= 400 && done.status < 500) storeAsk.setRefused(storage, id, before);
     return done.ok ? {ok: true} : {ok: false, error: done.error};
@@ -176,7 +194,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
       if (allow === true && !storeConsent.agreed(storage)) return {ok: false, error: 'no consent'};
       // Why (1 Jan 2027, real use): until this computer's first round ended well our site trusts no writer and answers 409, so the press is kept and sent then. Never "on" before the site says so.
       if (allow === true && !storage.settings().storeCopiedAt) { storeAsk.setWaiting(storage, id); return {ok: true, waiting: true}; }
-      if (allow !== true && storeAsk.waiting(storage).includes(id)) { storeAsk.setReads(storage, id, false); return {ok: true}; }   // never sent, so there is nothing to take back there
+      if (allow !== true && !movedHere(storage) && storeAsk.waiting(storage).includes(id)) { storeAsk.setReads(storage, id, false); return {ok: true}; }   // never sent, so there is nothing to take back there
       return tell(id, allow === true);
     }),
     /** The kept Allows, once a round has ended well. -> {sent}: how many our site took. One it did not get waits for the next round; a clear "no" ends it. */
@@ -185,9 +203,9 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
       if (!storeConsent.storeOn() || !storeConsent.agreed(storage) || !storage.settings().storeCopiedAt) return {sent};
       for (const id of storeAsk.waiting(storage)) {
         if (!read().phones.some(phone => phone.id === id)) continue;
-        const done = said('account copy', await site('PUT', '/api/app/phone/store', {id, allow: true, ...storeId.asked(storage)}));
+        const done = said('account copy', await giveView({id, allow: true}));
         if (done.ok) { storeAsk.setReads(storage, id, true); sent += 1; }
-        else if (done.status === 400 || done.error === 'not connected') storeAsk.dropWaiting(storage, id);   // the site's only two final answers; 'not trusted yet', a busy or refused sign-in keeps it
+        else if (finalNo(done)) storeAsk.dropWaiting(storage, id);
       }
       return {sent};
     }),

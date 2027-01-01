@@ -7,6 +7,7 @@ import {SITE} from '../updater.js';
 import {installId} from '../pool-share.js';
 import {siteOffForUser} from '../recipes.js';
 import {installToken} from '../install-token.js';
+import {isTwin} from '../twin.js';
 
 const TOKEN = 'JOBADABRA_DEVICE_TOKEN', ACCOUNT = 'JOBADABRA_DEVICE_ACCOUNT';
 export const KIND = {darwin: 'mac', win32: 'windows'}[process.platform] || 'linux';
@@ -49,6 +50,16 @@ export async function verify(storage, {email, code, ask: asked}, {fetcher = fetc
 
 /** {token, account (its id)} of this computer's sign-in, '' each when there is none. */
 export const signedIn = storage => ({token: storage.secret(TOKEN), account: storage.secret(ACCOUNT)});
+
+/** Whether this computer's data has its home on our servers: after that our site takes the account's store only from a signed-in computer (409 "moved" for the install key). */
+export const movedHere = storage => storage.settings?.().store === 'server';
+
+/** One write to the account's store as this signed-in computer, never with the install key instead. -> as ask(); signed out here: {status: 401} and nothing is sent. The twin holds the owner's sign-in: it writes nothing. */
+export function asThisComputer(storage, path, {method = 'POST', body, fetcher = fetch} = {}) {
+  if (isTwin() || siteOffForUser()) return Promise.resolve({ok: false, status: 0, error: 'twin'});
+  const {token} = signedIn(storage);
+  return token ? ask(fetcher, path, {method, body, token}) : Promise.resolve({ok: false, status: 401, error: 'signed out'});
+}
 
 /** Signs this computer out: the site forgets the device, then the token goes. The account id stays: it names the folder that holds this computer's unsent changes (src/stores/server.py). Without the site's answer the token goes all the same. -> {ok, told}. */
 export async function signOut(storage, {fetcher = fetch} = {}) {
