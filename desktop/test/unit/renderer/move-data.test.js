@@ -56,9 +56,9 @@ test('a move our server has not confirmed is not called done: the window and the
   const [dialog] = dialogs();
   press(dialog, 'Start moving');
   seen.end(); await turn();
-  assert.match(dialog.textContent, /Waiting for our server.*has not confirmed the move yet/s);
+  assert.match(dialog.textContent, /Waiting for our servers.*have not confirmed the move yet/s);
   assert.doesNotMatch(dialog.textContent, /Your data is on our servers/);
-  assert.match(line(), /has not confirmed the move yet/);
+  assert.match(line(), /have not confirmed the move yet/);
 });
 
 test('a sign-in changed while a move runs draws nothing anew: one window, which the answer reaches', async () => {
