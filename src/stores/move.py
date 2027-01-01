@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import sys
+import threading
 import urllib.error
 from pathlib import Path
 
@@ -306,6 +307,14 @@ def _named(run, named=True):
         return {'ok': False, 'why': why}
 
 
+def _end_with_app():
+    """The app holds this engine's input open and writes nothing: its end means the app is gone, however it went. Ends at once, with no `finally`, so nothing queued is sent by an
+    engine nobody watches. Why (2 Jan 2027): one outlived its app by 87 s and kept writing. The move starts no process of its own, which on Windows could stall on the same input."""
+    while os.read(0, 4096):
+        pass
+    os._exit(1)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Move the person\'s data to another store and compare it.')
     parser.add_argument('--from', dest='source', required=True)
@@ -313,6 +322,8 @@ def main(argv=None):
     parser.add_argument('--folder', required=True, help='the data folder being filled; for a store elsewhere, where the move keeps its marker')
     parser.add_argument('--own', help='a JSON file {root, files, settings}: what of the app\'s folder goes too (move_own.py)')
     args = parser.parse_args(argv)
+    if os.environ.get('JOBADABRA_ENDS_WITH_APP'):
+        threading.Thread(target=_end_with_app, daemon=True).start()
     if args.source == args.to:
         parser.error('--from and --to are the same store')
     folder = Path(args.folder)
