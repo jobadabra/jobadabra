@@ -10,6 +10,7 @@ function rig(there, here = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-bring-'));
   for (const [name, text] of Object.entries(here)) { fs.mkdirSync(path.dirname(path.join(dir, name)), {recursive: true}); fs.writeFileSync(path.join(dir, name), text); }
   const call = async (_storage, _entity, method, kwargs) => {
+    if (method === 'refresh') return true;
     if (method === 'list') return Object.keys(there).map(name => ({name}));
     if (there[kwargs.name] === null) return false;
     fs.writeFileSync(kwargs.path, there[kwargs.name]); return true;

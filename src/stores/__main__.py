@@ -96,6 +96,8 @@ def account_call(stores, entity, method, kwargs):
         return stores.files.list()
     if (entity, method) == ('files', 'held') and not kwargs:
         return stores.files.held()
+    if (entity, method) == ('files', 'gone') and not kwargs:
+        return stores.files.gone()
     if (entity, method) == ('files', 'delete') and set(kwargs) == {'name'}:
         return stores.files.delete('', kwargs['name'])
     if (entity, method) == ('settings', 'get') and set(kwargs) == {'id'}:

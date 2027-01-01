@@ -22,6 +22,7 @@ export function wholeFiles(names) {
 /** -> {brought: [name], failed: [{name, error}]}. `call`: the engine (lib/store/engine.js). */
 export async function bringFiles(storage, {call}) {
   const result = {brought: [], failed: []};
+  if (await call(storage, 'sync', 'refresh') === false) return {brought: [], failed: [{name: 'refresh', error: 'the account could not be read'}]};   // never: an account not read holds nothing
   const mine = (await call(storage, 'files', 'list')).map(file => file.name).filter(carries);
   for (const [name, parts] of wholeFiles(mine)) {
     const file = path.join(storage.dir, name), half = `${file}.private-tmp`;

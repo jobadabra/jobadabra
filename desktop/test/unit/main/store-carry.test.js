@@ -14,9 +14,9 @@ import {forget, forgotten} from '../../../lib/store/forgotten.js';
 const plain = {encrypt: value => Buffer.from(value).toString('base64'), decrypt: value => Buffer.from(value, 'base64').toString()};
 const sha = data => createHash('sha256').update(data).digest('hex');
 function account() {
-  const files = new Map(), settings = new Map(), state = {offline: false, fails: null, puts: []};
+  const files = new Map(), gone = new Set(), settings = new Map(), state = {offline: false, fails: null, puts: []};
   const call = async (storage, entity, method, args = {}) => {
-    if (state.offline && entity === 'files' && method !== 'held') throw new Error('offline');
+    if (state.offline && entity === 'files' && method !== 'held' && method !== 'gone') throw new Error('offline');
     if (entity === 'sync') return true;
     if (entity === 'settings') return method === 'get' ? structuredClone(settings.get(args.id) ?? null) : void settings.set(args.id, structuredClone(args.data));
     if (method === 'held' || method === 'list') return [...files].map(([name, data]) => ({app: '', name, size: data.length, sha256: sha(data)}));
@@ -26,7 +26,8 @@ function account() {
       state.puts.push(args.name);
       return void files.set(args.name, args.size === undefined ? whole : whole.subarray(args.from, args.from + args.size));
     }
-    if (method === 'delete') return void files.delete(args.name);
+    if (method === 'gone') return [...gone];
+    if (method === 'delete') { gone.add(args.name); return void files.delete(args.name); }
     fs.mkdirSync(path.dirname(args.path), {recursive: true});
     if (!files.has(args.name)) return false;
     fs.writeFileSync(args.path, files.get(args.name));

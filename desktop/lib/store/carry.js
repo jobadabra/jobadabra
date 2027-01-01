@@ -80,7 +80,8 @@ export async function carry(storage, {call, cache, boards = addedBoards, moving 
   if (moving()) return result;
   const keep = () => { fs.mkdirSync(cache, {recursive: true}); fs.writeFileSync(book, JSON.stringify(done)); };
   const one = async (name, work) => { try { await work(); keep(); } catch (error) { result.failed.push({name, error: String(error?.message || error)}); } };
-  try { await call(storage, 'sync', 'refresh'); } catch (error) { result.failed.push({name: 'refresh', error: String(error?.message || error)}); return result; }   // what this Mac holds may be old: nothing is compared
+  // An account that was not read is never taken for an empty one: nothing is compared, moved or sent, and the next look tries again. refresh answers false, without throwing, when the site is not reached, the data is not there or this computer was signed out.
+  try { if (await call(storage, 'sync', 'refresh') !== true) throw new Error('the account could not be read'); } catch (error) { result.failed.push({name: 'refresh', error: String(error?.message || error)}); return result; }
 
   let listed;
   try { listed = await boards(storage); } catch (error) { result.failed.push({name: 'boards', error: String(error?.message || error)}); }
