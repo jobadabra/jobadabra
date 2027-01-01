@@ -2,7 +2,7 @@
 // changed address goes to the site first, and every --send command asks deliveryReady (so e-mail-only users get their messages too).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {channelsOf, deliveryReady, notifyEnv, save, sendEmail, state} from '../../../lib/notify-channel.js';
+import {call, channelsOf, deliveryReady, notifyEnv, save, sendEmail, state} from '../../../lib/notify-channel.js';
 import {dailyArgs, mailArgs} from '../../../lib/pipeline-args.js';
 
 const noNames = (key, value) => (['computer', 'profile'].includes(key) ? undefined : value);   // what the install is called goes along with an address (its own test: install-names.test.js)
@@ -108,4 +108,13 @@ test('a licensed person\'s local run carries the licence beside the install key,
   assert.equal(notifyEnv(licensed).JOBADABRA_LICENSE_KEY, 'JPL.fake');
   const free = storage({secrets: {ANTHROPIC_API_KEY: 'JPF1.free.tok'}, settings: {license: {key: 'JPL.fake'}}});
   assert.equal(notifyEnv(free).JOBADABRA_LICENSE_KEY, undefined, 'no site key, so nothing asks the site');
+});
+
+test('the daily message list names the sign-in of a signed-in computer, and no other call does', async () => {
+  const sent = [];
+  const fetcher = async (url, init = {}) => { sent.push([new URL(url).pathname, init.headers['x-account-device'] || '', init.redirect || '']); return Response.json({ok: true}); };
+  const storage = {settings: () => ({}), secret: name => (name === 'ANTHROPIC_API_KEY' ? 'JPF1.install-0001.tok' : name === 'JOBADABRA_DEVICE_TOKEN' ? 'DT1.dev_demo.secret' : '')};
+  await call(storage, 'PUT', '/api/notify/daily', {parts: []}, fetcher);
+  await call(storage, 'GET', '/api/mail/choices', null, fetcher);
+  assert.deepEqual(sent, [['/api/notify/daily', 'DT1.dev_demo.secret', 'error'], ['/api/mail/choices', '', '']]);
 });

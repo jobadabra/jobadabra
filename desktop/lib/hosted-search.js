@@ -19,6 +19,7 @@ import {log as appLog} from './log.js';
 import {pageText} from './notion-read.js';   // Notion-only: the Profile our servers search with, when Notion is the store (the store's index imports this file back, through the mail choices)
 import {isTwin} from './twin.js';
 import {writerHeaders} from './store-writer.js';
+import {signedIn} from './store/device.js';
 
 const BASE = FREE_BASE.replace(/\/api\/ai$/, '');
 const EVERY = 10 * 60 * 1000;
@@ -60,6 +61,8 @@ export const TWIN_NO_WRITE = 'The live-test twin never changes Always on on our 
 const ALWAYS_ON = /^\/api\/hosted\//;   // every Always on route, written as a pattern so a new write route is covered too
 // The account's copy takes writes from one computer: these routes also say which one this is (lib/store-writer.js).
 const WRITES_THE_COPY = /^\/api\/(store\/(?!consent)|app\/phone\/store$|hosted\/restore\/verify$)/;
+// An account moved to our database takes these writes only from its signed-in computer (jobadabra-web shared/store/only-copy.js movedWrite), so the sign-in goes with them.
+const NEEDS_SIGN_IN = /^\/api\/hosted\/(config|schedule|gmail|phone-telegram)/;
 const twinMayNot = (route, method) => isTwin() && method !== 'GET' && ALWAYS_ON.test(route) && route !== '/api/hosted/test';
 /** One call to the site with the install key. -> {ok, ...answer} or {ok: false, status?, error}. Invariant: a twin sends no Always on write but Test. */
 export const call = (storage, route, options = {}) => ((options.method || 'GET') === 'GET' ? ask(storage, route, options) : flying(storage, ask(storage, route, options)));   // a write is waited for before this computer changes accounts
@@ -71,8 +74,9 @@ async function ask(storage, route, {method = 'GET', body, fetcher = globalThis.f
   const testNo = handOverRefusal(body);   // the cloud test sends our own form only, looked at here, the last step before the site
   if (testNo) return {ok: false, error: testNo};
   try {
+    const device = method !== 'GET' && NEEDS_SIGN_IN.test(route) ? signedIn(storage).token : '';
     const send = async () => {
-      const response = await fetcher(`${BASE}${route}`, {method, headers: {...siteHeaders(storage, key), ...(WRITES_THE_COPY.test(route) ? writerHeaders(storage, {machine}) : {}), 'Content-Type': 'application/json', ...headers}, ...(body ? {body: JSON.stringify(body)} : {})});
+      const response = await fetcher(`${BASE}${route}`, {method, headers: {...siteHeaders(storage, key), ...(WRITES_THE_COPY.test(route) ? writerHeaders(storage, {machine}) : {}), 'Content-Type': 'application/json', ...headers, ...(device ? {'x-account-device': device} : {})}, ...(device ? {redirect: 'error'} : {}), ...(body ? {body: JSON.stringify(body)} : {})});
       const text = await response.text();
       return {response, json: (() => { try { return JSON.parse(text); } catch { return {}; } })()};
     };
