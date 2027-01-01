@@ -1,7 +1,7 @@
 // The person's yes to the account's copy on our servers: kept on our site first, then here (GET, PUT and DELETE /api/store/consent, kind "store").
 // Off for everyone until the server store ships (JOBADABRA_SERVER_STORE=1): no request, never open, never agreed. Invariants: a yes counts here only after the site kept it and only for these words' version;
 // a withdrawal counts here at once and is told to the site until it confirms. Spec: private jobadabra-web docs/superpowers/specs/2026-12-30-server-store-design.md. Guard: test/unit/main/store-consent.test.js.
-import {movedUnseen, nothingLeft, unsure} from './account-move.js';
+import {leftThere, movedUnseen, nothingLeft, unsure} from './account-move.js';
 import {registerDevice} from './device-proof.js';
 import * as hosted from './hosted-search.js';
 import * as storeId from './store-id.js';
@@ -17,6 +17,15 @@ export const storeOn = (env = process.env) => env.JOBADABRA_SERVER_STORE === '1'
 const usable = () => storeOn() && !isTwin();   // a twin runs on a copy of the owner's folder: it records nothing for them
 const kept = storage => ({yes: null, owed: 0, ...storage.settings().storeConsent});
 const keep = (storage, patch) => storage.saveSettings({storeConsent: {...kept(storage), ...patch}});
+// Whose copy it is: the account our site names while the yes stands, kept with the yes and, once taken back, as `copyOf`. A note that takes the copy back later goes to that account only (lib/account-move.js).
+const whose = storage => { const {yes, copyOf} = kept(storage); return yes ? yes.account || '' : copyOf || ''; };
+const yesAt = (storage, version, at) => { const was = kept(storage).yes; return {version, at, ...(was?.at === at && was.account ? {account: was.account} : {})}; };
+async function noteAccount(storage, options) {
+  const {yes} = kept(storage);
+  if (!yes?.at || yes.account) return;   // no time on it: two yeses could not be told apart once the answer is here
+  const account = await hosted.accountOf(storage, options);
+  if (account && kept(storage).yes?.at === yes.at) keep(storage, {yes: {...kept(storage).yes, account}});
+}
 
 /** The site keeps each phone's "Allow" inside the copy: with no copy, no phone reads it, and after a new yes each is asked again (lib/store-ask.js). */
 export function forgetPhones(storage) {
@@ -43,12 +52,18 @@ export function copyKept(storage) {
   return usable() && !mine.owed && !!mine.yes && !closedNow(storage);
 }
 
-/** After Always on off or "Delete our copy of your data". `done`: what lib/hosted-search.js deleteData answered. ok = our servers hold nothing now, the copy included, also when they knew no account (then without a receipt);
+/** After Always on off or "Delete our copy of your data". `done`: what lib/hosted-search.js deleteData answered. ok = our servers hold nothing now, the copy included;
+ * `kept` with 'copy' = a yes given after the ask, on another computer: it stays there, and the next look takes it over (consentState);
  * `nothing` = they were never asked, so the yes stays. Not confirmed: the person did take the copy back, so the yes goes here at once and that is told to the site until it confirms. */
 export function erasedHere(storage, done) {
+  if (done?.unreachable && usable()) {
+    const {yes, owed} = kept(storage);
+    if (yes || owed) leftThere(storage, {copy: true, asked: owed, account: whose(storage)});   // the one delete was the copy's too
+    keep(storage, {yes: null, owed: 0}); forgetPhones(storage); forgetCopied(storage); return;
+  }   // no account there for this computer: nothing is owed or said to be here
   if (!usable() || done?.nothing || done?.stored) return;   // stored: the copy there is the other account's, and nothing was deleted
   if (!done?.ok && !(deleting(storage) && kept(storage).yes)) return;
-  keep(storage, {yes: null, owed: done.ok ? 0 : Date.now()});
+  keep(storage, {yes: null, owed: done.ok ? 0 : Date.now(), copyOf: whose(storage)});
   forgetPhones(storage);
   forgetCopied(storage);
 }
@@ -63,16 +78,29 @@ const note = (storage, theirs) => { if (!kept(storage).known && (theirs.open ===
 /** Whether this computer keeps a yes, also one to older words: the account then has had a copy, which another of its computers may be sending for (lib/send-owner.js). */
 export const yesKept = storage => !!kept(storage).yes;
 
+/** Tells the site a take-back it has not confirmed -> 'told' (or nothing was owed), 'kept' (told, and our site kept a newer copy), 'unreachable' (a 401, and the site has no account for this computer: the debt ends, and nothing is called deleted), or 'owed'.
+ *  A 401 may only mean an unregistered secret (lib/device-proof.js), so the computer registers and asks once more before it gives up. */
+async function payBack(storage, options) {
+  const asked = kept(storage).owed;
+  if (!asked) return 'told';
+  if (unsure(storage)) return 'owed';
+  const tell = () => hosted.call(storage, ROUTE, {...options, method: 'DELETE', body: {kind: KIND, age: hosted.askedAge(asked)}});
+  let told = await tell(), never = false;
+  if (told.status === 401) {
+    const registered = await registerDevice(storage, {fetcher: options.fetcher, again: true});
+    if (registered === 'registered') told = await tell();
+    never = told.status === 401 && ['registered', 'refused'].includes(registered) && await hosted.noAccountThere(storage, options);
+  }
+  // Also settled by a yes given since (`kept`): the look right after takes it over. This answer is for that withdrawal only.
+  if ((told.ok || never) && kept(storage).owed === asked) keep(storage, {owed: 0});
+  if (kept(storage).owed) return 'owed';
+  if (never) leftThere(storage, {copy: true, asked, account: whose(storage)});
+  return never ? 'unreachable' : told.kept?.length ? 'kept' : 'told';   // 'kept': told, and a copy agreed to since stayed
+}
+
 /** A withdrawal the site has not confirmed is told again. -> whether nothing is owed any more. */
 export async function repeatWithdrawn(storage, options = {}) {
-  if (!usable()) return false;
-  const asked = kept(storage).owed;
-  if (asked && unsure(storage)) return false;
-  if (asked) {
-    const told = await hosted.call(storage, ROUTE, {...options, method: 'DELETE', body: {kind: KIND}});
-    if (told.ok && kept(storage).owed === asked) keep(storage, {owed: 0});   // this answer is for that withdrawal only
-  }
-  return !kept(storage).owed;
+  return usable() && await payBack(storage, options) !== 'owed';
 }
 
 /** Asks the site what it holds. -> {open, agreed}. `open`: the site takes a yes now, in these very words. No answer is "not open": nothing is asked on a guess. */
@@ -86,8 +114,9 @@ export async function consentState(storage, options = {}) {
   if (theirs.open !== true || theirs.version !== WORDS_VERSION || closedNow(storage)) return closed();
   if (theirs.version === kept(storage).yes?.version && (theirs.agreedAt || '') !== kept(storage).yes.at) { forgetPhones(storage); forgetCopied(storage); }   // deleted, and perhaps agreed to again, on another computer
   // Not agreed, yet with a date: a yes to older words, whose copy is still there.
-  keep(storage, {yes: theirs.agreed === true || theirs.agreedAt ? {version: theirs.agreed === true ? WORDS_VERSION : 0, at: theirs.agreedAt || ''} : null});   // the site's record is the truth, also after a restore
+  keep(storage, {yes: theirs.agreed === true || theirs.agreedAt ? yesAt(storage, theirs.agreed === true ? WORDS_VERSION : 0, theirs.agreedAt || '') : null});   // the site's record is the truth, also after a restore
   if (!kept(storage).yes) forgetPhones(storage);   // no copy at all; a yes to older words keeps the copy, and each phone's Allow in it
+  await noteAccount(storage, options);
   return {open: true, agreed: agreed(storage)};
 }
 
@@ -105,7 +134,7 @@ export async function accountYes(storage, {fetcher = globalThis.fetch, ...option
   const theirs = got[KIND] || {};
   note(storage, theirs);
   if (theirs.open !== true || theirs.version !== WORDS_VERSION || theirs.agreed !== true || kept(storage).owed) return 'no';
-  keep(storage, {yes: {version: WORDS_VERSION, at: theirs.agreedAt || ''}});
+  keep(storage, {yes: yesAt(storage, WORDS_VERSION, theirs.agreedAt || '')});   // keeps whose copy it is
   return closedNow(storage) ? 'silent' : 'yes';
 }
 
@@ -131,6 +160,7 @@ export async function give(storage, options = {}) {
   if (!copyKept(storage)) forgetCopied(storage);   // a yes to changed words keeps the copy that is there
   keep(storage, {yes: {version: WORDS_VERSION, at: sent.agreedAt || ''}, owed: 0, known: true});
   storeId.forget(storage);   // a yes given again: the next answer names the store
+  await noteAccount(storage, options);
   nothingLeft(storage);
   return {ok: true};
 }
@@ -139,10 +169,13 @@ export async function give(storage, options = {}) {
 export async function withdraw(storage, options = {}) {
   if (!usable()) return {ok: false, error: 'not available'};
   if (movedUnseen(storage)) return {ok: false, stored: true};   // pressed on a card drawn before this computer changed accounts
-  keep(storage, {yes: null, owed: Date.now(), known: true});
+  // "Try again" is the same ask and keeps its time, so a copy agreed to since stays; with a yes on show it is a new one.
+  const {yes, owed} = kept(storage);
+  keep(storage, {yes: null, owed: (!yes && owed) || Date.now(), copyOf: whose(storage), known: true});
   storeId.forget(storage);
   // The site keeps each phone's "Allow" inside the copy, so it goes too: with a new yes each phone is asked again (store-ask.js), or it would stay shut out unasked.
   forgetPhones(storage);
   forgetCopied(storage);
-  return {ok: await repeatWithdrawn(storage, options)};
+  const paid = await payBack(storage, options);
+  return {ok: paid === 'told' || paid === 'kept', ...(paid === 'kept' ? {kept: true} : {}), ...(paid === 'unreachable' ? {left: true} : {})};
 }

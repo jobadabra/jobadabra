@@ -47,7 +47,7 @@ test('the yes goes with every delete our servers confirmed, with a receipt or no
   for (const [name, answer, options, stays, owed = false] of [
     ['receipt', {ok: true, everything: true, receipt: 'r-1'}, {}, false],
     ['no receipt', {ok: true, everything: true}, {}, false],
-    ['no account there', {status: 401, error: 'no'}, {}, false],
+    ['no account there for this computer', {status: 401, error: 'no'}, {}, false],   // nothing of it can be reached again: no debt (1 Jan 2027)
     ['not all deleted', {ok: true}, {}, false, true],
     ['failed', {status: 500, error: 'no'}, {}, false, true],
     ['never asked', {ok: true, everything: true}, {noKey: true}, true],
@@ -78,7 +78,7 @@ test('a yes counts here only after the site kept it, with the words\' version', 
   const good = rig();
   assert.deepEqual(await give(good.storage, good.options), {ok: true});
   assert.equal(agreed(good.storage), true);
-  assert.deepEqual(good.calls, [`PUT /api/store/consent {"kind":"store","version":${WORDS_VERSION}}`]);
+  assert.deepEqual(good.calls, [`PUT /api/store/consent {"kind":"store","version":${WORDS_VERSION}}`, 'GET /api/account/email']);   // then whose copy it is
   for (const answer of ['offline', {status: 409, error: 'other words', version: 3}, {status: 404, error: 'not available'}]) {
     const bad = rig({PUT: answer});
     assert.equal((await give(bad.storage, bad.options)).ok, false);
@@ -286,7 +286,13 @@ test('a new yes waits for the delete still owed: it goes first, and while it can
   delete answers.DELETE;
   calls.length = 0;
   assert.deepEqual(await give(storage, options), {ok: true});
-  assert.deepEqual(calls.map(call => call.split(' ')[0]), ['DELETE', 'PUT']);
+  assert.deepEqual(calls.map(call => call.split(' ')[0]), ['DELETE', 'PUT', 'GET']);
+});
+
+test('a yes with no time on it gets no account: two such yeses could not be told apart', async () => {
+  const {storage, calls, options} = rig({GET: site({agreed: true, agreedAt: ''})});
+  await consentState(storage, options);
+  assert.equal(calls.some(call => call.includes('/api/account/email')), false);
 });
 
 test("a computer with no yes of its own takes the account's, in these words only; no answer is 'silent', and switched off asks nothing", async () => {
@@ -339,5 +345,14 @@ test("with a yes kept and the copy closed for now (a delete owed, or the account
     fresh.storage.saveSettings({storeConsent: {known: true}});
     close(fresh.storage);
     assert.equal(await accountYes(fresh.storage, fresh.options), 'silent');
+  }
+});
+
+test('a yes read right before a Send keeps whose copy it is, and a yes given at another time does not take that name', async () => {
+  for (const [at, account] of [[AT, 'alex@example.test'], ['2027-01-01T08:00:00.000Z', undefined]]) {
+    const made = rig({GET: site({agreed: true, agreedAt: at})});
+    made.storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION - 1, at: AT, account: 'alex@example.test'}, known: true}});
+    assert.equal(await accountYes(made.storage, made.options), 'yes');
+    assert.equal(made.storage.settings().storeConsent.yes.account, account, at);
   }
 });

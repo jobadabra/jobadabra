@@ -28,11 +28,12 @@ export function rowOf(held, open = false, back = false) {
   return held ? {line: [WORDS.what, shortDay(held.at) && WORDS.since(shortDay(held.at))].filter(Boolean).join(' '), button: WORDS.stop} : null;
 }
 
-/** Takes the yes back: asks first (not again for a second try), then says what the site confirmed. -> 'deleted' | 'later' | 'none' (cancelled). */
+/** Takes the yes back: asks first (not again for a second try), then says what the site confirmed. -> 'deleted' | 'kept' | 'later' | 'none' (cancelled). */
 export async function stop({again = false, pilot = window.pilot, ask = askConsent, told = settingDone} = {}) {
   if (!again && await ask({title: WORDS.ask, text: WORDS.text, yes: WORDS.stop, no: WORDS.cancel, even: true}) !== true) return 'none';
   const done = await pilot.storeConsentWithdraw().catch(() => ({ok: false}));
-  told(done.ok ? {ok: true} : {ok: false, error: done.stored ? word('leftThere') : WORDS.later}, {done: WORDS.deleted, body: WORDS.stays, target: done.ok ? null : {card: 'store-kept'}});
+  if (done.ok && done.kept) return 'kept';   // something agreed to since stayed there: never "Deleted", the card says what is kept
+  told(done.ok ? {ok: true} : {ok: false, error: done.left ? word('removedThere') : done.stored ? word('leftThere') : WORDS.later}, {done: WORDS.deleted, body: WORDS.stays, target: done.ok ? null : {card: 'store-kept'}});
   return done.ok ? 'deleted' : 'later';
 }
 
