@@ -7,12 +7,12 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
 import {editLists} from '../../../lib/strategy-edit.js';
-import {addRoles, setDailyTarget} from '../../../lib/strategy-settings.js';
+import {addRoles, keepInAccount, loosen, retune, setDailyTarget} from '../../../lib/strategy-settings.js';
 import {carry} from '../../../lib/store/carry.js';
 import {cacheFolder} from '../../../lib/store/text-files.js';
 
 const plain = {encrypt: value => Buffer.from(value).toString('base64'), decrypt: value => Buffer.from(value, 'base64').toString()};
-const SEARCH = {target_roles: [{title: 'made-up role'}], locations: {top_tier: ['nowhereville']}};
+const SEARCH = {target_roles: [{title: 'made-up role'}], locations: {top_tier: ['nowhereville']}, title_exclude_keywords: ['lead']};
 const PREFERENCES = {made_up: 'kept', daily_applications_target: 2};
 
 /** A moved computer whose settings are on a made-up account, then lost here. */
@@ -43,6 +43,9 @@ const EDITS = {
   'an edited list': it => editLists(it.storage, {places: {add: ['Elsewhere']}}, it.deps),
   'added roles': it => addRoles(it.storage, ['another role'], it.deps),
   'the daily target': it => setDailyTarget(it.storage, 7, it.deps),
+  'a loosened filter': it => loosen(it.storage, {excludes: ['lead']}, it.deps),
+  'a tuned strategy': it => retune(it.storage, [{kind: 'exclude_title', fragment: 'intern', label: 'intern'}], it.deps),
+  'a rebuilt strategy': it => keepInAccount(it.storage, {preferences: {digest_min_score: 60}, contact: {}, profile_markdown: 'made up', answers_markdown: ''}, ['filters'], {page: () => ({write: async () => {}})}, it.deps),
 };
 
 for (const [what, edit] of Object.entries(EDITS)) {

@@ -50,7 +50,8 @@ export function keepLocally(storage, draft, parts = null) {
   return saveLocal(storage, draftTexts(storage, draft, parts), {backup: !!storage.settings().setupDone});
 }
 /** The same with the data on our servers: the search settings here, the texts into the account's store (`store`: lib/store/index.js openStore), what they replace copied to the backup folder first. */
-export async function keepInAccount(storage, draft, parts, store) {
+export async function keepInAccount(storage, draft, parts, store, {call} = {}) {
+  await bringLostSettings(storage, {call});   // an accepted part is merged onto the saved one
   const texts = Object.entries(draftTexts(storage, draft, parts)).filter(([, text]) => text != null), there = texts.filter(([name]) => savedText(storage, name));
   const folder = there.length ? storage.path(`backup/strategy-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13)}`) : null;
   for (const [name] of there) { fs.mkdirSync(folder, {recursive: true}); writePrivate(path.join(folder, TEXT_FILES[name]), savedText(storage, name)); }
@@ -225,10 +226,11 @@ export const ADD_ROLES_ATTEMPTS = 3;
 // The other way to more jobs (owner, 6 Oct 2026: "his strategy may be what stops the app finding jobs"): drop an excluded title word or a
 // language that rules jobs out, after the app said how many jobs it costs (src/coverage.py). Same care as widen: the page is read first,
 // both settings are saved (saveSettings: Notion first, then the copy), the change is checked; Notion refusing changes neither.
-export async function loosen(storage, {excludes = [], languages = []}, {run, ensurePage, writePage, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
+export async function loosen(storage, {excludes = [], languages = []}, {run, ensurePage, writePage, call, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
   const lower = list => new Set(list.map(item => String(item).toLowerCase()));
   const dropWords = lower(excludes), dropLanguages = lower(languages);
   if (!dropWords.size && !dropLanguages.size) return {removed: []};
+  await bringLostSettings(storage, {call});
   for (let attempt = 0; attempt < ADD_ROLES_ATTEMPTS; attempt++) {
     if (attempt) await wait(2000 * attempt);
     await run(storage, ['src.notion.search_settings', 'sync']);
@@ -268,8 +270,9 @@ export const chooseOffered = (fresh, ids) => {
   const wanted = new Set(Array.isArray(ids) ? ids.map(String) : []);
   return {chosen: (fresh || []).filter(item => wanted.has(item.id)), asked: wanted.size};
 };
-export async function retune(storage, chosen, {run, ensurePage, writePage, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
+export async function retune(storage, chosen, {run, ensurePage, writePage, call, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
   if (!chosen.length) return {changed: []};
+  await bringLostSettings(storage, {call});
   for (let attempt = 0; attempt < ADD_ROLES_ATTEMPTS; attempt++) {
     if (attempt) await wait(2000 * attempt);
     await run(storage, ['src.notion.search_settings', 'sync']);
