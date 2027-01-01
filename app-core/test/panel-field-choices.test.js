@@ -15,7 +15,7 @@ const FORM = `<form>
     <label><input type="radio" name="office" value="y" required> Yes</label><label><input type="radio" name="office" value="n"> No</label></fieldset>
   <label for="m">Current country *</label><select id="m" required><option value="">Select…</option><option>Switzerland</option><option>France</option></select>
   <label for="c">City *</label><input id="c" required>
-  <label for="n">Nationality *</label><select id="n" required><option value="">Select…</option>${Array.from({length: 70}, (_, at) => `<option>Land ${at}</option>`).join('')}</select>
+  <label for="n">Nationality *</label><select id="n" required><option value="">Select…</option>${Array.from({length: 310}, (_, at) => `<option>Land ${at}</option>`).join('')}</select>
   <fieldset><legend>Which statement fits you? *</legend>
     <label><input type="radio" name="fit" value="a" required> I have read the whole policy and I agree with every part of it as it is written today, first</label><label><input type="radio" name="fit" value="b"> I have read the whole policy and I agree with every part of it as it is written today, second</label></fieldset>
 </form>`;

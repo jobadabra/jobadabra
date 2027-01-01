@@ -331,12 +331,11 @@ def _close_gone_matches(stores, silent, dry_run):
     return closed
 
 
-def close_gone(stores, open_urls=None, dry_run=False):
+def close_gone(stores, *, dry_run=False):
     """Saved / Kit ready jobs whose posting was taken down → Closed (the kit stays), and unsaved matches too (_close_gone_matches). The job's own board decides; one
     that can't tell closes nothing. Returns (summary line, ["Title (Company)", …] of the saved ones) as the Notion path.
 
-    Why (31 Dec 2026, a user, ref 41297806fac0650d): jobs that were no longer open stayed among the matches. `open_urls` (every job the store still counts as open, seen or not for 7 days)
-    skips nothing: those are the ones to ask about."""
+    Why (31 Dec 2026, a user, ref 41297806fac0650d): jobs that were no longer open stayed among the matches; every open one, seen or not for 7 days, is asked about."""
     apps = stores.applications.list(stages=list(ledger.NOT_STARTED))
     closed, silent = [], set()
     for app in apps:

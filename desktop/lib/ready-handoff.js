@@ -57,7 +57,7 @@ export function openOf(given, fields = []) {
     const label = collapsed(each?.label, 300), kind = KINDS.includes(each?.kind) ? each.kind : 'text';
     if (!label || seen.has(label) || answered.has(label)) continue;
     seen.add(label);
-    const options = kind === 'choice' && Array.isArray(each.options) ? each.options.map(option => collapsed(option, 60)).filter(Boolean).slice(0, 30) : [];
+    const options = kind === 'choice' && Array.isArray(each.options) ? each.options.map(option => collapsed(option, 150)).filter(Boolean).slice(0, 300) : [];
     out.push({label, kind, options, field: places(label)});
     if (out.length === MAX_OPEN) break;
   }

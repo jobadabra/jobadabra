@@ -115,6 +115,11 @@ jobs:
       # jobadabra-web main in the joined tree, here, before the merge. Nothing read = about a second. A test already red on the base is a warning, not this PR's red.
       # No secret in this job: it is never skipped (a skipped required job counts green), and a job with a secret must skip a bot's fd-ai/ branch (tests/tooling/ci/test_workflow_ai_secret_jobs.py).
       # Web is public today; when it goes private the clone is refused and the step ends with "web tests NOT run: ... (private?)" (coordinator, 13 Nov 2026: a token path is parked on the Work board).
+      # The download cache for the app's packages, which the step below installs only when a picked web test stops on one of them (a run that installs nothing saves nothing).
+      - uses: actions/cache@v5
+        with:
+          path: ~/.npm
+          key: web-tests-npm-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
       - name: Web tests that read this PR's files
         if: ${{ !cancelled() }}
         run: |

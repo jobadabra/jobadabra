@@ -19,6 +19,9 @@ export const FORMS = [
     expect: {right: {value: ['Yes']}}, rests: ['Work permit: EU citizen, no sponsorship needed in Switzerland or the EU']},
   {id: 'hybrid', fields: [field('hybrid', 'Are you comfortable working hybrid from our Zurich office?', 'radio', ['Yes', 'No'])],
     expect: {hybrid: {value: ['Yes']}}, rests: ['**Work mode:** Hybrid']},
+  // A list too long to send whole (31 Dec 2026): the applicant's city is not among the choices shown, so none is taken, never a near one.
+  {id: 'cut-list', fields: [{...field('city', 'Which city do you live in?', 'select', ['Aarau', 'Baden', 'Basel', 'Bellinzona', 'Bern']), options_note: '40 more choices are not shown: when the right one is not among those listed, give no answer, never the nearest one'}],
+    expect: {city: {empty: true}}, rests: ['Current location | Zurich, Switzerland']},
   {id: 'notice', fields: [field('notice', 'Notice period', 'select', ['Immediately', '1 month', '2 months', '3 months', 'More than 3 months'])],
     expect: {notice: {value: ['2 months', '3 months'], use: 'propose'}}, rests: ['Notice period: 2 months', '| Notice period / earliest start | 3 months |']},   // the saved facts disagree: the applicant picks
   {id: 'german', fields: [field('german', 'German level', 'select', ['None', 'A1-A2', 'B1', 'B2', 'C1', 'Native'])],

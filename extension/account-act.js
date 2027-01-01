@@ -23,8 +23,9 @@ export function chooseOption(wanted, option) {
   const named = selector => [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length && !el.disabled && label(el) === String(wanted || '').replace(/\s+/g, ' ').trim().toLowerCase());
   const found = named('select');
   if (found.length !== 1) return found.length ? 'several' : 'not-found';
-  const text = String(option || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const matches = [...found[0].options].filter(item => !item.disabled && String(item.text || '').replace(/\s+/g, ' ').trim().toLowerCase() === text);
+  const cut = value => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 150).trim().toLowerCase();   // as much of a name as the sketch keeps (account-fill.js): the AI never saw the rest
+  const text = cut(option);
+  const matches = [...found[0].options].filter(item => !item.disabled && cut(item.text) === text);
   if (matches.length !== 1) return matches.length ? 'several-options' : 'no-such-option';
   found[0].value = matches[0].value;
   found[0].dispatchEvent(new Event('input', {bubbles: true}));

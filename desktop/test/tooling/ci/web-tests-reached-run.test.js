@@ -14,16 +14,34 @@ const GUARD = "import assert from 'node:assert/strict';\nimport {test} from 'nod
 const MISSING = "import {test} from 'node:test';\nconst name = ['not', 'installed', 'pkg'].join('-');\nconst note = '.github/workflows/x.yml';\ntest('needs a package', async () => { await import(name); });\n";
 const STATIC_PACKAGE = "import {x} from 'left-pad';\nimport {test} from 'node:test';\nconst note = '.github/workflows/x.yml';\ntest('static', () => x);\n";
 
+// The app's desktop/ with one package of its own (a folder beside it, so `npm ci` needs no network) and a module that imports it, as desktop/lib imports its SDKs.
+function desktopPackage(repo) {
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(repo, file)), {recursive: true}); fs.writeFileSync(path.join(repo, file), text); };
+  write('local-pkg/package.json', '{"name": "local-pkg", "version": "1.0.0", "type": "module", "main": "index.js"}\n');
+  write('local-pkg/index.js', 'export const x = 1;\n');
+  write('desktop/package.json', '{"name": "d", "version": "1.0.0", "type": "module", "dependencies": {"local-pkg": "file:../local-pkg"}}\n');
+  write('desktop/uses.js', "import {x} from 'local-pkg';\nexport const got = x;\n");
+  write('.gitignore', 'node_modules/\n');
+  const locked = spawnSync('npm', ['install', '--package-lock-only', '--offline', '--no-audit', '--no-fund'], {cwd: path.join(repo, 'desktop'), encoding: 'utf8', shell: process.platform === 'win32'});
+  assert.equal(locked.status, 0, locked.stderr);
+}
+const USES_DESKTOP = "import assert from 'node:assert/strict';\nimport {test} from 'node:test';\nimport {readFileSync} from 'node:fs';\nconst module = ['..', '..', 'desktop', 'uses.js'].join('/');\ntest('guard through the app', async () => { await import(module); assert.ok(!readFileSync('.github/workflows/x.yml', 'utf8').includes('BAD'), 'x.yml says BAD'); });\n";
+
 /** A PR whose base has x.yml = baseText and whose head has headText (the same text: no change), and a web with the given test files. */
-function pr({baseText = 'ok\n', headText = 'ok\n', tests = {'test/unit/guard.test.js': GUARD}}) {
+function pr({baseText = 'ok\n', headText = 'ok\n', tests = {'test/unit/guard.test.js': GUARD}, desktop = false}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'web-run-'));
   const repo = path.join(root, 'repo'), web = path.join(root, 'web');
   const git = (...args) => spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {encoding: 'utf8'});
   fs.mkdirSync(path.join(repo, 'tools'), {recursive: true});
   fs.mkdirSync(path.join(repo, '.github/workflows'), {recursive: true});
   for (const file of ['web-tests-reached.mjs', 'web-tests-reached.sh']) fs.copyFileSync(path.join(REPO, 'tools', file), path.join(repo, 'tools', file));
+  if (desktop) desktopPackage(repo);
+  const manifest = desktop ? fs.readFileSync(path.join(repo, 'desktop/package.json'), 'utf8') : '';
+  // 'broken base': the base's package list has one the lockfile lacks, so its install is refused while the head's works
+  if (desktop === 'broken base') fs.writeFileSync(path.join(repo, 'desktop/package.json'), manifest.replace('"dependencies": {', '"dependencies": {"not-in-the-lock": "1.0.0", '));
   git('init', '-q'); fs.writeFileSync(path.join(repo, '.github/workflows/x.yml'), baseText); git('add', '-A'); git('commit', '-q', '-m', 'base');
   const baseSha = git('rev-parse', 'HEAD').stdout.trim();
+  if (desktop) fs.writeFileSync(path.join(repo, 'desktop/package.json'), manifest);
   fs.writeFileSync(path.join(repo, '.github/workflows/x.yml'), headText); git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', 'head');
   const headSha = git('rev-parse', 'HEAD').stdout.trim();
   fs.mkdirSync(path.join(web, 'tools'), {recursive: true});
@@ -112,4 +130,35 @@ test('a real break is still red beside a test that needs a missing package', () 
   assert.equal(done.status, 1, done.out);
   assert.match(done.out, /::warning::web test NOT run: test\/unit\/missing\.test\.js needs a package/);
   assert.match(done.out, /::error::this PR turns jobadabra-web test\(s\) red: test\/unit\/guard\.test\.js/);
+});
+
+test('a picked test that needs a package of the app is run, after the app\'s packages are installed', () => {
+  const {run, web} = pr({headText: 'fine\n', tests: {'test/unit/app.test.js': USES_DESKTOP}, desktop: true});
+  const done = run({WEB_DIR: web});
+  assert.equal(done.status, 0, done.out);
+  assert.match(done.out, /installing the app's packages/);
+  assert.doesNotMatch(done.out, /NOT run/);
+  assert.match(done.out, /passes$/m);
+});
+
+test('after that install a break is this PR\'s: the base gets the packages too, so it is not read as red already', () => {
+  const {run, web} = pr({headText: 'BAD\n', tests: {'test/unit/app.test.js': USES_DESKTOP}, desktop: true});
+  const done = run({WEB_DIR: web});
+  assert.equal(done.status, 1, done.out);
+  assert.match(done.out, /::error::this PR turns jobadabra-web test\(s\) red: test\/unit\/app\.test\.js/);
+});
+
+test('a missing package the app does not list installs nothing', () => {
+  const {run, web} = pr({headText: 'fine\n', tests: {'test/unit/missing.test.js': MISSING}, desktop: true});
+  const done = run({WEB_DIR: web});
+  assert.equal(done.status, 0, done.out);
+  assert.doesNotMatch(done.out, /installing/);
+  assert.match(done.out, /::warning::web test NOT run: test\/unit\/missing\.test\.js/);
+});
+
+test('the packages install on the head and not on the base: whether it was red already cannot be told, so it is a warning', () => {
+  const {run, web} = pr({baseText: 'BAD\n', headText: 'BAD BAD\n', tests: {'test/unit/app.test.js': USES_DESKTOP}, desktop: 'broken base'});
+  const done = run({WEB_DIR: web});
+  assert.equal(done.status, 0, done.out);
+  assert.match(done.out, /::warning::web tests NOT run: test\/unit\/app\.test\.js cannot be compared/);
 });

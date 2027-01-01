@@ -101,7 +101,7 @@ export async function resolveFillAnswers(run) {
     const form = await readForm(tab);
     step('read the form');
     debug.form = (form || []).map(({field, label, type, required, filled, legal, options}) =>
-      ({field, label, type, required, filled, legal, options: (options || []).slice(0, 30)}));
+      ({field, label, type, required, filled, legal, options: (options || []).slice(0, 300)}));
     ({kitAnswers, offers, answers} = kitForForm(run, form));   // never a declaration about the person
     ({answers, kitDrafts: run.kitDrafts} = withoutKitDrafts(answers, form));   // the kit's own texts wait for their check (drafts-later.js)
     const {fromKit, contact, open} = await openQuestions(tab, form, kitAnswers, me, config);
@@ -155,7 +155,7 @@ export async function recordFillForm({tab, debug, inPage}) {
   if (!debug.form) {  // filled from the kit: still record the form as read, for the run log
     const seen = await inPage(tab.id, () => window.__jobadabraDescribeForm()).catch(() => []);
     debug.form = (seen || []).map(({field, label, type, required, filled, legal, options}) =>
-      ({field, label, type, required, filled, legal, options: (options || []).slice(0, 30)}));
+      ({field, label, type, required, filled, legal, options: (options || []).slice(0, 300)}));
   }
 }
 
