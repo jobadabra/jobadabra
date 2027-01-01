@@ -90,7 +90,7 @@ function leftNote(names, pageLeft) {
 
 // The headline and sentence of each kind; any other kind (a bot check, a sign-in, a closed form) keeps its card's own (live-card.js).
 // One answer is being checked before the Send (lib/answer-check.js), or our site did not answer before it (lib/send-owner.js): Full automation's goes by itself later, the person's own never does.
-const unansweredWords = (kind, {answerCheck}) => (answerCheck ? {title: t('pagesHeldForm.answerCheck'), text: t('pagesHeldForm.answerCheckNote')} : kind === 'waits' ? {title: t('pagesHeldForm.sendWaits'), text: t('pagesHeldForm.sendWaitsNote')} : {title: t('pagesHeldForm.notYet'), text: t('pagesHeldForm.noAnswer')});
+const unansweredWords = (kind, {answerCheck, sendSignedOut}) => (sendSignedOut && !answerCheck ? {title: kind === 'waits' ? t('pagesHeldForm.sendWaits') : t('pagesHeldForm.notYet'), text: kind === 'waits' ? t('pagesHeldForm.signedOutNote') : t('pagesHeldForm.signedOutAgain')} : answerCheck ? {title: t('pagesHeldForm.answerCheck'), text: t('pagesHeldForm.answerCheckNote')} : kind === 'waits' ? {title: t('pagesHeldForm.sendWaits'), text: t('pagesHeldForm.sendWaitsNote')} : {title: t('pagesHeldForm.notYet'), text: t('pagesHeldForm.noAnswer')});
 // An answer nobody could check is named, to be read before the person's Send (lib/answer-check.js).
 const readyText = ({uncheckedAnswer}) => (uncheckedAnswer ? t('pagesHeldForm.answerUnchecked', {question: uncheckedAnswer}) : word('readyNote'));
 function words(kind, {background, card, send, facts, names, count, pageLeft}) {

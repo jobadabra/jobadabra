@@ -24,6 +24,8 @@ const GIVE_UP_MS = 24 * 60 * 60_000;   // an answer the site still refuses as `s
 const BLIND_MS = 10 * 60_000;   // how long a Send waits for the word on the account's copy before it may go as without one (silentAboutCopy)
 const ENDS_HERE = new Set(['stopped', 'cancelled']);   // words-ok: our own hand-off reason ids
 const NOT_OUT = new Set(['person_not_sent', 'not_taken']);
+// The account moved and this computer is not signed in to it: nothing else refuses a take or a Send this way.
+const signedOut = got => (got.status === 401 && got.error === 'signed out') || (got.status === 403 && got.error === 'other account');
 
 /** Always on, on our servers, or not known yet since an import (1 Jan 2027: the Send then asked nobody while our server could be sending the same job): only then can another machine hold it. The person's own GitHub never sends an application to our servers (lib/cloud-on.js). */
 const alwaysOn = storage => typeof storage?.settings === 'function' && realInstall() && !storage.settings()?.cloud?.repo && mayRun(storage);
@@ -113,7 +115,7 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     const got = await say({do: 'take', job});
     if (got.ok) { turns.set(job, got.turn); return ''; }
     turns.delete(job);
-    return got.status !== 409 ? 'silent' : got.error === 'server' ? 'server' : 'sent';   // `sending`: our server's press is on its way
+    return got.status !== 409 ? (signedOut(got) ? 'signed_out' : 'silent') : got.error === 'server' ? 'server' : 'sent';   // `sending`: our server's press is on its way
   }
   /** Why a Send that is taken is refused. Another computer of theirs pressed and never learned how it ended: this one asks "did it go?", and their answer names that attempt. */
   function refusal(job, sent) {
@@ -168,7 +170,7 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
       if (!turns.has(job)) { const refused = await take(job); if (refused) return refused; }
       const got = await request(job, attempt, person);
       if (got.ok) return granted(job, attempt, got.claim);
-      if (got.status !== 409) return 'silent';
+      if (got.status !== 409) return signedOut(got) ? 'signed_out' : 'silent';
       if (got.error === 'old_turn') { turns.delete(job); continue; }   // our server had it meanwhile (a sleep, no network): taken again only when it let go
       const why = await held(job, attempt, got.sent, freed);
       if (why !== null) return why;
@@ -189,7 +191,7 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
   }
   /**
    * Asked right before a Send. `person`: their own press. -> {ok: true, attempt} (attempt '': nobody had to be asked), or {ok: false, why}:
-   * 'silent' no answer, the Send waits · 'sending' their "No" waits because that Send may still be going out · 'server' our server is working on it · 'sent' it may have gone out already · 'person' only the person's own Send may follow.
+   * 'silent' no answer, the Send waits · 'signed_out' the account moved and this computer is not signed in · 'sending' their "No" waits because that Send may still be going out · 'server' our server is working on it · 'sent' it may have gone out already · 'person' only the person's own Send may follow.
    */
   async function ask(url, attempt, {person = false} = {}) {
     const job = jobCode(url);
