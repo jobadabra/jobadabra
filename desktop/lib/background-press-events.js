@@ -25,6 +25,11 @@ export function heldPress(state, step, now) {
   return {...rest, reason: heldWas};
 }
 
+/** Why a Send past its permit must not be clicked after all: the person's own click came meanwhile, or a Stop. '' when it may. */
+export const lateStop = (pressed, stopped) => (pressed ? UNKNOWN : stopped ? 'stopped' : '');
+/** Whether this run's Submit may already have gone out, by its own state. */
+export const unsure = state => state.reason === UNKNOWN || !!state.personPressAt;
+
 /** `ask(entity, method, args)`: one store call; `serial(url, work)`: the job's own chain; `pressLines`: lib/press-line.js; `sendOwner`: lib/send-owner.js, which tells our site. */
 export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait = ms => new Promise(done => setTimeout(done, ms)), log = () => {}, load, save}) {
   // The person's own press, held like Full automation's: one reserved attempt (personPress, and handoff's page Submit). The store keeps one event per source_id, so writing it again adds no row.
@@ -74,6 +79,15 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
   /** The person's "No, it wasn't": every press open now is answered by it. With `only`, the presses of that run (the page refused its form). */
   const settleOpen = async (app, only) => { for (const {session, press} of (await openPresses(app)).filter(each => !only || each.session === only)) await ask('events', 'add', {app_id: app.id, kind: REFUSED, at: new Date(realNow()).toISOString(), source: 'Your Submit in Chrome', source_id: `said-no:${session}:${press}`, changes: {session, press}}); };
   /**
+   * What a hand-over means for the person's own Submit on the page. Our site hears of one with no word yet (never a named refusal, never one the extension says did not leave).
+   * -> true when their Cancel must be asked "did it go?" instead: their own click may have sent it.
+   */
+  function askAfterTheirPress(url, state, session, {reason, afterPress, readAt, refused}) {
+    if (reason === 'cancelled') return !!state.personPressAt && !state.attempt;
+    if (!refused && reason === UNKNOWN && !state.attempt && state.reason !== UNKNOWN && afterPress !== 'unsent') sendOwner.chromePressed(url, {session, press: readAt || realNow()});
+    return false;
+  }
+  /**
    * The ids of the job's reserved presses. The person's "No" settles those there were and the run's own (lib/not-sent.js), never one made after it.
    * Ids, not a count or a time: a reservation may be written after that answer (reserveBehind), and a store may keep times to the minute only.
    */
@@ -85,5 +99,5 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
     const state = await load(app);   // the window's record has no humanPressAt: the store's state says whether it was the person's Send, and when
     if (state?.session === item.id && state.state === 'receipt_confirmed' && msOf(state.humanPressAt) > realNow() - WEEK_MS) await reserveMissing(app, state);
   }).catch(error => log('apply', 'a sent Send\'s reservation could not be added at start', {session: item.id, error: String(error?.message || error).slice(0, 120)}))));
-  return {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, settleOpen, watch, hasReservation, reservations};
+  return {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, settleOpen, watch, askAfterTheirPress, hasReservation, reservations};
 }

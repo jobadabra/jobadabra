@@ -12,7 +12,7 @@ import {notePress, sendTurn} from './easy-apply-limits.js';
 import {log as appLog} from './log.js';
 import {createPressLines} from './press-line.js';
 import {createStoreLane} from './background-apply-lane.js';
-import {createPressEvents, heldPress, pressId, RESERVED} from './background-press-events.js';
+import {lateStop, unsure, createPressEvents, heldPress, pressId, RESERVED} from './background-press-events.js';
 import {sendOwnerFor} from './send-owner.js';
 import {createSendSteps} from './background-person-press.js';
 import {BACKGROUND, lowerMode, maxOfReason, storedMax, WALL, whyOfHandoff, withMax} from '../renderer/max-automation.js';
@@ -134,7 +134,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       return await save(app, {...state, ...checkAfter(state, reason), state: reason.startsWith('captcha_') ? 'manual_submit_required' : 'needs_user_handoff', manualOverride: true, reason, handoffAt: now(), ...(state.readyToSendAt && leftForPerson(reason) ? {readyToSendAt: 0} : {})});   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
     } finally { if (lowers && (storedMax(app.apply_readiness) !== BACKGROUND || whyOfHandoff(reason) === WALL)) await markBackground(app, whyOfHandoff(reason)); }
   };
-  const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, settleOpen, watch, hasReservation, reservations} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load, save: (...given) => save(...given)});
+  const {reserveFor, reserveBehind, reserveMissing, reserveSent, pressedInChrome, pressRefused, openPress, settleOpen, watch, askAfterTheirPress, hasReservation, reservations} = createPressEvents({ask, serial, realNow, pressLines, sendOwner, wait, log, load, save: (...given) => save(...given)});
   const {recoverBeforePress, requeue, goOn} = createRestartRecovery({save: (...given) => save(...given), manual: (...given) => manual(...given), hasReservation: app => hasReservation(app), limited: (...given) => limited(...given), stopped, realNow, log});   // lib/background-apply-restart.js
   const {personPress, autoPermit} = createSendSteps({serial, front: lane.front, load, save, manual, reserveFor, reserveBehind, openPress, watch, sendOwner, now, realNow, uuid});
   /** The stored run. `known`: what this app last wrote of it will do (nothing is decided on it). */
@@ -210,7 +210,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (state === UNREADABLE_RUN) return reason === 'cancelled' ? cancelUnread(app, session) : {ok: false, why: 'unreadable'};   // words-ok: our own hand-off reason id, not page knowledge
       if (!state || state.session !== session || state.state === 'receipt_confirmed') return {ok: false};
       if (TAKES_AWAY.has(reason) && state.state === 'submitting' || OPENED.has(reason) && state.state === 'cloud') return {ok: false, why: 'sending'};
-      if (OPENED.has(reason) && (state.reason === UNKNOWN || state.personPressAt)) return {ok: false, why: 'unsure'};
+      if (OPENED.has(reason) && unsure(state)) return {ok: false, why: 'unsure'};
       // Why (14 Dec 2026, live check): a job already handed over (a bot check, an unsure fill) kept that reason when the person cancelled it, and after a restart the Cancel was refused for another browser's id, so it could never
       // be applied to again. Their Cancel ends it, whichever browser ran it; a press that may have arrived does not end.
       const ends = reason === 'cancelled' && state.manualOverride && !state.attempt && state.reason !== 'submission_outcome_unknown';   // words-ok: our own hand-off reason ids, not page knowledge
@@ -219,9 +219,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (state.owner && state.owner !== owner && !ends && !(OPENED.has(reason) && !prepare)) return {ok: false};
       if (prepare && (!noPress(state) || state.state === 'submitting' || state.state === 'cloud' || state.reason === 'submission_outcome_unknown' || !await prepare())) return {ok: false};
       // The person's own Submit on the page with no word yet: our site hears of it, as of one in Chrome (1 Jan 2027). Never one the extension says did not leave.
-      if (reason === 'cancelled' && state.personPressAt && !state.attempt) return manual(app, state, UNKNOWN);   // their own click may have sent it: asked, never ended
       const refused = namedRefusal(state, {reason, afterPress, missing});
-      if (!refused && reason === UNKNOWN && !state.attempt && state.reason !== UNKNOWN && afterPress !== 'unsent') sendOwner.chromePressed(url, {session, press: readAt || realNow()});
+      if (askAfterTheirPress(url, state, session, {reason, afterPress, readAt, refused})) return manual(app, state, UNKNOWN);
       if (refused) return takeRefusal(app, url, state, session, missing);
       // Why (19 Dec 2026, ae's journey run 14, via 27): on a form the check handed back, the person's press of the page's own Submit in the live view with no receipt came as
       // submission_outcome_unknown and was dropped here, so it read "incomplete" and could be filled again. Only that reason upgrades a held form, never a stopped or cancelled one or one already pressed.
@@ -297,7 +296,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       // Why (2026-10-27, owner): reserve before the click; a crash or lost reply consumes the attempt and never creates a retry (the daily and per-employer limits are gone, 29 Oct 2026).
       await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(now()).toISOString(), source: 'Full automation', source_id: `background:${session}:${attempt}`, changes: {session, attempt}});
       const next = await save(app, {...state, state: 'submitting', attempt, siteAttempt, submittedAt: now()});
-      if (stopped() || pressedSince()) { sendOwner.tell(url, siteAttempt, 'not_taken'); return stop(pressedSince() ? UNKNOWN : 'stopped'); }
+      const late = lateStop(pressedSince(), stopped());
+      if (late) { sendOwner.tell(url, siteAttempt, 'not_taken'); return stop(late); }
       // Counted as the permit goes out, before the click (Gitar on #4240: not when a Stop cancels it first): a press whose answer is lost still counts (D2: a refused send counts too),
       // so the cap can only err low.
       if (onLinkedin) notePress(storage, new Date(now()));
