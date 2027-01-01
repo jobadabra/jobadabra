@@ -27,9 +27,24 @@ test('the old entry of a phone connected again is the one to disconnect', () => 
   assert.equal(replacedPhone(old, [old, phone('other', fresh.allowed, null, 'Other')], NOW), false, 'another name is another phone');
 });
 
-test('a quiet state says its own words, and the dialog and the rows draw it neutral', () => {
+test('a quiet state is drawn with its own words, never as "Connected"', async t => {
+  class Node {}
+  const element = tag => Object.assign(new Node(), {tag, className: '', textContent: '', children: [], dataset: {}, style: {}, classList: {add() {}, remove() {}, toggle() {}}, append(...nodes) { this.children.push(...nodes); },
+    addEventListener() {}, setAttribute() {}, replaceChildren() {}, querySelector: () => null, querySelectorAll: () => []});
+  const stubs = {Node, document: {getElementById: () => element(), querySelector: () => null, querySelectorAll: () => [], createElement: element, createElementNS: (_, tag) => element(tag), addEventListener() {}, dispatchEvent() {}, documentElement: element(), body: element()}};
+  const before = Object.keys(stubs).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  for (const [name, value] of Object.entries(stubs)) Object.defineProperty(globalThis, name, {value, configurable: true, writable: true});
+  t.after(() => { for (const [name, old] of before) { if (old) Object.defineProperty(globalThis, name, old); else delete globalThis[name]; } });
+  const {stateLine} = await import('../../../renderer/state-line.js');
+  const quiet = stateLine(true, '', false, 'iPhone · line old', 'quiet'), on = stateLine(true, '', false, 'iPhone · line old', '');
+  assert.equal(quiet.title, 'iPhone · line old');
+  assert.equal(quiet.className, 'service-state');
+  assert.match(on.title, /^Connected/, 'a heard-from phone reads Connected');
+  assert.doesNotMatch(quiet.title, /Connected/, 'one not heard from never does');
+});
+
+test('the dialog and the rows draw a quiet state neutral', () => {
   const source = name => readFileSync(new URL(`../../../renderer/${name}`, import.meta.url), 'utf8');
-  assert.match(source('state-line.js'), /tone !== 'quiet'/);
   assert.equal(source('pages/settings.js').match(/=== 'quiet' \? 'neutral'/g)?.length, 2);
   assert.match(source('pages/phone-connect.js'), /replacedPhone\(phone, view\.phones\) \? 'primary' : 'secondary'/);
 });

@@ -369,6 +369,7 @@ test('reading Gmail from our servers, switched off here, stays off after any imp
   const off = {on: false, owed: true};
   for (const [name, mine, theirs, who, wanted] of [
     ['same computer, off here', off, undefined, 'old', off], ['same computer, on again here', {on: true}, {on: false}, 'old', {on: true}],
+    ['same computer, never set here, off in the file', undefined, {on: false}, 'old', {on: false}],
     ['another, off here', off, {on: true}, 'mine', off], ['another, off in the file', undefined, {on: false}, 'mine', {on: false}], ['another, on in both', {on: true}, {on: true}, 'mine', {on: true}]]) {
     const base = root(), number = who === 'old' ? OLD : NEW, old = used(path.join(base, 'old')), here = used(path.join(base, 'here'), {who, number});
     old.saveSettings({alwaysOnGmail: theirs});
