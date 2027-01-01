@@ -206,7 +206,8 @@ def backfill(db, limit=20, days=14, fetcher=fetch, now=None):
         return ''
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=days)).isoformat(timespec='seconds')
-    rows = db.execute("SELECT id, url FROM jobs WHERE state='open' AND coalesce(description, '') = '' AND (first_seen_at >= ? OR text_trimmed = 1) "
+    trimmed = ' OR text_trimmed = 1' if any(row[1] == 'text_trimmed' for row in db.execute('PRAGMA table_info(jobs)')) else ''
+    rows = db.execute(f"SELECT id, url FROM jobs WHERE state='open' AND coalesce(description, '') = '' AND (first_seen_at >= ?{trimmed}) "
                       "ORDER BY first_seen_at DESC LIMIT ?", (since, limit)).fetchall()
     if not rows:
         return ''
