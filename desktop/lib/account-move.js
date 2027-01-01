@@ -8,6 +8,14 @@ import {log} from './log.js';
 export const SAME_AFTER_MS = 60 * 1000;
 const lower = email => String(email || '').toLowerCase();
 
+// A delete our servers have not confirmed ("Not deleted yet ... we try again") has to be done before the computer leaves that account: afterwards its key no longer reaches it, and the data would stay although the person was told
+// it goes (found in review, 1 Jan 2027). lib/hosted-handlers.js says how: what our servers found is fetched first.
+let finish = null;
+/** Sets how an owed delete is finished: () -> {ok, error?}. */
+export const finishDeleteWith = run => { finish = run; };
+/** Finishes it now. Without a way to do it, it is not done. -> {ok, error?} */
+export const finishDelete = async () => (finish ? finish() : {ok: false});
+
 /** Whether nobody can say yet which account this computer is on. */
 export const unsure = storage => !!storage.settings().accountCheck;
 /** The code for the account of `to` goes out now. */

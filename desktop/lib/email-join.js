@@ -1,10 +1,12 @@
 // An address another install of the person already uses (the site answers 'taken'): the app asks the site for a 6-digit code to that inbox by itself, remembers the choice the person made, and saves it when the code is entered in
 // Settings → Notifications. The site's half: jobadabra-web api/pro-signin.js joinStart, joinVerify. Guard: test/journeys-email-join.js (run by test/unit/main/journeys.test.js).
 // Why (13 Dec 2026, owner): one address is one account on the site, so a reinstall was refused its own address with no way on.
+import {displayText} from '../i18n/display-values.js';
 import {notificationFailure} from '../i18n/notification-notices.js';
 import * as account from './account-move.js';
 import {call, save} from './notify-channel.js';
 import {notificationLanguage} from './notification-language.js';
+import {NO_ANSWER} from './hosted-search.js';
 import {installNames} from './install-names.js';
 
 const CODE_MS = 10 * 60 * 1000;   // how long the site accepts a code (jobadabra-web api/pro-signin.js CODE_MINUTES)
@@ -68,13 +70,17 @@ export async function enter(storage, code, fetcher = globalThis.fetch, {stop = n
   const join = kept(storage), digits = String(code || '').replace(/\D/g, '');
   if (!join) return refuse('expired');
   if (digits.length !== 6) return refuse('digits');
-  const ask = () => accountThere(storage, fetcher), always = storage.settings().hostedSearch, wasOn = !!always?.on, open = account.unsure(storage);   // open: an earlier code whose answer got lost
+  const ask = () => accountThere(storage, fetcher), always = storage.settings().hostedSearch, wasOn = !!always?.on && !always.deleteOwed, open = account.unsure(storage);   // open: an earlier code whose answer got lost
   let moves = false, answer = null;
   if (open && await account.settle(storage, ask) === 'moved') answer = {ok: true, was: 'moved'};
-  else if (wasOn || always?.copiedAt || always?.deleteOwed) {   // what Always on sends or deletes must not reach the other account's copy (lib/account-move.js)
+  else if (always?.on || always?.copiedAt || always?.deleteOwed) {   // what Always on sends or deletes must not reach the other account's copy (lib/account-move.js)
     const before = await ask();
     if (!before.ok) return before;   // offline: nothing was sent and nothing changes
     moves = String(before.email || '').toLowerCase() !== join.email;   // a second code for the account it is on already moves nothing
+    if (moves && always.deleteOwed) {   // still owed to the account it would leave: done first, or the code is not sent
+      const gone = await account.finishDelete();
+      if (!gone.ok) return {ok: false, error: displayText({}, gone.error || NO_ANSWER)};
+    }
   }
   if (!answer) {
     if (moves) account.began(storage, join.email);

@@ -39,7 +39,7 @@ function world(t, files = {}) {
       if (site.lost !== 'request') site.mine = true;
       return site.lost ? [503, {}] : [200, {ok: true}];
     },
-    'DELETE /api/hosted/data': () => { site.deleted++; return [200, {ok: true, everything: true}]; },
+    'DELETE /api/hosted/data': () => { if (site.noDelete) return [503, {}]; site.deleted++; site.deletedOf = site.mine ? ME : 'new@example.com'; return [200, {ok: true, everything: true}]; },
     'GET /api/hosted/inbox': () => [200, {ok: true, matches: []}],
   };
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
@@ -195,6 +195,18 @@ test('scenario: "Turn off" or "Delete" pressed meanwhile: owed without an answer
     await other.pulled();
     assert.deepEqual([other.site.deleted, other.site.copy, other.kept.hostedSearch.on, other.kept.hostedSearch.deleteOwed], [0, OLD, false, false]);
   }
+});
+
+test('scenario: a delete our servers have not confirmed is finished before a code moves this computer, and without it the code is not sent', async t => {
+  const {site, kept, invoke} = await joining(t, {noDelete: true});
+  assert.equal((await invoke('hostedOff')).ok, false);
+  assert.equal(kept.hostedSearch.deleteOwed, true);
+  const held = await invoke('notifyJoin', '123456');
+  assert.deepEqual([held.ok, !!held.error, site.asked, site.mine, kept.hostedSearch.deleteOwed], [false, true, undefined, false, true], 'the code was not sent, and the delete is still owed');
+  site.noDelete = false;
+  const joined = await invoke('notifyJoin', '123456');
+  assert.deepEqual([joined.ok, joined.turnOnAgain, site.mine], [true, undefined, true], 'the person had turned it off: nothing asks to turn it on again');
+  assert.deepEqual([site.deleted, site.deletedOf, kept.hostedSearch.deleteOwed, site.copy], [1, 'new@example.com', false, OLD], 'the old account only');
 });
 
 test('scenario: a code that moves nothing leaves Always on as it was: a wrong one, no network, the question which computers stay, and a second one for the account it is on', async t => {

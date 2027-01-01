@@ -22,7 +22,7 @@ import * as consent from './cloud-consent-site.js';
 import * as storeConsent from './store-consent.js';
 import {cloudYes} from './cloud-consent.js';
 import {sending} from './quit-always-on.js';
-import {movedUnseen, seen, settled} from './account-move.js';
+import {finishDeleteWith, movedUnseen, seen, settled} from './account-move.js';
 import {heldThere} from './restore.js';
 import {registerRestoreHandlers} from './restore-handlers.js';
 
@@ -46,6 +46,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     await hosted.settleAccount(storage, {}, {atOnce: true});
     if (movedUnseen(storage)) return {ok: false, stored: true};   // before anything else asks the site: the press was for the account it left (lib/account-move.js)
     await hosted.pullInbox(storage, engine).catch(() => {}); const done = await eraseKeepingResults(storage, cloudRunsOf(storage), work); if (done.ok || done.partly) await phoneTelegram.turnOff(storage).catch(() => {}); return done; };   // what our servers found is fetched first, and what they sent is collected before and after their copies go
+  if (!DEMO) finishDeleteWith(() => erased(() => hosted.deleteData(storage)));   // before a code moves this computer to another account (lib/email-join.js)
   const demoFirst = DEMO && process.env.JOBADABRA_DEMO_MOMENT === 'first';   // a picture and the window test of the question after the first search
   let demoShown = false;
   ipcMain.handle('hostedMoment', async () => (DEMO ? (demoFirst && !demoShown ? {moment: 'first', latest: true} : null) : moments.next()));
