@@ -46,3 +46,28 @@ test('every word exists in the seven languages', () => {
   assert.deepEqual(Object.keys(messages).sort(), ['de', 'en', 'es', 'fr', 'it', 'ro', 'ru']);
   for (const [locale, words] of Object.entries(messages)) assert.deepEqual(Object.keys(words).sort(), keys, locale);
 });
+
+// Why (owner, 1 Jan 2027): "Finding jobs · Starting… · 15 min 52 s" for a run this computer was not doing at all (a row in run history still "Running").
+test('a run that is not this computer\'s says so, and one with no step after a minute never says it is starting', () => {
+  const start = Date.parse('2027-01-01T21:32:00Z');
+  const view = (more, step, after) => {
+    const run = {id: 1, kind: 'search', startedAt: new Date(start).toISOString(), step, ...more};
+    const v = barView({kind: 'running', run}, {row: row(run, {step, took: '15 min'}), now: start + after});
+    return [v.title, v.detail];
+  };
+  assert.deepEqual(view({}, '', 30_000), ['Finding jobs', 'Starting… · 15 min']);
+  assert.deepEqual(view({}, '', 900_000), ['Finding jobs', 'no step reported yet · 15 min']);
+  assert.deepEqual(view({}, 'Starting', 900_000), ['Finding jobs', 'no step reported yet · 15 min'], 'the task\'s own first word is not a step');
+  assert.deepEqual(view({}, 'Matching jobs', 900_000), ['Finding jobs', 'Matching jobs · 15 min']);
+  assert.deepEqual(view({where: 'mac'}, '', 900_000), ['Finding jobs on another device', '15 min']);
+  assert.deepEqual(view({where: 'elsewhere'}, 'Running', 30_000), ['Finding jobs on another device', '15 min']);
+  assert.deepEqual(view({where: 'mac'}, 'Matching jobs', 900_000), ['Finding jobs on another device', 'Matching jobs · 15 min']);
+  assert.deepEqual(view({where: 'cloud'}, '', 900_000), ['Finding jobs on our server', '15 min']);
+  assert.deepEqual(view({where: 'cloud'}, 'Matching jobs', 900_000), ['Finding jobs on our server', 'Matching jobs · 15 min']);
+  assert.deepEqual(view({where: 'github'}, 'Starting on GitHub…', 900_000), ['Finding jobs', 'Starting on GitHub… · 15 min'], 'a job sent to GitHub keeps its own words');
+});
+
+test('a run with no readable start is one just started', () => {
+  const run = {id: 3, kind: 'search', step: 'Starting'};
+  assert.equal(barView({kind: 'running', run}, {row: row(run, {step: 'Starting', took: ''})}).detail, 'Starting…');
+});

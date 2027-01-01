@@ -16,9 +16,20 @@ function actionOf({run, kind, rerun}) {
   if (kind === 'mail' && run.updates?.length) return {do: 'open', label: w('read')};
   return kind === 'search' && run.new > 0 ? {do: 'jobs', label: w('seeJobs')} : null;
 }
-function runningView({run, kind, name, step, took, queued}) {
+const NO_WORDS = new Set(['', 'Starting', 'Running']);   // a task's or a history row's own placeholder, not a step it reported
+const SAYS_STARTING_MS = 60_000;
+// Why (owner, 1 Jan 2027: "Finding jobs · Starting… · 15 min 52 s" for a run this computer was not doing): a run read from run history carries where it ran (lib/run-rows.js);
+// this computer's own task has none. "Starting…" is true only for a minute.
+const AWAY = {mac: 'findingElsewhere', elsewhere: 'findingElsewhere', cloud: 'findingOnServer'};   // GitHub keeps its own words
+function stepSaid(run, step, now) {
+  if (!NO_WORDS.has(step)) return step;
+  if (AWAY[run.where]) return '';
+  return now - Date.parse(run.startedAt) >= SAYS_STARTING_MS ? w('noStep') : t('pagesCommon.starting');   // no readable start: just started
+}
+function runningView({run, kind, name, step, took, queued}, now) {
   const count = stepCount(run.step), said = count && !/\d/.test(step) ? w('count', count) : '';   // the phrase may hold the numbers already
-  return {icon: 'spin', tone: 'info', title: RUNNING[kind] ? w(RUNNING[kind]) : name, detail: line(run.note, step, said, count ? '' : took, queued ? w('queued', {count: queued}) : ''), percent: count?.percent ?? null};
+  const title = kind === 'search' && AWAY[run.where] ? w(AWAY[run.where]) : RUNNING[kind] ? w(RUNNING[kind]) : name;
+  return {icon: 'spin', tone: 'info', title, detail: line(run.note, stepSaid(run, step, now), said, count ? '' : took, queued ? w('queued', {count: queued}) : ''), percent: count?.percent ?? null};
 }
 
 /**
@@ -26,9 +37,9 @@ function runningView({run, kind, name, step, took, queued}) {
  * day: today so far ({parts: ["22 new jobs", …], checked: "40 min ago", newSince}); stop: the AI stop's title; next: {name, when} or null.
  * -> {key, icon, tone, title, detail, percent, more, action: {do, label, kind?} | null, next}. `key` changes only when the story does: a count that moves never fades the line.
  */
-export function barView(story, {row = null, apply = null, day = null, stop = '', next = null} = {}) {
+export function barView(story, {row = null, apply = null, day = null, stop = '', next = null, now = Date.now()} = {}) {
   const base = {key: `${story.kind}:${story.run?.id ?? story.block ?? ''}`, percent: null, action: null, more: story.more ? w('more', {count: story.more}) : '', next: story.kind === 'first' ? null : next};
-  if (story.kind === 'running') return {...base, ...runningView(row)};
+  if (story.kind === 'running') return {...base, ...runningView(row, now)};
   if (story.kind === 'ended' || story.kind === 'news') {
     return {...base, key: `run:${story.run.id}`, icon: row.icon, tone: row.tone, title: row.what, detail: row.why ? line(row.why, row.time) : w('finished', {name: row.name, time: row.time}), action: actionOf(row)};
   }
