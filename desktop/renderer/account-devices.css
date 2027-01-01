@@ -1,0 +1,8 @@
+/* The account sign-in in the Always on card (renderer/account-devices.js): the same space above and below each row's line. */
+.aon-devices { display: grid; gap: var(--sp-4); margin-top: var(--sp-4); }
+.aon-devices > p, .aon-devices > b, .aon-signin > p, .aon-signin > b { margin: 0; }
+.aon-devices > b + p { margin-top: calc(var(--sp-1) - var(--sp-4)); }
+.aon-signin { display: grid; gap: var(--sp-3); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.aon-signin-fields { display: grid; grid-template-columns: minmax(0, 36ch) auto; justify-content: start; align-items: center; gap: var(--sp-2); }
+.aon-signin-fields input { width: 100%; }
+.aon-signin-fields button { justify-self: start; }

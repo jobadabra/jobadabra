@@ -19,6 +19,7 @@ import {askConsentOnce} from './hosted-email-ask.js';
 import {consentRow, drawConsent, offerConsent, tellRefusedRun, uncheckedLine} from './cloud-consent.js';
 import {mountDeviceOnly} from '../always-on-device-only.js';
 import {mountMove} from '../move-data.js';
+import {mountDevices} from '../account-devices.js';
 import {CHANGED, mayGo, WORDS} from './store-kept.js';
 
 const button = (id, label, cls) => { const node = el('button', cls, label); node.id = id; return node; };
@@ -103,4 +104,4 @@ function paint() {
 }
 
 /** Mount the Always on Settings card and subscribe to its status refreshes. */
-export function init() { mountCard(); mountChoice(); mountDeviceOnly(); mountMove(); tellRefusedRun(); window.pilot.hostedState().then(async now => { await offerConsent(!!now.on); await offerStore(!!now.on); }).catch(() => {}); }
+export function init() { mountCard(); mountChoice(); mountDeviceOnly(); mountMove(); mountDevices(); tellRefusedRun(); window.pilot.hostedState().then(async now => { await offerConsent(!!now.on); await offerStore(!!now.on); }).catch(() => {}); }

@@ -1,0 +1,77 @@
+// The account sign-in's IPC (Settings → Always on, renderer/account-devices.js): sign in with a mailed code, the signed-in devices and Sign out. Signing this
+// computer out asks first and says what happens to changes not sent yet; signed out (by anyone), its copy of the account's data goes. Demo mode shows made-up devices and signs nothing out. Guarded by test/unit/main/account-devices.test.js.
+import '../i18n/account-devices.js';
+import '../i18n/screens-helpers.js';
+import {getLocale, t} from '../i18n/index.js';
+import {log as appLog} from './log.js';
+import * as device from './store/device.js';
+import * as engine from './store/engine.js';
+
+const DEMO_DEVICES = [
+  {id: 'demo-1', kind: 'mac', name: 'Demo MacBook', added: '2026-12-02T09:00:00Z', seen: '2027-01-01T08:00:00Z', this: true},
+  {id: 'demo-2', kind: 'iphone', name: 'Demo iPhone', added: '2026-12-20T18:00:00Z', seen: '2026-12-31T19:00:00Z', this: false},
+  {id: 'demo-3', kind: 'mac', name: 'Office computer', added: '2026-11-11T10:00:00Z', seen: '2026-11-30T10:00:00Z', this: false},
+];
+
+// The account store's copy on this computer goes with the sign-in (src/stores/server_signout.py); with no account store chosen there is none.
+const dropCopy = async storage => { if (storage.settings().store === 'server') await engine.call(storage, 'sync', 'forget'); };
+
+/** The words for a refused start or verify. */
+function refusal({status, error}) {
+  if (error === 'devices') return t('accountDevices.full');
+  if (error === 'wrong') return t('accountDevices.wrongCode');
+  if (error === 'bad_address') return t('accountDevices.badAddress');
+  if (error === 'expired') return t('helperMore.codeExpiredAsk');
+  if (error === 'locked' || status === 429) return t('helperMore.codeTooManyAsk');
+  return t('accountDevices.offline');
+}
+
+/**
+ * Registers accountDevices -> {signedIn: false, offered} or {signedIn: true, ok, devices}; accountDeviceSignOut(id) -> {ok, cancelled?, self?, message?};
+ * accountSignIn('start', {email}) -> {ok, ask, minutes} and accountSignIn('verify', {email, code, ask}) -> {ok} (either: {ok: false, message, devices?}).
+ */
+export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storage, calls = device, drop = dropCopy}) {
+  const leave = async () => {
+    try { await drop(storage); } catch (error) { appLog('account', 'the copy on this computer was not removed', {error: error.message}); return false; }
+    storage.setSecret('JOBADABRA_DEVICE_TOKEN', '');
+    return true;
+  };
+  const current = async () => {
+    if (DEMO) return process.env.JOBADABRA_DEMO_SIGNIN ? {signedIn: false, offered: true} : {signedIn: true, ok: true, devices: DEMO_DEVICES};
+    if (!calls.signedIn(storage).token) return {signedIn: false, offered: await calls.offered(storage)};
+    const got = await calls.list(storage);
+    // Signed out from another device: the copy goes, then the token, and the sign-in comes back. A site that is only busy (503) changes nothing.
+    if (got.status === 401 && got.error === 'signed out' && await leave()) return {signedIn: false, offered: await calls.offered(storage)};
+    return {signedIn: true, ok: got.ok, devices: got.ok ? got.devices : []};
+  };
+  ipcMain.handle('accountSignIn', async (_, step, body = {}) => {
+    if (DEMO) return {ok: false, message: t('accountDevices.offline')};
+    const email = String(body.email || '').slice(0, 200), code = String(body.code || '').slice(0, 12), asked = String(body.ask || '').slice(0, 64);
+    const got = step === 'start' ? await calls.start(email, {language: getLocale()}) : step === 'verify' ? await calls.verify(storage, {email, code, ask: asked}) : {ok: false};
+    if (got.ok) return step === 'start' ? {ok: true, ask: got.ask, minutes: got.minutes} : {ok: true};
+    return {ok: false, message: refusal(got), ...(got.devices && {devices: got.devices.map(each => ({name: String(each.name || ''), seen: each.seen}))})};
+  });
+  ipcMain.handle('accountDevices', current);
+  ipcMain.handle('accountDeviceSignOut', async (_, id) => {
+    // This computer is known by its own token, so it can be signed out with no answer from the site.
+    const own = !DEMO && calls.signedIn(storage).token.split('.')[1];
+    const found = own && id === own ? {id, this: true} : (await current()).devices?.find(each => each.id === id);
+    if (!found) return {ok: false, message: t('accountDevices.signOutFailed')};
+    if (found.this) {
+      const win = getWindow();
+      const {response} = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {popup: 'sign-out-computer', type: 'question', message: t('accountDevices.confirmTitle'),
+        detail: t('accountDevices.confirmBody'), buttons: [t('accountDevices.signOut'), t('accountDevices.cancel')], defaultId: 1, cancelId: 1});
+      if (response !== 0) return {ok: false, cancelled: true};
+    }
+    if (DEMO) return {ok: true, self: found.this};
+    if (found.this) {
+      try { await drop(storage); } catch { return {ok: false, message: t('accountDevices.signOutFailed')}; }
+      let told = false;
+      try { ({told} = await calls.signOut(storage)); } catch (error) { appLog('account', 'the sign-out was not sent', {error: error.name}); }
+      storage.setSecret('JOBADABRA_DEVICE_TOKEN', '');   // the copy is gone: signed in without it would be half signed out
+      return {ok: true, self: true, ...(!told && {message: t('accountDevices.notTold')})};
+    }
+    const gone = await calls.remove(storage, id);
+    return gone.ok || gone.status === 404 ? {ok: true} : {ok: false, message: t('accountDevices.signOutFailed')};
+  });
+}
