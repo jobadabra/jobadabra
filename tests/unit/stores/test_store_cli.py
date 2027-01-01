@@ -96,6 +96,29 @@ class StoreCliTests(unittest.TestCase):
         self.assertEqual([(name, data) for name, data, _ in stores.applications.files(app['id'])],
                          [('report-final.pdf', b'one'), ('report-final (2).pdf', b'two again'), ('report-final (3).pdf', b'three'), ('Report-final (4).pdf', b'four')])
 
+    def test_the_same_bytes_under_another_name_leave_the_first_name_its_file(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        stores = sqlite.open_store({'JOBADABRA_DATA_DIR': str(folder)})
+        app = stores.applications.create({'url': 'https://x.example/twin', 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        for name, data in (('report-final.pdf', b'x'), ('report?final.pdf', b'x'), ('report-final.pdf', b'new')):
+            stores.applications.attach(app['id'], name, data, 'application/pdf')
+        self.assertEqual([(name, data) for name, data, _ in stores.applications.files(app['id'])], [('report-final.pdf', b'new')])
+
+    def test_the_name_is_picked_and_written_while_no_one_else_can_write(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        stores = sqlite.open_store({'JOBADABRA_DATA_DIR': str(folder)})
+        app = stores.applications.create({'url': 'https://x.example/locked', 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        seen, pick = [], sqlite_rows.kept_name
+
+        def watched(*args):
+            seen.append(stores.applications.db.in_transaction)
+            return pick(*args)
+        with mock.patch.object(sqlite_rows, 'kept_name', watched):
+            stores.applications.attach(app['id'], 'a.pdf', b'x', 'application/pdf')
+        self.assertEqual(seen, [True])
+
     def test_a_file_kept_before_names_were_remembered_is_replaced_by_its_own_name_only(self):
         folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, folder, True)

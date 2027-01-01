@@ -1,4 +1,4 @@
-"""Removing a row by its name from a SQLite table: the person's "Remove this board" (desktop/lib/job-boards-handlers.js). Apart from sqlite.py, which is at its 500-line cap."""
+"""What the SQLite store does beside sqlite.py, which is at its 500-line cap: removing a row by its name (the person's "Remove this board", desktop/lib/job-boards-handlers.js) and keeping a job's files under names every system can write."""
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,12 +55,15 @@ def kept_name(original, data, folder, rows):
 
 
 def attach(db, folder, app_id, name, data, content_type):
-    """Writes a job's file into `folder` and keeps its row. -> the path."""
+    """Writes a job's file into `folder` and keeps its row. -> the path.
+    One write transaction from the pick to the row, so two writers cannot pick one name. A row keeps the original it was made with."""
     original = Path(name).name
-    path = folder / kept_name(original, bytes(data), folder, db.execute('SELECT name, original FROM files WHERE app_id = ?', (app_id,)).fetchall())
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(bytes(data))
     with db:
+        db.execute('BEGIN IMMEDIATE')
+        path = folder / kept_name(original, bytes(data), folder, db.execute('SELECT name, original FROM files WHERE app_id = ?', (app_id,)).fetchall())
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bytes(data))
         db.execute('INSERT INTO files (app_id, name, content_type, original) VALUES (?, ?, ?, ?) ON CONFLICT(app_id, name) '
-                   'DO UPDATE SET content_type = excluded.content_type, original = excluded.original', (app_id, path.name, content_type or '', original))
+                   "DO UPDATE SET content_type = excluded.content_type, original = CASE WHEN files.original = '' THEN excluded.original ELSE files.original END",
+                   (app_id, path.name, content_type or '', original))
     return str(path)
