@@ -1,10 +1,45 @@
 """What the SQLite store does beside sqlite.py, which is at its 500-line cap: removing a row by its name (the person's "Remove this board", desktop/lib/job-boards-handlers.js),
 keeping a job's files under names every system can write, and placing a record as it is (src/stores/move.py)."""
+import os
 import re
+import stat
+import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import base
+
+
+def _held(step):
+    """Windows refuses, for a moment, to replace a file that is open and to open one being replaced: tried for a second."""
+    for tries_left in range(49, -1, -1):
+        try:
+            return step()
+        except PermissionError:
+            if not tries_left:
+                raise
+            time.sleep(0.02)
+
+
+def read_whole(path):
+    """A text another process may be replacing (write_whole). -> its content."""
+    return _held(lambda: path.read_text(encoding='utf-8'))
+
+
+def write_whole(path, data):
+    """Writes `data` (bytes) to `path` whole or not at all: a reader sees the old content or the new, never a part. Keeps the file's mode; a link stays a link.
+    Why (2 Jan 2027): a flush read a Profile another process was still writing, and would have queued half of it, or nothing, as the person's change.
+    Throws what the write or the rename throws; `path` then keeps its old content."""
+    path = Path(os.path.realpath(path))
+    temp = path.with_name(f'.{uuid.uuid4().hex}.private-tmp')   # short whatever the file's name; the ending is never carried or exported (desktop/lib/data-sorted.js)
+    try:
+        temp.write_bytes(data)
+        if path.exists():
+            os.chmod(temp, stat.S_IMODE(path.stat().st_mode))
+        _held(lambda: os.replace(temp, path))
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 class Placed:
@@ -104,7 +139,7 @@ def attach(db, folder, app_id, name, data, content_type):
         db.execute('BEGIN IMMEDIATE')
         path = folder / kept_name(original, bytes(data), folder, db.execute('SELECT name, original FROM files WHERE app_id = ?', (app_id,)).fetchall())
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(bytes(data))
+        write_whole(path, bytes(data))
         db.execute('INSERT INTO files (app_id, name, content_type, original) VALUES (?, ?, ?, ?) ON CONFLICT(app_id, name) '
                    "DO UPDATE SET content_type = excluded.content_type, original = CASE WHEN files.original = '' THEN excluded.original ELSE files.original END",
                    (app_id, path.name, content_type or '', original))
