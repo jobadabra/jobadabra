@@ -53,7 +53,7 @@ async function fromThisCopy(storage, {run, call, onProgress, onStage, settled, l
 }
 
 /** `onStage`, `onProgress`: as home-move.js. `level`: brings the CV, letters, calls and search settings of the account here first. -> {ok: true, counts, left, backup} or {ok: false, reason}. */
-async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level = levelWithAccount, onProgress = () => {}, onStage = () => {}, settled = inFlight.settled, log = appLog, now = new Date(),
+async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level = given => levelWithAccount(given, {call: (s, entity, method, args) => engine.call(s, entity, method, args, {run})}), onProgress = () => {}, onStage = () => {}, settled = inFlight.settled, log = appLog, now = new Date(),
   wait = ms => new Promise(done => setTimeout(done, ms))} = {}) {
   if (storage.settings().store !== 'server') return {ok: false, reason: 'not on our servers'};
   const {account} = signedIn(storage);
@@ -66,7 +66,7 @@ async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level 
   const id = randomUUID(), copy = async (env = {}) => (sameAccount(storage, account) ? pass(storage, run, onProgress, {from: 'server', to: 'sqlite', env: {JOBADABRA_HOME_ACCOUNT: account, ...env}}) : {ok: false, why: 'account'});
   const stopped = answer => { log('store', 'the way back stopped', {why: answer.why}); return {ok: false, reason: answer.why}; };
   onStage('copying');
-  if ((await level()).failed.length) return stopped({why: 'files'});   // one of them may be on the account alone
+  if ((await level(storage)).failed.length) return stopped({why: 'files'});   // one of them may be on the account alone
   const copied = await copy();   // the account still takes changes: the long part, while the person works
   if (!copied.ok && copied.why !== 'differs') return stopped(copied);
 

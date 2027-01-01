@@ -63,3 +63,17 @@ test('files that did not come down stop it, and so does a move there that is not
   assert.equal((await moveBackToThisComputer(storage, busy.options)).reason, 'stopped');
   assert.equal(asked.length + busy.asked.length, 0);
 });
+
+test('the way back as the window calls it: its own first step gets the app\'s storage and brings the account\'s files', async () => {
+  const storage = home(), {options} = world(storage), seen = [];
+  const {level: _level, ...asShipped} = options;
+  const said = {'sync.refresh': true, 'sync.state': {pending: 0, refused: []}, 'files.list': [], 'files.held': [], 'rows.all': {}, 'sync.forgotten': [], 'sync.store': 'made-up', 'settings.get': null};
+  const run = async (given, args, line, env) => {
+    if (args[1] !== 'call') return options.run(given, args, line, env);
+    const asked = `${args[2]}.${args[3]}`;
+    seen.push(asked);
+    return {code: 0, stdout: JSON.stringify({result: asked in said ? said[asked] : []})};
+  };
+  const done = await moveBackToThisComputer(storage, {...asShipped, run});
+  assert.deepEqual([done.ok, done.reason, seen.includes('files.list')], [true, undefined, true], seen.join(' '));
+});
