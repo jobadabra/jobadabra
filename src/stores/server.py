@@ -16,6 +16,7 @@ import time
 import uuid
 
 from . import base, server_aside, server_cache, server_files, server_jobfiles, server_signout, sqlite
+from .locked import writing
 from .server_cache import ARCHIVABLE, KEYS
 
 NEEDS_URL_KEY = ('applications', 'matches')
@@ -383,11 +384,13 @@ class Texts(sqlite.Texts):
 
     def set(self, name, markdown):
         self.path(name)   # no note under a name that is no text
-        with self.db:
+        # The note and the file change under the lock collect() holds, so no other engine reads between them and writes the old words back over these. Inside a caller's
+        # transaction that one holds the lock from the first statement here, and committing is left to it.
+        with contextlib.nullcontext() if self.db.in_transaction else writing(self.db):
             self.db.execute('DELETE FROM sync_mark WHERE name = ?', (f'emptied:{name}',))
             if not markdown:
                 self.db.execute('INSERT INTO sync_mark (name, value) VALUES (?, ?)', (f'emptied:{name}', 'true'))
-        super().set(name, markdown)
+            super().set(name, markdown)
 
 
 class _Sent:

@@ -5,6 +5,7 @@ import shutil
 import sqlite3
 import stat
 import sys
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -73,6 +74,31 @@ class AbsentTests(unittest.TestCase):
         with mock.patch.object(self.mac.sync, '_seen', side_effect=saved_meanwhile):
             self.mac.sync.flush()
         self.assertEqual(self.mac.texts.get('profile'), 'edited')
+
+    def test_another_engine_saving_while_a_lost_file_is_written_back_is_not_overwritten(self):
+        """Two store connections: the other engine is between its note and its file while this one finds the file empty."""
+        from src.stores import sqlite_rows
+        real, at_write, go, done = sqlite_rows.write_whole, threading.Event(), threading.Event(), threading.Event()
+
+        def paced(path, data):
+            if data == b'new words':
+                at_write.set()
+                go.wait(2)
+                real(path, data)
+                done.set()
+                return
+            if data == b'my profile':   # the write back: let the other engine finish its write first, if nothing holds it
+                go.set()
+                done.wait(2)
+            real(path, data)
+        self.mac.texts.path('profile').write_bytes(b'')
+        other = threading.Thread(target=lambda: server.open_store(self.env, site=self.site).texts.set('profile', 'new words'))
+        with mock.patch.object(sqlite_rows, 'write_whole', side_effect=paced):
+            other.start()
+            self.assertTrue(at_write.wait(5))
+            self.mac.sync.flush()
+            other.join(10)
+        self.assertEqual(self.mac.texts.get('profile'), 'new words')
 
     def test_a_write_cut_short_keeps_the_text_that_was_there(self):
         with mock.patch('os.fsync', side_effect=OSError('power')), self.assertRaises(OSError):
