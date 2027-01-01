@@ -69,8 +69,17 @@ test('asks first, says what stays, and says "Deleted" only after the site did', 
 
 test('turning Always on off deletes the copy too: asked first when there is one, never without one', async () => {
   const asked = [], go = (held, said) => mayGo('Off?', 'Turn off', {pilot: {storeConsentHeld: async () => { if (held instanceof Error) throw held; return held; }}, ask: async words => { asked.push(words.text); return said; }});
-  assert.deepEqual([await go(null), await go({at: '', owed: true}), await go(new Error('no answer'))], [true, true, true]);
+  assert.deepEqual([await go(null), await go({at: '', owed: true}), await go({at: '', owed: false})], [true, true, true]);
   assert.deepEqual(asked, []);
   assert.deepEqual([await go({at: AT}, true), await go({at: AT}, false), await go({at: AT}, null)], [true, false, false]);
   assert.deepEqual(asked, [WORDS.goes, WORDS.goes, WORDS.goes]);
+});
+
+// Why (1 Jan 2027): with our site hanging or refusing, "Turn off Always on" waited for ever, or went on without saying that the copy goes too.
+test('when it cannot be known whether there is a copy, the question is asked: no answer in time, a failed read, an answer that says nothing', async () => {
+  for (const storeConsentHeld of [() => new Promise(() => {}), async () => { throw Error('gone'); }, async () => ({at: '', owed: false, unknown: true})]) {
+    const asked = [];
+    assert.equal(await mayGo('Off?', 'Turn off', {pilot: {storeConsentHeld}, ask: async words => { asked.push(words.text); return false; }, wait: 5}), false);
+    assert.deepEqual(asked, [WORDS.goes]);
+  }
 });

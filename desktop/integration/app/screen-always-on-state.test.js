@@ -47,6 +47,8 @@ before(() => {
     const off = document.getElementById('hosted-turn-off'), waits = () => [off.hasAttribute('aria-busy'), off.disabled];
     off.click();
     out.turning = waits();
+    // The demo says a copy is kept, so turning off asks first (pages/store-kept.js mayGo); the person says yes.
+    (await kit.until(() => document.querySelector('dialog.consent-ask[open] button[value="yes"]'), 'the question about the copy')).click();
     await kit.until(() => !off.disabled, 'the turn-off to end');
     out.turned = waits();
     out.severe = kit.severe('settings');

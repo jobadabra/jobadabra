@@ -45,6 +45,7 @@ async function asOnARealInstall(run) {
   for (const [name] of marks) delete process.env[name];
   try { await run(); } finally {
     globalThis.fetch = real;
+    bindJobKey(async () => '');   // the module's own reader again, as before the app hands one in
     for (const [name, value] of marks) if (value !== undefined) process.env[name] = value;
   }
 }

@@ -44,7 +44,7 @@ test('scenario: "was it sent? No" reaches our site naming the attempt the person
 test('scenario: with a yes to the account\'s copy, which is for reading only, Full automation sends as before and no job link reaches the site', async () => {
   const ours = site(), kept = {storeConsent: {yes: {version: 3, at: '2027-01-01T00:00:00.000Z'}}};
   const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch)};
-  const app = createSendOwner(storage, {site: ours.call, on: () => true, there: () => false, awake: () => true, keyOf: async () => '', now: () => 1000, log: () => {}});
+  const app = createSendOwner(storage, {site: ours.call, on: () => true, there: () => false, awake: () => true, keyOf: async () => 'job-name-1', now: () => 1000, log: () => {}});
   assert.equal((await app.ask(JOB, 'attempt-a')).ok, true);
   app.tell(JOB, 'attempt-a', 'confirmed');
   await settle();

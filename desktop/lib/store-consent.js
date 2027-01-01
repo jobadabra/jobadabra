@@ -2,7 +2,7 @@
 // On in the app (JOBADABRA_SERVER_STORE=0 turns it off), but only for the accounts our site opens it to: today the owner's alone (site STORE=owner, STORE_OWNER_ACCOUNT). For anyone else it answers "not open": never asked, nothing sent.
 // Invariants: a yes counts here only after the site kept it and only for these words' version;
 // a withdrawal counts here at once and is told to the site until it confirms. Spec: private jobadabra-web docs/superpowers/specs/2026-12-30-server-store-design.md. Guard: test/unit/main/store-consent.test.js.
-import {leftThere, movedUnseen, nothingLeft, unsure} from './account-move.js';
+import {leftThere, movedUnseen, nothingLeft, unsure, removedThere} from './account-move.js';
 import {registerDevice} from './device-proof.js';
 import * as hosted from './hosted-search.js';
 import * as storeId from './store-id.js';
@@ -141,13 +141,15 @@ export async function accountYes(storage, {fetcher = globalThis.fetch, ...option
 }
 
 /** The copy on our servers, for Settings: a yes to older words counts too, since what it allowed may still be stored. An unconfirmed take-back is told to the site again first.
- *  -> {at, owed}: `at` = since when ('' for none), `owed` = taken back here, not confirmed there. No answer: what this computer knows. null while switched off. */
+ *  -> {at, owed, unknown?}: `at` = since when ('' for none), `owed` = taken back here, not confirmed there. No answer: what this computer knows, with `unknown` when that is no date (our site did not say there is
+ *  none). null while switched off. */
 export async function held(storage, options = {}) {
   if (!usable()) return null;
   await repeatWithdrawn(storage, options);
   const got = await hosted.call(storage, ROUTE, options), {yes, owed} = kept(storage);
   const at = (got.ok ? got.store?.agreedAt : yes?.at) || '';
-  return {at, owed: !!owed || (deleting(storage) && !!(at || yes))};
+  const unknown = !got.ok && got.status !== 404 && !at && !owed && !removedThere(storage);   // 404: no such route; owed: asked to delete it already; removed from the account: cannot delete there (the card says so)
+  return {at, owed: !!owed || (deleting(storage) && !!(at || yes)), ...(unknown ? {unknown} : {})};
 }
 
 /** Whether the site takes the yes now, in these words (asks it; false when switched off or it does not answer). */

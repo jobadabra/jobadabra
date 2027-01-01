@@ -127,7 +127,7 @@ test('what Settings shows: the site\'s own date, also of a yes to older words; w
   assert.equal((await withdraw(storage, options)).ok, false);
   assert.deepEqual(await held(storage, options), {at: '', owed: true});
   answers.DELETE = {ok: true};
-  assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'told again, and confirmed');
+  assert.deepEqual(await held(storage, options), {at: '', owed: false, unknown: true}, 'told again, and confirmed; the read itself got no answer, so it says it cannot know');
   process.env.JOBADABRA_SERVER_STORE = '0';
   assert.equal(await held(storage, options), null);
 });
@@ -365,4 +365,14 @@ test('a yes read right before a Send keeps whose copy it is, and a yes given at 
     assert.equal(await accountYes(made.storage, made.options), 'yes');
     assert.equal(made.storage.settings().storeConsent.yes.account, account, at);
   }
+});
+
+// Why (1 Jan 2027): a computer our site does not trust, or a site that is failing, used to answer like "there is no copy", and a delete that takes the copy too went on unasked (renderer/pages/store-kept.js mayGo).
+test('held: a site that cannot say whether there is a copy is told apart from one that holds none', async () => {
+  for (const GET of ['offline', {status: 401, ok: false}, {status: 429, ok: false}, {status: 503, ok: false}]) {
+    const {storage, options} = rig({GET});
+    assert.deepEqual(await held(storage, options), {at: '', owed: false, unknown: true}, JSON.stringify(GET));
+  }
+  const {storage, options} = rig({GET: {status: 404, ok: false}});
+  assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'no such route: nothing is kept there');
 });

@@ -45,10 +45,15 @@ export function stateLines(held, {stopped, copiedAt} = {}, now = Date.now()) {
   return [WORDS.stopped[stopped], time ? WORDS.copied(when) : WORDS.none, stopped === 'many gone' && WORDS.heldBack].filter(Boolean);
 }
 
-/** Before something else deletes everything on our servers: asks when that takes the copy too, so nobody loses it unasked. `title`, `yes`: that action's own words. -> whether to go on. */
-export async function mayGo(title, yes, {pilot = window.pilot, ask = askConsent} = {}) {
-  const held = await pilot.storeConsentHeld().catch(() => null);
-  return !held?.at || await ask({title, text: WORDS.goes, yes, no: WORDS.cancel, even: true}) === true;
+const HELD_MS = 4000;
+/** Before something else deletes everything on our servers: asks when that takes the copy too, so nobody loses it unasked, also when it cannot be known whether there is one (no answer within `wait` ms, a
+ *  failed read, a site that does not say). `title`, `yes`: that action's own words. -> whether to go on. */
+export async function mayGo(title, yes, {pilot = window.pilot, ask = askConsent, wait = HELD_MS} = {}) {
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(resolve, wait, {unknown: true}); });
+  const held = await Promise.race([pilot.storeConsentHeld(), late]).catch(() => ({unknown: true}));
+  clearTimeout(timer);
+  return !held || !(held.at || held.unknown) || await ask({title, text: WORDS.goes, yes, no: WORDS.cancel, even: true}) === true;
 }
 
 /** Asks the one question again, and says so when our servers did not keep the yes. -> whether there is a yes now. */

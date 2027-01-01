@@ -173,10 +173,10 @@ test('a press on its way when the copy\'s key changed still counts', async () =>
 
 test('the account copy is given to one phone of this computer, by one press, only with the yes; taking it back needs no yes', async () => {
   const w = world(), one = await w.connects();
-  process.env.JOBADABRA_SERVER_STORE = '0';
-  assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'off'});
-  process.env.JOBADABRA_SERVER_STORE = '1';
   try {
+    process.env.JOBADABRA_SERVER_STORE = '0';
+    assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'off'});
+    process.env.JOBADABRA_SERVER_STORE = '1';
     assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'no consent'});
     assert.equal(w.allowedStore, undefined);
     w.settings = {storeConsent: {yes: {version: 3, at: 'now'}}, storeId: 'copy-1'};
