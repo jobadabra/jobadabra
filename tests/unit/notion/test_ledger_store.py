@@ -183,6 +183,27 @@ class ScheduledTests(unittest.TestCase):
         self.assertEqual(stores.applications.get('https://x.test/old')['stage'], 'No response')
         self.assertIn('No response', [e['kind'] for e in stores.events.list(app_id=silent['id'])])
 
+    def test_a_job_set_back_after_no_response_is_not_moved_again_for_the_same_silence(self):
+        stores, app = stores_with('Applied')
+        stores.applications.update(app['id'], {'applied_on': '2026-08-01'})
+        stores.events.add(app['id'], 'Applied', '2026-08-01')
+        ledger_store.sync(stores, now=NOW)
+        self.assertEqual(stores.applications.get(URL)['stage'], 'No response')
+        ledger_store.set_stage(stores, URL, 'Applied', source='App')   # the person puts it back
+        for days in (1, 31, 400):
+            ledger_store.sync(stores, now=NOW + timedelta(days=days))
+            self.assertEqual(stores.applications.get(URL)['stage'], 'Applied', days)
+
+    def test_something_newer_after_no_response_starts_another_wait(self):
+        for stage in ('Applied', 'Confirmation received'):   # applied anew (dated), or the employer's new confirmation
+            stores, app = stores_with(stage)
+            stores.applications.update(app['id'], {'applied_on': '2026-08-01'})
+            stores.events.add(app['id'], 'Applied', '2026-08-01')
+            stores.events.add(app['id'], 'No response', (NOW - timedelta(days=60)).isoformat())
+            stores.events.add(app['id'], stage, (NOW - timedelta(days=40)).isoformat())
+            ledger_store.sync(stores, now=NOW)
+            self.assertEqual(stores.applications.get(URL)['stage'], 'No response', stage)
+
     def test_close_gone_closes_only_a_taken_down_saved_job(self):
         stores, _ = stores_with('Saved')
         stores.applications.create({'url': 'https://x.test/live', 'title': 'Live'}, 'Kit ready')

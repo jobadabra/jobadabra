@@ -290,7 +290,9 @@ def sync(stores, now=None, no_response_days=ledger.NO_RESPONSE_DAYS, dry_run=Fal
             logged, last_at = logged + 1, max(last_at, when or '', key=moment)
         applied = ledger._day(app['applied_on'])
         last = ledger._day(last_at) or applied
-        if (stage in ledger.WAITING_STAGES and not info['replied'] and applied and last
+        # Why (1 Jan 2027): a person who set the job back after "No response" had it moved again 30 days later for the same silence. One silence moves a job
+        # once: while "No response" is still the latest outcome event, nothing newer has happened. A later confirmation or a dated new Applied starts another.
+        if (stage in ledger.WAITING_STAGES and info['kind'] != 'No response' and not info['replied'] and applied and last
                 and (now.date() - last).days >= no_response_days):
             if not dry_run:
                 app = stores.applications.update(app['id'], {'stage': 'No response'})
