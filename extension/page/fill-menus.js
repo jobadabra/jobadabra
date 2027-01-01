@@ -81,7 +81,7 @@
         if (matchOption(answer)) return {option: matchOption(answer), shown};
         if (waited >= 1500 && optionNodes().length) break;
       }
-      shown = optionNodes().map(o => clean(o.textContent)).filter(Boolean).slice(0, 60);
+      shown = optionNodes().map(o => clean(o.textContent)).filter(Boolean).slice(0, 300);
       if (!shown.length) continue;
       const choice = await need({kind: 'choose', label: labelOf(el) || '', asked: full, choices: shown});
       const hit = choice && chosenOption(optionNodes(), choice);
@@ -124,7 +124,7 @@
       for (let waited = 0; waited < 3000; waited += 250) {
         await sleep(250);
         if (matchOption(answer)) return {option: matchOption(answer), shown: found};
-        found = realOptions().map(o => clean(o.textContent)).filter(Boolean).slice(0, 60);
+        found = realOptions().map(o => clean(o.textContent)).filter(Boolean).slice(0, 300);
         if (waited >= 1000 && found.length) break;
       }
       if (!found.length) continue;
@@ -229,14 +229,14 @@
         let option = null, kind = '';
         if (opts.consent) {
           let choices = [];
-          for (let waited = 0; waited < 1500 && !choices.length; waited += 150) { await sleep(150); choices = realOptions().map(o => clean(o.textContent)).filter(Boolean).slice(0, 60); }
+          for (let waited = 0; waited < 1500 && !choices.length; waited += 150) { await sleep(150); choices = realOptions().map(o => clean(o.textContent)).filter(Boolean).slice(0, 300); }
           const choice = choices.length ? await need({kind: 'choose', label: labelOf(el) || '', asked: answer, choices, consent: true}) : '';
           const matches = choice ? realOptions().filter(o => clean(o.textContent) === choice) : [];
           option = matches.length === 1 ? matches[0] : null;
         } else option = matchOption(answer);
         if (!option && !opts.consent) {
           // The menu as it opened (before typing filters it): for the fill-failure report's snapshot (snapshot.js).
-          try { (window.__jobadabraMenuSnapshots ||= {})[control.dataset.jobadabraArmed] = window.__jobadabraSnapshot?.({field: el.id || el.name}); } catch {} var shown = []; for (let w = 0; w < 1500 && !shown.length; w += 150) { await sleep(150); shown = optionNodes().map(o => clean(o.textContent)).filter(Boolean).slice(0, 60); } option = matchOption(answer); var menuAsOpened = shown.slice();   // the menu's own choices once drawn (a slow menu: Coop, 8 Oct 2026)
+          try { (window.__jobadabraMenuSnapshots ||= {})[control.dataset.jobadabraArmed] = window.__jobadabraSnapshot?.({field: el.id || el.name}); } catch {} var shown = []; for (let w = 0; w < 1500 && !shown.length; w += 150) { await sleep(150); shown = optionNodes().map(o => clean(o.textContent)).filter(Boolean).slice(0, 300); } option = matchOption(answer); var menuAsOpened = shown.slice();   // the menu's own choices once drawn (a slow menu: Coop, 8 Oct 2026)
           // Long menus (countries, cities) show only their first entries: type the answer to filter, which the menu accepts once your click has opened it; search-as-you-type fields (Location) load suggestions from the server: type the first part, wait for them.
           const typed = el.tagName === 'INPUT';   // the value setter below is an input's own: on a button it throws, and the pick was lost
           if (!option && typed) Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(answer).split(' || ')[0].split(',')[0].trim());

@@ -18,7 +18,7 @@ export function menuChoiceAnswer(client, contact = {}, log = say) {
     const consent = body?.consent === true, searchable = body?.searchable === true;
     if (consent && contact.acceptConsents !== true) return {ok: true, choice: ''};
     const clean = (list, size, most) => (Array.isArray(list) ? list : []).map(text => String(text).replace(/\s+/g, ' ').trim().slice(0, size)).filter(Boolean).slice(0, most);
-    const options = clean(body?.options, 120, 60);
+    const options = clean(body?.options, 120, 300);
     const value = String(body?.value || '').slice(0, 80), label = String(body?.label || '').slice(0, 80);
     if ((!options.length && !searchable) || !value) return {ok: true, choice: ''};
     if (body?.forget) return {ok: true, forgotten: forgetOption(kept, {label, value, options})};   // the button was pressed and its box is still there: the kept answer was wrong
