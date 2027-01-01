@@ -106,3 +106,29 @@ test('the app\'s own check reports the offer it shows and the look that failed',
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(ends().map(({outcome, reason}) => [outcome, reason]), [['ok', 'offered'], ['failed', 'server']]);
 });
+
+test('a missing download was learnt from GitHub, so it is never relabelled offline', async t => {
+  t.after(() => startFlowHealth(null));
+  const {report, ends} = rig({online: false});
+  await report.failed('no-installer');
+  assert.deepEqual(ends().map(({outcome, reason}) => [outcome, reason]), [['failed', 'no-installer']]);
+});
+
+test('two failed checks at once send one report', async t => {
+  t.after(() => startFlowHealth(null));
+  const {report, ends} = rig();
+  await Promise.all([report.failed(new Error('GitHub answered 500')), report.failed(new Error('GitHub answered 500'))]);
+  assert.equal(ends().length, 1);
+});
+
+test('a step that fails here after the look worked is not a failed check', async t => {
+  t.after(() => startFlowHealth(null));
+  const {ends, settings} = rig();
+  const updates = createAppUpdates({Menu: {setApplicationMenu: () => {}, buildFromTemplate: () => ({})}, track: () => {}, getTelemetry: () => null, getWindow: () => null,
+    toWindow: () => { throw new Error('the window is gone'); },
+    updater: {check: async () => ({version: '0.9.121', url: 'u'})}, online: async () => true, now: () => 2e12,
+    app: {isPackaged: true, getVersion: () => '0.9.119', name: 'Jobadabra'}, getStorage: () => ({settings: () => settings, saveSettings: patch => Object.assign(settings, patch)})});
+  assert.equal((await updates.checkForUpdate()).ok, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(ends(), []);
+});

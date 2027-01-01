@@ -44,9 +44,11 @@ export function createAppUpdates(ctx) {
     if (FROM_STORE) return asked ? {ok: true, offer: null, current: app.getVersion(), fromStore: true} : null;
     // Why (21 Dec 2026, owner's 0.9.77 -> 0.9.78): the 5-minute check offered the version again in the middle of its download, over the button's step.
     if (busy()) return {ok: true, offer: updateOffer, current: app.getVersion()};
+    let looked = false;
     try {
       let missing = false;
       const found = await up.check(app.getVersion(), {channel: channel(), onMissing: () => { missing = true; }});
+      looked = true;
       if (busy()) return {ok: true, offer: updateOffer, current: app.getVersion()};   // an install began while GitHub answered
       updateOffer = triedBefore(found);
       updateCheckedAt = new Date().toISOString();
@@ -55,7 +57,9 @@ export function createAppUpdates(ctx) {
       if (missing) void seen.failed('no-installer');
       return {ok: true, offer: updateOffer, current: app.getVersion()};
     } catch (error) {
-      void seen.failed(error);
+      // Only the look itself is a failed check; a step of ours after it is logged here and never counted as one.
+      if (looked) appLog('update', `the check worked, a step after it failed: ${error.code || error.name}`);
+      else void seen.failed(error);
       return {ok: false, text: t('native.updateCheckError', {error: displayText(error, error.message)}), current: app.getVersion()};
     }
   }
