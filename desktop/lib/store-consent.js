@@ -19,7 +19,7 @@ const keep = (storage, patch) => storage.saveSettings({storeConsent: {...kept(st
 /** The site keeps each phone's "Allow" inside the copy: with no copy, no phone reads it, and after a new yes each is asked again (lib/store-ask.js). */
 export function forgetPhones(storage) {
   const mine = storage.settings().storeAsked;
-  if (mine?.phones?.length || mine?.reads?.length) storage.saveSettings({storeAsked: {...mine, phones: [], reads: []}});
+  if (mine?.phones?.length || mine?.reads?.length) storage.saveSettings({storeAsked: {...mine, phones: [], reads: [], no: []}});
 }
 // What the card says about a copy (lib/store-run.js) ends with that copy: over a new, still empty one the old time would be wrong.
 const forgetCopied = storage => { const {storeCopiedAt, storeStopped} = storage.settings(); if (storeCopiedAt || storeStopped) storage.saveSettings({storeCopiedAt: null, storeStopped: null}); };

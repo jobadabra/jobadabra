@@ -26,7 +26,7 @@ function phoneSide(w) {
   return {keyOf, pressOf};
 }
 // The one route the world's site below does not know: who may read the account's copy.
-const storeToo = (w, call) => async (storage, route, options) => (route.endsWith('/store') ? (w.allowedStore = options.body, {ok: true}) : call(storage, route, options));
+const storeToo = (w, call) => async (storage, route, options) => (route.endsWith('/store') ? (w.allowedStore = options.body, w.lost ? {ok: false, error: 'no answer'} : {ok: true}) : call(storage, route, options));
 
 function world() {
   const w = {now: 1_800_000_000_000, down: false, files: new Map(), phones: [], copy: null, calls: [], link: '', twin: false, lists: JOBS, key: true};
@@ -185,5 +185,10 @@ test('the account copy is given to one phone of this computer, by one press, onl
     w.settings = {};
     assert.deepEqual(await w.app.storeAccess(one.id, false), {ok: true});
     assert.deepEqual(w.allowedStore, {id: one.id, allow: false});
+    // A yes the site took whose answer got lost: the line must not go on saying "off".
+    w.settings = {storeConsent: {yes: {version: 2, at: 'now'}}, storeId: 'copy-1', storeAsked: w.settings.storeAsked};
+    w.lost = true;
+    assert.deepEqual(await w.app.storeAccess(one.id, true), {ok: false, error: 'no answer'});
+    assert.equal(w.app.view().phones[0].reads, 'unknown');
   } finally { delete process.env.JOBADABRA_SERVER_STORE; }
 });
