@@ -1,5 +1,6 @@
 """One job's kit drafted from the account's copy (src/hosted_prepare_kit.py), with a fake route and a fake AI. Invented person and job. Guard: privacy — without it a private
 answer could be kept on our server, or an AI asked after the person took their yes back."""
+import http.client
 import io
 import json
 import os
@@ -71,6 +72,16 @@ class PrepareKit(unittest.TestCase):
 
         for opener in (down, not_ours):
             self.assertEqual(hosted_prepare_kit.sender('https://x', 't', opener)({'action': 'read'}), {'ok': False, 'error': 'site unreachable'})
+
+    def test_a_refusal_whose_body_cannot_be_read_keeps_its_status(self):
+        class Cut(io.BytesIO):
+            def read(self, *args):
+                raise http.client.IncompleteRead(b'')
+
+        def refused(request, timeout):
+            raise urllib.error.HTTPError(request.full_url, 429, 'slow down', {}, Cut())
+
+        self.assertEqual(hosted_prepare_kit.sender('https://x', 't', refused)({'action': 'read'}), {'ok': False, 'error': 'site 429'})
 
 
 if __name__ == '__main__':

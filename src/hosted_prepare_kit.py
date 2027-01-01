@@ -4,6 +4,7 @@ It is the Mac's own drafting (src/ai/kit.py draft) fed from what the copy holds;
 No answer is kept (without_answers), and the AI is told to write no private detail anywhere (src/ai/kit_private.py). No posting text = no letter; no site is visited for one or for the form's questions, so the
 answers are for likely questions and the real fields are answered at fill time. The AI is the site's own ('ai'), which checks the yes and the day's limit before every call. Guard: tests/unit/engine/test_hosted_prepare_kit.py."""
 import contextlib
+import http.client
 import json
 import os
 import sys
@@ -97,9 +98,9 @@ def sender(site, token, opener=urllib.request.urlopen):
             except urllib.error.HTTPError as error:
                 try:
                     return json.load(error)
-                except ValueError:
+                except (OSError, ValueError, http.client.HTTPException):
                     return {'ok': False, 'error': f'site {error.code}'}
-        except (OSError, ValueError):   # no network, a timeout, or a page that is not our route's answer
+        except (OSError, ValueError, http.client.HTTPException):   # no network, a timeout, or a page that is not our route's answer
             return {'ok': False, 'error': 'site unreachable'}
 
     return send
