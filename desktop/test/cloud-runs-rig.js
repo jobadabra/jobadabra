@@ -63,7 +63,7 @@ export function rig({keeper = null, allowed = true, jobs = {apply: [job(1), job(
   // A new `open` is a new start of the app on the same store, settings and Applying list: what a crash leaves.
   r.open = () => { r.runs = createCloudRuns({storage, allowed: () => r.allowed, side, site: r.site.api, now: () => r.now, uuid: () => `s${++id}`, config: mode => ({...AUTO, mode}), stamp: async each => ({item: {session: each.session, mode: 'auto'}}),
     schedule: {next: kind => r.next[kind] ?? null, pick: async (kind, {except, onWait}) => { for (const each of r.waits?.[kind] || []) onWait(each); return (r.jobs[kind] || []).filter(each => !except.has(each.url) && !terminals.byUrl(each.url)); }, used: (kind, _slot, urls) => r.used.push([kind, ...urls]), again: urls => r.again.push(...urls)},
-    build: async list => ({batch: {jobs: list.map(each => ({id: each.code, url: each.url, cv: attachments[each.code]}))}}), report: {expect: (kind, list) => { r.reports.push([kind, list.length]); return 1; }, began: (_run, urls, how) => { r.began.push([urls.length, how]); }}, closed: async at => { r.closed.push(at); }, markApplied: async at => { r.applied.push(at); }}); return r.runs; };
+    build: async list => ({batch: {jobs: list.map(each => ({id: each.code, url: each.url, urlKey: `key-${each.code}`, cv: attachments[each.code]}))}}), report: {expect: (kind, list) => { r.reports.push([kind, list.length]); return 1; }, began: (_run, urls, how) => { r.began.push([urls.length, how]); }}, closed: async at => { r.closed.push(at); }, markApplied: async at => { r.applied.push(at); }}); return r.runs; };
   r.open();
   r.state = async n => (await r.store.read(url(n)))?.state || '';
   return r;

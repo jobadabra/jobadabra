@@ -317,8 +317,10 @@ test("a computer with no yes of its own takes the account's, in these words only
     const {storage, options} = could({GET: answer});
     assert.equal(await accountYes(storage, options), 'silent', JSON.stringify(answer));
   }
-  const refused = could({GET: {status: 401, error: 'unauthorized'}});   // this computer's secret is not registered: nothing to wait for
-  assert.equal(await accountYes(refused.storage, refused.options), 'no');
+  for (const status of [401, 403]) {   // this computer is refused: that says nothing about the copy
+    const refused = could({GET: {status, error: 'unauthorized'}});
+    assert.equal(await accountYes(refused.storage, refused.options), 'refused', String(status));
+  }
   const back = rig(); back.storage.saveSettings({storeConsent: {yes: null, owed: 5}});
   assert.equal(await accountYes(back.storage, back.options), 'no');
   const stranger = rig({GET: 'offline'});   // never a yes, never offered: not asked, so nothing of theirs waits

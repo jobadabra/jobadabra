@@ -122,15 +122,16 @@ export async function consentState(storage, options = {}) {
 }
 
 /**
- * Right before a Send, on a computer with no yes of its own: has the account one, in these words? -> 'yes' (kept here) | 'no' (also, without a request, when it could not have one) | 'silent' (our site did not answer or failed: the Send waits, lib/send-owner.js).
- * A computer the site refuses (401, its secret not registered) registers and asks once more, then goes on as with no copy: it would wait for ever.
+ * Right before a Send, on a computer with no yes of its own: has the account one, in these words? -> 'yes' (kept here) | 'no' (also, without a request, when it could not have one) | 'refused' (our site will not take this computer, 401 or 403: an unreadable answer is not "no copy") | 'silent' (our site did not answer or failed: the Send waits, lib/send-owner.js).
+ * A computer whose secret is not registered (401) registers and asks once more. 404 is 'no': with no such route the store is shut and the site checks no claim. The whole of it has one deadline.
  */
 export async function accountYes(storage, {fetcher = globalThis.fetch, ...options} = {}) {
   if (!usable() || kept(storage).owed || !mayHaveCopy(storage)) return 'no';   // taken back here, or never anything to do with the store: not asked
   if (closedNow(storage) && kept(storage).yes) return 'silent';   // the copy cannot be used for now, so a Send could not be named: it waits (Server applying's reading, 1 Jan 2027)
-  const within = (url, init) => fetcher(url, {...init, signal: AbortSignal.timeout(ANSWER_MS)}), ask = () => hosted.call(storage, ROUTE, {...options, fetcher: within});
+  const deadline = AbortSignal.timeout(ANSWER_MS), within = (url, init) => fetcher(url, {...init, signal: deadline}), ask = () => hosted.call(storage, ROUTE, {...options, fetcher: within});
   let got = await ask();
   if (got.status === 401 && await registerDevice(storage, {fetcher: within, again: true}) === 'registered') got = await ask();
+  if (got.status === 401 || got.status === 403) return 'refused';
   if (!got.ok) return got.error === hosted.NO_ANSWER || got.status === 429 || got.status >= 500 ? 'silent' : 'no';
   const theirs = got[KIND] || {};
   note(storage, theirs);

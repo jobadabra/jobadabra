@@ -78,7 +78,7 @@ export async function requiredLeft(page, id, openCdp = openCdpSession) {
  * Submit presses only the judge's button, only after a fresh read of the page finds no required field empty (the person's press: never retried).
  */
 export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWindow, page, submitControl = async () => '', stop = () => false, getWindow = () => null, dialog, log = () => {}, onPerson = () => {},
-  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, formDone = () => false, clock = Date.now, served = null, comeBack = createComeBack({log})}) {
+  openCdp = openCdpSession, attach = null, core = null, keepEdit = async () => null, savedAt = () => null, keepFile = () => null, liveWindow = null, review = null, filling = () => false, sendStep = () => {}, beingSent = () => false, formDone = () => false, clock = Date.now, served = null, comeBack = createComeBack({log}), onPagePress = async () => {}}) {
   // Why (2026-10-28, Gitar on #2339, twice): a close or a newer open can land at ANY await of an open (the page's address, the CDP session, the attach). Each open takes
   // its token BEFORE the first await and re-checks it after each; a stale open detaches what it opened and attaches nothing. Guard: the class test in test/unit/ready-fill/live-view-handlers.test.js.
   const tokens = new Map();  // session -> the token of the open (or close) that is current
@@ -164,6 +164,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       const firstOpen = !opened.has(id) && !keepPlace;   // Open in form scrolled the held page to the asked field: that place is kept (A134); a plain first opening still starts at the first field (A80)
       const clickLog = (on, message) => watchPress(on, message, line => pressLine(id, line));
       await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited, firstOpen, watchPress: clickLog,
+        beforePress: message => onPagePress(id, cdp, message).catch(() => log('apply', 'live view: a press could not be looked at', {session: id.slice(0, 16)})),   // live.mjs asks for presses only
         onFile: (slot, file) => { try { keepFile(id, slot, file); } catch (error) { log('apply', 'the chosen file could not be kept', {session: id, error: String(error?.code || 'failed')}); } }});
     } catch (error) {
       if (!stale(id, mine)) views.delete(id);

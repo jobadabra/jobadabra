@@ -7,7 +7,7 @@ import {linkedinAddress} from './submit-proof.js';
 const ASK_AGAIN_MS = 30_000;
 
 /** Everything is the store's own (background-apply-store.js): its chain, reads and writes; `sendOwner`: lib/send-owner.js. -> {personPress, autoPermit}; a failed store write rejects, and nothing is pressed. */
-export function createSendSteps({serial, front, load, save, manual, reserveFor, reserveBehind, sendOwner, now, realNow, uuid}) {
+export function createSendSteps({serial, front, load, save, manual, reserveFor, reserveBehind, openPress, watch, sendOwner, now, realNow, uuid}) {
   /**
    * The person's own Send in the app (live view, lib/live-view-handlers.js liveSubmit) on this session's Background form at Ready: held as a press like Full automation's (reserve),
    * so an unconfirmed outcome is "check whether it went through" (the extension's submission_outcome_unknown, a quit), never a form to refill or send again.
@@ -17,9 +17,12 @@ export function createSendSteps({serial, front, load, save, manual, reserveFor, 
    */
   async function personPress(url, session, press) {
     front(url);
+    const pressedSince = watch(url);
     return serial(url, async app => {
       const state = await load(app);   // the Submit gate: the state from the store, never from memory (only the record's id, which never changes, comes from memory)
       if (state?.session !== session || state.state !== 'ready_for_review' || state.manualOverride) return {ok: false, why: 'not_ready'};
+      // Their own press on the page or in Chrome may have arrived: asked, never pressed beside it (as the automatic press, background-apply-store.js reserve).
+      if (await openPress(app)) { await manual(app, state, UNKNOWN); return {ok: false, why: 'not_ready'}; }
       const permit = await sendOwner.ask(url, attemptOf(state), {person: true}), siteAttempt = permit.attempt;
       if (!permit.ok) {
         if (permit.why === 'silent') await save(app, {...state, sendWaits: true});   // nothing was sent, and nothing goes later by itself: they press again
@@ -29,6 +32,8 @@ export function createSendSteps({serial, front, load, save, manual, reserveFor, 
       }
       const attempt = uuid(), reserve = () => reserveFor(app, session, attempt, 'Your Send');
       await save(app, {...state, state: 'submitting', attempt, siteAttempt, submittedAt: now(), humanPressAt: realNow(), ...(press.shown ? {pressShown: true} : {})});
+      // Their own click while our site was asked: never a second press beside it.
+      if (pressedSince()) { sendOwner.tell(url, siteAttempt, 'not_taken'); await manual(app, state, UNKNOWN); return {ok: false, why: 'not_ready'}; }
       let pressed;
       try { pressed = await press(); } catch (error) { await reserve(); throw error; }   // it may have clicked: held as pressed
       // Clicked: the saved "submitting" state already refuses a second Send, so the reservation is written beside the chain and the site's confirmation is Sent at once (reserveBehind).
