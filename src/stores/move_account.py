@@ -1,6 +1,7 @@
 """What a move (move.py) does besides when one side is the account's store (server.py).
 
 - The posting's text: a match field only the account holds (base.ACCOUNT_MATCH_FIELDS). It goes along from this computer's own job data, and back it is dropped.
+- A copy with no job in it never takes the place of a home that has some (`instead_of_a_home`), whatever made it empty.
 - How many rows the account must say it holds before it is committed (`counts`).
 Guard: tests/unit/stores/test_store_move_account.py.
 """
@@ -20,6 +21,30 @@ COUNTED = ('applications', 'sections', 'matches', 'events', 'interviews', 'insig
 def is_account(stores):
     """Whether these stores are the account's on our servers (src/stores/server.py), which keeps a queue and needs its own reading and finishing."""
     return hasattr(stores, 'sync')
+
+
+def records_here(data):
+    """How many jobs and matches the homes on this computer hold: its own store and each account's copy under `data`. One that cannot be read counts as holding some."""
+    found = 0
+    for file in (Path(data) / 'tracker.sqlite', *sorted(Path(data).glob('account/*/tracker.sqlite'))):
+        if not file.is_file():
+            continue
+        try:
+            with contextlib.closing(sqlite3.connect(f'{file.resolve().as_uri()}?mode=ro', uri=True)) as db:
+                tables = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+                found += sum(db.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] for table in ('applications', 'matches') if table in tables)
+        except sqlite3.Error:
+            found += 1
+    return found
+
+
+def instead_of_a_home(done, data):
+    """A move's answer, or a refusal ('empty') when its whole copy holds no job while a home on this computer (`data`) does.
+
+    Why (1 Jan 2027, Scout feed coverage and the Coordinator): with another account signed in, both sides of a move were empty and the same, and the empty copy took the place of the person's data."""
+    if not done['ok'] or done['counts']['applications'] or done['counts']['matches'] or not records_here(data):
+        return done
+    return {'ok': False, 'why': 'empty'}
 
 
 def postings(jobs_db):

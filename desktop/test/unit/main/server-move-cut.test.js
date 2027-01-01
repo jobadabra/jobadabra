@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {FOLDER} from '../../../lib/home-move.js';
+import {FOLDER, putInPlace} from '../../../lib/home-move.js';
 import * as pause from '../../../lib/moving-pause.js';
 import {moveBackToThisComputer} from '../../../lib/server-move-back.js';
 import {finishMove, moveToOurServers, standing} from '../../../lib/server-move.js';
@@ -31,6 +31,7 @@ function world({start = 'notion', refuse = {}} = {}) {
     const {how = ''} = w.cut?.at === w.steps++ ? w.cut : {}, quit = how.startsWith('quit');
     if (how.endsWith('before')) { if (quit) { w.dead = true; throw QUIT; } return none(); }
     const done = work();
+    if (how && w.cut.quietly) { w.cut.quietly(); return done; }
     if (how.endsWith('after')) { if (quit) { w.dead = true; throw QUIT; } return none(); }
     return done;
   };
@@ -41,12 +42,13 @@ function world({start = 'notion', refuse = {}} = {}) {
     const {how = ''} = w.cut?.at === w.steps++ ? w.cut : {};
     if (how === 'quit before') { w.dead = true; throw QUIT; }
     const saved = save(patch);
+    if (how && w.cut.quietly) w.cut.quietly();
     if (how === 'quit after') { w.dead = true; throw QUIT; }
     return saved;
   };
   const no = why => ({ok: false, status: 409, why});
   const rules = {
-    state: () => ({ok: true, state: site.state, moveId: site.state === 'moving' ? site.moveId : site.done}),
+    state: () => ({ok: true, state: site.state, moveId: site.state === 'moving' ? site.moveId : site.done, ...(site.state === 'moving' && {to: site.to})}),
     begin: ({moveId, to}) => {
       if (site.state === 'moving') return site.moveId === moveId && site.to === to ? {ok: true} : no('other');
       if (site.done === moveId) return no('done');
@@ -67,7 +69,7 @@ function world({start = 'notion', refuse = {}} = {}) {
       return {ok: true};
     },
   };
-  const call = (_storage, act, body) => step(() => { const said = w.refuse[act]; return (Array.isArray(said) ? said.shift() : said) || rules[act](body); }, () => NOTHING);
+  const call = (_storage, act, body) => step(() => { w.onCall?.(act); const said = w.refuse[act]; return (Array.isArray(said) ? said.shift() : said) || rules[act](body); }, () => NOTHING);
   const run = async (_storage, args) => step(() => {
     const from = args[args.indexOf('--from') + 1];
     if (args.includes('notion')) { site.data = 'jobs'; write(filling, 'jobs'); } else {
@@ -173,4 +175,53 @@ test('the account\'s copy is dropped only after this computer has everything, an
   Object.assign(late.site, {data: 'jobs'});
   assert.equal((await late.back()).ok, true);
   assert.equal(late.site.data, 'jobs', 'not dropped');
+});
+
+test('another account signed in at any step: nothing of it is read into place, replaced or dropped, and the first account back ends the move', async () => {
+  for (const [go, start, goal] of [['there', 'notion', 'server'], ['back', 'server', 'sqlite']]) {
+    const whole = world({start});
+    await whole[go]();
+    for (let at = 0; at < whole.steps; at++) {
+      const w = world({start}), what = `${go}, another account after step ${at}`, asked = [];
+      w.cut = {at, how: 'after', quietly: () => w.storage.setSecret('JOBADABRA_DEVICE_ACCOUNT', 'acc_two')};
+      w.onCall = act => { if (w.storage.secret('JOBADABRA_DEVICE_ACCOUNT') === 'acc_two') asked.push(act); };
+      await w[go]();
+      const begun = standing(w.storage);
+      await w.finish();
+      if (['commit', 'drop'].includes(begun?.state)) assert.deepEqual([asked, (await w.back()).ok, standing(w.storage)], [[], false, begun], what);
+      w.storage.setSecret('JOBADABRA_DEVICE_ACCOUNT', 'acc_one'); w.cut = null; w.onCall = null;
+      oneHome(w, what);
+      await w.finish();
+      if (w.home() !== goal) assert.equal((await w[go]()).ok, true, what);
+      assert.deepEqual([w.home(), w.data(), w.site.state, standing(w.storage).state], [goal, 'jobs', goal === 'server' ? 'moved' : 'mac', 'done'], what);
+    }
+  }
+});
+
+test('a refused move with another account signed in: the way back takes nothing of that account', async () => {
+  const w = world({refuse: {commit: NOTHING}});
+  await w.there();
+  w.writeHere();
+  write(path.join(cacheFolder(w.storage, 'acc_two'), 'tracker.sqlite'), '');
+  w.refuse = {}; Object.assign(w.site, {state: 'mac', moveId: '', done: ''});   // that account knows no such move
+  w.storage.setSecret('JOBADABRA_DEVICE_ACCOUNT', 'acc_two');
+  assert.deepEqual([await w.finish(), await w.back(), w.home()], ['waiting', {ok: false, reason: 'account'}, 'server']);
+  assert.equal(standing(w.storage).account, 'acc_one');
+  w.storage.setSecret('JOBADABRA_DEVICE_ACCOUNT', 'acc_one');
+  assert.equal((await w.back()).ok, true);
+  assert.deepEqual([w.home(), w.data()], ['sqlite', 'jobs, later']);
+});
+
+test('another computer moving back does not make this one\'s unconfirmed move "gone"', async () => {
+  const w = world({refuse: {commit: NOTHING}});
+  await w.there();
+  w.refuse = {}; Object.assign(w.site, {state: 'moving', to: 'mac', moveId: 'theirs', done: standing(w.storage).id});
+  assert.deepEqual([await w.finish(), standing(w.storage).state, standing(w.storage).refused, w.marked()], ['waiting', 'commit', undefined, true]);
+});
+
+test('only a whole copy is put in place of a home', () => {
+  const w = world({start: 'sqlite'});
+  write(w.storage.path('data/tracker.sqlite'), 'jobs');
+  for (const checked of [undefined, {ok: false, why: 'empty'}]) assert.throws(() => putInPlace(w.storage, new Date(), checked));
+  assert.equal(w.data(), 'jobs');
 });

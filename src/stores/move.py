@@ -299,6 +299,7 @@ def main(argv=None):
         marker.write_text(json.dumps(names))
     done = move(source, target, begun, lambda entity, now, total: print(f'moving {entity} {now}/{total}', flush=True),
                 move_known.load(folder / READ) if begun else None, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None)
+    done = move_account.instead_of_a_home(done, os.environ.get('JOBADABRA_DATA_DIR') or paths.DATA)
     print(json.dumps(done, ensure_ascii=False), flush=True)
     return 0 if done['ok'] else 3
 

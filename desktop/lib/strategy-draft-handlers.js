@@ -35,6 +35,9 @@ async function firstProfile(storage, draft) {
   return draft.profile_markdown.trim() + (Object.keys(merged).length ? `\n\n${contactDetails.markdown(merged)}\n` : '\n');
 }
 
+// Where the data is not in Notion: into the account on our servers, or this computer's folder.
+const keepHere = (storage, draft, parts) => (storage.settings().store === 'server' ? strategy.keepInAccount(storage, draft, parts, openStore(storage)) : strategy.keepLocally(storage, draft, parts));
+
 export function registerStrategyDraftHandlers(ctx) {
   const writeHandle = (channel, fn) => ipcMain.handle(channel, afterWrite(fn));   // a finished write closes the running reads' join (shared-read.js)
   const {DEMO, here, ipcMain, storage, syncCv, toWindow, trackSetup} = ctx;
@@ -125,8 +128,7 @@ export function registerStrategyDraftHandlers(ctx) {
       // Trying (no Notion yet, lib/notion-gate.js): the strategy is kept on this Mac, and lib/migrate.js moves it into
       // Notion when it is connected. Contact details are a section of the Profile text, as in Notion.
       if (!notionGate.notionInUse(storage)) {
-        const whole = kept ? {...draft, profile_markdown: kept.profile, contact: {}, answers_markdown: savedText(storage, 'answers')} : draft;
-        const backup = storage.settings().store === 'server' ? await strategy.keepInAccount(storage, whole, parts, openStore(storage)) : strategy.keepLocally(storage, whole, parts);   // the answers as they are: copied to the backup folder before addAnswers changes them; the search settings, then the Profile with its contact section and the answers
+        const backup = await keepHere(storage, kept ? {...draft, profile_markdown: kept.profile, contact: {}, answers_markdown: savedText(storage, 'answers')} : draft, parts);   // the answers as they are: copied to the backup folder before addAnswers changes them; the search settings, then the Profile with its contact section and the answers
         if (kept && take('answers')) await addAnswers();
         if (take('search')) prepareSearch(storage, pipeline.run);   // not awaited: the first Find jobs starts with the places and kinds of role known (lib/search-prepared.js)
         step('local', {finished: true});

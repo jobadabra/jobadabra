@@ -5,11 +5,22 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {filesThatGo, GOES, sortOf} from '../data-sorted.js';
-import {wholeFiles} from './bring-files.js';
 import {covers} from './forgotten.js';
 import {joined, remembered} from './joined.js';
 
 export const LARGEST = 10_000_000;   // src/stores/move_own.py LARGEST: one piece as the site takes it
+const PIECE = /^(.+)\.piece-(\d{3})-of-(\d{3})$/;
+
+/** {file: its parts in order, or null when one is missing}, of the names the account lists. */
+export function wholeFiles(names) {
+  const found = new Map();
+  for (const name of [...names].sort()) {
+    const [, file = name, , count = '1'] = PIECE.exec(name) || [];
+    const held = found.get(file) || {parts: [], count: Number(count)};
+    held.parts.push(name); found.set(file, held);
+  }
+  return new Map([...found].map(([file, {parts, count}]) => [file, parts.length === count ? parts : null]));
+}
 const ASIDE = 'account-removed';
 /** Whether the account may hold and write this name: a plain path inside the app's folder that the one list (lib/data-sorted.js) says is the person's own. */
 export const carries = name => name === path.posix.normalize(name) && !name.startsWith('..') && !path.posix.isAbsolute(name) && !name.includes('\\') && sortOf(name) === GOES && !name.endsWith('.before-account');

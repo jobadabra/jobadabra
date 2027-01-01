@@ -44,8 +44,10 @@ export async function pass(storage, run, onProgress, {from = 'notion', to = 'sql
 }
 
 const HOME = [...DATABASE.map(name => [path.join(FOLDER, name), path.join('data', name)]), ...TEXTS.map(name => [path.join(FOLDER, 'texts', `${name}.md`), TEXT_FILES[name]])];
-/** The filled folder takes its place (`pairs` of [filled, place]); what lay there before goes to the backup folder first. -> that folder, '' when there was nothing. */
-export function putInPlace(storage, now, pairs = HOME) {
+/** The filled folder takes its place (`pairs` of [filled, place]); what lay there before goes to the backup folder first. Throws, with nothing touched, unless `checked` is a comparison (pass) that found
+ * both sides the same; the engine gives none for an empty copy while a home on this computer holds records ('empty', src/stores/move_account.py). -> the backup folder, '' when there was nothing. */
+export function putInPlace(storage, now, checked, pairs = HOME) {
+  if (checked?.ok !== true) throw new Error('only a whole copy takes the place of a home');
   const backup = storage.path(path.join('backup', `before-the-move-${stamp(now)}`));
   let kept = '';
   for (const [, place] of pairs) {
@@ -87,7 +89,7 @@ async function moveOnce(storage, {run = pipelineRun.run, onProgress = () => {}, 
     await settled();   // what started in between
     const checked = await pass(storage, run, onProgress);
     if (!checked.ok) return stopped(checked);
-    const backup = putInPlace(storage, now);
+    const backup = putInPlace(storage, now, checked);
     storage.saveSettings({store: 'sqlite', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
     fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});   // empty but for its marker
     log('store', 'moved home', {to: 'sqlite', ...checked.counts, joined: checked.joined.length, left: checked.left.length});

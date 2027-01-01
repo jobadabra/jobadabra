@@ -1,5 +1,8 @@
 """Guard: data. The account reached or not at every call of a move, both ways (src/stores/move.py, move_account.py apart and level): made-up data, a made-up account."""
+import contextlib
+import sqlite3
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from src.stores import base, memory, move, move_account, server, sqlite
@@ -145,6 +148,24 @@ class CutTests(unittest.TestCase):
         self.assertTrue(done['ok'])
         self.assertTrue(any('Sent one' in str(each) for each in done['left']))
         self.assertTrue(account.applications.by_id(gone))
+
+
+class AnEmptyCopy(unittest.TestCase):
+    def test_an_empty_copy_never_stands_in_for_a_home_that_has_jobs(self):
+        nothing, some = {'ok': True, 'counts': {'applications': 0, 'matches': 0}}, {'ok': True, 'counts': {'applications': 1, 'matches': 0}}
+        for place in ('tracker.sqlite', 'account/one/tracker.sqlite'):
+            data = Path(folder(self)['JOBADABRA_DATA_DIR'])
+            self.assertEqual(move_account.instead_of_a_home(nothing, data), nothing, 'a new person has nothing to lose')
+            (data / place).parent.mkdir(parents=True, exist_ok=True)
+            with contextlib.closing(sqlite3.connect(data / place)) as db, db:
+                db.execute('CREATE TABLE applications (id TEXT)')
+            self.assertEqual(move_account.instead_of_a_home(nothing, data), nothing)
+            with contextlib.closing(sqlite3.connect(data / place)) as db, db:
+                db.execute("INSERT INTO applications VALUES ('a')")
+            self.assertEqual(move_account.instead_of_a_home(nothing, data), {'ok': False, 'why': 'empty'}, place)
+            self.assertEqual(move_account.instead_of_a_home(some, data), some)
+            (data / place).write_bytes(b'not a database at all' * 200)
+            self.assertEqual(move_account.instead_of_a_home(nothing, data)['ok'], False, 'unread is not empty')
 
 
 if __name__ == '__main__':

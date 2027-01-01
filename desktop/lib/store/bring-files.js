@@ -4,20 +4,9 @@
 // Guard: test/unit/main/bring-files.test.js.
 import fs from 'node:fs';
 import path from 'node:path';
-import {carries} from './carried-files.js';
+import {carries, wholeFiles} from './carried-files.js';
 
-const PIECE = /^(.+)\.piece-(\d{3})-of-(\d{3})$/;
-
-/** {file: its parts in order, or null when one is missing}, of the names the account lists. */
-export function wholeFiles(names) {
-  const found = new Map();
-  for (const name of [...names].sort()) {
-    const [, file = name, , count = '1'] = PIECE.exec(name) || [];
-    const held = found.get(file) || {parts: [], count: Number(count)};
-    held.parts.push(name); found.set(file, held);
-  }
-  return new Map([...found].map(([file, {parts, count}]) => [file, parts.length === count ? parts : null]));
-}
+export {wholeFiles};
 
 /** -> {brought: [name], failed: [{name, error}]}. `call`: the engine (lib/store/engine.js). */
 export async function bringFiles(storage, {call}) {

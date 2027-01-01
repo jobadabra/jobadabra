@@ -9,7 +9,7 @@ import {FOLDER, oneAtATime, pass, putInPlace} from './home-move.js';
 import {log as appLog} from './log.js';
 import * as pause from './moving-pause.js';
 import * as pipelineRun from './pipeline-run.js';
-import {commit, finishMove, note, refusedFor, standing} from './server-move.js';
+import {commit, finishMove, note, refusedFor, sameAccount, standing, tied} from './server-move.js';
 import {bringFiles} from './store/bring-files.js';
 import {carry} from './store/carry.js';
 import {signedIn} from './store/device.js';
@@ -42,8 +42,9 @@ async function fromThisCopy(storage, {run, call, onProgress, onStage, settled, l
     await settled();
     const checked = await pass(storage, run, onProgress, {from: 'cache', to: 'sqlite'});
     if (!checked.ok) { log('store', 'the way back from this copy stopped', {why: checked.why}); return {ok: false, reason: checked.why}; }
-    const backup = putInPlace(storage, now);
-    note(storage, {id: standing(storage).id, to: 'server', state: 'drop', over: true}, {store: 'sqlite', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
+    if (!sameAccount(storage)) return {ok: false, reason: 'account'};
+    const backup = putInPlace(storage, now, checked);
+    note(storage, {...standing(storage), state: 'drop', over: true, refused: undefined}, {store: 'sqlite', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
     await finishMove(storage, {call, log});
     fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
     log('store', 'moved back from this copy', {...checked.counts, left: checked.left.length});
@@ -55,12 +56,14 @@ async function fromThisCopy(storage, {run, call, onProgress, onStage, settled, l
 async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level = levelWithAccount, onProgress = () => {}, onStage = () => {}, settled = inFlight.settled, log = appLog, now = new Date(),
   wait = ms => new Promise(done => setTimeout(done, ms))} = {}) {
   if (storage.settings().store !== 'server') return {ok: false, reason: 'not on our servers'};
+  const {account} = signedIn(storage);
   if (['commit', 'drop'].includes(standing(storage)?.state)) {   // the move there, or an earlier way back, is not over
+    if (!sameAccount(storage)) return {ok: false, reason: 'account'};
     const over = await finishMove(storage, {call, log});
     if (over === 'refused') return fromThisCopy(storage, {run, call, onProgress, onStage, settled, log, now});
     if (over !== 'done') return {ok: false, reason: 'stopped'};
   }
-  const id = randomUUID(), copy = (env = {}) => pass(storage, run, onProgress, {from: 'server', to: 'sqlite', env});
+  const id = randomUUID(), copy = async (env = {}) => (sameAccount(storage, account) ? pass(storage, run, onProgress, {from: 'server', to: 'sqlite', env}) : {ok: false, why: 'account'});
   const stopped = answer => { log('store', 'the way back stopped', {why: answer.why}); return {ok: false, reason: answer.why}; };
   onStage('copying');
   if ((await level()).failed.length) return stopped({why: 'files'});   // one of them may be on the account alone
@@ -72,12 +75,14 @@ async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level 
   try {
     onStage('checking');
     await settled();
-    note(storage, {id, to: 'mac', state: 'drop'});   // first: cut off from here on, the next start opens the account again
-    const began = await call(storage, 'begin', {moveId: id, to: 'mac'});
-    const checked = began.ok ? await copy({JOBADABRA_MOVE: id}) : {ok: false, why: refusedFor(began)};
+    if (!sameAccount(storage, account)) return stopped({why: 'account'});
+    note(storage, {id, account, to: 'mac', state: 'drop'});   // first: cut off from here on, the next start opens the account again
+    const began = await tied(call)(storage, 'begin', {moveId: id, to: 'mac'});
+    let checked = began.ok ? await copy({JOBADABRA_MOVE: id}) : {ok: false, why: refusedFor(began)};
+    if (!sameAccount(storage)) checked = {ok: false, why: 'account'};
     if (!checked.ok) { await finishMove(storage, {call, log}); return stopped(checked); }
-    const backup = putInPlace(storage, now);
-    note(storage, {id, to: 'mac', state: 'commit', counts: checked.held}, {store: 'sqlite', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
+    const backup = putInPlace(storage, now, checked);
+    note(storage, {id, account, to: 'mac', state: 'commit', counts: checked.held}, {store: 'sqlite', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
     const said = await commit(call, storage, standing(storage), wait);
     if (said.ok) note(storage, {...standing(storage), state: 'done'});
     else if (said.status) log('store', 'the account did not end the way back', {why: refusedFor(said)});   // everything is here whole; it takes no change until it is asked again
