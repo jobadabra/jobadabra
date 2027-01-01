@@ -1,8 +1,11 @@
-// The signed-in devices list's IPC (Settings → Always on, renderer/account-devices.js): the list and Sign out. Signing this computer out asks first and says what
-// happens to changes not sent yet. Demo mode shows made-up devices and signs nothing out. Guarded by test/unit/main/account-devices.test.js.
+// The account sign-in's IPC (Settings → Always on, renderer/account-devices.js): sign in with a mailed code, the signed-in devices and Sign out. Signing this
+// computer out asks first and says what happens to changes not sent yet; signed out (by anyone), its copy of the account's data goes. Demo mode shows made-up devices and signs nothing out. Guarded by test/unit/main/account-devices.test.js.
 import '../i18n/account-devices.js';
-import {t} from '../i18n/index.js';
+import '../i18n/screens-helpers.js';
+import {getLocale, t} from '../i18n/index.js';
+import {log as appLog} from './log.js';
 import * as device from './store/device.js';
+import * as engine from './store/engine.js';
 
 const DEMO_DEVICES = [
   {id: 'demo-1', kind: 'mac', name: 'Demo MacBook', added: '2026-12-02T09:00:00Z', seen: '2027-01-01T08:00:00Z', this: true},
@@ -10,14 +13,44 @@ const DEMO_DEVICES = [
   {id: 'demo-3', kind: 'mac', name: 'Office computer', added: '2026-11-11T10:00:00Z', seen: '2026-11-30T10:00:00Z', this: false},
 ];
 
-/** Registers accountDevices -> {signedIn: false} or {signedIn: true, ok, devices}, and accountDeviceSignOut(id) -> {ok, cancelled?, self?, message?}. */
-export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storage, calls = device}) {
+// The account store's copy on this computer goes with the sign-in (src/stores/server_signout.py); with no account store chosen there is none.
+const dropCopy = async storage => { if (storage.settings().store === 'server') await engine.call(storage, 'sync', 'forget'); };
+
+/** The words for a refused start or verify. */
+function refusal({status, error}) {
+  if (error === 'devices') return t('accountDevices.full');
+  if (error === 'wrong') return t('accountDevices.wrongCode');
+  if (error === 'bad_address') return t('accountDevices.badAddress');
+  if (error === 'expired') return t('helperMore.codeExpiredAsk');
+  if (error === 'locked' || status === 429) return t('helperMore.codeTooManyAsk');
+  return t('accountDevices.offline');
+}
+
+/**
+ * Registers accountDevices -> {signedIn: false, offered} or {signedIn: true, ok, devices}; accountDeviceSignOut(id) -> {ok, cancelled?, self?, message?};
+ * accountSignIn('start', {email}) -> {ok, ask, minutes} and accountSignIn('verify', {email, code, ask}) -> {ok} (either: {ok: false, message, devices?}).
+ */
+export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storage, calls = device, drop = dropCopy}) {
+  const leave = async () => {
+    try { await drop(storage); } catch (error) { appLog('account', 'the copy on this computer was not removed', {error: error.message}); return false; }
+    storage.setSecret('JOBADABRA_DEVICE_TOKEN', '');
+    return true;
+  };
   const current = async () => {
-    if (DEMO) return {signedIn: true, ok: true, devices: DEMO_DEVICES};
-    if (!calls.signedIn(storage).token) return {signedIn: false};
+    if (DEMO) return process.env.JOBADABRA_DEMO_SIGNIN ? {signedIn: false, offered: true} : {signedIn: true, ok: true, devices: DEMO_DEVICES};
+    if (!calls.signedIn(storage).token) return {signedIn: false, offered: await calls.offered()};
     const got = await calls.list(storage);
+    // Signed out from another device: the copy goes, then the token, and the sign-in comes back. A site that is only busy (503) changes nothing.
+    if (got.status === 401 && got.error === 'signed out' && await leave()) return {signedIn: false, offered: await calls.offered()};
     return {signedIn: true, ok: got.ok, devices: got.ok ? got.devices : []};
   };
+  ipcMain.handle('accountSignIn', async (_, step, body = {}) => {
+    if (DEMO) return {ok: false, message: t('accountDevices.offline')};
+    const email = String(body.email || '').slice(0, 200), code = String(body.code || '').slice(0, 12), asked = String(body.ask || '').slice(0, 64);
+    const got = step === 'start' ? await calls.start(email, {language: getLocale()}) : step === 'verify' ? await calls.verify(storage, {email, code, ask: asked}) : {ok: false};
+    if (got.ok) return step === 'start' ? {ok: true, ask: got.ask, minutes: got.minutes} : {ok: true};
+    return {ok: false, message: refusal(got), ...(got.devices && {devices: got.devices.map(each => ({name: String(each.name || ''), seen: each.seen}))})};
+  });
   ipcMain.handle('accountDevices', current);
   ipcMain.handle('accountDeviceSignOut', async (_, id) => {
     const found = (await current()).devices?.find(each => each.id === id);
@@ -30,6 +63,7 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
     }
     if (DEMO) return {ok: true, self: found.this};
     if (found.this) {
+      try { await drop(storage); } catch { return {ok: false, message: t('accountDevices.signOutFailed')}; }
       const {told} = await calls.signOut(storage);
       return {ok: true, self: true, ...(!told && {message: t('accountDevices.notTold')})};
     }

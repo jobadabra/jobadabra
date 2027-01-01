@@ -15,12 +15,19 @@ const words = node => [node.textContent, ...node.children.map(words)].filter(Boo
 globalThis.Node = FakeNode;
 globalThis.window = {addEventListener() {}};
 globalThis.document = {createElement: tag => new FakeNode(tag), createElementNS: (_, tag) => new FakeNode(tag), body: new FakeNode('body'), addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => []};
-const {devicesBlock} = await import('../../../renderer/account-devices.js');   // its parts read `document` as they load
+const {devicesBlock, signInForm} = await import('../../../renderer/account-devices.js');   // its parts read `document` as they load
 const DEVICE = {id: 'd1', kind: 'mac', name: 'Demo computer', added: '2026-12-02T09:00:00Z', seen: '2027-01-01T08:00:00Z', this: true};
 
 test('a computer that is not signed in gets no list', () => {
   assert.equal(devicesBlock({signedIn: false}), null);
   assert.equal(devicesBlock(null), null);
+});
+
+test('the sign-in form shows only when our servers offer it', () => {
+  const form = signInForm(async () => ({ok: true}), () => {});
+  assert.equal(devicesBlock({signedIn: false, offered: false}, () => {}, '', form), null);
+  const said = words(devicesBlock({signedIn: false, offered: true}, () => {}, '', form));
+  for (const part of ['Sign in this computer', 'Sign in']) assert.ok(said.includes(part), part);
 });
 
 test('each device shows its name, whether it is this one, its dates and Sign out', () => {
@@ -37,7 +44,7 @@ test('a list that could not be loaded says so, and a sign-out the site did not h
 
 test('every word exists in all 7 languages and none names a Mac', async () => {
   const {setLocale} = await import('../../../i18n/index.js');
-  const keys = ['title', 'lead', 'thisComputer', 'added', 'seen', 'signOut', 'confirmTitle', 'confirmBody', 'cancel', 'loadFailed', 'signOutFailed', 'notTold'];
+  const keys = ['title', 'lead', 'thisComputer', 'added', 'seen', 'signOut', 'confirmTitle', 'confirmBody', 'cancel', 'loadFailed', 'signOutFailed', 'notTold', 'formTitle', 'formLead', 'email', 'signIn', 'wrongCode', 'badAddress', 'offline', 'full'];
   const english = keys.map(key => t(`accountDevices.${key}`, {date: 'x'}));
   for (const lang of ['de', 'fr', 'it', 'es', 'ro', 'ru']) {
     setLocale(lang);

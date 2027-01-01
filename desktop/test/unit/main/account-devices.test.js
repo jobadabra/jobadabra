@@ -6,10 +6,14 @@ import {registerAccountDevices} from '../../../lib/account-devices-handlers.js';
 const DEVICES = [{id: 'here', this: true}, {id: 'there', this: false}];
 function setup({response = 0, DEMO = false} = {}) {
   const handlers = {}, did = [], asked = [];
-  const calls = {signedIn: () => ({token: 'made-up'}), list: async () => ({ok: true, devices: DEVICES}),
+  const account = {token: 'made-up', listed: {ok: true, devices: DEVICES}, offered: true, answer: {ok: true, ask: 'q', minutes: 10}};
+  const calls = {signedIn: () => ({token: account.token}), list: async () => account.listed, offered: async () => account.offered,
+    start: async () => account.answer, verify: async () => account.answer,
     signOut: async () => (did.push('signOut'), {ok: true, told: true}), remove: async (_, id) => (did.push(`remove ${id}`), {ok: true})};
-  registerAccountDevices({DEMO, dialog: {showMessageBox: async (...args) => (asked.push(args.at(-1)), {response})}, getWindow: () => null, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, storage: {}, calls});
-  return {sign: id => handlers.accountDeviceSignOut(null, id), list: () => handlers.accountDevices(), did, asked};
+  const storage = {setSecret: (name, value) => { did.push(`secret ${name} ${value}`); account.token = value; }};
+  registerAccountDevices({DEMO, dialog: {showMessageBox: async (...args) => (asked.push(args.at(-1)), {response})}, getWindow: () => null, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, storage, calls,
+    drop: async () => { did.push('drop'); }});
+  return {sign: id => handlers.accountDeviceSignOut(null, id), list: () => handlers.accountDevices(), signIn: step => handlers.accountSignIn(null, step, {email: 'a@b.c'}), account, did, asked};
 }
 
 test('this computer is asked about first; Cancel signs nothing out', async () => {
@@ -25,7 +29,27 @@ test('after a yes this computer is signed out; another device goes without a que
   assert.deepEqual(await one.sign('here'), {ok: true, self: true});
   assert.deepEqual(await one.sign('there'), {ok: true});
   assert.equal((await one.sign('nobody')).ok, false);
-  assert.deepEqual([one.did, one.asked.length], [['signOut', 'remove there'], 1]);
+  assert.deepEqual([one.did, one.asked.length], [['drop', 'signOut', 'remove there'], 1]);
+});
+
+test('signed out from elsewhere: the copy goes, then the token; a busy site changes nothing', async () => {
+  const one = setup();
+  one.account.listed = {ok: false, status: 503, error: 'later'};
+  assert.deepEqual(await one.list(), {signedIn: true, ok: false, devices: []});
+  assert.equal(one.did.length, 0);
+  one.account.listed = {ok: false, status: 401, error: 'signed out'};
+  assert.deepEqual(await one.list(), {signedIn: false, offered: true});
+  assert.deepEqual(one.did, ['drop', 'secret JOBADABRA_DEVICE_TOKEN ']);
+});
+
+test('a refused code and a full account are said in the app\'s words', async () => {
+  const one = setup();
+  one.account.answer = {ok: false, status: 409, error: 'devices', devices: [{name: 'Demo phone', id: 'x'}]};
+  const got = await one.signIn('verify');
+  assert.match(got.message, /^10 devices are already signed in/);
+  assert.deepEqual(got.devices.map(each => each.name), ['Demo phone']);
+  one.account.answer = {ok: false, status: 503, error: 'later'};
+  assert.match((await one.signIn('start')).message, /Couldn't reach our servers/);
 });
 
 test('demo mode lists made-up devices and signs nothing out', async () => {
