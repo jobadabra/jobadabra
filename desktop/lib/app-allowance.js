@@ -35,7 +35,7 @@ export function createAppAllowance(ctx) {
   const licenseState = () => {
     const base = DEMO ? {licensed: false, license: null, keyProblem: '', used: 12, limit: 20, daysLeft: 41, ended: false} : getLicense().state();
     const plan = getPlan().state(), proMode = ['test', 'live'].includes(plan.mode) ? plan.mode : undefined;
-    if (!base.licensed && plan.plan === 'pro') return {...base, licensed: true, license: {id: 'pro', name: 'Pro', kind: 'pro', until: null}, ended: false, proMode, pro: {creditPercent: plan.hasCredit === false ? null : plan.creditPercent, warn: plan.warn, hasCredit: plan.hasCredit !== false, package: plan.package || null, included: plan.source === 'promo', ourAi: aiFree.isOn(getStorage().settings())}};   // ourAi: the sidebar bar is the credit left (renderer/license-chip.js)
+    if (!base.licensed && plan.plan === 'pro') return {...base, licensed: true, license: {id: 'pro', name: 'Pro', kind: 'pro', until: null}, ended: false, proMode, pro: {creditPercent: plan.hasCredit === false ? null : plan.creditPercent, warn: plan.warn, hasCredit: plan.hasCredit !== false, package: plan.package || null, included: plan.source === 'promo', ourAi: aiFree.inCharge(getStorage().settings())}};   // ourAi: the sidebar bar is the credit left (renderer/license-chip.js)
     return {...base, proMode, offer: plan.offer};
   };
   // Free AI's lines for this install (lib/ai-caps.js): a line reached refuses new AI starts below; found after a run or a refused call, the window opens the top-up dialog.
@@ -78,7 +78,7 @@ export function createAppAllowance(ctx) {
   function aiBlock(state = licenseState()) {
     // Pro's credit is gone and our AI is the engine: no free fallback, top-up or own key (an application in progress finishes; this guards what starts new).
     // included: Pro by a promo code has our AI with no credit and no daily line (owner, 14 Dec 2026: "Pro lane, no daily cap"), so no credit is asked for.
-    const needsCredit = !DEMO && !state.pro?.included && aiFree.isOn(getStorage().settings());
+    const needsCredit = !DEMO && !state.pro?.included && aiFree.inCharge(getStorage().settings());
     if (needsCredit && state.pro?.hasCredit === false) return refuse('no AI credit', {ok: false, credit: true, error: t('helperMore.noCreditBlock')});
     if (needsCredit && state.pro?.warn === 0) return refuse('AI credit used up', {ok: false, credit: true, error: t('helperMore.creditUsed')});
     const cap = DEMO ? null : aiCaps.known();

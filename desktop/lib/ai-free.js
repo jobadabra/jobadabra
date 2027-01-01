@@ -8,11 +8,11 @@ import {siteBase} from './cloud-test.js';
 import {siteOffForUser} from './recipes.js';
 import {installToken} from './install-token.js';
 import {log as appLog} from './log.js';
-import {isFreeKey, isOn} from './ai/free-key.js';
+import {inCharge, isFreeKey, isOn} from './ai/free-key.js';
 
 export const FREE_BASE = `${siteBase()}/api/ai`;   // the real site, but in the cloud test (lib/cloud-test.js)
 
-export {isFreeKey, isOn};
+export {inCharge, isFreeKey, isOn};
 
 // Point this process's Anthropic SDK at Free AI, or back at Anthropic.
 export function apply(settings, env = process.env) {

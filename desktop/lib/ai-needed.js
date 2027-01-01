@@ -20,7 +20,7 @@ const cliStateOf = (family, settings) => readiness(facts(family, {settings}));
 export const cliStates = {of: cliStateOf};
 /** The AI in use as the window names it: 'free' (Built-in AI's token in the Anthropic slot), an id of renderer/ai-engines.js ENGINE, or '' when none is chosen. */
 // Free is in charge only while no other engine was picked after it (the window's rule, renderer/ai-engine-view.js usingFree): its flag stays on after a switch to Claude Code.
-export const inUse = settings => (aiFree.isOn(settings) && (!settings.aiEngine || settings.aiEngine === 'api') ? 'free' : settings?.aiEngine || '');
+export const inUse = settings => (aiFree.inCharge(settings) ? 'free' : settings?.aiEngine || '');
 
 /** The AI in use stopped on its last call and the stop still holds (lib/ai-paused.js pausedNow): the stop's own words, the fix where that AI is set up.
  * The Built-in AI ('free') never matches: no stop is kept for it (renderer/ai-stop.js leaves its limits out), its limits are lib/ai-caps.js's own dialog. */
