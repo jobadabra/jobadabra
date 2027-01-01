@@ -1,4 +1,5 @@
 // The list in Settings → Always on as it is mounted: its own wiring of Show, Try again, Drop and Sign out to the window's calls, with nothing of it swapped (the names of those calls: test/guards/rules/ipc.test.js).
+/* global document */
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
