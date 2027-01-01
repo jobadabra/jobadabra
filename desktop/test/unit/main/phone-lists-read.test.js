@@ -24,14 +24,18 @@ test('for the store, the copy and its Applying rows are one snapshot, also when 
   assert.deepEqual([held.applying.map(row => row.title), held.copy.applying.length], [['A', 'B'], 2]);
 });
 
-test('the posting\'s facts come from one read of the store\'s match rows, and the copy goes without them when that fails', async () => {
-  let reads = 0, fail = true;
+test('the posting\'s facts are read with each copy, so a changed salary reaches the phone; a failed read keeps the last good ones', async () => {
+  let salary = null;   // null: the store does not answer
   const from = phoneListsFrom({settings: () => ({})}, {read: name => (name === 'jobs' ? {jobs: [{code: 'c1', url: 'https://jobs.example/c1', status: 'saved', title: 'Clerk'}]} : {focus: {items: []}}),
     run: async () => ({code: 0, stdout: JSON.stringify({ok: true, texts: {}})}), preferences: () => ({digest_min_score: 70}),
-    matches: async () => { reads += 1; if (fail) throw new Error('busy'); return [{url: 'https://jobs.example/c1', salary: '60k'}]; }});
+    matches: async () => { if (salary === null) throw new Error('busy'); return [{url: 'https://jobs.example/c1', salary}]; }});
   from.applying([]);
-  assert.equal((await from.lists()).jobs[0].salary, '');
-  fail = false;
-  const lists = await from.lists(); await from.lists();
-  assert.deepEqual([lists.jobs[0].salary, lists.atLeast, reads], ['60k', 70, 2], 'asked again after the failure, once after it answered');
+  const shown = async () => { const lists = await from.lists(); return [lists.jobs[0].salary, lists.atLeast]; };
+  assert.deepEqual(await shown(), ['', 70]);
+  salary = '60k';
+  assert.deepEqual(await shown(), ['60k', 70]);
+  salary = '65k';
+  assert.deepEqual(await shown(), ['65k', 70], 'the same jobs, a changed row');
+  salary = null;
+  assert.deepEqual(await shown(), ['65k', 70]);
 });

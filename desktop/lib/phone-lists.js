@@ -18,6 +18,8 @@ const joined = value => text((Array.isArray(value) ? value.join(', ') : String(v
 const facts = match => ({salary: text(match.salary), contract: text(match.contract, 60), workload: text(match.workload, 60), seniority: text(match.seniority, 60), languages: joined(match.languages), technologies: joined(match.technologies),
   does: lines(match.responsibilities), remote: text(match.remote_scope), visa: text(match.visa), onCall: text(match.on_call), deadline: day(match.deadline)});
 
+const LISTS = ['does', 'fits', 'check'], FACT_WORDS = Object.keys(facts({})).filter(name => name !== 'does');
+const WORDS = ['role', 'company', 'place', 'reason', 'mark', 'title', 'line', 'due'];
 /** The lines under a Focus step's title. A recruiter's own words (`detail`), what they pay and who wrote are left out: `meta` alone mixes them, so only the job and the day are taken. */
 const step = item => ({kind: text(item.kind, 40), title: text(item.headline), company: text(item.company), line: text(item.job), due: text(item.badge), tone: text(item.tone, 20), button: text(item.link_label, 60), link: web(item.link), job: web(item.job_url)});
 const job = (row, about, match = {}, why = row.fit_detail?.strengths || row.fit_detail?.gaps ? row.fit_detail : match.fit_detail) => ({id: text(row.code, 60), role: text(row.title), company: text(row.company), place: text(row.location), mode: text(row.work_mode, 40), fit: number(row.fit), reason: text(row.reason),
@@ -32,18 +34,31 @@ export const shownSteps = focus => focus.filter(item => item.done !== true && it
 /** The Applying rows that are shown, in the order they go in. A Sent row with no day is not shown: nothing says it is from this week. */
 export const shownApplying = (applying, now = Date.now()) => applying.filter(row => STAGES.includes(row.stage) && (row.stage !== 'sent' || now - Date.parse(row.sentAt) <= LIMITS.sentDays * DAY)).slice(0, LIMITS.applying);
 
-/** Room for the postings is what the rest leaves: short ones go whole, and only the longest are cut, all to the same length. */
+/**
+ * The copy is never over LIMITS.copy, and no job is dropped. Postings give way first (short ones go whole, only the longest are cut, all to the same length), then the lines of the lists,
+ * then the facts of the weakest jobs, and for rows that are still too long, their own words.
+ */
 function fit(lists) {
-  const size = () => Buffer.byteLength(JSON.stringify(lists));
-  if (size() <= LIMITS.copy) return lists;
-  const whole = lists.jobs.map(one => one.about);
+  const size = () => Buffer.byteLength(JSON.stringify(lists)), over = () => size() > LIMITS.copy;
+  if (!over()) return lists;
+  const whole = lists.jobs.map(one => one.about), trim = most => lists.jobs.forEach((one, n) => { one.about = most ? text(whole[n], most) : ''; });
   let low = 0, high = LIMITS.about;
   while (low < high) {
     const most = Math.ceil((low + high) / 2);
-    lists.jobs.forEach((one, n) => { one.about = most ? text(whole[n], most) : ''; });
-    if (size() <= LIMITS.copy) low = most; else high = most - 1;
+    trim(most);
+    if (over()) high = most - 1; else low = most;
   }
-  lists.jobs.forEach((one, n) => { one.about = low ? text(whole[n], low) : ''; });
+  trim(low);
+  for (const most of [6, 3]) { if (!over()) return lists; for (const one of lists.jobs) for (const name of LISTS) one[name] = one[name].slice(0, most); }
+  for (const one of [...lists.jobs].sort((a, b) => (a.fit ?? -1) - (b.fit ?? -1))) {
+    if (!over()) return lists;
+    for (const name of LISTS) one[name] = [];
+    for (const name of FACT_WORDS) one[name] = '';
+  }
+  for (const most of [150, 80, 40]) {
+    if (!over()) break;
+    for (const one of [...lists.jobs, ...lists.applying, ...lists.focus]) for (const name of WORDS) if (typeof one[name] === 'string') one[name] = text(one[name], most);
+  }
   return lists;
 }
 

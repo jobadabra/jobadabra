@@ -63,3 +63,21 @@ test('a row with no score card takes why it fits from the stored match', () => {
   const [one] = phoneLists({jobs: [row('a', {fit_detail: null})], matches: [{url: 'https://jobs.example/a', fit_detail: {strengths: 'Kubernetes; Bern', gaps: 'No salary'}}], now: NOW}).jobs;
   assert.deepEqual([one.fits, one.check], [['Kubernetes', 'Bern'], ['No salary']]);
 });
+test('the copy is never over the size: when cutting postings is not enough, the lines and then the facts of the weakest jobs go, and no job does', () => {
+  const long = '🛠'.repeat(400), listed = Array.from({length: 20}, () => long).join('\n');
+  const jobs = Array.from({length: 100}, (_, n) => row(`j${n}`, {fit: n, title: long, company: long, location: long, reason: long, fit_detail: {strengths: Array(8).fill(long).join('; '), gaps: Array(8).fill(long).join('; ')}}));
+  const matches = jobs.map(one => ({url: one.url, salary: long, languages: long, technologies: long, responsibilities: listed, remote_scope: long, visa: long, on_call: long}));
+  const about = Object.fromEntries(jobs.map(one => [one.code, long]));
+  const lists = phoneLists({jobs, matches, about, applying: Array.from({length: 100}, (_, n) => form(`s${n}`, 'needs', {title: long, company: long, location: long, line: long})), focus: Array.from({length: 20}, () => step({headline: long, company: long, job: long})), now: NOW});
+  assert.ok(Buffer.byteLength(JSON.stringify(lists)) <= LIMITS.copy, `${Buffer.byteLength(JSON.stringify(lists))} bytes`);
+  assert.deepEqual([lists.jobs.length, lists.applying.length], [100, 100]);
+  assert.deepEqual(Object.keys(lists.jobs[0]), FIELDS.jobs);
+});
+test('the facts leave the weakest jobs first', () => {
+  const long = '🛠'.repeat(400);
+  const jobs = Array.from({length: 100}, (_, n) => row(`j${n}`, {fit: n, title: long, company: long, location: long, reason: long, fit_detail: {strengths: Array(3).fill(long).join('; '), gaps: Array(3).fill(long).join('; ')}}));
+  const matches = jobs.map(one => ({url: one.url, salary: long, languages: long, technologies: long, responsibilities: Array(12).fill(long), remote_scope: long, visa: long, on_call: long}));
+  const lists = phoneLists({jobs, matches, now: NOW}), held = lists.jobs.filter(one => one.salary).map(one => one.fit), gone = lists.jobs.filter(one => !one.salary).map(one => one.fit);
+  assert.ok(held.length && gone.length, `${held.length} kept, ${gone.length} without`);
+  assert.ok(Math.min(...held) > Math.max(...gone));
+});
