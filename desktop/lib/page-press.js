@@ -2,12 +2,12 @@
 // Why (1 Jan 2027, double-send table): the press was known only once the page answered, so the app's Send, a refill and our site went on as if nobody had pressed. It only holds; it never presses.
 // Not seen here: a button in a frame of another site, a form not judged ready (no button named), and Enter in a field. The extension's watcher still hears those after the click.
 // A button held for over a second and then refused by the page does not match its refusal: the press stays held and the app asks "did it go?".
-// Guard: desktop/integration/app/page-press.test.mjs.
+// Guard: desktop/integration/app/page-press.test.js.
 const HIT = (point, want) => {
   const plain = text => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 80);   // as live.mjs BUTTON_AT finds the same button
   const words = el => plain(el.innerText || el.value || el.getAttribute('aria-label'));
   const at = root => (point ? root.elementFromPoint(point.x, point.y) : root.activeElement);
-  let element = at(document);
+  let element = at(globalThis.document);   // runs in the page
   for (let inner = element?.shadowRoot && at(element.shadowRoot); inner && inner !== element; inner = element.shadowRoot && at(element.shadowRoot)) element = inner;
   const control = element?.closest('button,input[type=submit],input[type=button],input[type=image],a,[role=button]');
   if (control) return words(control) === want;

@@ -468,13 +468,9 @@ test('the window is made taller than its page, so a live picture shows the page 
 });
 
 // Why (1 Jan 2027, double-send table O3): the person's click on the page's Submit was known only to the browser, seconds later; the app's Send and a refill went on meanwhile.
-test('a click or Enter in the view is noted before the page gets it; typing and moving are not', async () => {
-  const noted = [], s = setup({onPagePress: async (session, cdp, message) => { noted.push([session, message.t, message.key || message.type]); }});
+test('a press in the view is noted before the page gets it, with the page it is on', async () => {
+  const noted = [], s = setup({onPagePress: async (session, cdp, message) => { noted.push([session, cdp.url, message.t]); }});
   await s.call('liveOpen', 's1');
-  const {beforePress} = s.attached[0].options;
-  await beforePress({t: 'mouse', type: 'mousePressed', button: 'left', x: 1, y: 2});
-  await beforePress({t: 'mouse', type: 'mouseMoved', x: 1, y: 2});
-  await beforePress({t: 'key', key: 'Enter'});
-  await beforePress({t: 'key', key: 'a'});
-  assert.deepEqual(noted, [['s1', 'mouse', 'mousePressed'], ['s1', 'key', 'Enter']]);
+  await s.attached[0].options.beforePress({t: 'mouse', type: 'mousePressed', button: 'left', x: 1, y: 2});
+  assert.deepEqual(noted, [['s1', 'ws://127.0.0.1:9/devtools/page/A', 'mouse']]);
 });

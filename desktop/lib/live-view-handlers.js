@@ -20,7 +20,6 @@ import {traceOf} from '../renderer/live-trace.js';
 import {watchPictures} from './live-quiet.js';
 import {createComeBack} from './live-back.js';
 import {reliability} from './reliability-records.js';
-import {isPress} from '../ready-fill/live-press.mjs';
 
 const liveModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live.mjs')).href);
 const showModule = () => import(pathToFileURL(path.join(ROOT, 'desktop', 'ready-fill', 'live-show.mjs')).href);
@@ -165,7 +164,7 @@ export function registerLiveViewHandlers({DEMO = false, storage, ipcMain, toWind
       const firstOpen = !opened.has(id) && !keepPlace;   // Open in form scrolled the held page to the asked field: that place is kept (A134); a plain first opening still starts at the first field (A80)
       const clickLog = (on, message) => watchPress(on, message, line => pressLine(id, line));
       await (attach || (await liveModule()).attachLive)(channel, cdp, {resolveFile, frameTargets: frames.list, onEdited, firstOpen, watchPress: clickLog,
-        beforePress: message => (isPress(message) ? onPagePress(id, cdp, message).catch(() => log('apply', 'live view: a press could not be looked at', {session: id.slice(0, 16)})) : undefined),
+        beforePress: message => onPagePress(id, cdp, message).catch(() => log('apply', 'live view: a press could not be looked at', {session: id.slice(0, 16)})),   // live.mjs asks for presses only
         onFile: (slot, file) => { try { keepFile(id, slot, file); } catch (error) { log('apply', 'the chosen file could not be kept', {session: id, error: String(error?.code || 'failed')}); } }});
     } catch (error) {
       if (!stale(id, mine)) views.delete(id);
