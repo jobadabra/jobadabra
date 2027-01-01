@@ -74,6 +74,32 @@ class UpkeepEventIds(unittest.TestCase):
             with mock.patch.dict('os.environ', {'JOBADABRA_TZ': zone}):
                 self.assertEqual(ledger_store.day_of('2026-09-01T18:00:00+00:00'), day)
 
+    def test_a_date_nobody_can_read_stops_nothing_and_still_gives_one_line(self):
+        with mock.patch.dict('os.environ', {'JOBADABRA_TZ': 'America/New_York'}):   # west of UTC, the earliest time cannot be moved into the zone
+            self.assertEqual(ledger_store.day_of('soon'), '')
+            self.assertEqual(ledger_store.day_of(''), '')
+            stores = sqlite_store()
+            stores.applications.put({'url': URL, 'stage': 'Applied', 'applied_on': 'soon', 'updated_at': 'soon'})
+            ledger_store.sync(stores, now=NOW)
+            ledger_store.sync(stores, now=NOW)
+            self.assertEqual([e['kind'] for e in stores.events.list()], ['Applied'])
+
+    def test_a_silence_whose_last_event_has_no_readable_time_counts_from_the_day_applied(self):
+        stores = side(sqlite_store)
+        stores.events.add(stores.app_id, 'Applied', 'soon')
+        ledger_store.sync(stores, now=NOW)
+        self.assertEqual(self.ids(stores)['No response'], ledger_store.upkeep_event_id({'url': URL}, 'No response', '2026-08-31'))
+
+    def test_an_interview_with_no_time_gets_no_id_made_of_the_run_day(self):
+        lines = []
+        for day in (NOW, NOW + timedelta(days=2)):
+            stores = side(sqlite_store)
+            app = stores.applications.update(stores.app_id, {'stage': 'Interview scheduled'})
+            interviews.advance(stores, app, now=day, source='Auto rule')
+            lines.append(next(e['id'] for e in stores.events.list()))
+        self.assertNotEqual(lines[0], ledger_store.upkeep_event_id({'url': URL}, 'Screening', NOW.date().isoformat()))
+        self.assertNotIn(ledger_store.upkeep_event_id({'url': URL}, 'Interviewing', NOW.date().isoformat()), lines)
+
 
 if __name__ == '__main__':
     unittest.main()

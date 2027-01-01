@@ -31,14 +31,17 @@ def find(stores, url):
 # ---------- events ----------
 
 def day_of(at):
-    """The date `at` (a date, or a time) falls on in the account's own time zone (JOBADABRA_TZ), as 2027-01-31."""
+    """The date `at` (a date, or a time) falls on in the account's own time zone (JOBADABRA_TZ), as 2027-01-31; '' when it cannot be read."""
     from .notion.ledger_events_util import moment
-    return moment(at).astimezone(tz.local_zone()).date().isoformat()
+    found = moment(at)   # the earliest time there is when it cannot: moving that into a zone west of UTC raises
+    return '' if found.year < 1900 else found.astimezone(tz.local_zone()).date().isoformat()
 
 
 def upkeep_event_id(app, stage, day):
     """The id of an event the daily upkeep writes for itself, from (job link, stage, day): the Mac and the search on our server derive the same
-    one, so the two running on one day leave one event, not two. A job with no link is told by its record."""
+    one, so the two running on one day leave one event, not two. A job with no link is told by its record. With no `day`, '': the store gives its own."""
+    if not day:
+        return ''
     link = base.url_key(app['url']) if (app.get('url') or '').strip() else f'no-link:{app["id"]}'
     return uuid.uuid5(uuid.NAMESPACE_URL, f'{link}|{stage}|{day}').hex
 
@@ -311,7 +314,8 @@ def sync(stores, now=None, no_response_days=ledger.NO_RESPONSE_DAYS, dry_run=Fal
                 and (now.date() - last).days >= no_response_days):
             if not dry_run:
                 app = stores.applications.update(app['id'], {'stage': 'No response'})
-                ran_out = (date.fromisoformat(day_of(last_at or app['applied_on'])) + timedelta(days=no_response_days)).isoformat()
+                from_day = day_of(last_at) or day_of(app['applied_on'])   # the same fallback as the silence itself (`last`)
+                ran_out = from_day and (date.fromisoformat(from_day) + timedelta(days=no_response_days)).isoformat()
                 add_event(stores, app, 'No response', 'Auto rule', event_id=upkeep_event_id(app, 'No response', ran_out),
                           note=f'No reply {(now.date() - applied).days} days after applying')
             silent += 1
