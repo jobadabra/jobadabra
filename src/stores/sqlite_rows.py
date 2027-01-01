@@ -1,6 +1,7 @@
 """Removing a row by its name from a SQLite table: the person's "Remove this board" (desktop/lib/job-boards-handlers.js). Apart from sqlite.py, which is at its 500-line cap."""
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 
 from . import base
 
@@ -33,3 +34,33 @@ def new_or_held(table, values):
         return table._get(values['id'])
     except KeyError:
         return table._write(base.record(table.fields, {**values, 'created_at': datetime.now(timezone.utc).isoformat(timespec='seconds')}))
+
+
+def kept_name(original, data, folder, rows):
+    """The name a job's file is written under: its own cleaned one, or "name (2).ext" where another original already has that name with other bytes (#5558).
+    `rows`: the job's (name, original) rows; a row from before originals were remembered ('') counts as its own name. Names are compared without case, as macOS and Windows do."""
+    for row in rows:
+        if (row['original'] or row['name']) == original:
+            return row['name']
+    clean = file_name(original)
+    stem, dot, ending = clean.rpartition('.')
+    taken = {row['name'].casefold(): row['name'] for row in rows}
+    name, number = clean, 1
+    while (other := taken.get(name.casefold())) is not None:
+        if other == name and (folder / other).is_file() and (folder / other).read_bytes() == data:
+            break
+        number += 1
+        name = file_name(f'{stem or clean} ({number}){dot if stem else ""}{ending if stem else ""}')
+    return name
+
+
+def attach(db, folder, app_id, name, data, content_type):
+    """Writes a job's file into `folder` and keeps its row. -> the path."""
+    original = Path(name).name
+    path = folder / kept_name(original, bytes(data), folder, db.execute('SELECT name, original FROM files WHERE app_id = ?', (app_id,)).fetchall())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(bytes(data))
+    with db:
+        db.execute('INSERT INTO files (app_id, name, content_type, original) VALUES (?, ?, ?, ?) ON CONFLICT(app_id, name) '
+                   'DO UPDATE SET content_type = excluded.content_type, original = excluded.original', (app_id, path.name, content_type or '', original))
+    return str(path)

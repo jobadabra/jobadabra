@@ -85,6 +85,28 @@ class StoreCliTests(unittest.TestCase):
             self.assertFalse(set(name) & set('<>:"/\\|?*\t'), name)
             self.assertTrue(name.startswith('CV · ') and name.endswith('.pdf') and len(name) <= 120, name)
 
+    def test_two_files_whose_names_clean_to_the_same_one_are_both_kept(self):
+        """#5558: "report?final.pdf" was written as report-final.pdf, over the other file of that name."""
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        stores = sqlite.open_store({'JOBADABRA_DATA_DIR': str(folder)})
+        app = stores.applications.create({'url': 'https://x.example/same-name', 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        for name, data in (('report-final.pdf', b'one'), ('report?final.pdf', b'two'), ('report:final.pdf', b'three'), ('report?final.pdf', b'two again'), ('Report-final.pdf', b'four')):
+            stores.applications.attach(app['id'], name, data, 'application/pdf')
+        self.assertEqual([(name, data) for name, data, _ in stores.applications.files(app['id'])],
+                         [('report-final.pdf', b'one'), ('report-final (2).pdf', b'two again'), ('report-final (3).pdf', b'three'), ('Report-final (4).pdf', b'four')])
+
+    def test_a_file_kept_before_names_were_remembered_is_replaced_by_its_own_name_only(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        stores = sqlite.open_store({'JOBADABRA_DATA_DIR': str(folder)})
+        app = stores.applications.create({'url': 'https://x.example/old-name', 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        stores.applications.attach(app['id'], 'cv.pdf', b'one', 'application/pdf')
+        with stores.applications.db:
+            stores.applications.db.execute("UPDATE files SET original = ''")   # a row from before the column
+        stores.applications.attach(app['id'], 'cv.pdf', b'two', 'application/pdf')
+        self.assertEqual([(name, data) for name, data, _ in stores.applications.files(app['id'])], [('cv.pdf', b'two')])
+
     def test_a_file_the_app_made_is_attached_from_its_folder_only(self):
         """The desktop keeps a tailored CV on the job (lib/store/files.js attachToJob): the bytes come from a file in the app's folder."""
         app_dir = Path(tempfile.mkdtemp())

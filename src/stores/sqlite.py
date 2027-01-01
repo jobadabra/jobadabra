@@ -52,6 +52,7 @@ MIGRATIONS = (
     ALTER TABLE insights_2 RENAME TO insights;
     CREATE INDEX insights_day_idx ON insights(day, category);
     """,
+    "ALTER TABLE files ADD COLUMN original TEXT NOT NULL DEFAULT ''",   # 3: the name a job's file came with ('' on rows from before)
 )
 
 
@@ -218,13 +219,7 @@ class Applications(_Table):
     def attach(self, app_id, name, data, content_type):
         """Keeps the bytes under data/files/<app_id>/<name> and returns that path (no FILES capability)."""
         self._get(app_id)
-        path = self._folder(app_id) / sqlite_rows.file_name(Path(name).name)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(bytes(data))
-        with self.db:
-            self.db.execute('INSERT INTO files (app_id, name, content_type) VALUES (?, ?, ?) ON CONFLICT(app_id, name) '
-                            'DO UPDATE SET content_type = excluded.content_type', (app_id, path.name, content_type or ''))
-        return str(path)
+        return sqlite_rows.attach(self.db, self._folder(app_id), app_id, name, data, content_type)
 
     def append_entry(self, app_id, section, title, markdown, files=()):
         markdown = base.entry_files(self, app_id, markdown, files)
