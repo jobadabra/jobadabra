@@ -13,9 +13,10 @@ import {OUTDATED_LINE} from '../renderer/errors.js';   // the one restart line, 
 import {dailyArgs, deliveryReady, triggerEnv} from './pipeline-args.js';
 import {saidLine} from './pipeline-lines.js';
 import {run} from './pipeline-run.js';
-import {theirs} from './person-changes.js';
+import {forget, prune, theirs} from './person-changes.js';
 const engineRun = run;   // the default of the shared reads below (a test passes its own)
 import {afterWrite, sharedRead} from './shared-read.js';
+import {readLinks, readTables} from './store-push-read.js';
 import * as viewCache from './view-cache.js';
 
 // Fallback provenance stays private while command results feed diagnostics; only the deliberate Focus/Jobs reply opts in.
@@ -214,12 +215,13 @@ export const deleteJob = afterWrite(async (storage, url) => {
   if (result.ok) answerChainsFor(storage).forget(url);
   if (result.ok) settledSend(storage, url);
   if (result.ok) viewCache.jobDeleted(storage, url);   // out of the saved list, and held out of the reads while Notion lists it late
+  if (result.ok) await forget(storage, url, {links: readLinks}).catch(() => {});   // its link stays nowhere; the delete itself is done
   return result;
 });
 // Settings → Clear my job list (src/clear_jobs.py): `dryRun` only counts; the person's own dismissals are always kept.
 export const clearJobs = afterWrite(async (storage, {dryRun = false} = {}) => {
   const {stdout} = await run(storage, ['src.desktop', 'clear-jobs', ...(dryRun ? ['--dry-run'] : [])]);
-  try { const result = JSON.parse(stdout.trim().split('\n').pop() || '{}'); if (result.ok && !dryRun) answerChainsFor(storage).forgetAll(); return result; } catch { return {ok: false, error: 'The app could not read the answer.'}; }
+  try { const result = JSON.parse(stdout.trim().split('\n').pop() || '{}'); if (result.ok && !dryRun) { answerChainsFor(storage).forgetAll(); await prune(storage, {tables: readTables, links: readLinks}).catch(() => {}); } return result; } catch { return {ok: false, error: 'The app could not read the answer.'}; }
 });
 // `on`: the day an Applied was sent, when the person said it (Applying's "If yes, when?"); else the store stamps today.
 export const setStatus = afterWrite(async (storage, url, status, {on, by} = {}) => {

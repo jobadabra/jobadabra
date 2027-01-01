@@ -1,7 +1,7 @@
 // A person's own change is noted with its time (lib/person-changes.js): only theirs, only with the server store on, only what went through.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {changes, FILE, MAX, note, theirs} from '../../../lib/person-changes.js';
+import {changes, FILE, forget, MAX, note, prune, theirs} from '../../../lib/person-changes.js';
 import {exported} from '../../../lib/reset.js';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -43,4 +43,23 @@ test("only a write the caller calls the person's own is noted, and only when it 
     assert.equal(changes(mac).u.stage.value, 'Applied');
     assert.equal(theirs({readText: () => '', writeText: () => { throw new Error('full disk'); }}, 'u', 'you', done, {stage: 'Applied'}), done);
   } finally { if (was === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = was; }
+});
+
+// Each link's one key: a tracking tail is the same job (lib/store-push-read.js readLinks).
+const links = async (_storage, urls) => Object.fromEntries(urls.map(url => [url, url.split('?')[0]]));
+const noted = (...urls) => { const mac = computer(); for (const url of urls) note(mac, url, {stage: 'Dismissed'}, ON); return mac; };
+
+test("a deleted job's link leaves the file, under every spelling of it; links that cannot be had take every note", async () => {
+  const mac = noted('a', 'a?utm=1', 'b');
+  await forget(mac, 'a', {links});
+  assert.deepEqual(Object.keys(changes(mac)), ['b']);
+  await forget(mac, 'x', {links: async () => { throw new Error('engine'); }});
+  assert.deepEqual(changes(mac), {});
+});
+
+test('after a clear only the notes of jobs still in the store stay; one written meanwhile is not lost', async () => {
+  const mac = noted('kept', 'found?utm=1', 'cleared');
+  const tables = async () => { note(mac, 'new', {status: 'saved'}, ON); return {applications: [{url_key: 'kept'}], matches: [{url_key: 'found'}]}; };
+  await prune(mac, {tables, links});
+  assert.deepEqual(Object.keys(changes(mac)).sort(), ['found?utm=1', 'kept', 'new']);
 });
