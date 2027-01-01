@@ -8,7 +8,8 @@ const URL = 'https://jobs.example.test/moved', OWNER = 'hidden-browser', NOW = D
 const judged = {answer: 'ready', step: 'final', submitControl: 'Send application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p1'};
 const config = {mode: 'auto', chosenAt: '2027-01-01T10:00:00Z', autoConfirmedAt: '2027-01-01T10:00:01Z', auto: {waitMin: 0}};
 
-test('scenario: the account moved and this computer is signed out: nothing is pressed, the run says why, and signing in sends the same attempt', async () => {
+/** The app's own store on a ready job; `site(body)` answers the lock. -> the store, new each time as after a restart. */
+function world(site, mode) {
   const sections = new Map([['job-1:📝 Application kit', '```json\n{"eligible":true,"answers":[]}\n```']]), events = [], kept = {};
   const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch)};
   const call = async (_s, entity, method, args) => {
@@ -19,14 +20,24 @@ test('scenario: the account moved and this computer is signed out: nothing is pr
     if (entity === 'matches') return null;
     throw new Error(`unexpected ${entity}.${method}`);
   };
-  let signedIn = false;
-  const site = async (_storage, body) => (['take', 'send'].includes(body.do) && !signedIn ? {ok: false, status: 401, error: 'signed out'} : {ok: true, turn: 1});
-  const start = () => { const sendOwner = createSendOwner(storage, {site, on: () => true, there: () => false, now: () => NOW, log: () => {}});
+  const start = () => { const sendOwner = createSendOwner(storage, {site: async (_storage, body) => site(body), on: () => true, there: () => false, now: () => NOW, log: () => {}});
     return createBackgroundApplyStore(storage, {call, now: () => NOW, realNow: () => NOW, uuid: () => 'attempt-1', sendOwner, log: () => {}}); };
-  const store = start();
-  await store.queue(URL, 's1', 'auto', config);
-  await store.claim(URL, 's1', OWNER);
-  await store.ready(URL, 's1', OWNER, judged);
+  const ready = async () => {
+    const store = start();
+    await store.queue(URL, 's1', mode, {...config, mode});
+    await store.claim(URL, 's1', OWNER);
+    await store.ready(URL, 's1', OWNER, judged);
+    return store;
+  };
+  return {start, ready};
+}
+const signedOut = body => (['take', 'send'].includes(body.do) ? {ok: false, status: 401, error: 'signed out'} : {ok: true, turn: 1});
+const ON_SERVER = {ok: false, status: 409, error: 'server'};
+
+test('scenario: the account moved and this computer is signed out: nothing is pressed, the run says why, and signing in sends the same attempt', async () => {
+  let signedIn = false;
+  const {start, ready} = world(body => (signedIn ? {ok: true, turn: 1} : signedOut(body)), 'auto');
+  const store = await ready();
   const held = await store.reserve(URL, 's1', OWNER, judged, config);
   assert.deepEqual([held.submit, held.reason, held.state], [false, 'waiting', 'waiting_to_submit']);
   const waiting = await store.read(URL);
@@ -37,3 +48,17 @@ test('scenario: the account moved and this computer is signed out: nothing is pr
   const sent = await again.read(URL);
   assert.deepEqual([sent.state, sent.sendWaits, sent.sendSignedOut, sent.siteAttempt], ['submitting', undefined, undefined, attemptOf({session: 's1'})]);
 });
+
+for (const who of ['person', 'auto']) {
+  test(`scenario: signed in again, the next Send is refused for another reason: the card stops asking to sign in (${who})`, async () => {
+    let answer = signedOut;
+    const {ready} = world(body => answer(body), who === 'auto' ? 'auto' : 'fill');
+    const store = await ready(), press = () => (who === 'auto' ? store.reserve(URL, 's1', OWNER, judged, config) : store.personPress(URL, 's1', async () => ({ok: true})));
+    await press();
+    assert.equal((await store.read(URL)).sendSignedOut, true);
+    answer = body => (body.do === 'take' ? ON_SERVER : {ok: true, turn: 1});
+    await press();
+    const now = await store.read(URL);
+    assert.deepEqual([now.state, now.sendSignedOut, now.sendWaits], ['ready_for_review', undefined, undefined]);
+  });
+}
