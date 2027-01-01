@@ -38,5 +38,16 @@ class ScoutNamesTest(unittest.TestCase):
         self.assertIn('1 of 2 have a real name (greenhouse 1 of 1, lever 0 of 1)', scout_names.line(feeds))
 
 
+
+class Umantis(unittest.TestCase):
+    def test_a_job_pages_title_gives_the_employers_name(self):
+        from src.sources import ats_sites
+        listed = '<a href="/Vacancies/12/Description/1" aria-label="Engineer">Engineer</a>'
+        page = '<title>Engineer - Kanton Example</title><h1>Engineer</h1>'
+        with mock.patch.object(ats, '_get', side_effect=lambda url, *a, **k: (page if '/Description/' in url else listed).encode()):
+            jobs = ats_sites.umantis('recruitingapp-1234')
+        self.assertEqual([j.get('employer_name') for j in jobs], ['Kanton Example'])
+
+
 if __name__ == '__main__':
     unittest.main()

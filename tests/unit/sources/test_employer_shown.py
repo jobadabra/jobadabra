@@ -41,7 +41,7 @@ class ShownName(unittest.TestCase):
         data = {'jobs': [{'id': 1, 'title': 'Engineer', 'absolute_url': 'https://example.test/1', 'company_name': 'Ably (UK)'}]}
         with mock.patch.object(ats, '_json', return_value=data):
             job = ats.greenhouse('ably30')[0]
-        self.assertEqual((job['feed_name'], job.get('employer')), ('Ably (UK)', None))
+        self.assertEqual((job['employer_name'], job.get('employer')), ('Ably (UK)', None))
 
 
 if __name__ == '__main__':

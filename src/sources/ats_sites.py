@@ -142,8 +142,8 @@ def umantis(slug):
             employer = after if found_title and not before else ''
         except (urllib.error.URLError, OSError, ValueError):
             job = None
-        return ats._by(employer, _job(path.split('/')[2], title, (job or {}).get('location', ''), base + path, '', (job or {}).get('description', ''),
-                                      bool(job and job['remote'])))
+        return ats._named(_job(path.split('/')[2], title, (job or {}).get('location', ''), base + path, '', (job or {}).get('description', ''),
+                                      bool(job and job['remote'])), employer)
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=4) as pool:
         return list(pool.map(slots.carry(one), found[:40]))
