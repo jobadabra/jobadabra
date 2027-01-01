@@ -2,7 +2,7 @@
 // A job also carries what its posting says (1 Jan 2027, "To see all the details of a job").
 // Every field is picked by name here, never copied over with its row, so a new field of a job, a step or an application stays on this computer until somebody adds it here and to FIELDS' test.
 // Never in it: CV, letters, answers, Profile, salary wishes (a posting's own stated pay goes), e-mails and messages, notes, passwords, keys. Pure. Guard: test/unit/main/phone-lists.test.js.
-// `copy`: bytes of the whole cut, under lib/phone-link.js MAX_COPY with room for the presses it adds. `about`: the most of one posting (the engine's own cap on a description).
+// `jobs`: saved jobs, and with fewer of them new ones up to this many; `newJobs` places for new ones are kept beyond that (chosenJobs). `copy`: bytes of the whole cut, under lib/phone-link.js MAX_COPY with room for the presses it adds. `about`: the most of one posting (the engine's own cap on a description).
 export const LIMITS = {focus: 20, jobs: 100, newJobs: 30, applying: 100, about: 12_000, line: 300, sentDays: 7, copy: 950_000};
 const AT_LEAST = 50;   // the digest's own default (src/digest.py MIN_DIGEST_SCORE)
 const OPEN = ['unreviewed', 'saved'], STAGES = ['filling', 'needs', 'ready', 'sent'], DAY = 86400_000;
@@ -27,7 +27,8 @@ const job = (row, about, match = {}, why = row.fit_detail?.strengths || row.fit_
 const application = row => ({id: text(row.id, 60), role: text(row.title), company: text(row.company), place: text(row.location), fit: number(row.fit), step: row.stage, section: text(row.section, 20), mark: text(row.line), sent: row.stage === 'sent' ? day(row.sentAt) : '', form: text(row.form, 60)});
 
 /**
- * The jobs that go in: open ones. Saved jobs up to LIMITS.jobs, and new ones too: at least LIMITS.newJobs of them, more when the saved ones leave room, those at the person's digest minimum first.
+ * The jobs that go in: open ones. LIMITS.jobs is the most saved jobs, not the most rows: new ones come too, at least LIMITS.newJobs of them and more when the saved ones leave room (so 130 rows at most),
+ * those at the person's digest minimum first.
  * The phone keeps the first 100 in order, so the new ones' share comes before the last saved ones. The same rule as the account copy's list (jobadabra-web shared/store/phone-lists.js).
  */
 export function chosenJobs(jobs, atLeast = AT_LEAST) {
