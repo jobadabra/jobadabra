@@ -183,9 +183,9 @@ def run(site, token, folder, search=None):
     try:
         if not (rows and rows.pull()):
             pull_state(site, token, folder)   # none yet on the first run: the stores start empty
-        configured = pull_config(site, token, folder)
         if rows:
-            rows.pull_records()
+            rows.pull_records()   # before the config: what the person sent now wins over the account's older board rows
+        configured = pull_config(site, token, folder)
     except Exception as error:   # the run ends here: without this post it stayed "running" until its token expired, and nobody knew why
         with contextlib.suppress(OSError):   # a site that cannot be reached cannot be told either
             _call(f'{site}/api/hosted/result', token, 'POST', json.dumps({'status': 'failed', 'matches': [], 'error': run_reason.masked(f'{type(error).__name__}: {error}')}).encode())

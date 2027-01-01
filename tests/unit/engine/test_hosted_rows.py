@@ -14,7 +14,7 @@ from unittest import mock
 from src import digest, hosted_database, hosted_rows, hosted_run, store
 from src.ai import enrich, place_triage, score
 from src.ai.place_triage import norm
-from src.sources import describe
+from src.sources import added_boards, describe
 from src.stores import matches_sync
 
 NOW = '2027-01-01T10:00:00+00:00'
@@ -181,6 +181,20 @@ class Rows(unittest.TestCase):
         self.assertEqual((status, mailed), ('ok', []))   # not mailed twice
         self.assertTrue(self.server.memory)
         self.assertEqual((len(self.server.records['matches']), len(self.server.records['employers'])), (2, 2))
+
+    def test_a_board_the_person_removed_stays_out_of_the_search_though_the_account_still_holds_its_row(self):
+        self.server.records = {'employers': {'b1': (1, {'name': 'Old board', 'kind': added_boards.KIND, 'origin': added_boards.ORIGIN, 'active': True,
+                                                        'careers_url': 'https://boards.example.test/jobs', 'feed': 'https://boards.example.test/jobs'})}}
+        searched = []
+
+        def search(env):
+            stores = hosted_database._open(Path(env['JOBADABRA_DATA_DIR']).parent)
+            searched.extend(row['name'] for row in stores.employers.list())
+            stores.matches.db.close()
+            return 0
+        with mock.patch.dict(os.environ, {'SEARCH_STORE': 'database'}):
+            hosted_run.run(self.site, 'HR1.r.t', Path(tempfile.mkdtemp()), search=search)
+        self.assertEqual(searched, [])
 
     def test_seeing_a_job_again_does_not_rewrite_it(self):
         folder = Path(tempfile.mkdtemp())
