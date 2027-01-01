@@ -403,7 +403,7 @@ startWhenReady({app, ready, firstCopy, getWindows: () => BrowserWindow.getAllWin
   buildMenu(); void refreshDeliveryLanguage(storage, {demo: DEMO});   // saved appearance is ready; refresh derived delivery caches without blocking startup
   // An import on the Mac that made it: its sealed keys open here; an older export without them takes them from the same Profile's backup (lib/reset.js adoptBackupKeys).
   if (resetDone?.imported || reset.unsettled(storage)) {
-    reset.adoptImported(storage);
+    reset.adoptImported(storage, {before: resetDone?.backup});
     if (resetDone && storage.secret('NOTION_TOKEN')) resetDone.notionElsewhere = false;
   }
   if (resetDone?.notionElsewhere) appLog('data', 'import: Profile and tracking are in the backup\'s Notion workspace, no key came with it', {decidedBy: 'reset.notionLeftBehind'});

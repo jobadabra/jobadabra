@@ -38,9 +38,9 @@ const inFile = async (file, base) => { const into = fs.mkdtempSync(path.join(bas
 /** The import as the app does it: staged while it runs, swapped and settled at the next start. `who`: what seals this computer's keys then. */
 async function bring(storage, file, {who, own = ownInstall(storage), machine} = {}) {
   await reset.stageImport(storage.dir, file, {own});
-  reset.applyPending(storage.dir);
+  const before = reset.applyPending(storage.dir)?.backup;
   const next = createStorage(storage.dir, sealer(who));
-  const whose = reset.adoptImported(next, machine ? {machine} : {});
+  const whose = reset.adoptImported(next, {before, ...(machine ? {machine} : {})});
   assert.ok(!fs.existsSync(path.join(next.dir, OWN_FILE)));
   return {next, whose, settings: next.settings()};
 }
@@ -378,4 +378,54 @@ test('reading Gmail from our servers, switched off here, stays off after any imp
     await gmailSync(next, {readItem: () => '{"tenant":"t"}', runEngine: async () => ({stdout: '{}'}), call: async (_storage, route, {method}) => { asked.push(`${method} ${route}`); return {ok: true}; }});
     assert.deepEqual(asked, [`${wanted.on ? 'PUT' : 'DELETE'} /api/hosted/gmail`], `${name}: sent only while it is on`);
   }
+});
+
+/** The app's own browsers as Chromium keeps them: sign-ins at several depths, and a cache. */
+function browsers(storage, mark) {
+  for (const file of ['background-browser/profile/Default/Cookies', 'background-browser/profile/Default/Login Data', 'background-browser/profile/Default/Network/Cookies', 'background-browser/profile/Default/Cache/one', 'page-browsers/s-1/Default/Cookies',
+    'page-browsers/s-1/Default/Login Data For Account', 'board-read/profile/Default/Cookies', 'not-listed/deep/er/Cookies', 'not-listed/deep/er/Login Data', 'not-listed/deep/er/kept.txt']) {
+    fs.mkdirSync(path.dirname(storage.path(file)), {recursive: true}); fs.writeFileSync(storage.path(file), mark);
+  }
+}
+const signIns = dir => fs.readdirSync(dir, {recursive: true}).filter(name => /(^|[\\/])(Cookies|Login Data)/.test(name));
+
+test('without keys no sign-in of the app\'s own browsers is in an export or the weekly backup, at any depth; with keys ticked they are', async () => {
+  const base = root(), storage = used(path.join(base, 'data'));
+  browsers(storage, 'mine');
+  const made = await backup.run(storage, {target: path.join(base, 'backups'), log: () => {}});
+  for (const file of [await packed(storage, base), made.file]) {
+    const into = await inFile(file, base);
+    assert.deepEqual(signIns(into), []);
+    assert.deepEqual([fs.existsSync(path.join(into, 'background-browser')), fs.existsSync(path.join(into, 'page-browsers')), fs.existsSync(path.join(into, 'not-listed/deep/er/kept.txt'))], [false, false, true]);
+  }
+  assert.ok(signIns(await inFile(await packed(storage, base, {keys: {NOTION_TOKEN: 'n'}}), base)).length >= 5);
+});
+
+test('an import on the same computer keeps its browsers\' sign-ins; another computer\'s file brings none', async () => {
+  const base = root(), storage = used(path.join(base, 'data'));
+  browsers(storage, 'mine');
+  const {next, whose} = await bring(storage, await packed(storage, base), {who: 'old'});
+  assert.equal(whose, 'same');
+  for (const name of ['background-browser/profile/Default/Cookies', 'background-browser/profile/Default/Login Data', 'page-browsers/s-1/Default/Cookies']) assert.equal(next.readText(name), 'mine', name);
+  assert.equal(fs.existsSync(next.path('background-browser/profile/Default/Cache')), false, 'no cache is copied');
+  const other = used(path.join(base, 'other'), {who: 'new', number: NEW, email: '', proof: OWN_PROOF});
+  const theirs = await bring(other, await packed(storage, base), {who: 'new'});
+  assert.deepEqual([theirs.whose, signIns(theirs.next.dir)], ['own', []]);
+});
+
+test('without a real seal, the site\'s key for the other number in an older file is not kept by a computer that stays itself', async () => {
+  const base = root(), old = createStorage(path.join(base, 'old'), sealer('any', false));
+  old.saveSettings({setupDone: true, telemetryId: OLD});
+  old.setSecret('ANTHROPIC_API_KEY', `JPF1.${OLD}.old-ai`);
+  const file = path.join(base, 'older.tar.gz');
+  await archive.pack(old.dir, file, {names: ['settings.json', 'secrets.json', 'manifest.json'].filter(name => name !== 'manifest.json' || (fs.writeFileSync(old.path('manifest.json'), JSON.stringify({app: 'Jobadabra'})), true))});
+  const mine = createStorage(path.join(base, 'new'), sealer('any', false));
+  mine.saveSettings({setupDone: true, telemetryId: NEW});
+  mine.setSecret('ANTHROPIC_API_KEY', `JPF1.${NEW}.new-ai`);
+  const own = ownInstall(mine);
+  await reset.stageImport(mine.dir, file, {own}); reset.applyPending(mine.dir);
+  const next = createStorage(mine.dir, sealer('any', false));
+  assert.equal(reset.adoptImported(next), 'own');
+  assert.equal(next.secret('ANTHROPIC_API_KEY') || '', '');
+  assert.equal(next.secret('JOBADABRA_TRIAL_KEY'), `JPF1.${NEW}.new-ai`);
 });

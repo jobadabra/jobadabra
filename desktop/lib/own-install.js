@@ -88,6 +88,7 @@ function replace(storage, own) {
   storage.saveSettings({...none, ...Object.fromEntries(ANSWERS.filter(name => name !== 'hostedSearch').map(name => [name, own?.answers?.[name]])), ...noGmail, ...own?.settings, ...licenseOf(settings, own?.licenseKey),
     ...(theirs || mine ? {hostedSearch: {...theirs, on: false, deleteOwed: false, deletedAt: '', after: 0, copiedAt: '', hoursHeld: 0, ask: undefined, ...mine, email: mine?.email || theirs?.email || ''}} : {}),
     ...(stopped && settings.afterImport ? {afterImport: {...settings.afterImport, always: true}} : {})});
+  if (/^JPF1\./.test(storage.secret(SLOT) || '') && !keyFor(storage.secret(SLOT), own?.settings?.telemetryId)) storage.setSecret(SLOT, '');   // older files keep the site's key for their number here; where the seal is worth nothing it opens anywhere
   for (const name of SECRETS) { storage.keepUnopened(name); storage.setSecret(name, own?.secrets[name] || ''); }   // one this computer cannot open would never be made again (lib/device-proof.js made)
 }
 
