@@ -7,6 +7,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
 import {startAccountCarry} from '../../../lib/account-carry.js';
+import {bringFiles} from '../../../lib/store/bring-files.js';
 import {levelWithAccount} from '../../../lib/server-move-back.js';
 import {bookAfterMove, carry, changedHere, heldNow} from '../../../lib/store/carry.js';
 import {LARGEST} from '../../../lib/store/carried-files.js';
@@ -314,4 +315,24 @@ test('what came down is not what the account listed: the file here stays, and th
   shared.state.broken = false;
   await two.run();
   assert.equal(two.text('cv.pdf'), 'cv 2');
+});
+
+// Guard: data — a recording cannot be made again. One computer; the upload is cut between two pieces and the app starts anew.
+test('a recording cut off between two pieces is never taken for whole, and is sent until the account holds it all', async () => {
+  const shared = account(), one = mac(shared);
+  const file = path.join(one.storage.dir, 'recordings', 'r.pcm'), whole = () => Buffer.concat([...shared.files.keys()].sort().map(name => shared.files.get(name)));
+  const anew = () => carry(createStorage(one.storage.dir, plain), {call: shared.call, cache: one.cache, boards: async () => [], agreed: () => true});
+  const brought = async () => { const other = mac(shared); const got = await bringFiles(other.storage, {call: shared.call}); return {got, file: path.join(other.storage.dir, 'recordings', 'r.pcm')}; };
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  for (const [size, cut] of [[LARGEST + 5, '.piece-002-of-002'], [LARGEST * 2 + 5, '.piece-002-of-003']]) {   // first sent, then grown
+    fs.writeFileSync(file, Buffer.alloc(size, 7));
+    shared.state.fails = name => name.endsWith(cut);
+    assert.equal((await anew()).failed.length, 1);
+    const half = await brought();
+    assert.deepEqual([half.got.brought, fs.existsSync(half.file)], [[], false], 'nothing takes the half one');
+    shared.state.fails = null;
+    assert.deepEqual((await anew()).failed, []);
+    assert.ok(whole().equals(fs.readFileSync(file)), 'the account holds the whole file, and nothing else of it');
+    assert.ok((await brought()).got.brought.includes('recordings/r.pcm'));
+  }
 });
