@@ -10,29 +10,28 @@ function rig({copy = false} = {}) {
   const kept = {}, calls = [], site = {row: null, down: false, lose: false, deaf: false};
   const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch)};
   const open = () => ['not_taken', 'person_not_sent'].includes(site.row.ended);
-  function lock(body) {
-    const {row} = site;
-    if (body.do === 'take') return {ok: true, turn: 1};
-    if (body.do === 'send') {
+  const routes = {
+    take: () => ({ok: true, turn: 1}),
+    send: body => {
+      const {row} = site;
       if (!row || (row.attempt === body.attempt && row.ended === 'not_taken') || (row.attempt !== body.attempt && body.person && open())) site.row = {attempt: body.attempt, ended: ''};
       return site.row.attempt === body.attempt && !site.row.ended ? {ok: true} : {ok: false, status: 409, error: 'already', sent: {state: 'unknown', ended: site.row.ended}};
-    }
-    if (body.do === 'told') {
-      if (!row || (row.attempt !== body.attempt && open())) site.row = {attempt: body.attempt, ended: body.ended};
-      else if (row.attempt === body.attempt && !row.ended) row.ended = body.ended;
+    },
+    told: body => {
+      if (!site.row || (site.row.attempt !== body.attempt && open())) site.row = {attempt: body.attempt, ended: body.ended};
+      else if (site.row.attempt === body.attempt && !site.row.ended) site.row.ended = body.ended;
       return {ok: true};
-    }
-    if (body.do === 'answer') {
-      if (body.attempt && row && body.attempt !== row.attempt) return {ok: false, status: 409, error: 'settled'};
-      if (row) row.ended = body.sent ? 'person_sent' : 'person_not_sent';
+    },
+    answer: body => {
+      if (body.attempt && site.row && body.attempt !== site.row.attempt) return {ok: false, status: 409, error: 'settled'};
+      if (site.row) site.row.ended = body.sent ? 'person_sent' : 'person_not_sent';
       return {ok: true};
-    }
-    return {ok: true};
-  }
+    },
+  };
   const say = async (_, body) => {
     calls.push(body);
     if (site.down || (site.deaf && body.do === 'told')) return {ok: false};
-    const got = lock(body);
+    const got = routes[body.do]?.(body) || {ok: true};
     if (site.lose && body.do === 'send') return {ok: false};   // it reached the site; the answer did not come back
     return got;
   };

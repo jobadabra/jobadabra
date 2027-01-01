@@ -113,7 +113,7 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     return NOT_OUT.has(sent?.ended) || sent?.state === 'not_submitted' ? 'person' : 'sent';
   }
   // The attempts a permit was asked for and never answered: nothing was pressed for them, though the site may hold the job for one (a lost answer, a quit).
-  const asking = (job, attempt, open) => { const rest = (keys()[job]?.asked || []).filter(one => one !== attempt); if (open || rest.length !== (keys()[job]?.asked || []).length) keep(job, {asked: [...rest, ...(open ? [attempt] : [])].slice(-20)}); };
+  const asking = (job, attempt, open) => keep(job, {asked: [...(keys()[job]?.asked || []).filter(one => one !== attempt), ...(open ? [attempt] : [])].slice(-20)});
   /** Which of those the refusal may be about: the one the site names as another computer's, or any while the Send it holds never ended. */
   const unpressed = (job, sent) => { const asked = keys()[job]?.asked || []; return sent?.other ? asked.filter(one => one === sent.attempt) : sent?.ended ? [] : asked; };
   /**
@@ -127,20 +127,35 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     }
     return true;
   }
+  /** One request for the permit of `attempt`, noted as asked until it is answered. */
+  async function request(job, attempt, person) {
+    const name = permitName(job, attempt);
+    asking(job, attempt, true);   // noted before the request: a quit while it is on its way leaves it noted too
+    const got = await say({do: 'send', job, turn: turns.get(job), attempt, ...(person ? {person: true} : {}), ...name});
+    if (got.ok || got.status === 409) asking(job, attempt);
+    return got;
+  }
+  function granted(job, attempt, claim) {
+    if (claim) keep(job, {attempt, claim});
+    keep(job, {last: attempt, denied: '', yes: false, other: '', ...(keys()[job]?.blind ? {blind: 0} : {})});   // a repeat permit names no claim: the kept one stays
+    return '';
+  }
+  /** A refusal that may be about an attempt never pressed: says so, once. -> why the Send is refused, or null to ask again. */
+  async function held(job, sent, freed) {
+    const never = freed ? [] : unpressed(job, sent);
+    if (!never.length) return refusal(job, sent);
+    return await notPressed(job, never) ? null : 'silent';
+  }
   async function permit(job, attempt, person) {
     let freed = false;
     for (let tries = 0; tries < 3; tries++) {
       if (!turns.has(job)) { const refused = await take(job); if (refused) return refused; }
-      const name = permitName(job, attempt);
-      asking(job, attempt, true);   // noted before the request: a quit while it is on its way leaves it noted too
-      const got = await say({do: 'send', job, turn: turns.get(job), attempt, ...(person ? {person: true} : {}), ...name});
-      if (got.ok || got.status === 409) asking(job, attempt);
-      if (got.ok) { if (got.claim) keep(job, {attempt, claim: got.claim}); keep(job, {last: attempt, denied: '', yes: false, other: '', ...(keys()[job]?.blind ? {blind: 0} : {})}); return ''; }   // a repeat permit names no claim: the kept one stays
+      const got = await request(job, attempt, person);
+      if (got.ok) return granted(job, attempt, got.claim);
       if (got.status !== 409) return 'silent';
       if (got.error === 'old_turn') { turns.delete(job); continue; }   // our server had it meanwhile (a sleep, no network): taken again only when it let go
-      const never = freed ? [] : unpressed(job, got.sent);
-      if (!never.length) return refusal(job, got.sent);
-      if (!await notPressed(job, never)) return 'silent';
+      const why = await held(job, got.sent, freed);
+      if (why !== null) return why;
       freed = true;
     }
     return 'server';
