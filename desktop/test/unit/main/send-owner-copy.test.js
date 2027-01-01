@@ -372,3 +372,18 @@ test('every "No" names the attempt the person was asked about: the saved run\'s,
   const theirs = rig(), chrome = theirs.start();
   for (const [how, press] of [['no', 1], ['yes', 2]]) { chrome.chromePressed(URL, {session: 's1', press}); await settle(); chrome.chromeEnded(URL, how); await settle(); assert.equal(theirs.of('answer').at(-1).attempt, theirs.of('told').filter(body => body.ended === 'no_word').at(-1).attempt, how); }
 });
+
+// Codex on #5584: confirmed before the job's link was read, the word left without its Chrome mark, and the site claimed nothing.
+test('a press in their own Chrome that is confirmed before the job\'s link is read still says it was in Chrome; without a link it says nothing of that', async () => {
+  for (const how of ['confirmed', 'yes']) {
+    let read;
+    const w = rig({keyOf: () => new Promise(done => { read = done; })}), owner = w.start();
+    owner.chromePressed(URL, {session: 's1', press: 1}); owner.chromeEnded(URL, how);
+    await settle(); read(KEY); await settle(); await settle(); await settle();   // two words leave after it, one behind the other
+    const sent = w.of('told').filter(body => body.ended === 'confirmed');
+    assert.deepEqual(sent.map(body => [body.chrome, body.urlKey]), [[true, KEY]], how);
+  }
+  const none = rig({keyOf: async () => ''}), owner = none.start();
+  owner.chromePressed(URL, {session: 's1', press: 1}); owner.chromeEnded(URL, 'confirmed'); await settle();
+  assert.deepEqual(none.of('told').map(body => [body.ended, body.chrome, body.urlKey]), [['no_word', undefined, undefined], ['confirmed', undefined, undefined]]);
+});

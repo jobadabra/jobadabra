@@ -167,7 +167,9 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
   async function ready(word) {
     await looking.get(word.job);
     const kept = keys()[word.job];
-    if (!kept?.pressed || !kept.urlKey) return leaving(word);
+    // A press in Chrome is marked so before its link is read; with no link the mark names nothing and stays here.
+    if (!kept?.urlKey) { const {chrome: _theirs, ...plain} = word; return leaving(plain); }
+    if (!kept.pressed) return leaving(word);
     if (await silentAboutCopy(word.job)) return null;
     if (word.urlKey || !mayName()) return leaving(word);
     if (word.attempt === kept.pressed) keep(word.job, {named: kept.pressed});   // the site claims the job for it: what follows names it
@@ -277,10 +279,11 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     storage.saveSettings({chromeSends: rest});
     if (how === 'no') deny(job, attempt, true);
     // `chrome` with the job named: the site claims and ends it itself, since a press in Chrome asked for no permit.
-    const mine = closing(job), sent = {do: 'told', job, attempt, ended: 'confirmed', ...(mine.urlKey ? {chrome: true, ...mine} : {})};
+    // Also while that link is still being read (`pressed`): ready() adds it before the word leaves.
+    const mine = closing(job), marked = !!mine.urlKey || keys()[job]?.pressed === attempt, sent = {do: 'told', job, attempt, ended: 'confirmed', ...(marked ? {chrome: true, ...mine} : {})};
     if (how === 'confirmed') return owe(job, sent);
     owe(job, {do: 'answer', job, sent: how === 'yes', at: now(), attempt, ...mine});
-    if (how === 'yes' && mine.urlKey) owe(job, sent);
+    if (how === 'yes' && marked) owe(job, sent);
   }
   /** This computer starts to fill the job: our server does not start it meanwhile. No answer is fine here: only the Send waits for one. */
   const hold = async url => { const job = jobCode(url); if (asks(job)) await take(job); };
