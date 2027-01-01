@@ -416,7 +416,9 @@ class Sync(server_aside.Aside, server_jobfiles.Waiting):
         return base.row_key({**data, 'id': change['id']}) if table == 'matches' else change['id']
 
     def _whole(self, table, data):
-        """The site keeps no empty field of a new row, so its row may lack some of ours."""
+        """The site keeps no empty field of a new row, so its row may lack some of ours. A section with nothing under its heading arrives without its text."""
+        if table == 'sections':
+            data = {'markdown': '', **data}
         return {**dict.fromkeys(getattr(getattr(self.stores, table, None), 'fields', ()), ''), **data}
 
     def _apply(self, table, key, data):

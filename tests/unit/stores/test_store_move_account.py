@@ -88,6 +88,16 @@ class MoveAccountTests(unittest.TestCase):
         self.assertEqual(sorted((name, body) for name, body, _ in back.applications.files(self.app)), sorted((name, body) for name, body, _ in self.account().applications.files(self.app)))
         self.assertEqual(sorted(body for _, body, _ in back.applications.files(self.app)), sorted(body for _, body, _ in held))
 
+    def test_a_heading_with_nothing_under_it_moves_and_reaches_another_computer(self):
+        self.home.applications.set_section(self.app, 'Empty', '')
+        self.assertTrue(self.move(self.account())['ok'])
+        other = self.account(folder(self))
+        other.sync.reload()
+        self.assertEqual(other.applications.sections(self.app)['Empty'], '')
+        back = sqlite.open_store(folder(self))
+        self.assertTrue(move.move(other, back)['ok'])
+        self.assertEqual(back.applications.sections(self.app)['Empty'], '')
+
     def test_a_change_the_account_refused_stops_no_way_back_and_is_kept_in_a_file(self):
         account = self.account()
         self.assertTrue(self.move(account)['ok'])
