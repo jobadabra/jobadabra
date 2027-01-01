@@ -692,6 +692,7 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); font: inherit; color: inherit; cursor: pointer; }
 .ui-choice:hover:not(:disabled):not(.is-selected) { border-color: var(--muted); background: var(--surface-2); }   /* the picked card keeps its own border (owner, 30 Dec 2026) */
 .ui-choice.is-selected { border-color: var(--signal-edge); box-shadow: 0 0 0 1px var(--signal-edge); background: var(--signal-soft); }
+.ui-choice.is-open { border-color: var(--muted); background: var(--surface-2); }   /* opened to read, not in use: no tick, no accent */
 .ui-choice.is-disabled { cursor: not-allowed; opacity: .6; }
 .ui-choice-text { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; padding-right: var(--sp-5); }
 .ui-choice-text b { font-size: var(--fs-md); }
@@ -700,6 +701,7 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
   place-items: center; border-radius: 50%; background: var(--signal-solid); color: var(--on-signal); visibility: hidden; }
 .ui-choice-check svg { width: 14px; height: 14px; }
 .ui-choice.is-selected .ui-choice-check { visibility: visible; }
+.ui-choice.is-open .ui-choice-check { visibility: hidden; }
 
 .aon-need { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .aon-need p { margin: 2px 0 0; }

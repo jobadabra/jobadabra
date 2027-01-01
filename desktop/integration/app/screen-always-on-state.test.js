@@ -18,7 +18,7 @@ before(() => {
     await kit.until(() => shared.hosted && document.querySelector('[data-run-mode].is-active'), 'the first read, and Settings drawn from it');
     const press = mode => document.querySelector(`[data-run-mode="${mode}"]`).click();
     const see = () => ({mode: document.querySelector('[data-run-mode].is-active')?.dataset.runMode, text: document.getElementById('run-mode-text').textContent,
-      picked: document.querySelector('#aon-choices [aria-checked="true"]')?.dataset.choice, oursShown: !document.getElementById('setting-hosted').hidden, line: document.getElementById('hosted-status').textContent});
+      picked: document.querySelector('#aon-choices [data-opened]')?.dataset.choice, oursShown: !document.getElementById('setting-hosted').hidden, line: document.getElementById('hosted-status').textContent});
     const state = more => { shared.hosted = {...shared.hosted, ...more}; window.dispatchEvent(new Event(READ)); };
     const out = {missed};
     (await import('./pages/always-on-choice.js')).pick('own');

@@ -84,16 +84,26 @@ function logoTile(name, on) {
   return node;
 }
 
-export function choiceCards(choices, {selected = null, onPick = () => {}, label = ''} = {}) {
+// The card's own button and its states, without its content.
+function choiceButton(choice, {on, opened, many}) {
+  const card = el('button', `ui-choice${on ? ' is-selected' : ''}${!on && opened ? ' is-open' : ''}${choice.disabled ? ' is-disabled' : ''}${choice.size ? ` is-${choice.size}` : ''}`);
+  Object.assign(card, {type: 'button', disabled: !!choice.disabled});
+  card.dataset.choice = choice.id;
+  if (many) card.setAttribute('aria-pressed', String(on));
+  else { card.setAttribute('role', 'radio'); card.setAttribute('aria-checked', String(on)); }
+  if (opened) card.dataset.opened = '';
+  return card;
+}
+
+// `selected`: one id, a list or null. Why (1 Jan 2027): a radiogroup allows one checked radio, so two ways in use (Always on running both) are pressed buttons in a group. `opened`: the card whose details show below without being the one in use (Settings → Always on): its own look, no tick.
+export function choiceCards(choices, {selected = null, opened = null, onPick = () => {}, label = ''} = {}) {
   const group = el('div', 'ui-choices');
-  group.setAttribute('role', 'radiogroup');
+  const ids = [].concat(selected), many = ids.length > 1;
+  group.setAttribute('role', many ? 'group' : 'radiogroup');
   if (label) group.setAttribute('aria-label', label);
   for (const choice of choices) {
-    const card = el('button', `ui-choice${choice.id === selected ? ' is-selected' : ''}${choice.disabled ? ' is-disabled' : ''}${choice.size ? ` is-${choice.size}` : ''}`);
-    Object.assign(card, {type: 'button', disabled: !!choice.disabled});
-    card.dataset.choice = choice.id;
-    card.setAttribute('role', 'radio');
-    card.setAttribute('aria-checked', String(choice.id === selected));
+    const on = ids.includes(choice.id);
+    const card = choiceButton(choice, {on, opened: choice.id === opened, many});
     const text = el('span', 'ui-choice-text');
     // badge: [text, tone], a pill beside the title (Settings → Apply's "Best quality" / "More applications, lower quality").
     const title = choice.badge ? el('span', 'ui-choice-title') : el('b', '', choice.title);
@@ -102,7 +112,7 @@ export function choiceCards(choices, {selected = null, onPick = () => {}, label 
     if (choice.note) text.append(el('span', 'ui-choice-note small', choice.note));
     const check = el('span', 'ui-choice-check');
     check.append(icon('tick'));
-    card.append(choice.logo ? logoTile(choice.logo, choice.id === selected) : tile(choice.icon, choice.id === selected ? 'signal' : 'neutral'), text, check);
+    card.append(choice.logo ? logoTile(choice.logo, on) : tile(choice.icon, on ? 'signal' : 'neutral'), text, check);
     card.addEventListener('click', () => onPick(choice.id));
     group.append(card);
   }
