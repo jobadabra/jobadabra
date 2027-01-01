@@ -62,7 +62,8 @@ def _untouched(job, applications):
 
 def _placed_plainly(data):
     """The locations the search has placed outright (data/place_triage.json, every search they were asked for): for these, nothing reads the posting text again.
-    One not there, or placed as naming no town ('vague'), keeps its text: src/ai/place_triage.py reads the job's place from it (its hash)."""
+    One not there, placed as naming no town ('out:vague') or a plain 'out' (not asked about that yet) keeps its text: src/ai/place_triage.py may
+    still read the job's place from it (its hash)."""
     try:
         found = json.loads((data / 'place_triage.json').read_text())
     except (OSError, ValueError):
@@ -71,7 +72,7 @@ def _placed_plainly(data):
     for kept in found.values():
         for place, verdict in kept.items():
             verdicts.setdefault(place, []).append(str(verdict))
-    return {place for place, said in verdicts.items() if not any('vague' in one for one in said)}
+    return {place for place, said in verdicts.items() if not any(one == 'out' or 'vague' in one for one in said)}
 
 
 def _database(path, rows, now, plainly):

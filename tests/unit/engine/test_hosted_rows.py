@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from src import digest, hosted_database, hosted_rows, hosted_run, store
-from src.ai import score
+from src.ai import place_triage, score
 from src.ai.place_triage import norm
 from src.sources import describe
 from src.stores import matches_sync
@@ -150,30 +150,24 @@ class Rows(unittest.TestCase):
         self.assertEqual(self.run_once([job(1), job(2)], True, [])[0], 'ok')
         self.assertEqual(self.run_once([job(2)], True, [])[0], 'ok')
 
-    def test_an_application_the_old_state_file_already_holds_is_replaced_not_doubled(self):
+    def test_a_first_run_with_an_old_state_file_keeps_one_application_and_sends_what_the_account_lacks(self):
         folder = Path(tempfile.mkdtemp())
         records = {'applications': {'a1': (1, {'url': job(1)['url'], 'stage': 'Applied', 'title': 'Role 1', 'company': 'Example'})}}
-        hosted_database.take_records(folder, records)   # what the state file left behind
-        hosted_database.take_records(folder, records)
+        hosted_database.take_records(folder, records)   # the state file: this application, and a match and an employer the account never got
+        stores = hosted_database._open(folder)
+        stores.matches.upsert({'url': job(2)['url'], 'title': 'Role 2', 'company': 'Example', 'fit': 80, 'status': 'Open'})
+        stores.employers.add({'name': 'Old Employer'})
+        stores.matches.db.close()
+        before = hosted_database.take_records(folder, records)
+        ops = {op['table']: op for op in hosted_database.record_ops(folder, before, records)}
         with closing(sqlite3.connect(folder / 'data' / 'tracker.sqlite')) as db:
             self.assertEqual(db.execute('SELECT stage FROM applications').fetchall(), [('Applied',)])
+        self.assertEqual((ops['matches']['base'], ops['matches']['set']['title'], ops['matches']['set']['fit']), (0, 'Role 2', 80))
+        self.assertEqual((ops['employers']['base'], ops['employers']['set']['name']), (0, 'Old Employer'))
 
-    def test_what_only_the_old_state_file_held_reaches_the_account_whole(self):
-        folder = Path(tempfile.mkdtemp())
-        (folder / 'data').mkdir(parents=True)
-        stores = hosted_database._open(folder)
-        stores.matches.upsert({'url': job(1)['url'], 'title': 'Role 1', 'company': 'Example', 'fit': 80, 'status': 'Open'})
-        stores.matches.db.close()
-        before = hosted_database.take_records(folder, {})   # the account has no row for it
-        [op] = hosted_database.record_ops(folder, before, {})
-        self.assertEqual((op['table'], op['base'], op['set']['title'], op['set']['fit']), ('matches', 0, 'Role 1', 80))
-
-    def test_finds_cut_off_in_the_middle_leave_no_match_row(self):
-        self.server.bodies_left = 1
-        with mock.patch.object(hosted_database, 'OPS', 1):
-            status, _ = self.run_once([job(1), job(2)], True, [])
-        self.assertEqual(status, 'failed')
-        self.assertEqual(self.server.records.get('matches', {}), {})
+    def test_a_read_that_says_more_and_stands_still_stops_with_an_error(self):
+        with self.assertRaisesRegex(RuntimeError, 'did not move past 7'):
+            hosted_database.read_records('https://example.test', 'HR1.r.t', lambda url, token, body: {'changes': [], 'rev': 7, 'more': True})
 
     def test_seeing_a_job_again_does_not_rewrite_it(self):
         folder = Path(tempfile.mkdtemp())
@@ -202,17 +196,19 @@ class Rows(unittest.TestCase):
         folder = Path(tempfile.mkdtemp())
         db = store.connect(folder / 'data' / 'jobs.sqlite')
         db.executescript(score.SCORES_TABLE)
-        for n, location, scored in ((1, 'Geneva', True), (2, 'Switzerland', True), (3, 'Geneva', False)):
+        for n, location, scored in ((1, 'Geneva', True), (2, 'Switzerland', True), (3, 'Geneva', False), (4, 'Vaud', True), (5, 'Lyon', True)):
             found, _ = store.upsert_job(db, job(n, location=location), 'Example board', now=NOW)
             if scored:
                 db.execute('INSERT INTO scores VALUES (?, 1, ?, ?, ?, ?)', (found, 'h', 'fake', NOW, json.dumps({'score': 80, 'reason': 'fits'})))
         db.commit()
-        (folder / 'data' / 'place_triage.json').write_text(json.dumps({'search': {norm('Geneva'): 'in', norm('Switzerland'): 'out:vague'}}))
+        with mock.patch.object(place_triage, 'STORE', folder / 'data' / place_triage.STORE.name):   # written as a search writes it
+            place_triage._keep('search', {norm('Geneva'): 'in', norm('Switzerland'): 'out:vague', norm('Vaud'): 'out', norm('Lyon'): 'out:clear'})
         again = Path(tempfile.mkdtemp())
         hosted_rows.build(again, hosted_rows.dump(folder, hosted_rows.datetime.fromisoformat(NOW)))
         trimmed = store.connect(again / 'data' / 'jobs.sqlite')
         texts = {row['url'][-1]: bool(row['description']) for row in trimmed.execute('SELECT url, description FROM jobs')}
-        self.assertEqual(texts, {'1': False, '2': True, '3': True})   # kept: a place read from the text, and a job not scored yet
+        # kept: a place read from the text (2), a job not scored yet (3), a plain 'out' nobody has asked about yet (4)
+        self.assertEqual(texts, {'1': False, '2': True, '3': True, '4': True, '5': False})
 
         def records(database):
             fits = score.load(database)

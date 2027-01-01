@@ -84,8 +84,10 @@ def read_records(site, token, call=_call):
             else:
                 found[change['id']] = (change['rev'], change['data'])
         before, since = since, page.get('rev', since)
-        if not page.get('more') or since == before:   # a site that says "more" and stands still ends the read, not the run's time
+        if not page.get('more'):
             return tables
+        if since == before:   # a half-read account would be searched as if the rest did not exist
+            raise RuntimeError(f'the database says there is more but its revision did not move past {since}')
 
 
 def _local(stores):
