@@ -3,9 +3,10 @@ name: CI · PR labels (reusable)
 # jobadabra, so copies can't drift"). A repo's pr-labels.yml is only the caller: the `on:` block, the run name and the permissions (templates/org-repo/pr-labels.yml, identical in jobadabra, jobadabra-web,
 # jobadabra-lab and jobadabra-benchmarks; the weekly org check reports a drift).
 # Called with `uses: jobadabra/jobadabra/.github/workflows/pr-labels-shared.yml@main` (pr-body-check.yml is the same pattern); github.event is the CALLER's event. The scripts are read from this repo's main, never from a PR.
-# Labels: merge conflict (tools/conflict-label.mjs), "Codex: …" (tools/codex-label.mjs), "Claude: …" (tools/claude-label.mjs) and the end of "Working on PR comments" at a push (tools/pr-labels.mjs).
+# Labels: merge conflict (tools/conflict-label.mjs), "Codex: …" (tools/codex-label.mjs), "Gitar: …", "Claude: …" (tools/claude-label.mjs) and the end of "Working on PR comments" at a push (tools/pr-labels.mjs).
 #   gh calls go through tools/gh_retry.py (one retry on GitHub's 500/502/503/504).
-# Gitar was cancelled (31 Dec 2026): its labels are no longer set. The callers still listen for its events (check_run, pull_request_review); the job below skips them, so the four repos need no change.
+# "Gitar: …" (tools/gitar-label.mjs; owner, 1 Jan 2027: "Let's add the gitar PR label back", labels only: nothing waits for it, nothing asks Gitar). Gitar can close a finding or approve by only editing its
+#   comment, which starts no event: its check ending does (check_run), and only the PRs whose head is that commit are read.
 on:
   workflow_call:
 
@@ -28,7 +29,9 @@ jobs:
       github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'pull_request_target' ||
-      (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.user.login == 'chatgpt-codex-connector[bot]')
+      (github.event_name == 'pull_request_review' && github.event.review.user.login == 'gitar-bot[bot]') ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request && (github.event.comment.user.login == 'chatgpt-codex-connector[bot]' || (github.event.action == 'created' && github.event.comment.user.login == 'gitar-bot[bot]'))) ||
+      (github.event_name == 'check_run' && contains(github.event.check_run.app.slug, 'gitar'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15   # a hang guard: the two steps took 267 s at the very worst, queue included, in the last 30 runs of each
     steps:
@@ -39,6 +42,7 @@ jobs:
           sparse-checkout: |
             tools/conflict-label.mjs
             tools/pr-labels.mjs
+            tools/gitar-label.mjs
             tools/codex-label.mjs
             tools/claude-label.mjs
             tools/claude-review.mjs
@@ -52,6 +56,13 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}   # empty on a push to main: every open PR
         run: node tools/conflict-label.mjs
+      - name: Set the Gitar label of the PR its check ran on
+        if: ${{ !cancelled() && github.event_name == 'check_run' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.event.check_run.head_sha }}   # the check's own payload rarely lists its PRs (5 Nov 2026): the commit's open PRs are read instead
+        run: node tools/gitar-label.mjs head "$SHA"
       # Why (13 Nov 2026, cr 2a; owner: "replace Gitar with Claude Code review"): a push moves the head past the reviewed one, so "Claude: approved" becomes "· not re-reviewed" here; the review job writes the verdict itself
       #   (a review posted with the Actions token starts no event). jobadabra only until the callers of the other repos land (cr PR 3). TODO(AI): drop the repository test then (13 Nov 2026).
       - name: Set the Claude label of the PR
@@ -90,6 +101,13 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number || github.event.issue.number || 'all' }}
         run: node tools/codex-label.mjs "$PR"
+      - name: Set the label from Gitar's verdict
+        if: ${{ !cancelled() && github.event_name != 'check_run' && github.event.comment.user.login != 'chatgpt-codex-connector[bot]' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number || 'all' }}   # a push to main and the tick have none: every open PR
+        run: node tools/gitar-label.mjs "$PR"
       - name: End the "Working on PR comments" mark of an earlier push
         if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request_target') }}
         env:
