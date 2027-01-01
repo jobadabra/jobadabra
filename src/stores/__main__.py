@@ -77,14 +77,14 @@ def in_app_folder(path, env=None):
     return found
 
 
-def account_call(stores, entity, method, kwargs):
-    """The account store's own entities (src/stores/server_files.py). Bytes never cross the bridge: a file is read from and written to a path in the app's folder."""
-    if (entity, method) == ('files', 'put') and set(kwargs) in ({'name', 'path'}, {'name', 'path', 'from', 'size'}):
+def account_files(stores, method, kwargs):
+    """The account's files (account_call). A path outside the app's folder, or a call not listed here, raises PermissionError."""
+    if method == 'put' and set(kwargs) in ({'name', 'path'}, {'name', 'path', 'from', 'size'}):
         with in_app_folder(kwargs['path']).open('rb') as handle:   # one piece of a large file: `size` bytes from `from`
             handle.seek(int(kwargs.get('from', 0)))
             body = handle.read(int(kwargs.get('size', -1)))
         return stores.files.put('', kwargs['name'], body)
-    if (entity, method) == ('files', 'get') and set(kwargs) == {'name', 'path'}:
+    if method == 'get' and set(kwargs) == {'name', 'path'}:
         data = stores.files.get('', kwargs['name'])
         if data is None:
             return False
@@ -92,14 +92,21 @@ def account_call(stores, entity, method, kwargs):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         return True
-    if (entity, method) == ('files', 'list') and not kwargs:
+    if method == 'list' and not kwargs:
         return stores.files.list()
-    if (entity, method) == ('files', 'held') and not kwargs:
+    if method == 'held' and not kwargs:
         return stores.files.held()
-    if (entity, method) == ('files', 'gone') and set(kwargs) == {'names'}:
+    if method == 'gone' and set(kwargs) == {'names'}:
         return stores.files.gone(kwargs['names'])
-    if (entity, method) == ('files', 'delete') and set(kwargs) == {'name'}:
+    if method == 'delete' and set(kwargs) == {'name'}:
         return stores.files.delete('', kwargs['name'])
+    raise PermissionError(f'not callable: files.{method}')
+
+
+def account_call(stores, entity, method, kwargs):
+    """The account store's own entities (src/stores/server_files.py). Bytes never cross the bridge: a file is read from and written to a path in the app's folder."""
+    if entity == 'files':
+        return account_files(stores, method, kwargs)
     if (entity, method) == ('settings', 'get') and set(kwargs) == {'id'}:
         return stores.settings.get(kwargs['id'])
     if (entity, method) == ('settings', 'set') and set(kwargs) == {'id', 'data'}:
