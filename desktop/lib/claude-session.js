@@ -66,7 +66,7 @@ export function prompt(url, {auditFile, session = '', inApp = false}) {
   const identity = 'Use only the applicant details given here; never a name, e-mail address, phone number, country, city, street address or other location from any other context (such as an account you are signed in with): when a detail is not given, leave it empty. ';   // every claude session carries its account e-mail (11 Oct 2026)
   const mark = session ? `#jobpilotto-fill=${session}` : '#jobpilotto-fill';   // the id makes the tab this session's from its first page
   // Why (Scout feed coverage, 1 Jan 2027): with the data moved out of Notion, Claude's own Notion connector still reaches the old pages, past the app's guard, and could write there.
-  const home = inApp ? "My data is in the Jobadabra app. Never use Notion, whatever the skill file says about it: no Notion tool, search or page. What is there is old, and nothing may be written there. The --context call below has the kit, the Profile and the answers. " : '';
+  const home = inApp ? "My data is in the Jobadabra app. Never use Notion, whatever the skill file says about it: no Notion tool, search or page. What is there is old, and nothing may be written there. The --context call below has the kit, the Profile and the answers. " : '';   // about Notion
   const handoff = `Open the form tab yourself, once: tabs_context_mcp with createIfEmpty true, then navigate that tab to ${url}${mark} ` +
     `(keep the ${mark} at the end, it arms the Jobadabra extension on the tab, which then fills the form by itself; whenever you navigate that tab to another address yourself, put ${mark} at the end of that address too, or the tab stops being part of this application). It is the ` +
     'only tab for this application: never open a second one. On each page, if <html> has data-jobpilotto-hook, read ' +
@@ -78,7 +78,7 @@ export function prompt(url, {auditFile, session = '', inApp = false}) {
     'Never trigger the extension\'s fill yourself. Work only from the form in Chrome and the --context output: don\'t read this repo\'s tests, config or README, ' +
     'and report as needing my attention only a control on the form. ';
   return `${identity}Use the apply-to-job skill to apply to this job: ${url}. ${home}Don't ask me questions or discuss the skill file — just follow it: ` +
-    (inApp ? 'take the drafted kit from the --context call below, get to' : 'pull the drafted kit from Notion Applications for this job URL, get to') +
+    (inApp ? 'take the drafted kit from the --context call below, get to' : 'pull the drafted kit from Notion Applications for this job URL, get to') +   // about Notion
     ' the actual form in the open tab (claude-in-chrome) ' +   // about Notion
     `as the skill's "Reaching the form" section says, in that same tab: when the page is a job board's or only links out, follow its Apply / Apply now buttons to ` +
     "the employer's site, and create an account or sign in there if it asks (password from python3 -m src.ai.passwords, pasted from the clipboard, " +
