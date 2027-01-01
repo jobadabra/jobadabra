@@ -31,6 +31,15 @@ export const scheduledRun = ({mode, trigger, employers = false, note = ''}) => m
 export const besideSteps = (storage, onLine, signal, press, steps, {turn = takeScheduledRead} = {}) => (ownPress(press) ? withBeside(storage, onLine, signal, steps)
   : scheduledRun(press) && registered && turn(storage) ? withBeside(storage, onLine, signal, steps, {boards: null}) : steps());
 
+/**
+ * The scheduled LinkedIn read alone, for a Mac whose search our servers run (owner, 15 Dec 2026: a scheduled Find jobs reads it, at most twice a day).
+ * -> (onLine, signal) => Promise, or null when there is no turn; the turn is counted when this returns a read. No engine search and no job boards.
+ */
+export function linkedinTurn(storage, {turn = takeScheduledRead, ...options} = {}) {
+  if (!registered || !turn(storage)) return null;
+  return (onLine, signal) => withBeside(storage, onLine, signal, async () => true, {...options, boards: null});
+}
+
 const SCORE_NEEDS_MS = 40000;   // under this much of the press left, the jobs wait for the next search (an engine step needs a few seconds to start)
 /**
  * Run `main` (the engine's steps) with the LinkedIn step and the job boards step beside it, each in its own browser, on one deadline. -> main's result, whatever the steps do.

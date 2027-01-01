@@ -22,7 +22,7 @@ import {searchFlow} from './search-flow.js';
 import {mailFlow} from './everyday-flows.js';
 import {offer as offerBrowserReads} from './refused-offer.js';
 import {save as saveNextStep} from './next-step.js';
-import {besideSteps} from './search-beside.js';
+import {besideSteps, linkedinTurn} from './search-beside.js';
 import {readAhead, stopReadAhead} from './read-ahead.js';
 import {JOB_STOPPED} from './run-failure.js';
 
@@ -204,6 +204,13 @@ export function insightEnded(storage) {
     storage.saveSettings({insightRetry: retry || taken(before)});   // the day's count stays; only the time goes
     return retry ? {retryAt: retry.at} : {};
   };
+}
+// The signed-in LinkedIn read on schedule while our servers run the search (lib/schedule.js linkedinDue); what it finds is scored into this Mac's store.
+export function linkedinRead(storage, onLine, trigger = 'schedule') {
+  const read = linkedinTurn(storage);
+  if (!read) return Promise.resolve({ok: true, skipped: true});   // off, signed out, paused, or today's two turns used
+  storage.saveSettings({linkedinScheduledAt: new Date().toISOString()});
+  return work(storage, 'today', onLine, read, trigger);
 }
 // A tracked task whose work is the app's own code, not an engine command (Tailor CVs): the same banner, live log, history row and result line. Not resumed after a restart.
 // Stop (owner, 7 Oct 2026: "I miss a Stop button"): doWork gets an AbortSignal and ends at its next step; the engine commands it runs are ended as for any task.

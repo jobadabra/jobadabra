@@ -22,6 +22,11 @@ export function due(settings, now = Date.now()) {
   return next != null && now >= next;
 }
 
+/** With our servers searching, this Mac still owes its signed-in LinkedIn read (the session never leaves it): once per search time, by its own mark. */
+export function linkedinDue(settings, now = Date.now()) {
+  return due(settings, now) && now - (Date.parse(settings.linkedinScheduledAt) || 0) >= cadence(settings).search * 3600 * 1000;
+}
+
 // The next Gmail check (ms): the first of the chosen times of day (Settings → How often, this Mac's time
 // zone) after the last check; in the past = due now. The first one runs soon after setup. null when off
 // or when the cloud does it.
@@ -60,13 +65,13 @@ const EVERY_MS = 10 * 60 * 1000, SETTLE_MS = 5 * 60 * 1000;
 // online(): false while no host can be reached. Then nothing starts, so a search is not counted and not shown; it is asked again every minute until the network is back.
 // Why (owner, 14 Dec 2026, asked via AskUserQuestion: "Yes, same PR"): at least 7 scheduled searches ran with no network, 5 of them ended after 2 s as failed, and each one
 // counted as the search of those 4 hours.
-// covered(): true while our servers run the search (lib/one-place.js): then this Mac does not search, and asks for the day's insight instead.
+// covered(): true while our servers run the search (lib/one-place.js): then this Mac does not search, reads only signed-in LinkedIn, and asks for the day's insight instead.
 // answers(): one small request to our site got an answer. A name that resolves is not enough: on 24 Dec 2026 the names resolved (from the cache) while every read said "fetch failed".
 // settled(): true once the app's own start-up work is done (no engine process runs). The search the app catches up at its start waits for two quiet looks in a row, at most
 // SETTLE_MS; never a later check, never the person's own Find jobs press. While it waits, the window says "due now", as for any check a few minutes past its time.
 // Why (A306, 24 Dec 2026, coordinator 27: "yes, build it as you propose"): after a restart the caught-up search started beside the start-up reads (load 708), spent 97 s of its 3 minutes before it read anything, and scored 0 of 769.
 export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}}, powerMonitor,
-  {firstCheck = 30 * 1000, covered = async () => false, online = async () => true, retryMs = 60 * 1000, clock = Date.now,
+  {linkedin = async () => {}, firstCheck = 30 * 1000, covered = async () => false, online = async () => true, retryMs = 60 * 1000, clock = Date.now,
     mailBusy = () => false, settled = () => true, answers = async () => true, settleMs = SETTLE_MS, settleEvery = 1000, pause = ms => new Promise(done => setTimeout(done, ms))} = {}) {
   let busy = false, retry = null, mailRetry = null, stopped = false, atStart = true;
   const settle = async () => {
@@ -131,6 +136,7 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
       const servers = (due(storage.settings()) || insightDue(storage.settings(), clock())) && await covered();
       if (!stopped && due(storage.settings()) && !servers && !await searchNow()) return;
       if (!retrying) await runDueMail();
+      if (!stopped && servers && linkedinDue(storage.settings())) await linkedin();
       if (!stopped && servers && insightDue(storage.settings(), clock())) await insight();
       const at = Date.parse(storage.settings().insightRetry?.at || '') - clock();   // the try lands at the minute the person was told, not at the next 10-minute check
       if (at > 0 && at < EVERY_MS) setTimeout(check, at);
