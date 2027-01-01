@@ -186,9 +186,12 @@ def run(site, token, folder, search=None):
         if rows and rows.moved():
             moved = hosted_inputs.given(rows.records)
         else:
-            rows = None   # not moved, or its move is still filling: the run goes on as before
+            # Not moved, or its move is still filling: no row is touched, memory included (the agreed /api/store/run rule). Only a moved account's
+            # search writes memory rows, so there are none to leave behind.
+            rows = None
         if not (rows and rows.pull()):
-            pull_state(site, token, folder)   # none yet on the first run: the stores start empty
+            # No memory rows yet: the runs' own saved state (never a Mac upload) is read, and this run's save turns it into rows. None on a first run.
+            pull_state(site, token, folder)
         if rows:
             rows.pull_records()   # before the config: what the person sent now wins over the account's older board rows
         configured = pull_config(site, token, folder, moved)

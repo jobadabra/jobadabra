@@ -13,7 +13,8 @@ def _row(records, table, name):
 
 
 def given(records):
-    """-> {search, profile, cv, boards} from a moved account's rows; a missing search or boards row is empty. Raises NoProfile: an old upload never stands in."""
+    """-> {search, profile, cv, boards} from a moved account's rows; a missing search or boards row is empty. Raises NoProfile: an old upload never stands in.
+    `cv` is empty as in the upload (desktop/lib/hosted-search.js sends ''): the search scores against the Profile and no CV leaves the Mac for it."""
     profile = str(_row(records, 'texts', 'profile').get('markdown') or '')
     if not profile.strip():
         raise NoProfile('your account has moved to our database, but there is no Profile in it')
