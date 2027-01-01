@@ -255,7 +255,7 @@ test('the phones that were allowed go with the copy, the ones asked and the ones
   const {storage} = rig();
   storage.saveSettings({storeAsked: {copy: true, phones: ['1:p1'], reads: ['p1'], no: ['p2']}});
   forgetPhones(storage);
-  assert.deepEqual(storage.settings().storeAsked, {copy: true, phones: [], reads: [], no: []});
+  assert.deepEqual(storage.settings().storeAsked, {copy: true, phones: [], reads: [], waiting: [], no: []});
 });
 
 test('the time of the last copy ends with that copy, wherever it was deleted, and stays through a yes to changed words', async () => {

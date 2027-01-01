@@ -163,3 +163,13 @@ test('the window is told when what the card shows changes, and not when nothing 
   await unread.run();   // the jobs were not read: nothing new to say
   assert.equal(told.length, 1);
 });
+
+test('the first round says it is reading, then how much of the push is sent, and nothing once it ends', async () => {
+  const seen = [], mine = {};
+  const storage = {settings: () => mine, saveSettings: patch => Object.assign(mine, patch), readText: () => '', writeText: () => {}};
+  const run = createStoreRun(storage, {env: {JOBADABRA_SERVER_STORE: '1'}, log: () => {}, lists: async () => null, moved: () => seen.push(run.state().progress || null),
+    parts: {agreed: () => true, copyKept: () => false, readTables: async () => ({applications: [], matches: []}), readLinks: async () => ({}), pushStore: async (_, {onProgress}) => { onProgress({sent: 200, total: 400}); return {ok: true, sent: 400}; }}});
+  await run.run();
+  assert.deepEqual(seen, [{step: 'reading'}, {step: 'sending', sent: 200, total: 400}, null]);
+  assert.equal(run.state().progress, undefined);
+});

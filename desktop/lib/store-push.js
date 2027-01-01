@@ -185,7 +185,9 @@ async function onlyDeletes(storage, state, post, counts) {
 
 async function send(storage, state, post, counts) {
   const save = () => storage.writeText(STATE_FILE, JSON.stringify(state));
-  let again = false;
+  let again = false, through = 0;
+  const total = state.pending.length, progress = () => { if (total > 1) counts.progress?.({sent: through, total}); };   // the card's bar: this push's own changes, never a guess
+  progress();
   for (const batch of batches(state.pending)) {
     if (!storeConsent.agreed(storage)) return 'no consent';   // taken back while we were sending
     save();   // the opIds are on disk before they leave
@@ -205,6 +207,8 @@ async function send(storage, state, post, counts) {
     }
     state.pending = [...state.pending.filter(item => !done.has(item.op.opId)), ...more];   // a second try is on disk with the result that asks for it
     again ||= more.length > 0;
+    through += batch.length;
+    progress();
     if ([...results.values()].some(result => result.why === 'full')) return onlyDeletes(storage, state, post, counts);
     save();
   }
@@ -218,14 +222,14 @@ function notTaken(state, {refused, invalid}) {
   return {...(differs ? {differs} : {}), ...(invalid ? {invalid} : {}), ...(Object.keys(state.braked).length ? {held: MANY_GONE} : {})};
 }
 
-async function run(storage, {tables, lists, made, changed, language = 'en', now = Date.now, post = sitePost(storage), ask = () => storeConsent.consentState(storage)}) {
+async function run(storage, {tables, lists, made, changed, onProgress, language = 'en', now = Date.now, post = sitePost(storage), ask = () => storeConsent.consentState(storage)}) {
   const refused = reason => ({ok: false, reason, sent: 0});
   if (!storeConsent.agreed(storage)) return refused('no consent');
   // Asked first: another computer may have withdrawn (which deletes the copy) and agreed again. The site's own date of the yes then differs, and everything is sent anew.
   const site = await ask().catch(() => null);
   if (!site?.open) return refused('offline');
   if (!storeConsent.agreed(storage)) return refused('no consent');
-  const state = load(storage, storage.settings().storeConsent?.yes?.at || ''), counts = {sent: 0, refused: 0, invalid: 0, now};
+  const state = load(storage, storage.settings().storeConsent?.yes?.at || ''), counts = {sent: 0, refused: 0, invalid: 0, now, progress: onProgress};
   const stop = reason => ({ok: false, reason, sent: counts.sent});
   follow(state, tables?.store);
   // What was on its way when we last stopped goes first, with the same opIds.
@@ -263,7 +267,7 @@ function follow(state, store) {
 }
 /**
  * Sends what changed since the last time. `tables`: recordsOf's (a table left out is not touched); `lists`, `made`, `language`: the phone's lists
- * and the locked copy's own date; `changed`: the person's own changes by link key (lib/store-age.js byKey); `post(ops)`: the route; `ask()`: lib/store-consent.js consentState. -> {ok, sent, held?: 'many gone'} or {ok: false, reason: 'no consent' | 'not trusted' | 'taken' | 'restarted' | 'offline' | 'busy', sent}. One push at a time:
+ * and the locked copy's own date; `changed`: the person's own changes by link key (lib/store-age.js byKey); `onProgress({sent, total})`: changes the site has answered; `post(ops)`: the route; `ask()`: lib/store-consent.js consentState. -> {ok, sent, held?: 'many gone'} or {ok: false, reason: 'no consent' | 'not trusted' | 'taken' | 'restarted' | 'offline' | 'busy', sent}. One push at a time:
  * a call made while one runs waits for it and then runs.
  */
 export function pushStore(storage, options = {}) {

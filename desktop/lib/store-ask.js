@@ -5,7 +5,7 @@ import * as storeConsent from './store-consent.js';
 /** The version of the phone question's words (renderer/store-consent-words.js): what a phone was asked with is kept, so changed words are asked again. */
 export const PHONE_WORDS_VERSION = 1;
 const under = id => `${PHONE_WORDS_VERSION}:${id}`;
-const asked = storage => ({copy: false, phones: [], reads: [], no: [], unsure: [], ...storage.settings().storeAsked});
+const asked = storage => ({copy: false, phones: [], reads: [], no: [], unsure: [], waiting: [], ...storage.settings().storeAsked});
 /** Answered once before this computer changed accounts (lib/account-move.js): what our site allows it there is not known here. */
 const movedWith = (storage, id) => !!storage.settings().storePhonesMoved?.includes(id);
 
@@ -36,7 +36,20 @@ export function shown(storage, {question, id}) {
 export function setReads(storage, id, allow) {
   shown(storage, {question: 'phone', id});
   const mine = asked(storage), reads = without(mine.reads, id), no = without(mine.no, id);
-  storage.saveSettings({storeAsked: {...mine, reads: allow ? [...reads, id] : reads, no: allow ? no : [...no, id], unsure: without(mine.unsure, id)}});
+  storage.saveSettings({storeAsked: {...mine, reads: allow ? [...reads, id] : reads, no: allow ? no : [...no, id], unsure: without(mine.unsure, id), waiting: without(mine.waiting, id)}});
+}
+
+/** The person pressed Allow before our servers hold anything from this computer: kept, and sent after the first round (lib/phone-link.js sendWaiting). Asked, so the question does not come again. */
+export function setWaiting(storage, id) {
+  shown(storage, {question: 'phone', id});
+  const mine = asked(storage);
+  storage.saveSettings({storeAsked: {...mine, no: without(mine.no, id), unsure: without(mine.unsure, id), waiting: [...without(mine.waiting, id), id]}});
+}
+export const waiting = storage => asked(storage).waiting;
+/** Our site said a clear "no" to a kept Allow: it is not sent again, and the phone is on record as not allowed. */
+export function dropWaiting(storage, id) {
+  const mine = asked(storage);
+  storage.saveSettings({storeAsked: {...mine, waiting: without(mine.waiting, id), no: [...without(mine.no, id), id]}});
 }
 
 /** A yes for this phone is on its way, and until the site answers it may or may not hold: neither "on" nor "off" is on record. */
@@ -53,10 +66,11 @@ export function setRefused(storage, id, before) {
   storage.saveSettings({storeAsked: {...mine, unsure: without(mine.unsure, id), no: before?.no?.includes(id) ? [...mine.no, id] : mine.no}});
 }
 
-/** -> true | false | 'unknown' (no confirmed answer on record: an earlier version's Allow, an answer that got lost, or another account since) for one phone, or null where the line says nothing: no yes to the copy, or another computer writes it or took it over (only the writer may change this). */
+/** -> true | false | 'waiting' (allowed here, not yet sent) | 'unknown' (no confirmed answer on record: an earlier version's Allow, an answer that got lost, or another account since) for one phone, or null where the line says nothing: no yes to the copy, or another computer writes it or took it over (only the writer may change this). */
 export function reads(storage, id) {
   if (!storeConsent.agreed(storage) || ['taken', 'not trusted', 'restarted'].includes(storage.settings().storeStopped)) return null;
   const mine = asked(storage);
   if (mine.reads.includes(id)) return true;
+  if (mine.waiting.includes(id)) return 'waiting';
   return !mine.no.includes(id) && (everAsked(mine, id) || mine.unsure.includes(id) || movedWith(storage, id)) ? 'unknown' : false;
 }

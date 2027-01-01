@@ -34,6 +34,9 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
   const site = (method, path, body) => (twin() ? Promise.resolve({ok: false, error: 'twin'}) : call(storage, path.startsWith('/') ? path : `${SITE_PATH}${path}`, {method, ...(body ? {body} : {})}));   // the twin holds the owner's install key: it never touches the owner's phones
   let open = null, asked = {at: -Infinity, on: false}, last = Promise.resolve();
   const queued = job => { const run = last.then(job); last = run.catch(() => {}); return run; };   // one change at a time
+  // Who may read the account's copy has its own line: it changes only settings, never the sealed file, so a press never waits behind a list upload (1 Jan 2027: 80 s, with nothing shown).
+  let chosen = Promise.resolve();
+  const choose = job => { const run = chosen.then(job); chosen = run.catch(() => {}); return run; };
   const read = () => { const sealed = storage.readText(FILE); return sealed ? {...fresh(), ...JSON.parse(storage.unseal(sealed))} : fresh(); };   // throws when this computer cannot open it: never taken for "no phones"
   const save = state => storage.writeText(FILE, storage.seal(JSON.stringify(state)));
   const newKey = () => ({name: `k${randomBytes(9).toString('base64url')}`, bytes: randomBytes(32).toString('base64')});
@@ -88,6 +91,15 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     }
     if (done.length) await site('POST', 'presses', {done});
     if (wrote) changed();
+  }
+  async function tell(id, allow) {
+    // A yes names the copy this computer knows (the site's field `store`): one started again elsewhere refuses it instead of this computer taking its place.
+    const before = storage.settings().storeAsked || null;
+    if (allow) storeAsk.setUnknown(storage, id);   // first: the site may take it and the answer be lost
+    const done = said('account copy', await site('PUT', '/api/app/phone/store', {id, allow, ...(allow ? storeId.asked(storage) : {})}));
+    if (done.ok) storeAsk.setReads(storage, id, allow);
+    else if (allow && done.status >= 400 && done.status < 500) storeAsk.setRefused(storage, id, before);
+    return done.ok ? {ok: true} : {ok: false, error: done.error};
   }
   /** No code was ever made here, and nothing is kept or owed. A file that cannot be opened counts as used. */
   const neverUsed = () => { try { const state = read(); return !state.used && !state.phones.length && !state.owed.length && !state.all; } catch { return false; } };
@@ -155,17 +167,26 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
      * One press for one phone: may it read the account's copy on our servers (`allow` false takes it back). Called only by the person's own "Allow" (renderer/store-consent-ask.js askPhoneCopy).
      * Only a phone in this computer's list, and a yes only while the person's own yes to the copy stands. -> {ok} or {ok: false, error: 'off' | 'not this computer' | 'no consent' | the site's}.
      */
-    storeAccess: (id, allow) => queued(async () => {
+    storeAccess: (id, allow) => choose(async () => {
       if (!storeConsent.storeOn()) return {ok: false, error: 'off'};
       if (!read().phones.some(phone => phone.id === id)) return {ok: false, error: 'not this computer'};
       if (allow === true && !storeConsent.agreed(storage)) return {ok: false, error: 'no consent'};
-      // A yes names the copy this computer knows (the site's field `store`): one started again elsewhere refuses it instead of this computer taking its place.
-      const before = storage.settings().storeAsked || null;
-      if (allow === true) storeAsk.setUnknown(storage, id);   // first: the site may take it and the answer be lost
-      const done = said('account copy', await site('PUT', '/api/app/phone/store', {id, allow: allow === true, ...(allow === true ? storeId.asked(storage) : {})}));
-      if (done.ok) storeAsk.setReads(storage, id, allow === true);
-      else if (allow === true && done.status >= 400 && done.status < 500) storeAsk.setRefused(storage, id, before);
-      return done.ok ? {ok: true} : {ok: false, error: done.error};
+      // Why (1 Jan 2027, real use): until this computer's first round ended well our site trusts no writer and answers 409, so the press is kept and sent then. Never "on" before the site says so.
+      if (allow === true && !storage.settings().storeCopiedAt) { storeAsk.setWaiting(storage, id); return {ok: true, waiting: true}; }
+      if (allow !== true && storeAsk.waiting(storage).includes(id)) { storeAsk.setReads(storage, id, false); return {ok: true}; }   // never sent, so there is nothing to take back there
+      return tell(id, allow === true);
+    }),
+    /** The kept Allows, once a round has ended well. -> {sent}: how many our site took. One it did not get waits for the next round; a clear "no" ends it. */
+    sendWaiting: () => choose(async () => {
+      let sent = 0;
+      if (!storeConsent.storeOn() || !storeConsent.agreed(storage) || !storage.settings().storeCopiedAt) return {sent};
+      for (const id of storeAsk.waiting(storage)) {
+        if (!read().phones.some(phone => phone.id === id)) continue;
+        const done = said('account copy', await site('PUT', '/api/app/phone/store', {id, allow: true, ...storeId.asked(storage)}));
+        if (done.ok) { storeAsk.setReads(storage, id, true); sent += 1; }
+        else if (done.status >= 400 && done.status < 500) storeAsk.dropWaiting(storage, id);
+      }
+      return {sent};
     }),
     /** Out here at once. -> {ok, told}: told = the site has confirmed. */
     disconnect: id => queued(async () => {
