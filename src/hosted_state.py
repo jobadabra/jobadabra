@@ -8,6 +8,7 @@ import io
 import sqlite3
 import tarfile
 import tempfile
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -46,11 +47,11 @@ def _trimmed(source, target):
     with closing(sqlite3.connect(source, timeout=10)) as old, closing(sqlite3.connect(target)) as copy:
         old.backup(copy)
         tables = {row[0] for row in copy.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if not {'jobs', 'applications'} <= tables:
+        if not {'jobs', 'applications'} <= tables or 'text_trimmed' not in {row[1] for row in copy.execute('PRAGMA table_info(jobs)')}:
             return 0
         closed = ','.join('?' * len(store.NOT_OPEN))
-        # an open job keeps its text: the scorer compares it, and a changed text is scored again
-        count = copy.execute(f"""UPDATE jobs SET description=NULL WHERE state IN ({closed}) AND description IS NOT NULL AND COALESCE(notes, '') != 'imported'
+        # an open job keeps its text: the scorer compares it, and a changed text is scored again; one that reopens is read again (text_trimmed, describe.backfill)
+        count = copy.execute(f"""UPDATE jobs SET description=NULL, text_trimmed=1 WHERE state IN ({closed}) AND description IS NOT NULL AND COALESCE(notes, '') != 'imported'
             AND id NOT IN (SELECT job_id FROM applications WHERE status NOT IN ('unreviewed', 'dismissed'))""", store.NOT_OPEN).rowcount
         copy.commit()
         copy.execute('VACUUM')
@@ -79,6 +80,7 @@ def _sizes(folder):
 
 def pack(folder, limit=STATE_MAX, target=TARGET):
     """The bytes to send. Raises TooLarge when even the trimmed copy is over `limit`."""
+    started = time.monotonic()
     folded = jobs_file.checkpoint(folder / 'data')   # each SQLite file whole, its WAL log folded in (src/jobs_file.py)
     blob = _tar(folder, folded)
     print(f'hosted run: state {len(blob) / MB:.1f} MB of {limit / MB:.0f}')
@@ -89,7 +91,7 @@ def pack(folder, limit=STATE_MAX, target=TARGET):
         copy, jobs = Path(temp) / JOBS, folder / 'data' / JOBS
         texts = _trimmed(jobs, copy) if jobs.exists() else 0
         blob = _tar(folder, folded, REFETCHED, copy if copy.exists() else None)
-    print(f'hosted run: state trimmed to {len(blob) / MB:.1f} MB ({texts} closed postings\' text and what is fetched again left out)')
+    print(f'hosted run: state trimmed to {len(blob) / MB:.1f} MB ({texts} closed postings\' text and what is fetched again left out, {time.monotonic() - started:.0f} s)')
     if len(blob) > limit:
         raise TooLarge(f'the state is {len(blob) / MB:.0f} MB, over the {limit / MB:.0f} MB our server keeps')
     return blob

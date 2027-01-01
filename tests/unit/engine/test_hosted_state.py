@@ -7,10 +7,12 @@ import tempfile
 import unittest
 import urllib.error
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 from src import hosted_run, hosted_state, run_reason, store
+from src.sources import describe
 
 STOPPED = 'stopped after 13 min, its time limit; last stage: matches saved at 700 s'
 REFUSED = urllib.error.HTTPError('https://site.example', 413, 'Payload Too Large', {}, None)
@@ -70,6 +72,16 @@ class PackTest(unittest.TestCase):
         self.assertEqual(self.texts(blob), [('k0', False), ('k1', False), ('k2', True), ('k3', True), ('k4', True)])
         with closing(sqlite3.connect(self.folder / 'data' / 'jobs.sqlite')) as db:   # the run's own file is not touched: only the copy sent
             self.assertEqual(db.execute('SELECT COUNT(*) FROM jobs WHERE description IS NULL').fetchone()[0], 0)
+
+    def test_a_trimmed_job_that_opens_again_is_read_again_however_old_it_is(self):
+        blob = hosted_state.pack(self.folder, limit=10**7, target=1000)
+        with tempfile.TemporaryDirectory() as temp:
+            unpacked(blob, temp)
+            with closing(sqlite3.connect(Path(temp) / 'data' / 'jobs.sqlite')) as db:
+                db.execute("UPDATE jobs SET state='open' WHERE canonical_key='k0'")
+                asked = []
+                describe.backfill(db, fetcher=lambda url: asked.append(url) or 'the posting', now=datetime(2027, 1, 1, tzinfo=timezone.utc))
+        self.assertIn('https://a/0', asked)
 
     def test_still_over_the_limit_nothing_is_sent_and_the_sizes_are_said(self):
         with mock.patch('builtins.print') as said, self.assertRaisesRegex(hosted_state.TooLarge, 'over the'):
