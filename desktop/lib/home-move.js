@@ -35,8 +35,11 @@ export async function pass(storage, run, onProgress, {from = 'notion', to = 'sql
     rest = lines.pop();   // a line may come in two pieces
     for (const line of lines) { const step = STEP.exec(line.trim()); if (step) onProgress({entity: step[1], done: Number(step[2]), total: Number(step[3])}); }
   };
+  await pipelineRun.endStrays(storage);   // what an earlier start left writing would be missed by this reading
   try {
-    const {code, stdout} = await run(storage, args, undefined, env, {privateOutput: true, ofTheMove: true, onText});
+    // Why (2 Jan 2027): the app alone died (a crash, a kill) and this engine went on for 87 s beside the next start, free to write after the move. Its input is a pipe the app
+    // holds open and never writes (lib/pipeline-run.js): the app's end closes it and the engine leaves at once (src/stores/move.py). A sleeping computer closes nothing.
+    const {code, stdout} = await run(storage, args, undefined, {...env, JOBADABRA_ENDS_WITH_APP: '1'}, {privateOutput: true, ofTheMove: true, onText});
     const answer = JSON.parse(String(stdout || '').trim().split('\n').pop());
     if (typeof answer?.ok === 'boolean' && answer.ok === (code === 0)) return answer;
   } catch {}
