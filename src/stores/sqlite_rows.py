@@ -1,5 +1,8 @@
 """Removing a row by its name from a SQLite table: the person's "Remove this board" (desktop/lib/job-boards-handlers.js). Apart from sqlite.py, which is at its 500-line cap."""
 import re
+from datetime import datetime, timezone
+
+from . import base
 
 
 class ByName:
@@ -20,3 +23,13 @@ def file_name(name, limit=120):
     if re.fullmatch(r'(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?', clean):   # Windows' own device names, with or without an extension
         clean = f'_{clean}'
     return clean or 'file'
+
+
+def new_or_held(table, values):
+    """A new row of `table`, unless `values` name its id (the upkeep's own, ledger_store.upkeep_event_id): then the row already under it, archived or not, or a new one under it."""
+    if not values.get('id'):
+        return table._new(values)
+    try:
+        return table._get(values['id'])
+    except KeyError:
+        return table._write(base.record(table.fields, {**values, 'created_at': datetime.now(timezone.utc).isoformat(timespec='seconds')}))

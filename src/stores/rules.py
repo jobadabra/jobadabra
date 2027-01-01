@@ -108,7 +108,7 @@ def existing_event(stores, app, kind, *, source_id='', interview_at='', at=None)
                      interview_at=interview_at, at=at, by_source=by_source)
 
 
-def add_event(stores, app, kind, source, *, at=None, note='', source_id='', interview_at='', changes=None):
+def add_event(stores, app, kind, source, *, at=None, note='', source_id='', interview_at='', changes=None, event_id=''):
     """One outcome event of a job (`app`: its record), unless it repeats one already there (existing_event): then that
     one, not a second. Returns (event, existing). An Applied with no time takes the job's applied_on; an impossible
     interview time is never stored (plausible_interview). What src/notion/ledger.py add_event did for Notion alone."""
@@ -124,7 +124,7 @@ def add_event(stores, app, kind, source, *, at=None, note='', source_id='', inte
     if interview_at and changes is None:
         changes = {'fields': {}}  # the Changes JSON an interview's event has always had beside its time
     fields = {k: v for k, v in (('note', note), ('source_id', source_id), ('interview_at', interview_at),
-                                ('changes', changes)) if v}
+                                ('changes', changes), ('id', event_id)) if v}
     return stores.events.add(app['id'], kind, at, source=source, **fields), False
 
 

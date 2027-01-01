@@ -9,9 +9,10 @@ Guarded by tests/unit/notion/test_ledger_store.py (memory store; Notion parity o
 """
 import json
 import re
-from datetime import date, datetime, timezone
+import uuid
+from datetime import date, datetime, timedelta, timezone
 
-from . import gone_pages, notification_cards as cards
+from . import gone_pages, notification_cards as cards, tz
 from .ai import kit as kit_module, score_evidence
 from .day import iso_day
 from .notion import ledger
@@ -29,11 +30,24 @@ def find(stores, url):
 
 # ---------- events ----------
 
-def add_event(stores, app, kind, source, *, at=None, note='', source_id='', interview_at=''):
+def day_of(at):
+    """The date `at` (a date, or a time) falls on in the account's own time zone (JOBADABRA_TZ), as 2027-01-31."""
+    from .notion.ledger_events_util import moment
+    return moment(at).astimezone(tz.local_zone()).date().isoformat()
+
+
+def upkeep_event_id(app, stage, day):
+    """The id of an event the daily upkeep writes for itself, from (job link, stage, day): the Mac and the search on our server derive the same
+    one, so the two running on one day leave one event, not two. A job with no link is told by its record."""
+    link = base.url_key(app['url']) if (app.get('url') or '').strip() else f'no-link:{app["id"]}'
+    return uuid.uuid5(uuid.NAMESPACE_URL, f'{link}|{stage}|{day}').hex
+
+
+def add_event(stores, app, kind, source, *, at=None, note='', source_id='', interview_at='', event_id=''):
     """One event of the application `app` (its record), as src/notion/ledger.py add_event: the dedupe is
     rules.add_event's (one copy, above the interface); a repeat is returned as it is, marked `_existing`."""
     event, existing = rules.add_event(stores, app, kind, source, at=at, note=note, source_id=source_id,
-                                      interview_at=interview_at)
+                                      interview_at=interview_at, event_id=event_id)
     return {**event, '_existing': True} if existing else event
 
 
@@ -286,7 +300,8 @@ def sync(stores, now=None, no_response_days=ledger.NO_RESPONSE_DAYS, dry_run=Fal
                 source, note = (('Backfill', 'First event for an application tracked before the ledger')
                                 if info['kind'] is None else
                                 ('Notion edit', 'Stage changed in Notion; time is when the row was last edited'))
-                add_event(stores, app, stage, source, at=when or now.isoformat(timespec='seconds'), note=note)
+                at = when or now.isoformat(timespec='seconds')
+                add_event(stores, app, stage, source, at=at, note=note, event_id=upkeep_event_id(app, stage, day_of(at)))
             logged, last_at = logged + 1, max(last_at, when or '', key=moment)
         applied = ledger._day(app['applied_on'])
         last = ledger._day(last_at) or applied
@@ -296,7 +311,8 @@ def sync(stores, now=None, no_response_days=ledger.NO_RESPONSE_DAYS, dry_run=Fal
                 and (now.date() - last).days >= no_response_days):
             if not dry_run:
                 app = stores.applications.update(app['id'], {'stage': 'No response'})
-                add_event(stores, app, 'No response', 'Auto rule',
+                ran_out = (date.fromisoformat(day_of(last_at or app['applied_on'])) + timedelta(days=no_response_days)).isoformat()
+                add_event(stores, app, 'No response', 'Auto rule', event_id=upkeep_event_id(app, 'No response', ran_out),
                           note=f'No reply {(now.date() - applied).days} days after applying')
             silent += 1
     return f'Ledger sync: {len(apps)} applications, {logged} stage change(s) logged, {silent} moved to No response.'

@@ -378,6 +378,7 @@ class Events(_Database):
         same = fields.get('source_id') and self.list(app_id=app_id, source_id=fields['source_id'])
         if same:
             return same[0]
+        fields.pop('id', None)   # Notion makes its own page id: the upkeep's id is for the account's database, which a Notion user has not got
         values = self._new_values({**_known(self.fields, fields), 'app_id': app_id, 'kind': kind, 'at': at})
         return self._create(values, self._title(app_id, kind, values))
 

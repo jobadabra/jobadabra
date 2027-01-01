@@ -260,7 +260,7 @@ class Events(_Table):
         same = fields.get('source_id') and self.list(app_id=app_id, source_id=fields['source_id'])
         if same:
             return same[0]
-        return self._new({**_known(self.fields, fields), 'app_id': app_id, 'kind': kind, 'at': at})
+        return sqlite_rows.new_or_held(self, {**_known(self.fields, fields), 'app_id': app_id, 'kind': kind, 'at': at})
 
     def update(self, event_id, fields):
         return self._update(event_id, fields)
