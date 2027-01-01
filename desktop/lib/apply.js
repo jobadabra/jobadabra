@@ -275,7 +275,7 @@ export function claudePrereqs(platform = process.platform, {binary = claudeBinar
 export function claudeReady(storage, binary = claudeBinary, platform = process.platform, bash = gitBash) {
   if (!binary()) return {ok: false, error: 'Apply with Claude needs Claude Code: install it from claude.com/claude-code, or use Fill in Chrome.'};
   if (platform === 'win32' && !bash()) return {ok: false, error: 'Apply with Claude on Windows needs Git for Windows (git-scm.com), which Claude Code uses. Or use Fill in Chrome.'};
-  if (!storage.secret('NOTION_TOKEN')) return {ok: false, error: 'Apply with Claude reads your application from Notion. Connect Notion in Settings first, or use Fill in Chrome.'};
+  if (storage.settings().store !== 'server' && !storage.secret('NOTION_TOKEN')) return {ok: false, error: 'Apply with Claude reads your application from Notion. Connect Notion in Settings first, or use Fill in Chrome.'};
   return {ok: true};
 }
 

@@ -251,7 +251,7 @@ def _kit(stores, row):
 def _stores():
     """The active store: Notion with this Mac's Notion token when there is one (the Keychain too), else this Mac's."""
     from ..stores import open_stores
-    token = '' if os.getenv('NOTION_TOKEN') else _keychain_token()
+    token = '' if os.getenv('NOTION_TOKEN') or os.getenv('JOBADABRA_STORE') == 'server' else _keychain_token()
     return open_stores({**os.environ, 'NOTION_TOKEN': token}) if token else open_stores()
 
 

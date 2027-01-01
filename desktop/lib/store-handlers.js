@@ -5,10 +5,14 @@ import * as notionGate from './notion-gate.js';
 import * as engine from './store/engine.js';
 import * as store from './store/index.js';
 import {moveToNotion} from './store-move.js';
+import {savedText} from './store/text-files.js';
 
 // Whether the data may live on this Mac. On since the engine's store callers are done (bridges 0, test/guards/data/bridge-registry.test.js and
 // tests/unit/stores/test_store_readiness.py); JOBADABRA_STORE_CHOICE=0 turns it off (the old "Notion only" app, for a bisect).
 export const STORE_CHOICE = process.env.JOBADABRA_STORE_CHOICE !== '0';
+
+/** Whether the person is set up and has a Profile: in Notion, in the account on our servers, or in this computer's folder. */
+export const hasProfile = storage => !!(storage.settings().setupDone && (storage.settings().notionIds?.NOTION_PROFILE_PAGE_ID || savedText(storage, 'profile')));
 
 // At start, an install with no store yet gets its home once (spec D2, D7): a connected Notion stays Notion, with no change for the
 // person; anything else (a new install) is this Mac, with nothing to set up. Written, never re-derived: connecting Notion later

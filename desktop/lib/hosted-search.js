@@ -20,6 +20,7 @@ import {pageText} from './notion-read.js';   // Notion-only: the Profile our ser
 import {isTwin} from './twin.js';
 import {writerHeaders} from './store-writer.js';
 import {signedIn} from './store/device.js';
+import {savedText} from './store/text-files.js';
 
 const BASE = FREE_BASE.replace(/\/api\/ai$/, '');
 const EVERY = 10 * 60 * 1000;
@@ -110,7 +111,7 @@ export async function config(storage, {fetcher} = {}) {
   const read = name => { try { return fs.readFileSync(storage.path(name), 'utf8'); } catch { return ''; } };
   let search = {};
   try { search = JSON.parse(read('config/search.json')); } catch { /* none yet: the wizard saves it before this step */ }
-  const profile = notionInUse(storage) ? await pageText(storage.secret('NOTION_TOKEN'), storage.settings().notionIds.NOTION_PROFILE_PAGE_ID, fetcher) : read('profile.md');
+  const profile = notionInUse(storage) ? await pageText(storage.secret('NOTION_TOKEN'), storage.settings().notionIds.NOTION_PROFILE_PAGE_ID, fetcher) : storage.settings().store === 'server' ? savedText(storage, 'profile') : read('profile.md');
   return {search, profile, cv: ''};
 }
 // The job boards the person added go with the search while Always on is on, and are deleted with the rest (owner, 15 Dec 2026; src/hosted_run.py _boards).

@@ -20,13 +20,14 @@ const isKept = title => FORM_ONLY.test(title) || DETAILS.has(bare(title));
 const isContact = title => bare(title) === bare(contactDetails.HEADING);
 
 // The texts' store: Notion when it is connected, else this Mac's files (also while no store is chosen yet). cache: false = the page as it is now, not a copy kept from a minute ago.
-const pages = (storage, fetcher) => (notionGate.notionInUse(storage) ? openStore(storage, {fetcher, cache: false}) : sqliteStore.open(storage));
+const onServers = storage => storage.settings().store === 'server';
+const pages = (storage, fetcher) => (notionGate.notionInUse(storage) || onServers(storage) ? openStore(storage, {fetcher, cache: false}) : sqliteStore.open(storage));
 
 /** The saved pages as outlines: {profile, answers}. Throws (`unreadable: true`) when one cannot be read. */
 export async function savedPages(storage, {fetcher} = {}) {
   try {
     // storage.readText answers '' for a file it cannot read, which here would pass for an empty page.
-    if (!notionGate.notionInUse(storage)) for (const name of [sqliteStore.FILES.profile, sqliteStore.FILES.answers]) if (fs.existsSync(storage.path(name))) fs.readFileSync(storage.path(name), 'utf8');
+    if (!notionGate.notionInUse(storage) && !onServers(storage)) for (const name of [sqliteStore.FILES.profile, sqliteStore.FILES.answers]) if (fs.existsSync(storage.path(name))) fs.readFileSync(storage.path(name), 'utf8');
     const store = pages(storage, fetcher);
     return {profile: await store.page('profile').outline(), answers: await store.page('answers').outline()};
   } catch (error) { throw Object.assign(new Error(error.message), {unreadable: true}); }

@@ -19,7 +19,7 @@ export async function notionChanges(storage, {run = pipelineRun.run, now = Date.
   if (move?.state !== 'done' || move.to !== 'server' || !fs.existsSync(storage.path(FILE))) return 0;
   if (now - (move.lookedAt || 0) < DAY_MS) return move.notionChanged || 0;
   const looked = (at, more = {}) => storage.saveSettings({serverMove: {...storage.settings().serverMove, lookedAt: at, ...more}});
-  const {code, stdout} = await run(storage, ['src.stores.move_since', storage.path(FILE)], undefined, {JOBADABRA_STORE: 'notion'}).catch(() => ({code: 1}));
+  const {code, stdout} = await run(storage, ['src.stores.move_since', storage.path(FILE)], undefined, {...storage.settings().notionIds, JOBADABRA_STORE: 'notion', NOTION_TOKEN: storage.keptNotionKey()}).catch(() => ({code: 1}));
   if (code !== 0) { looked(now - DAY_MS + HOUR_MS); return move.notionChanged || 0; }
   const {changed} = JSON.parse(String(stdout).trim().split('\n').pop());
   looked(now, {notionChanged: changed});

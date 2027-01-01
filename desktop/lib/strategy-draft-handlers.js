@@ -9,6 +9,8 @@ import {afterWrite} from './shared-read.js';
 import {aiNameOf, aiText} from './ai/names.js';
 import * as claudeCode from './claude-code.js';
 import * as contactDetails from './contact.js';
+import {openStore} from './store/index.js';
+import {savedText} from './store/text-files.js';
 import * as notion from './notion.js';   // Notion-only: an accepted strategy written to the Notion Profile/answers/settings pages when Notion is the store
 import * as notionGate from './notion-gate.js';
 import * as pipeline from './pipeline.js';
@@ -123,7 +125,8 @@ export function registerStrategyDraftHandlers(ctx) {
       // Trying (no Notion yet, lib/notion-gate.js): the strategy is kept on this Mac, and lib/migrate.js moves it into
       // Notion when it is connected. Contact details are a section of the Profile text, as in Notion.
       if (!notionGate.notionInUse(storage)) {
-        const backup = strategy.keepLocally(storage, kept ? {...draft, profile_markdown: kept.profile, contact: {}, answers_markdown: storage.readText('answers.md')} : draft, parts);   // the answers as they are: copied to the backup folder before addAnswers changes them; the search settings, then the Profile with its contact section and the answers
+        const whole = kept ? {...draft, profile_markdown: kept.profile, contact: {}, answers_markdown: savedText(storage, 'answers')} : draft;
+        const backup = storage.settings().store === 'server' ? await strategy.keepInAccount(storage, whole, parts, openStore(storage)) : strategy.keepLocally(storage, whole, parts);   // the answers as they are: copied to the backup folder before addAnswers changes them; the search settings, then the Profile with its contact section and the answers
         if (kept && take('answers')) await addAnswers();
         if (take('search')) prepareSearch(storage, pipeline.run);   // not awaited: the first Find jobs starts with the places and kinds of role known (lib/search-prepared.js)
         step('local', {finished: true});

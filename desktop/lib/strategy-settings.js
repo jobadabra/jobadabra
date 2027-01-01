@@ -12,13 +12,14 @@ import {remoteChoiceOf} from '../renderer/remote-word.js';
 import {writePrivate} from './private-file.js';
 import {log as appLog} from './log.js';
 import {prepareSearch} from './search-prepared.js';
+import {savedText, TEXT_FILES} from './store/text-files.js';
 import {dropFragment, editTitles, hasFragment, titlesOf, view as viewRoles, withDerived} from './target-roles.js';
 
 // Accepting a draft writes the Profile, answers and the pipeline's settings into the user's folder.
 // The Profile and standard answers: the Notion pages once Notion is connected (the only copy). Before that (Trying, see
 // lib/notion-gate.js) this Mac's profile.md / answers.md, which lib/migrate.js moves into Notion at connect.
 export async function profileTexts(storage) {
-  if (!notionGate.notionInUse(storage)) return {profile: storage.readText('profile.md'), answers: storage.readText('answers.md')};
+  if (!notionGate.notionInUse(storage)) return {profile: savedText(storage, 'profile'), answers: savedText(storage, 'answers')};
   const token = storage.secret('NOTION_TOKEN'), ids = storage.settings().notionIds || {};
   const [profile, answers] = await Promise.all([notion.pageText(token, ids.NOTION_PROFILE_PAGE_ID),
     ids.NOTION_ANSWERS_PAGE_ID ? notion.pageText(token, ids.NOTION_ANSWERS_PAGE_ID) : '']);  // kept pages (lib/notion.js)
@@ -45,13 +46,25 @@ export function saveLocal(storage, {profile = null, answers = null}, {backup = f
 // its applicant through it: e2e/lib/offline-app-child.mjs). parts: the accepted groups (search, filters, profile, answers), null = everything (first setup).
 // The Profile carries the draft's contact as its contact section. -> the backup folder of the replaced files, or null.
 export function keepLocally(storage, draft, parts = null) {
+  return saveLocal(storage, draftTexts(storage, draft, parts), {backup: !!storage.settings().setupDone});
+}
+/** The same with the data on our servers: the search settings here, the texts into the account's store (`store`: lib/store/index.js openStore), what they replace copied to the backup folder first. */
+export async function keepInAccount(storage, draft, parts, store) {
+  const texts = Object.entries(draftTexts(storage, draft, parts)).filter(([, text]) => text != null), there = texts.filter(([name]) => savedText(storage, name));
+  const folder = there.length ? storage.path(`backup/strategy-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13)}`) : null;
+  for (const [name] of there) { fs.mkdirSync(folder, {recursive: true}); writePrivate(path.join(folder, TEXT_FILES[name]), savedText(storage, name)); }
+  for (const [name, text] of texts) await store.page(name).write(text);
+  return folder;
+}
+// Saves a draft's search settings. -> {profile, answers}: its texts, null = not accepted.
+function draftTexts(storage, draft, parts) {
   const take = part => !parts || parts.includes(part);
   const perDay = storage.settings().questionnaire?.applications_per_day;   // the daily target asked in the wizard goes with the search settings
   save(storage, {search: take('search') ? draft.search : null,
     preferences: !parts ? {...draft.preferences, daily_applications_target: clampTarget(perDay)} : take('filters') ? draft.preferences : null});
   const contact = Object.fromEntries(Object.entries(draft.contact || {}).filter(([, value]) => value));
   const profile = draft.profile_markdown.trim() + (Object.keys(contact).length ? `\n\n${contactDetails.markdown(contact)}\n` : '\n');
-  return saveLocal(storage, {profile: take('profile') ? profile : null, answers: take('answers') ? draft.answers_markdown : null}, {backup: !!storage.settings().setupDone});
+  return {profile: take('profile') ? profile : null, answers: take('answers') ? draft.answers_markdown : null};
 }
 // Copies an older version kept on the Mac go once Notion has them (lib/migrate.js).
 export function dropLocalCopies(storage) {

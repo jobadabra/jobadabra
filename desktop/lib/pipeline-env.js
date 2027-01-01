@@ -134,7 +134,7 @@ export function pipelineEnv(storage, parent = process.env) {
     if (value) env[name] = value;
   }
   // Demo mode too: its "connected" Notion is fictional, and the Strategy page's goals come from the demo's own profile.md (desktop/demo/).
-  if (!notionGate.notionInUse(storage) || demoMode) {
+  if ((!notionGate.notionInUse(storage) && settings.store !== 'server') || demoMode) {   // on our servers the texts are the account's: a file here would win over them (src/store_access.py)
     for (const [variable, name] of [['JOBADABRA_PROFILE_FILE', 'profile.md'], ['JOBADABRA_ANSWERS_FILE', 'answers.md']]) {
       if (fs.existsSync(storage.path(name))) env[variable] = storage.path(name);
     }
@@ -183,7 +183,7 @@ export function pipelineEnv(storage, parent = process.env) {
   Object.assign(env, notifyEnv(storage));   // how the person wants to be told (Settings → Notifications): src/notify.py
   Object.assign(env, dailyEnv(storage));   // where new matches are in the one daily message (src/notify.py daily)
   Object.assign(env, mailOffEnv(storage));   // the rows the person switched off: the engine sends none of them (src/notify.py mail_off)
-  for (const [key, value] of Object.entries(settings.notionIds || {})) if (value) env[key] = value;
+  if (settings.store !== 'server') for (const [key, value] of Object.entries(settings.notionIds || {})) if (value) env[key] = value;
   return env;
 }
 

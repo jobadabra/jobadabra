@@ -10,7 +10,7 @@ const DAY = 24 * 3600 * 1000;
 test('asked once a day after the move, and a failed look keeps what was known', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'after-move-'));
   let settings = {serverMove: {state: 'commit', to: 'server'}}, answer = {code: 0, stdout: 'a line\n{"changed": 2}\n'}, asked = 0;
-  const storage = {dir, path: name => path.join(dir, name), settings: () => settings, saveSettings: more => { settings = {...settings, ...more}; }};
+  const storage = {dir, path: name => path.join(dir, name), settings: () => settings, saveSettings: more => { settings = {...settings, ...more}; }, keptNotionKey: () => 'ntn_made_up'};
   const look = now => notionChanges(storage, {now, run: async () => { asked++; return answer; }});
   fs.mkdirSync(path.join(dir, 'data'));
   fs.writeFileSync(path.join(dir, STAMPS), '{"a": "10:00"}');
