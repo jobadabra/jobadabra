@@ -21,6 +21,7 @@ on:
       - 'app-core/src/answer-facts.js'
       - 'app-core/src/answer-from.js'
       - 'app-core/src/answer-missing.js'
+      - 'app-core/src/answer-origin.js'
       - 'app-core/src/answer-route.js'
       - 'app-core/src/country-names.js'
       - 'app-core/src/cv-facts.js'

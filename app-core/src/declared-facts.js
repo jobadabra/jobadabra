@@ -54,7 +54,7 @@ export const held = (a, type) => ({ ...a, value: '', use: 'propose', guess: unde
 
 // What became of an answer about where the person lives, by a fixed name and nothing of the question or answer: a run's log says which condition left it a suggestion (31 Dec 2026).
 function homeWhy(a, field, row, { stated, replied, place }) {
-  if (!row) return !field?.options?.includes(a.value) ? 'not_a_choice' : regionsOf(a.value).length ? 'names_region' : 'not_read';
+  if (!row) return !field?.options?.includes(a.value) ? `not_a_choice:${field?.options?.length || 0}` : regionsOf(a.value).length ? 'names_region' : 'not_read';
   if (!row.line) return 'no_saved_line';
   if (stated) return 'stated';
   return !replied ? 'no_reply' : place ? 'not_stated' : 'not_stated_no_place';
@@ -81,17 +81,22 @@ export async function settleDeclared(answers, { fields, lines, client, model, pl
       replied = true;
     } catch { stated = new Set(); }   // no readable verdict: nothing is stated
   }
+  const holds = [];
   const out = answers.map((a, id) => {
     if (!rows[id]) return a.declares === 'stated' ? { ...a, declares: undefined } : a;   // only this function says "stated"
     if (rows[id].home) return stated.has(id) ? { ...a, use: 'fill', guess: undefined, declares: 'stated' } : { ...a, use: 'propose', guess: undefined };
     const type = byId.get(a.field)?.type;
-    if (!stated.has(id) || (a.category === 'legal' && !CHOICES.includes(type))) return held(a, type);
+    if (!stated.has(id) || (a.category === 'legal' && !CHOICES.includes(type))) {
+      // Fixed names and a count, for the run's log: why it was left, never the question or the answer.
+      holds.push(`${!rows[id].line ? 'no_saved_line' : stated.has(id) ? 'legal_box' : !replied ? 'no_reply' : 'not_stated'}:${type || 'unknown'}:${byId.get(a.field)?.options?.length || 0}`);
+      return held(a, type);
+    }
     // Why (owner, 23 Dec 2026, "All, never ask"): a statement to accept whose fact a saved line states stays a consent, so the Consent boxes setting decides it, never an ordinary answer.
     if (a.category === 'consent') return { ...a, declares: 'stated' };
     return { ...a, category: 'knockout', fact: a.fact && a.fact !== 'none' ? a.fact : 'other_saved', declares: 'stated' };
   });
   const homes = answers.flatMap((a, id) => (a.category === 'knockout' && a.fact === 'home_location' && String(a.value ?? '') !== '' && (!rows[id] || rows[id].home) ? [homeWhy(a, byId.get(a.field), rows[id], { stated: stated.has(id), replied, place })] : []));
-  return { answers: out, homes, usage, asked: items.length, held: out.filter((a) => a.declares === 'held').length };
+  return { answers: out, homes, holds, usage, asked: items.length, held: out.filter((a) => a.declares === 'held').length };
 }
 
 /** An answer whose engine left `declares` out (it did not hold to the schema) and that can be a declaration: shown for the person to confirm, never typed. Runs after every floor, so none types it again (typeGuess; Codex review on #4991). */

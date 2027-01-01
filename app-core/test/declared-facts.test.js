@@ -239,3 +239,16 @@ test('the home check is told that an intention is never stated by where they liv
   assert.match(calls.check[0].system, /future or an intention[^.]*is not stated by where they live now/);
   assert.equal(done.answers[0].use, 'propose');
 });
+
+// Why (31 Dec 2026): a measured run left "country of residence" held and its log could not say which condition did it.
+test("a held answer and a home answer say which condition left them, with the control's kind and how many options it showed, never the words", async () => {
+  const ask = async (over, field) => {
+    const { client } = model([said(over)], 'no');
+    let seen;
+    await answerForm({ ...envOf({ PROFILE_TEXT: '# Alex Doe\nLives in Zurich, Switzerland.' }), onAnswer: (counts) => { seen = counts.declared; } }, { url: 'https://forms.example.test/a', fields: [{ field: 'q', label: 'What is your current country of residence?', ...field }], page_text: '' }, client);
+    return seen;
+  };
+  assert.deepEqual((await ask({ value: 'Switzerland', source: '' }, { type: 'combobox' })).holds, ['no_saved_line:combobox:0']);
+  assert.deepEqual((await ask({ value: 'Switzerland', source: 'Lives in Zurich, Switzerland.' }, { type: 'select', options: ['Switzerland', 'France'] })).holds, ['not_stated:select:2']);
+  assert.deepEqual((await ask({ value: 'Switzerland', fact: 'home_location', declares: 'none', source: 'Lives in Zurich, Switzerland.' }, { type: 'combobox' })).homes, ['not_a_choice:0']);
+});
