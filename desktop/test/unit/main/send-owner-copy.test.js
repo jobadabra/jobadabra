@@ -8,7 +8,7 @@ import {accountYes} from '../../../lib/store-consent.js';
 const URL = 'https://jobs.example.test/one?utm_source=a', KEY = 'https://jobs.example.test/one', JOB = jobCode(URL);
 function rig({copy = true, on = true, awake = true, answer = () => ({}), keyOf = async () => KEY} = {}) {
   const kept = {}, calls = [], state = {copy, awake, on};
-  const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch)};
+  const storage = {settings: () => kept, saveSettings: patch => { Object.assign(kept, patch); state.saved?.(patch); }};
   const site = async (_, body) => { calls.push(body); return {ok: true, turn: 7, ...answer(body)}; };
   // The clock stands just past the times the answers below carry: an answer older than a day is given up (#5570).
   const start = (more = {}) => createSendOwner(storage, {site, now: () => 1000, on: () => state.on, there: () => false, copy: () => state.copy, awake: () => state.awake, keyOf, log: () => {}, ...more});
@@ -347,4 +347,16 @@ test('a lock that answers "later" holds the person\'s own press every time, also
     }
     assert.equal(w.of('send').length, down === 'send' ? 2 : 0, 'asked for a permit once the copy question stopped holding, and refused each time');
   }
+});
+
+// Found with everything switched on (1 Jan 2027): a word owed in the instant the send loop had ended but was not yet marked so stayed unsent until something else asked.
+test('a word owed just as the last one has left goes too, without waiting for the next look', async () => {
+  const w = rig(), owner = w.start();
+  w.state.saved = patch => {
+    if (!patch.sendWords || patch.sendWords.length || w.state.late) return;
+    w.state.late = true;
+    queueMicrotask(() => owner.tell('https://jobs.example.test/two', 'b1', 'confirmed'));
+  };
+  owner.tell(URL, 'a1', 'confirmed'); await settle();
+  assert.deepEqual(w.of('told').map(body => body.attempt), ['a1', 'b1']);
 });

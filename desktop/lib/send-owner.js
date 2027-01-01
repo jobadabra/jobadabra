@@ -192,7 +192,7 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
       const held = new Set(again ? [] : [...heldUntil].filter(([, until]) => now() < until).map(([key]) => key)), unasked = new Set();   // unasked: jobs whose words wait for the next round (the account's yes, or the site's "later")
       for (;;) {
         const next = owed().find(each => !unasked.has(each.job) && !held.has(JSON.stringify(each)));
-        if (!next) return;
+        if (!next) return new Set(owed().map(each => JSON.stringify(each)));   // what this round has looked at
         const word = await ready(next), key = JSON.stringify(next);
         if (!word) { unasked.add(next.job); continue; }
         if (!owed().some(each => JSON.stringify(each) === key)) continue;   // dropped while it was being prepared (a newer Send)
@@ -203,7 +203,11 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
         heldUntil.delete(key);
         storage.saveSettings({sendWords: owed().filter(each => JSON.stringify(each) !== key)});
       }
-    })().catch(error => log('apply', 'how a Send ended was not told, asked again', {error: String(error?.message || error).slice(0, 120)})).finally(() => { flushing = null; });
+    })().catch(error => log('apply', 'how a Send ended was not told, asked again', {error: String(error?.message || error).slice(0, 120)})).then(looked => {
+      flushing = null;
+      // A word owed after the round's last look, before it counted as over, goes now and not at the next look.
+      if (looked && owed().some(each => !looked.has(JSON.stringify(each)))) return flush();
+    });
     return flushing;
   }
   /** How the Send `attempt` ended (`endWord`). */
