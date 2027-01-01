@@ -55,6 +55,9 @@ export const ticked = now => (now === 'both' ? ['ours', 'own'] : now ? [now] : [
 export const pill = (now, paused = false) => (paused && now === 'ours' ? [t('helperMore.hostedPausedPill'), 'warn'] : now === 'both' ? [t('helperMore.onTwice'), 'warn'] : now === 'ours' ? [t('helperMore.onOurs'), 'good'] : now === 'own' ? [t('helperMore.onOwn'), 'good'] : [t('helperMore.off'), 'neutral']);
 
 const NAMES = {ours: t('helperMore.ourServers'), own: t('helperMore.yourAccounts')};
+/** -> whether the person's own way is closed to setup: our servers run it, and it is turned off there first (the owner, 1 Jan 2027). */
+export const ownBlocked = ({now, picked}) => now === 'ours' && picked === 'own';
+
 /** -> one line when the picked way is not the running one (nothing turns off by itself), or when both run, else ''. */
-export const notice = ({now, picked}) => (now === 'both' ? t('helperMore.bothAlways') : now && picked && now !== picked
+export const notice = ({now, picked}) => (now === 'both' ? t('helperMore.bothAlways') : ownBlocked({now, picked}) ? t('helperMore.oursRunsNow') : now && picked && now !== picked
   ? t('helperMore.alwaysRunning', {where: NAMES[now]}) : '');

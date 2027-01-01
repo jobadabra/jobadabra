@@ -46,7 +46,7 @@ test('only the way that runs is ticked; a card opened to read it is not', () => 
   show({}, {on: true});
   card.pick('own');
   assert.deepEqual([marks('ours'), marks('own')], [[true, false], [false, true]]);
-  assert.equal($('setting-cloud').hidden, false, 'its details still show');
+  assert.equal($('setting-cloud').hidden, true, 'nothing to set up there while our servers run it (the owner, 1 Jan 2027)');
   show({}, {on: false});
   assert.deepEqual([marks('ours')[0], marks('own')[0]], [false, false], 'nothing runs, nothing is ticked');
 });
