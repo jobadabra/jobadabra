@@ -1,4 +1,5 @@
 // Jobadabra desktop app: a local-first cockpit for the job search. Data and keys stay on this Mac.
+import {setPrinter} from './lib/tailored-files.js';
 import {claudeConsentOptions, claudeOffText, stuckSessionNotice} from './lib/native-notices.js';
 import {initializeStartupLocale} from './lib/locale-startup.js';
 import {refreshDeliveryLanguage} from './lib/notification-refresh.js';
@@ -181,7 +182,7 @@ const dispatchNote = line => appLog('dispatch', line);
 const dispatchCloud = (why, inputs, workflow) =>
   github.cloudDispatch(storage, log, {note: dispatchNote})(inputs, workflow, why);
 
-const {keepLook, printPdf, renderDocx, openTailoredCv, readCvPdf, pageImages} = createCvWindows({BrowserWindow, HIDDEN, clipboard, shell, getStorage: () => storage});   // lib/cv-windows.js
+const {keepLook, printPdf, renderDocx, openTailoredCv, readCvPdf, pageImages} = createCvWindows({BrowserWindow, HIDDEN, clipboard, shell, getStorage: () => storage}); setPrinter(printPdf);   // lib/cv-windows.js; a job's missing file is printed again (lib/tailored-files.js)
 watchSaves({app, dialog, toWindow}); ipcMain.handle('retrySave', retrySave);   // a private file Windows holds too long: pop-up with Retry, last try at quit (lib/save-notice.js)
 const {notify, activity, announceRuns} = createAppNotify({DEMO, Notification, app, getStorage: () => storage, targets, toWindow, showPopup, getWindow: () => window}); startLearnedTold(notify);   // lib/app-notify.js; "Learned 3 new things", once a batch (lib/learned-told.js)
 

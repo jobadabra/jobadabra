@@ -3,6 +3,7 @@
 //   agents: one Claude session per job in Terminal (tools/apply-batch-claude.sh), driving Chrome with
 //     Claude in Chrome; it follows a job board's Apply to the employer's site, signs up there if asked,
 //     and fills every page. Recommended when Claude Code is installed; needs Notion kits.
+import {stopFor} from './tailored-files.js';
 import {spawn} from 'node:child_process';
 import {guarded} from './real-world.js';
 import crypto from 'node:crypto';
@@ -199,6 +200,8 @@ const clearRuns = async (urls, way) => new Map((await Promise.all(urls.map(async
 // when the extension sees the submit. Pressing Apply on a job that already has an open form session reopens only the tab.
 export async function applyOne(storage, url, details = {}, {open = openBrowser, term = terminals, run = pipeline.run, id = () => crypto.randomUUID().slice(0, 8), focus = openFormTab, release = job => backgroundApplyFor(storage).releaseEnded(job), move = refuseMove, hidden = null} = {}) {
   if (!/^https?:\/\//.test(url || '')) return {ok: false, error: 'This job has no link to open.'};
+  const stopped = await stopFor(storage, url);
+  if (stopped) return {ok: false, error: stopped.error};
   // Why (7 Nov 2026, owner: Apply on one job opened a visible Chrome tab in Background automation; "Follow the saved mode"): a saved hidden-browser mode queues this very job (its whole address) as the batch does
   // (`start` → `enqueue`), never a visible tab. `hidden` = {applyMode, enqueue}, handed in by the handler only for such a mode.
   if (hidden) return hidden.enqueue([{url: jobAddress(url), title: details?.title || '', company: details?.company || '', location: details?.location || '', workMode: details?.workMode || ''}], hidden.applyMode);
@@ -406,6 +409,7 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
   ({chosen, applying, waiting} = await withEndedRuns(chosen, jobs, n, release, eligibility, signal));   // fewer new jobs than asked: ended runs start afresh; the rest is said
   if (!chosen.length) return noneChosen(outcomes, why, jobs, eligibility, applying, waiting);
   ({chosen, outcomes} = await tailorFirst({chosen, outcomes}, tailor, report));
+  ({chosen, outcomes} = await withFiles(storage, chosen, outcomes));
   // Why (16 Dec 2026, owner: the batch in the background, with Stop): a stopped batch queues and opens nothing; what was prepared stays prepared.
   if (signal?.aborted) return {ok: false, stopped: true, error: 'Stopped', outcomes};
   if (!chosen.length) return {ok: false, error: outcomes.at(-1).reason, outcomes};
@@ -431,9 +435,22 @@ export async function start(storage, {n, mode, applyMode, jobCodes}, open = open
  * Takes the store and the jobs ({url, title, company, ...}); returns the Chrome answer with one outcome per job ('started', or 'not-started' with the reason). Nothing opens for an empty list.
  */
 export async function openInChrome(storage, jobs, {open = openBrowser, focus = openFormTab, release = job => backgroundApplyFor(storage).releaseEnded(job), move = refuseMove} = {}) {
-  if (!jobs.length) return {ok: true, outcomes: []};
-  const result = await openBatchInChrome(jobs, 0, {open, focus, release, move});
-  return {...result, outcomes: jobs.map(job => chromeRow(job, result))};
+  const {chosen, outcomes: stopped} = await withFiles(storage, jobs, []);
+  if (!chosen.length) return {ok: true, outcomes: stopped};
+  const result = await openBatchInChrome(chosen, 0, {open, focus, release, move});
+  return {...result, outcomes: [...chosen.map(job => chromeRow(job, result)), ...stopped]};
+}
+
+/** The jobs whose own CV and letter can go to their forms; one whose file is gone is not opened, and says why (lib/tailored-files.js). */
+async function withFiles(storage, chosen, outcomes) {
+  const ready = [], stopped = [];
+  for (const job of chosen) {
+    const problem = await stopFor(storage, job.url);
+    if (problem) stopped.push({url: job.url, title: job.title || '', company: job.company || '', status: 'not-started', reason: problem.error});
+    else ready.push(job);
+  }
+  const urls = new Set(stopped.map(item => item.url));
+  return {chosen: ready, outcomes: [...outcomes.filter(item => !urls.has(item.url)), ...stopped]};
 }
 
 /** A Chrome open's answer as one job's status: 'started', or 'not-started' with the reason Chrome could not open. */

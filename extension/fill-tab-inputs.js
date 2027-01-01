@@ -167,6 +167,8 @@ const theirsOf = (config, me) => ({keptAnswers: keptOf(config, me?.keptAnswers),
 
 // -> the first page summary, or a stop result before any menus or verification.
 export async function fillKnownFields({tab, config, answers, ai, later = [], me, coverLetter, useRemembered, debug, inPage, withLetterFile}) {
+  // The app cannot give this job's own CV or letter (desktop/lib/tailored-files.js): nothing is typed or uploaded, no older file of this browser's either.
+  if (me?.filesStopped) { debug.errors.push(me.filesStopped); return {error: me.filesStopped, filled: 0, trace: [], todo: [me.filesStopped], usd: 0}; }
   useRemembered(answers);
   debug.answers = answers.map(recorded);
   debug.details = {coverLetterState: me?.coverLetterStatus?.state || 'unknown', coverLetterSource: me?.coverLetterStatus?.source || '', coverLetterFile: !!me?.coverLetterFile, fields: Object.keys(me?.contact || {}), source: me?.contactSource || null, cv: me?.resume?.name || null, tailoredCv: !!me?.resume?.tailored};

@@ -374,24 +374,28 @@ export function tailoredCvs(storage) {
 // employer's form is then recognised by the company's name in its address (careers.kestrel.com, boards.greenhouse.io/kestrel/...).
 const NO_POSTING_LINK = /mail\.google|linkedin\.com\/messaging|(?:jobpilotto|jobadabra)\.(?:workers\.dev|top)\/lead/;
 const slug = text => String(text || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-export function forUrl(storage, url) {
+export function forUrl(storage, url, {withoutPdf = false} = {}) {
   const key = jobKeyOf(url);
   if (!key) return null;
   let names = [];
-  try { names = fs.readdirSync(tailoredDir(storage)).filter(n => n.endsWith('.json')); } catch { return null; }
+  let trouble = null;
+  try { names = fs.readdirSync(tailoredDir(storage)).filter(n => n.endsWith('.json')); } catch (error) { if (withoutPdf && error.code && error.code !== 'ENOENT') throw error; return null; }
   const address = slug(key.replace(/^https?:\/\//, '')), ours = [];
   for (const name of names) {
     try {
       const record = JSON.parse(fs.readFileSync(path.join(tailoredDir(storage), name), 'utf8'));
-      if (!fs.existsSync(file(storage, record.job.code, 'pdf'))) continue;
+      if (!withoutPdf && !fs.existsSync(file(storage, record.job.code, 'pdf'))) continue;
       // The posting, or its form: Ashby, Lever and Workable open the application at <posting>/application (or /apply), another address.
       if (sameJob(url, record.job?.url) || isFormOf(key, record.job?.url)) return record;
       if (NO_POSTING_LINK.test(record.job?.url || '') && slug(record.job?.company).length >= 4 && address.includes(slug(record.job.company))) ours.push(record);
-    } catch {}
+    } catch (error) { if (error.code && error.code !== 'ENOENT') trouble = error; }
   }
   // One candidate only: two tailored CVs for the same employer would be a guess, so the base CV goes (never the wrong one).
+  if (withoutPdf && trouble && !ours.length) throw trouble;   // a record that cannot be read may be this job's: not the same as none
   return ours.length === 1 ? ours[0] : null;
 }
+/** The record made for this job, also when its PDF is not there; one with a PDF wins. Throws when a record cannot be read and none matches. */
+export const recordFor = (storage, url) => forUrl(storage, url) || forUrl(storage, url, {withoutPdf: true});
 
 // The review page: the tailored CV with its changes marked, the reasons, and a switch to see it clean.
 // The clean PDF under a name a person can send: CV_<Name>_<Company>.pdf, next to the internal <code>.pdf (rewritten from it each time).

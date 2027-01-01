@@ -1,0 +1,83 @@
+// A job's own CV and letter (lib/tailored-files.js): printed again only when that gives the same document, else its form is stopped, never sent the general ones. Invented person and job. Guard: safety — an employer must not get another CV than the one made for them.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {test} from 'node:test';
+import {applyOne, openInChrome} from '../../../lib/apply.js';
+import * as cv from '../../../lib/cv.js';
+import * as jobLetter from '../../../lib/job-letter.js';
+import {me} from '../../../lib/server-contact.js';
+import {createStorage} from '../../../lib/storage.js';
+import {stopFor, tailoredProblem} from '../../../lib/tailored-files.js';
+
+const URL_ = 'https://jobs.example.test/backend';
+const BASE = {name: 'Ada Example', location: 'Zurich', summary: 'Engineer.', links: [], jobs: [{company: 'Acme', roles: [{title: 'SRE', period: '2024', place: 'Zurich', bullets: ['Ran the rota.'], skills: 'Go'}]}]};
+const GENERAL = Buffer.from('%PDF general');
+
+function home({template = 'no-reader', inPlace, pdf = false, letter = ''} = {}) {
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-tailored-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite'});
+  fs.mkdirSync(storage.path('cv/tailored'), {recursive: true});
+  fs.writeFileSync(storage.path('cv/cv.json'), JSON.stringify(BASE));
+  fs.writeFileSync(storage.path('cv.pdf'), GENERAL);
+  const record = {job: {code: 'J1', url: URL_, company: 'Contoso', title: 'Backend'}, cv: BASE, ...(template ? {template} : {}), ...(inPlace ? {inPlace} : {})};
+  fs.writeFileSync(storage.path('cv/tailored/J1.json'), JSON.stringify(record));
+  if (pdf) fs.writeFileSync(cv.pdfPath(storage, 'J1'), '%PDF tailored');
+  if (letter) { fs.mkdirSync(jobLetter.dir(storage), {recursive: true}); fs.writeFileSync(path.join(jobLetter.dir(storage), 'J1.json'), JSON.stringify({text: letter})); }
+  return storage;
+}
+const printer = (made = []) => async file => { made.push(path.basename(file)); return {pdf: Buffer.from('%PDF again'), overflow: []}; };
+const denied = () => { throw Object.assign(new Error('EACCES'), {code: 'EACCES'}); };
+
+test('a job that never had its own CV goes on with the general one', async () => {
+  const storage = home();
+  fs.rmSync(storage.path('cv/tailored/J1.json'));
+  assert.equal(await stopFor(storage, URL_, {printPdf: printer()}), null);
+  assert.equal(Buffer.from((await me(storage, URL_)).resume.data, 'base64').toString(), '%PDF general');
+});
+
+test('a missing PDF that the template drew is printed again and goes to the form', async () => {
+  const storage = home(), made = [];
+  assert.equal(await stopFor(storage, URL_, {printPdf: printer(made)}), null);
+  assert.deepEqual([made, fs.readFileSync(cv.pdfPath(storage, 'J1'), 'utf8')], [['J1.html'], '%PDF again']);
+  const details = await me(storage, URL_);
+  assert.deepEqual([details.resume.tailored, details.filesStopped], [true, undefined]);
+});
+
+test('an edited copy of the person’s own file is never drawn again: the form gets nothing and is told why', async () => {
+  const storage = home({template: '', inPlace: {pages: 1}});
+  const problem = await stopFor(storage, URL_, {printPdf: printer(), platform: 'darwin'});
+  assert.deepEqual([problem.what, problem.state, /on this Mac/.test(problem.error)], ['cv', 'gone', true]);
+  assert.match((await stopFor(storage, URL_, {printPdf: printer(), platform: 'win32'})).error, /on this PC/);
+  const details = await me(storage, URL_);
+  assert.deepEqual([details.resume, details.coverLetterFile, details.coverLetterText, /Make it again/.test(details.filesStopped)], [null, null, '', true]);
+});
+
+test('a file that cannot be read for now is a try-again: nothing is printed, and no general CV', async () => {
+  const storage = home({pdf: true}), made = [];
+  const problem = await stopFor(storage, URL_, {printPdf: printer(made), read: denied});
+  assert.deepEqual([problem.state, /Try again/.test(problem.error), made], ['unreadable', true, []]);
+});
+
+test('the same for the job’s own letter', async () => {
+  const storage = home({pdf: true, letter: 'Dear Contoso, I ran the rota.'});
+  assert.deepEqual([tailoredProblem(storage, URL_).what, tailoredProblem(storage, URL_).state], ['letter', 'gone']);
+  assert.equal(await stopFor(storage, URL_, {printPdf: printer()}), null);
+  assert.equal(jobLetter.hasPdf(storage, 'J1'), true);
+});
+
+test('a stopped job is not opened: not by its own button, not in a batch', async () => {
+  const storage = home({template: '', inPlace: {pages: 1}}), opened = [];
+  const one = await applyOne(storage, URL_, {}, {open: async () => { opened.push(1); }});
+  assert.deepEqual([one.ok, /Make it again/.test(one.error)], [false, true]);
+  const batch = await openInChrome(storage, [{url: URL_, title: 'Backend', company: 'Contoso'}], {open: async () => { opened.push(2); }});
+  assert.deepEqual([batch.outcomes.map(o => o.status), opened], [['not-started'], []]);
+});
+
+test('the extension stops before it touches the page, with no file of its own either', async () => {
+  const {fillKnownFields} = await import('../../../../extension/fill-tab-inputs.js');
+  const touched = [], debug = {errors: []};
+  const result = await fillKnownFields({tab: {id: 1}, config: {resume: {data: 'x', name: 'old.pdf'}}, answers: [], me: {filesStopped: 'Make it again.'}, debug, inPage: async () => { touched.push(1); }, useRemembered: () => { touched.push(2); }});
+  assert.deepEqual([result.error, result.filled, touched, debug.errors], ['Make it again.', 0, [], ['Make it again.']]);
+});
