@@ -10,6 +10,7 @@ import {notes} from '../notify-words.js';
 import {openSetting} from './settings.js';
 import {forgetEmailState} from './setup-email-card.js';
 import {plainError} from '../run-warnings.js';
+import {turnOnAfterJoin} from './joined-always-on.js';
 import {addressToSave} from '../email-consent-choice.js';
 import {bindMailSwitches, showMailSwitches} from './mail-switches.js';
 import {settingMailed, settingRefused, settingSaved} from '../setting-save.js';
@@ -86,13 +87,14 @@ function bindCode(updateRepo) {
     const result = await window.pilot.notifyJoin($('notify-code').value).catch(error => ({ok: false, error: error.message}));
     busy = false;
     if (result.choose) return window.dispatchEvent(new CustomEvent('confirm-email-choose', {detail: {code: $('notify-code').value, choose: result.choose}}));   // other profiles use the address: the pop-up asks (confirm-email.js)
-    if (!result.ok) return settingRefused(result.error, {target: PLACE});
+    if (!result.ok) { settingRefused(result.error, {target: PLACE}); return turnOnAfterJoin(result); }
     $('notify-code').value = '';
     forgetEmailState();
     window.dispatchEvent(new Event('notify-changed'));
     await showNotify();
     settingSaved({body: $('notify-email-note').textContent, target: PLACE});
     updateRepo();
+    return turnOnAfterJoin(result);
   };
   $('notify-code-go').addEventListener('click', enter);
   $('notify-code').addEventListener('keydown', event => { if (event.key === 'Enter') enter(); });

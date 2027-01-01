@@ -56,7 +56,7 @@ export async function again(storage, fetcher = globalThis.fetch) {
 }
 
 /**
- * The code from the e-mail: the site adds this install to the address, then the choice the person made is saved. -> {ok} or {ok: false, error: words}.
+ * The code from the e-mail: the site adds this install to the address, then the choice the person made is saved. -> {ok} or {ok: false, error: words}; `turnOnAgain`: Always on ran here for another account and is off now.
  * When other installs use the address the site answers with them first and changes nothing: {ok: false, choose: {full, installs: [{id, profile, computer, lastSeen}]}}; the same code then goes again with `stop`, the ids
  * whose e-mails stop ([] = use both). Why (13 Dec 2026, owner): "unsubscribing from the previous email should be secure. The user should prove that he has access": a press alone, without the code, stops nobody.
  */
@@ -67,6 +67,9 @@ export async function enter(storage, code, fetcher = globalThis.fetch, {stop = n
   const answer = await call(storage, 'POST', '/api/account/email/join/verify', {email: join.email, code: digits, ask: true, ...(Array.isArray(stop) ? {stop: stop.map(String)} : {}), ...await installNames(storage)}, fetcher);
   if (answer.choose) return {ok: false, error: '', choose: answer.choose};
   if (!answer.ok) return said(answer);
+  // This computer is on another account from here on, and what Always on sends would go over that account's copy: it is off at once, before anything else, and the window asks as for any first "Turn on" (renderer/pages/joined-always-on.js).
+  const always = storage.settings().hostedSearch, wasOn = !!always?.on;
+  if (wasOn) storage.saveSettings({hostedSearch: {...always, on: false, copiedAt: '', after: 0, hoursHeld: 0}});
   const {at: _at, ...choice} = join;
-  return saveOrJoin(storage, choice, fetcher);
+  return {...await saveOrJoin(storage, choice, fetcher), ...(wasOn ? {turnOnAgain: true} : {})};
 }

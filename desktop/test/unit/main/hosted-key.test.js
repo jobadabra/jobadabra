@@ -101,7 +101,7 @@ test('the window: another computer of the account has Always on, so the press as
     return pathname === '/api/hosted/schedule' && method === 'GET' ? Response.json({ok: true, schedule: {state: 'on'}}) : Response.json({ok: true});
   };
   registerHostedHandlers({DEMO: false, dialog: {}, getWindow: () => null, ipcMain: {handle: (name, run) => { handlers[name] = run; }}, powerMonitor: null, storage: st, toWindow: () => {}});
-  assert.deepEqual(await handlers.hostedOn(null, {email: 'alex@example.com'}), {ok: false, stored: true});
+  assert.deepEqual(await handlers.hostedOn(null, {email: 'alex@example.com'}), {ok: false, stored: true, restore: true});
   assert.deepEqual([writes, state(st).on], [[], false]);
   assert.equal((await handlers.hostedOn(null, {email: 'alex@example.com', replace: true})).stored, undefined);
 });

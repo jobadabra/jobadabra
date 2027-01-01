@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
 import {messages} from '../../../i18n/catalogs/pages/restore.js';
+import {turnOnAfterJoin} from '../../../renderer/pages/joined-always-on.js';
 import {askStoredWith, turnOnAsked} from '../../../renderer/cloud-consent-ask.js';
 
 const source = name => fs.readFileSync(new URL(`../../../${name}`, import.meta.url), 'utf8');
@@ -40,5 +41,24 @@ test('the question app.js hands over at start is the one asked; before that a st
   assert.equal((await turnOnAsked({}, {pilot: p})).ok, true);
   assert.deepEqual(p.given, [{}, {replace: true}]);
   askStoredWith(null);
-  assert.match(source('renderer/app.js'), /askStoredWith\(\(\) => askStored\(\)\)/);
+  assert.match(source('renderer/app.js'), /askStoredWith\(askStored\)/);
+});
+test('a restore switched off at our site: the question is told so, and the quit pop-up names no restore', async () => {
+  const told = [], ask = async given => { told.push(given); return 'cancel'; };
+  for (const restore of [false, true]) await turnOnAsked({}, {pilot: pilot([{ok: false, stored: true, restore}]), askStored: ask});
+  assert.deepEqual(told, [{restore: false}, {restore: true}]);
+  const quit = await turnOnAsked({}, {pilot: pilot([{ok: false, stored: true, restore: false}]), askStored: null});
+  assert.equal(quit.error, messages.en.storedLead);
+});
+test('after a code that moved this computer to another account Always on is turned on the usual way, and only then', async t => {
+  const events = [], before = globalThis.window;
+  globalThis.window = {dispatchEvent: event => events.push(event.type)};
+  t.after(() => { globalThis.window = before; });
+  let asked = 0;
+  const turnOn = answer => async () => { asked++; return answer; };
+  await turnOnAfterJoin({ok: true}, {turnOn: turnOn({ok: true})});
+  assert.deepEqual([asked, events], [0, []]);
+  await turnOnAfterJoin({ok: true, turnOnAgain: true}, {turnOn: turnOn({ok: true})});
+  await turnOnAfterJoin({ok: false, turnOnAgain: true}, {turnOn: turnOn({ok: false, cancelled: true})});
+  assert.deepEqual([asked, events], [2, ['always-on-turned-on', 'hosted-changed']]);
 });

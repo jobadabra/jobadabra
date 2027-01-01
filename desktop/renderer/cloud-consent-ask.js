@@ -9,7 +9,7 @@ const offerStore = async (...given) => (await import('./store-ask-once.js')).off
 
 // "Restore it, or replace it?" lives in pages/restore.js, which leads to pages that lead back here: app.js hands it over at start, so the two files do not import each other. Not handed over: nothing is replaced.
 let openStored = null;
-/** Sets the window's question about a stored copy: async () -> 'restore' | 'replace' | 'cancel'. */
+/** Sets the window's question about a stored copy: async ({restore}: whether our servers can also give it back) -> 'restore' | 'replace' | 'cancel'. */
 export const askStoredWith = ask => { openStored = ask; };
 
 /** -> what window.pilot.hostedOn answers, or {ok: false, cancelled: true} when the person said no: Always on stays off, and that is no error.
@@ -19,8 +19,9 @@ export async function turnOnAsked(given = {}, {pilot = window.pilot, ask = openQ
   const turnedOn = done => { if (done?.ok) then(true, {pressed: true, pilot}).catch(() => {}); return done; };
   const first = await pilot.hostedOn(given);
   if (first?.stored) {
-    if (!askStored) return {ok: false, status: 409, error: t('pagesRestore.storedLater')};
-    return await askStored() === 'replace' ? turnOnAsked({...given, replace: true}, {pilot, ask, askStored, then}) : {ok: false, cancelled: true};
+    const restore = first.restore !== false;
+    if (!askStored) return {ok: false, status: 409, error: t(restore ? 'pagesRestore.storedLater' : 'pagesRestore.storedLead')};
+    return await askStored({restore}) === 'replace' ? turnOnAsked({...given, replace: true}, {pilot, ask, askStored, then}) : {ok: false, cancelled: true};
   }
   if (!first?.needsConsent) return turnedOn(first);
   const said = await ask({copy: first.copy === true});   // 'copy': they read and agreed to the 7 more days too; a yes given without those words never counts for them

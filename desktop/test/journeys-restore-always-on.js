@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {registerHostedHandlers} from '../lib/hosted-handlers.js';
+import {registerNotifyHandlers} from '../lib/notify-handlers.js';
 import {asked, check, settle} from '../lib/quit-always-on.js';
 
 const ME = 'alex@example.com', KEY = `JPF1.install-0002.${'a'.repeat(32)}`;
@@ -18,21 +19,25 @@ function world(t, files = {}) {
   const storage = {dir, path: (...parts) => path.join(dir, ...parts), settings: () => structuredClone(kept), saveSettings: patch => Object.assign(kept, structuredClone(patch)), secret: name => (name === 'ANTHROPIC_API_KEY' ? KEY : ''), setSecret: () => {}, secretsPresent: () => ({}),
     readText: name => { try { return fs.readFileSync(at(name), 'utf8'); } catch { return ''; } }, writeText: (name, text) => { fs.mkdirSync(path.dirname(at(name)), {recursive: true}); fs.writeFileSync(at(name), text); }};
   for (const [name, text] of Object.entries(files)) storage.writeText(name, text);
-  const site = {copy: structuredClone(OLD), by: 'old', down: false};
+  const site = {copy: structuredClone(OLD), by: 'old', down: false, restore: true, mine: false};
   const answer = {
-    'GET /api/hosted/restore': () => [401, {ok: false}],
+    'GET /api/hosted/restore': () => [site.restore ? 401 : 404, {ok: false}],
     'POST /api/hosted/restore/start': () => [200, {ok: true, minutes: 10}],
     'POST /api/hosted/restore/verify': body => (body.code === '123456' ? [200, {ok: true, minutes: 15}] : [400, {ok: false, error: 'wrong', left: 4}]),
     'POST /api/hosted/restore/take': () => [200, {ok: true, found: true, copiedAt: '2026-12-28T15:40:00Z', config: site.copy, jobs: 0}],
     'GET /api/hosted/schedule': () => (site.down ? [503, {}] : [200, {ok: true, schedule: {state: 'on'}}]),
     'PUT /api/hosted/schedule': () => { site.by = 'new'; return [200, {ok: true}]; },
     'PUT /api/hosted/config': body => { site.copy = body; return [200, {ok: true}]; },
+    'PUT /api/account/email': ({email}) => (email === ME && !site.mine ? [409, {ok: false, error: 'taken'}] : [200, {ok: true, email, confirmed: true}]),
+    'POST /api/account/email/join': () => [200, {ok: true, minutes: 10}],
+    'POST /api/account/email/join/verify': () => { site.mine = true; return [200, {ok: true}]; },
     'GET /api/hosted/inbox': () => [200, {ok: true, matches: []}],
   };
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
     const [status, body] = answer[`${init.method || 'GET'} ${new URL(url).pathname}`]?.(init.body ? JSON.parse(init.body) : null) || [404, {}];
     return Response.json(body, {status});
   });
+  registerNotifyHandlers({ipcMain: {handle: (name, run) => handles.set(name, run)}, storage, DEMO: false, log: () => {}});
   registerHostedHandlers({DEMO: false, dialog: {}, engine: async () => ({code: 0, stdout: ''}), getWindow: () => null, ipcMain: {handle: (name, run) => handles.set(name, run)}, powerMonitor: null, storage, toWindow: () => {}});
   return {kept, site, storage, invoke: (name, ...args) => handles.get(name)({}, ...args)};
 }
@@ -56,7 +61,7 @@ test('scenario: Always on turned on from an almost empty computer: the stored co
   site.down = true;
   assert.match((await invoke('hostedOn', {email: ME})).error, /Check your connection/, 'nobody can say whether a copy is there: nothing is sent');
   site.down = false;
-  assert.deepEqual(await invoke('hostedOn', {email: ME}), {ok: false, stored: true});
+  assert.deepEqual(await invoke('hostedOn', {email: ME}), {ok: false, stored: true, restore: true});
   assert.deepEqual([site.by, site.copy, kept.hostedSearch?.on], ['old', OLD, undefined]);
   assert.equal((await invoke('hostedOn', {email: ME, replace: true})).ok, true);
   assert.deepEqual([site.by, site.copy.profile], ['new', storage.readText('profile.md')]);
@@ -68,4 +73,35 @@ test('scenario: "Turn on" in the quit pop-up never reached the site: the other c
   assert.deepEqual(await check(storage), {known: true, on: false, profile: false});
   await settle(storage);
   assert.deepEqual([site.by, site.copy, kept.hostedSearch?.on, kept.alwaysOnAsked], ['old', OLD, undefined, null]);
+});
+
+// Why (1 Jan 2027): with the restore switched off at our site this computer heard "nothing there", and a lost disk's only copy was written over unasked.
+test('scenario: a lost computer while the restore is switched off: the stored copy still stays until the person says "Replace it"', async t => {
+  const {site, kept, storage, invoke} = world(t, FEW);
+  site.restore = false;
+  assert.equal(await invoke('restoreOffered'), false);
+  assert.deepEqual(await invoke('hostedOn', {email: ME}), {ok: false, stored: true, restore: false});
+  await invoke('hostedPush');
+  assert.deepEqual([site.by, site.copy, kept.hostedSearch?.on], ['old', OLD, undefined]);
+  site.down = true;
+  assert.match((await invoke('hostedOn', {email: ME})).error, /Check your connection/);
+  assert.deepEqual(site.copy, OLD);
+  site.down = false;
+  assert.equal((await invoke('hostedOn', {email: ME, replace: true})).ok, true);
+  assert.equal(site.copy.profile, storage.readText('profile.md'));
+});
+
+test('scenario: Always on runs here for another address, then the code of the old one is entered: nothing goes over the old copy before "Replace it"', async t => {
+  for (const restore of [true, false]) {
+    const {site, kept, invoke} = world(t, FEW);
+    site.restore = restore;
+    Object.assign(kept, {hostedSearch: {on: true, email: 'new@example.com', copiedAt: '2027-01-01T08:00:00Z', after: 9}, notifyBy: ['email'], notifyEmail: 'new@example.com'});
+    assert.equal((await invoke('notifySave', {by: ['email'], email: ME})).join, ME);
+    assert.equal(kept.hostedSearch.on, true, 'no code yet: nothing changed');
+    const joined = await invoke('notifyJoin', '123456');
+    assert.deepEqual([joined.ok, joined.turnOnAgain], [true, true]);
+    await invoke('hostedPush');
+    assert.deepEqual([site.by, site.copy, kept.hostedSearch.on], ['old', OLD, false]);
+    assert.deepEqual(await invoke('hostedOn', {}), {ok: false, stored: true, restore});
+  }
 });

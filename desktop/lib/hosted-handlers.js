@@ -62,7 +62,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     const key = await hosted.ensureKey(storage), {version: asks, copy} = key.ok ? await consent.askFirst(storage) : {version: 0, copy: false};
     // Another computer of this person has Always on: turning it on here would write over that copy, so the window asks first ("Restore it, or replace it?").
     const held = given?.replace !== true && await heldThere(storage);
-    if (held) return {ok: false, stored: true};
+    if (held) return {ok: false, stored: true, restore: held === 'restore'};
     if (held === null) return {ok: false, error: displayText({}, hosted.NO_ANSWER)};   // not known whether a copy would be written over: nothing is sent
     if (asks && given?.agreed !== asks) return {ok: false, needsConsent: asks, copy};
     const was = mail.modeOf(storage);

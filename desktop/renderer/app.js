@@ -181,7 +181,7 @@ await calendar();
 reports();
 await focus();
 afterImport();
-restorePage(); askStoredWith(() => askStored());
+restorePage(); askStoredWith(askStored);
 restoreNotice();
 await feedback();
 await logs();
