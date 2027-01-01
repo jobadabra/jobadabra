@@ -31,7 +31,7 @@ test('a quiet state is drawn with its own words, never as "Connected"', async t 
   class Node {}
   const element = tag => Object.assign(new Node(), {tag, className: '', textContent: '', children: [], dataset: {}, style: {}, classList: {add() {}, remove() {}, toggle() {}}, append(...nodes) { this.children.push(...nodes); },
     addEventListener() {}, setAttribute() {}, replaceChildren() {}, querySelector: () => null, querySelectorAll: () => []});
-  const stubs = {Node, document: {getElementById: () => element(), querySelector: () => null, querySelectorAll: () => [], createElement: element, createElementNS: (_, tag) => element(tag), addEventListener() {}, dispatchEvent() {}}};
+  const stubs = {Node, document: {getElementById: () => element(), querySelector: () => null, querySelectorAll: () => [], createElement: element, createElementNS: (_, tag) => element(tag), addEventListener() {}, dispatchEvent() {}, documentElement: element(), body: element()}};
   const before = Object.keys(stubs).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
   for (const [name, value] of Object.entries(stubs)) Object.defineProperty(globalThis, name, {value, configurable: true, writable: true});
   t.after(() => { for (const [name, old] of before) { if (old) Object.defineProperty(globalThis, name, old); else delete globalThis[name]; } });
