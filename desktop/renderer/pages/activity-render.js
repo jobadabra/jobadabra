@@ -114,7 +114,7 @@ const barTitle = run => {
   return fresh ? [plural(fresh.added, 'new job'), fresh.strong ? t('pagesDynamicActivity.strongMatches', {strong: fresh.strong, count: fresh.strong}) : ''].filter(Boolean).join(', ') : rowWords(run).what;
 };
 const barRow = (run, queued) => run && ({run, kind: kindOf(run), name: nameOf(run), what: run.live ? '' : barTitle(run), icon: iconOf(run), tone: runPill(run)[1], time: hhmm(Date.parse(run.endedAt || run.startedAt)),
-  step: stepWords(run.step) || t('pagesCommon.starting'), took: duration(run.startedAt, new Date().toISOString()), queued, rerun: !!failureHead(run)?.fix?.rerun, why: failureHead(run)?.summary || ''});
+  step: stepWords(run.step), took: duration(run.startedAt, new Date().toISOString()), queued, rerun: !!failureHead(run)?.fix?.rerun, why: failureHead(run)?.summary || ''});
 /** What stops tasks now, the worst first: no internet, the person's AI, Gmail (only for someone whose Gmail was read before). */
 const blockedNow = runs => [navigator.onLine === false && 'offline', shared.state?.settings?.aiPaused && 'ai', gmailConnected() === false && runs.some(run => kindOf(run) === 'mail') && 'gmail'].filter(Boolean);
 /** Today so far, for the quiet bar: new jobs, application updates and applications sent, and when a check last ran. */
