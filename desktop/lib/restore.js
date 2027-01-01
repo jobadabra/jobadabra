@@ -104,14 +104,16 @@ export async function apply(storage, {call, runEngine, now = new Date(), ...opti
   return {ok: true, jobs, kept: notion};
 }
 
-/** Before a first "Turn on Always on" here: whether the account this computer is on already has Always on from another one, so turning it on would write over that copy. -> true, false, or null when the site gave no answer (nothing may be sent then).
- *  False too while the site's restore is switched off (its clear 404): there is nothing to offer yet, so turning on works as before. */
+/** Before a first "Turn on Always on" here: whether the account this computer is on already has Always on from another one, so turning it on would write over that copy. -> 'restore' (the site can also give it back),
+ *  'replace' (its restore is switched off: a clear 404), false, or null when the site gave no answer (nothing may be sent then).
+ *  Why 'replace' (1 Jan 2027): with the restore off this said "nothing there", so a new computer after a lost disk wrote its almost empty profile over the only copy, unasked. */
 export async function heldThere(storage, options = {}) {
-  const mine = hosted.state(storage);
-  if (mine.on || mine.copiedAt || !hosted.keyOf(storage)) return false;
+  const which = await hosted.settleAccount(storage, options), mine = hosted.state(storage);
+  if (!hosted.keyOf(storage) || (which !== 'unsure' && (mine.on || mine.copiedAt))) return false;   // unsure: the copy may be the other account's, so it is asked
   const there = await hosted.call(storage, '/api/hosted/schedule', options);
   if (!there.ok) return there.status === 401 || there.status === 404 ? false : null;   // no account, or Always on is closed there: answers too
-  return !!there.schedule && there.schedule.state !== 'off' && await switchSays(options) !== 404;
+  if (!there.schedule || there.schedule.state === 'off') return false;
+  return await switchSays(options) === 404 ? 'replace' : 'restore';
 }
 
 /** The restores on other computers this one was not told about yet: [{id, computer, at}]. `settings.restoresSeen` keeps the ids the person answered. */

@@ -7,6 +7,7 @@
 // - pull: the cloud run's decisions (never a mail's text) go through the Gmail check's own step on this Mac (python -m src.ai.mail_cloud apply), in a private file
 //   deleted at once; the ids applied are then removed from the site. A decision not applied stays there for the next pull.
 // The Truto tenant is the credential: only ever in the PUT's body; never in a log, a setting or an answer. Guard: test/unit/main/hosted-gmail.test.js.
+import {unsure} from './account-move.js';
 import fs from 'node:fs';
 import * as hosted from './hosted-search.js';
 import {trutoSecrets} from './gmail-truto.js';
@@ -33,7 +34,7 @@ const lastLine = stdout => { try { return JSON.parse(String(stdout || '').trim()
  * -> {ok, kept: true} | {ok, removed: true} | {ok: true, missing: true} (no connection readable here and no Disconnect: the site's copy stays) | {ok: true, skipped: true} (Always on is not on: nothing is held there; turning it off deletes everything already).
  */
 export async function sync(storage, {readItem, runEngine, call = hosted.call} = {}) {
-  if (!hosted.state(storage).on) return {ok: true, skipped: true};
+  if (!hosted.state(storage).on || unsure(storage)) return {ok: true, skipped: true};
   const secrets = trutoSecrets(readItem);
   const connected = !!secrets.GMAIL_TRUTO_TENANT;
   if (!isOn(storage) || (!connected && isOwed(storage))) {
@@ -58,7 +59,7 @@ export async function forget(storage, deps) {
 
 /** Apply what the cloud run decided while this Mac was off. -> {ok, applied}. */
 export async function pull(storage, {runEngine, call = hosted.call} = {}) {
-  if (!hosted.state(storage).on || !isOn(storage)) return {ok: true, applied: 0};
+  if (!hosted.state(storage).on || !isOn(storage) || unsure(storage)) return {ok: true, applied: 0};
   const got = await call(storage, '/api/hosted/gmail/decisions');
   if (!got.ok) return got;
   const decisions = got.decisions || [];

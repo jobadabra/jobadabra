@@ -5,7 +5,7 @@ import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, tile} from '../components.js';
-import {view} from '../phone-view.js';
+import {replacedPhone, stalePhone, view} from '../phone-view.js';
 import {$} from './core.js';
 
 const WORDS_VERSION = 1, LOOK_MS = 1600, words = (key, values) => t(`pagesPhone.${key}`, values);
@@ -72,17 +72,19 @@ async function letIn(id, allow) {
   if (done.ok) showPhones(done.copied ? '' : words('copyLater')); else ended(done.error === 'not shown' ? 'over' : 'fail');
 }
 
+/** "Connected 24 Dec · last seen 30 Dec, 10:00": a phone's own line, here and on its Connections row. */
+export const seenLine = phone => (phone.seen ? words('seen', {day: day(phone.allowed), seen: moment(phone.seen)}) : words('connected', {day: day(phone.allowed)}));
 function phoneRow(phone) {
-  const row = el('div', 'service-card is-row'), text = el('span', 'service-text'), day1 = day(phone.allowed), actions = el('span', 'service-actions');
-  text.append(el('b', '', phone.name), el('span', 'muted small', phone.seen ? words('seen', {day: day1, seen: moment(phone.seen)}) : words('connected', {day: day1})));
-  const off = button(words('disconnect'), 'secondary', async () => {
+  const row = el('div', 'service-card is-row'), text = el('span', 'service-text'), actions = el('span', 'service-actions');
+  text.append(el('b', '', phone.name), el('span', 'muted small', seenLine(phone)));
+  const off = button(words('disconnect'), replacedPhone(phone, view.phones) ? 'primary' : 'secondary', async () => {
     off.disabled = true;
     const done = await window.pilot.phoneDisconnect(phone.id).catch(() => ({ok: false}));
     await refreshPhones().catch(() => {});
     showPhones(done.ok && done.told ? words('gone') : done.ok ? words('telling') : words('failTitle'));
   });
   actions.append(off);
-  row.append(tile('smartphone', 'good'), text, actions);
+  row.append(tile('smartphone', stalePhone(phone) ? 'neutral' : 'good'), text, actions);
   return row;
 }
 function showPhones(said = '') {
@@ -90,7 +92,7 @@ function showPhones(said = '') {
   const full = view.phones.length >= view.max, note = said || (view.telling ? words('telling') : ''), list = el('div', 'service-grid is-rows');
   list.append(...view.phones.map(phoneRow));
   draw(words('phonesTitle'), [...(note ? [line(note, true)] : []), ...(view.ok ? [] : [line(words('unreadable'))]), list, ...(view.phones.length ? [line(words(full ? 'full' : 'phonesText'))] : [])],
-    [button(t('pagesCommon.close'), 'secondary', close), ...(full || !view.ok ? [] : [button(words('another'), view.phones.length ? 'secondary' : 'primary', view.phones.length ? showCode : ask)])]);
+    [button(t('pagesCommon.close'), 'secondary', close), ...(full || !view.ok ? [] : [button(words('another'), view.phones.some(phone => !stalePhone(phone)) ? 'secondary' : 'primary', view.phones.length ? showCode : ask)])]);
 }
 
 /** Opens the dialog: the question while no phone is connected, else the list. */

@@ -13,9 +13,10 @@ export function stateLine(on, detail = '', checking = false, words = '', tone = 
     line.append(el('span', 'spinner'), t('pagesCommon.checking'));
     return line;
   }
-  const line = el('span', `service-state${on ? ` is-${tone || 'on'}` : ''}`);
-  const text = on ? `${t('pagesSetup.connected')}${detail ? ` · ${detail}` : ''}` : (words || t('pagesCommon.notConnected'));
-  line.append(icon(on ? TONES[tone || 'good'] : 'info'), el('span', 'service-state-text', text));  // long details end in "…"
+  const shown = on && tone !== 'quiet';   // set up but not heard from (a phone): its own words, never a green "Connected"
+  const line = el('span', `service-state${shown ? ` is-${tone || 'on'}` : ''}`);
+  const text = shown ? `${t('pagesSetup.connected')}${detail ? ` · ${detail}` : ''}` : (words || t('pagesCommon.notConnected'));
+  line.append(icon(shown ? TONES[tone || 'good'] : 'info'), el('span', 'service-state-text', text));  // long details end in "…"
   line.title = text;
   return line;
 }

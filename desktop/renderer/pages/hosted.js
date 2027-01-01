@@ -63,11 +63,12 @@ export function mountCard() {
   $('hosted-change-email').addEventListener('click', toNotify);
   $('hosted-get-pro').addEventListener('click', pressGetPro);
   $('hosted-resume').addEventListener('click', turnOn);
-  $('hosted-turn-off').addEventListener('click', async () => { const done = await asked('hosted-turn-off', WORDS.offAsk, t('pagesPlans.turnOffDelete'), () => window.pilot.hostedOff()); if (!done) return; settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); window.dispatchEvent(new Event(CHANGED)); });
+  const whose = done => done.stored && t('pagesRestore.storedLead');   // this computer had moved to another account: nothing of it was deleted (lib/account-move.js)
+  $('hosted-turn-off').addEventListener('click', async () => { const done = await asked('hosted-turn-off', WORDS.offAsk, t('pagesPlans.turnOffDelete'), () => window.pilot.hostedOff()); if (!done) return; settingDone({...done, error: done.error || whose(done) || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); window.dispatchEvent(new Event(CHANGED)); });
   $('hosted-delete').addEventListener('click', async () => {
     const done = await asked('hosted-delete', WORDS.allAsk, t('pagesPlans.deleteServerData'), () => window.pilot.hostedDelete());
     if (!done) return;
-    settingDone({...done, error: done.error || t('pagesPlans.deleteFailed')}, {done: done.nothing ? t('pagesPlans.noServerData') : t('pagesPlans.serverDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}});
+    settingDone({...done, error: done.error || whose(done) || t('pagesPlans.deleteFailed')}, {done: done.nothing ? t('pagesPlans.noServerData') : t('pagesPlans.serverDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}});
     refresh(); window.dispatchEvent(new Event(CHANGED));
   });
   $('hosted-download').addEventListener('click', async () => { const done = await window.pilot.hostedExport(); if (!done.cancelled) message('hosted-set-message', done.ok ? t('pagesCommon.saved') : done.error || t('pagesPlans.saveFailed'), done.ok ? 'ok' : 'bad'); });

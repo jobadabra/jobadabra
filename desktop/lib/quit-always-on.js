@@ -50,6 +50,7 @@ async function siteSays(storage, options) {
 export async function check(storage, {turnOn = turnOnShared, ms = CHECK_MS, ...options} = {}) {
   const said = await within(siteSays(storage, options), ms, {known: false, on: false});
   if (!said.on) return {...said, profile: false};
+  if (await hosted.settleAccount(storage, options) === 'unsure') return {known: false, on: false, profile: false};   // whose Always on that is, nobody can say yet
   if (!hosted.state(storage).on && storage.settings().alwaysOnAsked?.sent === false) return {known: true, on: false, profile: false};   // another computer's: taking it over would write over its copy
   if (!hosted.state(storage).on) await within(turnOn(storage, {email: storage.settings().alwaysOnAsked?.email || ''}).catch(() => null), ms, null);
   return {...said, profile: !!hosted.state(storage).copiedAt};

@@ -46,7 +46,7 @@ test('an empty computer leaves the stored copy untouched: through the code, a ca
   assert.deepEqual(await start(st, EMAIL, {fetcher: s.fetcher}), {ok: true});
   assert.equal((await code(st, s)).ok, true);
   drop();
-  assert.equal(await heldThere(st, {fetcher: s.fetcher}), true, 'the window asks: restore or replace');
+  assert.equal(await heldThere(st, {fetcher: s.fetcher}), 'restore', 'the window asks: restore or replace');
   assert.deepEqual([s.writes, JSON.stringify(s.held)], [[], before]);
   assert.deepEqual([JSON.stringify(st.settings()), fs.readdirSync(st.dir)], [settings, []], 'and nothing is written here');
   assert.deepEqual(await apply(st, {...store(), runEngine: engine, fetcher: s.fetcher}), {ok: false, reason: 'expired'}, 'cancelled: nothing is kept to restore');
@@ -135,7 +135,7 @@ test('a computer that had Always on itself is not asked; the first one on a new 
   assert.equal((await turnOn(st, {email: EMAIL}, {fetcher: s.fetcher})).ok, true);
 });
 
-test('not known, or not open yet: no answer is never "nothing there", and a restore that is switched off asks nothing', async () => {
+test('not known, or not open yet: no answer is never "nothing there", and a restore that is switched off still asks before a copy is replaced', async () => {
   const s = site(), st = mac();
   s.linked.now = true;
   assert.equal(await heldThere(st, {fetcher: async () => { throw new Error('offline'); }}), null);
@@ -143,8 +143,10 @@ test('not known, or not open yet: no answer is never "nothing there", and a rest
   assert.equal(await heldThere(st, {fetcher: site({'GET /api/hosted/schedule': {status: 401}}).fetcher}), false);
   const off = site({'GET /api/hosted/restore': {status: 404}});
   off.linked.now = true;
-  assert.equal(await heldThere(st, {fetcher: off.fetcher}), false);
-  assert.equal(await heldThere(st, {fetcher: s.fetcher}), true);
+  assert.equal(await heldThere(st, {fetcher: off.fetcher}), 'replace');
+  off.held.schedule.state = 'off';
+  assert.equal(await heldThere(st, {fetcher: off.fetcher}), false, 'nothing runs there');
+  assert.equal(await heldThere(st, {fetcher: s.fetcher}), 'restore');
 });
 
 test('a restore on another computer is told until it is answered; a removal that failed keeps it', async () => {

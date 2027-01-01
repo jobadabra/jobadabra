@@ -71,6 +71,9 @@ export async function closeQuiet(storage, {fetcher, size = 25, locals = []} = {}
   return closed;
 }
 
+/** Whether the row is a run another Mac made on the same store: a "Mac" row this one neither opened nor has a record of. A row with no page id is this Mac's own record; cloud rows are the account's. */
+export const otherMacs = (storage, run) => run.where === 'mac' && !!run.pageId && !run.log && !openedHere(storage, run.notionUrl);
+
 // ---- Runs made on this Mac that never got a row (before Notion was connected, or a row write that failed) -> ⏱️ Search runs ----
 // 7 Oct 2026: runs made while trying the app stayed only in runs.json (listed by merge(), never in Notion or Telegram /status). Each
 // finished local run with no row is written as the engine would have (src/notion/cron_runs.py run_page + extra_blocks); a row of the
