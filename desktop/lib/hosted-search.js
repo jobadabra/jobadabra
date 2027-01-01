@@ -182,7 +182,7 @@ export async function deleteData(storage, options = {}) {
 export async function stillHeld(storage, options = {}) {
   if (!backThere(storage) || state(storage).on) return false;
   const got = await call(storage, '/api/hosted/schedule', options);
-  if (got.ok && !got.copy && !got.schedule) nothingLeft(storage);
+  if (got.ok && got.schedule === null && !got.copy) nothingLeft(storage);
   return got.ok && !!(got.copy || got.schedule);
 }
 
@@ -219,7 +219,7 @@ export async function askAfterImport(storage, options = {}) {
   if (!(await ensureKey(storage, options)).ok) return false;
   const got = await call(storage, '/api/hosted/schedule', options), {ask} = state(storage);
   if (!ask) return true;   // turned on, off or deleted while we asked
-  if (!got.ok && got.status !== 401) return false;   // 401: no such computer there, so nothing runs
+  if (got.ok ? got.schedule === undefined : got.status !== 401) return false;   // null: no schedule there, so nothing runs; no such field: a page we cannot read, no answer. 401: no such computer there
   const on = ['on', 'paused'].includes(got.schedule?.state);
   save(storage, {on, ask: undefined, hoursHeld: 0, deleteOwed: !on && ask.owed, ...(on ? {skipped: false} : {after: 0, copiedAt: ''})});
   return true;
