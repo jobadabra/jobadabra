@@ -195,6 +195,9 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
             entry = {'company': clean_name(meta['company']) or meta['company'], 'ats': system, 'slug': slug, 'kind': kind, 'tier': meta['tier'], 'quality': score,
                      'jobs': len(jobs), 'relevant': relevant_roles(jobs), 'checked': today, 'places': job_places(jobs),
                      }
+            named = next((j['feed_name'] for j in jobs if j.get('feed_name')), '')
+            if named and named != entry['company']:
+                entry['name'] = named[:120]
             # What it hires for, and per country: installs read one with jobs of their kind there.
             # Why (5 Nov 2026, #2915; 12 Nov, sa-pane-kp): a re-read the AI could not judge rebuilt the entry without its mix (31 Oct: 47 feeds to 0 in a run with no calls); a feed
             # with no mix is still not read. Judged before countries and regions, so they read its place answers and a place string is judged once (jobadabra-lab #87).

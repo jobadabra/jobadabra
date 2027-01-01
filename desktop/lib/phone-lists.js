@@ -22,9 +22,9 @@ const LISTS = ['does', 'fits', 'check'], FACT_WORDS = Object.keys(facts({})).fil
 const WORDS = ['role', 'company', 'place', 'reason', 'mark', 'title', 'line', 'due'];
 /** The lines under a Focus step's title. A recruiter's own words (`detail`), what they pay and who wrote are left out: `meta` alone mixes them, so only the job and the day are taken. */
 const step = item => ({kind: text(item.kind, 40), title: text(item.headline), company: text(item.company), line: text(item.job), due: text(item.badge), tone: text(item.tone, 20), button: text(item.link_label, 60), link: web(item.link), job: web(item.job_url)});
-const job = (row, about, match = {}, why = row.fit_detail?.strengths || row.fit_detail?.gaps ? row.fit_detail : match.fit_detail) => ({id: text(row.code, 60), role: text(row.title), company: text(row.company), place: text(row.location), mode: text(row.work_mode, 40), fit: number(row.fit), reason: text(row.reason),
+const job = (row, about, match = {}, why = row.fit_detail?.strengths || row.fit_detail?.gaps ? row.fit_detail : match.fit_detail) => ({id: text(row.code, 60), role: text(row.title), company: text(row.company_shown || row.company), place: text(row.location), mode: text(row.work_mode, 40), fit: number(row.fit), reason: text(row.reason),
   fits: parts(why?.strengths), check: parts(why?.gaps), found: day(row.first_seen_at), posted: day(row.posted_at), link: web(row.url), about: text(about, LIMITS.about), saved: row.status === 'saved', kit: !!row.kit, ...facts(match)});
-const application = row => ({id: text(row.id, 60), role: text(row.title), company: text(row.company), place: text(row.location), fit: number(row.fit), step: row.stage, section: text(row.section, 20), mark: text(row.line), sent: row.stage === 'sent' ? day(row.sentAt) : '', form: text(row.form, 60)});
+const application = row => ({id: text(row.id, 60), role: text(row.title), company: text(row.company_shown || row.company), place: text(row.location), fit: number(row.fit), step: row.stage, section: text(row.section, 20), mark: text(row.line), sent: row.stage === 'sent' ? day(row.sentAt) : '', form: text(row.form, 60)});
 
 /**
  * The jobs that go in: open ones. LIMITS.jobs is the most saved jobs, not the most rows: new ones come too, at least LIMITS.newJobs of them and more when the saved ones leave room (so 130 rows at most),

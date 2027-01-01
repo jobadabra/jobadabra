@@ -132,12 +132,18 @@ def umantis(slug):
 
     def one(item):
         path, title = item
+        employer = ''
         try:
-            job = page.job_from_page(page_bytes.text(ats._get(base + path)), base + path)
+            posting = page_bytes.text(ats._get(base + path))
+            job = page.job_from_page(posting, base + path)
+            # A job page is titled "<the listed title> - <employer>": what follows the title is the name, and nothing else is read as one.
+            head = re.search(r'<title>(.*?)</title>', posting, re.S)
+            before, found_title, after = (html.unescape(head.group(1)).strip() if head else '').partition(title + ' - ')
+            employer = after if found_title and not before else ''
         except (urllib.error.URLError, OSError, ValueError):
             job = None
-        return _job(path.split('/')[2], title, (job or {}).get('location', ''), base + path, '', (job or {}).get('description', ''),
-                    bool(job and job['remote']))
+        return ats._by(employer, _job(path.split('/')[2], title, (job or {}).get('location', ''), base + path, '', (job or {}).get('description', ''),
+                                      bool(job and job['remote'])))
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=4) as pool:
         return list(pool.map(slots.carry(one), found[:40]))

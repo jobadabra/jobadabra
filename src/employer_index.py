@@ -98,6 +98,11 @@ def clean_sites(items):
 SPECIFIC = ('families', 'metros', 'roles', 'countries')   # the most telling label first: a photographer's family says more than "Europe"
 
 
+def cached_feeds(cache=None):
+    """The feeds of the list already on this computer; nothing is fetched."""
+    return (_read(cache or CACHE) or {}).get('feeds') or []
+
+
 def board_rate(board, me, cache=None):
     """(installs, matched) of people like this user on a job board, by their most specific label with data, or None."""
     stored = _read(cache or CACHE) or {}
@@ -187,7 +192,9 @@ def clean(feeds):
         system, slug, company = item.get('ats'), item.get('slug'), item.get('company')
         if system in ats.FETCHERS and isinstance(slug, str) and slug and isinstance(company, str) and company:
             places = item.get('places')
+            name = item.get('name')
             out.append({'company': company, 'ats': system, 'slug': slug, 'quality': item.get('quality'),
+                        **({'name': name.strip()[:120]} if isinstance(name, str) and name.strip() else {}),   # shown only (employer_shown.py)
                         'checked': item.get('checked'),
                         'places': [p for p in places if isinstance(p, str)] if isinstance(places, list) else None,
                         'fits': item.get('fits') if isinstance(item.get('fits'), dict) else None,
