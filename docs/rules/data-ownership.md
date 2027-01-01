@@ -20,6 +20,9 @@ Read before adding any stored field, file, setting or table. Linked from CLAUDE.
   `config/*.json` as the cache of ⚙️ Search settings, `runs.json`). A cache is refreshed *from* the store; writes go to the store first, and if it
   refuses, nothing changes locally and the user is told.
 - No new "local fallback" copies of user data, and **no cache-only fields**: if a screen or command needs a field, it is a store column.
+- **One named exception: `person-changes.json`** in the data folder (1 Jan 2027, `desktop/lib/person-changes.js`): when the person themselves saved,
+  dismissed, applied to or moved a job. Only a time for the copy on our servers (off today); losing it only means "time unknown"; export and import
+  carry it; a deleted or cleared job's entry is removed. It goes away when the store's schema changes for another reason: move it there then.
 
 ## On Notion (the Notion adapter)
 - **A reset never touches Notion; a fresh profile always starts a new workspace** (owner, 16 Oct 2026): a reset clears this Mac only, and a Notion connect

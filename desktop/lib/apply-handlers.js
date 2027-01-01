@@ -319,7 +319,7 @@ export function registerApplyHandlers(ctx) {
   // Why (18 Dec 2026, QA N07): a stale Jobs prompt must leave an active unconfirmed attempt for its verification drawer.
   ipcMain.handle('unapplyJob', async (_, url) => {
     if (pressedUnsure(terminals.byUrl(String(url))?.background)) return {ok: false, error: 'Verify the outcome from the application session first.'};
-    const result = await pipeline.unapply(storage, String(url));
+    const result = await pipeline.unapply(storage, String(url), {by: 'you'});
     if (result.ok && !DEMO && await background.notSent(String(url)).catch(() => false)) { leaveOut(storage, String(url)); const item = terminals.byUrl(String(url)); if (item) terminals.remove(item.id); }
     return result;
   });
@@ -327,7 +327,7 @@ export function registerApplyHandlers(ctx) {
   ipcMain.handle('notSubmitted', (_, url) => {
     const job = String(url);
     appLog('applied', `not submitted: undo asked for ${job}`);
-    return pipeline.notSubmitted(storage, job).then(result => {
+    return pipeline.notSubmitted(storage, job, {by: 'you'}).then(result => {
       appLog('applied', `not submitted: ${job} -> ${result.notion || result.error} (${result.events || 0} event(s) removed)`);
       return result;
     });
@@ -339,7 +339,7 @@ export function registerApplyHandlers(ctx) {
     if (!stage || !url) return {ok: false, error: 'Unknown outcome.'};
     if (DEMO) return {ok: true, stage};
     appLog('outcome', `marked ${outcome} (${stage})`, {board: applicationOutcomes.anonymous({url, outcome})?.board || ''});
-    const result = await pipeline.markOutcome(storage, url, stage);
+    const result = await pipeline.markOutcome(storage, url, stage, {by: 'you'});
     if (result.ok && outcome !== 'withdrawn') getRecipeReporter()?.application(applicationOutcomes.anonymous({url, outcome, appliedOn: input?.appliedOn}));
     if (result.ok && outcome !== 'withdrawn') getRecipeReporter()?.reply(String(input?.bucket || ''), outcome);   // the job's score band, to see whether the score predicts replies
     return result;
@@ -349,7 +349,7 @@ export function registerApplyHandlers(ctx) {
   ipcMain.handle('setStage', async (_, url, stage) => {
     const job = String(url || ''), to = String(stage || '');
     if (!job || !BOARD_STAGES.includes(to)) return {ok: false, error: 'That stage is set by Jobadabra, not by moving a card.'};
-    const result = await pipeline.markOutcome(storage, job, to).catch(error => ({ok: false, error: error.message}));
+    const result = await pipeline.markOutcome(storage, job, to, {by: 'you'}).catch(error => ({ok: false, error: error.message}));
     appLog('outcome', `moved on the board to ${to}: ${result.ok ? 'saved' : result.error || 'failed'}`, {by: 'you'});
     return result;
   });

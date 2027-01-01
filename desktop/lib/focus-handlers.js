@@ -15,6 +15,8 @@ import {offSchedules} from './scheduled-apply.js';
 import * as server from './server.js';
 import * as strategy from './strategy.js';
 import * as viewCache from './view-cache.js';
+import {forget} from './person-changes.js';
+import {readLinks} from './store-push-read.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {log as appLog} from './log.js';
@@ -50,6 +52,7 @@ export function registerFocusHandlers(ctx) {
   ipcMain.handle('deleteJob', async (_, url) => {
     if (DEMO) return {ok: true, trashed: 0};
     const result = await pipeline.deleteJob(storage, String(url)).catch(error => ({ok: false, error: error.message}));
+    if (result?.ok) await forget(storage, String(url), {links: readLinks}).catch(() => {});   // its link stays nowhere; the delete itself is done
     let host = ''; try { host = new URL(String(url)).hostname; } catch { /* not an address */ }
     appLog('jobs', result?.ok ? 'deleted a dismissed job' : 'job not deleted', {host, trashed: result?.trashed ?? 0, by: 'you', error: result?.ok ? undefined : result?.error});
     return result;
@@ -60,12 +63,12 @@ export function registerFocusHandlers(ctx) {
     const gate = reason && needsNotion(reason);
     if (gate) return gate;
     if (status !== 'applied') {
-      const write = () => pipeline.setStatus(storage, url, status);   // pipeline-commands.js mirrors it in the view cache
+      const write = () => pipeline.setStatus(storage, url, status, {by: 'you'});   // pipeline-commands.js mirrors it in the view cache
       return status === 'dismissed' ? trackEnding('dismiss', 'job', async say => { say.store(); const done = await write(); if (done?.ok !== false) server.dropServed(url); return done; }) : write();
     }
     const job = String(url);
     appLog('applied', `asked from the app (you): ${job}`);
-    const result = await pipeline.setStatus(storage, job, status, on).catch(error => ({ok: false, error: error.message}));
+    const result = await pipeline.setStatus(storage, job, status, {...on, by: 'you'}).catch(error => ({ok: false, error: error.message}));
     appLog('applied', `asked from the app (you): ${job} -> ${result?.ok ? 'marked applied' : result?.error || 'failed'}`);
     if (result?.ok) { track('applied', {how: 'manual'}); cloudAutoOf(storage)?.stopForUrl(job); server.sessionSubmitted(job); sendOwnerFor(storage).chromeEnded(job, 'yes'); }   // the job is Applied: its sessions are over, as for a submit the extension saw
     return result;
@@ -74,7 +77,7 @@ export function registerFocusHandlers(ctx) {
   ipcMain.handle('undoDismiss', async (_, url) => {
     if (DEMO) return {ok: true, stage: 'Kit ready', status: 'saved'};
     offSchedules(storage, String(url));
-    const result = await pipeline.undoDismiss(storage, String(url)).catch(error => ({ok: false, error: error.message}));
+    const result = await pipeline.undoDismiss(storage, String(url), {by: 'you'}).catch(error => ({ok: false, error: error.message}));
     appLog('jobs', result.ok ? 'dismissal undone by the user' : 'dismissal not undone', {stage: result.stage, error: result.error});
     return result;
   });
