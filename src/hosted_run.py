@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import hosted_kit, hosted_state, jobs_file, run_reason
+from . import hosted_database, hosted_kit, hosted_state, jobs_file, run_reason
 from .build_stamp import build_of
 from .sources.ats import USER_AGENT
 
@@ -179,9 +179,13 @@ WATCH_S = 13 * 60   # from the run's start: the runner Worker gives up at 14 min
 def run(site, token, folder, search=None):
     """One hosted run in `folder`. -> the result body that was posted. `search` is the engine process (a test swaps it)."""
     site, started = site.rstrip('/'), time.time()
+    rows = hosted_database.Run(site, token, folder) if hosted_database.on() else None   # SEARCH_STORE=database: rows, not the state file (off)
     try:
-        pull_state(site, token, folder)   # none yet on the first run: the stores start empty
+        if not (rows and rows.pull()):
+            pull_state(site, token, folder)   # none yet on the first run: the stores start empty
         configured = pull_config(site, token, folder)
+        if rows:
+            rows.pull_records()
     except Exception as error:   # the run ends here: without this post it stayed "running" until its token expired, and nobody knew why
         with contextlib.suppress(OSError):   # a site that cannot be reached cannot be told either
             _call(f'{site}/api/hosted/result', token, 'POST', json.dumps({'status': 'failed', 'matches': [], 'error': run_reason.masked(f'{type(error).__name__}: {error}')}).encode())
@@ -206,7 +210,7 @@ def run(site, token, folder, search=None):
                 matches = new_matches(before, after, postings_or_none(env, [m.get('url') for m in after if m.get('url') not in {b.get('url') for b in before}]))
                 status = 'failed' if late or (reason and not matches) else 'ok'   # jobs added and none scored is told as a failure; the state is kept, so the next search scores them
                 try:   # its own: a refused save must not replace what the search said (1 Jan 2027, a 413 hid "stopped at its time limit")
-                    push_state(site, token, folder)
+                    rows.push() if rows else push_state(site, token, folder)
                 except (OSError, ValueError, sqlite3.Error) as error:
                     unsaved = run_reason.masked(f'state not saved: {type(error).__name__}: {error}')
                     print(f'hosted run: {unsaved}', file=sys.stderr)
