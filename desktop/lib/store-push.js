@@ -144,7 +144,7 @@ function settle(state, {key, data, op}, result) {
   } else if (result.status === 'ok') state.sent[key] = taken(held, op, result, data);
   else if (result.status === 'gone') state.sent[key] = {gone: true};
   else if (result.status === 'taken') state.sent[key] = {rev: result.rev, id: result.id, urlKey, data: {}};   // another record holds this link: the next round sends ours onto it
-  else if (result.status === 'invalid' || result.why === 'sent') state.sent[key] = {...held, id: held?.id || op.id, urlKey, data};   // never taken as it is: not asked again until it changes
+  else if (result.status === 'invalid' || result.why === 'sent') state.sent[key] = {...held, id: held?.id || op.id, urlKey, data, ...(result.status === 'invalid' ? {untaken: true} : {})};   // never taken as it is: not asked again until it changes, and reported (`differs`)
   // any other refusal (the lists not open there yet, a text not checked) stays unsent and is built again next time
   if (result.status === 'ok' && op.table === 'lists' && key !== META) state.metaDue = true;
   return true;
@@ -172,7 +172,15 @@ async function request(storage, post, ops, keepAnswer) {
 // Only what the copy really took counts as sent.
 function count(counts, op, result) {
   if (op.delete && result.why === 'newer') counts.refused++;
-  else if (!result.kept?.length) counts.sent++;
+  else if (result.status === 'invalid') counts.invalid++;
+  else if (result.status === 'ok' && !result.kept?.length) counts.sent++;
+}
+
+// The copy has no room: nothing more is added this round (the next one builds it again), but what was deleted here still goes, or a full copy would stay full for good.
+async function onlyDeletes(storage, state, post, counts) {
+  state.pending = state.pending.filter(item => item.op.delete);
+  storage.writeText(STATE_FILE, JSON.stringify(state));
+  return await send(storage, state, post, counts) || 'full';
 }
 
 async function send(storage, state, post, counts) {
@@ -197,6 +205,7 @@ async function send(storage, state, post, counts) {
     }
     state.pending = [...state.pending.filter(item => !done.has(item.op.opId)), ...more];   // a second try is on disk with the result that asks for it
     again ||= more.length > 0;
+    if ([...results.values()].some(result => result.why === 'full')) return onlyDeletes(storage, state, post, counts);
     save();
   }
   if (again) return send(storage, state, post, counts);   // once each: the second try asks for no third
@@ -210,7 +219,7 @@ async function run(storage, {tables, lists, made, changed, language = 'en', now 
   const site = await ask().catch(() => null);
   if (!site?.open) return refused('offline');
   if (!storeConsent.agreed(storage)) return refused('no consent');
-  const state = load(storage, storage.settings().storeConsent?.yes?.at || ''), counts = {sent: 0, refused: 0, now};
+  const state = load(storage, storage.settings().storeConsent?.yes?.at || ''), counts = {sent: 0, refused: 0, invalid: 0, now};
   const stop = reason => ({ok: false, reason, sent: counts.sent});
   follow(state, tables?.store);
   // What was on its way when we last stopped goes first, with the same opIds.
@@ -236,8 +245,8 @@ async function run(storage, {tables, lists, made, changed, language = 'en', now 
   storage.writeText(STATE_FILE, JSON.stringify(state));
   // Nothing to send proves nothing: ask with no change, so a copy another computer now writes, or started again, is not called up to date here.
   if (!counts.asked && (failed = await request(storage, post, []))) return stop(failed);
-  const differs = counts.refused + Object.values(state.sent).filter(held => held.kept).length;
-  return {ok: true, sent: counts.sent, ...(differs ? {differs} : {}), ...(Object.keys(state.braked).length ? {held: MANY_GONE} : {})};
+  const differs = counts.refused + Object.values(state.sent).filter(held => held.kept || held.untaken).length;
+  return {ok: true, sent: counts.sent, ...(differs ? {differs} : {}), ...(counts.invalid ? {invalid: counts.invalid} : {}), ...(Object.keys(state.braked).length ? {held: MANY_GONE} : {})};
 }
 
 const running = new WeakMap();
