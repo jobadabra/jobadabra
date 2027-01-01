@@ -47,6 +47,14 @@ class Address(unittest.TestCase):
                     mock.patch.object(careers, '_address', side_effect=lambda host: 'unresolved' if offline or host == 'b1.example' else 'ok'):
                 self.assertEqual(board_check.kind(board(1), fetch)[0], said)
 
+    def test_the_name_asked_again_is_the_one_that_was_fetched(self):
+        www = {**board(1), 'search_url': 'https://www.b1.example/?q={role}'}   # the board's identity has no www
+        def fetch(url):
+            raise careers.NameNotResolved('not a public web address')
+        with mock.patch.object(careers, 'READER', object()), \
+                mock.patch.object(careers, '_address', side_effect=lambda host: 'unresolved' if host == 'www.b1.example' else 'ok'):
+            self.assertEqual(board_check.kind(www, fetch)[0], 'gone')
+
 
 class StandIn(unittest.TestCase):
     def test_a_board_with_no_record_for_the_work_does_not_stand_in(self):
