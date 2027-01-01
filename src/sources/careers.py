@@ -112,6 +112,17 @@ PLACE_LABELS = frozenset(('arbeitsort', 'lieu', 'localisation', 'localidad', 'lo
                           'ort', 'place', 'sede', 'standort', 'ubicación'))
 
 
+def _labelled(text, start):
+    """Whether a place's label leads here: "Location: Nice", or the label on the line above. A heading or a bold-only line loses its colon when a page
+    is turned into text ("## Location"), so a line that is only the label counts too."""
+    said = text[:start].rstrip(' \t\r\n-*•·')
+    line = said.rsplit('\n', 1)[-1]
+    if said.endswith(':'):
+        words = re.findall(r'\w+', line[-40:])
+        return bool(words) and words[-1].casefold() in PLACE_LABELS
+    return '\n' in text[len(said):start] and line.strip(' \t#*-•·').casefold() in PLACE_LABELS
+
+
 def _named(text, match):
     """Whether this match is written as a place's name: "Nice to have" is no place; "Nice, France", "based in Nice." and "Zurich is our office." are.
 
@@ -125,8 +136,7 @@ def _named(text, match):
     before = text[:match.start()].rstrip(' \t')
     if match.group(0).strip().casefold() not in ALSO_WORDS or before and before[-1] not in '\n.!?:;(•·*-–—●▪‣◦■':
         return True
-    said = before.rstrip()   # a page's label and its value are often in separate blocks, so on separate lines
-    if said.endswith(':') and (label := re.findall(r'\w+', said[-40:])) and label[-1].casefold() in PLACE_LABELS:
+    if _labelled(text, match.start()):
         return True
     return bool(re.match(r'[ \t]*($|\n|\.|[|·/)(]|,[ \t]*[A-ZÀ-Þ]|[–—][ \t]*[A-ZÀ-Þ])', text[match.end():]))
 

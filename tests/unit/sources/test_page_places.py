@@ -45,6 +45,9 @@ class PagePlaces(unittest.TestCase):
             self.assertEqual(places(line), 'Nice', line)
         self.assertEqual(places('What we ask: Split shifts'), '')
         self.assertEqual(places('Location:', 'Nice or remote'), 'Nice')
+        for markup in ('<h2>Location:</h2><p>Nice or remote</p>', '<p><strong>Location:</strong></p><p>Nice or remote</p>', '<h3>Office</h3><ul><li>Nice or remote</li></ul>'):
+            self.assertEqual(places(markup), 'Nice', markup)
+        self.assertEqual(places('<h2>What we ask</h2><p>Split shifts</p>'), '')
 
     def test_case_is_judged_where_places_are_read(self):
         self.assertEqual(places('NICE TO HAVE', 'A DEGREE. ' * 700, 'and a footnote', title='PLATFORM ENGINEER'), 'Nice')   # all capitals where read
