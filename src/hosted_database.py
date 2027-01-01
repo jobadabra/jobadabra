@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 from . import hosted_rows
 from .hosted_state import JOBS
+from .sources.ats import USER_AGENT
 from .sources.feeds import DESCRIPTION_LIMIT
 from .stores import base, sqlite
 
@@ -28,7 +29,7 @@ def on(env=None):
 
 def _call(url, token, body):
     """One JSON POST with the run's token. -> the parsed answer; raises urllib errors."""
-    request = Request(url, data=json.dumps(body).encode(), method='POST', headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'})
+    request = Request(url, data=json.dumps(body).encode(), method='POST', headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json', 'User-Agent': USER_AGENT})
     with urlopen(request, timeout=120) as response:
         return json.loads(response.read() or b'{}')
 
