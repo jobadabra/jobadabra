@@ -194,7 +194,7 @@ export function waitedHead(run) {
 }
 
 export function failureHead(run, name = '') {
-  if (!run || run.live || run.waiting || run.skipped || (run.ok && !run.off)) return null;
+  if (!run || run.live || run.waiting || run.skipped || run.offline || (run.ok && !run.off)) return null;   // offline: it did not run, and its row says why (lib/search-retry.js)
   // Jobadabra was closed while it ran (lib/pipeline.js takeQueue): not an error, and its log is kept (owner, 7 Oct 2026: it read "stopped unexpectedly").
   if (run.interrupted) {
     return {problem: 'interrupted', quiet: true, short: t('helperState.interrupted'), title: t('helperState.interruptedTitle', {name: name || t('helperState.runTask')}),
@@ -277,7 +277,7 @@ export const unsavedRun = run => !!run && !run.live && !run.waiting && !!run.ok 
 export function runStatus(run, warned) {
   if (run.live) return [t('helpers.running'), 'info', {dot: true}];
   if (run.waiting) return [t('helpers.queued'), 'neutral'];
-  if (run.skipped) return [t('helperState.notRun'), 'warn'];   // the engine did not start it (trial over): not done, not a failure
+  if (run.skipped || run.offline) return [t('helperState.notRun'), 'warn'];   // trial over, or no internet (lib/search-retry.js): not done, not a failure
   if (notChecked(run)) return [t('helperState.notChecked'), 'warn'];   // nothing was checked: not a failure, a connection to make
   if (run.interrupted) return [t('helperState.interrupted'), 'warn'];   // the app was closed while it ran (lib/pipeline.js takeQueue)
   if (run.stopped === 'you') return [t('helperState.stoppedYou'), 'neutral'];   // Stop on Actions or Recent activity: not a failure

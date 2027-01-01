@@ -22,7 +22,7 @@ test('at most twice: a third crash counts, and a search that ran or was stopped 
   assert.deepEqual(searchDonePatch({searchRetries: 1}, {code: 0, result: {ok: true}, ...at}), {lastSearchAt: at.endedAt, lastSearchStartedAt: at.startedAt, lastSearchOk: true, searchRetries: 0});
   assert.equal(searchDonePatch({}, {code: 1, result: {ok: false}, ...at}).lastSearchAt, at.endedAt, 'a search that wrote its result failed for real: it counts');
   assert.equal(searchDonePatch({}, {code: null, result: null, ...at}).lastSearchAt, at.endedAt, 'stopped by the person: it counts');
-  assert.match(fs.readFileSync(new URL('../../../lib/pipeline-tasks.js', import.meta.url), 'utf8'), /saveSettings\(searchDonePatch\(/);
+  assert.match(fs.readFileSync(new URL('../../../lib/pipeline-tasks.js', import.meta.url), 'utf8'), /await finishSearch\(storage,/);
 });
 
 test('a first search that crashed still counts: with no lastSearchAt the schedule would never start it again', () => {

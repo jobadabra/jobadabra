@@ -1,6 +1,7 @@
 // Native reset/import, scheduling and save warnings preserve the original actions and safety defaults.
 export default {
   "en": {
+    "searchUnreached": "Couldn't reach the internet. Jobadabra searches again when the connection is back.",
     "oldNotice": "An older {name} folder ({mb} MB) is still on this Mac",
     "oldTrash": "Move to Trash",
     "oldQuestion": "Move the “{name}” folder to Trash?",
@@ -25,6 +26,7 @@ export default {
     "resumeMany": "They were running or waiting when Jobadabra closed. What a run saved is kept; started again, it continues from there. Left stopped, it stays in Recent activity as Interrupted, with Run again."
   },
   "de": {
+    "searchUnreached": "Keine Internetverbindung. Jobadabra sucht wieder, sobald die Verbindung da ist.",
     "oldNotice": "Ein älterer Ordner „{name}“ ({mb} MB) ist noch auf diesem Mac",
     "oldTrash": "In den Papierkorb",
     "oldQuestion": "Ordner „{name}“ in den Papierkorb verschieben?",
@@ -49,6 +51,7 @@ export default {
     "resumeMany": "Die Vorgänge liefen oder warteten, als Jobadabra geschlossen wurde. Gespeicherte Daten bleiben erhalten. Beim erneuten Start geht es dort weiter. Gestoppte Vorgänge bleiben unter Letzte Aktivitäten als Unterbrochen mit Erneut starten."
   },
   "fr": {
+    "searchUnreached": "Internet est inaccessible. Jobadabra relance la recherche dès que la connexion revient.",
     "oldNotice": "Un ancien dossier {name} ({mb} Mo) est encore sur ce Mac",
     "oldTrash": "Mettre à la corbeille",
     "oldQuestion": "Placer le dossier « {name} » dans la corbeille ?",
@@ -73,6 +76,7 @@ export default {
     "resumeMany": "Les opérations étaient en cours ou en attente lorsque Jobadabra s’est fermé. Les données enregistrées sont conservées ; une relance reprend à partir de là. Sinon, elles restent dans Activité récente comme Interrompues, avec Relancer."
   },
   "it": {
+    "searchUnreached": "Internet non raggiungibile. Jobadabra cerca di nuovo quando torna la connessione.",
     "oldNotice": "Su questo Mac è ancora presente una vecchia cartella {name} ({mb} MB)",
     "oldTrash": "Sposta nel Cestino",
     "oldQuestion": "Spostare la cartella “{name}” nel Cestino?",
@@ -97,6 +101,7 @@ export default {
     "resumeMany": "Le operazioni erano in corso o in attesa alla chiusura di Jobadabra. I dati salvati vengono conservati; riavviandole, riprendono da lì. Se restano interrotte, rimangono in Attività recenti come Interrotte, con Esegui di nuovo."
   },
   "es": {
+    "searchUnreached": "No se pudo conectar a internet. Jobadabra vuelve a buscar cuando regrese la conexión.",
     "oldNotice": "En este Mac aún hay una carpeta antigua de {name} ({mb} MB)",
     "oldTrash": "Mover a la papelera",
     "oldQuestion": "¿Mover la carpeta «{name}» a la papelera?",
@@ -121,6 +126,7 @@ export default {
     "resumeMany": "Las operaciones estaban en curso o en espera cuando se cerró Jobadabra. Lo guardado se conserva; al reiniciarlas continúan desde ahí. Si se dejan detenidas, permanecen en Actividad reciente como Interrumpidas, con Volver a ejecutar."
   },
   "ro": {
+    "searchUnreached": "Nu s-a putut ajunge la internet. Jobadabra caută din nou când revine conexiunea.",
     "oldNotice": "Pe acest Mac mai există un dosar vechi {name} ({mb} MB)",
     "oldTrash": "Mută în coș",
     "oldQuestion": "Muți dosarul „{name}” în coș?",
@@ -145,6 +151,7 @@ export default {
     "resumeMany": "Operațiile rulau sau așteptau când Jobadabra s-a închis. Datele salvate sunt păstrate; la repornire continuă de acolo. Dacă rămân oprite, apar în Activitate recentă ca Întrerupte, cu Pornește din nou."
   },
   "ru": {
+    "searchUnreached": "Нет доступа к интернету. Jobadabra повторит поиск, когда связь вернётся.",
     "oldNotice": "На этом Mac осталась старая папка {name} ({mb} МБ)",
     "oldTrash": "В корзину",
     "oldQuestion": "Переместить папку «{name}» в корзину?",
