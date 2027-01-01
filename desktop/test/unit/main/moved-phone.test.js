@@ -78,3 +78,14 @@ test('a yes that does not get through is kept, sent after a later round, and not
     assert.deepEqual([await back.app.sendWaiting(), storeAsk.waiting(three.storage)], [{sent: 0}, []], 'a yes taken back is never sent later');
   } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
 });
+
+test('after Move back the old store id is forgotten and an Allow waits for the first round', async () => {
+  const before = process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try {
+    const one = computer({store: 'notion'}), {app, asked} = linkFor(one, []);
+    one.storage.writeText(STATE_FILE, JSON.stringify({yes: 'now', moved_home: true, sent: {}, pending: [], braked: {}}));
+    assert.deepEqual(await app.storeAccess(PHONE, true), {ok: true, waiting: true});
+    assert.deepEqual([asked.length, one.storage.settings().storeId, one.storage.settings().storeCopiedAt], [0, '', null]);
+  } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
+});

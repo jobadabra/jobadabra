@@ -12,6 +12,7 @@ import {checked, codeText, lockFor, newHello, newSecret, openPress} from './phon
 import * as storeAsk from './store-ask.js';
 import * as storeConsent from './store-consent.js';
 import {asThisComputer, movedHere} from './store/device.js';
+import {afterMoveBack} from './store-push.js';
 import * as storeId from './store-id.js';
 import {isTwin} from './twin.js';
 
@@ -191,6 +192,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     storeAccess: (id, allow) => choose(async () => {
       if (!storeConsent.storeOn()) return {ok: false, error: 'off'};
       if (!read().phones.some(phone => phone.id === id)) return {ok: false, error: 'not this computer'};
+      afterMoveBack(storage);
       if (allow === true && !storeConsent.agreed(storage)) return {ok: false, error: 'no consent'};
       // Why (1 Jan 2027, real use): until this computer's first round ended well our site trusts no writer and answers 409, so the press is kept and sent then. Never "on" before the site says so.
       if (allow === true && !storage.settings().storeCopiedAt) { storeAsk.setWaiting(storage, id); return {ok: true, waiting: true}; }
@@ -200,6 +202,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     /** The kept Allows, once a round has ended well. -> {sent}: how many our site took. One it did not get waits for the next round; a clear "no" ends it. */
     sendWaiting: () => choose(async () => {
       let sent = 0;
+      afterMoveBack(storage);
       if (!storeConsent.storeOn() || !storeConsent.agreed(storage) || !storage.settings().storeCopiedAt) return {sent};
       for (const id of storeAsk.waiting(storage)) {
         if (!read().phones.some(phone => phone.id === id)) continue;

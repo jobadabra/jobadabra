@@ -151,11 +151,19 @@ function settle(state, {key, data, op}, result) {
   return true;
 }
 
+const keptState = storage => { try { return JSON.parse(storage.readText(STATE_FILE)); } catch { return null; } };   // none yet
+const switchedFrom = (storage, state) => !!state && !!state.moved_home !== movedHere(storage);
+
+/** Right after Move back, before the first round: the store's id is the old one's, and this computer is not yet a writer of the new one, so an Allow waits for that round. */
+export function afterMoveBack(storage) {
+  if (movedHere(storage) || !switchedFrom(storage, keptState(storage))) return;
+  storeId.forget(storage);
+  storage.saveSettings({storeCopiedAt: null});
+}
+
 // A move of the data, either way, gives the account another store: what was sent and the store's id are the old one's.
 function load(storage, yes) {
-  let state = null;
-  try { state = JSON.parse(storage.readText(STATE_FILE)); } catch { /* none yet */ }
-  const moved = movedHere(storage), switched = !!state && !!state.moved_home !== moved;
+  const state = keptState(storage), moved = movedHere(storage), switched = switchedFrom(storage, state);
   if (switched) storeId.forget(storage);
   if (state?.yes === yes && !switched) return {braked: {}, ...state};
   return {yes, first: false, metaDue: true, sent: {}, pending: [], braked: {}, ...(moved && {moved_home: true})};   // another yes (given again after a withdrawal): the copy may be gone, send everything
