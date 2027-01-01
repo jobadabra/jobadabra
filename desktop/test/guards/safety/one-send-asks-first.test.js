@@ -387,3 +387,12 @@ test('a "No" with no time on it does not stay owed for ever', async () => {
   await settled();
   assert.deepEqual(words(r), []);
 });
+
+test('Full automation: "that Send may still be out" is a wait too, not a fall to the person\'s own Send for good', async () => {
+  const r = rig(), {store, sendOwner} = r.start();
+  await r.fill(store, 's1');
+  sendOwner.ask = async () => ({ok: false, why: 'sending'});
+  const held = await r.auto(store, 's1');
+  assert.deepEqual([held.submit, held.reason], [false, 'waiting']);
+  assert.equal((await store.read(URL)).mode, 'auto');
+});

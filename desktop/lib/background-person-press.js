@@ -13,7 +13,7 @@ export function createSendSteps({serial, front, load, save, manual, reserveFor, 
    * so an unconfirmed outcome is "check whether it went through" (the extension's submission_outcome_unknown, a quit), never a form to refill or send again.
    * Why (19 Dec 2026, ae's journey, A13 via coordinator 27): the press was never recorded; the judge's read of the unchanged form handed it over as incomplete, swallowing the
    * unknown outcome, and after a relaunch the form came back Ready to send again.
-   * `press()` presses the page's button; a press that did not happen leaves the form at Ready with no attempt used. -> press()'s own answer, or {ok: false, why: 'not_ready' | 'silent' | 'server'}.
+   * `press()` presses the page's button; a press that did not happen leaves the form at Ready with no attempt used. -> press()'s own answer, or {ok: false, why: 'not_ready' | 'silent' | 'server' | 'sending'}.
    */
   async function personPress(url, session, press) {
     front(url);
@@ -23,7 +23,7 @@ export function createSendSteps({serial, front, load, save, manual, reserveFor, 
       const permit = await sendOwner.ask(url, attemptOf(state), {person: true}), siteAttempt = permit.attempt;
       if (!permit.ok) {
         if (permit.why === 'silent') await save(app, {...state, sendWaits: true});   // nothing was sent, and nothing goes later by itself: they press again
-        if (permit.why === 'silent' || permit.why === 'server') return {ok: false, why: permit.why};
+        if (['silent', 'server', 'sending'].includes(permit.why)) return {ok: false, why: permit.why};
         await manual(app, state, UNKNOWN);   // it may have gone out already: "Was it sent?", and their No opens the next Send
         return {ok: false, why: 'not_ready'};
       }
@@ -41,7 +41,7 @@ export function createSendSteps({serial, front, load, save, manual, reserveFor, 
   }
   /** Full automation without a permit. -> what the extension hears: it looks again by itself while the Send waits. */
   async function noPermit(app, state, why) {
-    if (why === 'silent') {
+    if (why === 'silent' || why === 'sending') {
       const next = state.sendWaits ? state : await save(app, {...state, sendWaits: true});
       return {submit: false, reason: 'waiting', state: next.state, dueAt: now() + ASK_AGAIN_MS};
     }

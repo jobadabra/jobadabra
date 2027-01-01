@@ -17,8 +17,8 @@ function rig() {
     throw new Error(`unexpected ${entity}.${method}`);
   };
   let n = 0;
-  const store = createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => `attempt-${++n}`});
-  return {store, events};
+  const make = extra => createBackgroundApplyStore({}, {call, now: () => NOW, realNow: () => NOW, uuid: () => `attempt-${++n}`, ...extra});
+  return {store: make(), events, withOwner: sendOwner => make({sendOwner})};
 }
 async function readyForm() {
   const r = rig(), config = {mode: 'fill', chosenAt: '2026-12-19T11:00:00Z'};
@@ -92,4 +92,13 @@ test('after the Send the controller caches it as pressed, so the 3-minute sweep 
     await controller.sweepStalled();
   }
   assert.deepEqual(asked.map(([session]) => session), ['s1', 's1'], 'the sweep asks the store about it');
+});
+
+test('a press while their "No" waits on the site presses nothing and asks nothing again', async () => {
+  const r = await readyForm();
+  const store = r.withOwner({ask: async () => ({ok: false, why: 'sending'})});
+  let pressed = false;
+  assert.deepEqual(await store.personPress(URL, SESSION, async () => { pressed = true; return {ok: true}; }), {ok: false, why: 'sending'});
+  assert.equal(pressed, false);
+  assert.equal((await store.read(URL)).state, 'ready_for_review');
 });
