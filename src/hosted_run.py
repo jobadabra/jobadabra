@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import hosted_kit, jobs_file, run_reason
+from . import hosted_kit, hosted_state, jobs_file, run_reason
 from .build_stamp import build_of
 from .sources.ats import USER_AGENT
 
@@ -86,12 +86,7 @@ def _boards(folder, sent):
 def push_state(site, token, folder):
     """Our copy of the state back to the Worker (which encrypts it at rest in R2): data/ (the stores), without the crawl's reports.
     The config is the app's to change (PUT /api/hosted/config), never ours."""
-    buffer = io.BytesIO()
-    folded = jobs_file.checkpoint(folder / 'data')   # each SQLite file whole, its WAL log folded in (src/jobs_file.py)
-    with tarfile.open(fileobj=buffer, mode='w:gz') as tar:
-        if (folder / 'data').exists():
-            tar.add(folder / 'data', arcname='data', filter=lambda info: None if '/reports' in info.name or jobs_file.left_out(info.name, folded) else info)
-    _call(f'{site}/api/hosted/state', token, 'PUT', buffer.getvalue())
+    _call(f'{site}/api/hosted/state', token, 'PUT', hosted_state.pack(folder))
 
 
 def environment(folder, site, token, base=None, started=None):
@@ -210,7 +205,12 @@ def run(site, token, folder, search=None):
                 after = read_matches(env)
                 matches = new_matches(before, after, postings_or_none(env, [m.get('url') for m in after if m.get('url') not in {b.get('url') for b in before}]))
                 status = 'failed' if late or (reason and not matches) else 'ok'   # jobs added and none scored is told as a failure; the state is kept, so the next search scores them
-                push_state(site, token, folder)
+                try:   # its own: a refused save must not replace what the search said (1 Jan 2027, a 413 hid "stopped at its time limit")
+                    push_state(site, token, folder)
+                except (OSError, ValueError, sqlite3.Error) as error:
+                    unsaved = run_reason.masked(f'state not saved: {type(error).__name__}: {error}')
+                    print(f'hosted run: {unsaved}', file=sys.stderr)
+                    status, reason = 'failed', '; '.join(filter(None, [reason, unsaved]))   # the site shows a reason only for a failed run; its jobs still go
         except (subprocess.SubprocessError, OSError, ValueError, sqlite3.Error) as error:
             print(f'hosted run failed: {type(error).__name__}: {error}', file=sys.stderr)
             # a store read that crashed in its own process says why in its output, not in the error about that process

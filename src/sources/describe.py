@@ -190,11 +190,14 @@ def _write_read(db, job_id, text, route):
     (ea's "LinkedIn account" chip reads it: spec 2026-11-13-linkedin-easy-apply-design.md)."""
     if text:
         db.execute('UPDATE jobs SET description=? WHERE id=?', (text, job_id))
+        if any(row[1] == 'text_trimmed' for row in db.execute('PRAGMA table_info(jobs)')):
+            db.execute('UPDATE jobs SET text_trimmed=NULL WHERE id=?', (job_id,))
     if route:
         db.execute('UPDATE jobs SET apply_route=? WHERE id=?', (route, job_id))
 
 def backfill(db, limit=20, days=14, fetcher=fetch, now=None):
-    """Fill in up to `limit` open jobs (seen in the last `days`) that have no description, from any posting page (page_text), 4 at a time.
+    """Fill in up to `limit` open jobs (seen in the last `days`, or whose text the cloud's state trim left out: src/hosted_state.py) that have no description,
+    from any posting page (page_text), 4 at a time.
     A site that refuses is not asked again for a week; it and sign-in sites are said as "readable in your browser". A site that asks us to
     slow down (host_pace.Busy) keeps its jobs for a later run, not refused. Returns a log line."""
     resume.ran('descriptions')   # this process ran the step: its end-of-run count may say 0 (src/press/resume.py)
@@ -205,7 +208,8 @@ def backfill(db, limit=20, days=14, fetcher=fetch, now=None):
         return ''
     now = now or datetime.now(timezone.utc)
     since = (now - timedelta(days=days)).isoformat(timespec='seconds')
-    rows = db.execute("SELECT id, url FROM jobs WHERE state='open' AND coalesce(description, '') = '' AND first_seen_at >= ? "
+    trimmed = ' OR text_trimmed = 1' if any(row[1] == 'text_trimmed' for row in db.execute('PRAGMA table_info(jobs)')) else ''
+    rows = db.execute(f"SELECT id, url FROM jobs WHERE state='open' AND coalesce(description, '') = '' AND (first_seen_at >= ?{trimmed}) "
                       "ORDER BY first_seen_at DESC LIMIT ?", (since, limit)).fetchall()
     if not rows:
         return ''
