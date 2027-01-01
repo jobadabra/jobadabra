@@ -38,10 +38,10 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
   };
   const current = async () => {
     if (DEMO) return process.env.JOBADABRA_DEMO_SIGNIN ? {signedIn: false, offered: true} : {signedIn: true, ok: true, devices: DEMO_DEVICES};
-    if (!calls.signedIn(storage).token) return {signedIn: false, offered: await calls.offered()};
+    if (!calls.signedIn(storage).token) return {signedIn: false, offered: await calls.offered(storage)};
     const got = await calls.list(storage);
     // Signed out from another device: the copy goes, then the token, and the sign-in comes back. A site that is only busy (503) changes nothing.
-    if (got.status === 401 && got.error === 'signed out' && await leave()) return {signedIn: false, offered: await calls.offered()};
+    if (got.status === 401 && got.error === 'signed out' && await leave()) return {signedIn: false, offered: await calls.offered(storage)};
     return {signedIn: true, ok: got.ok, devices: got.ok ? got.devices : []};
   };
   ipcMain.handle('accountSignIn', async (_, step, body = {}) => {
@@ -53,7 +53,9 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
   });
   ipcMain.handle('accountDevices', current);
   ipcMain.handle('accountDeviceSignOut', async (_, id) => {
-    const found = (await current()).devices?.find(each => each.id === id);
+    // This computer is known by its own token, so it can be signed out with no answer from the site.
+    const own = !DEMO && calls.signedIn(storage).token.split('.')[1];
+    const found = own && id === own ? {id, this: true} : (await current()).devices?.find(each => each.id === id);
     if (!found) return {ok: false, message: t('accountDevices.signOutFailed')};
     if (found.this) {
       const win = getWindow();
@@ -64,7 +66,9 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
     if (DEMO) return {ok: true, self: found.this};
     if (found.this) {
       try { await drop(storage); } catch { return {ok: false, message: t('accountDevices.signOutFailed')}; }
-      const {told} = await calls.signOut(storage);
+      let told = false;
+      try { ({told} = await calls.signOut(storage)); } catch (error) { appLog('account', 'the sign-out was not sent', {error: error.name}); }
+      storage.setSecret('JOBADABRA_DEVICE_TOKEN', '');   // the copy is gone: signed in without it would be half signed out
       return {ok: true, self: true, ...(!told && {message: t('accountDevices.notTold')})};
     }
     const gone = await calls.remove(storage, id);
