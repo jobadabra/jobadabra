@@ -12,6 +12,7 @@ and tests/unit/stores/test_match_facts.py (each fact equals the column src/notio
 from datetime import datetime, timezone
 
 from . import base
+from ..day import iso_day
 from ..ai import score_evidence
 from ..notion.client import job_code
 
@@ -28,13 +29,9 @@ PARTS = ('role_fit', 'location', 'compensation', 'growth', 'risk')
 
 
 def _day(text):
-    """Only a real calendar day (YYYY-MM-DD, a longer timestamp is cut to it): the extraction's deadline and posted are free text
+    """Only a real calendar day (YYYY-MM-DD, a longer timestamp is cut to it, an e-mail-style date is read): the extraction's deadline and posted are free text
     ('rolling', '2026-10', '3 days ago') and Notion refuses a row whose date column holds anything else."""
-    day = str(text or '').strip()[:10]
-    try:
-        return day if len(day) == 10 and datetime.strptime(day, '%Y-%m-%d') else ''
-    except ValueError:
-        return ''
+    return iso_day(text)
 
 
 def posting_facts(job):

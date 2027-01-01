@@ -7,6 +7,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 from . import digest, store
+from .day import readable
 from .ai import enrich, kit, provenance, score, score_evidence
 from .desktop_job_copies import merge_copies
 from .notion.client import job_code
@@ -164,7 +165,7 @@ def jobs(db, limit=200, stages=None, notion=False, notion_jobs=None, kit_inputs=
         return {'id': job.get('id'), 'code': job_code(job['url']) if job.get('url') else '',
                 'title': label(job.get('title')), 'company': job.get('company') or '', 'location': job.get('location') or '',
                 'work_mode': job.get('work_mode') or '', 'url': job.get('url') or '',
-                'posted_at': job.get('posted_at') or '', 'first_seen_at': job.get('first_seen_at') or '',
+                'posted_at': readable(job.get('posted_at')), 'first_seen_at': job.get('first_seen_at') or '',
                 # Why (14 Nov 2026, owner, asked via AskUserQuestion: "LinkedIn Easy Apply"): 'linkedin' draws the "LinkedIn Easy Apply" chip (desktop/renderer/account-chip.js).
                 'apply_route': job.get('apply_route') or '',
                 'eu_rights': eu_only(local.get(url_key(job.get('url'))) or job),   # the "Needs EU work rights" chip: from this computer's place answers, never a stored fact
@@ -269,7 +270,7 @@ def posting(db, code):
                     'location': row['location'] or '', 'description': row['description'] or '',
                     # where and when: the Description tab's facts (the source and its kind, when the search first found it, when it was posted)
                     'source': row['source'] or '', 'source_kind': row['source_kind'] or '',
-                    'first_seen_at': row['first_seen_at'] or '', 'posted_at': row['posted_at'] or ''}
+                    'first_seen_at': row['first_seen_at'] or '', 'posted_at': readable(row['posted_at'])}
     return {'ok': False, 'error': 'job not found'}
 
 

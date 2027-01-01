@@ -6,6 +6,8 @@ Guarded by tests/unit/notion/test_ledger.py."""
 import re
 from datetime import date
 
+from ..day import iso_day
+
 
 def plain(prop):
     """A Notion property value as a plain Python value."""
@@ -98,6 +100,6 @@ def _key(text):
 
 def _day(value):
     try:
-        return date.fromisoformat((value or '')[:10])
+        return date.fromisoformat(iso_day(value))
     except ValueError:
         return None

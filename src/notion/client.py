@@ -15,6 +15,7 @@ import urllib.request
 
 from .. import notion_outage, paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
 from ..ai import score_evidence
+from ..day import iso_day
 from . import kept_table, origin, retry, titles, unknown_option
 
 
@@ -311,7 +312,7 @@ class Tracker:
 
     def _create_row(self, job, stage, today=None):
         text = lambda value: {'rich_text': [{'text': {'content': (value or '')[:2000]}}]}
-        posted = (job.get('posted_at') or job.get('first_seen_at') or '')[:10]
+        posted = iso_day(job.get('posted_at')) or iso_day(job.get('first_seen_at'))
         properties = {
             'Job': {'title': [{'text': {'content': job['title'][:2000]}}]},
             'Company': text(job.get('company')),
@@ -329,7 +330,7 @@ class Tracker:
             properties['Applied on'] = {'date': {'start': (today or date.today()).isoformat()}}
         if posted:
             properties['Posted'] = {'date': {'start': posted}}
-        if not job.get('posted_at'):
+        if not iso_day(job.get('posted_at')):
             properties['Notes'] = text('Posted date is when Jobadabra first saw the job.')
         # A job you went after (saved, kit, applying, applied): Outbound (src/notion/origin.py).
         properties = origin.stamp(properties, origin.OUTBOUND)

@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from . import host_pace, page_bytes, posting_text
+from ..day import iso_day
 from ..repos import PUBLIC_REPO
 from .ats_conditional import HEAD, Unchanged, conditional, conditional_state, first_page  # noqa: F401  (re-exported: ats.Unchanged, ats.first_page)
 
@@ -196,7 +197,7 @@ def teamtailor(slug, text=plain):
         remote = (item.findtext('remoteStatus') or '').lower() in ('fully', 'hybrid')
         link = item.findtext('link') or ''
         jobs.append(_job(item.findtext('guid') or link, item.findtext('title'), '; '.join(places) or ('Remote' if remote else ''), link,
-                         item.findtext('pubDate') or '', text(item.findtext('description')), remote))
+                         iso_day(item.findtext('pubDate')), text(item.findtext('description')), remote))
     return jobs
 
 

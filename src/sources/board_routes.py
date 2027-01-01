@@ -2,7 +2,6 @@
 or the sitemap named in robots.txt leading to job pages that publish schema.org JobPosting data. Found by structure, never per site; the route
 that worked is kept per host in data/found_boards.json (found_boards.read) and tried first next time. A 401/403 or a bot check on any of
 these stops at once (Stop): the user's own visit (src/sources/visits_portals.py) stays the path. Tests: tests/unit/sources/test_board_routes.py."""
-import email.utils
 import html
 import json
 import re
@@ -12,6 +11,7 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 
 from . import board_state, careers, host_pace
+from ..day import iso_day
 from ..ai import page_words, slots
 from .careers_parse import JOB_ID, MAX_JOB_PAGES, jsonld_jobs
 
@@ -49,14 +49,7 @@ def declared(page, base):
     return list(dict.fromkeys(found))
 
 
-def _when(text):
-    text = (text or '').strip()
-    if re.match(r'\d{4}-\d{2}-\d{2}', text):
-        return text[:10]
-    try:
-        return email.utils.parsedate_to_datetime(text).date().isoformat()
-    except (TypeError, ValueError):
-        return ''
+_when = iso_day   # a feed item's date (src/day.py)
 
 
 def _items(text):

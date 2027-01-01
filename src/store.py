@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 
 from . import jobs_file
+from .day import readable
 from .notion.dedupe import normalize_url
 from .sources.feeds import excluded_title
 from .sources.posting_text import label
@@ -239,8 +240,8 @@ def upsert_job(db, item, source_name, source_url='', source_kind='job board', no
         job_id = cur.lastrowid; status = 'new'
     if key_identity:
         db.execute("UPDATE jobs SET identity=? WHERE id=?", (key_identity, job_id))
-    if item.get('date_posted'):
-        db.execute("UPDATE jobs SET posted_at=? WHERE id=?", (item['date_posted'], job_id))
+    if posted := readable(item.get('date_posted')):   # an unreadable date changes nothing
+        db.execute("UPDATE jobs SET posted_at=? WHERE id=?", (posted, job_id))
     # Only overwrite with real text: a failed detail fetch must not erase a stored description.
     if item.get('description'):
         db.execute("UPDATE jobs SET description=? WHERE id=?", (item['description'], job_id))
