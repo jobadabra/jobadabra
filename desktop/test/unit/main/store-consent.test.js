@@ -27,7 +27,7 @@ function rig(answers = {}) {
 test('switched off: no request, never open, never agreed, even with a yes kept on the computer', async () => {
   const {storage, calls, options} = rig();
   storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION}}});
-  delete process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '0';
   assert.equal(await open(storage, options), false);
   assert.equal(agreed(storage), false);
   assert.equal((await give(storage, options)).ok, false);
@@ -63,6 +63,14 @@ test('the yes goes with every delete our servers confirmed, with a receipt or no
   storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}}});
   erasedHere(storage, await turnOff(storage, options));
   assert.deepEqual([agreed(storage), calls], [true, []]);
+});
+
+test('an account the site does not open it to: asked about once, then nothing is agreed, kept or sent', async () => {
+  delete process.env.JOBADABRA_SERVER_STORE;   // the app's own default: on
+  const {storage, calls, options} = rig({GET: site({open: false})});
+  assert.equal(await open(storage, options), false);
+  assert.equal(agreed(storage), false);
+  assert.deepEqual(calls.map(call => call.method || 'GET').filter(method => method !== 'GET'), []);
 });
 
 test('open only when the site takes the yes in the words this app shows', async () => {
@@ -120,7 +128,7 @@ test('what Settings shows: the site\'s own date, also of a yes to older words; w
   assert.deepEqual(await held(storage, options), {at: '', owed: true});
   answers.DELETE = {ok: true};
   assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'told again, and confirmed');
-  delete process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '0';
   assert.equal(await held(storage, options), null);
 });
 
@@ -315,7 +323,7 @@ test("a computer with no yes of its own takes the account's, in these words only
   assert.equal(await accountYes(back.storage, back.options), 'no');
   const stranger = rig({GET: 'offline'});   // never a yes, never offered: not asked, so nothing of theirs waits
   assert.equal(await accountYes(stranger.storage, stranger.options), 'no');
-  delete process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '0';
   const off = could();
   assert.equal(await accountYes(off.storage, off.options), 'no');
   assert.deepEqual([...back.calls, ...stranger.calls, ...off.calls], []);

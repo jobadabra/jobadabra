@@ -12,7 +12,7 @@ const ON = {env: {JOBADABRA_SERVER_STORE: '1'}};
 
 test('a change is noted with its value and time, field by field; nothing with the store off', () => {
   const mac = computer();
-  note(mac, 'u', {status: 'dismissed'}, {env: {}});
+  note(mac, 'u', {status: 'dismissed'}, {env: {JOBADABRA_SERVER_STORE: '0'}});
   assert.deepEqual(changes(mac), {});
   note(mac, 'u', {status: 'dismissed', stage: 'Dismissed'}, {...ON, now: () => 1000});
   note(mac, 'u', {stage: 'Interview scheduled', status: undefined}, {...ON, now: () => 2000});

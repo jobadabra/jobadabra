@@ -15,7 +15,7 @@ function rig({env = ON, demo = false, agreed = true, answer = {ok: true}} = {}) 
 }
 
 test('without the switch, without the yes, or in the demo, nothing is read or sent', async () => {
-  for (const given of [{env: {}}, {agreed: false}, {demo: true}]) {
+  for (const given of [{env: {JOBADABRA_SERVER_STORE: '0'}}, {agreed: false}, {demo: true}]) {
     const w = rig(given);
     await w.run.run();
     assert.deepEqual(w.did, [], JSON.stringify(given));
@@ -24,7 +24,7 @@ test('without the switch, without the yes, or in the demo, nothing is read or se
 
 test('a minute after the start, then every quarter of an hour; nothing with the switch off', async t => {
   t.mock.timers.enable({apis: ['setTimeout', 'setInterval']});
-  const on = rig(), off = rig({env: {}});
+  const on = rig(), off = rig({env: {JOBADABRA_SERVER_STORE: '0'}});
   on.run.start();
   off.run.start();
   t.mock.timers.tick(FIRST_MS);

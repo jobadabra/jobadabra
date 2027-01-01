@@ -1,5 +1,6 @@
 // The person's yes to the account's copy on our servers: kept on our site first, then here (GET, PUT and DELETE /api/store/consent, kind "store").
-// Off for everyone until the server store ships (JOBADABRA_SERVER_STORE=1): no request, never open, never agreed. Invariants: a yes counts here only after the site kept it and only for these words' version;
+// On in the app (JOBADABRA_SERVER_STORE=0 turns it off), but only for the accounts our site opens it to: today the owner's alone (site STORE=owner, STORE_OWNER_ACCOUNT). For anyone else it answers "not open": never asked, nothing sent.
+// Invariants: a yes counts here only after the site kept it and only for these words' version;
 // a withdrawal counts here at once and is told to the site until it confirms. Spec: private jobadabra-web docs/superpowers/specs/2026-12-30-server-store-design.md. Guard: test/unit/main/store-consent.test.js.
 import {leftThere, movedUnseen, nothingLeft, unsure} from './account-move.js';
 import {registerDevice} from './device-proof.js';
@@ -11,8 +12,8 @@ const ROUTE = '/api/store/consent', KIND = 'store';
 const ANSWER_MS = 8000;   // as long as a Send waits for the site's lock
 /** The version of the approved words this app shows. A changed word is a new version. */
 export const WORDS_VERSION = 2;
-/** Whether the server store is switched on for this run: only JOBADABRA_SERVER_STORE=1 (`env`: the process's). */
-export const storeOn = (env = process.env) => env.JOBADABRA_SERVER_STORE === '1';
+/** Whether the server store is switched on for this run: unless JOBADABRA_SERVER_STORE=0 (`env`: the process's). Who may use it is the site's answer (`consentState`). */
+export const storeOn = (env = process.env) => env.JOBADABRA_SERVER_STORE !== '0';
 
 const usable = () => storeOn() && !isTwin();   // a twin runs on a copy of the owner's folder: it records nothing for them
 const kept = storage => ({yes: null, owed: 0, ...storage.settings().storeConsent});
