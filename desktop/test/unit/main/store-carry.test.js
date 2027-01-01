@@ -113,3 +113,10 @@ test('a refresh or a file list that fails is said like any other step, and the r
   assert.deepEqual(listless.failed.map(each => each.name), ['files']);
   assert.ok(listless.up.includes('fill_switches'));
 });
+
+test('a Mac with no boards yet never empties the account\'s, however often it carries', async () => {
+  const shared = account(), one = mac(shared), two = mac(shared);
+  one.added.push({url: 'https://example.com/board', name: 'Made up'});
+  await one.run(); await two.run(); await two.run(); await two.run();
+  assert.equal(shared.settings.get('boards').boards.length, 1);
+});

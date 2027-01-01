@@ -72,7 +72,7 @@ export async function carry(storage, {call, cache, boards = addedBoards, moving 
   for (const [id, row] of Object.entries(rows(storage, listed))) {
     await one(id, async () => {
       const theirs = await call(storage, 'settings', 'get', {id}), last = done.rows[id];
-      const mine = !last && row.empty?.(row.data) ? null : row.data;
+      const mine = !last?.mine && row.empty?.(row.data) ? null : row.data;   // silent until this Mac has had something to say
       const changedHere = mine !== null && !same(mine, last?.mine), changedThere = theirs !== null && !same(theirs, last?.theirs);
       let there = theirs, here = mine;
       if (changedThere && row.apply && !(changedHere && last)) { row.apply(theirs); here = rows(storage, listed)[id].data; result.down.push(id); }

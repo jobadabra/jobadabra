@@ -23,7 +23,7 @@ test('a code signs this computer in; the token and the account id are only in th
   const one = storage(), {calls, fetcher} = site({body: {ok: true, minutes: 10, ask: 'q'}}, {body: {ok: true, token: TOKEN, device: 'dev_x', account: 'acc_made_up'}});
   const asked = await device.start(' A@b.c ', {fetcher});
   assert.deepEqual(await device.verify(one, {email: ' A@b.c ', code: ' 123456 ', ask: asked.ask}, {fetcher, name: 'Demo Mac'}), {ok: true});
-  assert.deepEqual(calls[1].body, {email: 'A@b.c', code: '123456', ask: 'q', kind: 'mac', name: 'Demo Mac'});
+  assert.deepEqual(calls[1].body, {email: 'A@b.c', code: '123456', ask: 'q', kind: device.KIND, name: 'Demo Mac'});
   assert.ok(calls.every(call => call.url.startsWith('https://www.jobadabra.top/api/device/') && call.redirect === 'error'));
   assert.deepEqual(device.signedIn(one), {token: TOKEN, account: 'acc_made_up'});
   for (const file of fs.readdirSync(one.dir)) assert.doesNotMatch(fs.readFileSync(path.join(one.dir, file), 'utf8'), /DT1\.|acc_made_up/, file);

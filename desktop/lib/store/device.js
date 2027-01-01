@@ -9,7 +9,7 @@ import {siteOffForUser} from '../recipes.js';
 import {installToken} from '../install-token.js';
 
 const TOKEN = 'JOBADABRA_DEVICE_TOKEN', ACCOUNT = 'JOBADABRA_DEVICE_ACCOUNT';
-const KIND = {darwin: 'mac', win32: 'windows'}[process.platform] || 'linux';
+export const KIND = {darwin: 'mac', win32: 'windows'}[process.platform] || 'linux';
 
 /** One call to the site. -> {ok: true, …its answer} or {ok: false, status, error, devices?, offered?}: status 0 when it could not be reached. Never throws, never follows a redirect. */
 async function ask(fetcher, path, {method = 'POST', body, token, headers} = {}) {
