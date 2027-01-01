@@ -51,6 +51,7 @@ export const messages = {
     m213: "Deleted \"{title}\": in Notion's trash for 30 days{value2}.",
     nowStage: ", now {stage}",
     recordingRemoved: ", its recording removed from this Mac",
+    recordingKept: ", a recording stayed on this computer: another interview’s ID begins the same",
   },
   de: {
     m164: {"one":"{total} beworben · {length} Tag im Ziel","other":"{total} beworben · {length} Tage im Ziel"},
@@ -103,6 +104,7 @@ export const messages = {
     m213: "„{title}“ gelöscht: 30 Tage im Notion-Papierkorb{value2}.",
     nowStage: ", jetzt {stage}",
     recordingRemoved: ", die Aufnahme von diesem Mac entfernt",
+    recordingKept: ", eine Aufnahme bleibt auf diesem Computer: Die ID eines anderen Interviews beginnt gleich",
   },
   fr: {
     m164: {"one":"{total} candidatures · objectif atteint {length} jour","other":"{total} candidatures · objectif atteint {length} jours","many":"{total} candidatures · objectif atteint {length} jours"},
@@ -155,6 +157,7 @@ export const messages = {
     m213: "« {title} » supprimé : 30 jours dans la corbeille Notion{value2}.",
     nowStage: ", maintenant {stage}",
     recordingRemoved: ", son enregistrement retiré de ce Mac",
+    recordingKept: ", un enregistrement reste sur cet ordinateur : l’identifiant d’un autre entretien commence pareil",
   },
   it: {
     m164: {"one":"{total} candidature · obiettivo raggiunto {length} giorno","other":"{total} candidature · obiettivo raggiunto {length} giorni","many":"{total} candidature · obiettivo raggiunto {length} giorni"},
@@ -207,6 +210,7 @@ export const messages = {
     m213: "«{title}» eliminato: nel cestino Notion per 30 giorni{value2}.",
     nowStage: ", ora {stage}",
     recordingRemoved: ", registrazione rimossa da questo Mac",
+    recordingKept: ", una registrazione resta su questo computer: l’ID di un altro colloquio inizia allo stesso modo",
   },
   es: {
     m164: {"one":"{total} solicitudes · objetivo logrado {length} día","other":"{total} solicitudes · objetivo logrado {length} días","many":"{total} solicitudes · objetivo logrado {length} días"},
@@ -259,6 +263,7 @@ export const messages = {
     m213: "«{title}» eliminado: en la papelera de Notion 30 días{value2}.",
     nowStage: ", ahora {stage}",
     recordingRemoved: ", su grabación eliminada de este Mac",
+    recordingKept: ", una grabación queda en este ordenador: el ID de otra entrevista empieza igual",
   },
   ro: {
     m164: {"one":"{total} candidaturi · obiectiv atins în {length} zi","other":"{total} candidaturi · obiectiv atins în {length} zile","few":"{total} candidaturi · obiectiv atins în {length} zile"},
@@ -311,6 +316,7 @@ export const messages = {
     m213: "„{title}” șters: în coșul Notion 30 de zile{value2}.",
     nowStage: ", acum {stage}",
     recordingRemoved: ", înregistrarea eliminată de pe Mac",
+    recordingKept: ", o înregistrare rămâne pe acest computer: ID-ul altui interviu începe la fel",
   },
   ru: {
     m164: "Подано: {total} · дней с выполненной целью: {length}",
@@ -363,5 +369,6 @@ export const messages = {
     m213: "«{title}» удалено: в корзине Notion на 30 дней{value2}.",
     nowStage: ", теперь {stage}",
     recordingRemoved: ", запись удалена с этого Mac",
+    recordingKept: ", одна запись осталась на этом компьютере: ID другого собеседования начинается так же",
   },
 };

@@ -395,8 +395,8 @@ function renderSaved() {
         if (!await confirmPopup(byStore(t('pagesDynamicFocusInterviews.m211', {"title": row.title}),
           t('pagesDynamicFocusInterviews.m212', {"title": row.title})), t('ownPopup.delete'), {danger: true, popup: 'delete-interview'})) return;
         const done = await iv.remove(row.id);
-        message('iv-message', done.ok ? byStore(t('pagesDynamicFocusInterviews.m213', {"title": row.title, "value2": done.removed ? t('pagesDynamicFocusInterviews.recordingRemoved') : ''}),
-          t('pagesShortJobs.m163', {"title": row.title, "value2": done.removed ? t('pagesAuditSecond.a94') : ''}))
+        message('iv-message', done.ok ? byStore(t('pagesDynamicFocusInterviews.m213', {"title": row.title, "value2": done.kept ? t('pagesDynamicFocusInterviews.recordingKept') : done.removed ? t('pagesDynamicFocusInterviews.recordingRemoved') : ''}),
+          t('pagesShortJobs.m163', {"title": row.title, "value2": done.kept ? t('pagesDynamicFocusInterviews.recordingKept') : done.removed ? t('pagesAuditSecond.a94') : ''}))
           : done.error, done.ok ? 'ok' : 'error');
         readAgain();
       }},
