@@ -11,7 +11,7 @@ import {beforeOpen} from './open-hooks.js';
 import {setWay} from './always-on-test.js';
 import {openProtect} from './always-on-protect.js';
 import {NOTE as PRIVACY, LINK as PRIVACY_LINK} from '../always-on-protect-words.js';
-import {NAME, LEAD, choices, oursPickable, pill as statePill, runningNow, startWay, notice, unknown, dataRow, ticked} from '../always-on-choice-words.js';
+import {NAME, LEAD, choices, oursPickable, pill as statePill, runningNow, startWay, notice, unknown, dataRow, ticked, ownBlocked} from '../always-on-choice-words.js';
 
 const CARDS = {ours: 'setting-hosted', own: 'setting-cloud'};
 let picked = '', lastNow;
@@ -111,7 +111,7 @@ export function draw() {
     const node = $(id);
     if (!node) continue;
     node.classList.add('aon-way');
-    node.hidden = way !== picked;
+    node.hidden = way !== picked || (way === 'own' && ownBlocked({now, picked}));   // nothing to set up while our servers run it
   }
   placeTest();
 }

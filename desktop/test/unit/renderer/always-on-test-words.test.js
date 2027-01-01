@@ -15,7 +15,7 @@ test('the line names what is still missing, or says what the test does and does 
 test('our servers say what one press does, whatever is missing above (their test needs none of the three)', () => {
   assert.equal(lead([], 'ours'), OURS_FOR);
   assert.equal(lead(['Notion'], 'ours'), OURS_FOR);
-  assert.match(OURS_FOR, /first search/);
+  assert.match(OURS_FOR, /starts a search and e-mails/);
   assert.match(OURS_FOR, /e-mails you/);
 });
 

@@ -36,7 +36,8 @@ test('the pill and the notice say what runs, and nothing turns off by itself', (
   assert.equal(notice({now: null, picked: 'ours'}), '');
   assert.deepEqual(pill('both'), ['On twice', 'warn']);
   assert.match(notice({now: 'both', picked: 'own'}), /every search happens twice/);
-  assert.match(notice({now: 'ours', picked: 'own'}), /running on our servers.*stays on until you turn it off/);
+  assert.equal(notice({now: 'ours', picked: 'own'}), 'Always on runs on our servers now. To use your own accounts, turn it off there first.');
+  assert.match(notice({now: 'own', picked: 'ours'}), /running on your own accounts.*stays on until you turn it off/);
 });
 
 test('the way that runs now stays pickable whatever the site and the key say (#3158)', () => {
