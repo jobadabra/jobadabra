@@ -374,14 +374,21 @@ export function tailoredCvs(storage) {
 // employer's form is then recognised by the company's name in its address (careers.kestrel.com, boards.greenhouse.io/kestrel/...).
 const NO_POSTING_LINK = /mail\.google|linkedin\.com\/messaging|(?:jobpilotto|jobadabra)\.(?:workers\.dev|top)\/lead/;
 const slug = text => String(text || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// The names of the tailored records. An unreadable folder is none, except for `withoutPdf` (recordFor), where only a folder that is not there is none.
+function recordNames(storage, withoutPdf) {
+  try { return fs.readdirSync(tailoredDir(storage)).filter(n => n.endsWith('.json')); }
+  catch (error) { if (withoutPdf && error.code && error.code !== 'ENOENT') throw error; return []; }
+}
+/**
+ * The tailored record for the page at `url`, from the person's cv/tailored folder; only one whose PDF is there, unless `withoutPdf`. -> the record, or null.
+ * With `withoutPdf`, a record or folder that cannot be read for now throws when no other matches: it may be this job's.
+ */
 export function forUrl(storage, url, {withoutPdf = false} = {}) {
   const key = jobKeyOf(url);
   if (!key) return null;
-  let names = [];
-  let trouble = null;
-  try { names = fs.readdirSync(tailoredDir(storage)).filter(n => n.endsWith('.json')); } catch (error) { if (withoutPdf && error.code && error.code !== 'ENOENT') throw error; return null; }
   const address = slug(key.replace(/^https?:\/\//, '')), ours = [];
-  for (const name of names) {
+  let trouble = null;
+  for (const name of recordNames(storage, withoutPdf)) {
     try {
       const record = JSON.parse(fs.readFileSync(path.join(tailoredDir(storage), name), 'utf8'));
       if (!withoutPdf && !fs.existsSync(file(storage, record.job.code, 'pdf'))) continue;
@@ -390,8 +397,8 @@ export function forUrl(storage, url, {withoutPdf = false} = {}) {
       if (NO_POSTING_LINK.test(record.job?.url || '') && slug(record.job?.company).length >= 4 && address.includes(slug(record.job.company))) ours.push(record);
     } catch (error) { if (error.code && error.code !== 'ENOENT') trouble = error; }
   }
+  if (withoutPdf && trouble && !ours.length) throw trouble;
   // One candidate only: two tailored CVs for the same employer would be a guess, so the base CV goes (never the wrong one).
-  if (withoutPdf && trouble && !ours.length) throw trouble;   // a record that cannot be read may be this job's: not the same as none
   return ours.length === 1 ? ours[0] : null;
 }
 /** The record made for this job, also when its PDF is not there; one with a PDF wins. Throws when a record cannot be read and none matches. */
