@@ -26,6 +26,10 @@ def job(n, **more):
             'description': f'Run the platform of team {n}.', **more}
 
 
+MOVED_ROWS = [{'table': 'texts', 'id': 'profile', 'rev': 1, 'data': {'markdown': 'A person who runs platforms.'}},
+              {'table': 'settings', 'id': 'search', 'rev': 1, 'data': SEARCH}]
+
+
 class FakeSite(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -82,7 +86,7 @@ class FakeSite(http.server.BaseHTTPRequestHandler):
             row_id = op['id'] or name
             rows[row_id] = (rows.get(row_id, (0, {}))[0] + 1, {**rows.get(row_id, (0, {}))[1], **op['set']})
         changes = [{'table': t, 'id': i, 'rev': rev, 'deleted': False, 'data': data} for t, rows in site.records.items() for i, (rev, data) in rows.items()]
-        self.reply(200, json.dumps({'changes': changes if 'since' in body else [], 'rev': 1, 'more': False}).encode())
+        self.reply(200, json.dumps({'changes': changes + MOVED_ROWS if 'since' in body else [], 'rev': 1, 'more': False, **({'moved': True} if 'since' in body else {})}).encode())
 
 
 def searcher(found, scored):

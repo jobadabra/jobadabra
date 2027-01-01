@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import hosted_database, hosted_kit, hosted_state, jobs_file, run_reason
+from . import hosted_database, hosted_kit, hosted_inputs, hosted_state, jobs_file, run_reason
 from .build_stamp import build_of
 from .sources.ats import USER_AGENT
 
@@ -54,10 +54,11 @@ def pull_state(site, token, folder):
     return True
 
 
-def pull_config(site, token, folder):
-    """What the app pushed ({search, profile, cv, boards}) into config/search.json, profile.md, cv.md and the store's added boards. -> True when there was a config."""
+def pull_config(site, token, folder, moved=None):
+    """What the app pushed ({search, profile, cv, boards}) into config/search.json, profile.md, cv.md and the store's added boards. A moved account gives those
+    keys from its rows (`moved`, hosted_inputs.given) and the upload is not read. -> True when there are search settings."""
     try:
-        given = json.loads(_call(f'{site}/api/hosted/config', token))
+        given = moved or json.loads(_call(f'{site}/api/hosted/config', token))
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return False
@@ -181,11 +182,19 @@ def run(site, token, folder, search=None):
     site, started = site.rstrip('/'), time.time()
     rows = hosted_database.Run(site, token, folder) if hosted_database.on() else None   # SEARCH_STORE=database: rows, not the state file (off)
     try:
+        moved = None
+        if rows and rows.moved():
+            moved = hosted_inputs.given(rows.records)
+        else:
+            # Not moved, or its move is still filling: no row is touched, memory included (the agreed /api/store/run rule). Only a moved account's
+            # search writes memory rows, so there are none to leave behind.
+            rows = None
         if not (rows and rows.pull()):
-            pull_state(site, token, folder)   # none yet on the first run: the stores start empty
+            # No memory rows yet: the runs' own saved state (never a Mac upload) is read, and this run's save turns it into rows. None on a first run.
+            pull_state(site, token, folder)
         if rows:
             rows.pull_records()   # before the config: what the person sent now wins over the account's older board rows
-        configured = pull_config(site, token, folder)
+        configured = pull_config(site, token, folder, moved)
     except Exception as error:   # the run ends here: without this post it stayed "running" until its token expired, and nobody knew why
         with contextlib.suppress(OSError):   # a site that cannot be reached cannot be told either
             _call(f'{site}/api/hosted/result', token, 'POST', json.dumps({'status': 'failed', 'matches': [], 'error': run_reason.masked(f'{type(error).__name__}: {error}')}).encode())
