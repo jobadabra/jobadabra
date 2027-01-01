@@ -73,7 +73,7 @@ const licenseOf = (settings, key) => (key && !settings.license?.key ? {license: 
 // The same computer: what the file left out is put back, and its own answers win whole, also where it has none.
 function complete(storage, own) {
   const settings = storage.settings();
-  storage.saveSettings({...pick(own.settings, TIED.filter(name => settings[name] === undefined)), ...licenseOf(settings, own.licenseKey), ...Object.fromEntries(ANSWERS.map(name => [name, own.answers?.[name]]))});   // undefined: left out of the file
+  storage.saveSettings({...pick(own.settings, TIED.filter(name => settings[name] === undefined)), ...licenseOf(settings, own.licenseKey), ...Object.fromEntries(ANSWERS.map(name => [name, name === 'alwaysOnGmail' && own.answers?.[name] === undefined ? settings[name] : own.answers?.[name]]))});   // undefined: left out of the file; a file from before the Gmail switch must not turn an off one back on
   for (const [name, value] of Object.entries(own.secrets)) if (!storage.secret(name)) { storage.keepUnopened(name); storage.setSecret(name, value); }
 }
 
