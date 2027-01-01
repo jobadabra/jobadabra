@@ -3,8 +3,8 @@
 //  - the file brings the number's key and secret in a way that opens (made with keys, or opened where it was made, whose sealed keys open): the number stays, as before. A key that merely stands in an older file's settings
 //    proves nothing: that file's secret opens only on the computer that made it, and our site refuses the number without it. For that the export carries the site's keys once more,
 //    sealed and naming the machine (SEALED): an own-AI person's key is in the settings only, and after a reset nothing else could bring it back (review of #5547, 31 Dec 2026);
-//  - the same computer: it keeps its number, and what the file left out is put back;
 //    What our servers do for that number may have changed since the file was made: its Always on answer is set aside and our site is asked first (lib/hosted-search.js askAfterImport);
+//  - the same computer: it keeps its number, and what the file left out is put back, its own Always on answer included;
 //  - another computer: it keeps ITS number and keys, and joins the account with a mailed code like any new one. Always on is then off here, and Focus says so (renderer/after-import-model.js).
 // Why the number cannot stay without its key: the site gives a number its AI key once (jobadabra-web shared/first-key.js), so the computer would have no Built-in AI and no Always on for good.
 // Invariants: the running app hands this computer's own over in OWN_FILE (plain, readable by this user only: on Windows what sealed it does not outlive the swap), read once at the next start and deleted, never exported.
