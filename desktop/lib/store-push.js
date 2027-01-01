@@ -212,6 +212,12 @@ async function send(storage, state, post, counts) {
   return state.pending.length ? 'busy' : null;
 }
 
+// What a round that ended well did not copy: `differs` rows whose value there is not ours, `invalid` of them found in this round, `held` deletes that wait (brake()).
+function notTaken(state, {refused, invalid}) {
+  const differs = refused + Object.values(state.sent).filter(held => held.kept || held.untaken).length;
+  return {...(differs ? {differs} : {}), ...(invalid ? {invalid} : {}), ...(Object.keys(state.braked).length ? {held: MANY_GONE} : {})};
+}
+
 async function run(storage, {tables, lists, made, changed, language = 'en', now = Date.now, post = sitePost(storage), ask = () => storeConsent.consentState(storage)}) {
   const refused = reason => ({ok: false, reason, sent: 0});
   if (!storeConsent.agreed(storage)) return refused('no consent');
@@ -245,8 +251,7 @@ async function run(storage, {tables, lists, made, changed, language = 'en', now 
   storage.writeText(STATE_FILE, JSON.stringify(state));
   // Nothing to send proves nothing: ask with no change, so a copy another computer now writes, or started again, is not called up to date here.
   if (!counts.asked && (failed = await request(storage, post, []))) return stop(failed);
-  const differs = counts.refused + Object.values(state.sent).filter(held => held.kept || held.untaken).length;
-  return {ok: true, sent: counts.sent, ...(differs ? {differs} : {}), ...(counts.invalid ? {invalid: counts.invalid} : {}), ...(Object.keys(state.braked).length ? {held: MANY_GONE} : {})};
+  return {ok: true, sent: counts.sent, ...notTaken(state, counts)};
 }
 
 const running = new WeakMap();

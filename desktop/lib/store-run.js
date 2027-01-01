@@ -26,6 +26,13 @@ export function storeLists(copy, focus = [], applying = []) {
   }), applying: copy.applying.map((row, i) => ({...row, url: rows[i]?.url || ''}))};
 }
 
+// What the log says of a round that ended well but did not copy everything.
+const remarks = ({differs, invalid, held}) => [
+  differs && ['the copy kept its own value for some rows', {rows: differs}],
+  invalid && ['the copy cannot take some rows as they are: they go again when they change', {rows: invalid}],
+  held && ['deletes held back: most of a table is gone here', {reason: held}],
+].filter(Boolean);
+
 // The person's own changes under their jobs' link keys, for the push; nothing when none are noted, or their keys cannot be read: they then go without an age.
 async function noted(storage, readLinks) {
   const mine = changes(storage), urls = Object.keys(mine);
@@ -57,9 +64,7 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     if (pushed.ok) {
       // Also when there was nothing to send; never when the jobs could not be read: nothing current was copied then.
       say({stopped: pushed.held || null, ...(tables ? {copiedAt: new Date(now()).toISOString()} : {})});
-      if (pushed.differs) log('the copy kept its own value for some rows', {rows: pushed.differs});
-      if (pushed.invalid) log('the copy cannot take some rows as they are: they go again when they change', {rows: pushed.invalid});
-      if (pushed.held) log('deletes held back: most of a table is gone here', {reason: pushed.held});
+      for (const [line, more] of remarks(pushed)) log(line, more);
     }
     else {
       if (['not trusted', 'taken', 'restarted'].includes(pushed.reason)) { waitUntil = now() + UNTRUSTED_MS; waitedOn = yes(); say({stopped: pushed.reason}); }
