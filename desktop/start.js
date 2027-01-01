@@ -6,7 +6,11 @@ import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {hiddenRun, hideDock} from './lib/e2e-hidden.js';
 import {isPageBrowser} from './lib/page-browser/flag.js';
+
+// A test run leaves the Dock before anything else loads (lib/e2e-hidden.js). A person's run does not pass here.
+if (hiddenRun()) hideDock({app: (await import('electron')).app});
 
 // The page browser is this same program started a second time for one job's page (lib/page-browser/): it never loads the app, so nothing of the person's is in that process.
 if (isPageBrowser()) await import('./lib/page-browser/process.js');

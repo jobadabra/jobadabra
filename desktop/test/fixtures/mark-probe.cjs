@@ -1,5 +1,6 @@
 // Electron main for test/shot-mark.test.js: a tiny page with one box, the --mark steps run on it, and the pixels read back as JSON (the frame's edge, the box's inside, far outside).
 const {app, BrowserWindow} = require('electron');
+app.dock?.hide();   // a test's program: no Dock icon
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const {markSteps} = await import(process.env.MARK_MODULE);
