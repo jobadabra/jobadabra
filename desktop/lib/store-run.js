@@ -26,6 +26,13 @@ export function storeLists(copy, focus = [], applying = []) {
   }), applying: copy.applying.map((row, i) => ({...row, url: rows[i]?.url || ''}))};
 }
 
+// The person's own changes under their jobs' link keys, for the push; nothing when none are noted, or their keys cannot be read: they then go without an age.
+async function noted(storage, readLinks) {
+  const mine = changes(storage), urls = Object.keys(mine);
+  const keys = urls.length ? await readLinks(storage, urls).catch(() => null) : null;
+  return keys ? {changed: byKey(mine, keys)} : {};
+}
+
 /**
  * -> {run(), changed(name, value), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'restarted' | 'many gone' | null, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
  * `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
@@ -45,9 +52,8 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     let cut = shown ? storeLists(shown.copy, shown.focus, shown.applying) : null;
     // A row's link may be spelled another way than its job's: without the keys the lists wait, or such rows would look gone and be taken off the phone.
     const links = cut && await use.readLinks(storage, cut.applying.map(row => row.url).filter(Boolean)).catch(() => null);
-    const mine = tables ? changes(storage) : {};
-    const keys = Object.keys(mine).length ? await use.readLinks(storage, Object.keys(mine)).catch(() => null) : null;   // not read: they go without an age
-    const pushed = await use.pushStore(storage, {tables, ...(keys ? {changed: byKey(mine, keys)} : {}), ...(links ? {lists: {...cut, links}, made: shown.copy.made, language: shown.copy.language} : {})});
+    const ages = tables ? await noted(storage, use.readLinks) : {};
+    const pushed = await use.pushStore(storage, {tables, ...ages, ...(links ? {lists: {...cut, links}, made: shown.copy.made, language: shown.copy.language} : {})});
     if (pushed.ok) {
       // Also when there was nothing to send; never when the jobs could not be read: nothing current was copied then.
       say({stopped: pushed.held || null, ...(tables ? {copiedAt: new Date(now()).toISOString()} : {})});
