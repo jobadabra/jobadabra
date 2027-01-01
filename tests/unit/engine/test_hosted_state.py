@@ -82,6 +82,17 @@ class PackTest(unittest.TestCase):
                 asked = []
                 describe.backfill(db, fetcher=lambda url: asked.append(url) or 'the posting', now=datetime(2027, 1, 1, tzinfo=timezone.utc))
         self.assertIn('https://a/0', asked)
+        # once read, it is an ordinary job again: it is not asked for outside the 14 days
+        self.assertEqual(self.flag(blob), (1, None))
+
+    def flag(self, blob):
+        with tempfile.TemporaryDirectory() as temp:
+            unpacked(blob, temp)
+            with closing(sqlite3.connect(Path(temp) / 'data' / 'jobs.sqlite')) as db:
+                db.execute("UPDATE jobs SET state='open' WHERE canonical_key='k0'")
+                before = db.execute("SELECT text_trimmed FROM jobs WHERE canonical_key='k0'").fetchone()[0]
+                describe.backfill(db, fetcher=lambda url: 'the posting', now=datetime(2027, 1, 1, tzinfo=timezone.utc))
+                return before, db.execute("SELECT text_trimmed FROM jobs WHERE canonical_key='k0'").fetchone()[0]
 
     def test_still_over_the_limit_nothing_is_sent_and_the_sizes_are_said(self):
         with mock.patch('builtins.print') as said, self.assertRaisesRegex(hosted_state.TooLarge, 'over the'):
@@ -105,9 +116,10 @@ class RefusedSaveTest(unittest.TestCase):
         self.assertTrue(body['error'].startswith('stopped after'), body['error'])
         self.assertIn('state not saved', body['error'])
 
-    def test_a_good_search_still_hands_over_its_jobs(self):
+    def test_a_good_search_whose_state_is_not_saved_says_so_and_hands_over_its_jobs(self):
         body = self.posted((0, ''), [{'url': 'https://a/2', 'title': 'New', 'fit': 7}])
-        self.assertEqual((body['status'], len(body['matches'])), ('ok', 1))
+        self.assertEqual((body['status'], len(body['matches'])), ('failed', 1))   # the site keeps a reason only for a failed run
+        self.assertTrue(body['error'].startswith('state not saved'), body['error'])
 
 
 if __name__ == '__main__':

@@ -210,7 +210,7 @@ def run(site, token, folder, search=None):
                 except (OSError, ValueError, sqlite3.Error) as error:
                     unsaved = run_reason.masked(f'state not saved: {type(error).__name__}: {error}')
                     print(f'hosted run: {unsaved}', file=sys.stderr)
-                    reason = '; '.join(filter(None, [reason, unsaved]))
+                    status, reason = 'failed', '; '.join(filter(None, [reason, unsaved]))   # the site shows a reason only for a failed run; its jobs still go
         except (subprocess.SubprocessError, OSError, ValueError, sqlite3.Error) as error:
             print(f'hosted run failed: {type(error).__name__}: {error}', file=sys.stderr)
             # a store read that crashed in its own process says why in its output, not in the error about that process

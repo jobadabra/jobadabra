@@ -190,6 +190,8 @@ def _write_read(db, job_id, text, route):
     (ea's "LinkedIn account" chip reads it: spec 2026-11-13-linkedin-easy-apply-design.md)."""
     if text:
         db.execute('UPDATE jobs SET description=? WHERE id=?', (text, job_id))
+        if any(row[1] == 'text_trimmed' for row in db.execute('PRAGMA table_info(jobs)')):
+            db.execute('UPDATE jobs SET text_trimmed=NULL WHERE id=?', (job_id,))
     if route:
         db.execute('UPDATE jobs SET apply_route=? WHERE id=?', (route, job_id))
 
