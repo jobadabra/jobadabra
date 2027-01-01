@@ -95,7 +95,8 @@ export const open = async (storage, options) => (await consentState(storage, opt
 
 /** The person said yes to the words on screen. -> {ok: true} once the site kept it, else {ok: false, error}: then nothing counts here. */
 export async function give(storage, options = {}) {
-  if (!usable() || closedNow(storage)) return {ok: false, error: 'not available'};
+  // A delete still owed goes first: our site keeps the old copy, each phone's Allow in it, until it arrives, and a yes must not clear the debt.
+  if (!usable() || closedNow(storage) || !await repeatWithdrawn(storage, options)) return {ok: false, error: 'not available'};
   const sent = await hosted.call(storage, ROUTE, {...options, method: 'PUT', body: {kind: KIND, version: WORDS_VERSION}});
   if (!sent.ok) return {ok: false, error: sent.error};
   if (!copyKept(storage)) forgetCopied(storage);   // a yes to changed words keeps the copy that is there

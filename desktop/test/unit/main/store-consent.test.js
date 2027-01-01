@@ -275,3 +275,16 @@ test('a copy deleted on another computer takes each phone\'s Allow with it; a ye
     assert.deepEqual(storage.settings().storeAsked.reads, left, name);
   }
 });
+
+// Second reading of #5532 (1 Jan 2027): a new yes cleared an unsent "Delete our copy", so the old copy and each phone's Allow in it stayed, while the list of phones said "off".
+test('a new yes waits for the delete still owed: it goes first, and while it cannot the yes is refused', async () => {
+  const {storage, calls, options, answers} = rig({DELETE: {status: 503, error: 'busy'}});
+  storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}, owed: 0}});
+  await withdraw(storage, options);
+  assert.deepEqual(await give(storage, options), {ok: false, error: 'not available'});
+  assert.ok(storage.settings().storeConsent.owed && !calls.some(call => call.startsWith('PUT')), 'still owed, and no yes told to the site');
+  delete answers.DELETE;
+  calls.length = 0;
+  assert.deepEqual(await give(storage, options), {ok: true});
+  assert.deepEqual(calls.map(call => call.split(' ')[0]), ['DELETE', 'PUT']);
+});
