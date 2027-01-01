@@ -2,7 +2,7 @@
 // and shows only the picked way's card under it, so Settings reads as one card. Nothing turns off by itself: the card says what is running and where to turn it off.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {el, pill, choiceCards} from '../components.js';
+import {el, pill, tile, choiceCards} from '../components.js';
 import {icon} from '../icons.js';
 import {plainError} from '../run-warnings.js';
 import {$, show} from './core.js';
@@ -11,7 +11,7 @@ import {beforeOpen} from './open-hooks.js';
 import {setWay} from './always-on-test.js';
 import {openProtect} from './always-on-protect.js';
 import {NOTE as PRIVACY, LINK as PRIVACY_LINK} from '../always-on-protect-words.js';
-import {NAME, LEAD, choices, oursPickable, pill as statePill, runningNow, startWay, notice, unknown} from '../always-on-choice-words.js';
+import {NAME, LEAD, choices, oursPickable, pill as statePill, runningNow, startWay, notice, unknown, dataRow, ticked} from '../always-on-choice-words.js';
 
 const CARDS = {ours: 'setting-hosted', own: 'setting-cloud'};
 let picked = '', lastNow;
@@ -71,7 +71,14 @@ export function mountChoice() {
   const privacy = el('div', 'aon-privacy'), line = el('p', 'muted small', PRIVACY), more = el('button', 'secondary with-icon', icon('shield'));
   privacy.id = 'aon-privacy'; more.id = 'aon-protect-open'; more.type = 'button'; more.append(PRIVACY_LINK); more.addEventListener('click', openProtect);
   privacy.append(line, more);
-  card.append(head, el('p', 'muted panel-lead', LEAD), group, keyRow, note, privacy);
+  // Where the data is, always there. #hosted-move and #hosted-move-line stay empty for the move to our servers (a later button and its progress); empty = not shown.
+  const data = el('div', 'aon-row aon-stack aon-data'), text = el('div', 'aon-text'), title = el('div', 'aon-title'), badge = el('span'), where = el('p', 'muted small');
+  const move = el('div', 'aon-actions'), moveLine = el('p', 'muted small');
+  data.id = 'aon-data'; badge.id = 'aon-data-pill'; where.id = 'aon-data-line'; move.id = 'hosted-move'; moveLine.id = 'hosted-move-line';
+  title.append(el('b', '', t('helperMore.dataTitle')), badge); text.append(title, where, moveLine); data.append(tile('database'), text, move);
+  // #account-devices: for the list that comes next; empty = not shown.
+  const devices = el('div'); devices.id = 'account-devices';
+  card.append(head, el('p', 'muted panel-lead', LEAD), data, devices, group, keyRow, note, privacy);
   $('setting-cloud').before(card);
   beforeOpen.cloud = () => pick('own');
   beforeOpen.hosted = () => pick('ours');
@@ -86,7 +93,10 @@ export function draw() {
   if (!picked || (picked === 'ours' && !oursReachable())) picked = startWay({now, open: siteOpen() && canRun()});
   if (now !== lastNow) { if (now && now !== 'both') picked = now; lastNow = now; }   // the view follows what starts running
   $('aon-choice-pill').replaceChildren(...(unknown(shared) ? [] : [pill(...statePill(now, shared.hosted?.schedule?.state === 'paused'), {dot: true})]));
-  $('aon-choices').replaceChildren(choiceCards(choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now}), {selected: picked, onPick: choose, label: NAME}));
+  $('aon-choices').replaceChildren(choiceCards(choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now}), {selected: unknown(shared) ? [] : ticked(now), opened: picked, onPick: choose, label: NAME}));
+  const data = dataRow({store: shared.state?.settings?.store, now, paused: shared.hosted?.schedule?.state === 'paused', unsure: unknown(shared)});
+  $('aon-data-pill').replaceChildren(pill(data.badge, 'neutral'));
+  $('aon-data-line').textContent = data.line;
   $('aon-choice-note').textContent = notice({now, picked});
   show($('aon-choice-note'), !!notice({now, picked}));
   show($('aon-key-step'), !!keyStep); show($('aon-key-retry'), !!keyStep?.error);

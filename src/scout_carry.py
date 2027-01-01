@@ -44,10 +44,13 @@ def order(db, items, today=None):
     verified, so a feed read after the run's cap was used went to the back with no mix, while the calls went to feeds that already had one (2,768 of 7,447 feeds, a third of
     the employers with jobs in a person's places, had none). A no-mix feed already read today waits: the first sweep of thousands of them must not keep the others past CARRY_DAYS.
     Why (29 Dec 2026): "never verified" came first, so about 1,500 feeds that never answer (workable and workday asked us to slow down) led every run, about 600 good feeds
-    a run were re-verified, the 17-18 Dec reads expired together and every publish was refused (13,267 feeds frozen from 24 Dec)."""
+    a run were re-verified, the 17-18 Dec reads expired together and every publish was refused (13,267 feeds frozen from 24 Dec).
+    Why (1 Jan 2027): within one day's reads, feeds that listed jobs at their last read go before empty ones: a slowed site's lane (src/scout_lanes.py) may not reach
+    them all in one run."""
     ensure(db)
     ensure_health(db)
     today = today or datetime.now().date().isoformat()
+    empty = {(r[0], r[1]) for r in db.execute('SELECT ats, slug, entry FROM feed_entries') if not json.loads(r[2]).get('jobs')}
     seen = {(r[0], r[1]): (r[2], needs_mix(json.loads(r[3]))) for r in db.execute('SELECT ats, slug, verified_at, entry FROM feed_entries')}
     tried = {(r[0], r[1]): (r[2] or r[3] or r[4], bool(r[5]))
              for r in db.execute('SELECT ats, slug, last_try, last_ok, first_checked, fails FROM feed_health')}
@@ -55,7 +58,7 @@ def order(db, items, today=None):
     def key(item):
         at, unjudged = seen.get(item[0], ('', False))
         asked, failed = tried.get(item[0], ('', False))
-        return (not (unjudged and not failed and at < today), max(at, asked), failed)
+        return (not (unjudged and not failed and at < today), max(at, asked), failed, item[0] in empty)
     new = [item for item in items if item[0] not in seen and item[0] not in tried]
     due = sorted((item for item in items if item[0] in seen or item[0] in tried), key=key)
     out = []
@@ -74,10 +77,10 @@ def keep(db, entries, at):
     db.commit()
 
 
-def carried(db, skipped, at):
-    """The kept entries of feeds this run did not reach, when verified within CARRY_DAYS: [entry]."""
+def carried(db, skipped, at, days=CARRY_DAYS):
+    """The kept entries of feeds this run has no answer about, when verified within `days` (None: however long ago): [entry]."""
     ensure(db)
-    cutoff = (datetime.fromisoformat(at) - timedelta(days=CARRY_DAYS)).date().isoformat()
+    cutoff = '' if days is None else (datetime.fromisoformat(at) - timedelta(days=days)).date().isoformat()
     out = []
     for key in skipped:
         row = db.execute('SELECT entry, verified_at FROM feed_entries WHERE ats = ? AND slug = ?', key).fetchone()
@@ -119,10 +122,11 @@ def unread_line(db, left_over, at):
 
 def unread(db, left_over, failed, at):
     """carried() for the feeds this run has no answer about: those it did not reach (`left_over`) and those whose site told us to slow down (`failed` with `busy`).
-    Why (31 Dec 2026): a slow-down says nothing about the feed. Dropped as failed, the job systems that limit us took thousands of feeds read that week out of one
-    run, and the site refused it (10183 over 11907)."""
+    Why (31 Dec 2026, 1 Jan 2027): a slow-down is no answer about a feed, so a slowed one stays listed with its last read however old; a real answer (not found) or
+    QUIET_DAYS is what removes it. Dropped as failed, the job systems that limit us lost thousands of feeds in one run and the publish was refused (10183 over 11907);
+    dropped at CARRY_DAYS, a system that never lets our runner read would empty in a week."""
     busy = [(r['ats'], r['slug']) for r in failed if r.get('busy')]
-    again = carried(db, busy, at)
+    again = carried(db, busy, at, days=None)
     if busy:
         print(f'Scout: {len(busy)} feeds were told to slow down; {len(again)} of them are carried over from their last read')
     if left_over:

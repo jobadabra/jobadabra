@@ -63,6 +63,13 @@
    "expires": "never"
   },
   {
+   "id": "keep-owned-old-domain",
+   "match": ".",
+   "paths": "^tests/guards/rules/test_own_addresses\\.py$",
+   "keep": "the guard lists the domains we own, the old name's .top among them (engine mail filters still name it)",
+   "expires": "never"
+  },
+  {
    "id": "keep-safe-storage",
    "match": "^Job Pilotto$",
    "after": "^ Safe Storage",
