@@ -29,7 +29,7 @@ export function nextMailAt(settings, now = Date.now()) {
   if (!settings.setupDone || settings.cloud?.repo) return null;
   const hours = MAIL_HOURS[cadence(settings).mail];
   if (!hours) return null;
-  const last = settings.lastMailAt ? Date.parse(settings.lastMailAt) : 0;
+  const last = Math.max(0, ...[settings.lastMailAt, settings.mailSkippedAt].filter(Boolean).map(Date.parse));   // skipped: Gmail not connected (lib/scheduled-mail.js)
   const slots = [];
   for (let day = -1; day <= 2; day++) {
     for (const hour of hours) {

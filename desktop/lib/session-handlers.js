@@ -182,7 +182,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     // Applying is undone first (back to what it was: Kit ready), then the job is dismissed.
     const reset = DEMO ? {ok: true} : await pipeline.unapply(storage, old.url).catch(error => ({ok: false, error: error.message}));
     if (!reset.ok) return {ok: false, error: `Notion: ${reset.error || 'not updated'}. The session stays; try again.`, closed};
-    const dismissed = DEMO ? {ok: true} : await pipeline.setStatus(storage, old.url, 'dismissed').catch(error => ({ok: false, error: error.message}));
+    const dismissed = DEMO ? {ok: true} : await pipeline.setStatus(storage, old.url, 'dismissed', {by: 'you'}).catch(error => ({ok: false, error: error.message}));
     if (dismissed.ok === false) return {ok: false, error: `Notion: ${dismissed.error || 'could not dismiss the job'}. Dismiss it from its menu.`, closed};
     appLog('sessions', `skipped by the user: job dismissed, session removed`, {id: old.id, closed: !!closed, ms: Date.now() - started});
     terminals.setOutcome(old.id, 'cancelled');
@@ -421,7 +421,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     const {response} = await dialog.showMessageBox(getWindow() && !getWindow().isDestroyed() ? getWindow() : undefined,
       {popup: unsure ? 'was-it-sent' : 'did-you-submit', type: 'none', icon: nativeImage.createFromPath(path.join(here, 'assets', 'icon.png')), buttons, defaultId: 0, cancelId: 2, message, detail});
     if (response === 2) return {ok: false, cancelled: true};
-    const result = DEMO ? {ok: true} : response === 0 ? await pipeline.setStatus(storage, found.url, 'applied') : await pipeline.unapply(storage, found.url);
+    const result = DEMO ? {ok: true} : response === 0 ? await pipeline.setStatus(storage, found.url, 'applied', {by: 'you'}) : await pipeline.unapply(storage, found.url, {by: 'you'});
     if (result.ok) terminals.setOutcome(String(id), response === 0 ? 'submitted' : 'not submitted');  // its statistics, before it goes
     if (!result.ok) return {ok: false, error: result.error || 'It could not be saved.'};
     if (unsure && response === 1 && !DEMO) { await background().notSent(found.url); leaveOut(storage, found.url); }   // after the stage: if that write fails the job stays held, never half open

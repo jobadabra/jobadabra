@@ -13,6 +13,7 @@ import {OUTDATED_LINE} from '../renderer/errors.js';   // the one restart line, 
 import {dailyArgs, deliveryReady, triggerEnv} from './pipeline-args.js';
 import {saidLine} from './pipeline-lines.js';
 import {run} from './pipeline-run.js';
+import {theirs} from './person-changes.js';
 const engineRun = run;   // the default of the shared reads below (a test passes its own)
 import {afterWrite, sharedRead} from './shared-read.js';
 import * as viewCache from './view-cache.js';
@@ -184,27 +185,27 @@ export async function focusReminder(storage, send = false) {
 // The stage writes below are afterWrite: a job-list read asked after one must not join a read that began before it (shared-read.js), whoever
 // asked (a session's Cancel, a row's menu, the extension's submit report). test/unit/renderer/job-writes.test.js finds every one by its engine command.
 // A session ended without a submission: the job goes back from Applying to Kit ready (in Notion first).
-// Why (#2758, 1 Nov 2026): a write whose new stage the engine's own answer states is held in the Jobs reads (view-cache.js withHeldWrites), as setStatus's is; Notion lists a write late.
-export const unapply = afterWrite(async (storage, url) => {
+// Why (#2758, 1 Nov 2026): Notion lists a write late, so a new stage the engine's own answer states is held in the Jobs reads (view-cache.js withHeldWrites), as setStatus's is; one the person made is also noted (`by`, lib/person-changes.js).
+export const unapply = afterWrite(async (storage, url, {by} = {}) => {
   const {stdout} = await run(storage, ['src.desktop', 'unapply', url]);
   const result = JSON.parse(stdout.trim().split('\n').pop() || '{"ok":false}');
   if (result.ok && result.notion === 'updated') viewCache.statusChanged(storage, url, 'saved', 'Kit ready');
   if (result.ok) settledSend(storage, url);   // the person took it back: an owed Send of it is not written later
-  return result;
+  return theirs(storage, url, by, result, result.notion === 'updated' ? {stage: 'Kit ready', status: 'saved'} : {});
 });
 // The owner says an Applied was wrong (the extension inferred a submission that never happened): the engine puts the
 // stage back to Applying and trashes the false 📈 Applied event. Only a bare Applied is undone (src/desktop.py).
-export const notSubmitted = afterWrite(async (storage, url) => {
+export const notSubmitted = afterWrite(async (storage, url, {by} = {}) => {
   const {stdout} = await run(storage, ['src.desktop', 'not-submitted', url]);
   const result = JSON.parse(stdout.trim().split('\n').pop() || '{"ok":false}');
   if (result.ok) settledSend(storage, url);   // the person's word: it was not sent
   if (result.ok && result.notion === 'updated') viewCache.statusChanged(storage, url, 'applied', 'Applying');
-  return result;
+  return theirs(storage, url, by, result, result.notion === 'updated' ? {stage: 'Applying', status: 'applied'} : {});
 });
 // The user said how an application went (desktop/lib/outcomes.js): the same stage event the Gmail check writes, in Notion.
-export const markOutcome = afterWrite(async (storage, url, stage) => {
+export const markOutcome = afterWrite(async (storage, url, stage, {by} = {}) => {
   const {code, stdout} = await run(storage, ['src.notion.ledger', 'event', url, stage, '--note', 'Marked in Jobadabra', '--source', 'CLI']);
-  return code === 0 ? {ok: true, stage} : {ok: false, error: saidLine(stdout) || 'It was not saved. Try again.'};
+  return code === 0 ? theirs(storage, url, by, {ok: true, stage}, {stage}) : {ok: false, error: saidLine(stdout) || 'It was not saved. Try again.'};
 });
 // A dismissed job deleted (src/desktop.py delete_job): its Notion pages to the trash, the local copy a marker.
 export const deleteJob = afterWrite(async (storage, url) => {
@@ -221,29 +222,29 @@ export const clearJobs = afterWrite(async (storage, {dryRun = false} = {}) => {
   try { const result = JSON.parse(stdout.trim().split('\n').pop() || '{}'); if (result.ok && !dryRun) answerChainsFor(storage).forgetAll(); return result; } catch { return {ok: false, error: 'The app could not read the answer.'}; }
 });
 // `on`: the day an Applied was sent, when the person said it (Applying's "If yes, when?"); else the store stamps today.
-export const setStatus = afterWrite(async (storage, url, status, {on} = {}) => {
+export const setStatus = afterWrite(async (storage, url, status, {on, by} = {}) => {
   const {stdout} = await run(storage, ['src.desktop', 'status', url, status, ...(on ? ['--on', on] : [])]);
   const result = JSON.parse(stdout.trim().split('\n').pop() || '{}');
   if (result.ok && status === 'dismissed') answerChainsFor(storage).forget(url);
   if (result.ok) viewCache.statusChanged(storage, url, status, result.stage);   // whoever asked: the row's menu, a session's Skip or Close, the extension's report
   if (result.ok && typeof result.was === 'string') dismissedFrom.set(url, result.was);
-  return result;
+  return theirs(storage, url, by, result, {status, stage: result.stage});
 });
 const dismissedFrom = new Map();   // job url -> the stage its dismissal replaced, as the engine said it, for Undo; kept while the app runs (its toast lasts seconds)
 /** Undo of a dismissal (owner, 21 Dec 2026, on Dismiss job: "Yes, add Undo (Recommended)"): the job's earlier stage again. The stage comes from the dismissal itself, never from the window; it starts nothing. */
-export const undoDismiss = afterWrite(async (storage, url) => {
+export const undoDismiss = afterWrite(async (storage, url, {by} = {}) => {
   if (!dismissedFrom.has(url)) return {ok: false, error: 'There is nothing to undo for this job.'};
   const {stdout} = await run(storage, ['src.desktop', 'undo-dismiss', url, '--to', dismissedFrom.get(url)]);
   const result = JSON.parse(stdout.trim().split('\n').pop() || '{"ok":false}');
   if (result.ok) { dismissedFrom.delete(url); viewCache.statusChanged(storage, url, result.status, result.stage); }
-  return result;
+  return theirs(storage, url, by, result, {status: result.status, stage: result.stage});
 });
 /** A save taken back on the person's iPhone (lib/phone-presses.js). -> {ok} or {ok: false, kept: true}: something is prepared or started, so the job stays saved. */
-export const unsave = afterWrite(async (storage, url) => {
+export const unsave = afterWrite(async (storage, url, {by} = {}) => {
   const {stdout} = await run(storage, ['src.desktop', 'unsave', url]);
   const result = JSON.parse(stdout.trim().split('\n').pop() || '{"ok":false}');
   if (result.ok) viewCache.statusChanged(storage, url, result.status, result.stage);
-  return result;
+  return theirs(storage, url, by, result, {status: result.status, stage: result.stage});
 });
 // A posting its own page called closed while its application was open (lib/unreached-forms.js): the stage Closed, the store's word for a gone posting
 // (apply-readiness.js), only over Saved, Kit ready or Applying: a real application stage (Applied, an interview…) is never replaced. call: the store's engine call

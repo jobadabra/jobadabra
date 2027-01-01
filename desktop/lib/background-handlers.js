@@ -25,6 +25,9 @@ import {resumeDelay, scheduleResume} from './resume-queue.js';
 import {networkUp, siteAnswers} from './network-up.js';
 import {serversRunSearch} from './one-place.js';
 import {startSchedule} from './schedule.js';
+import {scheduledMail} from './scheduled-mail.js';
+import {gmailConnected} from './gmail-offer.js';
+import {googleSecrets} from './google-keys.js';
 import {startScheduledApply} from './scheduled-apply.js';
 import {askInstalledTwice} from './two-installs-notice.js';
 import {startDailyMessage} from './daily-wire.js';
@@ -201,7 +204,9 @@ export function registerBackgroundHandlers(ctx) {
     if (!isTwin()) startSchedule(storage, {   // a twin runs nothing on a schedule (lib/twin.js)
       // Their notifications come from announceRuns, like every run's (wherever it ran).
       search: () => pipeline.refresh(storage, log, 'scheduled', 'schedule'),
-      mail: () => (notionGate.tracking(storage) ? pipeline.checkMail(storage, log, 'schedule') : skipUntilNotion('mail')),
+      mail: () => (notionGate.tracking(storage)
+        ? scheduledMail({storage, connected: () => gmailConnected() || !!googleSecrets().GOOGLE_REFRESH_TOKEN, check: () => pipeline.checkMail(storage, log, 'schedule')})
+        : skipUntilNotion('mail')),
       insight: () => pipeline.insight(storage, log, 'schedule'),
     }, powerMonitor, {covered: () => serversRunSearch(storage), online: networkUp, settled: () => !hasChildren(), answers: siteAnswers,
       mailBusy: () => !!pipeline.running() || pipeline.queued().length > 0});
