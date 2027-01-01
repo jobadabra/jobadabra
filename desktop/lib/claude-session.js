@@ -55,13 +55,18 @@ export function sessionEnv(storage, parent = process.env, platform = process.pla
   return env;
 }
 
+// Whether the person's data lives with the app (this computer or our servers), not in Notion.
+const dataInApp = storage => (storage.settings().store || 'notion') !== 'notion';
+
 // The session's instructions: the skill does the work; this names the job, the files and the hand-off.
-export function prompt(url, {auditFile, session = ''}) {
+export function prompt(url, {auditFile, session = '', inApp = false}) {
   // This session opens the one form tab itself, with the mark that arms the Jobadabra extension on it (claude-in-chrome
   // only sees tabs in its own group, so a tab the app opened is invisible to it): the extension fills most fields in
   // seconds; this session does the rest.
   const identity = 'Use only the applicant details given here; never a name, e-mail address, phone number, country, city, street address or other location from any other context (such as an account you are signed in with): when a detail is not given, leave it empty. ';   // every claude session carries its account e-mail (11 Oct 2026)
   const mark = session ? `#jobpilotto-fill=${session}` : '#jobpilotto-fill';   // the id makes the tab this session's from its first page
+  // Why (Scout feed coverage, 1 Jan 2027): with the data moved out of Notion, Claude's own Notion connector still reaches the old pages, past the app's guard, and could write there.
+  const home = inApp ? "My data is in the Jobadabra app. Never use Notion, whatever the skill file says about it: no Notion tool, search or page. What is there is old, and nothing may be written there. The --context call below has the kit, the Profile and the answers. " : '';
   const handoff = `Open the form tab yourself, once: tabs_context_mcp with createIfEmpty true, then navigate that tab to ${url}${mark} ` +
     `(keep the ${mark} at the end, it arms the Jobadabra extension on the tab, which then fills the form by itself; whenever you navigate that tab to another address yourself, put ${mark} at the end of that address too, or the tab stops being part of this application). It is the ` +
     'only tab for this application: never open a second one. On each page, if <html> has data-jobpilotto-hook, read ' +
@@ -72,8 +77,9 @@ export function prompt(url, {auditFile, session = ''}) {
     'this one is the same session: use it, the extension follows it. If there is no data-jobpilotto-hook after 10 s, carry on without the extension. ' +
     'Never trigger the extension\'s fill yourself. Work only from the form in Chrome and the --context output: don\'t read this repo\'s tests, config or README, ' +
     'and report as needing my attention only a control on the form. ';
-  return `${identity}Use the apply-to-job skill to apply to this job: ${url}. Don't ask me questions or discuss the skill file — just follow it: ` +
-    'pull the drafted kit from Notion Applications for this job URL, get to the actual form in the open tab (claude-in-chrome) ' +   // about Notion
+  return `${identity}Use the apply-to-job skill to apply to this job: ${url}. ${home}Don't ask me questions or discuss the skill file — just follow it: ` +
+    (inApp ? 'take the drafted kit from the --context call below, get to' : 'pull the drafted kit from Notion Applications for this job URL, get to') +
+    ' the actual form in the open tab (claude-in-chrome) ' +   // about Notion
     `as the skill's "Reaching the form" section says, in that same tab: when the page is a job board's or only links out, follow its Apply / Apply now buttons to ` +
     "the employer's site, and create an account or sign in there if it asks (password from python3 -m src.ai.passwords, pasted from the clipboard, " +
     "never typed or shown). A confirmation email's code or link you read yourself with python3 -m src.sources.google verify --from <employer domain> " +
@@ -89,7 +95,7 @@ export function prompt(url, {auditFile, session = ''}) {
     'At hand-over, record the run instead of notifying yourself: in the form tab evaluate JSON.stringify({page_url: location.href, ' +
     'guard_active: !!window.__jobPilottoGuardActive, fields: window.__jobPilottoAuditVisibleFields(), steps: window.__jobPilottoSteps || []}), ' +
     `write that JSON to ${auditFile}, then run: python3 -m src.ai.apply_run --record ${url} --audit "${auditFile}" --started <that time> ` +
-    '--learning "<one line on what you learned about this form, or empty if nothing new>" — it saves the run record, updates the Notion row and ' +   // about Notion
+    `--learning "<one line on what you learned about this form, or empty if nothing new>" — it saves the run record, updates the ${inApp ? "job's record" : 'Notion row'} and ` +   // about Notion
     `sends my "Form filled" or "Needs your input" notification. If the posting is gone ("Job not found", 404, or not on the company's board), ` +
     `don't stop to ask: run python3 -m src.ai.apply_batch --mark-closed ${url} (marks it Closed and notifies me), close the tab, and finish. ` +
     `If you stop on any other blocker before filling, just run tools/notify.sh ${url} "Needs your input — see Terminal". ` +
@@ -158,7 +164,7 @@ export async function launch(storage, urls, {claude, platform = process.platform
     open(url);  // the form tab, armed for the extension, before Claude starts
     const auditFile = path.join(dir, `audit_${index}.json`).replaceAll('\\', '/');
     const promptFile = path.join(dir, `prompt_${index}.txt`);
-    writePrivate(promptFile, prompt(url, {auditFile}));
+    writePrivate(promptFile, prompt(url, {auditFile, inApp: dataInApp(storage)}));
     const options = {claude, repo, env, shim, promptFile, dir, index};
     if (platform === 'win32') openWindows(options, run);
     else openMac(options, run);
@@ -185,7 +191,7 @@ export async function launchInApp(storage, urls, {claude, platform = process.pla
     const auditFile = path.join(dir, `audit_${id}.json`).replaceAll('\\', '/');
     const promptFile = path.join(dir, `prompt_${id}.txt`);
     const settingsFile = path.join(dir, `settings_${id}.json`);
-    writePrivate(promptFile, twinNote() + prompt(url, {auditFile, session: id}));
+    writePrivate(promptFile, twinNote() + prompt(url, {auditFile, session: id, inApp: dataInApp(storage)}));
     writePrivate(settingsFile, term.hookSettings(id, port));  // the hooks that report to the app
     const claudeId = crypto.randomUUID();  // the conversation: resume() can reopen it after the app was closed
     const flags = [...browserFlags(dir), '--permission-mode', 'bypassPermissions', '--settings', settingsFile, '--session-id', claudeId];

@@ -6,6 +6,7 @@
 Guard: tests/unit/stores/test_store_move_account.py.
 """
 import contextlib
+import hashlib
 import json
 import shutil
 import sqlite3
@@ -23,10 +24,12 @@ def is_account(stores):
     return hasattr(stores, 'sync')
 
 
-def records_here(data):
-    """How many jobs and matches the homes on this computer hold: its own store and each account's copy under `data`. One that cannot be read counts as holding some."""
+def records_here(data, account=''):
+    """How many jobs and matches are in the home on this computer. `account`: the move's, whose copy that is. Without one, every database under `data` counts: this
+    computer's own store and each account's copy. One that cannot be read counts as holding some."""
+    own = Path(data) / 'account' / hashlib.sha256(account.encode()).hexdigest()[:16] / 'tracker.sqlite'
     found = 0
-    for file in (Path(data) / 'tracker.sqlite', *sorted(Path(data).glob('account/*/tracker.sqlite'))):
+    for file in ([own] if account else [Path(data) / 'tracker.sqlite', *sorted(Path(data).glob('account/*/tracker.sqlite'))]):
         if not file.is_file():
             continue
         try:
@@ -38,11 +41,11 @@ def records_here(data):
     return found
 
 
-def instead_of_a_home(done, data):
-    """A move's answer, or a refusal ('empty') when its whole copy holds no job while a home on this computer (`data`) does.
+def instead_of_a_home(done, data, account=''):
+    """A move's answer, or a refusal ('empty') when its whole copy holds no job while the home on this computer does (records_here).
 
     Why (1 Jan 2027, Scout feed coverage and the Coordinator): with another account signed in, both sides of a move were empty and the same, and the empty copy took the place of the person's data."""
-    if not done['ok'] or done['counts']['applications'] or done['counts']['matches'] or not records_here(data):
+    if not done['ok'] or done['counts']['applications'] or done['counts']['matches'] or not records_here(data, account):
         return done
     return {'ok': False, 'why': 'empty'}
 

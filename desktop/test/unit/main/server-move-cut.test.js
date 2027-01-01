@@ -222,6 +222,6 @@ test('another computer moving back does not make this one\'s unconfirmed move "g
 test('only a whole copy is put in place of a home', () => {
   const w = world({start: 'sqlite'});
   write(w.storage.path('data/tracker.sqlite'), 'jobs');
-  for (const checked of [undefined, {ok: false, why: 'empty'}]) assert.throws(() => putInPlace(w.storage, new Date(), checked));
+  for (const checked of [undefined, {ok: false, why: 'empty'}]) assert.throws(() => putInPlace(w.storage, new Date(0), checked));
   assert.equal(w.data(), 'jobs');
 });

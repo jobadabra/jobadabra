@@ -207,7 +207,7 @@ export function notionLeftBehind(dir) {
   let settings = {}, keys = {};
   try { settings = JSON.parse(read('settings.json') || '{}'); } catch {}
   try { keys = JSON.parse(read(KEYS_FILE) || '{}'); } catch {}
-  return !!settings.notionIds?.NOTION_PROFILE_PAGE_ID && !keys.NOTION_TOKEN && !read('profile.md').trim();
+  return (settings.store || 'notion') === 'notion' && !!settings.notionIds?.NOTION_PROFILE_PAGE_ID && !keys.NOTION_TOKEN && !read('profile.md').trim();
 }
 
 // After an import of an export made before 8 Oct 2026 (no secrets.json in it), on the computer that made it: a backup folder next to the data folder holds that profile's keys, sealed

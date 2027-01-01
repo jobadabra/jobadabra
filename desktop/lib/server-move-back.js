@@ -40,7 +40,7 @@ async function fromThisCopy(storage, {run, call, onProgress, onStage, settled, l
   try {
     onStage('checking');
     await settled();
-    const checked = await pass(storage, run, onProgress, {from: 'cache', to: 'sqlite'});
+    const checked = await pass(storage, run, onProgress, {from: 'cache', to: 'sqlite', env: {JOBADABRA_HOME_ACCOUNT: standing(storage).account || ''}});
     if (!checked.ok) { log('store', 'the way back from this copy stopped', {why: checked.why}); return {ok: false, reason: checked.why}; }
     if (!sameAccount(storage)) return {ok: false, reason: 'account'};
     const backup = putInPlace(storage, now, checked);
@@ -63,7 +63,7 @@ async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level 
     if (over === 'refused') return fromThisCopy(storage, {run, call, onProgress, onStage, settled, log, now});
     if (over !== 'done') return {ok: false, reason: 'stopped'};
   }
-  const id = randomUUID(), copy = async (env = {}) => (sameAccount(storage, account) ? pass(storage, run, onProgress, {from: 'server', to: 'sqlite', env}) : {ok: false, why: 'account'});
+  const id = randomUUID(), copy = async (env = {}) => (sameAccount(storage, account) ? pass(storage, run, onProgress, {from: 'server', to: 'sqlite', env: {JOBADABRA_HOME_ACCOUNT: account, ...env}}) : {ok: false, why: 'account'});
   const stopped = answer => { log('store', 'the way back stopped', {why: answer.why}); return {ok: false, reason: answer.why}; };
   onStage('copying');
   if ((await level()).failed.length) return stopped({why: 'files'});   // one of them may be on the account alone

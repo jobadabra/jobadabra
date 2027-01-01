@@ -1,5 +1,6 @@
 """Guard: data. The account reached or not at every call of a move, both ways (src/stores/move.py, move_account.py apart and level): made-up data, a made-up account."""
 import contextlib
+import hashlib
 import sqlite3
 import unittest
 from pathlib import Path
@@ -151,6 +152,20 @@ class CutTests(unittest.TestCase):
 
 
 class AnEmptyCopy(unittest.TestCase):
+    def test_the_home_is_the_move_s_account_s_copy_so_an_emptied_list_passes_and_another_account_s_does_not(self):
+        nothing, data = {'ok': True, 'counts': {'applications': 0, 'matches': 0}}, Path(folder(self)['JOBADABRA_DATA_DIR'])
+        old = data / 'tracker.sqlite'
+        kept = data / 'account' / hashlib.sha256(b'theirs').hexdigest()[:16] / 'tracker.sqlite'
+        kept.parent.mkdir(parents=True)
+        for place, rows in ((old, 1), (kept, 0)):
+            with contextlib.closing(sqlite3.connect(place)) as db, db:
+                db.execute('CREATE TABLE applications (id TEXT)')
+                db.executemany('INSERT INTO applications VALUES (?)', [('a',)] * rows)
+        self.assertEqual(move_account.instead_of_a_home(nothing, data, 'theirs'), nothing, 'their list is empty there and here: an old database does not block')
+        with contextlib.closing(sqlite3.connect(kept)) as db, db:
+            db.execute("INSERT INTO applications VALUES ('a')")
+        self.assertEqual(move_account.instead_of_a_home(nothing, data, 'theirs'), {'ok': False, 'why': 'empty'})
+
     def test_an_empty_copy_never_stands_in_for_a_home_that_has_jobs(self):
         nothing, some = {'ok': True, 'counts': {'applications': 0, 'matches': 0}}, {'ok': True, 'counts': {'applications': 1, 'matches': 0}}
         for place in ('tracker.sqlite', 'account/one/tracker.sqlite'):
