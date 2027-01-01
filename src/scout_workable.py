@@ -9,6 +9,7 @@ import time
 import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
+from datetime import date
 
 from .sources.ats import USER_AGENT
 
@@ -91,14 +92,17 @@ def _due(db, today):
         return db.execute('INSERT OR IGNORE INTO scout_workable (day) VALUES (?)', (today,)).rowcount == 1
 
 
-def run(db, feeds, deadline, today, opened=urllib.request.urlopen, out=print):
-    """Reads the feed at most once a day and logs what it holds of `feeds` (published and failed entries of this run). Never raises."""
+def run(db, feeds, deadline, trial=False, today=None, opened=urllib.request.urlopen, out=print):
+    """Reads the feed at most once a day and logs what it holds of `feeds` (published and failed entries of this run). A `trial` run never asks:
+    there is one request a day. Never raises."""
+    if trial:
+        return None
     try:
         ours = {name_key(f.get('company')) for f in feeds if f.get('ats') == 'workable'} - {''}
         left = deadline - time.monotonic()
         if not ours or left < NEED_S:
             return out(f'Scout: Workable feed not read: {len(ours)} employers of ours, {left:.0f} s left in the job')
-        if not _due(db, today):
+        if not _due(db, today or date.today().isoformat()):
             return None
         before, began = _memory_mb(), time.monotonic()
         request = urllib.request.Request(URL, headers={'User-Agent': USER_AGENT, 'Accept-Encoding': 'gzip'})

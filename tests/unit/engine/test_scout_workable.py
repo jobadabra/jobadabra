@@ -31,7 +31,7 @@ class WorkableFeed(unittest.TestCase):
             if isinstance(body, Exception):
                 raise body
             return contextlib.closing(io.BytesIO(self.body if body is None else body))
-        scout_workable.run(self.db, feeds, time.monotonic() + left, day, opened=opened, out=self.lines.append)
+        scout_workable.run(self.db, feeds, time.monotonic() + left, today=day, opened=opened, out=self.lines.append)
         return self.lines[-1] if self.lines else ''
 
     def test_it_counts_our_employers_by_name_whatever_the_case_and_punctuation(self):
@@ -64,6 +64,10 @@ class WorkableFeed(unittest.TestCase):
         self.assertEqual(self.asked, [])
         self.read()
         self.assertEqual(len(self.asked), 1)
+
+    def test_a_trial_run_never_asks(self):
+        scout_workable.run(self.db, FEEDS, time.monotonic() + 600, trial=True, opened=lambda *a, **k: self.fail('asked'), out=self.lines.append)
+        self.assertEqual(self.lines, [])
 
     def test_a_feed_past_the_size_limit_is_dropped(self):
         with self.assertRaisesRegex(ValueError, 'more than'):
