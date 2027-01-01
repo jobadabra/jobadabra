@@ -14,10 +14,11 @@ import hashlib
 import json
 import os
 import sys
+import urllib.error
 from pathlib import Path
 
 from .. import paths
-from . import base, move_account, move_doubles, move_known, move_own, move_since, open_stores
+from . import base, move_account, move_doubles, move_known, move_own, move_since, open_stores, site_http
 from .sqlite_rows import file_name
 
 ROWS = ('events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs')
@@ -282,6 +283,18 @@ def _keep(folder, known):
     (folder / move_since.STAMPS).write_text(json.dumps(known.stamps), encoding='utf-8')
 
 
+def _named(run):
+    """`run()`'s answer; a stop the window has its own words for ('offline', 'busy') is answered as one, every other failure raises as before."""
+    try:
+        return run()
+    except (site_http.NoLine, site_http.TooMany, urllib.error.URLError) as error:
+        why = 'busy' if isinstance(error, site_http.TooMany) or getattr(error, 'code', None) == 429 else None if isinstance(error, urllib.error.HTTPError) else 'offline'
+        if not why:
+            raise
+        print(f'the move stopped: {type(error).__name__}', file=sys.stderr)
+        return {'ok': False, 'why': why}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Move the person\'s data to another store and compare it.')
     parser.add_argument('--from', dest='source', required=True)
@@ -299,8 +312,8 @@ def main(argv=None):
     if not begun and is_empty(target):
         folder.mkdir(parents=True, exist_ok=True)
         marker.write_text(json.dumps(names))
-    done = move(source, target, begun, lambda entity, now, total: print(f'moving {entity} {now}/{total}', flush=True),
-                move_known.load(folder / READ) if begun else None, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None)
+    done = _named(lambda: move(source, target, begun, lambda entity, now, total: print(f'moving {entity} {now}/{total}', flush=True),
+                move_known.load(folder / READ) if begun else None, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None))
     done = move_account.instead_of_a_home(done, os.environ.get('JOBADABRA_DATA_DIR') or paths.DATA,
                                             os.environ.get('JOBADABRA_HOME_ACCOUNT') or os.environ.get('JOBADABRA_ACCOUNT_ID') or '')
     print(json.dumps(done, ensure_ascii=False), flush=True)

@@ -50,6 +50,10 @@ class Slow(Away):
     """It hung until the time was up. Asked once more only: the app is paused while a move checks, and each try is minutes."""
 
 
+class NoLine(Away):
+    """No connection at all."""
+
+
 AGAIN_S = (2, 5, 15, 30)   # a move's pauses before it asks again; every step has its id, so one asked twice is done once
 
 
@@ -139,7 +143,7 @@ class HttpSite:
             raise (Away if error.code >= 500 else OSError)(f'the account answered {error.code}') from None
         except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as error:
             slow = isinstance(getattr(error, 'reason', error), TimeoutError)
-            raise (Slow if slow else Away)(f'the account did not answer ({type(error).__name__})') from None
+            raise (Slow if slow else NoLine)(f'the account did not answer ({type(error).__name__})') from None
 
     def sync(self, ops, since, store):
         """-> {store, results, changes, rev, more}. Many ops may take several calls; the results are all of theirs, the changes the last call's."""

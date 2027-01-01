@@ -86,6 +86,28 @@ test('once our server has confirmed, nothing says it is still waited for', async
   assert.equal(line(), '');
 });
 
+test('the way there says each stop for what it is, and offers no second try where one cannot help', () => {
+  const said = reason => viewOf({state: 'stopped', reason});
+  for (const [reason, expected, retry] of [['offline', /no internet connection/, true], ['busy', /too many requests/, true], ['differs', /kept changing/, true], ['consent', /your yes again/, true],
+    ['signed out', /is signed out/, true], ['other', /another computer of yours is moving/, false], ['moved', /already moved your data/, false], ['notion ids', /Notion setup is missing/, false], ['stopped', /still on Notion and nothing was lost/, true]]) {
+    assert.match(words(said(reason)), expected, reason);
+    assert.equal(said(reason).foot.some(([key]) => key === 'retry'), retry, reason);
+  }
+  assert.match(words(viewOf({state: 'checking'})), /You can quit Jobadabra if you need to/);
+  assert.doesNotMatch(words(viewOf({state: 'checking', back: true})), /You can quit/);
+});
+
+test('stopped for the yes: "Try again" puts the question first', async () => {
+  const asked = [], seen = app({ok: false, reason: 'consent'});
+  await mountMove(seen.pilot, undefined, async () => { asked.push(1); return false; });
+  press(row(), 'Move from Notion to our servers'); await turn();
+  const [dialog] = dialogs();
+  tick(dialog); press(dialog, 'Start moving'); await turn();
+  seen.end(); await turn();
+  press(dialog, 'Try again'); await turn();
+  assert.deepEqual([asked.length, seen.starts], [1, 1]);
+});
+
 test('without a yes to everything the question comes first; "Not now" opens nothing, and a yes our site did not keep starts nothing', async () => {
   let said = false, kept = false;
   const asked = [], seen = app({ok: true}, {ask: true, agree: async () => ({ok: kept})});

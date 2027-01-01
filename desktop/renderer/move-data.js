@@ -43,12 +43,18 @@ const stepWords = step => (step?.entity ? say('steps', {part: say(NAMED.includes
 
 // A stop the person can do something about says what; the way there, refused before it began, keeps its own words for the sign-in and the yes.
 const STOPS = {claude: 'claudeOpen', account: 'otherAccount', empty: 'emptyCopy', 'signed out': 'signedOut', consent: 'consentAgain'};
-const stoppedWords = (reason, back) => (STOPS[reason] && (back || ['claude', 'account', 'empty'].includes(reason)) ? say(STOPS[reason]) : toward(back)('stopped'));
+// The way there says each stop's own reason. `FINAL`: trying again cannot help, so there is no button for it.
+const REASONS = {offline: 'stopOffline', busy: 'stopBusy', differs: 'stopDiffers', consent: 'stopConsent', 'signed out': 'stopSignedOut', other: 'stopOtherMoving', moved: 'stopMoved', 'notion ids': 'stopNoId'};
+const FINAL = ['other', 'moved', 'notion ids'];
+const stoppedWords = (reason, back) => {
+  if (!back && REASONS[reason]) return say(REASONS[reason]);
+  return STOPS[reason] && (back || ['claude', 'account', 'empty'].includes(reason)) ? say(STOPS[reason]) : toward(back)('stopped');
+};
 
 /** The view of a move that stopped: why, what can be done, and "Cancel the move" on the way there. */
 function stoppedView({files, names, back, reason, cancel, failed, only, tick}) {
   const cancels = cancel && !back;
-  return {title: say('stoppedTitle'), body: [el('p', '', stoppedWords(reason, back)), ...(cancels && failed ? [el('p', '', say('cancelFailed'))] : []), ...(names.length ? [named(names)] : []), ...(files.length ? [el('p', '', say('big')), named(files)] : [])], tick: only ? '' : tick, foot: [['closeWindow', 'secondary', 'close'], ...(cancels ? [['cancelMove', 'secondary', 'drop']] : []), ...(only ? [] : [['retry', 'primary', 'start']])]};
+  return {title: say('stoppedTitle'), body: [el('p', '', stoppedWords(reason, back)), ...(cancels && failed ? [el('p', '', say('cancelFailed'))] : []), ...(names.length ? [named(names)] : []), ...(files.length ? [el('p', '', say('big')), named(files)] : [])], tick: only ? '' : tick, foot: [['closeWindow', 'secondary', 'close'], ...(cancels ? [['cancelMove', 'secondary', 'drop']] : []), ...(only || (!back && FINAL.includes(reason)) ? [] : [['retry', 'primary', 'start']])]};
 }
 
 /** What the window shows for `now`: {state: 'start' | 'copying' | 'checking' | 'done' | 'stopped', step, files, back}. -> {title, body: [nodes], foot: [[word key, tone, what it does]], stays} */
@@ -56,7 +62,7 @@ export function viewOf({state, step = null, files = [], names = [], back = false
   const tick = back ? '' : 'elsewhereBox';   // every time a move starts or goes on: another computer may have been started since
   const word = toward(back);
   if (state === 'copying' || state === 'checking') {
-    return {title: word('title'), stays: state === 'checking', body: [el('p', '', state === 'copying' ? word('copying') : say('checking')), bar(state === 'checking' ? {entity: 'files', done: 0, total: 1, ...step} : step), el('p', 'muted small move-step', stepWords(step))],
+    return {title: word('title'), stays: state === 'checking', body: [el('p', '', state === 'copying' ? word('copying') : say('checking')), bar(state === 'checking' ? {entity: 'files', done: 0, total: 1, ...step} : step), el('p', 'muted small move-step', stepWords(step)), ...(state === 'checking' && !back ? [el('p', 'muted small', say('quitSafe'))] : [])],
       foot: state === 'checking' ? [] : [['hide', 'secondary', 'close']]};
   }
   const own = back && refused ? say('backRefusedLead') : '';   // a refused move: the copy on our servers goes, so the way back's usual words are not true
@@ -134,6 +140,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
   if (!offered) return null;
   const word = toward(back);
   let at = now, owed = ask;   // owed: the yes is not with our site yet
+  let again = false;   // our site asked for the yes again: the next try puts the question first
   const open = async () => {
     if (owed && await question(wholeWords()) !== true) return;
     popup.open({...at, back, refused: notice === 'refusedMove'});
@@ -147,11 +154,16 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     popup.draw({...at, back, refused: notice === 'refusedMove'});
   };
   const begin = async () => {
+    if (again) {
+      if (await question(wholeWords()) !== true) return;
+      [again, owed] = [false, true];
+    }
     heard.running = true;
     show({state: 'copying'});
     if (owed) owed = (await pilot.moveDataAgree().catch(() => null))?.ok !== true;
     const answer = owed ? null : await pilot.moveDataStart().catch(() => null);
     show(answer?.ok ? {state: 'done', unconfirmed: answer.unconfirmed} : {state: 'stopped', files: answer?.files || [], names: answer?.names || [], reason: answer?.reason, cancel: answer?.cancel === true});
+    again = answer?.reason === 'consent' && !back;
     heard.running = false;
     if (heard.stale) { heard.stale = false; heard.redraw(); }
   };

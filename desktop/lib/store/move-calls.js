@@ -16,5 +16,5 @@ export async function moveCall(storage, act, {moveId = '', to = '', counts = nul
     if (answer.ok && said?.ok) return said;
     // A 200 that is not the site's own answer (a proxy's page) says nothing about what was done.
     return {ok: false, status: answer.ok || answer.status >= 500 ? 0 : answer.status, error: said?.error || '', why: said?.why || ''};
-  } catch { return {ok: false, status: 0, error: '', why: ''}; }
+  } catch (error) { return {ok: false, status: 0, error: '', why: error?.name === 'TimeoutError' ? '' : 'offline'}; }   // no line at all; a slow answer is not that
 }

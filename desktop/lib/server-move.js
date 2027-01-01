@@ -71,7 +71,10 @@ function envFor(storage, moveId) {
 }
 
 /** Why the account did not let the move begin. */
-export const refusedFor = ({status, why, error}) => (status === 0 ? 'stopped' : status === 401 ? 'signed out' : status === 403 ? 'consent' : why || error || 'stopped');
+export const refusedFor = ({status, why, error}) => {
+  if (status === 0) return ['offline', 'account'].includes(why) ? why : 'stopped';
+  return {401: 'signed out', 403: 'consent', 429: 'busy'}[status] || why || error || 'stopped';
+};
 
 /** No answer, or "later" (429): neither a yes nor a no. */
 const open = said => !said.ok && (!said.status || said.status === 429);
@@ -128,7 +131,7 @@ async function copyOnce(storage, {id, boards, run, onProgress, log}) {
 }
 
 /**
- * After the switch this computer is on the account: nothing that fails may answer "stopped", which the window words as "still on Notion". Only the account's clear no goes back.
+ * After the switch this computer is on the account: nothing that fails may answer "stopped", which the window words as "still on Notion". Only the account's clear no goes back.   // about Notion
  * -> {refused: why} or {confirmed: whether the account has answered that it took the move}.
  */
 async function settle(storage, {call, wait, log, id, account, place, backup}) {
