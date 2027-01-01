@@ -14,7 +14,7 @@ const {consentRow, drawConsent} = await import('../../../renderer/pages/cloud-co
 const $ = id => document.getElementById(id);
 const OPEN = {available: true, open: true, canRun: true};
 const way = id => [...$('aon-choices').querySelectorAll('button')].find(button => button.dataset.choice === id);
-const marks = id => [way(id).getAttribute('aria-checked') === 'true', way(id).getAttribute('aria-current') === 'true'];   // [ticked, opened]
+const marks = id => [way(id).getAttribute('aria-checked') === 'true', way(id).dataset.opened !== undefined];   // [ticked, opened]
 const show = (settings, hosted) => { shared.state = {settings}; shared.hosted = {...OPEN, ...hosted}; card.draw(); };
 
 beforeEach(() => {

@@ -89,14 +89,13 @@ function choiceButton(choice, {on, opened, many}) {
   const card = el('button', `ui-choice${on ? ' is-selected' : ''}${!on && opened ? ' is-open' : ''}${choice.disabled ? ' is-disabled' : ''}${choice.size ? ` is-${choice.size}` : ''}`);
   Object.assign(card, {type: 'button', disabled: !!choice.disabled});
   card.dataset.choice = choice.id;
-  // Two in use at once (Always on running both ways) is no radio group, which has at most one: toggle buttons then.
   if (many) card.setAttribute('aria-pressed', String(on));
   else { card.setAttribute('role', 'radio'); card.setAttribute('aria-checked', String(on)); }
-  if (opened) card.setAttribute('aria-current', 'true');
+  if (opened) card.dataset.opened = '';
   return card;
 }
 
-// `selected`: one id, a list (more than one: pressed buttons in a group, not radios) or null. `opened`: the card whose details show below without being the one in use (Settings → Always on): its own look, no tick.
+// `selected`: one id, a list or null. Why (1 Jan 2027): a radiogroup allows one checked radio, so two ways in use (Always on running both) are pressed buttons in a group. `opened`: the card whose details show below without being the one in use (Settings → Always on): its own look, no tick.
 export function choiceCards(choices, {selected = null, opened = null, onPick = () => {}, label = ''} = {}) {
   const group = el('div', 'ui-choices');
   const ids = [].concat(selected), many = ids.length > 1;
