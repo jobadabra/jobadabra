@@ -40,6 +40,7 @@ export async function ensureKey(storage, {fetcher} = {}) {
 }
 /** This install's Always on state from its settings: {on, skipped, email, after?, copiedAt?, ...}. Never reads the site, and holds no news answer (the site keeps those). */
 export const state = storage => ({on: false, skipped: false, email: '', ...storage.settings().hostedSearch});
+// `ask` ({owed}): an import brought this number back, and only our site knows whether Always on runs for it now. Until it said so `on` and `deleteOwed` are false: nothing is shown, sent or deleted on the file's word.
 const save = (storage, patch) => storage.saveSettings({hostedSearch: {...state(storage), ...patch}});
 
 export const NO_ANSWER = 'Could not reach Jobadabra just now. Check your connection.';
@@ -146,14 +147,14 @@ export async function turnOn(storage, {email}, options = {}) {
   if (!ready.ok) return ready;
   const set = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, email: address, ...hoursOf(storage)}, ...options});
   if (!set.ok) return set;
-  save(storage, {on: true, skipped: false, deleteOwed: false, email: address, after: state(storage).after || 0, hoursHeld: heldBy(hoursOf(storage).freqHours, set)});
+  save(storage, {on: true, skipped: false, deleteOwed: false, ask: undefined, email: address, after: state(storage).after || 0, hoursHeld: heldBy(hoursOf(storage).freqHours, set)});
   const pushed = await pushConfig(storage, options);
   return pushed.ok ? {ok: true} : {ok: true, warning: 'On, but your profile was not sent yet; it is sent again at the next start.'};
 }
 
 // Turn off: the schedule stops and everything we hold is deleted at once (the person's own words in the wizard: "turn it off anytime and it's deleted").
 export async function turnOff(storage, options = {}) {
-  if (!state(storage).on) { save(storage, {skipped: true}); return {ok: true, receipt: null, nothing: true}; }   // never turned on here (Skip in the wizard): nothing to delete, no call to the site
+  if (!state(storage).on && !state(storage).ask) { save(storage, {skipped: true}); return {ok: true, receipt: null, nothing: true}; }   // never turned on here (Skip in the wizard): nothing to delete, no call to the site
   return erase(storage, options);
 }
 
@@ -172,10 +173,10 @@ export async function deleteData(storage, options = {}) {
 async function erase(storage, options) {
   const gone = await call(storage, '/api/hosted/data', {method: 'DELETE', ...options});
   // An older "deleted" line must not stand over a delete that failed.
-  const owe = () => save(storage, {deleteOwed: true, ...(state(storage).deletedAt ? {deletedAt: ''} : {})});
+  const owe = () => save(storage, {deleteOwed: true, ask: undefined, ...(state(storage).deletedAt ? {deletedAt: ''} : {})});
   if (!gone.ok && gone.status !== 401) { owe(); return gone; }
   await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: false}, ...options});
-  save(storage, {on: false, skipped: true, after: 0, copiedAt: '', hoursHeld: 0, ...(gone.everything === true || gone.status === 401 ? {deletedAt: new Date().toISOString()} : {})});
+  save(storage, {on: false, skipped: true, ask: undefined, after: 0, copiedAt: '', hoursHeld: 0, ...(gone.everything === true || gone.status === 401 ? {deletedAt: new Date().toISOString()} : {})});
   storage.saveSettings({cloudConsent: null, heldCopy: null});   // the yes goes with the data (lib/cloud-consent.js): turning it on again asks again
   // A site from before `everything` answers ok without it: what it deleted stands, but it never said the store is gone, so neither do we.
   if (gone.everything !== true && gone.status !== 401) { owe(); return {ok: false, error: NOT_ALL_DELETED, partly: true}; }   // partly: what it holds for the app is gone, so the app's own follow-ups still run
@@ -187,6 +188,19 @@ async function erase(storage, options) {
 export async function schedule(storage, options = {}) {
   const got = await call(storage, '/api/hosted/schedule', options);
   return got.ok ? got.schedule || null : null;
+}
+
+/** After an import that brought this number back: asks our site whether Always on runs for it, once. A delete the file still owed is asked again only where it is off: what was stored after it is not that delete's.
+ *  -> whether it is known now; no answer: asked again later (lib/hosted-handlers.js). */
+export async function askAfterImport(storage, options = {}) {
+  if (!state(storage).ask) return true;
+  if (!(await ensureKey(storage, options)).ok) return false;
+  const got = await call(storage, '/api/hosted/schedule', options), {ask} = state(storage);
+  if (!ask) return true;   // turned on, off or deleted while we asked
+  if (!got.ok && got.status !== 401) return false;   // 401: no such computer there, so nothing runs
+  const on = ['on', 'paused'].includes(got.schedule?.state);
+  save(storage, {on, ask: undefined, hoursHeld: 0, deleteOwed: !on && ask.owed, ...(on ? {skipped: false} : {after: 0, copiedAt: ''})});
+  return true;
 }
 
 // "Download my hosted data": the JSON we hold, written to `file`.

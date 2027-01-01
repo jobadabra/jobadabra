@@ -28,6 +28,7 @@ import {registerRestoreHandlers} from './restore-handlers.js';
 // The demo shows Settings → "On our servers" only while the server store is switched on for this run.
 const demoHeld = () => (storeConsent.storeOn() ? {at: '2026-12-28T10:00:00Z', owed: false} : null);
 
+const ASK_AGAIN_MS = 60_000, ANSWER_MS = 4000;
 /**
  * Registers the hosted Always on IPC. Takes main's shared services (`powerMonitor` only for the wake check of the dialog moments); returns nothing. At start it notes a missed check and
  * starts the inbox pull; a handler that fails answers {ok: false, error}. Data: settings.hostedSearch and the site's /api/hosted routes (lib/hosted-search.js).
@@ -35,7 +36,7 @@ const demoHeld = () => (storeConsent.storeOn() ? {at: '2026-12-28T10:00:00Z', ow
 export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () => {}, getWindow, ipcMain, powerMonitor, storage, toWindow, storeRun}) {
   const engine = (args, env) => pipeline.run(storage, args, undefined, env);
   // The dialog moments (lib/always-on-moments.js): noted when the app starts and when the Mac wakes, before the catch-up search (30 s / 60 s later) makes the missed time look fine.
-  const moments = createMoments(storage, {available: () => hosted.canRun(storage) || hosted.canGetKey(storage), busy: () => !!pipeline.running() || pipeline.queued().length > 0});
+  const moments = createMoments(storage, {available: () => !hosted.state(storage).ask && (hosted.canRun(storage) || hosted.canGetKey(storage)), busy: () => !!pipeline.running() || pipeline.queued().length > 0});
   if (!DEMO && !isTwin()) {   // a twin runs no schedule (lib/twin.js), so its due time is always in the past
     moments.note();
     powerMonitor?.on('resume', () => { moments.note(); if (moments.next()) toWindow('hostedMoment'); });
@@ -50,11 +51,25 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     if (DEMO || finishing || !hosted.state(storage).deleteOwed) return;
     finishing = everything(async () => (hosted.state(storage).deleteOwed ? hosted.deleteData(storage) : {ok: true, nothing: true})).catch(() => {}).finally(() => { finishing = null; });
   };
+  // What the start does for Always on, once it is known whether it is on.
+  const begin = () => {
+    finishDelete();
+    if (!DEMO && hosted.state(storage).on && !hosted.state(storage).deleteOwed) { hosted.pushConfig(storage).catch(() => {}); hosted.pushSchedule(storage).then(done => { if (done.ok && !done.skipped) toWindow('hostedArrived', {added: 0}); }).catch(() => {}); }   // the profile, search settings and How-often hours as they are now (they may have changed since)
+  };
+  // An import brought this number back: our site is asked first, every minute until it answers (lib/hosted-search.js askAfterImport). -> whether it is known.
+  let asking = null;
+  const known = () => {
+    if (DEMO || !hosted.state(storage).ask) return Promise.resolve(true);
+    asking ||= hosted.askAfterImport(storage).catch(() => false).then(done => { if (done) { begin(); toWindow('hostedArrived', {added: 0}); } return done; }).finally(() => { asking = null; });
+    return asking;
+  };
+  const lookAgain = async () => { if (!await known()) setTimeout(lookAgain, ASK_AGAIN_MS).unref?.(); };
   const demoFirst = DEMO && process.env.JOBADABRA_DEMO_MOMENT === 'first';   // a picture and the window test of the question after the first search
   let demoShown = false;
   ipcMain.handle('hostedMoment', async () => (DEMO ? (demoFirst && !demoShown ? {moment: 'first', latest: true} : null) : moments.next()));
   ipcMain.handle('hostedMomentShown', async (_, name) => { if (DEMO) demoShown = true; else if (MOMENTS.includes(name)) moments.shown(name); return {ok: true}; });
   ipcMain.handle('hostedState', async () => {
+    if (!await Promise.race([known(), new Promise(done => setTimeout(() => done(false), ANSWER_MS).unref?.())])) return {...hosted.state(storage), unsure: true, available: false, open: true, schedule: null};
     const [open, schedule] = await Promise.all([DEMO ? true : hosted.isOpen(storage), !DEMO && hosted.state(storage).on ? hosted.schedule(storage) : null]);   // together: one slow answer does not wait for the other
     return {...hosted.state(storage), awayDays: PAUSE_AFTER_DAYS, canRun: !DEMO && hosted.canRun(storage), canGetKey: DEMO ? demoFirst : hosted.canGetKey(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
   });
@@ -118,8 +133,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     const {canceled, filePath} = await dialog.showSaveDialog(win && !win.isDestroyed() ? win : undefined, {defaultPath: 'jobadabra-hosted-data.json', filters: [{name: 'JSON', extensions: ['json']}]});
     return canceled || !filePath ? {ok: false, cancelled: true} : hosted.exportTo(storage, filePath);
   });
-  finishDelete();
-  if (!DEMO && hosted.state(storage).on && !hosted.state(storage).deleteOwed) { hosted.pushConfig(storage).catch(() => {}); hosted.pushSchedule(storage).then(done => { if (done.ok && !done.skipped) toWindow('hostedArrived', {added: 0}); }).catch(() => {}); }   // the profile, search settings and How-often hours as they are now (they may have changed since)
+  if (DEMO || !hosted.state(storage).ask) begin(); else void lookAgain();
   if (!DEMO) hosted.keepFresh(storage, engine, pulled => toWindow('hostedArrived', pulled));
   // Gmail on Always on (lib/hosted-gmail.js): the switch, then the sealed connection and the cloud's decisions on the inbox's rhythm. A twin reads none of the owner's items (lib/keychain.js).
   const gmailDeps = {readItem: service => readKeychain(service, {exec: execFileSync}) || '', runEngine: engine};

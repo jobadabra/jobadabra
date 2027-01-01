@@ -18,6 +18,11 @@ test('what works again leaves the list, and nothing is left at the end', () => {
 test('what was never used is not listed: no Gmail, no Telegram, data kept on this computer, nothing automatic', () => {
   assert.deepEqual(leftToReconnect({settings: {afterImport: {mode: false, times: false}}, hasCv: true, aiWorks: true, notion: null, gmail: false}), []);
 });
+test('Always on that stayed with the other computer is listed until it is on here', () => {
+  const list = {afterImport: {mode: false, times: false, always: true}}, known = {hasCv: true, aiWorks: true};
+  assert.deepEqual(leftToReconnect({settings: {...list, hostedSearch: {on: false}}, ...known}), ['always']);
+  assert.deepEqual(leftToReconnect({settings: {...list, hostedSearch: {on: true}}, ...known}), []);
+});
 test('Gmail not asked yet is not called missing, and without an import there is no list', () => {
   assert.equal(left({gmail: null}).includes('gmail'), false);
   assert.deepEqual(leftToReconnect({settings: {...settings, afterImport: null}, gmail: false}), []);
@@ -25,7 +30,7 @@ test('Gmail not asked yet is not called missing, and without an import there is 
 test('every row has its line in all seven languages, and a title unless it is a name', () => {
   assert.equal(Object.keys(messages).length, 7);
   for (const [locale, words] of Object.entries(messages)) {
-    for (const id of ['ai', 'notion', 'cv', 'gmail', 'telegram', 'mode', 'times']) assert.ok(words[`${id}Text`], `${locale} ${id}`);
-    for (const id of ['cv', 'mode', 'times']) assert.ok(words[`${id}Title`], `${locale} ${id}`);
+    for (const id of ['ai', 'notion', 'cv', 'gmail', 'telegram', 'always', 'mode', 'times']) assert.ok(words[`${id}Text`], `${locale} ${id}`);
+    for (const id of ['cv', 'always', 'mode', 'times']) assert.ok(words[`${id}Title`], `${locale} ${id}`);
   }
 });

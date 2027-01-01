@@ -3,6 +3,7 @@
 // Design: an export of the person's data WITH their keys carries it, like the installation's own key (lib/system-handlers.js exportProfile): that is how a person moves to a new computer, and the site keeps
 // the first secret, so a new computer without it would be refused. An export without keys never has it.
 // One thing is worked out from it without it leaving this file: derivedOf(), a one-way HMAC (lib/store-writer.js).
+// An import on this same computer hands it over to the next start (lib/own-install.js).
 // Guard: test/guards/safety/device-secret.test.js.
 import {createHmac} from 'node:crypto';
 

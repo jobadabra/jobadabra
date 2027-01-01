@@ -57,7 +57,7 @@ async function end(storage, call) {
 export const turnOff = (storage, {call = hosted.call} = {}) => queued(() => end(storage, call));
 
 /** After anything that may have ended it (a channel, the row, Always on): what can no longer work is taken back, and what is owed is asked again. Judged in its turn, not when asked: during a "yes" still on its way it would see only what is owed, and undo it. */
-export const settle = (storage, {call = hosted.call} = {}) => queued(async () => (isOn(storage) && possible(storage) ? {ok: true} : end(storage, call)));
+export const settle = (storage, {call = hosted.call} = {}) => queued(async () => (hosted.state(storage).ask || (isOn(storage) && possible(storage)) ? {ok: true} : end(storage, call)));
 
 /** At start and every 5 minutes. A twin's writes are refused by hosted.call. */
 export function keepSettled(storage, {setTimer = setInterval, options} = {}) {

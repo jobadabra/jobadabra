@@ -4,7 +4,7 @@
 import {autoConfirmed} from './apply-settings-model.js';
 
 /**
- * -> the ids left, in the order they are needed: 'ai', 'notion', 'cv', 'gmail', 'telegram', 'mode' (Full automation), 'times' (Apply for me). [] without an import, or once all is done.
+ * -> the ids left, in the order they are needed: 'ai', 'notion', 'cv', 'gmail', 'telegram', 'always' (Always on, which stays with the computer it ran for), 'mode' (Full automation), 'times' (Apply for me). [] without an import, or once all is done.
  * `gmail`: connected, true, false or null (not known yet: not listed). `aiWorks`: the chosen AI can run, the Built-in AI included. `notion`: true, false, or null when the data is not kept there.
  */
 export function leftToReconnect({settings = {}, secrets = {}, hasCv = false, aiWorks = false, notion = null, gmail = null} = {}) {
@@ -16,6 +16,7 @@ export function leftToReconnect({settings = {}, secrets = {}, hasCv = false, aiW
     !hasCv && notion !== false && 'cv',   // a CV kept in Notion comes back with it
     gmail === false && !!settings.lastMailOkAt && 'gmail',
     !!settings.telegramChatId && !secrets.TELEGRAM_BOT_TOKEN && 'telegram',
+    !!list.always && !settings.hostedSearch?.on && 'always',
     !!list.mode && !autoConfirmed(settings) && 'mode',
     !!list.times && !(Number(settings.schedule?.apply) > 0) && 'times',
   ].filter(Boolean);

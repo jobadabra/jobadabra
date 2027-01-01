@@ -22,7 +22,8 @@ export function forgetPhones(storage) {
 // What the card says about a copy (lib/store-run.js) ends with that copy: over a new, still empty one the old time would be wrong.
 const forgetCopied = storage => { const {storeCopiedAt, storeStopped} = storage.settings(); if (storeCopiedAt || storeStopped) storage.saveSettings({storeCopiedAt: null, storeStopped: null}); };
 // A delete of everything our servers hold that they have not confirmed (lib/hosted-search.js erase): when it is done it takes any copy, a new one too. So until then nothing is sent, and no new yes is taken.
-const deleting = storage => !!hosted.state(storage).deleteOwed;
+// Also while an import waits for our site's word on whether that delete still stands (`ask.owed`, lib/hosted-search.js askAfterImport).
+const deleting = storage => { const {deleteOwed, ask} = hosted.state(storage); return !!(deleteOwed || ask?.owed); };
 
 /** Whether this computer holds a yes for the current words, and may send. No request. */
 export function agreed(storage) {

@@ -19,7 +19,7 @@ function world(t) {
   const kept = {hostedSearch: {on: true, email: 'alex@example.com', hoursHeld: 24}, storeConsent: {yes: {version: WORDS_VERSION, at: AT}}, storeCopiedAt: AT};
   const storage = {dir, path: (...parts) => path.join(dir, ...parts), settings: () => structuredClone(kept), saveSettings: patch => Object.assign(kept, structuredClone(patch)), secret: name => (name === 'ANTHROPIC_API_KEY' ? `JPF1.install-0002.${'a'.repeat(32)}` : ''), setSecret: () => {}, secretsPresent: () => ({}),
     readText: name => { try { return fs.readFileSync(at(name), 'utf8'); } catch { return ''; } }, writeText: (name, text) => { fs.mkdirSync(path.dirname(at(name)), {recursive: true}); fs.writeFileSync(at(name), text); }};
-  const site = {down: true, agreedAt: AT, rows: 0, deletes: 0, answer: 'ok', gate: null};
+  const site = {down: true, agreedAt: AT, rows: 0, deletes: 0, answer: 'ok', gate: null, schedule: {state: 'on'}};
   const consent = () => ({ok: true, store: {open: true, version: WORDS_VERSION, agreed: !!site.agreedAt, agreedAt: site.agreedAt}});
   const answer = {
     // The consent goes first at our site; then its store is emptied, and that is what fails while `down`.
@@ -28,7 +28,7 @@ function world(t) {
     'GET /api/store/consent': () => [200, consent()],
     'PUT /api/store/consent': () => { site.agreedAt = AT; return [200, {ok: true, agreedAt: AT}]; },
     'POST /api/store/sync': body => { site.rows += body.ops.length; return [200, {ok: true, results: body.ops.map(op => ({opId: op.opId, status: site.answer, rev: 1, id: op.id}))}]; },
-    'PUT /api/hosted/schedule': () => [200, {ok: true}], 'GET /api/hosted/schedule': () => [200, {ok: true, schedule: {state: 'on'}}], 'PUT /api/hosted/config': () => [200, {ok: true}], 'GET /api/hosted/inbox': () => [200, {ok: true, matches: []}],
+    'PUT /api/hosted/schedule': () => [200, {ok: true}], 'GET /api/hosted/schedule': () => [200, {ok: true, schedule: site.schedule}], 'PUT /api/hosted/config': () => [200, {ok: true}], 'GET /api/hosted/inbox': () => [200, {ok: true, matches: []}],
   };
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
     const [status, body] = await answer[`${init.method || 'GET'} ${new URL(url).pathname}`]?.(init.body ? JSON.parse(init.body) : null) || [404, {}];
@@ -103,4 +103,17 @@ test('scenario: Always on was never on here: "Turn off" asks our servers nothing
   Object.assign(kept.hostedSearch, {on: false});
   assert.equal((await invoke('hostedOff')).ok, true);
   assert.deepEqual([site.deletes, site.agreedAt, copy.state().copiedAt, (await invoke('storeConsentHeld')).owed], [0, AT, AT, false]);
+});
+
+// Where #5547 and #5549 meet: an import sets an owed delete aside until our site answers.
+test('scenario: an import brings back a delete still owed: no copy is sent or offered until our site answered, then the delete is finished first', async t => {
+  const {kept, site, copy, restart, invoke} = world(t);
+  kept.hostedSearch = {on: false, deleteOwed: false, email: 'alex@example.com', ask: {owed: true}};
+  await copy.run();
+  assert.deepEqual([site.rows, await invoke('storeConsentOpen'), (await invoke('storeConsentGive')).ok], [0, false, false]);
+  site.down = false;
+  site.schedule = null;   // our site: Always on does not run
+  await restart();
+  assert.deepEqual([site.deletes, kept.hostedSearch.ask, kept.hostedSearch.deleteOwed], [1, undefined, false]);
+  assert.deepEqual([await invoke('storeConsentOpen'), (await invoke('storeConsentGive')).ok], [true, true], 'then a new copy may be kept');
 });
