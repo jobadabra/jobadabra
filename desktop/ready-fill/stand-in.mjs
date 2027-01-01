@@ -48,6 +48,8 @@ export function gapsOf({trace, debug} = {}) {
   return (Array.isArray(trace) ? trace : []).filter(row => row?.required && row.outcome !== 'filled').slice(0, MOST_OPEN)
     .map(row => `${WHY.find(([start]) => String(row.reason || '').startsWith(start))?.[1] || 'other'}:${kindOf(String(row.type || read.get(row.label)?.type || ''), read.get(row.label)?.options || [])}`);
 }
+// The fill's own record of each field for the phone's review (review.mjs): words and where an answer came from, never a value.
+const rowsOf = ({trace} = {}) => (Array.isArray(trace) ? trace : []).slice(0, 200).map(row => ({label: words(row?.label, 300), source: words(row?.source, 60), outcome: words(row?.outcome, 10), reason: words(row?.reason, 200), low: words(row?.low, 200), category: words(row?.category, 30), fact: words(row?.fact, 30)}));
 const HEARD = ['/extension/event', '/extension/review'];   // read for what they report; nothing to answer
 
 /**
@@ -62,6 +64,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
   const landed = new Map(), led = new Map(), bare = address => String(address || '').split('#')[0];
   const ledJob = address => (address ? batch.jobs.find(job => led.get(bare(job.url)) === bare(address)) : null) || null;
   let judged = false, lines = 0;
+  let blocking = false;
   const trail = (what, row) => { if (lines++ < 40) log(what, row); };   // where the tab was and whose report came: hosts and shapes only (shapeOf)
   const jobOf = address => batch.jobs.find(job => isFormOf(bare(address), job.url)) || batch.jobs.find(job => (landed.get(bare(job.url)) || []).some(to => isFormOf(bare(address), to))) || null;
   const key = address => bare(jobOf(address)?.url ?? address);
@@ -104,6 +107,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     const job = jobOf(body.url) ? null : ledJob(body.url);
     if (job && found.kind === 'form') landed.set(bare(job.url), [...(landed.get(bare(job.url)) || []), bare(body.url)].slice(-10));
     judged = true;
+    blocking = found.botCheck === true && found.kind !== 'form';   // a check in front of the page (a widget standing on a form is not)
     trail('page judged', {kind: found.kind, check: found.botCheck === true, at: shapeOf(body.url), job: jobOf(body.url)?.id || ''});
     return found;
   }
@@ -131,7 +135,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
       let parsed = null;
       try { parsed = body ? JSON.parse(body) : null; } catch { /* not JSON */ }
       if (route === '/extension/run' && parsed?.url) {   // the fill's own record: counts, and the texts of the questions left empty. An update (`update` set) restates the last pass; a new record is a new pass.
-        const list = passes.get(key(parsed.url)) || [], pass = {fields: Number(parsed.fields) || 0, unfilled: Number(parsed.unfilled) || 0, usd: Number(parsed.usd) || 0, open: openOf(parsed), gaps: gapsOf(parsed)};
+        const list = passes.get(key(parsed.url)) || [], pass = {rows: rowsOf(parsed), fields: Number(parsed.fields) || 0, unfilled: Number(parsed.unfilled) || 0, usd: Number(parsed.usd) || 0, open: openOf(parsed), gaps: gapsOf(parsed)};
         if (parsed.update && list.length) list[list.length - 1] = {...pass, usd: list[list.length - 1].usd}; else list.push(pass);
         passes.set(key(parsed.url), list);
         trail('fill record', {job: jobOf(parsed.url)?.id || '', filled: pass.fields, left: pass.unfilled, as: shapeOf(parsed.url), at: shapeOf(parsed.pageUrl)});
@@ -152,7 +156,9 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     // What the fill reported for a job: filled count, required left, the page's role. null until the extension posted its record.
     outcome: url => { const list = passes.get(key(url)); return list?.length ? {filled: list.reduce((sum, pass) => sum + pass.fields, 0), left: list.at(-1).unfilled, open: list.at(-1).open, ...(list.at(-1).gaps.length && {gaps: list.at(-1).gaps}), role: roles.get(key(url)) || '', usd: list.reduce((sum, pass) => sum + pass.usd, 0)} : null; },
     started: url => started.get(key(url)) || 0,
+    trace: url => (passes.get(key(url)) || []).flatMap(pass => pass.rows).reverse(),   // the latest pass first: it has the last word on a field
     role: url => roles.get(key(url)) || '',
+    checkedOn: () => blocking,   // the last page judged since the reset was a check in front of it
     endedOn: () => ended,   // what the AI called the last page it judged since the reset (forms fill one at a time)
     stuck: url => stuck.get(key(url)) || null,
     answered: () => answered,
@@ -170,7 +176,7 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     // A form added to the night while it runs (a 2nd Fill again joins the line): its kit and files are served like the others.
     add: job => { if (!batch.jobs.some(each => each.id === job.id)) batch.jobs.push(job); jobs.set(key(job.url), job); },
     // Before a form fills (again): what an earlier pass of it reported is forgotten, so its outcome is this fill's.
-    reset: url => { landed.delete(bare(url)); led.clear(); judged = false; lines = 0; for (const map of [passes, roles, stuck, started, said]) map.delete(key(url)); answered = 0; ended = ''; },
+    reset: url => { landed.delete(bare(url)); led.clear(); judged = false; blocking = false; lines = 0; for (const map of [passes, roles, stuck, started, said]) map.delete(key(url)); answered = 0; ended = ''; },
     close: () => new Promise(resolve => server.close(resolve)),
   };
 }

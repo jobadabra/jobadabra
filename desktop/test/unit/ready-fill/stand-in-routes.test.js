@@ -45,3 +45,18 @@ test('each AI ask is in the log by name and seconds, with nothing of what was as
   assert.deepEqual(asks.map(row => [row.step, typeof row.at, typeof row.s]), [['answers', 'number', 'number']]);
   assert.doesNotMatch(JSON.stringify(lines), /secret/);
 });
+
+// Why (31 Dec 2026): a site answered our server with an "Access is temporarily restricted: automated activity" page, and the run reported "no form, 0 fields".
+test('a check in front of a page is remembered for that form, until another judgment or the next form', async () => {
+  let found = {kind: 'other', botCheck: true};
+  const standIn = await createStandIn({contact: {}, facts: {}, jobs: []}, {log: () => {}, pageKind: async () => found});
+  const judge = () => fetch(`http://127.0.0.1:${standIn.port}/extension/page-kind`, {method: 'POST', body: JSON.stringify({url: 'https://forms.example/apply'})}).then(reply => reply.json());
+  try {
+    assert.equal(standIn.checkedOn(), false);
+    await judge(); assert.equal(standIn.checkedOn(), true);
+    found = {kind: 'form', botCheck: true}; await judge();
+    assert.equal(standIn.checkedOn(), false, 'a check that stands on the form itself is not one in front of it');
+    found = {kind: 'other', botCheck: true}; await judge(); standIn.reset('https://forms.example/next');
+    assert.equal(standIn.checkedOn(), false);
+  } finally { await standIn.close(); }
+});
