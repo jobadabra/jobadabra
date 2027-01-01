@@ -5,6 +5,8 @@ import {shared} from './pages/shared.js';
 import {setWhere} from './store-name.js';
 
 export const inNotion = () => (shared.state?.store?.caps || ['links']).includes('links');
+// Whether the data lives in the account on our servers (moved): a sentence about what is removed then names our servers too.
+export const inAccount = () => !!shared.state?.store?.account;
 // "Notion" or "Jobadabra": where it is saved, read from or linked.
 export const storeName = () => (inNotion() ? 'Notion' : 'Jobadabra');
 // One of two sentences: the Notion one, or the one for data on this Mac.

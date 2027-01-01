@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
+import {startAccountCarry} from '../../../lib/account-carry.js';
+import {levelWithAccount} from '../../../lib/server-move-back.js';
 import {bookAfterMove, carry, changedHere, heldNow} from '../../../lib/store/carry.js';
 import {LARGEST} from '../../../lib/store/carried-files.js';
 import {MOVED} from '../../../lib/desktop-ai-changes.js';
@@ -254,6 +256,30 @@ test('a recording deleted offline leaves the account when the computer is back, 
   }
 });
 
+test('a recording named with the whole id leaves the account too', async () => {
+  const shared = account(), one = mac(shared), call = 'recordings/Call [abcd1234567812341234123456789012].webm';
+  one.write(call, 'made up sound'); await one.run();
+  fs.rmSync(path.join(one.storage.dir, call));
+  forget(one.storage, 'recordings/*[abcd1234567812341234123456789012]');
+  await one.run();
+  assert.deepEqual([...shared.files.keys()], []);
+  assert.equal(one.text(call), null, 'not downloaded again');
+});
+
+test('two looks at once run one after the other', async () => {
+  const shared = account(), one = mac(shared);
+  let inside = 0, most = 0;
+  const call = async (...args) => {
+    if (args[1] !== 'sync' || args[2] !== 'refresh') return shared.call(...args);
+    most = Math.max(most, ++inside);
+    await new Promise(done => setTimeout(done, 20));
+    inside -= 1;
+    return shared.call(...args);
+  };
+  await Promise.all([one.run({call}), one.run({call})]);
+  assert.equal(most, 1);
+});
+
 test('a row from the account can only name drafts and recordings of one interview', async () => {
   const shared = account(), one = mac(shared);
   one.write('cv.pdf', 'cv'); one.write('recordings/Call [abcd1234].webm', 'x');
@@ -262,4 +288,16 @@ test('a row from the account can only name drafts and recordings of one intervie
   assert.equal(one.text('cv.pdf'), 'cv');
   assert.equal(one.text('recordings/Call [abcd1234].webm'), 'x');
   assert.ok(forgotten(one.storage).includes('cv.pdf'));
+});
+
+test('the minute\'s look and "Move back" starting at the same moment take turns: a file goes up once, and both finish', async () => {
+  const shared = account(), one = mac(shared);
+  one.write('cv.pdf', 'made up');
+  one.storage.saveSettings({store: 'server', storeConsent: {yes: {version: 4, at: '2027-01-01T10:00:00Z', account: 'acc_made_up'}, owed: 0}});
+  one.storage.setSecret('JOBADABRA_DEVICE_TOKEN', 'DT1.made.up'); one.storage.setSecret('JOBADABRA_DEVICE_ACCOUNT', 'acc_made_up');
+  const call = async (...args) => { await new Promise(done => setImmediate(done)); return shared.call(...args); };   // every answer takes a turn, so two runs would interleave
+  const said = [];
+  startAccountCarry({storage: one.storage, every: () => null, call, log: (...line) => said.push(line)});   // its first look starts at once
+  const back = await levelWithAccount(one.storage, {call});
+  assert.deepEqual([back.failed, said, shared.state.puts.filter(name => name === 'cv.pdf')], [[], [], ['cv.pdf']]);
 });
