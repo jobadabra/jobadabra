@@ -185,7 +185,7 @@ test('a delete asked for while the move was open is said to be undone afterwards
     await ask?.(w);
     assert.equal(await settle(w.storage, async () => ({ok: true, email: 'b@example.com'})), 'moved');
     assert.equal(notDeletedThere(w.storage), !!ask);
-    assert.equal(notDeletedThere(w.storage, Date.now() + 15 * 86400000), false);
+    assert.equal(notDeletedThere(w.storage, Date.now() + 15 * 86400000), false);   // clock: relative the code under test compares it with its own now
     moved(w.storage);
     assert.equal(notDeletedThere(w.storage), !!ask);
   }
@@ -231,7 +231,7 @@ test('back at the old account the undone take-back goes once: a yes given again 
 test('turning Always on on again at the old account ends the note about the delete left undone there, not elsewhere', async () => {
   for (const back of [true, false]) {
     const {storage, options} = rig();
-    storage.saveSettings({accountLeft: {at: new Date().toISOString(), email: 'a@example.com', back}});
+    storage.saveSettings({accountLeft: {at: new Date().toISOString(), email: 'a@example.com', back}});   // clock: relative the code under test compares it with its own now
     assert.equal((await turnOn(storage, {email: 'a@example.com'}, options)).ok, true);
     assert.equal(!storage.settings().accountLeft, back);
   }

@@ -297,7 +297,7 @@ test('scenario: "Delete server data" on a card drawn before this computer change
   assert.equal(model(shown).erase, false, 'this is the other account');
   // Back with a code for the old address: the site says it still holds that data, so the button the sentence promises is there, and the delete really clears it.
   Object.assign(site, {lost: '', silent: false, away: true, awayCopy: true});
-  Object.assign(kept, {notifyJoin: {by: ['email'], email: 'new@example.com', at: new Date().toISOString()}, accountCheck: {to: 'new@example.com', from: ME, at: '2026-12-31T00:00:00Z'}});
+  Object.assign(kept, {notifyJoin: {by: ['email'], email: 'new@example.com', at: new Date().toISOString()}, accountCheck: {to: 'new@example.com', from: ME, at: '2026-12-31T00:00:00Z'}});   // clock: relative the code under test compares it with its own now
   site.mine = false;
   const back = await invoke('hostedState');
   assert.deepEqual([back.notDeletedThere, back.stillHeld, model(back).erase, model(back).held], [false, true, true, '']);
@@ -308,7 +308,7 @@ test('scenario: "Delete server data" on a card drawn before this computer change
   assert.deepEqual([site.deletedOf, kept.accountLeft], ['new@example.com', null]);
   site.awayCopy = false;
   // Deleted from another computer meanwhile: only the "off" row is left there, so there is nothing to offer and nothing to say.
-  Object.assign(kept, {accountLeft: {at: new Date().toISOString(), email: 'new@example.com', back: true}});
+  Object.assign(kept, {accountLeft: {at: new Date().toISOString(), email: 'new@example.com', back: true}});   // clock: relative the code under test compares it with its own now
   site.awayRow = {state: 'off'};
   assert.equal(model(await invoke('hostedState')).erase, false);
   assert.equal(kept.accountLeft, null);
