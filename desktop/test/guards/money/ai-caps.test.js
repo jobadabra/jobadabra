@@ -60,6 +60,18 @@ test('a reached line refuses every new AI start with its words; Check mail too, 
   assert.equal((await trialOver.allowanceGate()).allowance, true);
 });
 
+// Why (1 Jan 2027, the owner's Mac): Free's flag stays on after a switch to the person's own AI, so a trial line refused their starts and showed "You've used the Built-in AI".
+test('with another AI picked, Free\'s line stops nothing, though its flag is still on', async () => {
+  const st = storage({aiFree: true, aiEngine: 'cli'}), sent = [];
+  const out = createAppAllowance({DEMO: false, getLicense: () => ({state: () => ({licensed: false, used: 3, limit: 20, daysLeft: 40, ended: false})}), log() {}, getStorage: () => st, getTelemetry: () => null, toWindow: (...args) => sent.push(args)});
+  out.getPlan().caps = async () => ({lane: 'free', capped: 'trial', message: 'Trial used.', resetsAt: null});
+  assert.equal(await out.allowanceGate(), null);
+  assert.equal(await out.aiGate(), null);
+  assert.deepEqual(sent, []);
+  st.saveSettings({aiEngine: 'api'});
+  assert.equal((await out.aiGate()).cap, 'trial', 'Free itself is stored as the API engine');
+});
+
 test('the API engine stops a call on a known line before it goes out, and hears a refused one', async () => {
   const heard = [], stop = onRefused(event => heard.push(event));
   let calls = 0;

@@ -6,3 +6,5 @@ export const isFreeKey = key => /^JPF?1\./.test(String(key || ''));
 
 // Settings written by the credit (`aiTrial`) count as Free: those installs move over when the app starts (migrate).
 export const isOn = settings => !!(settings?.aiFree || settings?.aiTrial);
+// Free is in charge only while no other engine was picked after it: its flag stays on after a switch to Claude Code or Codex (Free itself is stored as 'api').
+export const inCharge = settings => isOn(settings) && (!settings.aiEngine || settings.aiEngine === 'api');

@@ -67,7 +67,7 @@ test('Restore: the profile, search, board and jobs are here, setup is done, auto
   assert.deepEqual(JSON.parse(st.readText('config/search.json')), COPY.search);
   assert.deepEqual(own.rows.map(({name, kind, origin, active, feed}) => ({name, kind, origin, active, feed})), [{name: 'Harbour Jobs', kind: 'Job board', origin: 'Your list', active: true, feed: COPY.boards[0].url}]);
   const settings = st.settings();
-  assert.deepEqual([settings.setupDone, settings.apply.mode, settings.schedule, settings.afterImport], [true, 'fill', {apply: 0, search: 6}, {mode: true, times: true}]);
+  assert.deepEqual([settings.setupDone, settings.apply.mode, settings.schedule, settings.afterImport], [true, 'fill', {apply: 0, search: 6}, {mode: true, times: true, servers: true}]);
   assert.deepEqual([state(st).on, state(st).email, state(st).after], [true, EMAIL, 7]);
   assert.deepEqual([s.writes, s.held.config], [['PUT /api/hosted/schedule'], COPY], 'only the schedule: this computer is the one that searches');
   assert.equal(await heldThere(st, {fetcher: s.fetcher}), false);
