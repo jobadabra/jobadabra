@@ -7,7 +7,7 @@ import {test} from 'node:test';
 import {notionChanges, rememberNotion, STAMPS} from '../../../lib/notion-after-move.js';
 
 const DAY = 24 * 3600 * 1000;
-test('asked once a day after the move, and a failed look keeps what was known', async () => {
+test('asked once a day after the move; a warning stays until a look succeeds and finds nothing', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'after-move-'));
   let settings = {serverMove: {state: 'commit', to: 'server'}}, answer = {code: 0, stdout: 'a line\n{"changed": 2}\n'}, asked = 0;
   const storage = {dir, path: name => path.join(dir, name), settings: () => settings, saveSettings: more => { settings = {...settings, ...more}; }, keptNotionKey: () => 'ntn_made_up'};
@@ -15,12 +15,20 @@ test('asked once a day after the move, and a failed look keeps what was known', 
   fs.mkdirSync(path.join(dir, 'data'));
   fs.writeFileSync(path.join(dir, STAMPS), '{"a": "10:00"}');
   rememberNotion(storage, dir);
-  assert.deepEqual([await look(DAY * 10), asked], [0, 0], 'not before the account took over');
+  const kept = () => settings.serverMove.notionChanged;   // what the window says from: undefined nothing, null "couldn't check"
+  assert.deepEqual([await look(DAY * 10), asked, kept()], [0, 0, undefined], 'not before the account took over');
   settings.serverMove.state = 'done';
   assert.deepEqual([await look(DAY * 10), await look(DAY * 10 + 1), asked], [2, 2, 1]);
   answer = {code: 1, stdout: ''};
-  assert.deepEqual([await look(DAY * 12), asked], [2, 2]);
+  assert.deepEqual([await look(DAY * 12), asked, kept()], [2, 2, 2], 'a failed look keeps the warning');
   assert.deepEqual([await look(DAY * 12 + DAY / 48), asked], [2, 2], 'refused (the access was taken away): not asked again at once');
-  assert.deepEqual([await look(DAY * 12 + DAY / 24 + 1), asked], [2, 3]);
+  answer = {code: 0, stdout: '{"changed": 0}\n'};
+  assert.deepEqual([await look(DAY * 12 + DAY / 24 + 1), asked, kept()], [0, 3, 0], 'a look that finds nothing ends it');
+  answer = {code: 1, stdout: ''};
+  assert.deepEqual([await look(DAY * 14), kept()], [0, null], 'no warning before: said as not checked');
+  fs.rmSync(path.join(dir, 'data', 'notion-at-the-move.json'));
+  delete settings.serverMove.notionChanged;
+  await look(DAY * 20);
+  assert.equal(kept(), null, 'nothing to compare with: said as not checked');
   fs.rmSync(dir, {recursive: true});
 });

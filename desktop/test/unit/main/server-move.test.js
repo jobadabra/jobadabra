@@ -113,9 +113,9 @@ test('offered only by hand, signed in and on Notion; the window hears each step,
   assert.deepEqual([await handlers.moveDataStart(), told.at(-1)[1].back], [{ok: true, way: 'back'}, true]);
   storage.saveSettings({store: 'notion'});
   storage.setSecret('JOBADABRA_DEVICE_TOKEN', '');   // this computer is not signed in
-  assert.deepEqual([await handlers.moveData(), await handlers.moveDataStart()], [{offered: false, notionChanged: 0, notice: '', notice: ''}, {ok: false, reason: 'not offered'}]);
+  assert.deepEqual([await handlers.moveData(), await handlers.moveDataStart()], [{offered: false, notice: '', notice: ''}, {ok: false, reason: 'not offered'}]);
   storage.setSecret('JOBADABRA_DEVICE_TOKEN', 'DT1.a.b'); start(true);
-  assert.deepEqual(await handlers.moveData(), {offered: false, notionChanged: 0, notice: '', notice: ''});
+  assert.deepEqual(await handlers.moveData(), {offered: false, notice: '', notice: ''});
 });
 
 test('the site\'s answer: only its own ok counts, and a page in between or a 5xx leaves it unknown', async () => {
@@ -143,4 +143,14 @@ test('a file or a choice changed while the account is asked to take the move sti
     if (answer === GONE) assert.equal(await finishMove(storage, {call: world(storage).call, log: () => {}}), 'done');
     assert.equal(changedHere(storage, cache(storage)), during !== null, `written during the commit: ${during}`);
   }
+});
+
+test('no move while an Apply with Claude session runs, and one started during the copy stops it before the switch', async () => {
+  const storage = home(), first = world(storage);
+  assert.deepEqual(await moveToOurServers(storage, {...first.options, claude: () => ['Acme']}), {ok: false, reason: 'claude', names: ['Acme']});
+  assert.deepEqual([first.calls.length, first.asked.length, storage.settings().store], [0, 0, 'notion']);
+  let open = [];
+  const second = world(storage), run = async (...given) => { const said = await second.run(...given); if (second.asked.length === 2) open = ['Acme']; return said; };
+  const done = await moveToOurServers(storage, {...second.options, run, claude: () => open});
+  assert.deepEqual([done.reason, second.calls.map(each => each.act), storage.settings().store, pause.moving()], ['claude', ['begin'], 'notion', false]);
 });

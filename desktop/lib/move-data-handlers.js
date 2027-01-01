@@ -1,4 +1,5 @@
 // "Moving your data" (renderer/move-data.js): what the window asks. Offered only where lib/server-move.js offered() says so; the demo never offers it. Guard: test/unit/main/server-move.test.js.
+import {dropStoppedMove, stopped} from './drop-stopped-move.js';
 import * as pause from './moving-pause.js';
 import {notionChanges} from './notion-after-move.js';
 import {WHOLE_WORDS, agreedWhole, consentState, give} from './store-consent.js';
@@ -7,18 +8,23 @@ import {finishMove, moveToOurServers, noticeOf, offered, standing} from './serve
 
 const AGAIN_MS = 10 * 60 * 1000;
 
-/** Registers moveData -> {offered, back, ask, now: {state, step}, notionChanged} (`back`: on our servers, so the move is the way back to this computer; `ask`: they have not agreed yet that everything goes; not offered while our site does not take that yes), moveDataAgree -> {ok} (the yes, kept by our site first) and moveDataStart -> the move's answer; tells the window each step as `moveData`. Asks for an unanswered commit at the start and every ten minutes. */
+/** Registers moveData -> {offered, back, ask, now: {state, step}, notionChanged} (`back`: on our servers, so the move is the way back to this computer; `ask`: they have not agreed yet that everything goes; not offered while our site does not take that yes), moveDataAgree -> {ok} (the yes, kept by our site first) moveDataStart -> the move's answer (`cancel`: it stopped while copying and can be cancelled) and moveDataCancel -> {ok}; tells the window each step as `moveData`. Asks for an unanswered commit at the start and every ten minutes. */
 export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move = moveToOurServers, back = moveBackToThisComputer, finish = finishMove, changes = notionChanges, consent = {agreedWhole, consentState, give}, every = setInterval}) {
+  pause.movedWhen(() => storage.settings().store === 'server');
   let now = null;   // while it runs
   const tell = more => { now = {...now, ...more}; toWindow('moveData', now); };
-  const at = () => now || {state: standing(storage)?.state === 'copying' ? 'stopped' : 'start'};   // begun before and not running: it stopped
+  const at = () => now || (standing(storage)?.state === 'copying' ? {state: 'stopped', cancel: true} : {state: 'start'});   // begun before and not running: it stopped
   ipcMain.handle('moveData', async () => {
     if (!DEMO && !now && standing(storage)?.waiting) await finish(storage).catch(() => {});   // signed in again since: ask now, not in ten minutes
-    const none = {offered: false, notionChanged: DEMO ? 0 : storage.settings().serverMove?.notionChanged || 0, notice: DEMO ? '' : noticeOf(storage)};
+    const moved = standing(storage), after = !DEMO && moved?.state === 'done' && moved.to === 'server';   // notionChanged absent: not after a move, or no check tried yet; null: the newest check failed
+    const none = {offered: false, ...(after && moved.notionChanged !== undefined && {notionChanged: moved.notionChanged}), notice: DEMO ? '' : noticeOf(storage)};
     if (!DEMO && (now?.back || (!now && offeredBack(storage)))) return {...none, offered: true, back: true, ask: false, now: now || {state: 'start'}};
-    if (DEMO || !(now || offered(storage))) return none;
+    // Why (2 Jan 2027): a move stopped while copying keeps our site refusing the iPhone and the copy, so Cancel is there whatever else is switched on.
+    const begun = standing(storage), half = !DEMO && !now && begun?.state === 'copying' && begun.to === 'server' && storage.settings().store !== 'server';
+    const cancelOnly = half ? {...none, offered: true, ask: false, now: {state: 'stopped', cancel: true, only: true}} : none;
+    if (DEMO || !(now || offered(storage))) return cancelOnly;
     const takes = now ? false : (await consent.consentState(storage)).whole, ask = !now && !consent.agreedWhole(storage);
-    return ask && !takes ? none : {offered: true, ask, now: at()};
+    return ask && !takes ? cancelOnly : {offered: true, ask, now: at()};
   });
   ipcMain.handle('moveDataAgree', async () => {
     const again = standing(storage)?.waiting === 'consent';   // the move is half done and our site asks for the yes again
@@ -31,8 +37,12 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
     const home = offeredBack(storage);
     if (DEMO || now || !(home || offered(storage))) return {ok: false, reason: 'not offered'};
     now = {state: 'copying', ...(home ? {back: true} : {})};
-    try { return await (home ? back : move)(storage, {phones, onStage: state => tell({state, step: null}), onProgress: step => tell({step})}); } finally { now = null; }
+    try {
+      const answer = await (home ? back : move)(storage, {phones, onStage: state => tell({state, step: null}), onProgress: step => tell({step})});
+      return !home && !answer.ok && stopped(storage) ? {...answer, cancel: true} : answer;
+    } finally { now = null; }
   });
+  ipcMain.handle('moveDataCancel', async () => ({ok: !DEMO && !now && !!stopped(storage) && !await dropStoppedMove(storage)}));
   if (DEMO) return;
   const ask = () => { if (!pause.moving()) void finish(storage).then(() => changes(storage)).catch(() => {}); };   // not beside a move's own commit
   ask();

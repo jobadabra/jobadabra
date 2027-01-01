@@ -2,6 +2,7 @@
 // The app sets the schedule (with the e-mail), pushes the profile and search settings, pulls the matches that arrived (the inbox) into this Mac's own store, and exports or deletes
 // what we hold. The install's own key (the one Free AI uses) is the only credential. Settings: settings.hostedSearch. Guard: test/unit/main/hosted-search.test.js.
 import {backThere, flying, leftThere, nothingLeft, settle, unsure} from './account-move.js';
+import {refuseDelete} from './kept-there.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -215,6 +216,8 @@ export async function noAccountThere(storage, {fetcher, key} = {}) {
 // account store included; until then it is owed and tried again at the next start.
 // A late one leaves what was chosen since, and names it: `kept` ['copy', 'alwaysOn']. Then nothing is owed any more, and nobody is told "deleted".
 async function erase(storage, {again = false, ...options}) {
+  const refused = refuseDelete(storage);
+  if (refused) return refused;
   const which = await settleAccount(storage, options, {atOnce: true});
   if (which === 'moved') return {ok: false, stored: true};   // the copy there is another computer's: this was not meant for it
   // Told again, or pressed again while an ask is still open: the first press's time, so what was chosen since stays. With Always on visibly on, the question was asked anew.
@@ -234,6 +237,8 @@ async function erase(storage, {again = false, ...options}) {
     leftThere(storage);
     return again ? {ok: true, nothing: true, unreachable: true, left: true} : {ok: false, partly: true, unreachable: true, left: true};
   }
+  // Refused because the account's data has moved to our servers (or is moving): nothing is owed, or the delete would run by itself once the data is back.
+  if (gone.status === 409) { save(storage, {deleteOwed: false, deleteAskedAt: 0}); return {ok: false, error: gone.error}; }
   if (!gone.ok) { owe(); return gone; }
   if (!kept.includes('alwaysOn')) await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: false}, ...options});
   off({copiedAt: '', ...(gone.everything === true ? {deletedAt: new Date().toISOString()} : {})});

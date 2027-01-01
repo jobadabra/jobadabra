@@ -16,7 +16,7 @@ import urllib.request
 from .. import notion_outage, paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
 from ..ai import score_evidence
 from ..day import iso_day
-from . import kept_table, origin, retry, titles, unknown_option
+from . import home, kept_table, origin, retry, titles, unknown_option
 
 
 def api_base():
@@ -104,8 +104,7 @@ def _notion_message(error):
     return str(message).replace('\n', ' ').strip()[:500]
 
 
-class NotTheHome(RuntimeError):
-    """A request to Notion in a run of a person whose data is on our servers: a mistake of ours, never sent."""
+NotTheHome = home.NotTheHome
 
 
 class Tracker:
@@ -131,9 +130,7 @@ class Tracker:
 
     def _request(self, method, path, body=None):
         from . import pace
-        if os.getenv('JOBADABRA_STORE') == 'server':
-            # Why (1 Jan 2027): the person's data is on our servers, so an answer from Notion is old and a write there is lost. The app gives this run no key; one found elsewhere is not used either.
-            raise NotTheHome('Notion is not where the data is')
+        home.refuse(method, path)   # Why (1-2 Jan 2027): with the data on our servers a write here is lost
         for attempt in range(self.RETRIES + 1):
             if self._paced():
                 pace.wait_turn(self.token, self.sleep)
@@ -451,6 +448,7 @@ class Tracker:
             f"{api_base()}/file_uploads/{created['id']}/send", method='POST', data=body,
             headers={'Authorization': f'Bearer {self.token}', 'Notion-Version': NOTION_VERSION,
                      'Content-Type': f'multipart/form-data; boundary={boundary}'})
+        home.refuse('POST', 'file_uploads')
         with self.opener(request, timeout=60) as response:
             sent = json.load(response)
         if sent.get('status') != 'uploaded':

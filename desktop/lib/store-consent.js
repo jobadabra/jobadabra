@@ -2,6 +2,7 @@
 // On in the app (JOBADABRA_SERVER_STORE=0 turns it off), but only for the accounts our site opens it to: today the owner's alone (site STORE=owner, STORE_OWNER_ACCOUNT). For anyone else it answers "not open": never asked, nothing sent.
 // Invariants: a yes counts here only after the site kept it and only for these words' version;
 // a withdrawal counts here at once and is told to the site until it confirms. Spec: private jobadabra-web docs/superpowers/specs/2026-12-30-server-store-design.md. Guard: test/unit/main/store-consent.test.js.
+import {refuseDelete} from './kept-there.js';
 import {leftThere, movedUnseen, nothingLeft, unsure} from './account-move.js';
 import {registerDevice} from './device-proof.js';
 import * as hosted from './hosted-search.js';
@@ -95,6 +96,7 @@ export const yesKept = storage => !!kept(storage).yes;
 /** Tells the site a take-back it has not confirmed -> 'told' (or nothing was owed), 'kept' (told, and our site kept a newer copy), 'unreachable' (a 401, and the site has no account for this computer: the debt ends, and nothing is called deleted), or 'owed'.
  *  A 401 may only mean an unregistered secret (lib/device-proof.js), so the computer registers and asks once more before it gives up. */
 async function payBack(storage, options) {
+  if (refuseDelete(storage)) return 'told';   // nothing is owed for data that is kept there
   const asked = kept(storage).owed;
   if (!asked) return 'told';
   if (unsure(storage)) return 'owed';
@@ -192,6 +194,8 @@ export async function give(storage, {version = WORDS_VERSION, ...options} = {}) 
 /** Taken back: gone here at once, then told to the site (again later when it does not answer). -> {ok: true} when the site confirmed. */
 export async function withdraw(storage, options = {}) {
   if (!usable()) return {ok: false, error: 'not available'};
+  const refused = refuseDelete(storage);
+  if (refused) return refused;
   if (movedUnseen(storage)) return {ok: false, stored: true};   // pressed on a card drawn before this computer changed accounts
   // "Try again" is the same ask and keeps its time, so a copy agreed to since stays; with a yes on show it is a new one.
   const {yes, owed} = kept(storage);

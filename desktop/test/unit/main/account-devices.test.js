@@ -8,7 +8,7 @@ import {createStorage} from '../../../lib/storage.js';
 import {registerAccountDevices} from '../../../lib/account-devices-handlers.js';
 
 const DEVICES = [{id: 'here', this: true}, {id: 'there', this: false}];
-function setup({response = 0, DEMO = false} = {}) {
+function setup({response = 0, DEMO = false, half = false} = {}) {
   const handlers = {}, did = [], asked = [];
   const account = {token: 'DT1.here.secret', listed: {ok: true, devices: DEVICES}, offered: true, answer: {ok: true, ask: 'q', minutes: 10}};
   const calls = {signedIn: () => ({token: account.token}), list: async () => account.listed, offered: async () => account.offered,
@@ -16,7 +16,7 @@ function setup({response = 0, DEMO = false} = {}) {
     signOut: async () => (did.push('signOut'), {ok: true, told: true}), remove: async (_, id) => (did.push(`remove ${id}`), {ok: true})};
   const storage = {setSecret: (name, value) => { did.push(`secret ${name} ${value}`); account.token = value; }};
   registerAccountDevices({DEMO, dialog: {showMessageBox: async (...args) => (asked.push(args.at(-1)), {response})}, getWindow: () => null, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, storage, calls,
-    drop: async () => { did.push('drop'); }});
+    drop: async () => { did.push('drop'); }, dropHalf: async () => { if (half) did.push(`half move dropped, signed in: ${!!account.token}`); }});
   return {calls, sign: id => handlers.accountDeviceSignOut(null, id), list: () => handlers.accountDevices(), signIn: step => handlers.accountSignIn(null, step, {email: 'a@b.c'}), account, did, asked};
 }
 
@@ -88,4 +88,10 @@ test('a computer that is not signed in is offered sign-in when the site says so 
   registerAccountDevices({DEMO: false, dialog: {}, getWindow: () => null, ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, storage});
   assert.deepEqual(await handlers.accountDevices(), {signedIn: false, offered: true});
   assert.deepEqual(asked, ['/api/install-token', '/api/device']);
+});
+
+test('signing this computer out drops a half move first, while still signed in', async () => {
+  const one = setup({half: true});
+  await one.sign('here');
+  assert.deepEqual(one.did.slice(0, 3), ['half move dropped, signed in: true', 'drop', 'signOut']);
 });

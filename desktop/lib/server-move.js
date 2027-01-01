@@ -19,6 +19,7 @@ import * as pipelineRun from './pipeline-run.js';
 import {collected, noPhones, stillWaiting} from './presses-before-move.js';
 import {SITE} from './updater.js';
 import {writePrivate} from './private-file.js';
+import {openApplications} from './terminals.js';
 import {agreedWhole} from './store-consent.js';   // an older yes says "Answers to private questions stay on this computer": with it nothing is sent
 import {accountRows, bookAfterMove, heldNow, plain} from './store/carry.js';
 import {signedIn} from './store/device.js';
@@ -114,6 +115,39 @@ function idOfThisTry(storage) {
   return randomUUID();
 }
 
+const tellUnsorted = (log, count) => { if (count) log('store', 'files nobody sorted stay here', {count}); };
+const stoppedWith = log => answer => { log('store', 'move to the account stopped', {why: answer.why}); return {ok: false, reason: answer.why, ...(answer.files && {files: answer.files})}; };
+
+/** One reading of Notion and what this computer alone holds, sent to the account. -> pass()'s answer, or {ok: false, why: 'account'}: signed in elsewhere since. */
+async function copyOnce(storage, {id, boards, run, onProgress, log}) {
+  if (!sameAccount(storage)) return {ok: false, why: 'account'};
+  const env = envFor(storage, id);
+  tellUnsorted(log, writeOwn(storage, boards));
+  return pass(storage, run, onProgress, {to: 'server', own: storage.path(OWN), env});
+}
+
+/** The copy is whole: make it this computer's home and have the account take over. -> the move's answer. The caller holds the pause. */
+async function switchAndCommit(storage, {id, account, checked, held, now, call, wait, stopped, log}) {
+  // Switched first, then committed: cut off in between, this computer asks for the commit again and never goes on writing to Notion beside an account that already took over.
+  if (!sameAccount(storage)) return stopped({why: 'account'});
+  const place = path.relative(storage.dir, cacheFolder(storage, account));
+  const filled = path.join(FOLDER, path.relative('data', place));
+  fs.writeFileSync(path.join(storage.path(filled), UNCONFIRMED), '');
+  const backup = putInPlace(storage, now, checked, [[filled, place]]);
+  bookAfterMove(storage, cacheFolder(storage, account), held);   // before the home is switched: cut off from here on, the next look still knows what both held (a stopped move's book is never read: the carry works only on our servers)
+  note(storage, {id, account, to: 'server', state: 'commit', counts: checked.held}, {store: 'server', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
+  const said = await commit(call, storage, standing(storage), wait);
+  if (!said.ok && said.status) {   // the account says no: back on Notion at once; the pause still held every write
+    note(storage, {id, account, to: 'server', state: 'copying'}, {store: 'notion', storeMovedAt: undefined, storeArchive: undefined});
+    return stopped({why: refusedFor(said)});
+  }
+  if (said.ok) confirmed(storage);
+  rememberNotion(storage, storage.path(FOLDER));
+  fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
+  log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, answered: said.ok});
+  return {ok: true, counts: checked.counts, joined: checked.joined, left: checked.left};
+}
+
 /** Notion → our servers. See moveOnce. */
 export const moveToOurServers = (...given) => oneAtATime(() => moveOnce(...given));
 
@@ -121,12 +155,15 @@ export const moveToOurServers = (...given) => oneAtATime(() => moveOnce(...given
  * `onStage('copying' | 'checking')`, `onProgress({entity, done, total})`: as home-move.js. -> {ok: true, counts, joined, left}, or {ok: false, reason, files}: `files` too big to go.
  */
 async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boardsOf = addedBoards, phones = noPhones, onProgress = () => {}, onStage = () => {}, settled = inFlight.settled, log = appLog,
-  now = new Date(), wait = ms => new Promise(done => setTimeout(done, ms))} = {}) {
+  now = new Date(), wait = ms => new Promise(done => setTimeout(done, ms)), claude = openApplications} = {}) {
   const reason = cannotMove(storage);
   if (reason) return {ok: false, reason};
   if (!agreedWhole(storage)) return {ok: false, reason: 'consent'};
+  // Why (2 Jan 2027): such a session writes to Notion through Claude's own tools, which nothing here can stop: what it writes after the move would stay behind.
+  const inClaude = () => ({ok: false, reason: 'claude', names: claude()});
+  if (claude().length) return inClaude();
   const {account} = signedIn(storage), id = idOfThisTry(storage);
-  const stopped = answer => { log('store', 'move to the account stopped', {why: answer.why}); return {ok: false, reason: answer.why, ...(answer.files && {files: answer.files})}; };
+  const stopped = stoppedWith(log);
   log('store', 'move to the account started', {});
   onStage('copying');
   note(storage, {id, account, to: 'server', state: 'copying'});
@@ -134,13 +171,7 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
   if (!began.ok) return stopped({why: refusedFor(began)});
 
   const boards = await boardsOf(storage);   // through the engine, so before the pause, which holds every other run
-  const copy = async () => {
-    if (!sameAccount(storage)) return {ok: false, why: 'account'};
-    const env = envFor(storage, id);
-    const unsorted = writeOwn(storage, boards);
-    if (unsorted) log('store', 'files nobody sorted stay here', {count: unsorted});
-    return pass(storage, run, onProgress, {to: 'server', own: storage.path(OWN), env});
-  };
+  const copy = () => copyOnce(storage, {id, boards, run, onProgress, log});
   const copied = await copy();
   if (!copied.ok && copied.why !== 'differs') return stopped(copied);
 
@@ -155,28 +186,12 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
       held = heldNow(storage, boards);
       checked = await copy();
       if (!checked.ok) return stopped(checked);
+      if (claude().length) return inClaude();   // one started while we copied
       waiting = await stillWaiting(phones);
       if (waiting === 'unknown') return stopped({why: 'presses'});
       if (waiting === 'some') { end(); end = () => {}; }   // written only outside the pause
     }
-    // Switched first, then committed: cut off in between, this computer asks for the commit again and never goes on writing to Notion beside an account that already took over.
-    if (!sameAccount(storage)) return stopped({why: 'account'});
-    const place = path.relative(storage.dir, cacheFolder(storage, account));
-    const filled = path.join(FOLDER, path.relative('data', place));
-    fs.writeFileSync(path.join(storage.path(filled), UNCONFIRMED), '');
-    const backup = putInPlace(storage, now, checked, [[filled, place]]);
-    bookAfterMove(storage, cacheFolder(storage, account), held);   // before the home is switched: cut off from here on, the next look still knows what both held (a stopped move's book is never read: the carry works only on our servers)
-    note(storage, {id, account, to: 'server', state: 'commit', counts: checked.held}, {store: 'server', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
-    const said = await commit(call, storage, standing(storage), wait);
-    if (!said.ok && said.status) {   // the account says no: back on Notion at once; the pause still held every write
-      note(storage, {id, account, to: 'server', state: 'copying'}, {store: 'notion', storeMovedAt: undefined, storeArchive: undefined});
-      return stopped({why: refusedFor(said)});
-    }
-    if (said.ok) confirmed(storage);
-    rememberNotion(storage, storage.path(FOLDER));
-    fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
-    log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, answered: said.ok});
-    return {ok: true, counts: checked.counts, joined: checked.joined, left: checked.left};
+    return await switchAndCommit(storage, {id, account, checked, held, now, call, wait, stopped, log});
   } finally { end(); }
 }
 

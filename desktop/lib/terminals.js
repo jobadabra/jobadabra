@@ -108,7 +108,7 @@ export async function available() {
 }
 
 // A session is live while its process runs; a restored or ended one is not (but can be resumed with its claudeId).
-const isLive = s => !!s.term && !s.endedAt;
+const isLive = s => !!s.term && !s.endedAt; export const openApplications = () => [...sessions.values()].filter(s => (s.kind || 'claude') === 'claude' && isLive(s)).map(s => s.company || s.title || s.url);   // Apply with Claude sessions still running
 // Claude's asks of a session that is not running (closed with the app, ended) are frozen: with the takeover off they must not reach any screen (owner, 15 Oct 2026, "I told you a million
 // times": "Click 'Please sign in'…" and "reply continue" rows, with Tell Claude buttons). So the question and its brief are dropped and the session reads as a form session the extension drives (status done: the card follows its live tab, owner 16 Oct 2026: not "The session ended"), at the ONE
 // place every screen, list, tray and notice reads sessions from. A form session never had a Claude ask. Guard: test/unit/main/claude-asks-hidden.test.js.
