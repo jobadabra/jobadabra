@@ -96,7 +96,7 @@ test('nothing is said twice: the header leaves the reason to the top, the bottom
   assert.match(mail, /if \(!box\.childElementCount \|\| only\) \{ target\.replaceChildren\(\); return \{empty: true, title, summary: only/,
     'a check that changed nothing says it once, under the top\'s title, with no bottom of one line');
   assert.match(render, /show\(\$\('check-mail'\), false\);/, 'one Run again: the header\'s Check Gmail now gives way to the top\'s');
-  assert.match(top, /const alsoAgain = !run\?\.live && !!head\?\.problem && !head\?\.fix\?\.rerun && !!runButton\(kindOf\(run\)\);/, 'Run again beside a fix');
+  assert.match(top, /const alsoAgain = !run\?\.live && !!head\?\.problem && !head\?\.fix\?\.rerun && !head\?\.noRerun && !!runButton\(kindOf\(run\)\);/, 'Run again beside a fix, unless running again cannot help');
 });
 
 test('an ended search\'s drawer is its result card: no step rows, no failed-sources line; both are in its full report (owner, 25 Oct 2026)', () => {

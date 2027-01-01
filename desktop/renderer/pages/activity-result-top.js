@@ -103,7 +103,7 @@ export function drawResultTop({run, warnings, partial, added = 0, title = '', as
     $('activity-warnings-fix').dataset.sites = again && kindOf(run) === 'visits' ? JSON.stringify(rerunSites(run.log || [])) : '';
     if (head?.fix?.rerun && !again) show($('activity-warnings-fix'), false);
     // Run again beside a fix that is not itself Run again (owner, 25 Oct 2026: "If an action failed we should have run again"), as the Actions banner has it.
-    const alsoAgain = !run?.live && !!head?.problem && !head?.fix?.rerun && !!runButton(kindOf(run));
+    const alsoAgain = !run?.live && !!head?.problem && !head?.fix?.rerun && !head?.noRerun && !!runButton(kindOf(run));
     show($('activity-warnings-again'), alsoAgain || !!head?.again);
     $('activity-warnings-again').textContent = head?.again?.label || t('screenStaticDialogsOne.text656');
     $('activity-warnings-again').dataset.score = head?.again?.score || '';
