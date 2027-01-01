@@ -20,16 +20,19 @@ const carried = name => FILES.includes(name) || FOLDERS.some(([folder, match]) =
 const ASIDE = 'account-removed';
 
 const sha = data => crypto.createHash('sha256').update(data).digest('hex');
-const read = file => { try { return fs.readFileSync(file); } catch { return null; } };
 const json = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/** -> {files: name -> sha256, unread: names (a file, or a folder) that are there but would not be read: a lock, antivirus, a bad disk}. Only "not there" means removed. */
 function localFiles(root) {
-  const names = [...FILES];
-  for (const [folder] of FOLDERS) {
-    try { names.push(...fs.readdirSync(path.join(root, folder), {withFileTypes: true}).filter(each => each.isFile()).map(each => `${folder}/${each.name}`)); } catch { /* not made yet */ }
+  const files = new Map(), unread = [], names = [...FILES];
+  const or = (name, work) => { try { return work(); } catch (error) { if (error.code !== 'ENOENT') unread.push(name); return null; } };
+  for (const [folder] of FOLDERS) names.push(...(or(folder, () => fs.readdirSync(path.join(root, folder), {withFileTypes: true})) || []).filter(each => each.isFile()).map(each => `${folder}/${each.name}`));
+  for (const name of names.filter(each => carried(each) && !each.startsWith('.'))) {
+    const data = or(name, () => fs.readFileSync(path.join(root, name)));
+    if (data) files.set(name, sha(data));
   }
-  return new Map(names.filter(name => carried(name) && !name.startsWith('.')).map(name => [name, read(path.join(root, name))]).filter(([, data]) => data).map(([name, data]) => [name, sha(data)]));
+  return {files, unread};
 }
 
 /** The rows as this Mac says them now: id -> {data, apply(theirs), join(theirs), empty(data): nothing to say on a first look}. `boards`: the added boards, or undefined. */
@@ -87,8 +90,10 @@ export async function carry(storage, {call, cache, boards = addedBoards, moving 
   let there;
   try { there = await call(storage, 'files', 'list'); } catch (error) { result.failed.push({name: 'files', error: String(error?.message || error)}); return result; }
   const account = new Map(there.filter(file => carried(file.name)).map(file => [file.name, file.sha256]));
-  const local = localFiles(storage.dir);
-  for (const name of new Set([...local.keys(), ...account.keys(), ...Object.keys(done.files)])) {
+  const {files: local, unread} = localFiles(storage.dir);
+  result.failed.push(...unread.map(name => ({name, error: 'could not be read'})));
+  const skipped = name => unread.some(each => name === each || name.startsWith(`${each}/`));
+  for (const name of new Set([...local.keys(), ...account.keys(), ...Object.keys(done.files)].filter(each => !skipped(each)))) {
     const mine = local.get(name), theirs = account.get(name), last = done.files[name], file = path.join(storage.dir, name);
     await one(name, async () => {
       if (mine === theirs) { if (mine) done.files[name] = mine; else delete done.files[name]; return; }

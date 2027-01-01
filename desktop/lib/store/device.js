@@ -50,7 +50,7 @@ export async function verify(storage, {email, code, ask: asked}, {fetcher = fetc
 /** {token, account (its id)} of this computer's sign-in, '' each when there is none. */
 export const signedIn = storage => ({token: storage.secret(TOKEN), account: storage.secret(ACCOUNT)});
 
-/** Signs this computer out: the site forgets the device, then the token goes. Without the site's answer the token goes all the same. -> {ok, told}. */
+/** Signs this computer out: the site forgets the device, then the token goes. The account id stays: it names the folder that holds this computer's unsent changes (src/stores/server.py). Without the site's answer the token goes all the same. -> {ok, told}. */
 export async function signOut(storage, {fetcher = fetch} = {}) {
   const {token} = signedIn(storage);
   let told = false;

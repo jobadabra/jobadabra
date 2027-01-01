@@ -120,3 +120,15 @@ test('a Mac with no boards yet never empties the account\'s, however often it ca
   await one.run(); await two.run(); await two.run(); await two.run();
   assert.equal(shared.settings.get('boards').boards.length, 1);
 });
+
+test('a file that cannot be read for a moment is left alone, never taken for a removed one', async () => {
+  const shared = account(), one = mac(shared);
+  one.write('cv.pdf', 'cv'); one.write('cv/tailored/made-up.json', '{}');
+  await one.run();
+  const dir = one.storage.dir;
+  fs.rmSync(path.join(dir, 'cv.pdf')); fs.mkdirSync(path.join(dir, 'cv.pdf'));   // reading it now fails, on every system
+  fs.rmSync(path.join(dir, 'cv/tailored'), {recursive: true}); fs.writeFileSync(path.join(dir, 'cv/tailored'), 'x');   // and so does listing this folder
+  const result = await one.run();
+  assert.deepEqual([...shared.files.keys()].sort(), ['cv.pdf', 'cv/tailored/made-up.json']);
+  assert.deepEqual(result.failed.map(each => each.name).sort(), ['cv.pdf', 'cv/tailored']);
+});
