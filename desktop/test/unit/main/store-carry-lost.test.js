@@ -62,7 +62,7 @@ test('the record of what was carried is replaced whole, never written over in pl
   it.storage.writeText('config/search.json', mine('again'));
   await it.run();
   assert.equal(carried(), true, 'carry wrote it in place');
-  const moved = heldOld('moved');
+  const afterMove = heldOld('moved');
   bookAfterMove(it.storage, it.cache, heldNow(it.storage, []));
-  assert.equal(moved(), true, 'the move wrote it in place');
+  assert.equal(afterMove(), true, 'the move wrote it in place');
 });
