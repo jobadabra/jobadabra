@@ -1,0 +1,309 @@
+"""Move the person's home between stores (Notion, this Mac, later the account's database): copy, compare everything, and say whether it is complete.
+
+Owner's rule (1 Jan 2027, ONE-DATABASE.md): an incomplete move switches nothing and deletes nothing. So this only ever reads the source, and answers
+`ok` only after a whole comparison found no difference; the caller (desktop/lib) switches the setting then, and leaves the old home alone.
+A record keeps its id (`place`), so what points at it still does, and a second run writes only what differs: no journal to trust, and a change made while
+the move ran is found by the next comparison. copy.py stays for "Move my data to Notion", whose ids are Notion's.
+The target must be empty, or begun by this same move (the marker file): only there may a record the source no longer has be dropped.
+CLI: `python -m src.stores.move --from notion --to sqlite --folder NEW` (NEW: the data folder being filled). Exit 0 when complete, 3 when not.
+Guards: tests/unit/stores/test_store_move.py (and test_store_move_notion.py, from the Notion stand-in).
+"""
+import argparse
+import contextlib
+import hashlib
+import json
+import os
+import sys
+from pathlib import Path
+
+from .. import paths
+from . import base, move_account, move_doubles, move_known, move_own, move_since, open_stores
+from .sqlite_rows import file_name
+
+ROWS = ('events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs')
+ENTITIES = ('texts', 'applications', 'matches', *ROWS)
+JOB_FIELDS = {'events': ('app_id',), 'interviews': ('app_id',), 'cron_runs': ('application',)}   # fields that name a job by its id
+ROUNDS = 4   # the copy, and a few more for what changed meanwhile; a source that never rests is an incomplete move
+TEXT_VARIABLES = ('JOBADABRA_PROFILE_FILE', 'JOBADABRA_ANSWERS_FILE', 'JOBADABRA_KNOWLEDGE_FILE')
+MARKER = 'moving-home.json'
+CACHE = 'cache'   # --from cache: this computer's copy of the account, as it is (lib/server-move-back.js fromThisCopy)
+NOTES = 'Notes from Notion'   # notion_page.py NOTES
+READ = 'moving-home-read.json'   # move_known.py: an earlier run's whole reading
+NEWEST_FIRST = ('insights', 'agent_runs', 'cron_runs')   # how every store lists these
+
+
+def _rows(stores, entity, known=None):
+    """Every record whole, the oldest first (a store on this Mac lists them in the order they were written). A table whose list leaves something out says so
+    with `whole(id)`: Notion's leaves out what is on a record's page. Why (1 Jan 2027, the first try on the stand-in): from the lists, both sides agreed
+    that every interview had no transcript, and the move called itself complete."""
+    table = getattr(stores, entity)
+    found = table.list(active=None) if entity == 'employers' else table.list()
+    if hasattr(table, 'whole'):
+        found = [_whole(table, row['id'], known) for row in found]
+    return found[::-1] if entity in NEWEST_FIRST else found
+
+
+def _whole(table, row_id, known=None):
+    was = known and known.get(row_id)
+    if was:
+        return was['row']
+    row = table.whole(row_id)
+    if row is None:
+        raise LookupError(f'{row_id} was listed and cannot be read')   # never taken for deleted: the move stops
+    if known:
+        known.keep(row_id, row=row)
+    return row
+
+
+def _key(entity, row):
+    """What a record is known by on both sides. A match's id is each store's own: its job's link is the key."""
+    return base.row_key(row) if entity == 'matches' else row['id']
+
+
+def _print(entity, row, parts=()):
+    """A record's fingerprint: every field as it is, and for a job its sections and the bytes of its files."""
+    kept = {k: '' if v is None else v for k, v in row.items() if not (entity == 'matches' and k == 'id')}   # the account gives nothing back as ''
+    return hashlib.sha256(json.dumps([kept, *parts], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def _noted(text, notes, mark=''):
+    """`text` with `notes` after it; `mark`: under a heading of their own."""
+    return '\n\n'.join(filter(None, [text, *([mark + NOTES] if mark and notes else []), *notes]))
+
+
+def _parts_print(sections, files):
+    listed = [sections, sorted([name, hashlib.sha256(data).hexdigest(), kind] for name, data, kind in files)]
+    return hashlib.sha256(json.dumps(listed, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+class Reading:
+    """The source read once from its start to its end, each thing once (move_doubles.py), with what the person wrote where no store here has a place for it: on a job it goes to
+    the job's notes, all else to the Profile's (`notes`), so nothing stays only in Notion."""
+
+    def __init__(self, stores, before=None, texts=None):
+        self.stores, self.left, self.joined, self.notes, self.files = stores, [], [], [], []
+        self.posting = texts   # move_account.postings when the target is the account, else None
+        self.known = move_known.Known(before, getattr(stores, 'stamps', None))
+        self.made_of, self.now = {}, {}
+        self.typed = stores.typed_by_hand() if hasattr(stores, 'typed_by_hand') else None
+        self.columns = stores.own_columns() if hasattr(stores, 'own_columns') else {}
+
+    def _leave(self, where, what):
+        self.notes.extend(f'**{where}**\n\n{item}' for item in what)
+
+    def texts(self):
+        """Read last: the Profile ends with the notes of every other page."""
+        self.known.look('texts')   # only for after the move (move_since.py): the texts themselves are read every time
+        table, found = self.stores.texts, {}
+        for name in base.TEXTS:
+            found[name], left, files = table.page(name) if hasattr(table, 'page') else (table.get(name), [], [])
+            self._leave(name, left)
+            self.files += files
+        found['profile'] = _noted(found['profile'], self.notes, '## ')
+        return found
+
+    def rows(self, entity):
+        self.known.look(entity)
+        rows = _rows(self.stores, entity, self.known)
+        self.pages(entity, rows)
+        if entity == 'applications':
+            rows, self.made_of, self.joined = move_doubles.jobs(rows)
+            self.now = {old: kept for kept, olds in self.made_of.items() for old in olds}
+        elif entity in ('matches', 'employers'):
+            rows = getattr(move_doubles, entity)(rows)
+        if entity == 'matches':
+            rows = [move_account.match(row, self.posting) for row in rows]
+        for field in JOB_FIELDS.get(entity, ()):   # what pointed at a joined row points at the one that stayed
+            rows = [{**row, field: self.now.get(row[field], row[field])} for row in rows]
+        return rows
+
+    def pages(self, entity, rows):
+        """What is on the rows' own pages and in none of their fields. Every row, a double too: each has a page of its own."""
+        left = getattr(getattr(self.stores, entity), 'left', None) or (self.typed.left if self.typed else None)
+        for row in rows if left and entity != 'applications' else ():   # a job's page is read whole in job()
+            self._leave(' · '.join(filter(None, (row.get('title') or row.get('name') or row.get('kind'), row.get('company'), row.get('at')))) or entity, [*self._left(row, left), *self.columns.get(row['id'], ())])
+
+    def _left(self, row, read):
+        was = self.known.get(row['id']) or self.known.now.get(row['id'], {})
+        if 'left' in was:
+            return was['left']
+        left = read(row)
+        self.known.keep(row['id'], left=left)
+        return left
+
+    def job(self, row):
+        """() -> (sections, files) of a job, its files under names every system can write; and their fingerprint, known or read now."""
+        ids = self.made_of[row['id']]
+        was = [self.known.get(app_id) for app_id in ids]
+        if all(was) and was[0].get('made_of') == ids:
+            return lambda: self._job_parts(row), was[0]['parts']
+        parts = self._job_parts(row)
+        mark = _parts_print(*parts)
+        for app_id in ids:
+            self.known.keep(app_id, made_of=ids, parts=mark)
+        return lambda: parts, mark
+
+    def _job_parts(self, row):
+        """(sections, files) of its pages, what no section holds in its notes."""
+        table, pages, unread = self.stores.applications, [], []
+        for app_id in self.made_of[row['id']]:
+            sections, files, left = table.page(app_id) if hasattr(table, 'page') else (table.sections(app_id), table.files(app_id), [])
+            unread += [*left, *self.columns.get(app_id, ())]
+            pages.append((sections, [(file_name(Path(name).name), data, kind) for name, data, kind in files]))
+        sections, files = move_doubles.parts(pages)
+        return ({**sections, NOTES: _noted(sections.get(NOTES, ''), unread)} if unread else sections), files
+
+
+def prints(stores, entity):
+    """{key: fingerprint} of everything a store we write into holds."""
+    if entity == 'texts':
+        return {name: text for name in base.TEXTS if (text := stores.texts.get(name))}
+    if entity == 'applications':
+        table = stores.applications
+        return {row['id']: _print(entity, row, [_parts_print(table.sections(row['id']), move_own.files_here(stores, row['id']))]) for row in _rows(stores, entity)}
+    return {_key(entity, row): _print(entity, row) for row in _rows(stores, entity)}
+
+
+def _copy_texts(reading, target, have):
+    changed = [(name, text) for name, text in reading.texts().items() if text != have.get(name, '')]
+    for name, text in changed:
+        target.texts.set(name, text)
+    return len(changed)
+
+
+def _copy_changed(reading, target, entity, have, report, kept=frozenset()):
+    """Writes what differs and drops what the source no longer has, but for `kept` (move_account.sent_ones). -> how many records differed."""
+    if entity == 'texts':
+        return _copy_texts(reading, target, have)
+    table, rows, seen, changed = getattr(target, entity), reading.rows(entity), set(), 0
+    for done, row in enumerate(rows, 1):
+        key, (read, mark) = _key(entity, row), reading.job(row) if entity == 'applications' else (None, None)
+        seen.add(key)
+        if have.get(key) != _print(entity, row, [mark] if read else ()):
+            changed += 1
+            parts = read() if read else None
+            table.place(row)
+            if parts and key in have:   # never dropped and made anew: the account deletes no job it holds a send record of, and would keep its own older values (Scout feed coverage, 1 Jan 2027)
+                table.only(key, parts[0], [name for name, _, _ in parts[1]])
+            for name, markdown in (parts[0] if parts else {}).items():
+                table.set_section(key, name, markdown)
+            for name, data, kind in (parts[1] if parts else ()):
+                table.attach(key, name, data, kind)
+        report(entity, done, len(rows))
+    for key in set(have) - seen - kept:
+        changed += 1
+        table.drop(key)
+    return changed
+
+
+def _fresh(source, target, live):
+    """A store with a cache (the account's) is read from the account itself before each comparison, else this computer is compared with itself. It raises when a
+    change still waits or was refused (src/stores/server.py NotSettled): the move stops, and nothing is switched. `live`: see move_account.apart."""
+    if live:
+        move_account.level(live, source)
+    if move_account.is_account(target):
+        target.sync.reload()
+
+
+def _together(stores):
+    """A table's writes in few calls where each would be one of its own (the account's store)."""
+    return stores.sync.together() if hasattr(stores, 'sync') else contextlib.nullcontext()
+
+
+def is_empty(stores):
+    """Whether a store holds no text and no row at all: the only target a new move may fill. A failed read raises."""
+    return not any(prints(stores, 'texts')) and not any(_rows(stores, entity) for entity in ENTITIES if entity != 'texts')
+
+
+def move(source, target, begun=False, report=lambda entity, done, total: None, before=None, keep=lambda known: None, own=None, jobs_db=None):
+    """-> {ok: True, counts: {entity: n}, joined, left} when a whole comparison found both the same; else {ok: False, why, …}. The source is as it was.
+    `before`: what an earlier run's `keep` was given (move_known.py): pages unchanged since are not read again.
+    `own`: what lies only in the app's folder (move_own.Own), compared like the rest. `jobs_db`: this computer's job data, for the postings' texts.
+    `joined`: jobs that were there more than once. `left`: what could not come, each named."""
+    if not begun and not is_empty(target):
+        return {'ok': False, 'why': 'not empty'}
+    try:
+        if move_account.is_account(source):
+            with move_account.apart(source) as reading:
+                return _rounds(reading, target, report, before, keep, own, jobs_db, live=source)
+        return _rounds(source, target, report, before, keep, own, jobs_db)
+    except move_own.TooBig as big:
+        return {'ok': False, 'why': 'too big', 'files': big.names}
+
+
+def _files(target, own, report):
+    """The files the account holds beside its rows. -> how many differed."""
+    return (own.copy(target, report) if own else 0) + (move_own.job_files_up(target, report) if move_account.is_account(target) else 0)
+
+
+def _rounds(source, target, report, before, keep, own, jobs_db, live=None):
+    texts = move_account.postings(jobs_db or paths.jobs_db()) if move_account.is_account(target) else None
+    refused = sum(move_account.put_refused_aside(stores) for stores in (live, target) if stores and move_account.is_account(stores))
+    sent = set()
+    for _round in range(ROUNDS):
+        if move_account.is_account(target):
+            sent.update(move_account.sent_ones(target))
+        _fresh(source, target, live)
+        reading = Reading(source, before, texts)
+        have = {entity: prints(target, entity) for entity in ENTITIES}
+        differed = {}
+        for entity in (*ENTITIES[1:], 'texts'):
+            with _together(target):
+                differed[entity] = _copy_changed(reading, target, entity, have[entity], report, sent if entity == 'applications' else frozenset())
+        if own:
+            own.add(reading.files)
+        else:
+            reading.left += [{'where': 'profile', 'what': name} for name, _, _ in reading.files]
+        differed['own'] = _files(target, own, report)
+        keep(reading.known)   # a whole reading, whatever the target lacked: that is told by comparing
+        before = reading.known.now   # the next round reads again only what changed since, as a later run does
+        if not any(differed.values()):
+            if refused and live:   # into the account, the comparison has sent them again
+                reading.left.append({'where': 'account', 'what': f'changes it had refused: {refused}'})
+            reading.left += [{'where': 'account', 'what': f"a sent job the source no longer has: {target.applications.by_id(key)['title']}"} for key in sent if key in have['applications']]
+            account = next((stores for stores in (source, target) if move_account.is_account(stores)), None)
+            held = {'held': move_account.counts(account)} if account else {}
+            return {'ok': True, **held, 'counts': {entity: len(have[entity]) for entity in ENTITIES}, 'joined': reading.joined, 'left': reading.left}
+    return {'ok': False, 'why': 'differs', 'differs': {entity: count for entity, count in differed.items() if count}}
+
+
+def _begun(marker, names):
+    """Whether this same move filled the target before; else notes that it does now (once the target proved empty)."""
+    try:
+        return json.loads(marker.read_text()) == names
+    except (OSError, ValueError):
+        return False
+
+
+def _keep(folder, known):
+    move_known.save(folder / READ, known)
+    (folder / move_since.STAMPS).write_text(json.dumps(known.stamps), encoding='utf-8')
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='Move the person\'s data to another store and compare it.')
+    parser.add_argument('--from', dest='source', required=True)
+    parser.add_argument('--to', required=True)
+    parser.add_argument('--folder', required=True, help='the data folder being filled; for a store elsewhere, where the move keeps its marker')
+    parser.add_argument('--own', help='a JSON file {root, files, settings}: what of the app\'s folder goes too (move_own.py)')
+    args = parser.parse_args(argv)
+    if args.source == args.to:
+        parser.error('--from and --to are the same store')
+    folder = Path(args.folder)
+    source = move_account.cache_only(os.environ) if args.source == CACHE else open_stores({**os.environ, 'JOBADABRA_STORE': args.source})
+    target = open_stores({**{k: v for k, v in os.environ.items() if k not in TEXT_VARIABLES}, 'JOBADABRA_DATA_DIR': str(folder), 'JOBADABRA_STORE': args.to})
+    names, marker = {'from': args.source, 'to': args.to}, folder / MARKER
+    begun = _begun(marker, names)
+    if not begun and is_empty(target):
+        folder.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps(names))
+    done = move(source, target, begun, lambda entity, now, total: print(f'moving {entity} {now}/{total}', flush=True),
+                move_known.load(folder / READ) if begun else None, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None)
+    done = move_account.instead_of_a_home(done, os.environ.get('JOBADABRA_DATA_DIR') or paths.DATA,
+                                            os.environ.get('JOBADABRA_HOME_ACCOUNT') or os.environ.get('JOBADABRA_ACCOUNT_ID') or '')
+    print(json.dumps(done, ensure_ascii=False), flush=True)
+    return 0 if done['ok'] else 3
+
+
+if __name__ == '__main__':
+    sys.exit(main())

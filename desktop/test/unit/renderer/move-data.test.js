@@ -12,9 +12,9 @@ const words = view => view.body.map(node => node.textContent).join(' ');
 const press = (root, label) => [...root.querySelectorAll('button')].find(node => node.textContent === label).click();
 const turn = () => new Promise(resolve => setImmediate(resolve));
 /** An app that offers the move; `answer` is what the move ends with. */
-function app(answer, {offered = true, now, ask = false, agree = async () => ({ok: true})} = {}) {
+function app(answer, {offered = true, now, back = false, ask = false, agree = async () => ({ok: true})} = {}) {
   const seen = {starts: 0};
-  seen.pilot = {moveData: async () => ({offered, ask, now}), moveDataAgree: agree, moveDataStart: () => { seen.starts++; return new Promise((resolve, reject) => { seen.end = () => (answer instanceof Error ? reject(answer) : resolve(answer)); }); }, onMoveData: tell => { seen.tell = tell; }};
+  seen.pilot = {moveData: async () => ({offered, back, ask, now}), moveDataAgree: agree, moveDataStart: () => { seen.starts++; return new Promise((resolve, reject) => { seen.end = () => (answer instanceof Error ? reject(answer) : resolve(answer)); }); }, onMoveData: tell => { seen.tell = tell; }};
   return seen;
 }
 beforeEach(() => {
@@ -67,6 +67,21 @@ test('without a yes to everything the question comes first; "Not now" opens noth
   assert.equal(seen.starts, 1);
 });
 
+test('the way back: the same window in its own words, and a stop says the data is still on our servers', async () => {
+  const seen = app({ok: false}, {back: true});
+  await mountMove(seen.pilot);
+  press(row(), 'Move back to this computer');
+  const [dialog] = dialogs();
+  assert.match(dialog.textContent, /comes back to this computer.*only on this computer.*keep a backup/s);
+  press(dialog, 'Start moving');
+  seen.tell({state: 'copying', step: {entity: 'applications', done: 1, total: 2}});
+  assert.match(dialog.textContent, /Copying from our servers/);
+  assert.match(line(), /^Moving back to this computer: \d+%$/);
+  seen.end(); await turn();
+  assert.match(dialog.textContent, /still on our servers and nothing was lost/);
+  assert.doesNotMatch(dialog.textContent, /Notion/);
+});
+
 test('a stop, an error or no answer says: still on Notion, with Try again', async () => {
   for (const answer of [{ok: false, files: ['cv/big.pdf']}, new Error('gone'), undefined]) {
     row().replaceChildren();
@@ -97,4 +112,38 @@ test('the bar never says 100 before the answer, and an unknown part is 0', () =>
   assert.equal(percentOf({entity: 'new'}), 0);
   assert.equal(percentOf(), 0);
   assert.match(words(viewOf({state: 'stopped'})), /nothing was lost/);
+});
+
+test('a half-done move says what to do, in the line; a refused one has its own words in the window', async () => {
+  for (const [notice, words] of [['signedOut', /^Sign in again to finish the move/], ['otherAccount', /^This move began with another account/], ['refusedMove', /Press Move back to this computer, then Start moving\.$/]]) {
+    document.getElementById('hosted-move-line').textContent = ''; row().replaceChildren(); dialogs().forEach(node => node.remove());
+    const pilot = {moveData: async () => ({offered: notice === 'refusedMove', back: true, now: {state: 'start'}, notice}), onMoveData: () => {}};
+    await mountMove(pilot);
+    assert.match(line(), words, notice);
+    if (notice !== 'refusedMove') continue;
+    press(row(), 'Move back to this computer');
+    assert.match(dialogs()[0].textContent, /All your data is already on this computer.*unfinished copy on our servers is removed/);
+    assert.doesNotMatch(dialogs()[0].textContent, /until you delete it/);
+  }
+});
+
+test('asked for the yes again: the button asks the question, and a yes goes to the app', async () => {
+  let yes = false, kept = 0, waiting = true;
+  const pilot = {moveData: async () => ({offered: true, back: true, now: {state: 'start'}, notice: waiting ? 'consentAgain' : ''}), moveDataAgree: async () => { kept++; waiting = false; return {ok: true}; }, onMoveData: () => {}};
+  await mountMove(pilot, undefined, async () => yes);
+  assert.match(line(), /^We need your yes again/);
+  press(row(), 'Go on with the move'); await turn();
+  assert.equal(kept, 0);
+  yes = true;
+  press(row(), 'Go on with the move'); await turn(); await turn();
+  assert.equal(kept, 1);
+  assert.equal([...row().querySelectorAll('button')].map(node => node.textContent).join(), 'Move back to this computer');
+});
+
+test('a stop says which: another account, an empty copy, and on the way back the sign-in and the yes', () => {
+  assert.match(words(viewOf({state: 'stopped', reason: 'account'})), /began with another account/);
+  assert.match(words(viewOf({state: 'stopped', reason: 'empty'})), /the copy was empty and your data is not/);
+  assert.match(words(viewOf({state: 'stopped', back: true, reason: 'signed out'})), /Sign in again to finish/);
+  assert.match(words(viewOf({state: 'stopped', back: true, reason: 'consent'})), /your yes again/);
+  assert.match(words(viewOf({state: 'stopped', reason: 'signed out'})), /still on Notion and nothing was lost/);
 });

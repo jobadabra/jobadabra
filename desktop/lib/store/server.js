@@ -1,20 +1,20 @@
 // The account's database on our servers, desktop side: the texts are Markdown files in the account's own cache (the engine's src/stores/server.py keeps
 // it: same folder), read from there at once and offline; every change goes through the engine, which sends it or queues it. Runs and records: engine calls, as for This Mac.
-// Spec: ~/Documents/jobadabra/ONE-DATABASE.md piece 2. Not in ADAPTERS (lib/store/index.js) until the site's API is built, so nothing can choose it.
+// Spec: ~/Documents/jobadabra/ONE-DATABASE.md piece 2. Adds itself to lib/store/index.js when loaded (lib/server-move.js loads it at every start), chosen only by a finished move (lib/server-move.js).
 // Guarded by desktop/test/unit/main/store-contract.test.js and desktop/test/unit/main/store-server.test.js.
-import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as engine from './engine.js';
+import {addStore} from './index.js';
 import {pageOver, runsThrough} from './sqlite.js';
+import {cacheFolder} from './text-files.js';
+
+export {cacheFolder};
 
 export const NAME = 'server';
 export const CAPS = new Set();
 export const LABEL = 'Jobadabra';
 const SENT = ['profile', 'answers', 'knowledge'];   // src/stores/base.py TEXTS; the portrait is worked out on each computer and stays there
-
-/** The account's cache, as src/stores/server.py cache_env: data/account/<first 16 of SHA-256 of the account>. */
-export const cacheFolder = (storage, account = '') => path.join(storage.path('data'), 'account', createHash('sha256').update(account).digest('hex').slice(0, 16));
 
 // The last change of each file, so that the next waits for it: two quick edits of one page would else both read the old text, and one would be lost.
 const turns = new Map();
@@ -38,3 +38,4 @@ export function open(storage, {call = engine.call, account = storage.secret('JOB
   };
   return {name: NAME, label: LABEL, caps: CAPS, page, runs: runsThrough(storage, call), link: () => null, textLink: () => null};
 }
+addStore({NAME, open});

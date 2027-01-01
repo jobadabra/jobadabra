@@ -3,14 +3,15 @@ this Mac, Notion), with the kit kept as its section (base.KIT_SECTION, read with
 import io
 import json
 import sys
+import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from src.ai import apply_batch, kit as kit_module
-from src.stores import base, memory
+from src.stores import base, memory, sqlite
 
 KIT = {'url': 'https://example.test/job/1', 'cover_letter': 'Dear team...',
        'answers': [{'question': 'Why us?', 'answer': 'Because.'}, {'question': 'Blank?', 'answer': ''}],
@@ -126,7 +127,7 @@ class NextJobsTests(unittest.TestCase):
             ('https://ineligible', 'Kit ready', None, {'next_step': kit_module.next_step({'eligible': False, 'eligibility_note': 'Needs a work permit'}), 'fit': 95}),
             ('https://eligible', 'Kit ready', None, {'next_step': kit_module.next_step({'eligible': True}), 'fit': 80}),
         ])
-        with mock.patch.object(apply_batch, 'still_open', lambda s, url: True):
+        with mock.patch.object(apply_batch.ats, 'is_live', return_value=None):
             self.assertEqual(apply_batch.unstarted_urls_by_score(stores, 1), ['https://eligible'])
             self.assertEqual(apply_batch.unstarted_urls_by_score(stores, 1, allow_ineligible=True), ['https://ineligible'])
             code, output = run_main(stores, '--next', '1', '--allow-ineligible')
@@ -136,7 +137,7 @@ class NextJobsTests(unittest.TestCase):
         ineligible = {'eligible': False, 'eligibility_note': 'Needs a work permit'}
         stores = stores_with([('https://saved-ineligible', 'Saved', None,
                                {'next_step': kit_module.next_step(ineligible), 'fit': 95})])
-        with mock.patch.object(apply_batch, 'still_open', lambda s, url: True):
+        with mock.patch.object(apply_batch.ats, 'is_live', return_value=None):
             self.assertEqual(apply_batch.unstarted_urls_by_score(stores, 1), [], 'default still skips it')
             self.assertEqual(apply_batch.unstarted_urls_by_score(stores, 1, allow_ineligible=True),
                              ['https://saved-ineligible'], 'the explicit false marker proves a kit exists')
@@ -147,7 +148,7 @@ class NextJobsTests(unittest.TestCase):
                              [('https://a', 60), ('https://b', 90), ('https://d', 75), ('https://e', 80)])
         closed = {'https://e'}
         with mock.patch.object(stores.applications, 'section', side_effect=AssertionError('no kit is opened to pick the jobs')), \
-                mock.patch.object(apply_batch, 'still_open', lambda s, url: url not in closed):
+                mock.patch.object(apply_batch.ats, 'is_live', lambda url: url not in closed), mock.patch.object(apply_batch.subprocess, 'run'), redirect_stderr(io.StringIO()):
             self.assertEqual(apply_batch.unstarted_urls_by_score(stores, 2), ['https://b', 'https://d'])
             self.assertEqual(apply_batch.job_details('https://b')['title'], 'SRE')  # --details: the job's title and company
 
@@ -155,15 +156,28 @@ class NextJobsTests(unittest.TestCase):
         """Jobs added by hand or from a recruiter have no match: the fit score on their record counts."""
         stores = stores_with([('https://found', 'Kit ready', None, {'fit': 70}), ('https://added', 'Kit ready', None, {'fit': 88}),
                               ('https://unscored', 'Kit ready', None, {})], [('https://found', 70)])
-        with mock.patch.object(apply_batch, 'still_open', lambda s, url: True):
+        with mock.patch.object(apply_batch.ats, 'is_live', return_value=None):
             self.assertEqual(apply_batch.unstarted_urls_by_score(stores, 3), ['https://added', 'https://found', 'https://unscored'])
+
+
+class OneThreadStoreTests(unittest.TestCase):
+    def test_a_store_in_a_database_on_this_computer_is_read_and_closed_in_one_thread(self):
+        """Why (1 Jan 2027): SQLite refuses a second thread, so the next jobs could not be picked with the data on this Mac or on our servers."""
+        with tempfile.TemporaryDirectory() as folder:
+            stores = sqlite.open_store({'JOBADABRA_DATA_DIR': folder})
+            self.addCleanup(stores.applications.db.close)
+            for name in 'abc':
+                stores.applications.create({'url': f'https://{name}.test/job', 'title': 'SRE', 'company': 'Acme'}, 'Kit ready')
+            with mock.patch.object(apply_batch.ats, 'is_live', lambda url: 'b.test' not in url), mock.patch.object(apply_batch.subprocess, 'run'), redirect_stderr(io.StringIO()):
+                self.assertEqual(len(apply_batch.unstarted_urls_by_score(stores, 3)), 2)
+            self.assertEqual([row['url'] for row in stores.applications.list(stages=['Closed'])], ['https://b.test/job'])
 
 
 class TopUnpreparedTests(unittest.TestCase):
     def test_the_best_open_matches_without_a_kit_and_not_applied(self):
         stores = stores_with([('https://kitted', 'Kit ready', KIT, {}), ('https://applied', 'Applied', None, {})],
                              [('https://kitted', 95), ('https://applied', 90), ('https://free', 85), ('https://low', 40)])
-        with mock.patch.object(apply_batch, 'still_open', lambda s, url: True):
+        with mock.patch.object(apply_batch.ats, 'is_live', return_value=None):
             self.assertEqual(apply_batch.top_unprepared_urls(stores, 2), ['https://free', 'https://low'])
 
 

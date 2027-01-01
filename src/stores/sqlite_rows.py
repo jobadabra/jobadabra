@@ -1,9 +1,51 @@
-"""What the SQLite store does beside sqlite.py, which is at its 500-line cap: removing a row by its name (the person's "Remove this board", desktop/lib/job-boards-handlers.js) and keeping a job's files under names every system can write."""
+"""What the SQLite store does beside sqlite.py, which is at its 500-line cap: removing a row by its name (the person's "Remove this board", desktop/lib/job-boards-handlers.js),
+keeping a job's files under names every system can write, and placing a record as it is (src/stores/move.py)."""
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import base
+
+
+class Placed:
+    """Only the move home calls these: a record keeps its own id and every field (place), and one its source no longer has goes (drop)."""
+
+    def place(self, record):
+        unknown = set(record) - set(self.fields)
+        if unknown:
+            raise KeyError(f'not a field: {", ".join(sorted(unknown))}')
+        return self._write(base.record(self.fields, record))
+
+    def drop(self, row_id):
+        if hasattr(self, 'delete'):
+            self.delete(row_id)   # a job goes with its sections and files
+            return
+        with self.db:
+            self.db.execute(f'DELETE FROM {self.table} WHERE id = ?', (row_id,))
+
+
+class PlacedJob(Placed):
+    def only(self, app_id, sections, files):
+        """Takes off a job what its source no longer has: every section and file not named. The job itself stays, as the account deletes none it sent (move.py)."""
+        gone = {row['name'] for row in self.db.execute('SELECT name FROM files WHERE app_id = ?', (app_id,))} - set(files)   # not files(): the account's fetches what lacks here
+        with self.db:
+            for name in set(self.sections(app_id)) - set(sections):
+                self.db.execute('DELETE FROM sections WHERE app_id = ? AND name = ?', (app_id, name))
+            for name in gone:
+                self.db.execute('DELETE FROM files WHERE app_id = ? AND name = ?', (app_id, name))
+        for name in gone:
+            (self._folder(app_id) / name).unlink(missing_ok=True)
+
+
+class PlacedByLink:
+    """The same for matches, which are known by their job's link (base.row_key)."""
+
+    def place(self, record):
+        return self._write(base.row_key(record), base.record(self.fields, record))
+
+    def drop(self, key):
+        with self.db:
+            self.db.execute('DELETE FROM matches WHERE url_key = ?', (key,))
 
 
 class ByName:

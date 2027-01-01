@@ -135,9 +135,10 @@ def record_from_page(url, page, started, ended, agent='claude'):
     return state, result
 
 
-def _prompt(url, learnings=''):
+def _prompt(url, learnings='', in_app=False):
     return (learnings + f'Read AGENTS.md and .claude/skills/apply-to-job/SKILL.md. Fill the application at {url} '
-            'using its Notion kit, saved Profile/Application Answers, and CV. Use the Playwright MCP '
+            f'using its {"drafted" if in_app else "Notion"} kit, saved Profile/Application Answers, and CV. '
+            f'{"My data is in the Jobadabra app: never use Notion. " if in_app else ""}Use the Playwright MCP '
             'Chrome extension. Open a NEW browser tab for the job so the init-script guard loads. '
             'Before filling, verify window.__jobPilottoGuardActive is true; if not, stop and report '
             'failed. For plain text and static select fields, call window.__jobPilottoFillKnownFields '
@@ -251,7 +252,7 @@ def _kit(stores, row):
 def _stores():
     """The active store: Notion with this Mac's Notion token when there is one (the Keychain too), else this Mac's."""
     from ..stores import open_stores
-    token = '' if os.getenv('NOTION_TOKEN') else _keychain_token()
+    token = '' if os.getenv('NOTION_TOKEN') or os.getenv('JOBADABRA_STORE') == 'server' else _keychain_token()
     return open_stores({**os.environ, 'NOTION_TOKEN': token}) if token else open_stores()
 
 
@@ -307,7 +308,7 @@ def run(url, stores, *, codex=None, timeout=TIMEOUT):
                '--output-last-message', str(result_path), '-C', str(ROOT),
                '-c', f'mcp_servers.playwright.command={json.dumps(npx)}',
                '-c', f'mcp_servers.playwright.args={json.dumps(["-y", "@playwright/mcp@0.0.82", "--extension", "--init-script", str(GUARD), *[part for script in READER for part in ("--init-script", str(script))], "--init-script", str(FASTPATH)])}',
-               _prompt(url, _learnings_text(stores, url))]
+               _prompt(url, _learnings_text(stores, url), stores.name != 'notion')]
     try:
         agent_env = os.environ.copy()
         agent_env.pop('NOTION_TOKEN', None)

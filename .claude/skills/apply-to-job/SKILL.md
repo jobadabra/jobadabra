@@ -9,6 +9,8 @@ Goal: the owner's application form, fully and correctly filled from the applicat
 own Chrome, **stopped before Submit**. The owner reviews and clicks Submit. Then the job is marked
 applied. Speed matters: a Greenhouse form should take under 3 minutes.
 
+**Where the data is, read first.** When the session's instructions say the data is in the Jobadabra app, every mention of Notion in this file does not apply: never call a Notion tool, search or page. The kit, Profile and answers come from `--context`, and `--record` writes the result.
+
 **Golden rule (see `AGENTS.md`): map once → build the whole plan → one fill call → verify once →
 upload résumé → re-verify once.** Use the helpers in `tools/browser-form-fastpath.js`
 (`__jobPilottoAuditVisibleFields`, `__jobPilottoFillKnownFields`, `__jobadabraOptionPositions`),

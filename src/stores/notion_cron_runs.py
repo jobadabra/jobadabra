@@ -184,6 +184,8 @@ class NotionCronRuns:
             return None
         return self._record(page, self._body_of(run_id))
 
+    whole = get   # list() leaves out the page's text (src/stores/move.py)
+
     def list(self, since=None, kind=None):
         parts = [part for part in (
             since is not None and {'property': 'Started', 'date': {'on_or_after': since}},

@@ -39,7 +39,7 @@ import {registerPortraitHandlers} from './lib/portrait-handlers.js';
 import {registerCvBuildHandlers} from './lib/cv-build-handlers.js';
 import {registerExperienceHandlers} from './lib/experience-handlers.js';
 import {registerContactHandlers} from './lib/contact-handlers.js';
-import {registerStoreHandlers, settleStore, startOnNotionIfEmpty, storeState} from './lib/store-handlers.js';
+import {hasProfile, registerStoreHandlers, settleStore, startOnNotionIfEmpty, storeState} from './lib/store-handlers.js';
 import {registerJobPageHandlers} from './lib/job-page-handlers.js';
 import {registerTextHandlers} from './lib/text-handlers.js';
 import {registerReportsHandlers} from './lib/reports-handlers.js';
@@ -204,7 +204,7 @@ function handlers() {
     about,
     settings: forWindow(storage.settings()),   // the window shows the effective choice, whatever was never saved
     secrets: storage.secretsPresent(), aiKeyBad: keyHealth(storage).secret, aiKeyWhy: keyHealth(storage).why, aiPlanTrouble: planTrouble(storage), ownSecrets: ownSecretsPresent(storage), notifyBy: channelsOf(storage),   // how the person is told (Connections: Telegram optional once e-mail is chosen)
-    hasCv: fs.existsSync(storage.path('cv.pdf')), hasProfile: !!(storage.settings().setupDone && (storage.settings().notionIds?.NOTION_PROFILE_PAGE_ID || storage.readText('profile.md'))),
+    hasCv: fs.existsSync(storage.path('cv.pdf')), hasProfile: hasProfile(storage),
     folder: storage.dir,
     store: storeState(storage),   // where the data lives (lib/store): {label, caps, trying}
     // Notion page links only when Notion is the store (lib/store): with the data on this Mac, none.

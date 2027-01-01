@@ -99,6 +99,15 @@ function accountEnv(storage, settings) {
   return {JOBADABRA_SITE: SITE, ...Object.fromEntries(pairs.map(([variable, name]) => [variable, storage.secret(name)]).filter(([, value]) => value))};
 }
 
+/** The Profile and answers in the app's folder, for the engine: none where they live elsewhere. On our servers they are the account's, and a file here would win over them (src/store_access.py). */
+function folderTexts(storage, settings) {
+  if ((notionGate.notionInUse(storage) || settings.store === 'server') && !demoMode) return {};
+  const texts = [['JOBADABRA_PROFILE_FILE', 'profile.md'], ['JOBADABRA_ANSWERS_FILE', 'answers.md']];
+  return Object.fromEntries(texts.map(([variable, name]) => [variable, storage.path(name)]).filter(([, file]) => fs.existsSync(file)));
+}
+/** The ids of the person's Notion pages; none once the data is on our servers. */
+const notionPages = settings => (settings.store === 'server' ? {} : Object.fromEntries(Object.entries(settings.notionIds || {}).filter(([, value]) => value)));
+
 /** The env protocol number the app sends; src/paths.py ENV_VERSION is the engine's minimum. Bump both together (test/unit/main/env-version.test.js). */
 export const ENV_VERSION = 1;
 export function pipelineEnv(storage, parent = process.env) {
@@ -134,11 +143,7 @@ export function pipelineEnv(storage, parent = process.env) {
     if (value) env[name] = value;
   }
   // Demo mode too: its "connected" Notion is fictional, and the Strategy page's goals come from the demo's own profile.md (desktop/demo/).
-  if (!notionGate.notionInUse(storage) || demoMode) {
-    for (const [variable, name] of [['JOBADABRA_PROFILE_FILE', 'profile.md'], ['JOBADABRA_ANSWERS_FILE', 'answers.md']]) {
-      if (fs.existsSync(storage.path(name))) env[variable] = storage.path(name);
-    }
-  }
+  Object.assign(env, folderTexts(storage, settings));
   // The store the person chose (lib/store/index.js): the engine opens the same one (src/stores chosen()); unset, it decides as before.
   // On this Mac the texts are the app's own files, read and written by the app and the engine alike (one copy).
   // Notion chosen but not connected: the engine runs as while trying (#410: else the search crashed on "needs NOTION_TOKEN").
@@ -183,7 +188,7 @@ export function pipelineEnv(storage, parent = process.env) {
   Object.assign(env, notifyEnv(storage));   // how the person wants to be told (Settings → Notifications): src/notify.py
   Object.assign(env, dailyEnv(storage));   // where new matches are in the one daily message (src/notify.py daily)
   Object.assign(env, mailOffEnv(storage));   // the rows the person switched off: the engine sends none of them (src/notify.py mail_off)
-  for (const [key, value] of Object.entries(settings.notionIds || {})) if (value) env[key] = value;
+  Object.assign(env, notionPages(settings));
   return env;
 }
 

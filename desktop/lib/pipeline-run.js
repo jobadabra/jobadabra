@@ -9,6 +9,7 @@ import {notePausedSafely} from './ai-paused.js';
 import {aiStop} from '../renderer/ai-stop.js';
 import {log as appLog} from './log.js';
 import * as inFlight from './engine-runs-in-flight.js';
+import * as movingPause from './moving-pause.js';
 import {readResult} from './run-result.js';
 import {spawn} from 'node:child_process';
 import {killTree} from './kill-tree.js';
@@ -85,6 +86,7 @@ export const LIMITS = {idleMs: E2E_IDLE || 15 * 60 * 1000, totalMs: 45 * 60 * 10
 export const stoppedReason = timedOut => `Stopped by Jobadabra: ${timedOut}. The run went quiet, so it was stopped. Run it again; if it keeps stopping, check your AI key or plan in Settings.`;
 // `stopAfterMs`: a run whose time is up after that long is stopped then (`endedByTime` says so), e.g. Find jobs' 180 s (lib/search-steps.js); a run whose answer is no use after that long is stopped then (7 Oct 2026: Claude's filter choices went on for 130 s after
 // the page had been read without them, slowing every other Claude call of a Find jobs using your browser run).
+// `ofTheMove`: the move of the person's data, which a large Notion makes last over an hour and which cannot go on from the middle: only silence ends it.
 // `inTask`: the kind of task whose command this is, when its output does not go through the task's own line handler.
 // `logArgs`: what the logs and the run-end listeners see instead of `args` (a store call's arguments are the person's data). `privateOutput`:
 // stdout is the caller's alone, never written to engine.log, onLine, the tail or a report (a store call's answer is the person's records;
@@ -98,8 +100,8 @@ export const errorKindOf = stdout => {
   return kind && number ? `${kind} ${number[1].toLowerCase()} ${number[2]}` : kind;
 };
 
-/** Runs `python -m <args>` (see runNow) and tells lib/engine-runs-in-flight.js about it, so a store move can wait for the runs already running. */
-export const run = (...call) => inFlight.track(runNow(...call).then(done => { if (!isDemo()) notePausedSafely(call[0], done.result?.ai, appLog); return done; }), {bounded: isWatched(call[1][0])});
+/** Runs `python -m <args>` (see runNow) and tells lib/engine-runs-in-flight.js about it, so a store move can wait for the runs already running. One asked for while the data moves starts after it. */
+export const run = (...call) => movingPause.moving() && !call[4]?.ofTheMove ? movingPause.over().then(() => run(...call)) : inFlight.track(runNow(...call).then(done => { if (!isDemo()) notePausedSafely(call[0], done.result?.ai, appLog); return done; }), {bounded: isWatched(call[1][0])});
 // Why (17 Dec 2026, the owner's live test via fa: "AI paused" came minutes after the stop, at the run's end): the engine's own stop line ("AI limit reached: … engine gemini",
 // src/ai/cost.py stop_line) keeps the stop the moment it is printed, so the pop-up and the hold do not wait for the run to end. One line per run is enough.
 // The caller's onLine is never wrapped: Stop finds a run's command through that very handler (test/unit/main/stop-task.test.js).
@@ -111,7 +113,7 @@ export function stopHearer(storage) {
   };
 }
 
-function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 0, logArgs = null, privateOutput = false, inTask = '', onChild = null, asksAgain = []} = {}) {
+function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 0, logArgs = null, privateOutput = false, inTask = '', onChild = null, asksAgain = [], onText = null, ofTheMove = false} = {}) {
   if (isDemo() && demoSearch.isSearchRun(args)) return demoSearch.play(onLine);   // Find jobs in the demo: the scripted search (lib/demo-search.js)
   if (isDemo() && demoSearch.isQuietStep(args)) return Promise.resolve({code: 0, stdout: ''});
   if (isDemo() && !demo.pipelineAllowed(args)) { onLine('Demo mode: nothing runs and nothing is sent.'); return Promise.resolve({code: 1, stdout: ''}); }
@@ -153,7 +155,7 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
     const watch = isWatched(args[0]) ? setInterval(() => {
       if (timedOut) return;
       const quiet = awakeNow() - lastOutputAt, total = awakeNow() - startedAwake;
-      timedOut = quiet > LIMITS.idleMs ? `no output for ${quietText(quiet)}` : total > LIMITS.totalMs ? `still running after ${Math.round(total / 60000)} min` : '';
+      timedOut = quiet > LIMITS.idleMs ? `no output for ${quietText(quiet)}` : total > LIMITS.totalMs && !ofTheMove ? `still running after ${Math.round(total / 60000)} min` : '';
       if (!timedOut) return;
       appLog('run', `watchdog: python -m ${shown.join(' ')} stopped, ${timedOut}`, {run_id: runId, last: tail.at(-1) || ''});
       onLine(`⚠️ ${stoppedReason(timedOut)} The last thing it did: ${tail.findLast(isProgressStep) || 'nothing yet'}`);
@@ -168,7 +170,7 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
       buffer = parts.pop();
       parts.filter(Boolean).forEach(raw => { engineLog.line(raw); onLine(readable(raw)); note(readable(raw)); hear(readable(raw)); const opened = /^Cronjob run logged: (\S+)/.exec(raw)?.[1]; if (opened) { rowUrl = opened; noteOpened(storage, opened); } });
     };
-    child.stdout.on('data', data => { lastOutputAt = awakeNow(); stdout += data; if (!privateOutput) lines(String(data)); });
+    child.stdout.on('data', data => { lastOutputAt = awakeNow(); stdout += data; onText?.(String(data)); if (!privateOutput) lines(String(data)); });
     child.stderr.on('data', data => { lastOutputAt = awakeNow(); lines(String(data)); });
     child.on('error', reject);
     child.on('close', async exitCode => {

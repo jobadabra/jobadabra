@@ -2,6 +2,7 @@
 import json
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from src.stores import server, site_http
@@ -45,6 +46,28 @@ class SiteHttpTests(unittest.TestCase):
         got = self.site.sync([self.op], 3, 's0')
         self.assertEqual((got['results'][0]['status'], got['store']), ('ok', 's1'))
         self.assertEqual(Handler.seen, [('/api/store/sync', 'Bearer DT1.made-up', {'ops': [self.op], 'since': 3, 'store': 's0'})])
+
+    def test_a_moves_run_names_its_move_in_every_call(self):
+        site = site_http.HttpSite('DT1.made-up', self.url, 'move-1')
+        site.sync([], 0, None)
+        site.get_file('f1', None)
+        self.assertEqual([body.get('move') for _, _, body in Handler.seen], ['move-1', 'move-1'])
+
+    def test_a_move_waits_where_the_site_says_too_many_and_daily_use_does_not(self):
+        # site_http's own name for `time`, never the module's sleep: other tests' threads pause too, and were counted (CI, 2 Jan 2027: 207 for 2)
+        with mock.patch.object(site_http, 'time') as clock:
+            slept = clock.sleep
+            Handler.answers = [(429, {}), (429, {})]
+            self.assertEqual(site_http.HttpSite('DT1.made-up', self.url, 'move-1').sync([self.op], 0, None)['results'][0]['status'], 'ok')
+            self.assertEqual(slept.call_count, 2)
+            Handler.answers = [(429, {})] * 9
+            with self.assertRaises(OSError):
+                site_http.HttpSite('DT1.made-up', self.url, 'move-1').sync([self.op], 0, None)
+            self.assertEqual(slept.call_count, 2 + site_http.WAITS)
+            Handler.answers = [(429, {})]
+            with self.assertRaises(OSError):
+                self.site.sync([self.op], 0, None)
+            self.assertEqual(slept.call_count, 2 + site_http.WAITS, 'the queue keeps it')
 
     def test_each_refusal_is_its_own_error_and_never_a_success(self):
         for answer, kind in (((401, {'error': 'signed out'}), server.SignedOut), ((403, {'error': 'no consent'}), site_http.NoConsent),

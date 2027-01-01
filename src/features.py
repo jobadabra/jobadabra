@@ -128,6 +128,8 @@ def _has(env, need):
     if '=' in need:  # NAME=value: set to exactly that value
         name, value = need.split('=', 1)
         return (env.get(name) or '').strip().lower() == value
+    if need == 'NOTION_TOKEN' and env.get('JOBADABRA_STORE') == 'server':
+        need = 'JOBADABRA_DEVICE_TOKEN'   # the tracking is on our servers, reached with this
     return bool(env.get(need))
 
 

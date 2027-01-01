@@ -78,10 +78,10 @@ def mark_closed(stores, url):
     return outcome
 
 
-def still_open(stores, url):
-    """False (and the job is marked Closed) only when its board confirms the posting is gone;
+def still_open(stores, url, live):
+    """`live`: what its board says (ats.is_live). -> False (and the job is marked Closed) only when its board confirms the posting is gone;
     unsupported boards and outages count as open, so nothing is closed on a guess."""
-    if ats.is_live(url) is False:
+    if live is False:
         mark_closed(stores, url)
         print(f'Skipped, posting closed: {url}', file=sys.stderr)
         return False
@@ -98,8 +98,9 @@ def unstarted_urls_by_score(stores, max_jobs, allow_ineligible=False):
     no kit is opened here (the Claude session reads its own). The applications and the matches' scores are read at
     the same time, and the top candidates' postings are checked at the same time. Score comes from the matches; jobs
     not scored yet sort last rather than being excluded."""
-    records, found = notion.together(lambda: stores.applications.list(stages=['Kit ready', 'Saved']),
-                                     lambda: stores.matches.list())
+    reads = (lambda: stores.applications.list(stages=['Kit ready', 'Saved']), stores.matches.list)
+    # Why (1 Jan 2027): a store in a database on this computer (this Mac's, or the account's copy) refuses a second thread, and has no request to wait for.
+    records, found = notion.together(*reads) if stores.name == 'notion' else [read() for read in reads]
     url_score = {match['url']: match['fit'] for match in found if match.get('url') and match.get('fit') not in (None, '')}
     for record in records:  # a job you added has no match: its own fit score counts instead
         if record.get('url') and record.get('fit') not in (None, ''):
@@ -114,7 +115,8 @@ def unstarted_urls_by_score(stores, max_jobs, allow_ineligible=False):
     urls, batch = [], max(max_jobs * 2, 4)
     for start in range(0, len(candidates), batch):
         chunk = candidates[start:start + batch]
-        open_now = notion.together(*[lambda url=url: still_open(stores, url) for url in chunk])
+        lives = notion.together(*[lambda url=url: ats.is_live(url) for url in chunk])   # the boards at the same time; the store then in turn
+        open_now = [still_open(stores, url, live) for url, live in zip(chunk, lives)]
         urls += [url for url, alive in zip(chunk, open_now) if alive]
         if len(urls) >= max_jobs:
             break
@@ -145,7 +147,7 @@ def top_unprepared_urls(stores, max_jobs):
         record = stores.applications.get(url)
         if record and _kit(stores, record):
             continue
-        if not still_open(stores, url):
+        if not still_open(stores, url, ats.is_live(url)):
             continue
         urls.append(url)
         if len(urls) >= max_jobs:

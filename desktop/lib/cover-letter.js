@@ -4,6 +4,7 @@
 //
 //   cover-letter/letter.json  {text, status: 'draft' | 'approved', createdAt, approvedAt, model, usd, paidBy: 'credits' | 'api' | 'plan' | ''}
 //   cover-letter/letter.pdf   only while approved: an edit makes it a draft again and removes the PDF
+import {noteRemoval} from './store/forgotten.js';
 import {nameOfClient} from './ai/names.js';
 import {priceOf} from './ai/models.js';
 import {anthropicApi} from './ai/anthropic-api.js';
@@ -20,6 +21,12 @@ export const usdOf = usage => (usage?.billing === 'subscription' ? 0 : Math.roun
 export const dir = storage => storage.path('cover-letter');
 const jsonPath = storage => path.join(dir(storage), 'letter.json');
 export const pdfPath = storage => path.join(dir(storage), 'letter.pdf');
+// The app's own removal is noted, so the account's copy goes too; a PDF merely missing from this disk comes back down (lib/store/carry.js).
+function removePdf(storage) {
+  if (!fs.existsSync(pdfPath(storage))) return;
+  noteRemoval(storage, path.relative(storage.path(''), pdfPath(storage)).split(path.sep).join('/'));
+  fs.rmSync(pdfPath(storage), {force: true});
+}
 
 export const load = storage => { try { return JSON.parse(fs.readFileSync(jsonPath(storage), 'utf8')); } catch { return null; } };
 function write(storage, record) {
@@ -76,7 +83,7 @@ export async function generate(storage, {apiKey, client = null, about = null, fe
   if (!text) throw new Error('The letter came back empty; try again');
   const cost = usdOf(response.usage);
   write(storage, {text, status: 'draft', createdAt: new Date().toISOString(), model: MODEL, usd: cost, paidBy});
-  fs.rmSync(pdfPath(storage), {force: true});
+  removePdf(storage);
   return {text, usd: cost};
 }
 
@@ -86,7 +93,7 @@ export function edit(storage, text) {
   if (!clean) throw new Error('The letter is empty.');
   const record = load(storage) || {createdAt: new Date().toISOString(), model: 'you', usd: 0};
   if (record.status === 'approved' && record.text === clean) return record;
-  fs.rmSync(pdfPath(storage), {force: true});
+  removePdf(storage);
   return write(storage, {...record, text: clean, status: 'draft', approvedAt: ''});
 }
 

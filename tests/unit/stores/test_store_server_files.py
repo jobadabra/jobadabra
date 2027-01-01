@@ -119,3 +119,41 @@ class FilesAndSettingsTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HeldFilesTests(unittest.TestCase):
+    """The app's carrying lists the person's own files often: from what the cache has read, never the whole account again."""
+
+    def test_the_own_files_are_listed_from_the_cache(self):
+        site = Site()
+        stores = server.open_store(folder(self), site)
+        stores.files.put('', 'recordings/call.webm', b'made up')
+        stores.files.put('job-1', 'CV.pdf', b'a job file')
+        stores.sync.refresh()
+        asked = []
+        real, site.sync = site.sync, lambda ops, since, store: asked.append(since) or real(ops, since, store)
+        held = bridge.call(stores, 'files', 'held', {})
+        self.assertEqual([(each['name'], each['sha256']) for each in held], [('recordings/call.webm', hashlib.sha256(b'made up').hexdigest())])
+        self.assertEqual(asked, [])
+        stores.files.delete('', 'recordings/call.webm')
+        stores.sync.refresh()
+        self.assertEqual(bridge.call(stores, 'files', 'held', {}), [])
+
+    def test_only_a_deletion_the_account_made_is_called_one(self):
+        site = Site()
+        stores = server.open_store(folder(self), site)
+        stores.files.put('', 'cv.pdf', b'made up')
+        stores.files.put('job-1', 'CV.pdf', b'a job file')
+        stores.sync.refresh()
+        self.assertEqual(bridge.call(stores, 'files', 'gone', {'names': ['cv.pdf', 'CV.pdf']}), [])
+        stores.files.delete('', 'cv.pdf')
+        stores.files.delete('job-1', 'CV.pdf')
+        stores.sync.refresh()
+        self.assertEqual(bridge.call(stores, 'files', 'gone', {'names': ['cv.pdf', 'CV.pdf']}), ['cv.pdf'])   # the person's own only
+        stores.sync._empty()   # the account begun anew: nothing there was deleted
+        self.assertEqual(bridge.call(stores, 'files', 'gone', {'names': ['cv.pdf', 'CV.pdf']}), [])
+        stores.files.put('', 'cv.pdf', b'again')
+        stores.files.delete('', 'cv.pdf')
+        stores.files.put('', 'cv.pdf', b'and again')
+        stores.sync.refresh()
+        self.assertEqual(bridge.call(stores, 'files', 'gone', {'names': ['cv.pdf', 'CV.pdf']}), [])

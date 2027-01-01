@@ -1,6 +1,7 @@
 // The words and states of the one Always on choice card (owner, 4 Nov 2026: "The user should choose between these 2 options. Either going with our servers, either going with his own, which is his Notion + his Github + his API AI Key"). Pure: renderer/pages/always-on-choice.js draws it.
 // Two ways, one running at a time; "ours" is not pickable until the site says it is open (the hosted runner is not live yet), unless it is what runs now (#3158). Guard: test/unit/renderer/always-on-choice-words.test.js.
 import '../i18n/screens-helpers.js';
+import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 export const NAME = t('helperMore.alwaysOn');
 export const LEAD = t('helperMore.alwaysLead');
@@ -20,21 +21,21 @@ export const unknown = ({hosted, state} = {}) => !!hosted?.unsure && !state?.set
 export const runModePress = (wants, now) => ((wants === 'cloud') === !!now ? '' : now === 'own' ? 'off' : 'ours');
 
 /** -> the way the card shows first: the running one (the own way when both run, it has the way to turn it off), else ours when it can run, else the person's own. */
-export const startWay = ({now, open}) => (now === 'both' ? 'own' : now || (open ? 'ours' : 'own'));
+export const startWay = ({now, open, store = ''}) => (now === 'both' ? 'own' : now || (open || store === 'server' ? 'ours' : 'own'));
 
 /** -> whether the "our servers" choice can be picked: our servers take a schedule (`open`) and this install has the in-house key (`canRun`) or can get it by itself (`canGetKey`: picking the card fetches it), or they are what runs now (then it must stay reachable: it is where Always on is turned off). */
 export const oursPickable = ({open, canRun = true, canGetKey = false, now = null}) => now === 'ours' || now === 'both' || (open && (canRun || canGetKey));
 
 /** -> the two choice cards (components.js choiceCards). `open`: whether our servers can take a schedule yet; `canRun`: whether this install holds the in-house key they need; `canGetKey`: whether picking the card can fetch it (neither only when the site is switched off for this run); `now`: what runs now.
  * Why (#3158, 5 Nov 2026): the running way is always pickable; with hosted Always on running and the site closed, picking "your own accounts" hid the server card and the way back to turn it off. */
-export const choices = ({open, canRun = true, canGetKey = false, now = null}) => {
+export const choices = ({open, canRun = true, canGetKey = false, now = null, store = ''}) => {
   const pickable = oursPickable({open, canRun, canGetKey, now}), oursRuns = now === 'ours' || now === 'both';
   return [
     {id: 'ours', icon: 'cloud', title: t('helperMore.onOurServers'), badge: [t('helperMore.easiest'), 'good'], disabled: !pickable, note: oursRuns ? '' : !open ? t('helperMore.notOpenYet') : canRun || canGetKey ? '' : t('helperMore.needsFreePro'),
       text: t('helperMore.oursMorning')},
     {id: 'own', icon: 'github', title: t('helperMore.onOwnAccounts'), badge: [t('helperMore.advanced'), 'info'], disabled: false,
       text: t('helperMore.ownAccountsText')}, // about Notion
-  ];
+  ].filter(way => way.id !== 'own' || store !== 'server' || now === 'own' || now === 'both');   // the own way reads Notion: not offered once the data is on our servers
 };
 
 const LINES = {both: 'dataBoth', own: 'dataOwn'};
@@ -44,6 +45,7 @@ const searching = (now, paused, here) => (now !== 'ours' ? LINES[now] || 'dataOf
 // The row at the top of the card: where jobs and applications are kept and what searches. -> {badge, line}. `store`: settings.store, the store really in use, never read from whether Always on is on.
 // Why (owner, 1 Jan 2027): "It shows that I'm using our servers... but behind the scenes I'm relying on Notion", "let's make it clear the data source".
 export function dataRow({store, now = null, paused = false, unsure = false} = {}) {
+  if (store === 'server') return {badge: t('pagesServerCopy.title'), line: ''};   // after the move of the data (lib/server-move.js): one place, whatever searches
   const here = store === 'sqlite';
   return {badge: t(here ? 'helperMore.dataHere' : 'helperMore.dataNotion'), line: unsure ? '' : t(`helperMore.${searching(now, paused, here)}`)};   // about Notion: chosen by the store
 }

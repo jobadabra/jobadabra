@@ -104,6 +104,10 @@ def _notion_message(error):
     return str(message).replace('\n', ' ').strip()[:500]
 
 
+class NotTheHome(RuntimeError):
+    """A request to Notion in a run of a person whose data is on our servers: a mistake of ours, never sent."""
+
+
 class Tracker:
     def __init__(self, token, database_id=DEFAULT_DATABASE_ID, opener=urllib.request.urlopen, sleep=time.sleep):
         self.token, self.database_id, self.opener, self.sleep = token, database_id, opener, sleep
@@ -127,6 +131,9 @@ class Tracker:
 
     def _request(self, method, path, body=None):
         from . import pace
+        if os.getenv('JOBADABRA_STORE') == 'server':
+            # Why (1 Jan 2027): the person's data is on our servers, so an answer from Notion is old and a write there is lost. The app gives this run no key; one found elsewhere is not used either.
+            raise NotTheHome('Notion is not where the data is')
         for attempt in range(self.RETRIES + 1):
             if self._paced():
                 pace.wait_turn(self.token, self.sleep)

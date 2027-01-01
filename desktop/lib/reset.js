@@ -26,11 +26,11 @@ export const NOTION_FILE = 'notion.json';  // a Notion copy older exports could 
 // files of an export or reset in progress. secrets.json goes in where its seal is real (8 Oct 2026: left out, an export imported back on the same Mac lost its Notion key and
 // asked to connect from scratch): its keys are sealed for this computer, so they open only here; elsewhere they count as unreadable and are asked again
 // (storage.js), unless keys.json (plain keys, when asked for at export) brings them.
-export const LEFT_OUT = [/cache/i, /^own-install\.json$/, /\.private-tmp$/, /^(Dawn.*|Graphite.*|Shared Dictionary|SharedStorage.*|blob_storage|Local Storage|Session Storage|IndexedDB|WebStorage|Network|Network Persistent State|Crashpad|Preferences|Local State|Trust Tokens.*|Cookies.*|Dictionaries|Service Worker|VideoDecodeStats|shared_proto_db|databases|Partitions|DIPS.*|declarative_performance_observer\.db.*|DevToolsActivePort|Singleton.*|TransportSecurity|Origin Bound Certs|QuotaManager.*|Login Data.*|Web Data.*|Visited Links|Favicons.*|History.*|Top Sites.*|logs|bin|manifest\.json|keys\.json|accounts\.json|notion\.json|reset-pending\.json|secrets\.(before|after)-keychain-move\.json|backups-made\.json|test-backups|answer-chains)$/];   // the last three: this install's own backups (lib/backup.js), and how each answer came about (lib/answer-chain.js: it never leaves this computer)
+export const LEFT_OUT = [/cache/i, /^own-install\.json$/, /\.private-tmp$/, /^(Dawn.*|Graphite.*|Shared Dictionary|SharedStorage.*|blob_storage|Local Storage|Session Storage|IndexedDB|WebStorage|Network|Network Persistent State|Crashpad|Preferences|Local State|Trust Tokens.*|Cookies.*|Dictionaries|Service Worker|VideoDecodeStats|shared_proto_db|databases|Partitions|DIPS.*|declarative_performance_observer\.db.*|DevToolsActivePort|Singleton.*|TransportSecurity|Origin Bound Certs|QuotaManager.*|Login Data.*|Web Data.*|Visited Links|Favicons.*|History.*|Top Sites.*|logs|bin|manifest\.json|keys\.json|accounts\.json|notion\.json|reset-pending\.json|secrets\.(before|after)-keychain-move\.json|backups-made\.json|test-backups|answer-chains|account-removed)$/, /\.before-account$/];   // the last three: this install's own backups (lib/backup.js), and how each answer came about (lib/answer-chain.js: it never leaves this computer)
 // Inside the folders that go in: a run's lock (data/run.lock) would make the first run after an import wait for a holder that is gone.
 // A save killed before its rename (lib/private-file.js, #2279) leaves a *.private-tmp beside the file: never exported.
 // notion-tables: the copy of Notion's tables (src/notion/kept_table.py), read again from Notion wherever the export is opened.
-const LEFT_OUT_INSIDE = ['*.lock', '*.private-tmp', '*/notion-tables'];
+const LEFT_OUT_INSIDE = ['*.lock', '*.private-tmp', '*/notion-tables', '*.before-account'];   // what the account's carrying set aside or kept beside a file may hold what was since deleted
 // The app's own browsers' profiles: they hold the sign-ins to sites (Cookies, Login Data), which are keys too, so they go in only when the person ticked their keys (Bug fixes' read, 1 Jan 2027: an export said to be
 // without keys carried them, and so did the weekly backup). The patterns are the second lock, for a folder nobody listed here.
 export const BROWSERS = ['background-browser', 'page-browsers', 'linkedin-read', 'linkedin-messages-read', 'board-read'];   // the last three live for one read only
@@ -207,7 +207,7 @@ export function notionLeftBehind(dir) {
   let settings = {}, keys = {};
   try { settings = JSON.parse(read('settings.json') || '{}'); } catch {}
   try { keys = JSON.parse(read(KEYS_FILE) || '{}'); } catch {}
-  return !!settings.notionIds?.NOTION_PROFILE_PAGE_ID && !keys.NOTION_TOKEN && !read('profile.md').trim();
+  return (settings.store || 'notion') === 'notion' && !!settings.notionIds?.NOTION_PROFILE_PAGE_ID && !keys.NOTION_TOKEN && !read('profile.md').trim();
 }
 
 // After an import of an export made before 8 Oct 2026 (no secrets.json in it), on the computer that made it: a backup folder next to the data folder holds that profile's keys, sealed

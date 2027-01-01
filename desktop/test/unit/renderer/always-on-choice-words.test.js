@@ -1,7 +1,7 @@
 // The one Always on card: which way is running, which one it shows first, and that a way that is not open yet cannot be picked.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {choices, notice, oursPickable, pill, running, startWay} from '../../../renderer/always-on-choice-words.js';
+import {choices, dataRow, notice, oursPickable, pill, running, startWay} from '../../../renderer/always-on-choice-words.js';
 
 test('the running way is read from the two settings', () => {
   assert.equal(running({}), null);
@@ -52,4 +52,8 @@ test('the way that runs now stays pickable whatever the site and the key say (#3
 test('after an import, until our site answered, the badge says neither On nor Off; a GitHub of their own is known', async () => {
   const {unknown} = await import('../../../renderer/always-on-choice-words.js');
   assert.deepEqual([unknown({hosted: {on: false, unsure: true}, state: {settings: {}}}), unknown({hosted: {on: false}}), unknown({}), unknown({hosted: {unsure: true}, state: {settings: {cloud: {repo: 'me/jobs'}}}})], [true, false, false, false]);
+});
+
+test('after the move of the data the row says our servers, whatever searches, and never Notion', () => {
+  for (const now of [null, 'ours', 'own', 'both']) assert.deepEqual(dataRow({store: 'server', now}), {badge: 'On our servers', line: ''});
 });
