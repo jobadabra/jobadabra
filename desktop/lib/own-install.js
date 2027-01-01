@@ -18,7 +18,7 @@ import {machineId} from './store-writer.js';
 
 export const OWN_FILE = 'own-install.json', PHONES_FILE = 'phone-link.sealed', SEALED = 'siteTokensSealed';   // PHONES_FILE: lib/phone-link.js, the iPhones this computer allowed
 const TOKENS = ['siteTokens', 'siteTokenWait', 'reportToken', 'recipesToken'];
-const TIED = ['telemetryId', ...TOKENS, 'deviceProof', 'plan', 'trialServer'];   // what the site gave, or said about, one number
+const TIED = ['telemetryId', ...TOKENS, 'deviceProof', 'plan', 'trialServer', 'ownNumber'];   // what the site gave, or said about, one number
 // The address our site keeps for that number. Left as it was, the app would take it for saved and never send it, so a new computer got no code and no mail (lib/notify-channel.js save).
 const ADDRESS = ['notifyEmail', 'notifyEmailAt', 'notifyJoin', 'emailConsent'];
 // What this computer last said about what our servers do for it. On the same computer a file's older answer never wins: Always on would look off while it runs, or a delete long done would be asked again.
@@ -94,17 +94,24 @@ function replace(storage, own) {
   for (const name of SECRETS) { storage.keepUnopened(name); storage.setSecret(name, own?.secrets[name] || ''); }   // one this computer cannot open would never be made again (lib/device-proof.js made)
 }
 
-/** Our site refused this computer's secret: its number is another computer's (set up from a copy of it, #5516), so it takes its own, as `replace` above. Not for a computer whose account has moved, or is moving,
- * to our database: that one joins by a mailed code. The new number's key is fetched first: without one nothing is touched. -> whether it took its own. */
+// What our site holds or does under this computer's number, as far as this computer knows. While any of it stands the number stays: Always on could no longer be turned off from here, a paired phone or the
+// kept copy would be left behind, and two computers on one number share its Send locks (jobadabra-web api/ready-lock.js), which is what stops one application going out twice.
+const heldThere = storage => {
+  const {hostedSearch, cloudConsent, heldCopy, phoneTelegram, storeConsent, cloudRuns, store, serverMove} = storage.settings();
+  return !!(hostedSearch?.on || hostedSearch?.ask || hostedSearch?.deleteOwed || cloudConsent || heldCopy || phoneTelegram || storeConsent?.yes || cloudRuns?.entries?.length
+    || store === 'server' || (serverMove && serverMove.state !== 'done') || storage.readText(PHONES_FILE));
+};
+
+/** Our site refused this computer's secret: its number is another computer's (set up from a copy of it, #5516), so it takes its own, as `replace` above. Once only, and not while anything is held for the old number
+ * (heldThere): a computer whose account has moved to our database joins by a mailed code. The new number's key is fetched first: without one nothing is touched. -> whether it took its own. */
 export async function takeOwnNumber(storage, {fetcher = globalThis.fetch} = {}) {
-  const {store, serverMove} = storage.settings();
-  if (store === 'server' || (serverMove && serverMove.state !== 'done')) return false;
+  const stays = () => storage.settings().ownNumber !== undefined || heldThere(storage);
+  if (stays()) return false;
   const install = crypto.randomUUID(), token = await installToken(storage, install, 'ai', {base: FREE_BASE.replace(/\/api\/ai$/, ''), fetcher});
-  if (!token) return false;
+  if (!token || stays()) return false;   // asked again: the fetch took time
   const usedFree = /^JPF1\./.test(storage.secret(SLOT) || '');
   replace(storage, null);
-  keepPhones(storage, null, 'own');   // the allowed phones belong to the old number
-  storage.saveSettings({telemetryId: install, ownNumber: true});   // ownNumber: Focus says so, until hidden (renderer/pages/after-import.js)
+  storage.saveSettings({telemetryId: install, ownNumber: true});   // ownNumber: Focus says so; false once hidden (renderer/pages/after-import.js), and either way never a second number
   storage.setSecret(TRIAL_KEY, `JPF1.${install}.${token}`);
   if (usedFree) storage.setSecret(SLOT, `JPF1.${install}.${token}`);
   return true;

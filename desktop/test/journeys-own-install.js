@@ -143,3 +143,16 @@ test('scenario: a computer set up from a copy of another one is refused by the s
   assert.notEqual(settings.telemetryId, 'copied-number');
   assert.deepEqual([settings.ownNumber, settings.deviceProof.state, secrets.ANTHROPIC_API_KEY], [true, 'registered', `JPF1.${settings.telemetryId}.own`]);
 });
+
+test('scenario: a refused computer keeps its number while our site holds anything under it, and never takes a second one', async () => {
+  const {prove} = await import('../lib/device-proof.js');
+  const held = [{hostedSearch: {on: true}}, {hostedSearch: {ask: {owed: false}}}, {cloudConsent: {version: 1}}, {heldCopy: {}}, {phoneTelegram: {owed: true}}, {storeConsent: {yes: true}}, {cloudRuns: {entries: [{}]}}, {store: 'server'}, {ownNumber: false}];
+  for (const mark of [...held, 'phone']) {
+    const settings = {telemetryId: 'copied-number', ...(mark === 'phone' ? {} : mark)}, secrets = {JOBADABRA_TRIAL_KEY: 'JPF1.copied-number.key'};
+    const storage = {settings: () => settings, saveSettings: patch => Object.assign(settings, patch), secret: name => secrets[name] || '', setSecret: (name, value) => { secrets[name] = value; }, unreadableSecrets: () => [],
+      keepUnopened: () => {}, readText: () => (mark === 'phone' ? 'sealed list' : ''), writeText: () => {}, path: name => `/nowhere/${name}`, seal: text => text, sealIsReal: () => true};
+    const fetcher = async url => (new URL(url).pathname === '/api/install-proof' ? Response.json({}, {status: 409}) : Response.json({ok: true, token: 'own'}));
+    await prove(storage, {fetcher, log: () => {}});
+    assert.equal(settings.telemetryId, 'copied-number', JSON.stringify(mark));
+  }
+});

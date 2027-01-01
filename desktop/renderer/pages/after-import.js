@@ -61,13 +61,13 @@ export function reconnectCard(ids, hide) {
 function drawOwnNumber() {
   const was = document.querySelector('.own-number');
   if (!shared.state?.settings?.ownNumber) { was?.remove(); return; }
-  const card = el('section', 'card after-import own-number'), actions = el('div', 'focus-actions');
+  const card = el('section', 'card own-number'), actions = el('div', 'focus-actions');
   const go = Object.assign(el('button', 'primary', word('ownNumberGo')), {type: 'button'}), away = Object.assign(el('button', 'secondary', t('pagesCommon.hide')), {type: 'button'});
   go.addEventListener('click', () => openSetting('notify'));
   away.addEventListener('click', () => {
     card.remove();
-    shared.state.settings.ownNumber = null;
-    window.pilot.saveSettings({ownNumber: null}).catch(error => console.error('the note about this computer was not put away', error));
+    shared.state.settings.ownNumber = false;
+    window.pilot.saveSettings({ownNumber: false}).catch(error => console.error('the note about this computer was not put away', error));
   });
   actions.append(go, away);
   card.append(el('p', '', word('ownNumberText')), actions);
@@ -87,10 +87,15 @@ export function drawAfterImport() {
 /** Focus opened: drawn at once, then again from the app's own answers (a sign-in made in Settings since). */
 async function refresh() {
   drawOwnNumber();
-  if (!shared.state?.settings?.afterImport) return;
+  if (!shared.state?.settings?.afterImport) {   // the number is taken by the running app, after the window read its state
+    shared.state = await window.pilot.state();
+    drawOwnNumber();
+    return;
+  }
   drawAfterImport();
   const [state] = await Promise.all([window.pilot.state(), refreshGmailConnection()]);
   shared.state = state;
+  drawOwnNumber();
   drawAfterImport();
 }
 /** Binds the card once, at start-up (app.js): drawn now and each time Focus opens. Returns nothing; a state that cannot be read is logged and leaves the card as it was. */
