@@ -1,12 +1,10 @@
 // An address another install of the person already uses (the site answers 'taken'): the app asks the site for a 6-digit code to that inbox by itself, remembers the choice the person made, and saves it when the code is entered in
 // Settings → Notifications. The site's half: jobadabra-web api/pro-signin.js joinStart, joinVerify. Guard: test/journeys-email-join.js (run by test/unit/main/journeys.test.js).
 // Why (13 Dec 2026, owner): one address is one account on the site, so a reinstall was refused its own address with no way on.
-import {displayText} from '../i18n/display-values.js';
 import {notificationFailure} from '../i18n/notification-notices.js';
 import * as account from './account-move.js';
 import {call, save} from './notify-channel.js';
 import {notificationLanguage} from './notification-language.js';
-import {NO_ANSWER} from './hosted-search.js';
 import {installNames} from './install-names.js';
 
 const CODE_MS = 10 * 60 * 1000;   // how long the site accepts a code (jobadabra-web api/pro-signin.js CODE_MINUTES)
@@ -79,7 +77,7 @@ export async function enter(storage, code, fetcher = globalThis.fetch, {stop = n
     moves = String(before.email || '').toLowerCase() !== join.email;   // a second code for the account it is on already moves nothing
     if (moves && always.deleteOwed) {   // still owed to the account it would leave: done first, or the code is not sent
       const gone = await account.finishDelete();
-      if (!gone.ok) return {ok: false, error: displayText({}, gone.error || NO_ANSWER)};
+      if (!gone.ok) return notificationFailure({ok: false, error: gone.status || gone.partly ? 'The website did not accept it.' : 'The website could not be reached. Try again when you are online.'}, gone.status || gone.partly ? 'notAccepted' : 'unreachable');
     }
   }
   if (!answer) {
