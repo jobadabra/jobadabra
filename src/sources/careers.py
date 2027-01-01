@@ -125,7 +125,8 @@ def _named(text, match):
     before = text[:match.start()].rstrip(' \t')
     if match.group(0).strip().casefold() not in ALSO_WORDS or before and before[-1] not in '\n.!?:;(•·*-–—●▪‣◦■':
         return True
-    if before.endswith(':') and (label := re.findall(r'\w+', before[-40:])) and label[-1].casefold() in PLACE_LABELS:
+    said = before.rstrip()   # a page's label and its value are often in separate blocks, so on separate lines
+    if said.endswith(':') and (label := re.findall(r'\w+', said[-40:])) and label[-1].casefold() in PLACE_LABELS:
         return True
     return bool(re.match(r'[ \t]*($|\n|\.|[|·/)(]|,[ \t]*[A-ZÀ-Þ]|[–—][ \t]*[A-ZÀ-Þ])', text[match.end():]))
 

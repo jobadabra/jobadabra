@@ -44,6 +44,7 @@ class PagePlaces(unittest.TestCase):
         for line in ('Location: Nice or remote', 'Standort : Nice und Umgebung', 'Lieu: Nice ou télétravail'):
             self.assertEqual(places(line), 'Nice', line)
         self.assertEqual(places('What we ask: Split shifts'), '')
+        self.assertEqual(places('Location:', 'Nice or remote'), 'Nice')
 
     def test_case_is_judged_where_places_are_read(self):
         self.assertEqual(places('NICE TO HAVE', 'A DEGREE. ' * 700, 'and a footnote', title='PLATFORM ENGINEER'), 'Nice')   # all capitals where read
