@@ -2,6 +2,7 @@
 // outcome tap, from the engine's store (lib/store/engine.js) as the plain items the bot's formatters read (app-core/src/format.js appItem,
 // runItem), so a message reads the same as with Notion. Guarded by test/unit/main/telegram-store.test.js.
 import * as engine from './engine.js';
+import {theirs} from '../person-changes.js';
 import {feedbackAction} from '../pipeline-commands.js';
 
 const NOT_APPLIED = ['Saved', 'Kit ready', 'Dismissed', 'Closed'];   // /applied: real applications only (as the Notion query)
@@ -38,6 +39,7 @@ export function telegramStore(storage, {call = engine.call, act = feedbackAction
       const appId = await ownId(id);
       const app = await store('applications', 'update', {app_id: appId, fields: {stage}});
       await store('events', 'add', {app_id: appId, kind: stage, at: now().toISOString(), source});
+      theirs(storage, app?.url, 'you', {ok: true}, {stage});   // a button is their own press; Telegram names no press time, so it is when it is carried out here
       return app?.title || 'Application';
     },
     // Done under the "Your focus" message: one "Replied" event, as Done in the app (src/focus.py done); the stage stays.

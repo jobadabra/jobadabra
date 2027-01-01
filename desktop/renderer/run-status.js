@@ -176,7 +176,8 @@ export function notConnectedHead(run, connectedNow = null) {
   if (connectedNow === true) return {problem: t('helperState.gmailWasOff'), title: t('helperState.gmailWasOff'), icon: 'mail', short: t('helperState.gmailOffShort'),
     summary: t('helperState.gmailBefore'), hint: t('helperState.gmailNow'), fix: null};
   return {problem: t('helperState.gmailOff'), title: t('helperState.gmailOff'), icon: 'mail', short: t('helperState.gmailOffShort'),
-    summary: t('helperState.connectBeforeCheck'), fix: {label: t('helpers.connectGmail'), view: 'settings'}};
+    summary: t('helperState.connectBeforeCheck'), fix: {label: t('helpers.connectGmail'), view: 'settings'},
+    noRerun: true};   // running it again cannot help: connecting is the only next step
 }
 // A run that ended while it waited for another Jobadabra run (lib/pipeline.js run_lock): it never started its work (fix #10).
 const WAITED = /Another Jobadabra (?:search|run) is running[^\n]*waiting for it/i;
