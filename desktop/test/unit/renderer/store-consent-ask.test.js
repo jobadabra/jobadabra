@@ -69,7 +69,7 @@ test('the question names which phone it means, and an Allow that is kept says so
   w.pilot.phoneStoreAccess = async () => ({ok: true, waiting: true});
   assert.equal(await askPhoneCopy('p1', {...w, waits: words => waited.push(words.title)}), true);
   assert.deepEqual(w.shown[0].lines, ['iPhone 16 Pro · Connected Dec 24']);
-  assert.deepEqual(waited, ['This iPhone will be allowed as soon as your data is there.']);
+  assert.deepEqual(waited, ['This iPhone will be allowed as soon as this computer can reach your account.']);
 });
 
 test('once the data is on our servers the phone question says so, not "copy"', async () => {
