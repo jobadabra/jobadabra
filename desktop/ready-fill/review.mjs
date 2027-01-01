@@ -1,7 +1,7 @@
 // Applying from the iPhone with the computer off: one real form filled by the night's filler (fill-job.mjs), then told as the phone shows it before any Send: a picture and every field with
 // where its answer came from. Nothing here presses Send or keeps the tab: the browser is ended after the look.
 // Invariants: an answer is "saved" only when it came from the person's own details or settings; anything else we typed is a guess, and our drafted answers say "check". What the box held
-// before the fill is the page's, never ours. A private field's value (demographic, legal, password, secret number) is never kept. Guard: integration/extension/phone-fill-review.test.mjs.
+// before the fill is the page's, never ours. A private field's value (demographic, legal, password, secret number) is never kept, in the list or in the picture. Guard: integration/extension/phone-fill-review.test.mjs.
 import {secretLabel} from '../../app-core/src/fill-values.js';   // in the image: /app-core, reached by the same path from /night
 import {judgePage} from '../../desktop/lib/confirmation-judge.js';
 import {fillJob} from './fill-job.mjs';
@@ -27,8 +27,13 @@ function byQuestion(rows) {
 // The fill's record cuts long questions: the same words from the start are the same question.
 const told = (rows, label) => { const words = plain(label); return rows.find(row => plain(row.label) === words) || rows.find(row => words.length > 30 && plain(row.label).length > 30 && words.startsWith(plain(row.label))); };
 
+const isPrivate = (now, said) => PRIVATE.includes(said?.category) || now.type === 'password' || secretLabel(now.label);
+
+/** Pure. Whether the filled page shows a private answer, or a private box we cannot read: then no picture is taken, since it would keep what the list leaves out. A password is drawn as dots. */
+export const showsPrivate = (after = [], trace = []) => after.some(now => now.type !== 'password' && isPrivate(now, told(trace, now.label)) && (now.readable === false || !!String(now.value ?? '')));
+
 function stateOf({now, was, said, offered}) {
-  const hidden = PRIVATE.includes(said?.category) || now.type === 'password' || secretLabel(now.label);
+  const hidden = isPrivate(now, said);
   if (hidden) return {state: 'yours', value: ''};
   if (now.readable === false) return {state: 'unread', value: ''};
   const value = String(now.value ?? '');
@@ -66,7 +71,11 @@ const framesOf = (context, page) => async () => {
 };
 async function look(context, page) {
   const cdp = await context.newCDPSession(page).catch(() => null);
-  return cdp ? await readAnswers(cdp, {targets: framesOf(context, page)}).catch(() => null) : null;
+  if (!cdp) return null;
+  const opened = [cdp], targets = async () => { const found = await framesOf(context, page)(); opened.push(...found.map(each => each.cdp)); return found; };
+  try { return await readAnswers(cdp, {targets}); }
+  catch { return null; }
+  finally { await Promise.all(opened.map(each => each.detach?.().catch(() => {}))); }
 }
 async function picture(page) {
   for (const fullPage of [true, false]) {
@@ -108,8 +117,9 @@ export async function fillForReview({chromium, batch, site, token, fetchImpl = f
     if (!done.filled && standIn.checkedOn()) state = 'bot-check';
     if (['no-form', 'failed', 'closed'].includes(state) && done.page && await saysReceived(done.page, siteClient({site, token, fetchImpl}))) state = 'already-applied';
     const after = ['filled', 'bot-check'].includes(state) ? await look(context, done.page) : null;
-    if (after === null && ['filled', 'bot-check'].includes(state)) return {state: 'failed', fields: [], picture: '', pressed: guard.blocked.length};
-    return {state, fields: reviewOf({before, after: after || [], trace: standIn.trace(job.url), answers: standIn.said(job.url)}), picture: after || state === 'already-applied' ? await picture(done.page) : '', pressed: guard.blocked.length};
+    // A check page often cannot be read: it is still a check, told with no fields.
+    if (after === null && state === 'filled') return {state: 'failed', fields: [], picture: '', pressed: guard.blocked.length};
+    return {state, fields: reviewOf({before, after: after || [], trace: standIn.trace(job.url), answers: standIn.said(job.url)}), picture: (after || state === 'already-applied') && !showsPrivate(after || [], standIn.trace(job.url)) ? await picture(done.page) : '', pressed: guard.blocked.length};
   } finally {
     if (context) await endNight(context, profile);
     await standIn.close().catch(() => {});
