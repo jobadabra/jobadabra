@@ -1,4 +1,5 @@
 """Moving home from Notion to this Mac (src/stores/move.py), from the Notion stand-in with made-up data: what is on the pages comes too, and Notion is only read."""
+import http.client
 import io
 import json
 import shutil
@@ -204,6 +205,8 @@ class MoveFromNotionTests(unittest.TestCase):
         def open_(url, *rest, **options):
             if not str(url).startswith('https://files/'):
                 return real(url, *rest, **options)
+            if url == 'https://files/broken':
+                raise http.client.IncompleteRead(b'%PDF ha')   # cut short: no OSError
             if url not in bodies:
                 raise OSError('404')
             return io.BytesIO(bodies[url])
@@ -215,6 +218,8 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertEqual((root / f'cv/tailored/{there}.pdf').read_bytes(), b'%PDF only in Notion')
         self.assertEqual(json.loads((root / f'cv/tailored/{there}.json').read_text())['job']['company'], 'Acme1')
         self.assertIn(f'cv/tailored/{there}.pdf', own.files)
+        move_own._put(root / 'x.pdf', b'whole')
+        self.assertEqual(list(root.rglob('*.private-tmp')), [])
         self.assertEqual(sorted(p.name for p in (root / 'cv/tailored').iterdir()), sorted([f'{here}.pdf', f'{here}.json', f'{there}.pdf', f'{there}.json']))
         self.assertEqual([(e['kind'], e['what'].split(' · ')[0]) for e in done['left'] if e['where'] == 'applications'], [('cv_not_fetched', 'Acme2')])
 
@@ -246,6 +251,26 @@ class MoveFromNotionTests(unittest.TestCase):
         for done in (first, check):
             self.assertTrue(done['ok'], done)
             self.assertEqual(sorted(e['kind'] for e in done['left'] if 'kind' in e), ['cv_not_fetched', 'cv_version', 'page_files', 'page_text'], done['left'])
+
+    def test_a_reading_remembered_by_another_build_is_read_again(self):
+        said = lambda text: {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': text}}]}}
+        run = self.fill(said('Salary left'))
+        cron = self.notion.cron_runs.begin('Daily search', 'this Mac')['id']
+        self.write(cron, said('Two boards did not answer'))
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        file, kept = Path(folder.name) / 'read.json', []
+        with mock.patch.object(move_known, 'MARGIN_S', -3600):
+            self.assertTrue(self.move(keep=kept.append)['ok'])
+            move_known.save(file, kept[-1])
+            self.assertIn(run, move_known.load(file))
+            # as an earlier build left it: no version, a fill with no 'row', a search run's report without its paragraphs
+            old = kept[-1].now[cron]
+            file.write_text(json.dumps({run: {k: v for k, v in kept[-1].now[run].items() if k != 'row'}, cron: {**old, 'row': {**old['row'], 'report': ''}}}))
+            done = self.move(before=move_known.load(file), begun=True)
+        self.assertTrue(done['ok'], done)
+        self.assertEqual(self.mac.agent_runs.get(run)['fields']['data']['page_text'], 'Salary left')
+        self.assertEqual(self.mac.cron_runs.get(cron)['report'], 'Two boards did not answer')
 
     def test_a_job_without_a_link_stays_the_same_row_when_the_link_comes(self):
         made = self.notion.applications.put({'title': 'By hand', 'stage': 'Saved'})

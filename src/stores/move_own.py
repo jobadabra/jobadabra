@@ -125,7 +125,7 @@ class Own:
 
 def _put(path, body):
     """Whole or not at all: the engine may be ended mid-write, and half a PDF would go on a form."""
-    part = path.with_name(f'{path.name}.part')
+    part = path.with_name(f'{path.name}.private-tmp')   # the app knows the ending as half written (desktop/lib/data-sorted.js): never carried
     part.write_bytes(body)
     part.replace(path)
 

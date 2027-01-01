@@ -7,6 +7,7 @@ import {test} from 'node:test';
 import {setLocale} from '../../../i18n/index.js';
 import {applyOne, openInChrome} from '../../../lib/apply.js';
 import * as cv from '../../../lib/cv.js';
+import {COMPUTER, sortOf} from '../../../lib/data-sorted.js';
 import {jobCode} from '../../../lib/job-code.js';
 import * as jobLetter from '../../../lib/job-letter.js';
 import {me} from '../../../lib/server-contact.js';
@@ -159,4 +160,9 @@ test('a CV the move brought from Notion, its PDF alone: found for its job, never
   assert.equal(cv.staleTemplate(storage, code, () => true), false);
   assert.match(fs.readFileSync(cv.reviewPage(storage, cv.load(storage, code)), 'utf8'), /Final CV: send this one/);
   fs.rmSync(dir, {recursive: true, force: true});
+});
+
+test('a CV the move was cut off writing is a half-written file, which no move carries', () => {
+  assert.equal(sortOf('cv/tailored/e4273c38.pdf.private-tmp'), COMPUTER);
+  assert.match(fs.readFileSync(new URL('../../../../src/stores/move_own.py', import.meta.url), 'utf8'), /\{path\.name\}\.private-tmp/);
 });

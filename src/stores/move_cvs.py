@@ -4,6 +4,7 @@ A file this folder does not hold is put where the app looks for a job's own CV (
 cannot take that place (the job has another there, no address, not a PDF) is kept with the CV's other versions. Own.copy then sends and compares it like every file.
 """
 import hashlib
+import http.client
 import urllib.request
 
 
@@ -28,14 +29,14 @@ def bring(table, reading, own):
                         raise LookupError('no folder of its own')
                     try:
                         data = _fetch(url)
-                    except OSError:   # Notion's address runs out after an hour, and a long move may get here later than that: the row is asked once more
+                    except (OSError, http.client.HTTPException):   # Notion's address runs out after an hour, and a long move may get here later than that: the row is asked once more
                         data = _fetch(table.tailored(app_id, fresh=True)[at][1])
                     prints.append(hashlib.sha256(data).hexdigest())
                     if prints[-1] not in have:
                         if own.tailored(row, name, data):
                             own_place.add(prints[-1])
                         have.add(prints[-1])
-                except (OSError, ValueError, LookupError):
+                except (OSError, http.client.HTTPException, ValueError, LookupError):
                     whole = False
                     reading.left.append({'where': 'applications', 'kind': 'cv_not_fetched', 'what': f"{_job(row)}: its tailored CV could not be fetched, it stays in Notion"})
             if whole:

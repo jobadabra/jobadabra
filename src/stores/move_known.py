@@ -10,6 +10,9 @@ import time
 from datetime import datetime
 
 MARGIN_S = 600
+# Raise it whenever what is remembered about a page, or what is read from one, changes. Why (2 Jan 2027, Server applying): a resumed move crashed on a run
+# remembered without its 'row', and would have kept rows read the old way, without the text the new reading brings.
+VERSION = 2
 
 
 def _seconds(stamp):
@@ -53,13 +56,14 @@ class Known:
 
 
 def load(path):
-    """What `save` kept of an earlier reading; {} when the file is missing or broken, and then every page is read again."""
+    """What `save` kept of an earlier reading; {} when the file is missing, broken or another version's, and then every page is read again."""
     try:
-        return json.loads(path.read_text(encoding='utf-8'))
+        found = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
+    return found.get('rows', {}) if isinstance(found, dict) and found.get('version') == VERSION else {}
 
 
 def save(path, known):
     """Keeps a whole reading for the next run (the constructor's `before`)."""
-    path.write_text(json.dumps(known.now, ensure_ascii=False), encoding='utf-8')
+    path.write_text(json.dumps({'version': VERSION, 'rows': known.now}, ensure_ascii=False), encoding='utf-8')
