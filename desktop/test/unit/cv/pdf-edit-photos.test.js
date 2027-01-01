@@ -50,6 +50,22 @@ test('what cannot be read for certain stays byte for byte, and so does a small p
   }
 });
 
+test('a picture that is also another one\'s transparency keeps its size', async () => {
+  const pdf = await PDFDocument.create(), mask = image(pdf, 1000, {}, 1), parent = image(pdf, 1000, {SMask: mask});
+  const page = pdf.addPage([595, 842]);
+  page.node.setXObject(name('Mk1'), mask);
+  page.pushOperators(pushGraphicsState(), concatTransformationMatrix(36, 0, 0, 36, 10, 10), drawObject('Mk1'), popGraphicsState());
+  await drawn(parent, pdf, 72);
+  assert.equal(pdf.context.lookup(mask).dict.lookup(name('Width')).asNumber(), 1000);
+});
+
+test('page instructions that close more than they open leave every picture', async () => {
+  const pdf = await PDFDocument.create(), ref = image(pdf, 900);
+  const page = pdf.addPage([595, 842]);
+  page.pushOperators(popGraphicsState());
+  assert.equal((await drawn(ref, pdf, 72)).width, 900);
+});
+
 test('nested content leaves every picture: its printed size is not known from the page', async () => {
   const pdf = await PDFDocument.create(), ref = image(pdf, 900);
   const form = pdf.context.register(pdf.context.flateStream('', {Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 1, 1]}));

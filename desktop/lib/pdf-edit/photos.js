@@ -15,7 +15,7 @@ function placed(sizes, xobjects, content) {
   for (const op of lex(content)) {
     if (op.op === 'BI…EI') return false;   // inline bytes can be mistaken for an end marker (compact.js)
     if (op.op === 'q') stack.push(m);
-    else if (op.op === 'Q') m = stack.pop() || [1, 0, 0, 1];
+    else if (op.op === 'Q') { if (!stack.length) return false; m = stack.pop(); }   // more closes than opens: the size is not known
     else if (op.op === 'cm') {
       const [a, b, c, d] = op.operands.map(each => each.num);
       if (![a, b, c, d].every(Number.isFinite)) return false;
@@ -79,7 +79,7 @@ function replace(context, ref, picture, toWidth, toHeight) {
   if (smaller.sizeInBytes() < picture.stream.sizeInBytes()) context.assign(ref, smaller);
 }
 
-function reduce(context, ref, [pointsWide, pointsHigh], maskUsers) {
+function reduce(context, ref, [pointsWide, pointsHigh], maskUsers, drawnRefs) {
   const picture = pixels(context.lookup(ref));
   if (!picture) return;
   const scale = Math.max(Math.ceil(pointsWide * DPI / 72) / picture.width, Math.ceil(pointsHigh * DPI / 72) / picture.height);
@@ -88,7 +88,7 @@ function reduce(context, ref, [pointsWide, pointsHigh], maskUsers) {
   const size = from => [Math.max(1, Math.round(from.width * scale)), Math.max(1, Math.round(from.height * scale))];
   replace(context, ref, picture, ...size(picture));
   // Its transparency shrinks with it when it is this picture's alone; left sharp it still draws the same.
-  if (mask && maskUsers.get(maskRef) === 1 && mask.width === picture.width && mask.height === picture.height) replace(context, maskRef, mask, ...size(mask));
+  if (mask && maskUsers.get(maskRef) === 1 && !drawnRefs.has(maskRef) && mask.width === picture.width && mask.height === picture.height) replace(context, maskRef, mask, ...size(mask));
 }
 
 /** Shrinks the pictures the pages draw. Any nested content or a page unit of its own leaves every picture as it is: its printed size cannot be told from the page alone. */
@@ -99,5 +99,6 @@ export function shrinkPictures(pdf, dicts, contentOf) {
     for (const page of pdf.getPages()) if (!placed(sizes, lookup(page.node.Resources(), 'XObject'), contentOf(page))) return;
   } catch { return; }   // an unreadable content stream leaves the pictures intact
   for (const dict of dicts) { const mask = get(dict, 'SMask'); if (mask instanceof PDFRef) maskUsers.set(mask, (maskUsers.get(mask) || 0) + 1); }
-  for (const [ref, size] of sizes) reduce(pdf.context, ref, size, maskUsers);
+  // A picture that is also another's transparency keeps its size: where it draws as that, its printed size is not the one measured here.
+  for (const [ref, size] of sizes) if (!maskUsers.has(ref)) reduce(pdf.context, ref, size, maskUsers, sizes);
 }
