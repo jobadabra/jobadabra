@@ -25,6 +25,7 @@ const without = (list, id) => list.filter(one => one !== id);
 
 /** The window is about to show it. A phone asked for the first time has never been allowed: that is on record (`no`) until an Allow. */
 export function shown(storage, {question, id}) {
+  if (question === 'phone') dropStaleWaiting(storage);   // before the words that hold now are recorded: after it an older yes could not be told from a new one
   const mine = asked(storage);
   if (question === 'copy') return storage.saveSettings({storeAsked: {...mine, copy: true}});
   const first = !everAsked(mine, id) && !mine.reads.includes(id) && !mine.unsure.includes(id) && !movedWith(storage, id);

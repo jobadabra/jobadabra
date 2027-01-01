@@ -163,3 +163,21 @@ test('a yes kept from before the move is never sent: it was to other words, so t
     assert.deepEqual(await due(one), {question: 'phone', id: PHONE});
   } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
 });
+
+test('the new question shown before the first round: the older yes is gone already; Allow sends one yes, closing the question sends none', async () => {
+  const before = process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try {
+    for (const answered of [true, false]) {
+      const one = computer({store: 'notion'}), {app, asked} = linkFor(one, [{ok: true}]);
+      storeAsk.setWaiting(one.storage, PHONE);   // pressed under the words about a copy
+      one.storage.saveSettings({store: 'server'});
+      storeAsk.shown(one.storage, {question: 'phone', id: PHONE});   // the window asks, and the person is still reading
+      await app.sendWaiting();
+      assert.deepEqual([asked.length, storeAsk.waiting(one.storage), storeAsk.reads(one.storage, PHONE)], [0, [], false]);
+      if (answered) await app.storeAccess(PHONE, true);
+      await app.sendWaiting();
+      assert.deepEqual(asked.map(body => body.allow), answered ? [true] : []);
+    }
+  } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
+});
