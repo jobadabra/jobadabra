@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {recordFillForm, resolveFillAnswers} from '../../extension/fill-tab-inputs.js';
+import {chooseOption} from '../../extension/account-act.js';
 import {accountSketch} from '../lib/account-judge.js';
 import {openOf as onTheMac} from '../lib/ready-handoff.js';
 import {openOf as onTheServer} from '../ready-fill/stand-in.mjs';
@@ -31,8 +32,19 @@ test('J: the extension\'s own record of the form keeps every choice, so the kept
   }
 });
 
-test('J: an account form\'s select keeps every choice for the AI', () => {
+test('J: an account form\'s select keeps every choice, long ones whole, for the AI', () => {
   const sketch = accountSketch({url: 'https://jobs.example.test/register', controls: [{type: 'select-one', label: 'Country', options: NAMES}]});
-  assert.equal(sketch.controls[0].options.length, NAMES.length);
-  assert.ok(sketch.controls[0].options.includes('Zimbabwe'));
+  assert.deepEqual(sketch.controls[0].options, NAMES);   // long ones whole too
+});
+
+test('J: a choice whose name was cut for the AI is still the one picked on the page', () => {
+  const long = `${'Kingdom of a very long name, '.repeat(6)}and its islands`;   // past the 150 the sketch keeps
+  const listed = accountSketch({url: 'https://jobs.example.test/register', controls: [{type: 'select-one', label: 'Country', options: ['Niger', long]}]}).controls[0].options[1];
+  const menu = {labels: [{innerText: 'Country'}], getClientRects: () => [1], getAttribute: () => null, dispatchEvent: () => {}, options: [{text: 'Niger', value: 'n'}, {text: long, value: 'k'}]};
+  const held = globalThis.document;
+  globalThis.document = {querySelectorAll: () => [menu]};
+  try {
+    assert.equal(chooseOption('Country', listed.trim()), 'chosen');
+    assert.equal(menu.value, 'k');
+  } finally { globalThis.document = held; }
 });
