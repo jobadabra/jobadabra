@@ -8,12 +8,13 @@ import {SITE} from './cloud-test.js';
 const HOSTS = [new URL(SITE).hostname, 'boards-api.greenhouse.io'];   // our site, and an employer site every search reads: one of them is enough
 
 /**
- * True when our site answers one small request (HEAD of its home page, any HTTP status) within `ms`. Nothing about the person is sent. Always true in a test run.
+ * True when our site, or else that employer site, answers one small request (HEAD of its home page, any HTTP status) within `ms`. Nothing about the person is sent. Always true in a test run.
  * Why (A306, 24 Dec 2026, coordinator 27): networkUp said yes from the resolver's cache while the profile, focus and Notion reads all said "fetch failed".
  */
 export async function siteAnswers({request = fetch, ms = 5000, env = process.env} = {}) {
   if (env.JOBADABRA_E2E) return true;
-  try { await request(SITE, {method: 'HEAD', signal: AbortSignal.timeout(ms), redirect: 'manual'}); return true; } catch { return false; }
+  const ask = url => request(url, {method: 'HEAD', signal: AbortSignal.timeout(ms), redirect: 'manual'});   // either one: our site being down must not stop a person's searches
+  try { await Promise.any([SITE, `https://${HOSTS[1]}/`].map(ask)); return true; } catch { return false; }
 }
 /** True when one of the hosts resolves within `ms`. Always true in a test run (its sites are local). */
 export async function networkUp({lookup = dns.lookup, ms = 5000, env = process.env} = {}) {

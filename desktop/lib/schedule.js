@@ -103,7 +103,8 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
   };
   // The due search: the one caught up at start waits for the start-up work first (settle). -> false when it must wait for the network instead.
   const searchNow = async () => {
-    if (atStart && !await settle()) { if (!stopped) { appLog('schedule', 'no network: our site did not answer; the search waits for it'); later(); } return false; }
+    // Why (1 Jan 2027): a lookup can answer from the cache with no connection; a real user's Mac ran 21 searches that reached nothing. So every scheduled search asks, not only the start's.
+    if (!await (atStart ? settle() : answers())) { if (!stopped) { if (!retry) appLog('schedule', 'no network: no site answered; the search waits for it'); later(); } return false; }
     if (!stopped) await search();
     return true;
   };

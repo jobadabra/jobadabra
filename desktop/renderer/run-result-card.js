@@ -39,7 +39,7 @@ export function cleanTop(run, {kind, added = 0, asks = 0, title = ''} = {}) {
   const step = NEXT[kind], counts = {added, asks, one: !!run.rescoreJob};
   const next = run.skipped ? {label: finalText('nav32'), pro: true}   // its sentence says Get Pro (renderer/run-skipped.js)
     : run.ok !== false && step && (!step.when || step.when(counts)) ? {label: step.label(counts), view: step.view} : null;
-  return {tone, icon: ICONS[tone] || 'pulse', title: run.skipped || (partialSearch(run) && kind === 'search' ? partialWords(run, added) : NUMBER[kind]?.(added) || title || label), next};
+  return {tone, icon: ICONS[tone] || 'pulse', title: run.skipped || (run.offline && run.result) || (partialSearch(run) && kind === 'search' ? partialWords(run, added) : NUMBER[kind]?.(added) || title || label), next};
 }
 // A running run's top, the same for every kind (owner, 25 Oct 2026: "Every action run loading should be in the same way"): the step it is on, in words,
 // and its count when the step has one ({done, total, percent}; the bar slides without one). `words`: the step as the panel names it (a search's phase label),

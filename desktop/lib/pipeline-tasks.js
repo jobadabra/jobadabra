@@ -4,8 +4,9 @@
 // Split out of pipeline.js (a pure move); pipeline.js re-exports everything.
 import {osText} from '../i18n/platform.js';
 import {cadence} from './cadence.js';
+import {t} from '../i18n/native.js';
 import {awakeSinceWake, sleptMs} from './awake.js';
-import {searchDonePatch} from './search-retry.js';
+import {finishSearch} from './search-retry.js';
 import {engineOf, familyOfEngine} from './ai/names.js';
 import {settleOwed} from './ai-owed.js';
 import {deliveryProblem, mailProblem as mailProblemFrom} from './run-result.js';
@@ -250,7 +251,11 @@ function searchOnce(storage, onLine, mode, trigger = 'you', {employers = false, 
     // LinkedIn jobs (switch on, lib/linkedin-headless.js) is read beside the engine's steps on the press's own clock, for a person's own press only (ownPress); otherwise this is just searchSteps.
     const steps = () => searchSteps(storage, onLine, mode, trigger, undefined, {employers});
     const {code, result, endedByTime, newEmployers} = await besideSteps(storage, onLine, signal, {mode, trigger, employers, note}, steps);
-    storage.saveSettings(searchDonePatch(storage.settings(), {code, result, startedAt, endedAt: new Date().toISOString()}));   // a search that crashed at its start is tried again (lib/search-retry.js)
+    const unreached = await finishSearch(storage, {trigger, code, result, startedAt});
+    if (unreached) {   // nothing to offer, plan or read ahead from a search that reached nothing
+      searchDone({startedAt, ok: false, stopped: false, trigger, endedByTime: false});
+      return {ok: false, result: null, notRun: true, unreached: t('native.searchUnreached')};
+    }
     searchDone({startedAt, ok: code === 0, stopped: code === null, trigger, endedByTime: !!endedByTime});
     if (code !== null) offerBrowserReads(storage, run).catch(() => {});   // the run offers "Find jobs using your browser" for the sites that refused it; it never reads them (lib/refused-offer.js)   // the search report (lib/search-report.js), when Technical reports are on
     void readAhead(storage, {trigger, code}, run);   // a scheduled search's sites not reached are downloaded for the next one (lib/read-ahead.js)

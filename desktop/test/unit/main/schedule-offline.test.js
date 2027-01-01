@@ -3,7 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {networkUp} from '../../../lib/network-up.js';
-import {startSchedule} from '../../../lib/schedule.js';
+import {cleanTop} from '../../../renderer/run-result-card.js';
+import {runPill} from '../../../renderer/run-status.js';
+import {due, startSchedule} from '../../../lib/schedule.js';
+import {finishSearch} from '../../../lib/search-retry.js';
 
 const hoursAgo = h => new Date(Date.now() - h * 3600 * 1000).toISOString();   // clock: relative to now, whenever this runs
 const until = async done => { for (const end = Date.now() + 5000; !done() && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 5)); };
@@ -42,4 +45,44 @@ test('networkUp: one host that resolves is enough; none, or no answer in time, i
   assert.equal(await networkUp({env: {}, lookup: notFound}), false);
   assert.equal(await networkUp({env: {}, lookup: () => new Promise(() => {}), ms: 10}), false);
   assert.equal(await networkUp({env: {JOBADABRA_E2E: '1'}, lookup: () => assert.fail('asked')}), true);
+});
+
+// Why (1 Jan 2027, telemetry): 21 of 22 scheduled searches of one real install ended "done, 0 jobs" with nothing reachable; a lookup answering from the cache is enough to start one.
+test('every scheduled search asks for an answer, not only the start\'s: none, and it waits', async t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'setInterval']});
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };
+  const settings = {setupDone: true, lastSearchAt: hoursAgo(1), schedule: {mail: 0, insights: 'off'}}, ran = [], answers = [false, true];
+  const schedule = startSchedule({settings: () => settings}, {search: async () => { ran.push('search'); settings.lastSearchAt = hoursAgo(0); }}, null,
+    {firstCheck: 0, retryMs: 5, online: async () => true, answers: async () => answers.shift()});
+  t.mock.timers.tick(0); await settle();   // the start's check: nothing due
+  settings.lastSearchAt = hoursAgo(5);
+  t.mock.timers.tick(10 * 60 * 1000); await settle();   // a later check: due, and no site answers
+  assert.deepEqual([ran, settings.lastSearchAt < hoursAgo(4)], [[], true]);
+  t.mock.timers.tick(5); await settle();   // asked again soon, and one answers
+  schedule.stop();
+  assert.deepEqual([ran, answers], [['search'], []]);
+});
+
+test('a scheduled search that reached nothing is not the slot\'s search, and it runs again once the connection is back', async () => {
+  const saved = {setupDone: true, lastSearchAt: hoursAgo(5)}, before = saved.lastSearchAt;
+  const storage = {settings: () => saved, saveSettings: patch => Object.assign(saved, patch)};
+  const run = {trigger: 'schedule', code: 0, result: {new: 0}, startedAt: hoursAgo(0)};
+  assert.equal(await finishSearch(storage, run, {answers: async () => false}), true);
+  assert.deepEqual([saved.lastSearchAt === before, saved.lastSearchOk, due(saved)], [true, false, true]);
+  assert.equal(await finishSearch(storage, run, {answers: async () => true}), false);   // it reached the sites and they had nothing new: a search
+  assert.equal(due(saved), false);
+});
+
+test('new jobs, or a person\'s own press, count as before without asking', async () => {
+  for (const run of [{trigger: 'schedule', code: 0, result: {new: 2}}, {trigger: 'you', code: 0, result: {new: 0}}]) {
+    const saved = {lastSearchAt: hoursAgo(5)};
+    assert.equal(await finishSearch({settings: () => saved, saveSettings: patch => Object.assign(saved, patch)}, run, {answers: async () => { throw new Error('asked'); }}), false);
+  }
+});
+
+test('its row says "Not run" and the sentence, not "Failed" and not "done"', () => {
+  const words = "Couldn't reach the internet. Jobadabra searches again when the connection is back.";
+  const row = {kind: 'search', ok: false, offline: true, result: words, summary: words, log: []};
+  assert.equal(runPill(row, {long: true})[1], 'warn');
+  assert.equal(cleanTop(row, {kind: 'search'}).title, words);
 });

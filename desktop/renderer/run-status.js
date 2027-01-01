@@ -277,7 +277,7 @@ export const unsavedRun = run => !!run && !run.live && !run.waiting && !!run.ok 
 export function runStatus(run, warned) {
   if (run.live) return [t('helpers.running'), 'info', {dot: true}];
   if (run.waiting) return [t('helpers.queued'), 'neutral'];
-  if (run.skipped) return [t('helperState.notRun'), 'warn'];   // the engine did not start it (trial over): not done, not a failure
+  if (run.skipped || run.offline) return [t('helperState.notRun'), 'warn'];   // trial over, or no internet (lib/search-retry.js): not done, not a failure
   if (notChecked(run)) return [t('helperState.notChecked'), 'warn'];   // nothing was checked: not a failure, a connection to make
   if (run.interrupted) return [t('helperState.interrupted'), 'warn'];   // the app was closed while it ran (lib/pipeline.js takeQueue)
   if (run.stopped === 'you') return [t('helperState.stoppedYou'), 'neutral'];   // Stop on Actions or Recent activity: not a failure

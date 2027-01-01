@@ -2,7 +2,17 @@
 // RETRIES times, so one network blip does not leave "Last refresh had problems" for hours. Why (17 Dec 2026, coordinator 27 on the owner's app.log): the 15 Dec 10:00 scheduled
 // search ended after 2 s on "URLError: nodename nor servname provided" (a DNS blip right after the network check) and counted as that slot's search; nothing ran again.
 // A first search (no lastSearchAt yet) always counts: the schedule starts nothing before one (schedule.js nextAt), so a retry would never come.
+import {siteAnswers} from './network-up.js';
+
 export const RETRIES = 2;
+
+/** What a finished search writes to settings; -> true when it was a scheduled one that never got to the internet: not the slot's search, so it runs when the connection is back.
+ * Why (1 Jan 2027, telemetry): 21 of 22 scheduled searches of one install ended "done" with 0 jobs while nothing could be reached. */
+export async function finishSearch(storage, {trigger, code, result, startedAt}, {answers = siteAnswers, now = () => new Date().toISOString()} = {}) {
+  const unreached = trigger === 'schedule' && code === 0 && !result?.new && !await answers();
+  storage.saveSettings(unreached ? {lastSearchOk: false} : searchDonePatch(storage.settings(), {code, result, startedAt, endedAt: now()}));
+  return unreached;
+}
 
 /** What a finished search writes to settings. settings: the current ones; code: the engine's exit (null: stopped); result: its result file (null when it wrote none). */
 export function searchDonePatch(settings, {code, result, startedAt, endedAt}) {
