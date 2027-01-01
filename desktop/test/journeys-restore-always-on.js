@@ -20,7 +20,7 @@ function world(t, files = {}) {
   const storage = {dir, path: (...parts) => path.join(dir, ...parts), settings: () => structuredClone(kept), saveSettings: patch => Object.assign(kept, structuredClone(patch)), secret: name => (name === 'ANTHROPIC_API_KEY' ? KEY : ''), setSecret: () => {}, secretsPresent: () => ({}),
     readText: name => { try { return fs.readFileSync(at(name), 'utf8'); } catch { return ''; } }, writeText: (name, text) => { fs.mkdirSync(path.dirname(at(name)), {recursive: true}); fs.writeFileSync(at(name), text); }};
   for (const [name, text] of Object.entries(files)) storage.writeText(name, text);
-  const site = {copy: structuredClone(OLD), by: 'old', down: false, restore: true, mine: false};
+  const site = {copy: structuredClone(OLD), by: 'old', down: false, restore: true, mine: false, kept};
   const answer = {
     'GET /api/hosted/restore': () => [site.restore ? 401 : 404, {ok: false}],
     'POST /api/hosted/restore/start': () => [200, {ok: true, minutes: 10}],
@@ -31,8 +31,9 @@ function world(t, files = {}) {
     'PUT /api/hosted/config': body => { site.copy = body; return [200, {ok: true}]; },
     'PUT /api/account/email': ({email}) => (email === ME && !site.mine ? [409, {ok: false, error: 'taken'}] : [200, {ok: true, email, confirmed: true}]),
     'POST /api/account/email/join': () => [200, {ok: true, minutes: 10}],
-    'GET /api/account/email': () => (site.silent ? [503, {}] : [200, {ok: true, email: site.mine ? ME : 'new@example.com'}]),
+    'GET /api/account/email': () => (site.silent && site.asked ? [503, {}] : [200, {ok: true, email: site.mine ? ME : 'new@example.com'}]),
     'POST /api/account/email/join/verify': ({code, stop}) => {
+      site.asked = structuredClone(site.kept.hostedSearch || null);   // what is on the disk while the code is on its way
       if (code !== '123456') return [400, {ok: false, error: 'wrong', left: 4}];
       if (site.others && !stop) return [409, {ok: false, error: 'choose', full: false, installs: []}];
       if (site.lost !== 'request') site.mine = true;
@@ -124,17 +125,18 @@ async function joining(t, more = {}) {
 
 // Why (1 Jan 2027): the site had moved the computer, its answer was lost, and Always on went on sending, over the other account's copy.
 test('scenario: the answer to the right code is lost: nothing goes over the old copy, whether or not the site can say where this computer is now', async t => {
-  for (const silent of [false, true]) {
-    const {site, kept, invoke} = await joining(t, {lost: 'answer', silent});
+  for (const [more, ok] of [[{lost: 'answer'}, true], [{lost: 'answer', silent: true}, false], [{lost: 'request'}, false]]) {   // the last: the site may still finish after the app stopped waiting
+    const {site, kept, invoke} = await joining(t, more);
     const joined = await invoke('notifyJoin', '123456');
-    assert.deepEqual([joined.ok, joined.turnOnAgain], [!silent, true]);
+    assert.deepEqual([joined.ok, joined.turnOnAgain], [ok, true]);
+    assert.deepEqual([site.asked.on, site.asked.copiedAt], [false, ''], 'the app closed in this moment asks before the next "Turn on"');
     await invoke('hostedPush');
     assert.deepEqual([site.copy, kept.hostedSearch.on], [OLD, false]);
   }
 });
 
-test('scenario: a code that moves nothing leaves Always on as it was: a wrong one, one the site never took, the question which computers stay, and a second one for the account it is on', async t => {
-  for (const [code, more] of [['000000', {}], ['123456', {lost: 'request'}], ['123456', {others: true}], ['123456', {mine: true}]]) {
+test('scenario: a code that moves nothing leaves Always on as it was: a wrong one, no network, the question which computers stay, and a second one for the account it is on', async t => {
+  for (const [code, more] of [['000000', {}], ['123456', {silent: true, asked: true}], ['123456', {others: true}], ['123456', {mine: true}]]) {
     const {kept, before, invoke} = await joining(t, more);
     assert.equal((await invoke('notifyJoin', code)).turnOnAgain, undefined);
     if (more.mine) assert.deepEqual([kept.hostedSearch.on, kept.hostedSearch.email, kept.hostedSearch.after], [true, ME, 9], 'its own account: it only takes the address');
