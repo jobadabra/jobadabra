@@ -55,8 +55,9 @@ function pixels(stream) {
   return bytes.length === width * height * n ? {stream, width, height, n, bytes} : null;
 }
 
-// Each new pixel is the average of the old ones it covers, parts of a pixel counted by their part.
-function shrink({bytes, width, height, n}, toWidth, toHeight) {
+// Each new pixel is the average of the old ones it covers, parts of a pixel counted by their part. With `seen` (the picture's transparency), a pixel counts by how much
+// of it shows: the colour hidden under a clear one must not darken its neighbours.
+function shrink({bytes, width, height, n}, toWidth, toHeight, seen = null) {
   const spans = (from, to) => Array.from({length: to}, (_, i) => {
     const start = i * from / to, end = (i + 1) * from / to, span = [];
     for (let p = Math.floor(start); p < end && p < from; p++) span.push([p, (Math.min(end, p + 1) - Math.max(start, p)) / (end - start)]);
@@ -65,17 +66,20 @@ function shrink({bytes, width, height, n}, toWidth, toHeight) {
   const columns = spans(width, toWidth), rows = spans(height, toHeight), out = new Uint8Array(toWidth * toHeight * n);
   let at = 0;
   for (const row of rows) for (const column of columns) for (let c = 0; c < n; c++) {
-    let sum = 0;
-    for (const [y, wy] of row) for (const [x, wx] of column) sum += bytes[(y * width + x) * n + c] * wx * wy;
-    out[at++] = Math.min(255, Math.round(sum));
+    let sum = 0, shown = 0, any = 0;
+    for (const [y, wy] of row) for (const [x, wx] of column) {
+      const value = bytes[(y * width + x) * n + c], part = wx * wy, weight = part * (seen ? seen[y * width + x] : 1);
+      sum += value * weight; shown += weight; any += value * part;
+    }
+    out[at++] = Math.min(255, Math.round(shown ? sum / shown : any));
   }
   return out;
 }
 
-function replace(context, ref, picture, toWidth, toHeight) {
+function replace(context, ref, picture, toWidth, toHeight, seen) {
   const kept = {};
   for (const [key, value] of picture.stream.dict.entries()) if (!['Filter', 'DecodeParms', 'Length', 'Width', 'Height'].includes(key.decodeText())) kept[key.decodeText()] = value;
-  const smaller = context.flateStream(shrink(picture, toWidth, toHeight), {...kept, Width: toWidth, Height: toHeight});
+  const smaller = context.flateStream(shrink(picture, toWidth, toHeight, seen), {...kept, Width: toWidth, Height: toHeight});
   if (smaller.sizeInBytes() < picture.stream.sizeInBytes()) context.assign(ref, smaller);
 }
 
@@ -86,9 +90,11 @@ function reduce(context, ref, [pointsWide, pointsHigh], maskUsers, drawnRefs) {
   if (!(scale > 0) || scale > 0.95) return;   // already about as sharp as it prints, or not measurable
   const maskRef = get(picture.stream.dict, 'SMask'), mask = maskRef && pixels(context.lookup(maskRef));
   const size = from => [Math.max(1, Math.round(from.width * scale)), Math.max(1, Math.round(from.height * scale))];
-  replace(context, ref, picture, ...size(picture));
-  // Its transparency shrinks with it when it is this picture's alone; left sharp it still draws the same.
-  if (mask && maskUsers.get(maskRef) === 1 && !drawnRefs.has(maskRef) && mask.width === picture.width && mask.height === picture.height) replace(context, maskRef, mask, ...size(mask));
+  // A see-through picture is shrunk only with its transparency, which must be readable, its own size and this picture's alone: its colours are averaged by it.
+  const own = mask && maskUsers.get(maskRef) === 1 && !drawnRefs.has(maskRef) && mask.n === 1 && mask.width === picture.width && mask.height === picture.height;
+  if (maskRef && !own) return;
+  replace(context, ref, picture, ...size(picture), mask?.bytes);
+  if (mask) replace(context, maskRef, mask, ...size(mask));
 }
 
 /** Shrinks the pictures the pages draw. Any nested content or a page unit of its own leaves every picture as it is: its printed size cannot be told from the page alone. */

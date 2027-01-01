@@ -42,6 +42,16 @@ test('its own transparency shrinks with it', async () => {
   assert.equal(pdf.context.lookup(mask).dict.lookup(name('Width')).asNumber(), 300);
 });
 
+test('clear pixels do not darken a see-through picture', async () => {
+  const pdf = await PDFDocument.create(), side = 600;
+  // Every other pixel is clear black, the rest solid white: it draws as white, and must stay white.
+  const picture = (bytes, extra, space) => pdf.context.register(pdf.context.flateStream(bytes, {Type: 'XObject', Subtype: 'Image', Width: side, Height: side, ColorSpace: space, BitsPerComponent: 8, ...extra}));
+  const dots = Uint8Array.from({length: side * side}, (_, i) => ((i % side + Math.floor(i / side)) % 2 ? 255 : 0));
+  const mask = picture(dots, {}, 'DeviceGray');
+  const {width, bytes} = await drawn(picture(Uint8Array.from(dots), {SMask: mask}, 'DeviceGray'), pdf, 72);
+  assert.deepEqual([width, Math.min(...bytes())], [300, 255]);
+});
+
 test('what cannot be read for certain stays byte for byte, and so does a small picture', async () => {
   for (const [label, side, extra] of [['a predictor', 900, {DecodeParms: {Predictor: 12}}], ['a colour key', 900, {Mask: [0, 0, 0, 0, 0, 0]}], ['already small', 300, {}]]) {
     const pdf = await PDFDocument.create(), ref = image(pdf, side, extra), before = Buffer.from(pdf.context.lookup(ref).getContents());
