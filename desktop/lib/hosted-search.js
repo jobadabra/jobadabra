@@ -109,10 +109,12 @@ export const listBoardsWith = lister => { boardsOf = lister; };
 // Invariant: an empty or unreadable profile is never sent, so it cannot replace the good copy there; the next start tries again.
 // The same for the added boards: sent without them, our servers would drop the person's boards, so the push waits for the next one.
 export async function pushConfig(storage, options = {}) {
+  const on = state(storage).on;
   let body, why = 'empty', boards;
   try { body = await config(storage, options); } catch (error) { why = error.message; }
   if (!body?.profile.trim()) { appLog('hosted', 'profile not sent to our servers', {why}); return {ok: false, error: 'Your profile could not be read just now.'}; }
   try { boards = boardsOf ? await boardsOf(storage) : undefined; } catch (error) { appLog('hosted', 'boards not sent to our servers', {why: error.message}); return {ok: false, error: 'Your job boards could not be read just now.'}; }
+  if (on && !state(storage).on) return {ok: true, skipped: true};   // turned off, or moved to another account (lib/email-join.js), while this was read: it would go over that account's copy
   const done = await call(storage, '/api/hosted/config', {method: 'PUT', body: {...body, ...(boards ? {boards} : {})}, ...options});
   if (done.ok) save(storage, {copiedAt: new Date().toISOString()});
   return done;

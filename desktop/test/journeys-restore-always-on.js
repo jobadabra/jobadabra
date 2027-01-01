@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {registerHostedHandlers} from '../lib/hosted-handlers.js';
+import {listBoardsWith} from '../lib/hosted-search.js';
 import {registerNotifyHandlers} from '../lib/notify-handlers.js';
 import {asked, check, settle} from '../lib/quit-always-on.js';
 
@@ -139,4 +140,27 @@ test('scenario: a code that moves nothing leaves Always on as it was: a wrong on
     if (more.mine) assert.deepEqual([kept.hostedSearch.on, kept.hostedSearch.email, kept.hostedSearch.after], [true, ME, 9], 'its own account: it only takes the address');
     else assert.deepEqual(kept.hostedSearch, before);
   }
+});
+
+// Why (1 Jan 2027): a restore with no Always on running leaves it off here, with the time of that copy; after a code for another account that time stood for its copy too, and nobody was asked.
+test('scenario: Always on is off here, but a copy was once sent: after the code of another account its copy still stays until "Replace it"', async t => {
+  const {site, kept, invoke} = await joining(t);
+  kept.hostedSearch.on = false;
+  const joined = await invoke('notifyJoin', '123456');
+  assert.deepEqual([joined.ok, joined.turnOnAgain], [true, undefined]);
+  assert.deepEqual(await invoke('hostedOn', {}), {ok: false, stored: true, restore: true});
+  assert.deepEqual(site.copy, OLD);
+});
+
+test('scenario: the profile was being read for our servers while the code moved this computer: that upload stops', async t => {
+  const {site, invoke} = await joining(t);
+  let read;
+  listBoardsWith(() => new Promise(resolve => { read = resolve; }));
+  t.after(() => listBoardsWith(null));
+  const push = invoke('hostedPush');
+  await new Promise(resolve => setImmediate(resolve));
+  await invoke('notifyJoin', '123456');
+  read([]);
+  assert.equal((await push).skipped, true);
+  assert.deepEqual(site.copy, OLD);
 });
