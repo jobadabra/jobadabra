@@ -217,8 +217,17 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
   };
   // The person said "No" about a Send: which one is remembered, since a confirmation found later still wins at the site and must name it.
   const deny = (job, attempt, chrome, theirs = false) => { if (attempt) keep(job, {denied: attempt, chrome, yes: false, theirs}); };
-  /** The person's "It was not sent". */
-  const saidNo = (url, at) => { const job = jobCode(url); if (!asks(job) || answeredTheirs(job, false, at)) return; deny(job, keys()[job]?.last, false); owe(job, {do: 'answer', job, sent: false, at, ...closing(job)}); };
+  /**
+   * The person's "It was not sent". `about`: the attempt they were asked about, the saved run's; else the last one permitted here. The answer names it:
+   * without a name the site takes a "No" for whatever attempt it holds now, which may be one our server made since and that went out.
+   */
+  const saidNo = (url, at, about = '') => {
+    const job = jobCode(url);
+    if (!asks(job) || answeredTheirs(job, false, at)) return;
+    const attempt = about || keys()[job]?.last;
+    deny(job, attempt, false);
+    owe(job, {do: 'answer', job, sent: false, at, ...(attempt ? {attempt} : {}), ...closing(job)});
+  };
   /** The answer about another computer's Send, when that is what was asked. -> whether it was. */
   function answeredTheirs(job, sent, at) {
     const attempt = keys()[job]?.other;
@@ -270,7 +279,7 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     // `chrome` with the job named: the site claims and ends it itself, since a press in Chrome asked for no permit.
     const mine = closing(job), sent = {do: 'told', job, attempt, ended: 'confirmed', ...(mine.urlKey ? {chrome: true, ...mine} : {})};
     if (how === 'confirmed') return owe(job, sent);
-    owe(job, {do: 'answer', job, sent: how === 'yes', at: now(), ...mine});
+    owe(job, {do: 'answer', job, sent: how === 'yes', at: now(), attempt, ...mine});
     if (how === 'yes' && mine.urlKey) owe(job, sent);
   }
   /** This computer starts to fill the job: our server does not start it meanwhile. No answer is fine here: only the Send waits for one. */

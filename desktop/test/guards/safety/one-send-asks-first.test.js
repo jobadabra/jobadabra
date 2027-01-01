@@ -132,6 +132,8 @@ test('after the person\'s "It was not sent" their own Send goes, also when the s
   const {store: next} = r.start();
   await r.fill(next, 's2');
   assert.equal((await next.personPress(URL, 's2', async () => ({ok: true}))).ok, true);
+  const [asked] = r.site.calls.filter(call => call.do === 'send'), heard = r.site.calls.filter(call => call.do === 'answer').at(-1);
+  assert.equal(heard.attempt, asked.attempt, 'the "No" names the Send they were asked about');
   assert.equal(r.kept.sendWords.length, 0);
 });
 

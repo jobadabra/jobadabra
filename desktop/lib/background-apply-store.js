@@ -409,7 +409,7 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (!state?.unsurePress && (state?.state !== 'needs_user_handoff' || state.reason !== 'submission_outcome_unknown')) return null;
       const presses = await reservations(app), said = pressId(state.session, 'not-sent');
       if (!presses.length) await ask('events', 'add', {app_id: app.id, kind: RESERVED, at: new Date(realNow()).toISOString(), source: 'Full automation', source_id: said, changes: {session: state.session}});
-      const at = realNow(); sendOwner.saidNo(url, at);
+      const at = realNow(); sendOwner.saidNo(url, at, state.siteAttempt);
       return save(app, notSentRun(state, {at, now: now(), presses: [...presses, said, ...(state.attempt ? [pressId(state.session, state.attempt)] : [])]}));
     });
   }

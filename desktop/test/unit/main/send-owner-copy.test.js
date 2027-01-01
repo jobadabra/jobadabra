@@ -360,3 +360,15 @@ test('a word owed just as the last one has left goes too, without waiting for th
   owner.tell(URL, 'a1', 'confirmed'); await settle();
   assert.deepEqual(w.of('told').map(body => body.attempt), ['a1', 'b1']);
 });
+
+test('every "No" names the attempt the person was asked about: the saved run\'s, else the last one permitted; also after a press in their own Chrome', async () => {
+  const w = rig(), owner = w.start();
+  await owner.ask(URL, 'a1');
+  owner.saidNo(URL, 5); await settle();
+  assert.equal(w.of('answer').at(-1).attempt, 'a1');
+  await owner.ask(URL, 'a2');
+  owner.saidNo(URL, 6, 'a1'); await settle();   // asked about the older one: the newer is not what they answer for
+  assert.equal(w.of('answer').at(-1).attempt, 'a1');
+  const theirs = rig(), chrome = theirs.start();
+  for (const [how, press] of [['no', 1], ['yes', 2]]) { chrome.chromePressed(URL, {session: 's1', press}); await settle(); chrome.chromeEnded(URL, how); await settle(); assert.equal(theirs.of('answer').at(-1).attempt, theirs.of('told').filter(body => body.ended === 'no_word').at(-1).attempt, how); }
+});
