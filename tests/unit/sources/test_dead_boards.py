@@ -1,5 +1,6 @@
 """A board address that does not exist takes no place, and a stand-in must fit the person's work (2 Jan 2027, random draws #5609/#5542: four made-up
 Bulgarian addresses held every place, and a babysitting site stood in for a board that refused a science search). No AI, DNS or live site."""
+import socket
 import unittest
 import urllib.error
 from unittest import mock
@@ -40,9 +41,11 @@ class Address(unittest.TestCase):
 
     def test_the_same_for_a_failed_look_up_the_fetch_reports(self):
         def fetch(url):
-            raise urllib.error.URLError(__import__('socket').gaierror(8, 'nodename'))
-        with mock.patch.object(careers, 'READER', object()), mock.patch.object(careers, '_address', return_value='unresolved'):
-            self.assertIsNone(board_check.kind(board(1), fetch)[0])
+            raise urllib.error.URLError(socket.gaierror(8, 'nodename'))
+        for offline, said in ((False, 'gone'), (True, None)):
+            with mock.patch.object(careers, 'READER', object()), \
+                    mock.patch.object(careers, '_address', side_effect=lambda host: 'unresolved' if offline or host == 'b1.example' else 'ok'):
+                self.assertEqual(board_check.kind(board(1), fetch)[0], said)
 
 
 class StandIn(unittest.TestCase):
