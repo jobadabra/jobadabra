@@ -70,7 +70,9 @@ function phonesAnswered(storage) {
 }
 /** It is on the other account: Always on is off here and no copy there counts as ours, so the next "Turn on" asks. A delete still owed was for the account it left, and must never reach this one. */
 export function moved(storage) {
-  storage.saveSettings({...phonesAnswered(storage), ...noStore(storage), ...leftBehind(storage.settings()), accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false, ask: undefined}});
+  // A word still owed about a Send goes on without the job's link and claim: they belong to the account it left (lib/send-owner.js).
+  const words = (storage.settings().sendWords || []).map(({urlKey: _link, claim: _claim, chrome: _theirs, ...word}) => word);
+  storage.saveSettings({...(words.length ? {sendWords: words} : {}), ...(storage.settings().sendKeys ? {sendKeys: null} : {}), ...phonesAnswered(storage), ...noStore(storage), ...leftBehind(storage.settings()), accountCheck: null, accountMoved: true, hostedSearch: {...storage.settings().hostedSearch, on: false, copiedAt: '', after: 0, hoursHeld: 0, deleteOwed: false, ask: undefined}});
   log('hosted', 'this computer is on another account now: Always on is off here');
 }
 

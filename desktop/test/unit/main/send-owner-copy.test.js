@@ -1,6 +1,7 @@
 // Guard: safety — with the account's copy on, this computer says it is here only while awake, and each Send names its job so one claim holds for it; off, or with a site that knows none of it, a Send goes as before.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {moved} from '../../../lib/account-move.js';
 import {jobCode} from '../../../lib/job-code.js';
 import {createSendOwner} from '../../../lib/send-owner.js';
 import {accountYes} from '../../../lib/store-consent.js';
@@ -386,4 +387,22 @@ test('a press in their own Chrome that is confirmed before the job\'s link is re
   const none = rig({keyOf: async () => ''}), owner = none.start();
   owner.chromePressed(URL, {session: 's1', press: 1}); owner.chromeEnded(URL, 'confirmed'); await settle();
   assert.deepEqual(none.of('told').map(body => [body.ended, body.chrome, body.urlKey]), [['no_word', undefined, undefined], ['confirmed', undefined, undefined]]);
+});
+
+// Gitar on #5584: a word can carry its own link after this job's entry was dropped (the oldest go first); its mark stays.
+test('a word owed with its own link keeps its Chrome mark when the job\'s entry is gone', async () => {
+  const w = rig(), owner = w.start();
+  w.kept.sendWords = [{do: 'told', job: JOB, attempt: 'a1', ended: 'confirmed', chrome: true, urlKey: KEY}];
+  await owner.renew(); await settle();
+  assert.deepEqual(w.of('told').map(body => [body.chrome, body.urlKey]), [[true, KEY]]);
+});
+
+// Codex on #5584: the link and the claim belong to the account they were made under.
+test('after a move to another account an owed word goes without the job\'s link, claim or mark, and no link is kept', async () => {
+  const w = rig(), owner = w.start();
+  Object.assign(w.kept, {hostedSearch: {on: true}, sendKeys: {[JOB]: {urlKey: KEY, named: 'a1', claim: 'c1', attempt: 'a1'}}, sendWords: [{do: 'told', job: JOB, attempt: 'a1', ended: 'confirmed', chrome: true, urlKey: KEY, claim: 'c1'}]});
+  moved({settings: () => w.kept, saveSettings: patch => Object.assign(w.kept, patch)});
+  assert.equal(w.kept.sendKeys, null);
+  await owner.renew(); await settle();
+  assert.deepEqual(w.of('told'), [{do: 'told', job: JOB, attempt: 'a1', ended: 'confirmed'}]);
 });

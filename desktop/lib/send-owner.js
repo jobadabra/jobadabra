@@ -112,14 +112,36 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     if (sent?.other && sent.attempt) keep(job, {other: sent.attempt});
     return NOT_OUT.has(sent?.ended) || sent?.state === 'not_submitted' ? 'person' : 'sent';
   }
+  // The attempts a permit was asked for and never answered: nothing was pressed for them, though the site may hold the job for one (a lost answer, a quit).
+  const asking = (job, attempt, open) => { const rest = (keys()[job]?.asked || []).filter(one => one !== attempt); if (open || rest.length !== (keys()[job]?.asked || []).length) keep(job, {asked: [...rest, ...(open ? [attempt] : [])].slice(-20)}); };
+  /** Which of those the refusal may be about: the one the site names as another computer's, or any while the Send it holds never ended. */
+  const unpressed = (job, sent) => { const asked = keys()[job]?.asked || []; return sent?.other ? asked.filter(one => one === sent.attempt) : sent?.ended ? [] : asked; };
+  /**
+   * Says that none of them went, each by its name, so it frees that attempt and no other. -> whether the site heard it all.
+   * Why (1 Jan 2027, second read of #5584): such a hold refused every later press, and the "No" that followed named an older attempt, which the site drops: held for good.
+   */
+  async function notPressed(job, attempts) {
+    for (const attempt of attempts) {
+      if (!(await say({do: 'told', job, attempt, ended: 'not_taken', ...closing(job)})).ok) return false;
+      asking(job, attempt);
+    }
+    return true;
+  }
   async function permit(job, attempt, person) {
-    for (let tries = 0; tries < 2; tries++) {
+    let freed = false;
+    for (let tries = 0; tries < 3; tries++) {
       if (!turns.has(job)) { const refused = await take(job); if (refused) return refused; }
-      const got = await say({do: 'send', job, turn: turns.get(job), attempt, ...(person ? {person: true} : {}), ...permitName(job, attempt)});
+      const name = permitName(job, attempt);
+      asking(job, attempt, true);   // noted before the request: a quit while it is on its way leaves it noted too
+      const got = await say({do: 'send', job, turn: turns.get(job), attempt, ...(person ? {person: true} : {}), ...name});
+      if (got.ok || got.status === 409) asking(job, attempt);
       if (got.ok) { if (got.claim) keep(job, {attempt, claim: got.claim}); keep(job, {last: attempt, denied: '', yes: false, other: '', ...(keys()[job]?.blind ? {blind: 0} : {})}); return ''; }   // a repeat permit names no claim: the kept one stays
       if (got.status !== 409) return 'silent';
-      if (got.error !== 'old_turn') return refusal(job, got.sent);
-      turns.delete(job);   // our server had it meanwhile (a sleep, no network): taken again only when it let go
+      if (got.error === 'old_turn') { turns.delete(job); continue; }   // our server had it meanwhile (a sleep, no network): taken again only when it let go
+      const never = freed ? [] : unpressed(job, got.sent);
+      if (!never.length) return refusal(job, got.sent);
+      if (!await notPressed(job, never)) return 'silent';
+      freed = true;
     }
     return 'server';
   }
@@ -168,8 +190,9 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     await looking.get(word.job);
     const kept = keys()[word.job];
     // A press in Chrome is marked so before its link is read; with no link the mark names nothing and stays here.
-    if (!kept?.urlKey) { const {chrome: _theirs, ...plain} = word; return leaving(plain); }
-    if (!kept.pressed) return leaving(word);
+    // A word may carry its own link after this job's entry was dropped: its mark then stays.
+    if (!kept?.urlKey && !word.urlKey) { const {chrome: _theirs, ...plain} = word; return leaving(plain); }
+    if (!kept?.pressed || !kept.urlKey) return leaving(word);
     if (await silentAboutCopy(word.job)) return null;
     if (word.urlKey || !mayName()) return leaving(word);
     if (word.attempt === kept.pressed) keep(word.job, {named: kept.pressed});   // the site claims the job for it: what follows names it
