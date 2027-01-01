@@ -58,7 +58,7 @@ test('a list that could not be loaded says so, and a sign-out the site did not h
 
 test('every word exists in all 7 languages and none names a Mac', async () => {
   const {setLocale} = await import('../../../i18n/index.js');
-  const keys = ['title', 'lead', 'thisComputer', 'added', 'seen', 'signOut', 'confirmTitle', 'confirmBody', 'cancel', 'loadFailed', 'signOutFailed', 'notTold', 'formTitle', 'formLead', 'email', 'signIn', 'wrongCode', 'badAddress', 'offline', 'full', 'waiting', 'refused', 'notHere', 'show', 'again', 'drop', 'dropTitle', 'dropBody', 'whySent', 'whyBig', 'whyUnread', 'ok', 'copy'];
+  const keys = ['title', 'lead', 'thisComputer', 'added', 'seen', 'signOut', 'confirmTitle', 'confirmBody', 'cancel', 'loadFailed', 'signOutFailed', 'notTold', 'formTitle', 'formLead', 'email', 'signIn', 'codeSent', 'wrongCode', 'badAddress', 'offline', 'full', 'waiting', 'refused', 'notHere', 'show', 'again', 'drop', 'dropTitle', 'dropBody', 'whySent', 'whyBig', 'whyUnread', 'ok', 'copy'];
   const english = keys.map(key => t(`accountDevices.${key}`, {date: 'x'}));
   for (const lang of ['de', 'fr', 'it', 'es', 'ro', 'ru']) {
     setLocale(lang);

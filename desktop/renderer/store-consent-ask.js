@@ -4,7 +4,7 @@ import {date} from '../i18n/format.js';
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 import {askConsent} from './consent-ask.js';
-import {PHONE_COPY_WORDS, STORE_WORDS} from './store-consent-words.js';
+import {PHONE_COPY_WORDS, PHONE_MOVED_WORDS, STORE_WORDS} from './store-consent-words.js';
 
 let said = () => {};
 /** The app's pop-up for a kept Allow (handed in by app.js through store-ask-once.js bindStoreToast). */
@@ -23,8 +23,8 @@ export async function askStore({pilot = window.pilot, ask = askConsent, announce
 export async function askPhoneCopy(id, {pilot = window.pilot, ask = askConsent, closed = false, waits = said} = {}) {
   if (!await pilot.storeConsentOpen()) return closed;
   // Which phone, in the list's own words: two entries can be the same model (1 Jan 2027).
-  const phone = (await pilot.phoneState?.().catch(() => null))?.phones?.find(one => one.id === id);
-  if (await ask(phone ? {...PHONE_COPY_WORDS, lines: [`${phone.name} · ${t('pagesPhone.connected', {day: date(phone.allowed, {day: 'numeric', month: 'short'})})}`]} : PHONE_COPY_WORDS) !== true) return false;
+  const state = await pilot.phoneState?.().catch(() => null), phone = state?.phones?.find(one => one.id === id), words = state?.moved ? PHONE_MOVED_WORDS : PHONE_COPY_WORDS;
+  if (await ask(phone ? {...words, lines: [`${phone.name} · ${t('pagesPhone.connected', {day: date(phone.allowed, {day: 'numeric', month: 'short'})})}`]} : words) !== true) return false;
   const done = await pilot.phoneStoreAccess(id, true).catch(() => null);
   if (done?.waiting) waits({title: t('pagesPhone.readsWaiting')});   // an immediate sign: the row says the same
   return done?.ok === true ? true : 'failed';
