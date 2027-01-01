@@ -10,7 +10,6 @@ The app sets JOBADABRA_CONFIG_DIR / JOBADABRA_DATA_DIR / JOBADABRA_PROFILE_FILE,
 here reads and writes the user's own folder. Output is one JSON document on stdout.
 """
 import argparse
-import contextlib
 import json
 import os
 from datetime import datetime, timezone
@@ -31,7 +30,7 @@ from .desktop_strategy import (COMPONENTS, mark_outdated, profile_for_scores, GO
                                feeds_remote_wanted, strategy)
 
 from .desktop_tracker import (
-    _tracker, _unapply, _not_submitted, _places_now, _clear_jobs,
+    _tracker, _unapply, _not_submitted, _places_now, _clear_jobs, as_person,
     _rescore_outdated, _refresh_locations, _tune,
 )
 from . import desktop_tailored
@@ -74,14 +73,18 @@ def _parse_args(argv):
     marking = sub.add_parser('status')
     marking.add_argument('url')
     marking.add_argument('status', choices=STATUSES)
-    marking.add_argument('--person', action='store_true')   # a screen, a button or the phone, never a run: on the account's store it wins over a run's
     marking.add_argument('--on', default=None)   # an Applied's day, YYYY-MM-DD (Applying's "If yes, when?"); else today
     undoing = sub.add_parser('undo-dismiss')   # the Undo of a dismissal: back to the stage it had
     undoing.add_argument('url')
     undoing.add_argument('--to', default='')
-    sub.add_parser('unsave').add_argument('url')   # a save taken back on the person's iPhone: only while nothing is prepared
-    sub.add_parser('unapply').add_argument('url')  # a session ended without a submission: Applying -> Kit ready
-    sub.add_parser('not-submitted').add_argument('url')  # an Applied was wrong: back to Applying (never a stage with evidence)
+    unsaving = sub.add_parser('unsave')
+    unsaving.add_argument('url')   # a save taken back on the person's iPhone: only while nothing is prepared
+    unapplying = sub.add_parser('unapply')
+    unapplying.add_argument('url')  # a session ended without a submission: Applying -> Kit ready
+    unsent = sub.add_parser('not-submitted')
+    unsent.add_argument('url')  # an Applied was wrong: back to Applying (never a stage with evidence)
+    for writes in (marking, undoing, unsaving, unapplying, unsent):   # --person: a screen, a button or the phone, never a run
+        writes.add_argument('--person', action='store_true')
     sub.add_parser('posting').add_argument('code')
     sub.add_parser('postings').add_argument('codes', nargs='+')   # the start of several jobs' postings at once: {code: text}, for the copy on the person's iPhone
     sub.add_parser('calendar')   # the Calendar's jobs: Applications rows only, no search cache (a fraction of `jobs`)
@@ -335,7 +338,7 @@ def _status(db, args):
     tracker = _tracker()
     from .stores import open_stores
     stores = open_stores(tracker=tracker)
-    with stores.by_person() if args.person else contextlib.nullcontext():
+    with as_person(stores, args):
         return set_status(db, args.url, args.status, stores, **({'on': args.on} if args.on else {})), False
 
 
@@ -343,14 +346,14 @@ def _status(db, args):
 def _undo_dismiss(db, args):
     from .stores import open_stores
     stores = open_stores(tracker=_tracker())
-    with stores.by_person():
+    with as_person(stores, args):
         return undo_dismiss(db, args.url, args.to, stores), False
 
 
 def _unsave(db, args):
     from .stores import open_stores
     stores = open_stores(tracker=_tracker())
-    with stores.by_person():
+    with as_person(stores, args):
         return unsave(db, args.url, stores), False
 
 

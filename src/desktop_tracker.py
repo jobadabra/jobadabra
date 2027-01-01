@@ -1,4 +1,6 @@
 # Tracker-backed command handlers for the desktop JSON dispatcher.
+import contextlib
+
 
 
 # -> the tracker only for commands that previously reached the tracker branch.
@@ -7,13 +9,19 @@ def _tracker():
     return Tracker.from_env()
 
 
+def as_person(stores, args):
+    """The store's `by_person()` when the window passed --person (the person's own press), else nothing: a run's change is never theirs."""
+    return stores.by_person() if getattr(args, 'person', False) else contextlib.nullcontext()
+
+
 # -> the result of reverting an unfinished application.
 def _unapply(db, args):
     tracker = _tracker()
     from .stores import open_stores, rules
     stores = open_stores(tracker=tracker)  # Notion when connected, else this Mac's store: no gate
     try:
-        outcome = rules.revert_applying(stores, args.url)
+        with as_person(stores, args):
+            outcome = rules.revert_applying(stores, args.url)
     except Exception as error:  # noqa: BLE001 — shown to the user; nothing changed
         return {'ok': False, 'error': f'Your job tracker could not be updated ({type(error).__name__}); nothing changed. Try again.'}, True
     return {'ok': True, 'notion': outcome}, True
@@ -27,7 +35,8 @@ def _not_submitted(db, args):
     # The owner says an Applied was wrong. Only a bare Applied is undone, and its false 📈 event goes with
     # it, so the application's timeline does not keep a submission that never happened (1 Oct 2026).
     try:
-        outcome, row = rules.revert_unsubmitted(stores, args.url)
+        with as_person(stores, args):
+            outcome, row = rules.revert_unsubmitted(stores, args.url)
         dropped = stores.events.archive(row['id'], 'Applied') if outcome == rules.UPDATED and row else 0
     except Exception as error:  # noqa: BLE001 — shown to the user; nothing changed
         return {'ok': False, 'error': f'Your job tracker could not be updated ({type(error).__name__}); nothing changed. Try again.'}, True
