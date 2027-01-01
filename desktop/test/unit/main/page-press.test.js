@@ -116,7 +116,7 @@ for (const order of ['before the hand-over', 'after the hand-over', 'never']) {
     const refused = () => store.pressRefused(URL, chrome);
     await store.pressedInChrome(URL, {...chrome, view: true});
     if (order === 'before the hand-over') await refused();
-    await store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period']);
+    await store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period'], NOW);
     if (order === 'after the hand-over') await refused();
     const names = told.map(([name]) => name);
     assert.ok(names.lastIndexOf('ended') > names.lastIndexOf('pressed'), `our site is left with an open press: ${names}`);
@@ -131,7 +131,7 @@ for (const order of ['before the hand-over', 'after the hand-over', 'never']) {
 test('a named refusal of this form settles no other press: one in their own Chrome still holds the Send', async () => {
   const {store} = await ready();
   await store.pressedInChrome(URL, {session: 'their-chrome', press: NOW - 60000});
-  await store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period']);
+  await store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period'], NOW);
   await store.resume(URL, SESSION, OWNER);
   await store.ready(URL, SESSION, OWNER, judged);
   assert.equal((await appSend(store)).pressed, 0);
@@ -170,9 +170,9 @@ test('a Full automation item waiting to send has its button named for the view, 
 });
 
 // Why (1 Jan 2027, Server applying's re-read; A34: a sent form may come back empty): a refusal of a later press freed the earlier one, which may have sent it.
-for (const [how, refuse] of [['a field named', store => store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period'])],
+for (const [how, refuse] of [['a field named', store => store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period'], NOW)],
   ['the extension\'s "refused"', store => store.pressRefused(URL, chrome)],
-  ['both, "refused" first', async store => { await store.pressRefused(URL, chrome); await store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period']); }]]) {
+  ['both, "refused" first', async store => { await store.pressRefused(URL, chrome); await store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period'], NOW); }]]) {
   test(`a later press refused (${how}) frees only itself: the earlier one still holds, here and at our site`, async () => {
     const {store, told} = await ready();
     await store.pressedInChrome(URL, {session: SESSION, press: NOW - 60000, view: true});
@@ -198,3 +198,16 @@ test('a click still being written when a Send starts holds that Send', async () 
     await clicked;
   }
 });
+
+// Why (1 Jan 2027): the refused press may be one nobody noted (Enter in a field). An earlier click may have sent the application, so it stays.
+for (const [what, which] of [['a press nobody noted', NOW], ['a hand-over that names no press', 0]]) {
+  test(`a named refusal of ${what} frees no earlier click`, async () => {
+    const {store, told} = await ready();
+    await store.pressedInChrome(URL, {session: SESSION, press: NOW - 60000, view: true});
+    await store.handoff(URL, SESSION, OWNER, 'submission_outcome_unknown', undefined, '', 'form', 0, ['Notice period'], which);
+    assert.deepEqual(told.filter(([name]) => name === 'ended'), []);
+    await store.resume(URL, SESSION, OWNER);
+    await store.ready(URL, SESSION, OWNER, judged);
+    assert.equal((await appSend(store)).pressed, 0);
+  });
+}

@@ -116,7 +116,7 @@ export function createSubmitWatch(ctx) {
   // The person is asked, or told what the page was. A page that is not clearly refused or moved on is looked at once more when it changes.
   // `mayLook`: the press has had one AI read at most; the later read is its second and last.
   async function handOver(tabId, word, reading, gate, pressAt, mayLook, missing = []) {
-    await backgroundChallenge(tabId, 'submission_outcome_unknown', word, Date.now(), false, 0, missing);
+    await backgroundChallenge(tabId, 'submission_outcome_unknown', word, Date.now(), false, 0, missing, pressAt);
     if (mayLook && (word === '' || word === 'form')) lookLater(tabId, reading, gate, pressAt, word, missing.length > 0).catch(error => decide('submitted', `the later look failed: ${error.message}`, {host: gate.host}));
     const {left, statuses} = await trafficSince(tabId, pressAt);
     decide('submitted?', 'what left the page after the press', {host: gate.host, path: gate.path, after: word, left, statuses: statuses.join(' ')});
@@ -136,7 +136,7 @@ export function createSubmitWatch(ctx) {
       last = text;
       if (!now || text === seen || still < 1) continue;   // unchanged, or still changing
       const looked = await askAboutOutcome(tabId, tab, now, gate, pressAt, {late: true});
-      if (looked.read && !named) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, Date.now(), false, 0, looked.missing);
+      if (looked.read && !named) await backgroundChallenge(tabId, 'submission_outcome_unknown', looked.after, Date.now(), false, 0, looked.missing, pressAt);
       return;
     }
     if (word === 'form' && !named) await settleUnsent(tabId, gate, pressAt);

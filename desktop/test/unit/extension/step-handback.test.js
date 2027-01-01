@@ -118,3 +118,11 @@ for (const mode of ['fill', 'auto']) {
     assert.equal(page.presses, 1);
   });
 }
+
+// Why (1 Jan 2027): the app frees the press the page refused, and only that one, so the hand-over has to name it.
+test('a hand-over naming a missing field says which press it was about', async t => {
+  const {background} = await install(t, 'fill');
+  await background.backgroundChallenge(9, 'submission_outcome_unknown', 'form', 0, false, 0, ['Notice period'], 4321);
+  const told = page.told.find(body => body.action === 'manual');
+  assert.deepEqual([told.missing, told.press], [['Notice period'], 4321]);
+});

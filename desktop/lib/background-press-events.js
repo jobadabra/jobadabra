@@ -85,13 +85,12 @@ export function createPressEvents({ask, serial, realNow, pressLines, sendOwner, 
   /** The person's "No, it wasn't": every press open now is answered by it. */
   const settleOpen = async app => settle(app, await openPresses(app), 'Your Submit in Chrome');
   /**
-   * The page named what it needs: that refuses the run's latest press only. An earlier one with no word may have sent the application (a sent form may come back empty), so it stays open.
+   * The page named what it needs: that refuses the press the extension was watching (`press`, its moment) only. Any other with no word may have sent the application (a sent form may come back
+   * empty), so it stays open; so does every one when the hand-over names none.
    * -> {left: a press of this job is still open, at: this run's latest open one, 0 for none}.
    */
-  const settleRefused = async (app, session) => {
-    const all = (await ask('events', 'list', {kind: PRESSED})).filter(event => event.app_id === app.id && event.changes?.session === session);
-    const latest = Math.max(0, ...all.map(event => event.changes.press));
-    await settle(app, (await openPresses(app)).filter(each => each.session === session && each.press >= latest - ONE_PRESS_MS), 'Your Submit in Chrome');
+  const settleRefused = async (app, session, press) => {
+    await settle(app, (await openPresses(app)).filter(each => each.session === session && press > 0 && Math.abs(each.press - press) <= ONE_PRESS_MS), 'Your Submit in Chrome');
     const open = await openPresses(app);
     return {left: open.length > 0, at: latestOpen(open, session)};
   };
