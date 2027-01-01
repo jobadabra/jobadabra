@@ -204,3 +204,15 @@ test('a failed pick is logged with its reason and without the form\'s text', asy
   assert.match(logged[0][1], /menu choice not picked: \$\.choice: /);
   assert.ok(!/Secret|Madam/.test(JSON.stringify(logged)));
 });
+
+// Why (31 Dec 2026, three employers' forms in a measured server run): "I have read the Candidates Privacy Policy." with "Yes" as its only option was judged not to be an agreement, and the required box stayed empty.
+test("a lone affirmative under an acknowledgement is that agreement; a lone option under a factual question still is not", async () => {
+  // The fake model does what its instructions say: a lone "Yes" is agreed to only when they call an acknowledgement's one option an agreement, and the question is one. It fails on the prompt before this.
+  const client = {messages: {create: async request => {
+    const agreement = /itself the acknowledgement or acceptance of a notice or policy[^.]*its one affirmative option[^.]*is that agreement/.test(request.system) && JSON.stringify(request.messages).includes('I have read');
+    return {stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify({choice: 'Yes', agreement})}]};
+  }}};
+  const pick = async label => (await pickOption(memory(), {label, value: 'Yes', options: ['Yes'], consent: true}, {client})).choice;
+  assert.equal(await pick('I have read the Candidates Privacy Policy.'), 'Yes');
+  assert.equal(await pick('I have the right to work here.'), '', 'a model that says it is no agreement is obeyed');
+});
