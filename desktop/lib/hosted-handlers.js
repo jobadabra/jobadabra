@@ -22,6 +22,7 @@ import * as consent from './cloud-consent-site.js';
 import * as storeConsent from './store-consent.js';
 import {cloudYes} from './cloud-consent.js';
 import {sending} from './quit-always-on.js';
+import {finishDeleteWith, movedUnseen, seen, settled} from './account-move.js';
 import {heldThere} from './restore.js';
 import {registerRestoreHandlers} from './restore-handlers.js';
 
@@ -41,12 +42,17 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     powerMonitor?.on('resume', () => { moments.note(); if (moments.next()) toWindow('hostedMoment'); });
     onSearchDone(info => { moments.searched(info); if (moments.next()?.moment === 'first') toWindow('hostedMoment', info.trigger === 'first'); });
   }
-  const erased = async work => { await hosted.pullInbox(storage, engine).catch(() => {}); const done = await eraseKeepingResults(storage, cloudRunsOf(storage), work); if (done.ok || done.partly) await phoneTelegram.turnOff(storage).catch(() => {}); return done; };   // what our servers found is fetched first, and what they sent is collected before and after their copies go
+  const erased = async work => {
+    await hosted.settleAccount(storage, {}, {atOnce: true});
+    if (movedUnseen(storage)) return {ok: false, stored: true};   // before anything else asks the site: the press was for the account it left (lib/account-move.js)
+    await hosted.pullInbox(storage, engine).catch(() => {}); const done = await eraseKeepingResults(storage, cloudRunsOf(storage), work); if (done.ok || done.partly) await phoneTelegram.turnOff(storage).catch(() => {}); return done; };   // what our servers found is fetched first, and what they sent is collected before and after their copies go
+  if (!DEMO) finishDeleteWith(() => erased(() => hosted.deleteData(storage)));   // before a code moves this computer to another account (lib/email-join.js)
   const demoFirst = DEMO && process.env.JOBADABRA_DEMO_MOMENT === 'first';   // a picture and the window test of the question after the first search
   let demoShown = false;
   ipcMain.handle('hostedMoment', async () => (DEMO ? (demoFirst && !demoShown ? {moment: 'first', latest: true} : null) : moments.next()));
   ipcMain.handle('hostedMomentShown', async (_, name) => { if (DEMO) demoShown = true; else if (MOMENTS.includes(name)) moments.shown(name); return {ok: true}; });
   ipcMain.handle('hostedState', async () => {
+    if (!DEMO) { await hosted.settleAccount(storage).catch(() => {}); seen(storage); }   // before the card is drawn: which account is this (lib/account-move.js)
     const [open, schedule] = await Promise.all([DEMO ? true : hosted.isOpen(storage), !DEMO && hosted.state(storage).on ? hosted.schedule(storage) : null]);   // together: one slow answer does not wait for the other
     return {...hosted.state(storage), awayDays: PAUSE_AFTER_DAYS, canRun: !DEMO && hosted.canRun(storage), canGetKey: DEMO ? demoFirst : hosted.canGetKey(storage), shared: DEMO ? 'alex@example.com' : consented(storage) ? emailOf(storage) : '', available: !DEMO, open, schedule};
   });
@@ -62,10 +68,11 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     const key = await hosted.ensureKey(storage), {version: asks, copy} = key.ok ? await consent.askFirst(storage) : {version: 0, copy: false};
     // Another computer of this person has Always on: turning it on here would write over that copy, so the window asks first ("Restore it, or replace it?").
     const held = given?.replace !== true && await heldThere(storage);
-    if (held) return {ok: false, stored: true};
+    if (held) return {ok: false, stored: true, restore: held === 'restore'};
     if (held === null) return {ok: false, error: displayText({}, hosted.NO_ANSWER)};   // not known whether a copy would be written over: nothing is sent
     if (asks && given?.agreed !== asks) return {ok: false, needsConsent: asks, copy};
     const was = mail.modeOf(storage);
+    if (given?.replace) settled(storage);   // "Replace it": the person knows that a copy is there
     sending(storage);
     const done = await turnOnShared(storage, given || {});   // the Notifications address (#1711); one typed in the setup step becomes it
     if (done.ok && asks) { const kept = await consent.answer(storage, true, {copy: copy && given.agreedCopy === true}); if (!kept.ok) appLog('cloud', 'the yes was not kept: asked again at the next start', {status: kept.status || 0}); }

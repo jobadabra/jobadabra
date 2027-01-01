@@ -14,6 +14,7 @@ import {toConfirm} from '../notify-words.js';
 import {slot} from '../popup-slot.js';
 import {settingDone, settingMailed, settingRefused} from '../setting-save.js';
 import {openNotifications} from './notify-commands.js';
+import {turnOnAfterJoin} from './joined-always-on.js';
 
 const PLACE = {card: 'notify'};
 const LOOK_MS = 5000;
@@ -97,10 +98,11 @@ async function enter(stop = null) {
   for (const button of buttons) button.disabled = true;
   const result = await window.pilot.notifyJoin($('confirm-email-code').value, {stop}).catch(error => ({ok: false, error: error.message}));
   for (const button of buttons) button.disabled = false;
-  if (result.ok) return finish();
+  if (result.ok) { finish(); return turnOnAfterJoin(result); }
   if (result.choose) return drawChoice(result.choose);
   if (choice) draw(now);
   settingRefused(result.error, {target: PLACE});
+  return turnOnAfterJoin(result);
 }
 
 async function again() {
