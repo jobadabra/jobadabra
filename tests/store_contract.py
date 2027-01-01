@@ -39,6 +39,12 @@ class StoreContract(RunsContract):
     def setUp(self):
         self.s = self.make()
 
+    match_fields = base.MATCH_FIELDS   # the account's store adds base.ACCOUNT_MATCH_FIELDS
+
+    def test_an_account_only_field_is_kept_by_the_account_and_ignored_by_the_others(self):
+        self.s.matches.upsert({**JOB, 'fit': 70, 'posting_text': 'Made up'})
+        self.assertEqual(self.s.matches.get(JOB['url']).get('posting_text'), 'Made up' if 'posting_text' in self.match_fields else None)
+
     def assertRecord(self, row, fields):
         self.assertEqual(set(row), set(fields), 'a record has exactly its fields')
 
@@ -259,7 +265,7 @@ class StoreContract(RunsContract):
 
     def test_a_match_is_upserted_by_url_and_its_status_set(self):
         row = self.s.matches.upsert({**JOB, 'fit': 70, 'status': 'New'})
-        self.assertRecord(row, base.MATCH_FIELDS)
+        self.assertRecord(row, self.match_fields)
         self.s.matches.upsert({**JOB, 'url': JOB['url'] + '/', 'fit': 85})
         self.assertEqual([(m['fit'], m['status']) for m in self.s.matches.list()], [(85, 'New')])
         self.assertEqual(self.s.matches.get(JOB['url'] + '/')['fit'], 85)   # by its key, whatever the slash
@@ -314,7 +320,7 @@ class StoreContract(RunsContract):
         job = {**scored('https://jobs.example/facts', 81), 'ai': AI}
         self.s.matches.sync(db, [job])
         [row] = self.s.matches.list()
-        self.assertRecord(row, base.MATCH_FIELDS)
+        self.assertRecord(row, self.match_fields)
         self.assertEqual({k: row[k] for k in ('tier', 'confidence', 'seniority', 'languages', 'salary', 'recruiter', 'technologies',
                                              'role_family', 'scoring_method', 'work_mode')},
                          {'tier': 'Strong', 'confidence': 'High', 'seniority': 'Senior', 'languages': ['English', 'German +'],

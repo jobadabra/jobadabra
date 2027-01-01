@@ -27,6 +27,7 @@ import {mailOffEnv} from './mail-choices.js';
 import {euresOn} from './eures-on.js';
 import {guestEnv} from './linkedin-guest-on.js';
 import {CONFIG_FILES, cleanConfigFiles, copyWithoutNotes} from './config-text.js';
+import {SITE} from './updater.js';
 
 export const REPO = ROOT;
 const OVERRIDE = process.env.JOBADABRA_MODEL_OVERRIDE;   // set only by the end-to-end journey (desktop/e2e): every step on one cheap model
@@ -90,6 +91,14 @@ const logFiles = () => ({
   ...(requestLog.logPath() ? {JOBADABRA_NOTION_LOG: requestLog.logPath()} : {}),
   ...(sentLog.logPath() ? {JOBADABRA_SENT_LOG: sentLog.logPath()} : {}),
 });
+/** The account's database (lib/store/device.js): the engine opens it with this computer's own token, into the cache of the signed-in account. */
+function accountEnv(storage, settings) {
+  if (settings.store !== 'server') return {};
+  const pairs = [['JOBADABRA_DEVICE_TOKEN', 'JOBADABRA_DEVICE_TOKEN'], ['JOBADABRA_ACCOUNT_ID', 'JOBADABRA_DEVICE_ACCOUNT']];
+  // The engine reaches the same site as the app: a run pointed at another one (a test's stand-in) must not send to ours.
+  return {JOBADABRA_SITE: SITE, ...Object.fromEntries(pairs.map(([variable, name]) => [variable, storage.secret(name)]).filter(([, value]) => value))};
+}
+
 /** The env protocol number the app sends; src/paths.py ENV_VERSION is the engine's minimum. Bump both together (test/unit/main/env-version.test.js). */
 export const ENV_VERSION = 1;
 export function pipelineEnv(storage, parent = process.env) {
@@ -137,6 +146,7 @@ export function pipelineEnv(storage, parent = process.env) {
   if (settings.store === 'sqlite') {
     for (const [variable, name] of Object.entries(LOCAL_TEXTS)) env[variable] = storage.path(name);
   }
+  Object.assign(env, accountEnv(storage, settings));
   // Free AI (lib/ai-free.js): the Python SDK follows ANTHROPIC_BASE_URL like the app's.
   if (aiFree.isOn(settings)) env.ANTHROPIC_BASE_URL = aiFree.FREE_BASE; else delete env.ANTHROPIC_BASE_URL;
   // The end-to-end journey (desktop/e2e) sends the engine's AI calls through its own slow proxy to reproduce a slow AI; never set for a user.

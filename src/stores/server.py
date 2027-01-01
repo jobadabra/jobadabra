@@ -2,7 +2,7 @@
 
 Spec: ~/Documents/jobadabra/ONE-DATABASE.md piece 2, and ONE-DATABASE-API.md (contract v1). Not registered in ADAPTERS yet: the site's side is not built, so nothing can choose it.
 A `site` is any object with sync(ops, since, store) -> the POST /api/store/sync answer {store, results, changes, rev, more}; it raises OSError while the site cannot be
-reached (offline, 503, 429), SignedOut on 401 and StoreChanged on 409. Not here yet: the HTTP `site` and signing in, files (their own route), settings and documents, `age` on stage and status (callers do not
+reached (offline, 503, 429), SignedOut on 401 and StoreChanged on 409; the real one is src/stores/site_http.py. Files and settings rows: server_files.py. Not here yet: documents, `age` on stage and status (callers do not
 say yet whether a person set them), and the sentences the person reads after a 401 or a 409.
 Guarded by tests/unit/stores/test_store_server.py (the contract suite plus the queue and the refresh).
 """
@@ -15,11 +15,11 @@ import os
 import time
 import uuid
 
-from . import base, sqlite
+from . import base, server_files, server_signout, sqlite
 
-# The cache's tables that go to the account: table -> the column a row is known by. `files` go by their own route (later).
+# The cache's tables that go to the account: table -> the column a row is known by. `files` go by their own route (server_files.py).
 KEYS = {'applications': 'id', 'events': 'id', 'matches': 'url_key', 'interviews': 'id', 'insights': 'id', 'employers': 'id',
-        'agent_runs': 'id', 'cron_runs': 'id'}
+        'agent_runs': 'id', 'cron_runs': 'id', 'settings': 'id'}
 ARCHIVABLE = ('events', 'interviews')
 NEEDS_URL_KEY = ('applications', 'matches')
 BATCH = 200   # the site's limit of ops in one call
@@ -91,6 +91,7 @@ LAYOUT = """
     CREATE TABLE IF NOT EXISTS sync_seen (tbl TEXT NOT NULL, key TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, data TEXT, PRIMARY KEY (tbl, key));
     CREATE TABLE IF NOT EXISTS sync_aside (seq INTEGER PRIMARY KEY AUTOINCREMENT, op TEXT NOT NULL, answer TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sync_mark (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS settings (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     CREATE TEMP TABLE IF NOT EXISTS applying (yes INTEGER);
 """
 
@@ -148,6 +149,8 @@ class Sync:
                 op['set'] = {'app_id': was['app_id'], 'name': was['name']}
         else:
             changed = {name: value for name, value in data.items() if was is None or was.get(name) != value}
+            if table == 'settings' and was is not None:
+                changed.update({name: None for name in was if name not in data})   # a row is replaced whole
             if not changed:
                 return
             # A new row says it was empty before: where the site already holds this job, it keeps what it has and takes what it lacks.
@@ -177,6 +180,9 @@ class Sync:
             for row in noted:
                 self.queue(row['tbl'], row['key'], self._current(row['tbl'], row['key']))
             self.db.execute('DELETE FROM sync_dirty')
+
+    def known_store(self):
+        return self._mark('store', None)
 
     def _mark(self, name, default):
         found = self.db.execute('SELECT value FROM sync_mark WHERE name = ?', (name,)).fetchone()
@@ -249,6 +255,10 @@ class Sync:
         log.warning('The account began its data anew: %d unsent change(s) were set aside and not sent', len(unsent))
         self._empty()
 
+    def forget(self):
+        """This computer was signed out (server_signout.py)."""
+        server_signout.drop_copy(self, (*KEYS, 'sections', 'sync_dirty'))
+
     def _call(self, ops):
         """One call to the site -> its answer, or None: not reached, busy, signed out (`signed_out` says so), or begun anew."""
         try:
@@ -257,13 +267,14 @@ class Sync:
             self._begin_again()
             return None
         except SignedOut:
-            self.signed_out = True
+            self.forget()
             return None
         except OSError:
             return None
         self.signed_out = False
         with self.db:
             self._set_mark('store', got['store'])
+            self._set_mark('out', False)
         return got
 
     def _answered(self, rows, ops, results):
@@ -322,7 +333,7 @@ class Sync:
                 since, held_back = 0, None
                 continue
             except SignedOut:
-                self.signed_out = True
+                self.forget()
                 return False
             except OSError:
                 return False
@@ -342,6 +353,7 @@ class Sync:
             since = got['rev']
             with self.db:
                 self._set_mark('store', got['store'])
+                self._set_mark('out', False)
                 self._set_mark('upto', since if held_back is None else min(since, held_back))
             if not got['more']:
                 return True
@@ -393,6 +405,11 @@ class Sync:
                 self.db.execute(f'DELETE FROM {table} WHERE {KEYS[table]} = ?', (key,))
         elif table == 'matches':
             self.stores.matches._write(key, data)
+        elif table == 'settings':
+            with self.db:
+                kept = {name: value for name, value in data.items() if value is not None}
+                self.db.execute('INSERT INTO settings (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data',
+                                (key, json.dumps(kept, ensure_ascii=False)))
         else:
             getattr(self.stores, table)._write(data)
 
@@ -431,15 +448,19 @@ class _Stores(base.Stores):
             self.sync.person = False
 
 def open_store(env=None, site=None):
-    """`env` as the sqlite store's, plus JOBADABRA_ACCOUNT_ID. `site`: see the module's head; without one every change waits in the queue."""
+    """`env` as the sqlite store's, plus JOBADABRA_ACCOUNT_ID and JOBADABRA_DEVICE_TOKEN. `site`: see the module's head; with neither one nor a token every change
+    waits in the queue."""
     env = cache_env(os.environ if env is None else env)
+    if site is None and env.get('JOBADABRA_DEVICE_TOKEN'):
+        from .site_http import SITE, HttpSite   # it names this module's exceptions
+        site = HttpSite(env['JOBADABRA_DEVICE_TOKEN'], env.get('JOBADABRA_SITE') or SITE)
     cache = sqlite.open_store(env)
     db, folder = cache.applications.db, sqlite.root(env)
-    cache.applications = Applications(db, folder / 'files')
+    cache.applications, cache.matches = Applications(db, folder / 'files'), server_files.Matches(db)
     sync = Sync(db, cache, site or _Unreached(), folder)
     entities = {name: _Sent(getattr(cache, name), sync) for name in ENTITIES}
     stores = _Stores(name='server', **entities)
-    stores.sync = sync
+    stores.sync, stores.files, stores.settings = sync, server_files.Files(sync), server_files.Settings(sync)
     return stores
 
 

@@ -17,6 +17,26 @@
    "methods": ["POST"]
   },
   {
+   "path": "/api/store/file",
+   "kind": "app",
+   "methods": ["POST"]
+  },
+  {
+   "path": "/api/device/start",
+   "kind": "app",
+   "methods": ["POST"]
+  },
+  {
+   "path": "/api/device/verify",
+   "kind": "app",
+   "methods": ["POST"]
+  },
+  {
+   "path": "/api/device",
+   "kind": "app",
+   "methods": ["GET", "DELETE"]
+  },
+  {
    "path": "/api/store/consent",
    "kind": "app",
    "methods": ["GET", "PUT", "DELETE"]

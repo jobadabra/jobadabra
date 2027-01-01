@@ -307,7 +307,7 @@ class Matches:
     def upsert(self, job):
         key = base.url_key(job['url'])
         row = self._one(key) or base.record(self.fields, {'id': self._id(key), 'first_seen': _now()})
-        row.update(_known(self.fields, {k: v for k, v in job.items() if k not in ('id', 'last_update')}), last_update=_now())
+        row.update(_known(self.fields, {k: v for k, v in base.held(self.fields, job).items() if k not in ('id', 'last_update')}), last_update=_now())
         return self._write(key, row)
 
     def set_status(self, url, status):
