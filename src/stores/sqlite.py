@@ -146,7 +146,7 @@ class _Table(sqlite_rows.Placed):
         return self._write(row)
 
 
-class Applications(_Table):
+class Applications(sqlite_rows.PlacedJob, _Table):
     table, fields = 'applications', base.APPLICATION_FIELDS
 
     def __init__(self, db, files):

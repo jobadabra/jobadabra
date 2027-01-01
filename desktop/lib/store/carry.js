@@ -39,7 +39,7 @@ function rows(storage, boards) {
       apply: theirs => storage.saveSettings({acceptConsents: theirs.acceptConsents === true, clickDropdowns: theirs.clickDropdowns === true,
         ...(theirs.allowIneligible !== true && {apply: {...storage.settings().apply, allowIneligible: false}})})},
     preferences: {data: plain(settingsThatGo(settings)), empty: data => !Object.keys(data).length,
-      apply: ({apply, accountAutomation, ...theirs}) => storage.saveSettings(theirs)},
+      apply: theirs => { const {apply, accountAutomation, ...own} = settingsThatGo(theirs); storage.saveSettings(own); }},   // an account's row can never say which store is the home, or what was agreed
     // These two are what this Mac's AI judged: another Mac's are added to, never replaced.
     permit_questions: {data: {permit: sorted(permit), anyCountry: sorted(placeless)},
       join: theirs => ({permit: sorted([...(theirs.permit || []), ...permit]), anyCountry: sorted([...(theirs.anyCountry || []), ...placeless])})},

@@ -6,8 +6,6 @@ from pathlib import Path
 
 from . import base
 
-from . import base
-
 
 class Placed:
     """Only the move home calls these: a record keeps its own id and every field (place), and one its source no longer has goes (drop)."""
@@ -24,6 +22,19 @@ class Placed:
             return
         with self.db:
             self.db.execute(f'DELETE FROM {self.table} WHERE id = ?', (row_id,))
+
+
+class PlacedJob(Placed):
+    def only(self, app_id, sections, files):
+        """Takes off a job what its source no longer has: every section and file not named. The job itself stays, as the account deletes none it sent (move.py)."""
+        gone = {row['name'] for row in self.db.execute('SELECT name FROM files WHERE app_id = ?', (app_id,))} - set(files)   # not files(): the account's fetches what lacks here
+        with self.db:
+            for name in set(self.sections(app_id)) - set(sections):
+                self.db.execute('DELETE FROM sections WHERE app_id = ? AND name = ?', (app_id, name))
+            for name in gone:
+                self.db.execute('DELETE FROM files WHERE app_id = ? AND name = ?', (app_id, name))
+        for name in gone:
+            (self._folder(app_id) / name).unlink(missing_ok=True)
 
 
 class PlacedByLink:

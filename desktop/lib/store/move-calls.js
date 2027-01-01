@@ -6,12 +6,12 @@ import {signedIn} from './device.js';
 const TIMEOUT_MS = 30_000;
 
 /** `act`: 'state' | 'begin' | 'commit' | 'drop'. -> {ok: true, state, store, moveId, …} or {ok: false, status, error, why}; status 0: no answer, so whether it was done there is not known. Never throws. */
-export async function moveCall(storage, act, {moveId = '', to = '', counts = null} = {}, {fetcher = fetch} = {}) {
+export async function moveCall(storage, act, {moveId = '', to = '', counts = null, lost = false} = {}, {fetcher = fetch} = {}) {
   const {token} = signedIn(storage);
   if (!token) return {ok: false, status: 401, error: 'signed out', why: ''};
   try {
     const answer = await fetcher(`${SITE}/api/store/move`, {method: 'POST', redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS), headers: {'content-type': 'application/json', authorization: `Bearer ${token}`},
-      body: JSON.stringify({do: act, ...(moveId && {moveId}), ...(to && {to}), ...(counts && {counts})})});
+      body: JSON.stringify({do: act, ...(moveId && {moveId}), ...(to && {to}), ...(counts && {counts}), ...(lost && {lost})})});
     const said = await answer.json().catch(() => null);
     if (answer.ok && said?.ok) return said;
     // A 200 that is not the site's own answer (a proxy's page) says nothing about what was done.

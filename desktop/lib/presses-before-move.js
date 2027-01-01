@@ -16,7 +16,8 @@ export async function collected(phones) {
     if (!now.left) return true;
     await phones.collect().catch(() => {});
   }
-  return (await asked(phones))?.left === 0;
+  const last = await asked(phones);
+  return !!last && !last.unread && last.left === 0;
 }
 
 /** In the pause, after the last comparison -> 'none', 'some' (collect, and compare again) or 'unknown'. */

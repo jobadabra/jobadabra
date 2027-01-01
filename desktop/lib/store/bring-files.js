@@ -4,7 +4,7 @@
 // Guard: test/unit/main/bring-files.test.js.
 import fs from 'node:fs';
 import path from 'node:path';
-import {GOES, sortOf} from '../data-sorted.js';
+import {carries} from './carried-files.js';
 
 const PIECE = /^(.+)\.piece-(\d{3})-of-(\d{3})$/;
 
@@ -22,7 +22,7 @@ export function wholeFiles(names) {
 /** -> {brought: [name], failed: [{name, error}]}. `call`: the engine (lib/store/engine.js). */
 export async function bringFiles(storage, {call}) {
   const result = {brought: [], failed: []};
-  const mine = (await call(storage, 'files', 'list')).map(file => file.name).filter(name => name === path.posix.normalize(name) && sortOf(name) === GOES);
+  const mine = (await call(storage, 'files', 'list')).map(file => file.name).filter(carries);
   for (const [name, parts] of wholeFiles(mine)) {
     const file = path.join(storage.dir, name), half = `${file}.private-tmp`;
     if (fs.existsSync(file)) continue;

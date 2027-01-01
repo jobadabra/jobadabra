@@ -29,11 +29,37 @@ export async function levelWithAccount(storage, {call = engine.call} = {}) {
 /** Our servers → this computer. See backOnce. */
 export const moveBackToThisComputer = (...given) => oneAtATime(() => backOnce(...given));
 
+/**
+ * The way out of a move the account refused for good: it never was the home, so this computer's own copy, with what still waits in it, becomes it. Nothing is asked of the account before that;
+ * then its half of the move is dropped, if it says that it still holds this very one (finishMove `over`).
+ */
+async function fromThisCopy(storage, {run, call, onProgress, onStage, settled, log, now}) {
+  onStage('copying');
+  await settled();
+  const end = pause.begin();
+  try {
+    onStage('checking');
+    await settled();
+    const checked = await pass(storage, run, onProgress, {from: 'cache', to: 'sqlite'});
+    if (!checked.ok) { log('store', 'the way back from this copy stopped', {why: checked.why}); return {ok: false, reason: checked.why}; }
+    const backup = putInPlace(storage, now);
+    note(storage, {id: standing(storage).id, to: 'server', state: 'drop', over: true}, {store: 'sqlite', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
+    await finishMove(storage, {call, log});
+    fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
+    log('store', 'moved back from this copy', {...checked.counts, left: checked.left.length});
+    return {ok: true, counts: checked.counts, left: checked.left, backup};
+  } finally { end(); }
+}
+
 /** `onStage`, `onProgress`: as home-move.js. `level`: brings the CV, letters, calls and search settings of the account here first. -> {ok: true, counts, left, backup} or {ok: false, reason}. */
 async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level = levelWithAccount, onProgress = () => {}, onStage = () => {}, settled = inFlight.settled, log = appLog, now = new Date(),
   wait = ms => new Promise(done => setTimeout(done, ms))} = {}) {
   if (storage.settings().store !== 'server') return {ok: false, reason: 'not on our servers'};
-  if (['commit', 'drop'].includes(standing(storage)?.state) && await finishMove(storage, {call, log}) !== 'done') return {ok: false, reason: 'stopped'};   // the move there, or an earlier way back, is not over
+  if (['commit', 'drop'].includes(standing(storage)?.state)) {   // the move there, or an earlier way back, is not over
+    const over = await finishMove(storage, {call, log});
+    if (over === 'refused') return fromThisCopy(storage, {run, call, onProgress, onStage, settled, log, now});
+    if (over !== 'done') return {ok: false, reason: 'stopped'};
+  }
   const id = randomUUID(), copy = (env = {}) => pass(storage, run, onProgress, {from: 'server', to: 'sqlite', env});
   const stopped = answer => { log('store', 'the way back stopped', {why: answer.why}); return {ok: false, reason: answer.why}; };
   onStage('copying');

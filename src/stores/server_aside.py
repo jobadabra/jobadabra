@@ -104,10 +104,9 @@ class Aside:
             return True
         if not self.refresh():
             return False
-        with self.db:
-            self.db.execute('DELETE FROM sync_aside WHERE seq = ?', (seq,))
-        if '_at' not in op:
-            return True   # a file: it stays on this computer and is not sent
+        if '_at' not in op:   # a file: it stays on this computer and is not sent
+            self._forget_aside(seq)
+            return True
         table, key = op['_at']
         with self.db:
             self.db.execute('DELETE FROM sync_seen WHERE tbl = ? AND key = ?', (table, key))
@@ -117,4 +116,9 @@ class Aside:
         if self._seen(table, key)[2] is None and table != 'texts':
             with self._unnoted():
                 self._apply(table, key, None)   # the account never had it
+        self._forget_aside(seq)   # last: not reached in between, it is still on the list to be dropped again
         return True
+
+    def _forget_aside(self, seq):
+        with self.db:
+            self.db.execute('DELETE FROM sync_aside WHERE seq = ?', (seq,))

@@ -118,12 +118,12 @@ class MoveTests(unittest.TestCase):
     def test_a_store_with_a_cache_is_read_from_the_account_before_every_comparison(self):
         asked = []
         self.new.sync = SimpleNamespace(stores=self.new, together=contextlib.nullcontext, reload=lambda: asked.append(len(self.new.applications.list())))
-        with mock.patch.multiple(move, _files=lambda *_: 0), mock.patch.multiple(move.move_account, counts=lambda _: {}, postings=lambda _: None, put_refused_aside=lambda _: 0):
+        with mock.patch.multiple(move, _files=lambda *_: 0), mock.patch.multiple(move.move_account, sent_ones=lambda _: set(), counts=lambda _: {}, postings=lambda _: None, put_refused_aside=lambda _: 0):
             self.assertTrue(move.move(self.old, self.new)['ok'])
         self.assertEqual(asked, [0, 2], 'before the copy, and again before the comparison that says complete')
         third = self.store('third')
         third.sync = SimpleNamespace(together=contextlib.nullcontext, reload=mock.Mock(side_effect=ConnectionError('something still waits')))
-        with mock.patch.object(move.move_account, 'put_refused_aside', lambda _: 0), self.assertRaises(ConnectionError):
+        with mock.patch.multiple(move.move_account, sent_ones=lambda _: set(), put_refused_aside=lambda _: 0), self.assertRaises(ConnectionError):
             move.move(self.old, third)
 
     def test_a_record_that_was_listed_and_cannot_be_read_stops_the_move(self):
@@ -169,7 +169,9 @@ class CommandTests(unittest.TestCase):
         names = mock.patch.dict('src.stores.ADAPTERS', {'server': 'src.stores.sqlite'})   # a stand-in until the store exists
         names.start()
         self.addCleanup(names.stop)
-        fill(sqlite.open_store())
+        seeded = sqlite.open_store()
+        self.addCleanup(seeded.applications.db.close)
+        fill(seeded)
 
     def run_it(self, folder='new'):
         said = io.StringIO()

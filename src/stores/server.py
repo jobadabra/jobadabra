@@ -250,6 +250,8 @@ class Sync(server_aside.Aside, server_jobfiles.Waiting):
 
     def _begin_again(self):
         """409: the unsent changes are kept in a file of their own and never sent; the cache is emptied, to be loaded from the start."""
+        if server_signout.unconfirmed(self):
+            return
         self.collect()
         # What the deleted data had refused goes into the same file: kept, and no longer in a move's way.
         unsent = [json.loads(row['op']) for table in ('sync_aside', 'sync_queue') for row in self.db.execute(f'SELECT op FROM {table} ORDER BY seq')]
@@ -342,6 +344,8 @@ class Sync(server_aside.Aside, server_jobfiles.Waiting):
             try:
                 got = self.site.sync([], since, self._mark('store', None))
             except StoreChanged:
+                if server_signout.unconfirmed(self):
+                    return False   # nothing was emptied, so there is nothing to read from the start
                 self._begin_again()
                 since, held_back = 0, None
                 continue

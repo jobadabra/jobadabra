@@ -95,7 +95,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
   const show = next => {
     at = next;
     press.textContent = at.state === 'start' ? word('button') : say(at.state === 'stopped' ? 'again' : 'open');
-    line.textContent = at.state === 'copying' || at.state === 'checking' ? say(back ? 'backLineCopying' : 'lineCopying', {percent: percentOf(at.step)}) : at.state === 'stopped' ? word('lineStopped') : '';
+    line.textContent = at.state === 'copying' || at.state === 'checking' ? say(back ? 'backLineCopying' : 'lineCopying', {percent: percentOf(at.step)}) : at.state === 'stopped' ? word('lineStopped') : notionChanged ? say('notionChanged', {count: notionChanged}) : '';
     place.replaceChildren(...(at.state === 'done' ? [] : [press]));
     popup.draw({...at, back});
   };

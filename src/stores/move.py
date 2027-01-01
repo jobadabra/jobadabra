@@ -26,6 +26,7 @@ JOB_FIELDS = {'events': ('app_id',), 'interviews': ('app_id',), 'cron_runs': ('a
 ROUNDS = 4   # the copy, and a few more for what changed meanwhile; a source that never rests is an incomplete move
 TEXT_VARIABLES = ('JOBADABRA_PROFILE_FILE', 'JOBADABRA_ANSWERS_FILE', 'JOBADABRA_KNOWLEDGE_FILE')
 MARKER = 'moving-home.json'
+CACHE = 'cache'   # --from cache: this computer's copy of the account, as it is (lib/server-move-back.js fromThisCopy)
 NOTES = 'Notes from Notion'   # notion_page.py NOTES
 READ = 'moving-home-read.json'   # move_known.py: an earlier run's whole reading
 NEWEST_FIRST = ('insights', 'agent_runs', 'cron_runs')   # how every store lists these
@@ -170,8 +171,8 @@ def _copy_texts(reading, target, have):
     return len(changed)
 
 
-def _copy_changed(reading, target, entity, have, report):
-    """Writes what differs and drops what the source no longer has. -> how many records differed."""
+def _copy_changed(reading, target, entity, have, report, kept=frozenset()):
+    """Writes what differs and drops what the source no longer has, but for `kept` (move_account.sent_ones). -> how many records differed."""
     if entity == 'texts':
         return _copy_texts(reading, target, have)
     table, rows, seen, changed = getattr(target, entity), reading.rows(entity), set(), 0
@@ -181,26 +182,27 @@ def _copy_changed(reading, target, entity, have, report):
         if have.get(key) != _print(entity, row, [mark] if read else ()):
             changed += 1
             parts = read() if read else None
-            if parts and key in have:
-                table.drop(key)   # with its sections and files, which are then written whole
             table.place(row)
+            if parts and key in have:   # never dropped and made anew: the account deletes no job it holds a send record of, and would keep its own older values (Scout feed coverage, 1 Jan 2027)
+                table.only(key, parts[0], [name for name, _, _ in parts[1]])
             for name, markdown in (parts[0] if parts else {}).items():
                 table.set_section(key, name, markdown)
             for name, data, kind in (parts[1] if parts else ()):
                 table.attach(key, name, data, kind)
         report(entity, done, len(rows))
-    for key in set(have) - seen:
+    for key in set(have) - seen - kept:
         changed += 1
         table.drop(key)
     return changed
 
 
-def _fresh(*both):
+def _fresh(source, target, live):
     """A store with a cache (the account's) is read from the account itself before each comparison, else this computer is compared with itself. It raises when a
-    change still waits or was refused (src/stores/server.py NotSettled): the move stops, and nothing is switched."""
-    for stores in both:
-        if move_account.is_account(stores):
-            stores.sync.reload()
+    change still waits or was refused (src/stores/server.py NotSettled): the move stops, and nothing is switched. `live`: see move_account.apart."""
+    if live:
+        move_account.level(live, source)
+    if move_account.is_account(target):
+        target.sync.reload()
 
 
 def _together(stores):
@@ -221,6 +223,9 @@ def move(source, target, begun=False, report=lambda entity, done, total: None, b
     if not begun and not is_empty(target):
         return {'ok': False, 'why': 'not empty'}
     try:
+        if move_account.is_account(source):
+            with move_account.apart(source) as reading:
+                return _rounds(reading, target, report, before, keep, own, jobs_db, live=source)
         return _rounds(source, target, report, before, keep, own, jobs_db)
     except move_own.TooBig as big:
         return {'ok': False, 'why': 'too big', 'files': big.names}
@@ -231,19 +236,20 @@ def _files(target, own, report):
     return (own.copy(target, report) if own else 0) + (move_own.job_files_up(target, report) if move_account.is_account(target) else 0)
 
 
-def _rounds(source, target, report, before, keep, own, jobs_db):
+def _rounds(source, target, report, before, keep, own, jobs_db, live=None):
     texts = move_account.postings(jobs_db or paths.jobs_db()) if move_account.is_account(target) else None
-    refused = sum(move_account.put_refused_aside(stores) for stores in (source, target) if move_account.is_account(stores))
+    refused = sum(move_account.put_refused_aside(stores) for stores in (live, target) if stores and move_account.is_account(stores))
+    sent = set()
     for _round in range(ROUNDS):
-        _fresh(source, target)
-        if move_account.is_account(source):
-            move_own.job_files_down(source)
+        if move_account.is_account(target):
+            sent.update(move_account.sent_ones(target))
+        _fresh(source, target, live)
         reading = Reading(source, before, texts)
         have = {entity: prints(target, entity) for entity in ENTITIES}
         differed = {}
         for entity in (*ENTITIES[1:], 'texts'):
             with _together(target):
-                differed[entity] = _copy_changed(reading, target, entity, have[entity], report)
+                differed[entity] = _copy_changed(reading, target, entity, have[entity], report, sent if entity == 'applications' else frozenset())
         if own:
             own.add(reading.files)
         else:
@@ -252,8 +258,9 @@ def _rounds(source, target, report, before, keep, own, jobs_db):
         keep(reading.known)   # a whole reading, whatever the target lacked: that is told by comparing
         before = reading.known.now   # the next round reads again only what changed since, as a later run does
         if not any(differed.values()):
-            if refused and move_account.is_account(source):   # into the account, the comparison has sent them again
+            if refused and live:   # into the account, the comparison has sent them again
                 reading.left.append({'where': 'account', 'what': f'changes it had refused: {refused}'})
+            reading.left += [{'where': 'account', 'what': f"a sent job the source no longer has: {target.applications.by_id(key)['title']}"} for key in sent if key in have['applications']]
             account = next((stores for stores in (source, target) if move_account.is_account(stores)), None)
             held = {'held': move_account.counts(account)} if account else {}
             return {'ok': True, **held, 'counts': {entity: len(have[entity]) for entity in ENTITIES}, 'joined': reading.joined, 'left': reading.left}
@@ -283,7 +290,7 @@ def main(argv=None):
     if args.source == args.to:
         parser.error('--from and --to are the same store')
     folder = Path(args.folder)
-    source = open_stores({**os.environ, 'JOBADABRA_STORE': args.source})
+    source = move_account.cache_only(os.environ) if args.source == CACHE else open_stores({**os.environ, 'JOBADABRA_STORE': args.source})
     target = open_stores({**{k: v for k, v in os.environ.items() if k not in TEXT_VARIABLES}, 'JOBADABRA_DATA_DIR': str(folder), 'JOBADABRA_STORE': args.to})
     names, marker = {'from': args.source, 'to': args.to}, folder / MARKER
     begun = _begun(marker, names)

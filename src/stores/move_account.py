@@ -6,11 +6,12 @@ Guard: tests/unit/stores/test_store_move_account.py.
 """
 import contextlib
 import json
+import shutil
 import sqlite3
 import uuid
 from pathlib import Path
 
-from . import base
+from . import base, sqlite
 from .server_files import POSTING_MAX
 
 COUNTED = ('applications', 'sections', 'matches', 'events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs')
@@ -44,6 +45,55 @@ def put_refused_aside(stores):
         with sync.db:
             sync.db.execute('DELETE FROM sync_aside')
     return len(refused)
+
+
+def sent_ones(target):
+    """The ids of jobs the source no longer has and the account would not delete, as it holds a send record of them: they stay there, and the move names them. Its refusal is taken off
+    the list of refused changes, where it would stop the move (Sync.settle)."""
+    sync, found = target.sync, set()
+    for row in sync.db.execute('SELECT seq, op, answer FROM sync_aside').fetchall():
+        op = json.loads(row['op'])
+        if op.get('delete') and op.get('table') == 'applications' and json.loads(row['answer']).get('why') == 'sent':
+            found.add(op['_at'][1])
+            with sync.db:
+                sync.db.execute('DELETE FROM sync_aside WHERE seq = ?', (row['seq'],))
+    return found
+
+
+@contextlib.contextmanager
+def apart(live):
+    """The account as the source, read into a cache of its own. Why (Scout feed coverage, 1 Jan 2027): read through `live`, the one the app shows and writes, it was emptied first:
+    with the connection gone just then the person had no data, and what they wrote in that moment was deleted. `live` only sends what waits and takes in what is new (level)."""
+    from . import server   # it imports what imports this module
+    folder = live.sync.folder / 'read-for-a-move'
+    shutil.rmtree(folder, ignore_errors=True)   # one cut off left it
+    reading = server.open_store({'JOBADABRA_DATA_DIR': str(folder)}, site=live.sync.site)
+    try:
+        yield reading
+    finally:
+        reading.sync.db.close()
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def level(live, reading):
+    """Before each comparison: what was written here goes up first, then `reading` is the account as it is now. Raises, with `live` whole, when either cannot be done."""
+    from . import move_own, server
+    live.sync.settle()
+    if not live.sync.refresh():
+        raise server.NotSettled('the account could not be read')
+    move_own.job_files_down(live)
+    reading.sync.reload()
+    shutil.rmtree(reading.sync.folder / 'files', ignore_errors=True)   # an earlier round's: one may be gone since
+    for app in reading.applications.list():   # those of this computer, also one too large for the account
+        for name, body, kind in move_own.files_here(live, app['id']):
+            sqlite.Applications.attach(reading.sync.stores.applications, app['id'], name, body, kind)
+    move_own.job_files_down(reading)
+
+
+def cache_only(env):
+    """This computer's copy of the account as a store of its own, with no account behind it: what waits to be sent is in it, and nothing is asked or sent."""
+    from . import server
+    return sqlite.open_store(server.cache_env(env))
 
 
 def counts(stores):

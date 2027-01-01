@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 from . import sqlite
+from .notion_page import named
 
 LARGEST = 10_000_000   # a file the site takes (ONE-DATABASE-API.md, Limits)
 PIECE = re.compile(r'(.+)\.piece-\d{3}-of-(\d{3})')
@@ -59,11 +60,12 @@ class Own:
 
     def add(self, files):
         """Files the person put on a text's page in Notion [(name, bytes, type)]: kept with the CV's other versions, unless the app has the same file already."""
-        have = {_sha(self._path(name).read_bytes()) for name in self.files if self._path(name).is_file()} if files else ()
+        have = {_sha(self._path(name).read_bytes()) for name in self.files if self._path(name).is_file()} if files else set()
         for name, body, _ in files:
             if _sha(body) not in have:
-                plain = re.sub(r'[^\w.() -]', '-', Path(name).name)
-                place = f'{FROM_NOTION}/{plain}'
+                have.add(_sha(body))
+                taken = {Path(each).name for each in self.files if each.startswith(f'{FROM_NOTION}/')}
+                place = f"{FROM_NOTION}/{named(taken, re.sub(r'[^\w.() -]', '-', Path(name).name))}"   # two files of one name are two files
                 self._path(place).parent.mkdir(parents=True, exist_ok=True)
                 self._path(place).write_bytes(body)
                 self.files.append(place)

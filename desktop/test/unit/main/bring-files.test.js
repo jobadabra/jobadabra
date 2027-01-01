@@ -14,7 +14,7 @@ function rig(there, here = {}) {
     if (there[kwargs.name] === null) return false;
     fs.writeFileSync(kwargs.path, there[kwargs.name]); return true;
   };
-  const files = () => fs.readdirSync(dir, {recursive: true, withFileTypes: true}).filter(each => each.isFile()).map(each => path.relative(dir, path.join(each.parentPath, each.name))).sort();
+  const files = () => fs.readdirSync(dir, {recursive: true, withFileTypes: true}).filter(each => each.isFile()).map(each => path.relative(dir, path.join(each.parentPath, each.name)).replaceAll('\\', '/')).sort();
   return {storage: {dir}, call, files, read: name => fs.readFileSync(path.join(dir, name), 'utf8')};
 }
 

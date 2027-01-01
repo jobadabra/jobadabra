@@ -45,7 +45,7 @@ def _value(prop):
     """What a column holds, as text; '' for an empty one and for what Notion works out itself."""
     kind = prop.get('type') or next((k for k in prop if k != 'id'), '')
     held = prop.get(kind)
-    if kind in COMPUTED or kind == 'relation' or held in (None, '', [], False):
+    if kind in COMPUTED or kind == 'relation' or held is None or held is False or held in ('', []):
         return ''
     if kind in ('title', 'rich_text'):
         return notion_blocks.plain_text(held)

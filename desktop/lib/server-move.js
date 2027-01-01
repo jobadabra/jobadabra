@@ -1,6 +1,7 @@
 // Moves the person's home from Notion to the account's database on our servers in one go (owner, 1 Jan 2027; ONE-DATABASE.md). Offered only to an account our site says `whole` to: none today.
 // Invariants: Notion stays the home until the engine found both sides the same AND the account took the commit; cut off anywhere before that, nothing changed and the next try goes on (same move id).
 // Notion is only read, before and after. Everything of the person goes (owner, 1 Jan 2027: "Let's keep the data in one place"); only keys and sign-ins stay (data-sorted.js).
+// Only the account's own word about this move id says it was not done (commit, whereIs); while it is not confirmed, a mark keeps this computer's copy from being emptied.
 // A commit without an answer may have gone through: then this computer is on the account at once and its changes wait in the cache's queue (the site takes none before the commit), and finishMove() asks again.
 // Guard: test/unit/main/server-move.test.js, tests/unit/stores/test_store_move_account.py.
 import {randomUUID} from 'node:crypto';
@@ -24,6 +25,7 @@ import {moveCall} from './store/move-calls.js';
 import {cacheFolder} from './store/server.js';
 
 const OWN = path.join(FOLDER, 'own.json');
+const UNCONFIRMED = 'move-not-confirmed';   // src/stores/server_signout.py: while it lies there nothing empties this computer's copy
 const COMMIT_TRIES = 3, COMMIT_WAIT_MS = 2000, ROUNDS = 3;   // ROUNDS: how often a press on the iPhone during the last comparison starts that again
 
 /** Whether this computer could move: signed in, and on Notion. The window asks our site too (lib/move-data-handlers.js): only an account it says `whole` to is offered it, and it says so to none yet. */
@@ -53,15 +55,37 @@ function envFor(storage, moveId) {
 /** Why the account did not let the move begin. */
 export const refusedFor = ({status, why, error}) => (status === 0 ? 'stopped' : status === 401 ? 'signed out' : status === 403 ? 'consent' : why || error || 'stopped');
 
-/** Asks for the commit, a few times while nothing answers. */
+/** No answer, or "later" (429): neither a yes nor a no. */
+const open = said => !said.ok && (!said.status || said.status === 429);
+
+/** Asks for the commit, a few times while nothing answers. -> {ok: true}, {ok: false, status, …} only when it was surely not done, or {ok: false, status: 0}: not known. */
 export async function commit(call, storage, {id, counts}, wait) {
-  let said;
+  let unsure = false;
   for (let at = 0; at < COMMIT_TRIES; at++) {
     if (at) await wait(COMMIT_WAIT_MS);
-    said = await call(storage, 'commit', {moveId: id, counts});
-    if (said.ok || said.status) break;
+    const said = await call(storage, 'commit', {moveId: id, counts});
+    if (said.ok) return said;
+    // Why (Scout feed coverage, 1 Jan 2027): a try without an answer may have been done, so a later refusal (signed out, too many) says nothing about it. Believed, this computer
+    // went back to Notion beside an account that had taken over.
+    if (!open(said)) return unsure ? {ok: false, status: 0} : said;
+    unsure = true;
   }
-  return said;
+  return {ok: false, status: 0};
+}
+
+/** What the account itself says of this move: 'done', 'open' (it waits for the commit), 'gone' (it is in another move or in none), or 'unknown'. Nothing but these words decides after a refusal. */
+export async function whereIs(call, storage, id) {
+  const said = await call(storage, 'state', {});
+  if (!said.ok || !['mac', 'moving', 'moved'].includes(said.state)) return 'unknown';
+  return said.moveId !== id ? 'gone' : said.state === 'moving' ? 'open' : 'done';
+}
+
+const marker = storage => path.join(cacheFolder(storage, signedIn(storage).account), UNCONFIRMED);
+/** The account has confirmed: its copy here is a cache like any other again (the mark goes first: cut off in between, the commit is only asked again). */
+function confirmed(storage) {
+  const move = standing(storage);
+  if (move.to === 'server') fs.rmSync(marker(storage), {force: true});
+  note(storage, {...move, state: 'done', refused: undefined});
 }
 
 /** Notion → our servers. See moveOnce. */
@@ -109,14 +133,16 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
     }
     // Switched first, then committed: cut off in between, this computer asks for the commit again and never goes on writing to Notion beside an account that already took over.
     const place = path.relative(storage.dir, cacheFolder(storage, signedIn(storage).account));
-    const backup = putInPlace(storage, now, [[path.join(FOLDER, path.relative('data', place)), place]]);
+    const filled = path.join(FOLDER, path.relative('data', place));
+    fs.writeFileSync(path.join(storage.path(filled), UNCONFIRMED), '');
+    const backup = putInPlace(storage, now, [[filled, place]]);
     note(storage, {id, to: 'server', state: 'commit', counts: checked.held}, {store: 'server', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
     const said = await commit(call, storage, standing(storage), wait);
     if (!said.ok && said.status) {   // the account says no: back on Notion at once; the pause still held every write
       note(storage, {id, to: 'server', state: 'copying'}, {store: 'notion', storeMovedAt: undefined, storeArchive: undefined});
       return stopped({why: refusedFor(said)});
     }
-    if (said.ok) note(storage, {...standing(storage), state: 'done'});
+    if (said.ok) confirmed(storage);
     rememberNotion(storage, storage.path(FOLDER));
     bookAfterMove(storage, cacheFolder(storage, signedIn(storage).account), boards);
     fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
@@ -125,19 +151,28 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
   } finally { end(); }
 }
 
-/** At every start and now and then: a commit without an answer is asked for again. -> 'none' | 'done' | 'waiting' | 'refused' (nothing is thrown away: this computer's cache holds everything whole). */
+/**
+ * At every start and now and then: what has no answer yet is asked again. -> 'none' | 'done' | 'waiting' (no answer, or signed out) | 'refused': the account will not take this move.
+ * Refused, nothing is thrown away and nothing goes back to Notion by itself: this computer's copy holds everything, what was written since too, and the way back makes it the home.
+ */
 export async function finishMove(storage, {call = moveCall, log = appLog} = {}) {
   const move = standing(storage);
   if (move?.state === 'drop') {
-    const said = await call(storage, 'drop', {moveId: move.id});
-    if (!said.ok && !said.status) return 'waiting';
+    // `over`: this computer is the home already; only a copy that never was one is dropped, so the account is asked whose it is first.
+    const where = move.over ? await whereIs(call, storage, move.id) : 'open';
+    if (where === 'unknown') return 'waiting';
+    const said = where === 'open' ? await call(storage, 'drop', {moveId: move.id, lost: true}) : {ok: true};   // `lost`: after a new sign-in this is another device to the account, which waits seven days
+    if (!said.ok && (said.status !== 409 || await whereIs(call, storage, move.id) !== 'gone')) return 'waiting';
     note(storage, undefined);
     return 'done';
   }
   if (move?.state !== 'commit') return 'none';
   const said = await call(storage, 'commit', {moveId: move.id, counts: move.counts});
-  if (!said.ok && !said.status) return 'waiting';
-  if (said.ok) note(storage, {...move, state: 'done'});
-  else log('store', 'the account refused a move this computer already uses', {why: refusedFor(said)});
-  return said.ok ? 'done' : 'refused';
+  if (open(said)) return 'waiting';
+  const where = said.ok ? 'done' : await whereIs(call, storage, move.id);
+  if (where === 'done') confirmed(storage);
+  if (where === 'done' || where === 'unknown') return where === 'done' ? 'done' : 'waiting';
+  log('store', 'the account refused a move this computer already uses', {why: refusedFor(said), where});
+  note(storage, {...move, refused: refusedFor(said)});
+  return 'refused';
 }
