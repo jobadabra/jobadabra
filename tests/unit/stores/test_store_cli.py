@@ -38,6 +38,11 @@ class StoreCliTests(unittest.TestCase):
                          (0, ['https://x.example/1'], []))
         self.assertEqual(answer['result']['store'], 'memory::')   # which store it was read from
 
+    def test_the_server_copys_keys_spell_a_link_as_its_record_has_it(self):
+        urls = ['HTTPS://X.example/1/?utm_source=a', 'https://x.example/1']
+        code, answer = self.run_cli('call', 'server_copy', 'keys', json.dumps({'urls': urls}), stores=memory.open_store())
+        self.assertEqual((code, answer['result']), (0, {url: 'https://x.example/1' for url in urls}))
+
     def test_moves_bytes_private_and_unknown_methods_are_refused(self):
         for entity, method in (('applications', 'put'), ('applications', 'attach'),
                                ('applications', '_get'), ('applications', 'rows'), ('nosuch', 'list')):
