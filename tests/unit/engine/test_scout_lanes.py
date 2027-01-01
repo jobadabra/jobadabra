@@ -63,18 +63,35 @@ class ScoutLanesTest(unittest.TestCase):
     def to_busy(self):
         return [at for at, url in self.sent if url.startswith(BUSY)]
 
-    def test_one_429_costs_a_wait_not_the_rest_of_the_site(self):
-        self.refusals = 1
-        kept, failed, _ = self.run_pass(self.busy + self.other, workers=1)   # one worker: nothing else is under way when the 429 comes
+    def test_our_own_queue_past_10_seconds_turns_no_feed_away(self):
+        """The clock stands still, so every worker asks at once, as 24 workers do: 3 slots fit in 10 s at a 5 s gap, the rest wait in the lane."""
+        host_pace.FILE.write_text('{"busy-jobs.example": {"gap": 5, "calm": 0, "ok": 0, "at": 999}}')
+        with mock.patch.object(host_pace, 'sleep', lambda seconds: None):
+            kept, failed, log = self.run_pass(self.busy + self.other, workers=20)
         self.assertEqual((len(kept), failed), (45, []))
-        after = self.to_busy()[1:]
-        self.assertGreaterEqual(min(after) - self.to_busy()[0], 30)   # Retry-After is waited out
-        self.assertEqual(len(self.to_busy()), 41)
+        self.assertIn('busy-jobs.example 37', log)
 
-    def test_retry_after_0_drops_nothing_when_many_workers_ask_at_once(self):
-        self.refusals, self.retry_after = 1, '0'
-        kept, failed, _ = self.run_pass(self.busy, workers=20)
-        self.assertEqual((len(kept), failed), (40, []))
+    def test_a_site_that_asks_for_more_than_10_seconds_is_left_for_the_run(self):
+        self.refusals, self.retry_after = 1, '30'
+        _, failed, log = self.run_pass(self.busy, workers=1)
+        self.assertEqual((len(self.to_busy()), len(failed)), (1, 40))
+        self.assertLess(self.now, 1000 + host_pace.MAX_WAIT)
+        self.assertIn('then left for this run', log)
+
+    def test_a_site_that_keeps_refusing_gets_the_3_tries_and_no_more(self):
+        self.refusals, self.retry_after = 10_000, '0'
+        kept, failed, log = self.run_pass(self.busy + self.other, workers=1)
+        self.assertEqual(len(kept), 5)   # the others are read
+        self.assertEqual(len(self.to_busy()), host_pace.RETRIES + 2)   # the first feed's tries and the pool's next feed, as before lanes; the lane adds none
+        self.assertEqual(len(failed), 40)
+        self.assertGreaterEqual(sum(1 for f in failed if f.get('unasked')), 30)   # still due next run
+        self.assertIn('never asked', log)
+
+    def test_no_wait_on_the_site_is_longer_than_10_seconds(self):
+        host_pace.FILE.write_text('{"busy-jobs.example": {"gap": 16, "calm": 0, "ok": 0, "at": 999}}')
+        with host_pace.patient(self.now + 600, scout_lanes.FLOOR), self.assertRaises(host_pace.Busy):
+            host_pace.turn(BUSY + 'a')
+        self.assertEqual(self.now, 1000)
 
     def test_a_lane_never_asks_more_than_once_a_second_however_small_the_learned_gap(self):
         host_pace.FILE.write_text('{"busy-jobs.example": {"gap": 0.3, "calm": 0, "ok": 0, "at": 999}}')
@@ -83,42 +100,18 @@ class ScoutLanesTest(unittest.TestCase):
                 host_pace.turn(BUSY + str(i))
         self.assertEqual(self.now, 1000 + 4 * scout_lanes.FLOOR)
 
-    def test_a_site_that_always_refuses_is_left_after_a_few_feeds(self):
-        self.refusals, self.retry_after = 10_000, '0'
-        kept, failed, log = self.run_pass(self.busy + self.other, workers=1)
-        self.assertEqual(len(kept), 5)   # the others are read
-        self.assertLessEqual(len(self.to_busy()), (scout_lanes.GIVE_UP + 1) * (host_pace.RETRIES + 1))
-        self.assertEqual(len(failed), 40)
-        self.assertGreaterEqual(sum(1 for f in failed if f.get('unasked')), 30)   # still due next run
-        self.assertIn('never asked', log)
-
-    def test_a_wait_past_the_runs_end_is_not_waited(self):
-        self.refusals, self.retry_after = 1, '600'
-        _, failed, _ = self.run_pass(self.busy, seconds=60, workers=1)
-        self.assertEqual(len(self.to_busy()), 1)
-        self.assertEqual(len(failed), 40)
-        self.assertLess(self.now, 1000 + 60)
-
-    def test_a_run_with_no_end_waits_on_nobody(self):
-        self.refusals, self.retry_after = 1, '30'
-        _, failed, _ = self.run_pass(self.busy, seconds=None, workers=1)
-        self.assertEqual((len(self.to_busy()), len(failed)), (1, 40))
-
-    def test_the_central_run_keeps_its_pace_in_the_folder_the_runner_saves(self):
-        with mock.patch.object(host_pace, 'FILE', None), mock.patch.object(scout_lanes, 'DATA', self.folder):
-            with scout_lanes.remembered(True):
-                self.assertEqual(host_pace.FILE, self.folder / 'cache' / 'host_pace.json')
-            self.assertIsNone(host_pace.FILE)
-            with scout_lanes.remembered(False):
-                self.assertIsNone(host_pace.FILE)
-
-    def test_a_large_kept_gap_does_not_start_the_next_central_run_that_slowly(self):
-        (self.folder / 'cache').mkdir()
-        (self.folder / 'cache' / 'host_pace.json').write_text('{"busy-jobs.example": {"gap": 120, "calm": 0, "ok": 0, "at": 999}}')
-        with mock.patch.object(host_pace, 'FILE', None), mock.patch.object(scout_lanes, 'DATA', self.folder), scout_lanes.remembered(True):
+    def test_a_queue_past_the_runs_end_is_not_waited_in(self):
+        host_pace.FILE.write_text('{"busy-jobs.example": {"gap": 5, "calm": 0, "ok": 0, "at": 999}}')
+        with host_pace.patient(self.now + 3):
             host_pace.turn(BUSY + 'a')
-            host_pace.turn(BUSY + 'b')
-        self.assertEqual(self.now, 1000 + scout_lanes.KEPT_MAX)
+            with self.assertRaises(host_pace.Busy):
+                host_pace.turn(BUSY + 'b')
+
+    def test_a_run_with_no_end_has_no_lane(self):
+        self.refusals, self.retry_after = 1, '30'
+        _, failed, log = self.run_pass(self.busy, seconds=None, workers=1)
+        self.assertEqual((len(self.to_busy()), len(failed)), (1, 40))
+        self.assertNotIn('one feed at a time', log)
 
 
 if __name__ == '__main__':

@@ -44,17 +44,16 @@ KEEP_DAYS = 30            # a learned pace older than this is forgotten
 clock = time.time   # tests set a fake clock and sleep, so waits don't depend on the machine
 sleep = time.sleep
 FILE = None         # tests point it at a temp file; else data/host_pace.json
-KEPT_MAX = None     # the largest gap a run starts with from the file (the central scout's, src/scout_lanes.py); None: as kept
 
 _lock = threading.Lock()
 _state = None       # domain -> {'gap', 'calm', 'ok', 'at'}; 'next' (the next free slot) lives only in this process
-_own = threading.local()   # this thread's patience, set by patient()
+_own = threading.local()   # this thread's place in a queue, set by patient()
 
 
 @contextlib.contextmanager
 def patient(until, floor=0.0):
-    """While the block runs, this thread waits for its turn however long the site asks, up to `until` (a clock() time), instead of Busy after MAX_WAIT; its requests
-    stand at least `floor` seconds apart. For the central scout's slow lanes (src/scout_lanes.py); a search on a person's computer never waits like this."""
+    """While the block runs, this thread may wait in OUR queue for a site until `until` (a clock() time) instead of MAX_WAIT, its requests at least `floor` seconds
+    apart. The site's own waits are as for everyone: one that asks for more than MAX_WAIT is Busy. For the central scout's slow lanes (src/scout_lanes.py)."""
     before = getattr(_own, 'wait', None)
     _own.wait = (until, floor)
     try:
@@ -102,7 +101,7 @@ def _load():
         except (OSError, ValueError):
             kept = {}
         since = clock() - KEEP_DAYS * 86400
-        _state = {key: {'gap': min(float(line.get('gap') or START_GAP), KEPT_MAX or MAX_GAP), 'calm': float(line.get('calm') or 0), 'ok': int(line.get('ok') or 0), 'at': float(line.get('at') or 0)}
+        _state = {key: {'gap': float(line.get('gap') or START_GAP), 'calm': float(line.get('calm') or 0), 'ok': int(line.get('ok') or 0), 'at': float(line.get('at') or 0)}
                   for key, line in (kept.items() if isinstance(kept, dict) else []) if isinstance(line, dict) and float(line.get('at') or 0) >= since}
     return _state
 
@@ -135,9 +134,10 @@ def turn(url):
     with _lock:
         line = _line(_load(), key)
         now = clock()
-        until, floor = getattr(_own, 'wait', None) or (now + MAX_WAIT, 0.0)
-        if line['calm'] > until:
-            raise Busy(url, line['calm'])
+        queue = getattr(_own, 'wait', None)
+        until, floor = queue or (now + MAX_WAIT, 0.0)
+        if line['calm'] - now > MAX_WAIT or (queue and line['gap'] > MAX_WAIT):   # the site needs longer than we wait
+            raise Busy(url, max(line['calm'], now + line['gap']))
         at = max(line.get('next', 0), line['calm'], now)
         if at > until:   # the queue of waiting requests counts too, not only the site's calm-until (23 Oct 2026: 6 workers x a 120 s gap = minutes asleep)
             raise Busy(url, at)

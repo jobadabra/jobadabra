@@ -219,23 +219,14 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
         except Exception as error:  # noqa: BLE001 — a dead feed is reported, not fatal
             return {'company': meta['company'], 'ats': system, 'slug': slug, 'error': f'{type(error).__name__}: {error}', 'busy': isinstance(error, host_pace.Busy), 'unasked': scout_asked.never(error), 'slow': error}
 
-    def again(item):
-        result = check(item)
-        result.pop('slow', None)
-        return result
-
-    def first(item):
-        result = check(item)
-        waiting = lanes.later(result.pop('slow', None), lambda: again(item))   # a slowed site: its lane reads the feed at the site's pace
-        return {**result, 'waiting': waiting} if waiting else result
-
     items = scout_carry.order(db, list(known.items()), today) if carry else list(known.items())
     judged_before = scout_carry.mixes(db) if carry else {}
     pool = ThreadPoolExecutor(max_workers=workers)
     lanes = scout_lanes.Lanes(deadline, paced=carry)
     timing = scout_timing.feed_pass(workers) if carry else contextlib.nullcontext()   # the central run only: where the workers' time goes (jobadabra-lab #87)
     try:
-        with timing, scout_asked.watching(), scout_lanes.remembered(carry):
+        with timing, scout_asked.watching():
+            first = lanes.reading(check)
             futures = [(item, pool.submit(first, item)) for item in items]
             # No waiting past the deadline (+ a short grace): a fetch already under way may sit for minutes behind a slow site, and the job's limit does not
             # wait for it (23 Oct 2026: 20 workers were in a fetch when the run was cancelled). Such a feed is skipped, and carried over when `carry` is on.
@@ -246,7 +237,7 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
                     results.append(future.result(timeout=None if stop is None else max(0.0, stop - time.monotonic())))
                 except FutureTimeout:
                     results.append({'skipped': True, 'ats': system, 'slug': slug})
-            results = [lanes.result(r.pop('waiting'), r, stop) if 'waiting' in r else r for r in results]
+            results = lanes.collect(results, stop)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
         lanes.close()
