@@ -9,8 +9,10 @@
 // Why the number cannot stay without its key: the site gives a number its AI key once (jobadabra-web shared/first-key.js), so the computer would have no Built-in AI and no Always on for good.
 // Invariants: the running app hands this computer's own over in OWN_FILE (plain, readable by this user only: on Windows what sealed it does not outlive the swap), read once at the next start and deleted, never exported.
 // Guard: test/guards/data/own-install.test.js.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
-import {REPO_KEY, TRIAL_KEY} from './ai-free.js';
+import {FREE_BASE, REPO_KEY, TRIAL_KEY} from './ai-free.js';
+import {installToken} from './install-token.js';
 import {DEVICE_SECRET} from './device-secret.js';
 import {machineId} from './store-writer.js';
 
@@ -90,6 +92,22 @@ function replace(storage, own) {
     ...(stopped && settings.afterImport ? {afterImport: {...settings.afterImport, always: true}} : {})});
   if (/^JPF1\./.test(storage.secret(SLOT) || '') && !keyFor(storage.secret(SLOT), own?.settings?.telemetryId)) storage.setSecret(SLOT, '');   // older files keep the site's key for their number here; where the seal is worth nothing it opens anywhere
   for (const name of SECRETS) { storage.keepUnopened(name); storage.setSecret(name, own?.secrets[name] || ''); }   // one this computer cannot open would never be made again (lib/device-proof.js made)
+}
+
+/** Our site refused this computer's secret: its number is another computer's (set up from a copy of it, #5516), so it takes its own, as `replace` above. Not for a computer whose account has moved, or is moving,
+ * to our database: that one joins by a mailed code. The new number's key is fetched first: without one nothing is touched. -> whether it took its own. */
+export async function takeOwnNumber(storage, {fetcher = globalThis.fetch} = {}) {
+  const {store, serverMove} = storage.settings();
+  if (store === 'server' || (serverMove && serverMove.state !== 'done')) return false;
+  const install = crypto.randomUUID(), token = await installToken(storage, install, 'ai', {base: FREE_BASE.replace(/\/api\/ai$/, ''), fetcher});
+  if (!token) return false;
+  const usedFree = /^JPF1\./.test(storage.secret(SLOT) || '');
+  replace(storage, null);
+  keepPhones(storage, null, 'own');   // the allowed phones belong to the old number
+  storage.saveSettings({telemetryId: install, ownNumber: true});   // ownNumber: Focus says so, until hidden (renderer/pages/after-import.js)
+  storage.setSecret(TRIAL_KEY, `JPF1.${install}.${token}`);
+  if (usedFree) storage.setSecret(SLOT, `JPF1.${install}.${token}`);
+  return true;
 }
 
 /** At the first start after an import, before anything asks the site and after the file's own keys were taken in. `keys`: they came in plain, the person ticked that; `opened`: a secret sealed in the file opened here. -> 'file' (its number came with its key), 'same' (this computer's own file) or 'own' (this computer stays itself). */

@@ -57,6 +57,23 @@ export function reconnectCard(ids, hide) {
   return card;
 }
 
+/** "This computer was set up from a copy": it took its own number (lib/own-install.js takeOwnNumber). */
+function drawOwnNumber() {
+  const was = document.querySelector('.own-number');
+  if (!shared.state?.settings?.ownNumber) { was?.remove(); return; }
+  const card = el('section', 'card after-import own-number'), actions = el('div', 'focus-actions');
+  const go = Object.assign(el('button', 'primary', word('ownNumberGo')), {type: 'button'}), away = Object.assign(el('button', 'secondary', t('pagesCommon.hide')), {type: 'button'});
+  go.addEventListener('click', () => openSetting('notify'));
+  away.addEventListener('click', () => {
+    card.remove();
+    shared.state.settings.ownNumber = null;
+    window.pilot.saveSettings({ownNumber: null}).catch(error => console.error('the note about this computer was not put away', error));
+  });
+  actions.append(go, away);
+  card.append(el('p', '', word('ownNumberText')), actions);
+  if (was) was.replaceWith(card); else focusView().querySelector('.focus-grid').before(card);
+}
+
 /** Draws the card from what is known now, or takes it away; with nothing left it is put away for good. */
 export function drawAfterImport() {
   const {settings = {}, secrets, hasCv, aiPlanTrouble} = shared.state || {}, was = document.querySelector('.after-import'), gmail = gmailConnected();
@@ -69,6 +86,7 @@ export function drawAfterImport() {
 
 /** Focus opened: drawn at once, then again from the app's own answers (a sign-in made in Settings since). */
 async function refresh() {
+  drawOwnNumber();
   if (!shared.state?.settings?.afterImport) return;
   drawAfterImport();
   const [state] = await Promise.all([window.pilot.state(), refreshGmailConnection()]);
