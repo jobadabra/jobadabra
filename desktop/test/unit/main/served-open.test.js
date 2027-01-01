@@ -60,8 +60,8 @@ test('held to its shape: no list, no row; a question answered since, an unknown 
   const long = `Tell us about a system you built ${'z'.repeat(150)}`;
   assert.deepEqual(openOf({open: [{label: long.slice(0, 120), kind: 'text'}, {label: 'Notice', kind: 'text'}]}, [{id: 'q1', type: 'text', label: long, value: 'An answer'}, {id: 'q2', type: 'text', label: 'Notice period in weeks', value: ''}]).map(each => each.label), ['Notice'],
     'the fill\'s record cuts a label the snapshot keeps whole: a cut text the whole one begins with is the same question; an empty field is still asked');
-  const many = openOf({open: Array.from({length: 20}, (_, i) => ({label: `Question ${i}`, kind: 'choice', options: Array.from({length: 40}, (_, n) => `Option ${n} ${'x'.repeat(80)}`)}))});
-  assert.deepEqual([many.length, many[0].options.length, many[0].options[0].length], [12, 30, 60]);
+  const many = openOf({open: Array.from({length: 20}, (_, i) => ({label: `Question ${i}`, kind: 'choice', options: Array.from({length: 400}, (_, n) => `Option ${n} ${'x'.repeat(200)}`)}))});
+  assert.deepEqual([many.length, many[0].options.length, many[0].options[0].length], [12, 300, 150]);   // a country list fits whole (31 Dec 2026); a longer one is still held
   assert.equal(openOf({open: [{label: `  A   long\n question ${'y'.repeat(400)}`, kind: 'text'}]})[0].label.length, 300);
 });
 
