@@ -3,9 +3,11 @@
 import os
 import shutil
 import sqlite3
+import stat
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from src.stores import base, server
 from tests.unit.stores.test_store_server import Site, folder
@@ -40,11 +42,37 @@ class AbsentTests(unittest.TestCase):
         self.mac.sync.refresh()
         self.assertEqual((self.sent(), self.mac.texts.get('profile')), ([], 'my profile'))
 
-    def test_a_text_the_person_emptied_is_sent(self):
+    def test_a_text_the_app_emptied_is_sent(self):
         self.mac.texts.set('profile', '')
-        self.mac.texts.path('answers').write_text('', encoding='utf-8')   # as the window empties one
+        self.assertEqual(self.texts(), {'profile': '', 'answers': 'my answers', 'knowledge': 'my knowledge'})
+
+    def test_emptied_while_offline_by_another_run_it_still_goes(self):
+        self.site.offline = True
+        server.open_store(self.env, site=self.site).texts.set('profile', '')
+        self.site.offline = False
+        server.open_store(self.env, site=self.site).sync.flush()
+        self.assertEqual(self.texts()['profile'], '')
+
+    def test_an_empty_file_the_app_did_not_empty_is_written_back(self):
+        self.mac.texts.set('profile', '')   # emptied once, then written again: that note is spent
+        self.mac.texts.set('profile', 'my profile')
+        self.heard = len(self.site.heard)
+        for name in base.TEXTS:
+            self.mac.texts.path(name).write_bytes(b'')   # what a power cut leaves
         self.mac.sync.flush()
-        self.assertEqual(self.texts(), {'profile': '', 'answers': '', 'knowledge': 'my knowledge'})
+        self.assertEqual((self.sent(), {name: self.mac.texts.get(name) for name in base.TEXTS}), ([], {name: f'my {name}' for name in base.TEXTS}))
+
+    def test_a_write_cut_short_keeps_the_text_that_was_there(self):
+        with mock.patch('os.fsync', side_effect=OSError('power')), self.assertRaises(OSError):
+            self.mac.texts.set('profile', 'a newer profile')
+        self.assertEqual(self.mac.texts.get('profile'), 'my profile')
+
+    @unittest.skipIf(sys.platform == 'win32', 'Windows cannot flush a folder')
+    def test_the_file_and_then_its_folder_are_flushed(self):
+        flushed, real = [], os.fsync
+        with mock.patch('os.fsync', side_effect=lambda fd: (flushed.append(stat.S_ISDIR(os.fstat(fd).st_mode)), real(fd))):
+            self.mac.texts.set('profile', 'a newer profile')
+        self.assertEqual(flushed[:2], [False, True])
 
     def test_a_text_that_cannot_be_read_is_left(self):
         self.mac.texts.path('profile').write_bytes(b'\xff\xfe half a wr')

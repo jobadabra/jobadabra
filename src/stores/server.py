@@ -180,16 +180,19 @@ class Sync(server_aside.Aside, server_jobfiles.Waiting):
 
     def _text(self, name):
         """-> a text's words ('' for one never written), or None when nothing may be concluded from its file. Why (2 Jan 2027): after a move the account is the only copy, and a
-        missing file was read as an emptied text and sent. Only a file that is there and empty empties it; one missing is written back from what the account was last seen
-        to hold; one that cannot be read is left."""
+        missing file, or one a power cut left empty, was sent as an emptied text. Only the app's own set('') empties one; a missing or otherwise empty file is written back
+        from what the account was last seen to hold; one that cannot be read is left."""
         path = self.stores.texts.path(name)
         try:
             if path.is_file():
-                return path.read_text(encoding='utf-8')
+                text = path.read_text(encoding='utf-8')
+                if text or self._mark(f'emptied:{name}', False):
+                    return text
             held = self._seen('texts', name)[2]
             if held is None:
                 return ''
-            self.stores.texts.set(name, held.get('markdown') or '')
+            if held.get('markdown'):
+                sqlite.Texts.set(self.stores.texts, name, held['markdown'])
         except (OSError, ValueError):
             pass
         return None
@@ -472,6 +475,22 @@ class Sync(server_aside.Aside, server_jobfiles.Waiting):
             getattr(self.stores, table)._write(data)
 
 
+class Texts(sqlite.Texts):
+    """The account's texts in its cache. Emptying one is noted beside the queue, before the file is written: an empty file without that note is damage, not an edit."""
+
+    def __init__(self, folder, env, db):
+        super().__init__(folder, env)
+        self.db = db
+
+    def set(self, name, markdown):
+        self.path(name)   # no note under a name that is no text
+        with self.db:
+            self.db.execute('DELETE FROM sync_mark WHERE name = ?', (f'emptied:{name}',))
+            if not markdown:
+                self.db.execute('INSERT INTO sync_mark (name, value) VALUES (?, ?)', (f'emptied:{name}', 'true'))
+        super().set(name, markdown)
+
+
 class _Sent:
     """One entity of the cache whose every call is followed by sending what it changed. Same method names and parameters."""
 
@@ -515,6 +534,7 @@ def open_store(env=None, site=None):
     cache = sqlite.open_store(env)
     db, folder = cache.applications.db, sqlite.root(env)
     cache.applications, cache.matches = Applications(db, folder / 'files'), server_files.Matches(db)
+    cache.texts = Texts(cache.texts.folder, env, db)
     sync = Sync(db, cache, site or _Unreached(), folder)
     cache.applications.sync = sync
     entities = {name: _Sent(getattr(cache, name), sync) for name in ENTITIES}

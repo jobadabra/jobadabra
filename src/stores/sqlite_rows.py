@@ -1,5 +1,6 @@
 """What the SQLite store does beside sqlite.py, which is at its 500-line cap: removing a row by its name (the person's "Remove this board", desktop/lib/job-boards-handlers.js),
 keeping a job's files under names every system can write, and placing a record as it is (src/stores/move.py)."""
+import contextlib
 import os
 import re
 import stat
@@ -31,14 +32,25 @@ def read_whole(path):
 def write_whole(path, data):
     """Writes `data` (bytes) to `path` whole or not at all: a reader sees the old content or the new, never a part. Keeps the file's mode; a link stays a link.
     Why (2 Jan 2027): a flush read a Profile another process was still writing, and would have queued half of it, or nothing, as the person's change.
+    Flushed to disk before the swap and its folder after, so a power cut leaves the old content or the new, never an empty file.
     Throws what the write or the rename throws; `path` then keeps its old content."""
     path = Path(os.path.realpath(path))
     temp = path.with_name(f'.{uuid.uuid4().hex}.private-tmp')   # short whatever the file's name; the ending is never carried or exported (desktop/lib/data-sorted.js)
     try:
-        temp.write_bytes(data)
+        with open(temp, 'wb') as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
         if path.exists():
             os.chmod(temp, stat.S_IMODE(path.stat().st_mode))
         _held(lambda: os.replace(temp, path))
+        if os.name != 'nt':   # Windows opens no folder
+            with contextlib.suppress(OSError):
+                folder = os.open(path.parent, os.O_RDONLY)
+                try:
+                    os.fsync(folder)
+                finally:
+                    os.close(folder)
     finally:
         temp.unlink(missing_ok=True)
 
