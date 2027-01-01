@@ -15,7 +15,7 @@ function rig(answer = {open: true, agreed: false}) {
 const PHONES = [{id: 'p1'}, {id: 'p2'}];
 
 test('switched off: nothing is due and nothing is asked of the site', async () => {
-  delete process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '0';
   const w = rig();
   assert.equal(await due(w.storage, PHONES, w.options), null);
   assert.equal(w.requests(), 0);

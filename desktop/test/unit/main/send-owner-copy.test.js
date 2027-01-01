@@ -274,7 +274,8 @@ function down(settings) {
   w.storage = {settings: () => w.kept, saveSettings: patch => Object.assign(w.kept, patch), secret: () => 'JPF1.install-0001.tok'};
   const fetcher = async url => { calls.push(new URL(url).pathname); return Response.json({ok: false, error: 'later'}, {status: 503}); };
   w.at = 10_000_000;
-  w.owner = createSendOwner(w.storage, {site: async (_, body) => { w.calls.push(body); return {ok: true, turn: 7}; }, on: () => true, there: () => false, copy: () => false,
+  w.owner = createSendOwner(w.storage, {sends: true,   // the full use of the copy, which the app keeps off for now (test/unit/main/send-reads-only.test.js)
+    site: async (_, body) => { w.calls.push(body); return {ok: true, turn: 7}; }, on: () => true, there: () => false, copy: () => false,
     learn: from => accountYes(from, {fetcher}), enabled: () => true, keyOf: async () => KEY, now: () => w.at, log: () => {}});
   return {calls: w.calls, owner: w.owner, asked: calls, w};
 }

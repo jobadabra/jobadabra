@@ -39,3 +39,14 @@ test('scenario: "was it sent? No" reaches our site naming the attempt the person
   await settle();
   assert.equal(ours.heard.filter(body => body.do === 'answer').at(-1).attempt, 'attempt-a');
 });
+
+// Why (1 Jan 2027, the copy goes live for reading first): with a yes to the copy, a job with no link of its own would have waited for good in Full automation, and the person's yes would have changed what is sent.
+test('scenario: with a yes to the account\'s copy, which is for reading only, Full automation sends as before and no job link reaches the site', async () => {
+  const ours = site(), kept = {storeConsent: {yes: {version: 3, at: '2027-01-01T00:00:00.000Z'}}};
+  const storage = {settings: () => kept, saveSettings: patch => Object.assign(kept, patch)};
+  const app = createSendOwner(storage, {site: ours.call, on: () => true, there: () => false, awake: () => true, keyOf: async () => 'job-name-1', now: () => 1000, log: () => {}});
+  assert.equal((await app.ask(JOB, 'attempt-a')).ok, true);
+  app.tell(JOB, 'attempt-a', 'confirmed');
+  await settle();
+  assert.equal(ours.heard.some(body => body.urlKey), false);
+});
