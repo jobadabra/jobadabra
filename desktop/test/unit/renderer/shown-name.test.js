@@ -7,6 +7,7 @@ import {applicationRows} from '../../../renderer/phone-view.js';
 import {matches} from '../../../renderer/filter.js';
 import {sorted} from '../../../renderer/jobs-view.js';
 
+const NOW = Date.parse('2027-01-02T12:00:00Z'), NOW_ISO = new Date(NOW).toISOString();
 const job = {company: 'Ably30', company_shown: 'Ably (UK)', title: 'Engineer', location: 'London', url: 'https://example.test/1', code: 'a1', status: 'saved', fit: 80};
 
 test('the list row shows the real name, and the code where there is none', () => {
@@ -22,20 +23,20 @@ test('the iPhone copy carries the shown name', () => {
 test('an application at another address of the posting makes both lists say the stored name', () => {
   const none = () => null, elsewhere = 'https://ably.example/careers/engineer';
   const rows = applicationRows({jobs: [job], sent: [], waiting: [{code: 'b2', key: elsewhere, title: 'Engineer', company: 'Ably30', step: []}], stageOf: none, stepAt: none, sectionOf: () => '', buttonOf: () => ''});
-  const copy = phoneLists({jobs: [job], applying: rows});
+  const copy = phoneLists({jobs: [job], applying: rows, now: NOW});
   assert.deepEqual([copy.jobs[0].company, copy.applying[0].company], ['Ably30', 'Ably30']);
 });
 
 test('an application whose own link carries the name keeps it on both lists', () => {
   const none = () => null;
-  const rows = applicationRows({jobs: [job], sent: [{...job, applied_on: new Date().toISOString()}], waiting: [], stageOf: none, stepAt: none, sectionOf: () => '', buttonOf: () => ''});
-  const copy = phoneLists({jobs: [job], applying: rows});   // clock: relative, sent just now
+  const rows = applicationRows({jobs: [job], sent: [{...job, applied_on: NOW_ISO}], waiting: [], stageOf: none, stepAt: none, sectionOf: () => '', buttonOf: () => ''});
+  const copy = phoneLists({jobs: [job], applying: rows, now: NOW});
   assert.deepEqual([copy.jobs[0].company, copy.applying[0].company], ['Ably (UK)', 'Ably (UK)']);
 });
 
 test('where one company is not named alike on every job, both lists keep the stored one', () => {
   const other = {...job, code: 'c3', url: 'https://example.test/3', company_shown: undefined};
-  const copy = phoneLists({jobs: [job, other], applying: [{id: 'z', url: '', stage: 'sent', title: 'Engineer', company: 'Ably30', location: '', sentAt: new Date().toISOString()}]});   // clock: relative, an application sent just now
+  const copy = phoneLists({jobs: [job, other], applying: [{id: 'z', url: '', stage: 'sent', title: 'Engineer', company: 'Ably30', location: '', sentAt: NOW_ISO}], now: NOW});
   assert.deepEqual([...copy.jobs, ...copy.applying].map(row => row.company), ['Ably30', 'Ably30', 'Ably30']);
 });
 
