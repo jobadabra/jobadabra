@@ -5,7 +5,9 @@ import * as storeConsent from './store-consent.js';
 /** The version of the phone question's words (renderer/store-consent-words.js): what a phone was asked with is kept, so changed words are asked again. */
 export const PHONE_WORDS_VERSION = 1;
 const under = id => `${PHONE_WORDS_VERSION}:${id}`;
-const asked = storage => ({copy: false, phones: [], reads: [], no: [], ...storage.settings().storeAsked});
+const asked = storage => ({copy: false, phones: [], reads: [], no: [], unsure: [], ...storage.settings().storeAsked});
+/** Answered once before this computer changed accounts (lib/account-move.js): what our site allows it there is not known here. */
+const movedWith = (storage, id) => !!storage.settings().storePhonesMoved?.includes(id);
 
 /** `phones`: this computer's, [{id}]. -> {question: 'copy'} | {question: 'phone', id} | null. */
 export async function due(storage, phones = [], {state = storeConsent.consentState} = {}) {
@@ -24,29 +26,30 @@ const without = (list, id) => list.filter(one => one !== id);
 export function shown(storage, {question, id}) {
   const mine = asked(storage);
   if (question === 'copy') return storage.saveSettings({storeAsked: {...mine, copy: true}});
-  const first = !everAsked(mine, id) && !mine.reads.includes(id);
+  const first = !everAsked(mine, id) && !mine.reads.includes(id) && !mine.unsure.includes(id) && !movedWith(storage, id);
   storage.saveSettings({storeAsked: {...mine, phones: [...new Set([...mine.phones, under(id)])], no: first ? [...without(mine.no, id), id] : mine.no}});
 }
 
 // Which phones may read the copy, as far as this computer knows: our site has no way to be asked, so this is the last yes (`reads`) or no (`no`) on record. Cleared with the yes (lib/store-consent.js).
+// With neither, "off" is claimed only for a phone nothing was ever answered for (Bug fixes' probes, 1 Jan 2027).
 /** The site confirmed `allow` for this phone. It was answered, so it is not asked about again. */
 export function setReads(storage, id, allow) {
   shown(storage, {question: 'phone', id});
   const mine = asked(storage), reads = without(mine.reads, id), no = without(mine.no, id);
-  storage.saveSettings({storeAsked: {...mine, reads: allow ? [...reads, id] : reads, no: allow ? no : [...no, id]}});
+  storage.saveSettings({storeAsked: {...mine, reads: allow ? [...reads, id] : reads, no: allow ? no : [...no, id], unsure: without(mine.unsure, id)}});
 }
 
 /** A yes for this phone is on its way, and until the site answers it may or may not hold: neither "on" nor "off" is on record. */
+// Not "asked": a yes that did not get through is asked again at the next start (renderer/store-ask-once.js).
 export function setUnknown(storage, id) {
-  shown(storage, {question: 'phone', id});
   const mine = asked(storage);
-  storage.saveSettings({storeAsked: {...mine, no: without(mine.no, id)}});
+  storage.saveSettings({storeAsked: {...mine, no: without(mine.no, id), unsure: [...without(mine.unsure, id), id]}});
 }
 
-/** -> true | false | 'unknown' (asked, and no answer on record: an earlier version's Allow, or an answer that got lost) for one phone, or null where the line says nothing: no yes to the copy, or another computer writes it or took it over (only the writer may change this). */
+/** -> true | false | 'unknown' (no confirmed answer on record: an earlier version's Allow, an answer that got lost, or another account since) for one phone, or null where the line says nothing: no yes to the copy, or another computer writes it or took it over (only the writer may change this). */
 export function reads(storage, id) {
   if (!storeConsent.agreed(storage) || ['taken', 'not trusted', 'restarted'].includes(storage.settings().storeStopped)) return null;
   const mine = asked(storage);
   if (mine.reads.includes(id)) return true;
-  return everAsked(mine, id) && !mine.no.includes(id) ? 'unknown' : false;
+  return !mine.no.includes(id) && (everAsked(mine, id) || mine.unsure.includes(id) || movedWith(storage, id)) ? 'unknown' : false;
 }

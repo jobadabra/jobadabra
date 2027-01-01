@@ -160,9 +160,11 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
       if (!read().phones.some(phone => phone.id === id)) return {ok: false, error: 'not this computer'};
       if (allow === true && !storeConsent.agreed(storage)) return {ok: false, error: 'no consent'};
       // A yes names the copy this computer knows (the site's field `store`): one started again elsewhere refuses it instead of this computer taking its place.
+      const before = storage.settings().storeAsked || null;
       if (allow === true) storeAsk.setUnknown(storage, id);   // first: the site may take it and the answer be lost
       const done = said('account copy', await site('PUT', '/api/app/phone/store', {id, allow: allow === true, ...(allow === true ? storeId.asked(storage) : {})}));
       if (done.ok) storeAsk.setReads(storage, id, allow === true);
+      else if (allow === true && done.status >= 400 && done.status < 500) storage.saveSettings({storeAsked: before});   // a clear "no" from the site: nothing changed there
       return done.ok ? {ok: true} : {ok: false, error: done.error};
     }),
     /** Out here at once. -> {ok, told}: told = the site has confirmed. */

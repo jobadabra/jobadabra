@@ -1,6 +1,7 @@
 // Guard: privacy — no server-store question while the store is off or the site takes no yes, and none asked twice (lib/store-ask.js).
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, test} from 'node:test';
+import {moved} from '../../../lib/account-move.js';
 import {due, reads, setReads, setUnknown, shown} from '../../../lib/store-ask.js';
 import {WORDS_VERSION, withdraw} from '../../../lib/store-consent.js';
 
@@ -74,4 +75,29 @@ test('the line says what the site last confirmed for each phone, only with the y
   await withdraw(w.storage, {call: async () => ({ok: true})});
   w.storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: 'later'}}});
   assert.equal(reads(w.storage, 'p1'), false, 'a new yes starts with no phone');
+});
+
+// Second reading of #5532 (1 Jan 2027). Our site cannot be asked which phones may read, so after a move to another account "off" is never claimed for a phone that once had an answer.
+test('after a move to another account and back, a phone once answered is "unknown", never "off", until the site confirms again', async () => {
+  const w = rig({open: true, agreed: true}), yes = {storeConsent: {yes: {version: WORDS_VERSION, at: 'now'}}};
+  w.storage.saveSettings(yes);
+  setReads(w.storage, 'p1', true);
+  moved(w.storage);
+  moved(w.storage);
+  w.storage.saveSettings(yes);
+  assert.equal(reads(w.storage, 'p1'), 'unknown');
+  assert.deepEqual(await due(w.storage, PHONES, w.options), {question: 'phone', id: 'p1'}, 'asked about again on this account');
+  shown(w.storage, {question: 'phone', id: 'p1'});   // "Not now"
+  assert.equal(reads(w.storage, 'p1'), 'unknown');
+  assert.equal(reads(w.storage, 'p2'), false, 'a phone never answered has nothing allowed anywhere');
+  setReads(w.storage, 'p1', false);
+  assert.equal(reads(w.storage, 'p1'), false);
+});
+
+test('a yes that did not get through is "unknown" and still due', async () => {
+  const w = rig({open: true, agreed: true});
+  w.storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: 'now'}}});
+  setUnknown(w.storage, 'p1');
+  assert.equal(reads(w.storage, 'p1'), 'unknown');
+  assert.deepEqual(await due(w.storage, PHONES, w.options), {question: 'phone', id: 'p1'});
 });
