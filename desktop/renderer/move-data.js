@@ -41,16 +41,21 @@ function bar(step) {
 const named = names => { const list = el('ul', 'consent-lines'); list.append(...names.map(name => el('li', '', name))); return list; };
 const stepWords = step => (step?.entity ? say('steps', {part: say(NAMED.includes(step.entity) ? step.entity : 'other'), done: step.done, total: step.total}) : '');
 
+// A stop the person can do something about says what; the way there, refused before it began, keeps its own words for the sign-in and the yes.
+const STOPS = {account: 'otherAccount', empty: 'emptyCopy', 'signed out': 'signedOut', consent: 'consentAgain'};
+const stoppedWords = (reason, back) => (STOPS[reason] && (back || ['account', 'empty'].includes(reason)) ? say(STOPS[reason]) : toward(back)('stopped'));
+
 /** What the window shows for `now`: {state: 'start' | 'copying' | 'checking' | 'done' | 'stopped', step, files, back}. -> {title, body: [nodes], foot: [[word key, tone, what it does]], stays} */
-export function viewOf({state, step = null, files = [], back = false}) {
+export function viewOf({state, step = null, files = [], back = false, reason = '', refused = false}) {
   const word = toward(back);
   if (state === 'copying' || state === 'checking') {
     return {title: word('title'), stays: state === 'checking', body: [el('p', '', state === 'copying' ? word('copying') : say('checking')), bar(state === 'checking' ? {entity: 'files', done: 0, total: 1, ...step} : step), el('p', 'muted small move-step', stepWords(step))],
       foot: state === 'checking' ? [] : [['hide', 'secondary', 'close']]};
   }
-  if (state === 'done') return {title: word('doneTitle'), body: [el('p', '', word('done'))], foot: [['closeWindow', 'primary', 'close']]};
-  if (state === 'stopped') return {title: say('stoppedTitle'), body: [el('p', '', word('stopped')), ...(files.length ? [el('p', '', say('big')), named(files)] : [])], foot: [['closeWindow', 'secondary', 'close'], ['retry', 'primary', 'start']]};
-  return {title: word('title'), body: [el('p', '', word('lead')), facts(back)], foot: [['cancel', 'secondary', 'close'], ['start', 'primary', 'start']]};
+  const own = back && refused ? say('backRefusedLead') : '';   // a refused move: the copy on our servers goes, so the way back's usual words are not true
+  if (state === 'done') return {title: word('doneTitle'), body: [el('p', '', own || word('done'))], foot: [['closeWindow', 'primary', 'close']]};
+  if (state === 'stopped') return {title: say('stoppedTitle'), body: [el('p', '', stoppedWords(reason, back)), ...(files.length ? [el('p', '', say('big')), named(files)] : [])], foot: [['closeWindow', 'secondary', 'close'], ['retry', 'primary', 'start']]};
+  return {title: word('title'), body: [el('p', '', own || word('lead')), facts(back)], foot: [['cancel', 'secondary', 'close'], ['start', 'primary', 'start']]};
 }
 
 /** The window over a move: `start()` begins it and resolves to its answer; `draw(now)` shows where it is. */
@@ -82,28 +87,34 @@ export function moveWindow({start}) {
 /** Puts the button and the line into the data row when the app offers the move. Before the first move it asks the question above; nothing starts without a yes that our site kept. `pilot`: moveData() -> {offered, ask, now}, moveDataAgree() -> {ok}, moveDataStart() -> the move's answer, onMoveData(now => …). */
 export async function mountMove(pilot = window.pilot, find = id => document.getElementById(id), question = askConsent) {
   const place = find('hosted-move'), line = find('hosted-move-line');
-  const {offered = false, back = false, ask = false, now = {state: 'start'}, notionChanged = 0} = await pilot.moveData?.().catch(() => ({})) || {};
-  if (line && notionChanged) line.textContent = say('notionChanged', {count: notionChanged});
-  if (!place || !line || !offered) return null;
+  const {offered = false, back = false, ask = false, now = {state: 'start'}, notionChanged = 0, notice = ''} = await pilot.moveData?.().catch(() => ({})) || {};
+  const told = notice ? say(notice) : notionChanged ? say('notionChanged', {count: notionChanged}) : '';
+  if (line && told) line.textContent = told;
+  if (!place || !line) return null;
+  if (notice === 'consentAgain') {   // the question again, and the move goes on with the yes
+    place.replaceChildren(button(say('again'), 'secondary', async () => { if (await question(wholeWords()) === true && (await pilot.moveDataAgree().catch(() => null))?.ok) await mountMove(pilot, find, question); }));
+    return null;
+  }
+  if (!offered) return null;
   const word = toward(back);
   let at = now, owed = ask;   // owed: the yes is not with our site yet
   const open = async () => {
     if (owed && await question(wholeWords()) !== true) return;
-    popup.open({...at, back});
+    popup.open({...at, back, refused: notice === 'refusedMove'});
   };
   const press = button('', 'secondary', open);
   const show = next => {
     at = next;
     press.textContent = at.state === 'start' ? word('button') : say(at.state === 'stopped' ? 'again' : 'open');
-    line.textContent = at.state === 'copying' || at.state === 'checking' ? say(back ? 'backLineCopying' : 'lineCopying', {percent: percentOf(at.step)}) : at.state === 'stopped' ? word('lineStopped') : notionChanged ? say('notionChanged', {count: notionChanged}) : '';
+    line.textContent = at.state === 'copying' || at.state === 'checking' ? say(back ? 'backLineCopying' : 'lineCopying', {percent: percentOf(at.step)}) : at.state === 'stopped' ? word('lineStopped') : told;
     place.replaceChildren(...(at.state === 'done' ? [] : [press]));
-    popup.draw({...at, back});
+    popup.draw({...at, back, refused: notice === 'refusedMove'});
   };
   const begin = async () => {
     show({state: 'copying'});
     if (owed) owed = (await pilot.moveDataAgree().catch(() => null))?.ok !== true;
     const answer = owed ? null : await pilot.moveDataStart().catch(() => null);
-    show(answer?.ok ? {state: 'done'} : {state: 'stopped', files: answer?.files || []});
+    show(answer?.ok ? {state: 'done'} : {state: 'stopped', files: answer?.files || [], reason: answer?.reason});
   };
   const popup = moveWindow({start: begin});
   pilot.onMoveData?.(next => { if (['copying', 'checking'].includes(at.state)) show({...at, ...next}); });

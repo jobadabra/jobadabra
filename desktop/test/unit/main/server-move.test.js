@@ -112,9 +112,9 @@ test('offered only by hand, signed in and on Notion; the window hears each step,
   assert.deepEqual([await handlers.moveDataStart(), told.at(-1)[1].back], [{ok: true, way: 'back'}, true]);
   storage.saveSettings({store: 'notion'});
   storage.setSecret('JOBADABRA_DEVICE_TOKEN', '');   // this computer is not signed in
-  assert.deepEqual([await handlers.moveData(), await handlers.moveDataStart()], [{offered: false, notionChanged: 0}, {ok: false, reason: 'not offered'}]);
+  assert.deepEqual([await handlers.moveData(), await handlers.moveDataStart()], [{offered: false, notionChanged: 0, notice: '', notice: ''}, {ok: false, reason: 'not offered'}]);
   storage.setSecret('JOBADABRA_DEVICE_TOKEN', 'DT1.a.b'); start(true);
-  assert.deepEqual(await handlers.moveData(), {offered: false, notionChanged: 0});
+  assert.deepEqual(await handlers.moveData(), {offered: false, notionChanged: 0, notice: '', notice: ''});
 });
 
 test('the site\'s answer: only its own ok counts, and a page in between or a 5xx leaves it unknown', async () => {

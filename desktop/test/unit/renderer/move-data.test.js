@@ -113,3 +113,37 @@ test('the bar never says 100 before the answer, and an unknown part is 0', () =>
   assert.equal(percentOf(), 0);
   assert.match(words(viewOf({state: 'stopped'})), /nothing was lost/);
 });
+
+test('a half-done move says what to do, in the line; a refused one has its own words in the window', async () => {
+  for (const [notice, words] of [['signedOut', /^Sign in again to finish the move/], ['otherAccount', /^This move began with another account/], ['refusedMove', /Press Move back to this computer, then Start moving\.$/]]) {
+    document.getElementById('hosted-move-line').textContent = ''; row().replaceChildren(); dialogs().forEach(node => node.remove());
+    const pilot = {moveData: async () => ({offered: notice === 'refusedMove', back: true, now: {state: 'start'}, notice}), onMoveData: () => {}};
+    await mountMove(pilot);
+    assert.match(line(), words, notice);
+    if (notice !== 'refusedMove') continue;
+    press(row(), 'Move back to this computer');
+    assert.match(dialogs()[0].textContent, /All your data is already on this computer.*unfinished copy on our servers is removed/);
+    assert.doesNotMatch(dialogs()[0].textContent, /until you delete it/);
+  }
+});
+
+test('asked for the yes again: the button asks the question, and a yes goes to the app', async () => {
+  let yes = false, kept = 0, waiting = true;
+  const pilot = {moveData: async () => ({offered: true, back: true, now: {state: 'start'}, notice: waiting ? 'consentAgain' : ''}), moveDataAgree: async () => { kept++; waiting = false; return {ok: true}; }, onMoveData: () => {}};
+  await mountMove(pilot, undefined, async () => yes);
+  assert.match(line(), /^We need your yes again/);
+  press(row(), 'Go on with the move'); await turn();
+  assert.equal(kept, 0);
+  yes = true;
+  press(row(), 'Go on with the move'); await turn(); await turn();
+  assert.equal(kept, 1);
+  assert.equal([...row().querySelectorAll('button')].map(node => node.textContent).join(), 'Move back to this computer');
+});
+
+test('a stop says which: another account, an empty copy, and on the way back the sign-in and the yes', () => {
+  assert.match(words(viewOf({state: 'stopped', reason: 'account'})), /began with another account/);
+  assert.match(words(viewOf({state: 'stopped', reason: 'empty'})), /the copy was empty and your data is not/);
+  assert.match(words(viewOf({state: 'stopped', back: true, reason: 'signed out'})), /Sign in again to finish/);
+  assert.match(words(viewOf({state: 'stopped', back: true, reason: 'consent'})), /your yes again/);
+  assert.match(words(viewOf({state: 'stopped', reason: 'signed out'})), /still on Notion and nothing was lost/);
+});

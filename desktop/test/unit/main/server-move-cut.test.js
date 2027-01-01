@@ -8,7 +8,7 @@ import {test} from 'node:test';
 import {FOLDER, putInPlace} from '../../../lib/home-move.js';
 import * as pause from '../../../lib/moving-pause.js';
 import {moveBackToThisComputer} from '../../../lib/server-move-back.js';
-import {finishMove, moveToOurServers, standing} from '../../../lib/server-move.js';
+import {finishMove, moveToOurServers, noticeOf, standing} from '../../../lib/server-move.js';
 import {WHOLE_WORDS} from '../../../lib/store-consent.js';
 import {createStorage} from '../../../lib/storage.js';
 import {cacheFolder} from '../../../lib/store/server.js';
@@ -143,7 +143,7 @@ test('after a try without an answer no refusal is believed but the account\'s ow
 });
 
 test('a move the account refuses for good: nothing goes back to Notion by itself, and the way back makes this computer the home with what was written since', async () => {
-  for (const [why, status, after] of [['counts', 409, w => w.site], ['', 403, w => w.site], ['other', 409, w => Object.assign(w.site, {state: 'mac', moveId: undefined})], ['other', 409, w => Object.assign(w.site, {moveId: 'another computer'})]]) {
+  for (const [why, status, after] of [['counts', 409, w => w.site], ['other', 409, w => Object.assign(w.site, {state: 'mac', moveId: undefined})], ['other', 409, w => Object.assign(w.site, {moveId: 'another computer'})]]) {
     const w = world({refuse: {commit: NOTHING}}), what = `${status} ${why}`;
     await w.there();
     w.writeHere();
@@ -224,4 +224,33 @@ test('only a whole copy is put in place of a home', () => {
   write(w.storage.path('data/tracker.sqlite'), 'jobs');
   for (const checked of [undefined, {ok: false, why: 'empty'}]) assert.throws(() => putInPlace(w.storage, new Date(0), checked));
   assert.equal(w.data(), 'jobs');
+});
+
+test('signed out, or asked for the yes again, an unconfirmed move waits and says which; with that done it ends', async () => {
+  for (const [status, waiting, notice] of [[401, 'signed out', 'signedOut'], [403, 'consent', 'consentAgain']]) {
+    const w = world({refuse: {commit: NOTHING}});
+    await w.there();
+    w.writeHere();
+    w.refuse = {commit: {ok: false, status}};
+    assert.deepEqual([await w.finish(), standing(w.storage).waiting, noticeOf(w.storage), standing(w.storage).refused], ['waiting', waiting, notice, undefined], waiting);
+    assert.deepEqual(await w.back(), {ok: false, reason: waiting}, waiting);
+    assert.deepEqual([w.home(), w.data(), w.marked()], ['server', 'jobs, later', true], waiting);
+    w.refuse = {};
+    assert.deepEqual([await w.finish(), noticeOf(w.storage), w.site.state, w.marked()], ['done', '', 'moved', false], waiting);
+  }
+});
+
+test('what a half-done move says: sign in, another account, or that our servers did not take it', async () => {
+  const w = world({refuse: {commit: NOTHING}});
+  await w.there();
+  assert.equal(noticeOf(w.storage), '');
+  w.storage.setSecret('JOBADABRA_DEVICE_TOKEN', '');
+  assert.equal(noticeOf(w.storage), 'signedOut');
+  w.storage.setSecret('JOBADABRA_DEVICE_TOKEN', 'DT1.a.b');
+  w.storage.setSecret('JOBADABRA_DEVICE_ACCOUNT', 'acc_two');
+  assert.equal(noticeOf(w.storage), 'otherAccount');
+  w.storage.setSecret('JOBADABRA_DEVICE_ACCOUNT', 'acc_one');
+  w.refuse = {commit: {ok: false, status: 409, why: 'counts'}}; w.site.state = 'mac'; w.site.moveId = '';
+  await w.finish();
+  assert.equal(noticeOf(w.storage), 'refusedMove');
 });

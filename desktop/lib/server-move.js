@@ -49,6 +49,15 @@ function writeOwn(storage, boards) {
 
 /** Whether the account signed in here is `account`, the one the standing move began with. */
 export const sameAccount = (storage, account = standing(storage)?.account) => !account || signedIn(storage).account === account;
+/** What the person has to do about a move that cannot go on, as the window's word (i18n pagesMoveData), '' when nothing. */
+export function noticeOf(storage) {
+  const move = standing(storage);
+  if (!['commit', 'drop'].includes(move?.state)) return '';
+  if (!signedIn(storage).token) return 'signedOut';
+  if (!sameAccount(storage)) return 'otherAccount';
+  if (move.waiting) return move.waiting === 'consent' ? 'consentAgain' : 'signedOut';
+  return move.refused ? 'refusedMove' : '';
+}
 /** `call`, for the account of the standing move only.
  * Why (Scout feed coverage, 1 Jan 2027): signed in with another account during an unconfirmed move, this computer asked that one, heard "no such move", and the way back put its empty data in place of the person's. */
 export const tied = call => async (storage, act, body) => (sameAccount(storage) ? call(storage, act, body) : {ok: false, status: 0, error: '', why: 'account'});
@@ -93,7 +102,7 @@ const marker = storage => path.join(cacheFolder(storage, standing(storage)?.acco
 function confirmed(storage) {
   const move = standing(storage);
   if (move.to === 'server') fs.rmSync(marker(storage), {force: true});
-  note(storage, {...move, state: 'done', refused: undefined});
+  note(storage, {...move, state: 'done', refused: undefined, waiting: undefined});
 }
 
 /** The id of a try that was cut off, which goes on, or a new one. A half copy made for another account goes first: Notion still has everything. */
@@ -189,6 +198,8 @@ export async function finishMove(storage, {call: askSite = moveCall, log = appLo
   if (move?.state !== 'commit') return 'none';
   const said = await call(storage, 'commit', {moveId: move.id, counts: move.counts});
   if (open(said)) return 'waiting';
+  const needs = {401: 'signed out', 403: 'consent'}[said.status];   // signed in again, or a yes given again, the same commit can still go through
+  if (needs) { note(storage, {...move, waiting: needs}); return 'waiting'; }
   const where = said.ok ? 'done' : await whereIs(call, storage, move.id);
   if (where === 'done') confirmed(storage);
   if (where === 'done' || where === 'unknown') return where === 'done' ? 'done' : 'waiting';

@@ -44,7 +44,7 @@ async function fromThisCopy(storage, {run, call, onProgress, onStage, settled, l
     if (!checked.ok) { log('store', 'the way back from this copy stopped', {why: checked.why}); return {ok: false, reason: checked.why}; }
     if (!sameAccount(storage)) return {ok: false, reason: 'account'};
     const backup = putInPlace(storage, now, checked);
-    note(storage, {...standing(storage), state: 'drop', over: true, refused: undefined}, {store: 'sqlite', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
+    note(storage, {...standing(storage), state: 'drop', over: true, refused: undefined, waiting: undefined}, {store: 'sqlite', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
     await finishMove(storage, {call, log});
     fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
     log('store', 'moved back from this copy', {...checked.counts, left: checked.left.length});
@@ -61,7 +61,7 @@ async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level 
     if (!sameAccount(storage)) return {ok: false, reason: 'account'};
     const over = await finishMove(storage, {call, log});
     if (over === 'refused') return fromThisCopy(storage, {run, call, onProgress, onStage, settled, log, now});
-    if (over !== 'done') return {ok: false, reason: 'stopped'};
+    if (over !== 'done') return {ok: false, reason: standing(storage).waiting || 'stopped'};
   }
   const id = randomUUID(), copy = async (env = {}) => (sameAccount(storage, account) ? pass(storage, run, onProgress, {from: 'server', to: 'sqlite', env: {JOBADABRA_HOME_ACCOUNT: account, ...env}}) : {ok: false, why: 'account'});
   const stopped = answer => { log('store', 'the way back stopped', {why: answer.why}); return {ok: false, reason: answer.why}; };

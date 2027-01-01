@@ -3,7 +3,7 @@ import * as pause from './moving-pause.js';
 import {notionChanges} from './notion-after-move.js';
 import {WHOLE_WORDS, agreedWhole, consentState, give} from './store-consent.js';
 import {moveBackToThisComputer, offeredBack} from './server-move-back.js';
-import {finishMove, moveToOurServers, offered, standing} from './server-move.js';
+import {finishMove, moveToOurServers, noticeOf, offered, standing} from './server-move.js';
 
 const AGAIN_MS = 10 * 60 * 1000;
 
@@ -13,13 +13,20 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
   const tell = more => { now = {...now, ...more}; toWindow('moveData', now); };
   const at = () => now || {state: standing(storage)?.state === 'copying' ? 'stopped' : 'start'};   // begun before and not running: it stopped
   ipcMain.handle('moveData', async () => {
-    const none = {offered: false, notionChanged: DEMO ? 0 : storage.settings().serverMove?.notionChanged || 0};
+    if (!DEMO && !now && standing(storage)?.waiting) await finish(storage).catch(() => {});   // signed in again since: ask now, not in ten minutes
+    const none = {offered: false, notionChanged: DEMO ? 0 : storage.settings().serverMove?.notionChanged || 0, notice: DEMO ? '' : noticeOf(storage)};
     if (!DEMO && (now?.back || (!now && offeredBack(storage)))) return {...none, offered: true, back: true, ask: false, now: now || {state: 'start'}};
     if (DEMO || !(now || offered(storage))) return none;
     const takes = now ? false : (await consent.consentState(storage)).whole, ask = !now && !consent.agreedWhole(storage);
     return ask && !takes ? none : {offered: true, ask, now: at()};
   });
-  ipcMain.handle('moveDataAgree', async () => (DEMO || !offered(storage) ? {ok: false} : {ok: (await consent.give(storage, {version: WHOLE_WORDS})).ok}));
+  ipcMain.handle('moveDataAgree', async () => {
+    const again = standing(storage)?.waiting === 'consent';   // the move is half done and our site asks for the yes again
+    if (DEMO || !(again || offered(storage))) return {ok: false};
+    const {ok} = await consent.give(storage, {version: WHOLE_WORDS});
+    if (ok && again) await finish(storage);
+    return {ok};
+  });
   ipcMain.handle('moveDataStart', async () => {
     const home = offeredBack(storage);
     if (DEMO || now || !(home || offered(storage))) return {ok: false, reason: 'not offered'};
