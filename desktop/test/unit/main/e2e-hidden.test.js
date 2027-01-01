@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
-import {captureQuery, hiddenRun, hideWindows} from '../../../lib/e2e-hidden.js';
+import {captureQuery, hiddenRun, hideDock, hideWindows} from '../../../lib/e2e-hidden.js';
 import {browserCommand} from '../../../lib/browser-launch.js';
 
 const fakes = () => {
@@ -66,4 +66,15 @@ test('a screenshot run opens the window marked as a capture; a normal or e2e run
   assert.equal(captureQuery({JOBADABRA_E2E: '1', JOBADABRA_E2E_HIDDEN: '1'}), undefined);
   const windowCode = fs.readFileSync(new URL('../../../lib/main-window.js', import.meta.url), 'utf8');
   assert.match(windowCode, /loadFile\([^\n]*captureQuery\(\)/, 'the main window passes the capture mark when it loads its page');
+});
+
+test('a test run leaves the Dock before the app loads; a person\'s run never does', () => {
+  const dock = env => { const {app} = fakes(); return [hideDock({app, env, platform: 'darwin'}), app.policy]; };
+  assert.deepEqual(dock({JOBADABRA_SMOKE: '/tmp/a.png'}), [true, 'accessory']);
+  assert.deepEqual(dock({}), [false, 'regular']);
+  assert.deepEqual(dock({JOBADABRA_E2E_HIDDEN: '1'}), [false, 'regular']);
+  // macOS shows the icon until this runs, so it comes before the app's own imports.
+  const start = fs.readFileSync(new URL('../../../start.js', import.meta.url), 'utf8');
+  const asked = start.indexOf('hideDock({app:');
+  assert.ok(asked > 0 && asked < start.indexOf("import('./main.js')") && asked < start.indexOf('isPageBrowser()) await import'), 'start.js asks first');
 });

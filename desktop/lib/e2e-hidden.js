@@ -9,6 +9,18 @@ export const hiddenRun = (env = process.env) => (!!env.JOBADABRA_E2E && env.JOBA
 export const captureQuery = (env = process.env) => (env.JOBADABRA_SMOKE ? {capture: '1'} : undefined);
 
 /**
+ * On a hidden test run on a Mac, takes the app out of the Dock. Returns true when it did. start.js calls it before it loads the app.
+ * Why (owner, 1 Jan 2027: test runs' Electron icons appear in the Dock and vanish all the time): hideWindows runs after main.js has loaded all
+ * its imports, seconds on a busy Mac, and the icon stays that long. Measured: 3 s of loading showed it 3 s; asked first, 0.03 s (macOS shows it
+ * before any of our code; only a changed Electron would remove that, so it stays).
+ */
+export function hideDock({app, env = process.env, platform = process.platform}) {
+  if (!hiddenRun(env) || platform !== 'darwin') return false;
+  app.setActivationPolicy('accessory');   // no Dock icon or menu bar, never the active app
+  return true;
+}
+
+/**
  * On a hidden test run, stops the app taking the screen: windows never show, focus or rise,
  * and on a Mac the app has no Dock icon and is never the active app.
  * Takes the Electron `app` and `BrowserWindow` (plus `env`/`platform` for tests); returns true when it hid
@@ -19,7 +31,7 @@ export function hideWindows({app, BrowserWindow, env = process.env, platform = p
   if (!hiddenRun(env)) return false;
   for (const name of ['show', 'focus', 'moveTop']) BrowserWindow.prototype[name] = function () {};
   app.focus = () => {};
-  if (platform === 'darwin') app.setActivationPolicy('accessory');   // no Dock icon or menu bar, never the active app
+  hideDock({app, env, platform});
   // Files and links the app would hand to Preview, Finder or the browser are kept by lib/e2e-host.js (every test run, hidden or not; #2363).
   return true;
 }
