@@ -1,12 +1,12 @@
 // Guard: privacy — without it a salary, a recruiter's message, an answer or a note could reach the phone's copy when somebody adds a field to a job, a step or an application (lib/phone-lists.js). Every name is made up.
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {LIMITS, phoneLists} from '../../../lib/phone-lists.js';
+import {chosenJobs, LIMITS, phoneLists} from '../../../lib/phone-lists.js';
 
 const NOW = Date.parse('2026-12-24T10:00:00Z');
 // The owner approved these fields and no others (24 Dec 2026). A new one is their decision, on the design page and on /privacy first.
@@ -125,5 +125,13 @@ test('saved jobs never take every place: new matches keep at least 30, the stron
     assert.deepEqual([count(got, true), count(got, false)], gives, `${saved} saved, ${unsaved} new`);
     assert.equal(count(got.slice(0, 100), false), Math.min(gives[1], Math.max(30, 100 - saved)), 'a phone that keeps the first 100 still gets the new ones');
     assert.equal(got.filter(one => !one.saved && one.fit === 90).length, Math.min(unsaved, 5), 'an older strong match is not pushed out by newer weak ones');
+  }
+});
+// The account copy's builder reads the same file (jobadabra-web), so both choose the same jobs in the same order. The order the store or the window holds them in does not count.
+test('the shared list: which jobs go to the phone, and in what order', () => {
+  const {cases} = JSON.parse(readFileSync(fileURLToPath(new URL('../../fixtures/phone-jobs-order.json', import.meta.url)), 'utf8'));
+  for (const {name, jobs, order} of cases) {
+    const rows = jobs.map(job => row(job.code, {url: job.url, status: job.saved ? 'saved' : 'unreviewed', fit: job.fit, first_seen_at: job.day}));
+    for (const given of [rows, [...rows].reverse()]) assert.deepEqual(chosenJobs(given).map(one => one.url), order, name);
   }
 });

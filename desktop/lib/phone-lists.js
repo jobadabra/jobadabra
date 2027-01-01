@@ -28,11 +28,11 @@ const application = row => ({id: text(row.id, 60), role: text(row.title), compan
 
 /**
  * The jobs that go in: open ones. LIMITS.jobs is the most saved jobs, not the most rows: new ones come too, at least LIMITS.newJobs of them and more when the saved ones leave room (so 130 rows at most),
- * those at the person's digest minimum first.
+ * those at AT_LEAST first (a fixed bar: the account copy's builder does not know the person's own minimum). Jobs of one day and score go by their code, so both builders choose alike.
  * The phone keeps the first 100 in order, so the new ones' share comes before the last saved ones. The same rule as the account copy's list (jobadabra-web shared/store/phone-lists.js).
  */
-export function chosenJobs(jobs, atLeast = AT_LEAST) {
-  const newest = (a, b) => day(b.first_seen_at).localeCompare(day(a.first_seen_at)) || (b.fit ?? -1) - (a.fit ?? -1), strong = row => (row.fit ?? -1) >= (Number.isFinite(atLeast) ? atLeast : AT_LEAST);
+export function chosenJobs(jobs) {
+  const newest = (a, b) => day(b.first_seen_at).localeCompare(day(a.first_seen_at)) || (b.fit ?? -1) - (a.fit ?? -1) || String(a.code).localeCompare(String(b.code)), strong = row => (row.fit ?? -1) >= AT_LEAST;
   const open = jobs.filter(row => row.code && OPEN.includes(row.status));
   const saved = open.filter(row => row.status === 'saved').sort(newest).slice(0, LIMITS.jobs);
   const fresh = open.filter(row => row.status !== 'saved').sort((a, b) => strong(b) - strong(a) || newest(a, b)).slice(0, Math.max(LIMITS.newJobs, LIMITS.jobs - saved.length));
@@ -83,6 +83,6 @@ export function phoneLists({jobs = [], focus = [], applying = [], about = {}, ma
   const found = new Map(matches.flatMap(match => [match.url, match.code].filter(Boolean).map(key => [key, match])));
   return fit({version: 1, made: new Date(now).toISOString(), language: text(language, 10), atLeast: Number.isFinite(atLeast) ? atLeast : AT_LEAST,
     focus: shownSteps(focus).map(step),
-    jobs: chosenJobs(jobs, atLeast).map(row => job(row, about[row.code], found.get(row.url) || found.get(row.code))),
+    jobs: chosenJobs(jobs).map(row => job(row, about[row.code], found.get(row.url) || found.get(row.code))),
     applying: shownApplying(applying, now).map(application)});
 }
