@@ -57,7 +57,7 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
     if (!found) return {ok: false, message: t('accountDevices.signOutFailed')};
     if (found.this) {
       const win = getWindow();
-      const {response} = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {type: 'question', message: t('accountDevices.confirmTitle'),
+      const {response} = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {popup: 'sign-out-computer', type: 'question', message: t('accountDevices.confirmTitle'),
         detail: t('accountDevices.confirmBody'), buttons: [t('accountDevices.signOut'), t('accountDevices.cancel')], defaultId: 1, cancelId: 1});
       if (response !== 0) return {ok: false, cancelled: true};
     }

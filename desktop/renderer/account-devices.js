@@ -1,5 +1,6 @@
 // The account sign-in, in the Always on card's `#account-devices` spot (renderer/pages/always-on-choice.js; empty = hidden). Signed in: each device with its name,
 // its dates and Sign out. Not signed in, and only when our servers offer it (they do for nobody yet): an e-mail, then the mailed code. lib/account-devices-handlers.js answers. Guard: test/unit/renderer/account-devices.test.js.
+import {plainError} from './run-warnings.js';
 import '../i18n/account-devices.js';
 import '../i18n/screens-pages.js';
 import {date} from '../i18n/format.js';
@@ -32,7 +33,7 @@ export function signInForm(signIn, done) {
   said.setAttribute('role', 'status');
   let asked = '';
   const refused = answer => {
-    said.textContent = [answer.message, ...(answer.devices || []).map(each => each.name)].join(' · ');
+    said.textContent = [plainError(answer.message), ...(answer.devices || []).map(each => each.name)].join(' · ');
   };
   send.addEventListener('click', async () => {
     send.disabled = true;
@@ -65,7 +66,7 @@ export function devicesBlock(state, sign, note = '', form = null) {
   if (state?.signedIn) {
     block.append(el('b', '', t('accountDevices.title')), el('p', 'muted small', state.ok ? t('accountDevices.lead') : t('accountDevices.loadFailed')), ...state.devices.map(device => row(device, sign)));
   }
-  if (note) block.append(el('p', 'small', note));
+  if (note) block.append(el('p', 'small', plainError(note)));
   return block;
 }
 
