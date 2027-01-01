@@ -17,11 +17,12 @@ function setup(name, {was, here, there}) {
   if (here !== undefined) { fs.mkdirSync(path.dirname(path.join(dir, name)), {recursive: true}); fs.writeFileSync(path.join(dir, name), here); }
   fs.mkdirSync(cache, {recursive: true});
   fs.writeFileSync(path.join(cache, 'carried.json'), JSON.stringify({files: {[name]: sha(was)}}));
-  const account = new Map([[name, Buffer.from(there)]]), gone = [], interviews = [], state = {store: 'first'};
+  const account = new Map([[name, Buffer.from(there)]]), gone = [], interviews = [], state = {store: 'first', filled: null};
   const call = async (_, entity, method, args = {}) => {
     if (method === 'refresh') return true;
     if (method === 'store') return state.store;
     if (entity === 'interviews') return interviews;
+    if (entity === 'settings' && method === 'get' && args.id === 'fill_switches') return state.filled;
     if (entity !== 'files') return null;
     if (method === 'held') return [...account].map(([each, body]) => ({name: each, sha256: sha(body)}));
     if (method === 'get') { fs.mkdirSync(path.dirname(args.path), {recursive: true}); fs.writeFileSync(args.path, account.get(args.name)); return true; }
@@ -147,7 +148,7 @@ test('a recording tag that another interview\'s id starts with is set aside, nev
   }
 });
 
-test('after the account began anew, nothing is carried until this computer moves again', async () => {
+test('after the account began anew, nothing is carried while it is empty', async () => {
   const one = setup('cv.pdf', {was: 'old', here: 'changed', there: 'old'});
   await one.run();
   one.state.store = 'another';
@@ -157,6 +158,24 @@ test('after the account began anew, nothing is carried until this computer moves
   assert.deepEqual((await one.run()).failed.map(each => each.name), ['move'], 'said, not silent');
   assert.equal(one.account.size, 0);
   assert.equal(fs.readFileSync(path.join(one.dir, 'cv.pdf'), 'utf8'), 'changed again');
+});
+
+test('once a move has filled the account begun anew, this computer joins it: the account first, and nothing of the old goes up', async () => {
+  const one = setup('cv.pdf', {was: 'old', here: 'old', there: 'old'});
+  fs.writeFileSync(path.join(one.dir, 'portrait.md'), 'only here');
+  await one.run();
+  one.state.store = 'another';
+  one.state.filled = {acceptConsents: false};
+  one.account.clear();
+  one.account.set('cv.pdf', Buffer.from('from the new move'));
+  fs.writeFileSync(path.join(one.dir, 'cv.pdf'), 'changed since here');
+  assert.deepEqual((await one.run()).failed, []);
+  await one.run();
+  assert.equal(fs.readFileSync(path.join(one.dir, 'cv.pdf'), 'utf8'), 'from the new move');
+  assert.equal(fs.readFileSync(path.join(one.dir, 'cv.pdf.before-account'), 'utf8'), 'changed since here');
+  assert.equal(fs.readFileSync(path.join(one.dir, 'portrait.md'), 'utf8'), 'only here');
+  assert.deepEqual([...one.account.keys()].sort(), ['cv.pdf']);
+  assert.equal(changedHere(one.storage, one.cache), false);
 });
 
 test('after a deletion no copy of the file is kept, and a kept copy never goes to the account', async () => {

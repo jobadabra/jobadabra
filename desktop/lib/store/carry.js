@@ -74,6 +74,18 @@ export function changedHere(storage, cache) {
   return Object.entries(rows(storage, undefined)).some(([id, row]) => row.data !== null && !row.empty?.(row.data) && !same(row.data, done.rows[id]?.mine));
 }
 
+// The account begun anew ("Delete everything" on one computer) ends the move this book was written for. While it is empty, nothing is carried. Once a computer has moved its data there again (a move
+// always sends `fill_switches`), this one joins it as a signed-in computer that reads first: the account's version wins and this one's is kept beside it, and a file only here stays here, not sent.
+async function joinAnew(storage, call, done, store) {
+  if (!await call(storage, 'settings', 'get', {id: 'fill_switches'})) return false;
+  const held = new Set((await call(storage, 'files', 'held')).map(file => file.name.replace(/\.piece-\d+-of-\d+$/, '')));
+  Object.assign(done, {files: {}, seen: {}, lists: {}, rows: {}, kept: {}, forgotten: [], store});
+  for (const [name, file] of localFiles(storage.dir, done.seen).files) {
+    if (!held.has(name)) Object.assign(done.files, {[name]: file.sig}), done.kept[name] = true;
+  }
+  return true;
+}
+
 /** Brings this Mac and the account level. -> {up, down, failed}: names moved each way, and {name, error} for what did not go (tried again next time). */
 export async function carry(storage, {call, cache, boards = addedBoards, moving = () => false, agreed = agreedWhole}) {
   const book = path.join(cache, BOOK), done = {files: {}, seen: {}, rows: {}, ...json(book)};
@@ -85,9 +97,12 @@ export async function carry(storage, {call, cache, boards = addedBoards, moving 
   // An account that was not read is never taken for an empty one: nothing is compared, moved or sent, and the next look tries again. refresh answers false, without throwing, when the site is not reached, the data is not there or this computer was signed out.
   try { if (await call(storage, 'sync', 'refresh') !== true) throw new Error('the account could not be read'); } catch (error) { result.failed.push({name: 'refresh', error: String(error?.message || error)}); return result; }
 
-  // The account begun anew ("Delete everything") ends that move: this computer carries nothing until the person moves again, which writes the book anew.
   const store = await call(storage, 'sync', 'store');
-  if (done.store && store && store !== done.store) { result.failed.push({name: 'move', error: 'the account began anew: nothing is carried until this computer moves again'}); return result; }
+  if (done.store && store && store !== done.store) {
+    let joined = false;
+    await one('move', async () => { joined = await joinAnew(storage, call, done, store); if (!joined) throw new Error('the account began anew and is still empty: nothing is carried yet'); });
+    if (!joined) return result;
+  }
   done.store = store || done.store;
 
   let listed;
