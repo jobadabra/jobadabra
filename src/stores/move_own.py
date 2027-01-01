@@ -65,7 +65,8 @@ class Own:
             if _sha(body) not in have:
                 have.add(_sha(body))
                 taken = {Path(each).name for each in self.files if each.startswith(f'{FROM_NOTION}/')}
-                place = f"{FROM_NOTION}/{named(taken, re.sub(r'[^\w.() -]', '-', Path(name).name))}"   # two files of one name are two files
+                safe = re.sub(r'[^\w.() -]', '-', Path(name).name)
+                place = f'{FROM_NOTION}/{named(taken, safe)}'   # two files of one name are two files
                 self._path(place).parent.mkdir(parents=True, exist_ok=True)
                 self._path(place).write_bytes(body)
                 self.files.append(place)
