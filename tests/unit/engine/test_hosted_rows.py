@@ -66,7 +66,15 @@ class FakeSite(http.server.BaseHTTPRequestHandler):
                     place = (op['table'], op['kind'], op['key'])
                     site.memory.pop(place, None) if op.get('delete') else site.memory.__setitem__(place, op['data'])
             return self.reply(200, b'{"ok": true}')
-        for op in body.get('ops', []):   # /api/store/run: a link or a name is one record
+        ops = body.get('ops', [])
+        if 'save' in body:   # one save: applied on its commit, all or nothing
+            if site.bodies_left is not None and ops:
+                if not site.bodies_left:
+                    return self.reply(403, b'{"error": "no consent"}')
+                site.bodies_left -= 1
+            site.held.setdefault(body['save'], []).extend(ops)
+            ops = site.held.pop(body['save']) if body.get('commit') else []
+        for op in ops:   # /api/store/run: a link or a name is one record
             name = op.get('urlKey') or op['set'].get('name', '').casefold() or op['id']
             rows = site.records.setdefault(op['table'], {})
             row_id = op['id'] or name
@@ -159,6 +167,13 @@ class Rows(unittest.TestCase):
         before = hosted_database.take_records(folder, {})   # the account has no row for it
         [op] = hosted_database.record_ops(folder, before, {})
         self.assertEqual((op['table'], op['base'], op['set']['title'], op['set']['fit']), ('matches', 0, 'Role 1', 80))
+
+    def test_finds_cut_off_in_the_middle_leave_no_match_row(self):
+        self.server.bodies_left = 1
+        with mock.patch.object(hosted_database, 'OPS', 1):
+            status, _ = self.run_once([job(1), job(2)], True, [])
+        self.assertEqual(status, 'failed')
+        self.assertEqual(self.server.records.get('matches', {}), {})
 
     def test_seeing_a_job_again_does_not_rewrite_it(self):
         folder = Path(tempfile.mkdtemp())

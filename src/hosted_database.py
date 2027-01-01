@@ -59,12 +59,17 @@ def read_memory(site, token, call=_call):
             return rows
 
 
-def save_memory(site, token, ops, call=_call):
-    """Writes `ops` to the run memory as one save, applied when the last part arrives; raises on a refused or failed part, and then nothing changed."""
+def _save(url, token, ops, call):
+    """Posts `ops` as one save, applied when the last part arrives; raises on a refused or failed part, and then nothing changed."""
     save = uuid.uuid4().hex
     parts = list(batches(ops))
     for number, part in enumerate(parts, 1):
-        call(f'{site}/api/store/run/memory', token, {'save': save, 'ops': part, **({'commit': True} if number == len(parts) else {})})
+        call(url, token, {'save': save, 'ops': part, **({'commit': True} if number == len(parts) else {})})
+
+
+def save_memory(site, token, ops, call=_call):
+    """Writes `ops` to the run memory, all or nothing (_save)."""
+    _save(f'{site}/api/store/run/memory', token, ops, call)
 
 
 def read_records(site, token, call=_call):
@@ -197,9 +202,8 @@ class Run:
     def push(self):
         """Writes what the run changed: records first, then the memory rows that differ; raises on a refused write."""
         found = record_ops(self.folder, self.local, self.records)
-        for part in batches(found):
-            if part:
-                self.call(f'{self.site}/api/store/run', self.token, {'ops': part})
+        if found:
+            _save(f'{self.site}/api/store/run', self.token, found, self.call)
         now_held = hosted_rows.dump(self.folder)
         writes = hosted_rows.changes(self.memory, now_held)
         if writes:
