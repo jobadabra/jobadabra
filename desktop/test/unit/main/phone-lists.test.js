@@ -115,3 +115,15 @@ print(json.dumps(focus.build(rows, events, now=now, gmail=True)['items']))
   assert.deepEqual(sent.map(one => [one.kind, one.title]), upNext.map(item => [item.kind, item.headline]));
   assert.deepEqual(sent.filter(one => one.kind === 'book').map(one => [one.button, one.link]), [['Open booking link', 'https://book.example/x']]);
 });
+// The same three cases as the account copy's builder (jobadabra-web test/unit/api/store-phone.test.js), so the two cannot drift.
+const SHARES = [{saved: 89, unsaved: 368, gives: [89, 30]}, {saved: 120, unsaved: 50, gives: [100, 30]}, {saved: 0, unsaved: 140, gives: [0, 100]}];
+test('saved jobs never take every place: new matches keep at least 30, the strong ones first, inside the first 100', () => {
+  for (const {saved, unsaved, gives} of SHARES) {
+    const jobs = [...Array.from({length: saved}, (_, n) => row(`s${n}`, {status: 'saved'})),
+      ...Array.from({length: unsaved}, (_, n) => row(`n${n}`, {fit: n < 5 ? 90 : 10, first_seen_at: n < 5 ? '2026-12-01' : '2026-12-23'}))];
+    const got = phoneLists({jobs, now: NOW}).jobs, count = (list, kept) => list.filter(one => one.saved === kept).length;
+    assert.deepEqual([count(got, true), count(got, false)], gives, `${saved} saved, ${unsaved} new`);
+    assert.equal(count(got.slice(0, 100), false), Math.min(gives[1], Math.max(30, 100 - saved)), 'a phone that keeps the first 100 still gets the new ones');
+    assert.equal(got.filter(one => !one.saved && one.fit === 90).length, Math.min(unsaved, 5), 'an older strong match is not pushed out by newer weak ones');
+  }
+});

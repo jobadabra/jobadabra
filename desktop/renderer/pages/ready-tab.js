@@ -26,7 +26,7 @@ const stepFailed = (reason, place) => toastMessage(word('actionFailed'), reason,
 /** One saved form's row (pages/needs-list.js), with the one step it waits on and the press that does it. */
 function readyRow({session}) {
   const step = stepAt(session, 'ready'), job = shared.allJobs.find(each => each.url === session.url);
-  return rowOf({key: session.id, step, fit: session.fit ?? job?.fit, title: session.title || '', company: session.company || '', logo: deps.logo(session), open: () => deps.open.session(session), press: (what, button) => deps.open.step(session, what, button), menu: () => applicationMenu(session), ending: !!session.cancelling}, stepFailed);
+  return rowOf({key: session.id, step, fit: job?.fit ?? session.fit, title: session.title || '', company: session.company || '', logo: deps.logo(session), open: () => deps.open.session(session), press: (what, button) => deps.open.step(session, what, button), menu: () => applicationMenu(session), ending: !!session.cancelling}, stepFailed);
 }
 let drawnNeeds = '[]';
 /** A checked job that waits for the person before it can start, as a row of Needs you (pages/needs-list.js): its step, and the press that does it. */
