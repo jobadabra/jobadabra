@@ -23,7 +23,7 @@ export async function serversRunSearch(storage, {schedule = hosted.schedule, han
   let timer;
   try {
     const got = await Promise.race([schedule(storage), new Promise(resolve => { timer = setTimeout(() => resolve(null), hangMs); })]);
-    const covered = !!got && got.state !== 'paused';
+    const covered = got?.state === 'on';   // the site says on, paused or off (Gitar on #5547: "off" counted as running, so nobody searched)
     last = covered ? {next: got.next_run_at, at: Date.now()} : null;
     say(log, covered ? String(got.next_run_at || 'no time given') : '');
     return covered;
