@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {networkUp} from '../../../lib/network-up.js';
 import {cleanTop} from '../../../renderer/run-result-card.js';
-import {runPill} from '../../../renderer/run-status.js';
+import {failureHead, runPill} from '../../../renderer/run-status.js';
 import {due, startSchedule} from '../../../lib/schedule.js';
 import {finishSearch} from '../../../lib/search-retry.js';
 
@@ -93,6 +93,7 @@ test('its row says "Not run" and the sentence, not "Failed" and not "done"', () 
   const words = "Couldn't reach the internet. Jobadabra searches again when the connection is back.";
   const row = {kind: 'search', ok: false, offline: true, result: words, summary: words, log: []};
   assert.equal(runPill(row, {long: true})[1], 'warn');
+  assert.equal(failureHead(row, 'Find jobs'), null, 'the result box must not call it a crash (seen in the first screenshot)');
   assert.equal(cleanTop(row, {kind: 'search'}).title, words);
 });
 

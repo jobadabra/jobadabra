@@ -194,7 +194,7 @@ export function waitedHead(run) {
 }
 
 export function failureHead(run, name = '') {
-  if (!run || run.live || run.waiting || run.skipped || (run.ok && !run.off)) return null;
+  if (!run || run.live || run.waiting || run.skipped || run.offline || (run.ok && !run.off)) return null;   // offline: it did not run, and its row says why (lib/search-retry.js)
   // Jobadabra was closed while it ran (lib/pipeline.js takeQueue): not an error, and its log is kept (owner, 7 Oct 2026: it read "stopped unexpectedly").
   if (run.interrupted) {
     return {problem: 'interrupted', quiet: true, short: t('helperState.interrupted'), title: t('helperState.interruptedTitle', {name: name || t('helperState.runTask')}),
