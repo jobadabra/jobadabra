@@ -28,7 +28,7 @@ export function tailoredProblem(storage, url, {read = file => fs.readFileSync(fi
   if (!url) return null;
   const problem = (what, state, record) => ({what, state, record, error: t(SAY[what][state], {}, platform)});
   let record;
-  try { record = cv.recordFor(storage, url); } catch { return problem('cv', 'unreadable', null); }
+  try { record = cv.recordFor(storage, url); } catch (error) { return problem('cv', error instanceof SyntaxError ? 'gone' : 'unreadable', null); }   // a damaged record stays damaged: make it again
   if (!record) return null;
   const code = record.job.code;
   const own = stateOf(cv.pdfPath(storage, code), read);
@@ -65,7 +65,7 @@ export async function stopFor(storage, url, {printPdf = printer, read, platform}
   const look = () => tailoredProblem(storage, url, {...(read ? {read} : {}), ...(platform ? {platform} : {})});
   for (let turn = 0, problem = look(); ; turn++, problem = look()) {   // twice: a CV and then its letter
     if (!problem) return null;
-    if (problem.state !== 'gone' || !printPdf || turn > 1) return problem;
+    if (problem.state !== 'gone' || !problem.record || !printPdf || turn > 1) return problem;
     let made = false;
     try { made = await printAgain(storage, problem, printPdf); } catch (error) { log('apply', 'a job’s file could not be printed again', {what: problem.what, error: String(error?.message || error).slice(0, 80)}); }
     if (!made) return problem;

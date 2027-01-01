@@ -118,18 +118,28 @@ test('the extension stops before it touches the page, with no file of its own ei
 });
 
 test('another job’s broken record does not stop this one', async () => {
-  const storage = home();
-  fs.rmSync(storage.path('cv/tailored/J1.json'));
+  const storage = home(), made = [];
   fs.writeFileSync(storage.path(`cv/tailored/${jobCode('https://jobs.example.test/other')}.json`), '{"job":');
-  assert.equal(await stopFor(storage, URL_, {printPdf: printer()}), null);
+  assert.equal(await stopFor(storage, URL_, {printPdf: printer(made)}), null);
+  assert.deepEqual(made, ['J1.html']);
 });
 
-test('this job’s own broken record stops it, on the posting and on the form under it', async () => {
-  const storage = home();
+test('this job’s own damaged record says to make it again, on the posting and on the form under it', async () => {
+  const storage = home(), made = [];
   fs.rmSync(storage.path('cv/tailored/J1.json'));
   fs.writeFileSync(storage.path(`cv/tailored/${jobCode(URL_)}.json`), '{"job":');
-  for (const url of [URL_, `${URL_}/application`, `${URL_}/apply/`]) assert.equal((await stopFor(storage, url, {printPdf: printer()}))?.state, 'unreadable', url);
+  for (const url of [URL_, `${URL_}/application`, `${URL_}/apply/`]) {
+    const problem = await stopFor(storage, url, {printPdf: printer(made)});
+    assert.deepEqual([problem?.state, /Make it again/.test(problem?.error), made], ['gone', true, []], url);
+  }
   assert.equal((await me(storage, URL_)).resume, null);
+});
+
+test('this job’s own record that cannot be read for now is a try-again', async () => {
+  const storage = home();
+  fs.rmSync(storage.path('cv/tailored/J1.json'));
+  fs.mkdirSync(storage.path(`cv/tailored/${jobCode(URL_)}.json`));   // reading a folder fails without "not there"
+  assert.equal((await stopFor(storage, URL_, {printPdf: printer()}))?.state, 'unreadable');
 });
 
 test('the sentence is in the app’s language, with the computer named for its system', async () => {
