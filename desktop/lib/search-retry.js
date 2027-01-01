@@ -6,11 +6,19 @@ import {siteAnswers} from './network-up.js';
 
 export const RETRIES = 2;
 
+// Whether this search's own report (data/reports/last-run.json, src/daily_helpers.py; the result file has no counts) shows it read anything from outside.
+function readSomething(storage, startedAt) {
+  try {
+    const report = JSON.parse(storage.readText('data/reports/last-run.json')), {fetched, employers} = report.funnel || {};
+    return Date.parse(report.started_at) >= Date.parse(startedAt) - 60_000 && !!(report.new || report.changed || fetched || employers?.read || employers?.unchanged);
+  } catch { return false; }
+}
+
 /** What a finished search writes to settings; -> true when it was a scheduled one that never got to the internet: not the slot's search, so it runs when the connection is back.
  * Why (1 Jan 2027, telemetry): 21 of 22 scheduled searches of one install ended "done" with 0 jobs while nothing could be reached. */
 export async function finishSearch(storage, {trigger, code, result, startedAt}, {answers = siteAnswers, now = () => new Date().toISOString()} = {}) {
   const tries = Number(storage.settings()?.searchRetries) || 0;   // the same cap as a crash at the start: a network that only ever blocks the two hosts asked must not search for ever
-  const unreached = trigger === 'schedule' && code === 0 && !result?.new && tries < RETRIES && !await answers();
+  const unreached = trigger === 'schedule' && code === 0 && !readSomething(storage, startedAt) && tries < RETRIES && !await answers();
   storage.saveSettings(unreached ? {lastSearchOk: false, searchRetries: tries + 1} : searchDonePatch(storage.settings(), {code, result, startedAt, endedAt: now()}));
   return unreached;
 }

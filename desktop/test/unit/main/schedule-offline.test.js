@@ -73,10 +73,19 @@ test('a scheduled search that reached nothing is not the slot\'s search, and it 
   assert.equal(due(saved), false);
 });
 
-test('new jobs, or a person\'s own press, count as before without asking', async () => {
-  for (const run of [{trigger: 'schedule', code: 0, result: {new: 2}}, {trigger: 'you', code: 0, result: {new: 0}}]) {
-    const saved = {lastSearchAt: hoursAgo(5)};
-    assert.equal(await finishSearch({settings: () => saved, saveSettings: patch => Object.assign(saved, patch)}, run, {answers: async () => { throw new Error('asked'); }}), false);
+// The real shapes: the result file has no counts (src/run_result.py publish); they are in the run's report (src/daily_helpers.py).
+test('a search that read something, or a person\'s own press, counts as before without asking', async () => {
+  const report = extra => JSON.stringify({started_at: new Date().toISOString(), new: 0, changed: 0, funnel: {fetched: 0, employers: {read: 0, unchanged: 0}}, ...extra});
+  for (const [trigger, extra] of [['schedule', {new: 2}], ['schedule', {funnel: {fetched: 40}}], ['schedule', {funnel: {fetched: 0, employers: {unchanged: 3}}}], ['you', {}]]) {
+    const saved = {lastSearchAt: hoursAgo(5)}, storage = {settings: () => saved, saveSettings: patch => Object.assign(saved, patch), readText: () => report(extra)};
+    assert.equal(await finishSearch(storage, {trigger, code: 0, result: {v: 1, ok: true, added: []}, startedAt: hoursAgo(0)}, {answers: async () => { throw new Error('asked'); }}), false);
+  }
+});
+
+test('an earlier run\'s report, or one that read nothing, does not pass for this search', async () => {
+  for (const report of [{started_at: hoursAgo(5), new: 3}, {started_at: new Date().toISOString(), new: 0, feeds: 10, funnel: {fetched: 0, employers: {read: 0}}}]) {
+    const saved = {lastSearchAt: hoursAgo(5)}, storage = {settings: () => saved, saveSettings: patch => Object.assign(saved, patch), readText: () => JSON.stringify(report)};
+    assert.equal(await finishSearch(storage, {trigger: 'schedule', code: 0, result: null, startedAt: hoursAgo(0)}, {answers: async () => false}), true);
   }
 });
 
