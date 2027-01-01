@@ -59,12 +59,14 @@ export async function again(storage, fetcher = globalThis.fetch) {
   return {ok: true};
 }
 
+const unreachable = () => notificationFailure({ok: false, error: 'The website could not be reached. Try again when you are online.'}, 'unreachable');
+
 // A delete still owed to the account this computer would leave: done first. -> null, or why the code is not sent.
 async function owedDelete() {
   const gone = await account.finishDelete();
   if (gone.ok) return null;
   return gone.status || gone.partly ? notificationFailure({ok: false, error: 'The website did not accept it.'}, 'notAccepted')
-    : notificationFailure({ok: false, error: 'The website could not be reached. Try again when you are online.'}, 'unreachable');
+    : unreachable();
 }
 
 // What Always on sends or deletes must not reach the other account's copy (lib/account-move.js), so the site says first which account this is. `to`: the code's address.
@@ -99,11 +101,17 @@ export async function enter(storage, code, fetcher = globalThis.fetch, {stop = n
   const join = kept(storage), digits = String(code || '').replace(/\D/g, '');
   if (!join) return refuse('expired');
   if (digits.length !== 6) return refuse('digits');
-  const ask = () => accountThere(storage, fetcher), always = storage.settings().hostedSearch, wasOn = !!always?.on && !always.deleteOwed, open = account.unsure(storage);
+  const ask = () => accountThere(storage, fetcher), wanted = () => { const always = storage.settings().hostedSearch; return !!always?.on && !always.deleteOwed; }, open = account.unsure(storage);
+  let wasOn = wanted();
   const {moves, there, stop: instead} = await beforeCode(storage, ask, join.email);
   if (instead) return instead;
   if (!there) {
     if (moves) account.began(storage, join.email);
+    if (moves && !await account.landed(storage)) {   // an upload hangs: nothing was sent, so nothing moved
+      if (!open) account.settled(storage);
+      return unreachable();
+    }
+    if (moves) wasOn = wanted();   // a "Turn off" may just have ended
     const body = {email: join.email, code: digits, ask: true, ...(Array.isArray(stop) ? {stop: stop.map(String)} : {}), ...await installNames(storage)};
     const refused = await sendCode(storage, ask, {moves, open, send: () => call(storage, 'POST', '/api/account/email/join/verify', body, fetcher)});
     if (refused) return refused;

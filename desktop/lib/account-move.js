@@ -16,6 +16,28 @@ export const finishDeleteWith = run => { finish = run; };
 /** Finishes it now. Without a way to do it, it is not done. -> {ok, error?} */
 export const finishDelete = async () => (finish ? finish() : {ok: false});
 
+// What is on its way to our servers now. Why (Gitar on #5581): an upload that passed its check just before the code went out could land after the move, over the other account's copy. So the mark goes up first, which
+// stops new ones, and the code waits for those already sent.
+const LANDS_MS = 15 * 1000, flights = new WeakMap(), turn = () => new Promise(resolve => setImmediate(resolve));
+/** Keeps `sending` (a promise of lib/hosted-search.js call) in the list until it ends. -> the same promise. */
+export function flying(storage, sending) {
+  const list = flights.get(storage) || new Set();
+  flights.set(storage, list.add(sending));
+  const gone = () => list.delete(sending);
+  sending.then(gone, gone);
+  return sending;
+}
+/** Waits until everything sent has ended, and what follows it here too. -> false when something still hangs after `ms`: then the code must not go. */
+export async function landed(storage, ms = LANDS_MS) {
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(resolve, ms, 'late'); });
+  try {
+    await turn();   // one that just passed its check is in the list after this
+    while (flights.get(storage)?.size) { if (await Promise.race([Promise.allSettled([...flights.get(storage)]), late]) === 'late') return false; await turn(); }
+    return true;
+  } finally { clearTimeout(timer); }
+}
+
 /** Whether nobody can say yet which account this computer is on. */
 export const unsure = storage => !!storage.settings().accountCheck;
 /** The code for the account of `to` goes out now. */

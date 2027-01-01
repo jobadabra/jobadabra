@@ -28,7 +28,7 @@ function world(t, files = {}) {
     'POST /api/hosted/restore/take': () => [200, {ok: true, found: true, copiedAt: '2026-12-28T15:40:00Z', config: site.copy, jobs: 0}],
     'GET /api/hosted/schedule': () => (site.down ? [503, {}] : [200, {ok: true, schedule: {state: 'on'}}]),
     'PUT /api/hosted/schedule': () => { site.by = 'new'; return [200, {ok: true}]; },
-    'PUT /api/hosted/config': body => { site.copy = body; return [200, {ok: true}]; },
+    'PUT /api/hosted/config': async body => { await site.slow; site.landedOn = site.mine ? 'theirs' : 'own'; site.copy = body; return [200, {ok: true}]; },
     'PUT /api/account/email': ({email}) => (email === ME && !site.mine ? [409, {ok: false, error: 'taken'}] : [200, {ok: true, email, confirmed: true}]),
     'POST /api/account/email/join': () => [200, {ok: true, minutes: 10}],
     'GET /api/account/email': () => (site.silent && site.asked ? [503, {}] : [200, {ok: true, email: site.mine ? ME : 'new@example.com'}]),
@@ -39,11 +39,11 @@ function world(t, files = {}) {
       if (site.lost !== 'request') site.mine = true;
       return site.lost ? [503, {}] : [200, {ok: true}];
     },
-    'DELETE /api/hosted/data': () => { if (site.noDelete) return [503, {}]; site.deleted++; site.deletedOf = site.mine ? ME : 'new@example.com'; return [200, {ok: true, everything: true}]; },
+    'DELETE /api/hosted/data': async () => { if (site.noDelete) return [503, {}]; await site.slow; site.deleted++; site.deletedOf = site.mine ? ME : 'new@example.com'; return [200, {ok: true, everything: true}]; },
     'GET /api/hosted/inbox': () => [200, {ok: true, matches: []}],
   };
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
-    const [status, body] = answer[`${init.method || 'GET'} ${new URL(url).pathname}`]?.(init.body ? JSON.parse(init.body) : null) || [404, {}];
+    const [status, body] = await answer[`${init.method || 'GET'} ${new URL(url).pathname}`]?.(init.body ? JSON.parse(init.body) : null) || [404, {}];
     return Response.json(body, {status});
   });
   registerNotifyHandlers({ipcMain: {handle: (name, run) => handles.set(name, run)}, storage, DEMO: false, log: () => {}});
@@ -195,6 +195,22 @@ test('scenario: "Turn off" or "Delete" pressed meanwhile: owed without an answer
     await other.pulled();
     assert.deepEqual([other.site.deleted, other.site.copy, other.kept.hostedSearch.on, other.kept.hostedSearch.deleteOwed], [0, OLD, false, false]);
   }
+});
+
+for (const [what, press] of [['an upload', 'hostedPush'], ['a delete', 'hostedOff']]) test(`scenario: ${what} is on its way when the code is entered: the code waits, so it lands on its own account and never on the other one`, async t => {
+  const {site, kept, invoke} = await joining(t);
+  let arrive;
+  site.slow = new Promise(resolve => { arrive = resolve; });
+  const push = invoke(press);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const join = invoke('notifyJoin', '123456');
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(site.asked, undefined, 'the code is not sent yet');
+  arrive();
+  await push;
+  const {ok, turnOnAgain} = await join;
+  assert.deepEqual([ok, turnOnAgain], [true, press === 'hostedPush' ? true : undefined], 'just turned off: nothing asks to turn it on again');
+  assert.deepEqual([press === 'hostedPush' ? site.landedOn : site.deletedOf, site.mine, kept.hostedSearch.on, kept.hostedSearch.copiedAt], [press === 'hostedPush' ? 'own' : 'new@example.com', true, false, '']);
 });
 
 test('scenario: a delete our servers have not confirmed is finished before a code moves this computer, and without it the code is not sent', async t => {
