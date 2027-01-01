@@ -50,15 +50,20 @@ const answered = body => {
     answers: [...answer('What notice', 'Happy to discuss it', 'normal', 'notice_period'), ...answer('Which team', 'The platform team', 'normal', 'drafted_kit'), ...answer('Why do you want', 'I like building reliable tools for people.', 'written', 'employment_history'),]};
 };
 
-test('every field is told with where its answer came from, private ones keep no value, and nothing is sent', {timeout: RUN_MS + 2 * CLOSE_MS}, clocked(RUN_MS, async () => {
+// One fill of the made-up form, with the AI's recorded replies.
+const review = () => {
   const fetchImpl = async (url, options = {}) => {
     const route = new URL(url).pathname.split('/').pop(), body = String(options.body || '');
     const said = route === 'ai' && body.includes('<form_fields>') ? answered(body) : pageAnswer;
     const value = route === 'ai' ? {model: 'm', stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1}, content: [{type: 'text', text: JSON.stringify(said)}]} : {ok: true};
     return {ok: true, status: 200, json: async () => value};
   };
-  const out = await fillForReview({chromium: browser, batch: {contact: CONTACT, jobs: [job], facts: {profile: 'Name: Alex Example'}}, site: 'https://site.example', token: 't', fetchImpl, settleMs: 0,
+  return fillForReview({chromium: browser, batch: {contact: CONTACT, jobs: [job], facts: {profile: 'Name: Alex Example'}}, site: 'https://site.example', token: 't', fetchImpl, settleMs: 0,
     extraArgs: [`--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors'], launchOptions: {ignoreHTTPSErrors: true}});
+};
+
+test('every field is told with where its answer came from, private ones keep no value, and nothing is sent', {timeout: RUN_MS + 2 * CLOSE_MS}, clocked(RUN_MS, async () => {
+  const out = await review();
   const by = words => out.fields.find(field => field.label.startsWith(words));
   const seen = words => [by(words)?.state, by(words)?.value];
   assert.equal(out.state, 'filled', JSON.stringify(out.fields));
@@ -79,14 +84,7 @@ test('every field is told with where its answer came from, private ones keep no 
 test('a form showing a field the list hides is told without its picture', {timeout: RUN_MS + 2 * CLOSE_MS}, clocked(RUN_MS, async () => {
   // A made-up secret number already in its box: the list blanks it, so no picture may carry it.
   shows = PAGE.replace('<button type="submit">', '<label>Bank account number <input name="account" value="CH00 0000 0000"></label><button type="submit">');
-  const fetchImpl = async (url, options = {}) => {
-    const route = new URL(url).pathname.split('/').pop(), body = String(options.body || '');
-    const said = route === 'ai' && body.includes('<form_fields>') ? answered(body) : pageAnswer;
-    const value = route === 'ai' ? {model: 'm', stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1}, content: [{type: 'text', text: JSON.stringify(said)}]} : {ok: true};
-    return {ok: true, status: 200, json: async () => value};
-  };
-  const out = await fillForReview({chromium: browser, batch: {contact: CONTACT, jobs: [job], facts: {profile: 'Name: Alex Example'}}, site: 'https://site.example', token: 't', fetchImpl, settleMs: 0,
-    extraArgs: [`--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors'], launchOptions: {ignoreHTTPSErrors: true}});
+  const out = await review();
   const hidden = out.fields.find(field => field.label.startsWith('Bank account'));
   assert.deepEqual([out.state, hidden?.state, hidden?.value, out.picture], ['filled', 'yours', '', ''], JSON.stringify(out.fields));
   assert.equal(posted.length, 0);
