@@ -9,11 +9,12 @@ from pathlib import Path
 
 LAYOUT = """
     CREATE TABLE IF NOT EXISTS sync_files_there (id TEXT PRIMARY KEY, app_id TEXT NOT NULL, name TEXT NOT NULL, sha256 TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS sync_files_rev (id TEXT PRIMARY KEY, rev INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS sync_files_seen (id TEXT PRIMARY KEY, mark TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sync_files_gone (mark TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS sync_files_waiting (app_id TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (app_id, name));
 """
-TABLES = ('sync_files_there', 'sync_files_waiting', 'sync_files_seen', 'sync_files_gone')   # emptied when the account begins anew; signing out keeps the marks
+TABLES = ('sync_files_there', 'sync_files_rev', 'sync_files_waiting', 'sync_files_seen', 'sync_files_gone')   # emptied when the account begins anew; signing out keeps the marks
 
 
 def _sha(body):
@@ -43,6 +44,7 @@ class Waiting:
                 self.db.execute('INSERT OR REPLACE INTO sync_files_seen (id, mark) VALUES (?, ?)', (change['id'], mark))
                 self.db.execute('DELETE FROM sync_files_gone WHERE mark = ?', (mark,))
             self.db.execute('DELETE FROM sync_files_there WHERE id = ?', (change['id'],))
+            self.db.execute('INSERT OR REPLACE INTO sync_files_rev (id, rev) VALUES (?, ?)', (change['id'], change['rev']))
             if not change['deleted']:   # app '' is the person's own: the app's carrying lists them from here (server_files.held)
                 self.db.execute('INSERT INTO sync_files_there (id, app_id, name, sha256) VALUES (?, ?, ?, ?)',
                                 (change['id'], data.get('app_id', ''), data['name'], data.get('sha256') or ''))

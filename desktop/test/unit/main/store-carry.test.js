@@ -6,6 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
+import {startAccountCarry} from '../../../lib/account-carry.js';
+import {bringFiles} from '../../../lib/store/bring-files.js';
+import {levelWithAccount} from '../../../lib/server-move-back.js';
 import {bookAfterMove, carry, changedHere, heldNow} from '../../../lib/store/carry.js';
 import {LARGEST} from '../../../lib/store/carried-files.js';
 import {MOVED} from '../../../lib/desktop-ai-changes.js';
@@ -14,27 +17,33 @@ import {forget, forgotten, noteRemoval} from '../../../lib/store/forgotten.js';
 const plain = {encrypt: value => Buffer.from(value).toString('base64'), decrypt: value => Buffer.from(value, 'base64').toString()};
 const sha = data => createHash('sha256').update(data).digest('hex');
 function account() {
-  const files = new Map(), gone = new Set(), settings = new Map(), state = {offline: false, fails: null, puts: []};
+  const files = new Map(), revs = new Map(), gone = new Set(), settings = new Map(), state = {offline: false, fails: null, meanwhile: null, puts: []};
+  // As the site: a change that names another version than the one there is refused (jobadabra-web shared/store/account-files.js).
+  const moved = (name, base) => { if (base !== undefined && base !== (files.has(name) ? revs.get(name) || 1 : 0)) throw new Error('moved'); };
   const call = async (storage, entity, method, args = {}) => {
     if (state.offline && entity === 'files' && method !== 'held' && method !== 'gone') throw new Error('offline');
     if (entity === 'sync') return method === 'store' ? 'first' : true;
     if (entity === 'interviews') return [];
     if (entity === 'settings') return method === 'get' ? structuredClone(settings.get(args.id) ?? null) : void settings.set(args.id, structuredClone(args.data));
-    if (method === 'held' || method === 'list') return [...files].map(([name, data]) => ({app: '', name, size: data.length, sha256: sha(data)}));
+    if (method === 'held' || method === 'list') return [...files].map(([name, data]) => ({app: '', name, size: data.length, sha256: sha(data), rev: revs.get(name) || 1}));
     if (method === 'put') {
       if (state.fails?.(args.name)) throw new Error('made up: cut off');
+      state.meanwhile?.(args.name);
+      moved(args.name, args.base);
       const whole = fs.readFileSync(args.path);
       state.puts.push(args.name);
+      revs.set(args.name, (revs.get(args.name) || 1) + 1);
       return void files.set(args.name, args.size === undefined ? whole : whole.subarray(args.from, args.from + args.size));
     }
     if (method === 'gone') return args.names.filter(each => gone.has(each));
-    if (method === 'delete') { gone.add(args.name); return void files.delete(args.name); }
+    if (method === 'delete') { state.meanwhile?.(args.name); moved(args.name, args.base); gone.add(args.name); return void files.delete(args.name); }
     fs.mkdirSync(path.dirname(args.path), {recursive: true});
     if (!files.has(args.name)) return false;
-    fs.writeFileSync(args.path, files.get(args.name));
+    fs.writeFileSync(args.path, state.broken ? files.get(args.name).subarray(1) : files.get(args.name));
     return true;
   };
-  return {files, settings, state, call};
+  const theirs = (name, text) => { files.set(name, Buffer.from(text)); revs.set(name, (revs.get(name) || 1) + 1); };   // another computer's upload
+  return {files, settings, state, theirs, call};
 }
 function mac(shared) {
   const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-carry-')), plain);
@@ -254,6 +263,30 @@ test('a recording deleted offline leaves the account when the computer is back, 
   }
 });
 
+test('a recording named with the whole id leaves the account too', async () => {
+  const shared = account(), one = mac(shared), call = 'recordings/Call [abcd1234567812341234123456789012].webm';
+  one.write(call, 'made up sound'); await one.run();
+  fs.rmSync(path.join(one.storage.dir, call));
+  forget(one.storage, 'recordings/*[abcd1234567812341234123456789012]');
+  await one.run();
+  assert.deepEqual([...shared.files.keys()], []);
+  assert.equal(one.text(call), null, 'not downloaded again');
+});
+
+test('two looks at once run one after the other', async () => {
+  const shared = account(), one = mac(shared);
+  let inside = 0, most = 0;
+  const call = async (...args) => {
+    if (args[1] !== 'sync' || args[2] !== 'refresh') return shared.call(...args);
+    most = Math.max(most, ++inside);
+    await new Promise(done => setTimeout(done, 20));
+    inside -= 1;
+    return shared.call(...args);
+  };
+  await Promise.all([one.run({call}), one.run({call})]);
+  assert.equal(most, 1);
+});
+
 test('a row from the account can only name drafts and recordings of one interview', async () => {
   const shared = account(), one = mac(shared);
   one.write('cv.pdf', 'cv'); one.write('recordings/Call [abcd1234].webm', 'x');
@@ -262,4 +295,62 @@ test('a row from the account can only name drafts and recordings of one intervie
   assert.equal(one.text('cv.pdf'), 'cv');
   assert.equal(one.text('recordings/Call [abcd1234].webm'), 'x');
   assert.ok(forgotten(one.storage).includes('cv.pdf'));
+});
+
+test('the minute\'s look and "Move back" starting at the same moment take turns: a file goes up once, and both finish', async () => {
+  const shared = account(), one = mac(shared);
+  one.write('cv.pdf', 'made up');
+  one.storage.saveSettings({store: 'server', storeConsent: {yes: {version: 4, at: '2027-01-01T10:00:00Z', account: 'acc_made_up'}, owed: 0}});
+  one.storage.setSecret('JOBADABRA_DEVICE_TOKEN', 'DT1.made.up'); one.storage.setSecret('JOBADABRA_DEVICE_ACCOUNT', 'acc_made_up');
+  const call = async (...args) => { await new Promise(done => setImmediate(done)); return shared.call(...args); };   // every answer takes a turn, so two runs would interleave
+  const said = [];
+  startAccountCarry({storage: one.storage, every: () => null, call, log: (...line) => said.push(line)});   // its first look starts at once
+  const back = await levelWithAccount(one.storage, {call});
+  assert.deepEqual([back.failed, said, shared.state.puts.filter(name => name === 'cv.pdf')], [[], [], ['cv.pdf']]);
+});
+
+test('what came down is not what the account listed: the file here stays, and the next look fetches it again', async () => {
+  const shared = account(), one = mac(shared), two = mac(shared);
+  one.write('cv.pdf', 'cv 1');
+  await one.run(); await two.run();
+  one.write('cv.pdf', 'cv 2');
+  await one.run();
+  shared.state.broken = true;
+  assert.equal((await two.run()).failed[0].name, 'cv.pdf');
+  assert.equal(two.text('cv.pdf'), 'cv 1');
+  shared.state.broken = false;
+  await two.run();
+  assert.equal(two.text('cv.pdf'), 'cv 2');
+});
+
+// Guard: data — a recording cannot be made again. One computer; the upload is cut between two pieces and the app starts anew.
+test('a recording cut off between two pieces is never taken for whole, and is sent until the account holds it all', async () => {
+  const shared = account(), one = mac(shared);
+  const file = path.join(one.storage.dir, 'recordings', 'r.pcm'), whole = () => Buffer.concat([...shared.files.keys()].sort().map(name => shared.files.get(name)));
+  const anew = () => carry(createStorage(one.storage.dir, plain), {call: shared.call, cache: one.cache, boards: async () => [], agreed: () => true});
+  const brought = async () => { const other = mac(shared); const got = await bringFiles(other.storage, {call: shared.call}); return {got, file: path.join(other.storage.dir, 'recordings', 'r.pcm')}; };
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  for (const [size, cut] of [[LARGEST + 5, '.piece-002-of-002'], [LARGEST * 2 + 5, '.piece-002-of-003']]) {   // first sent, then grown
+    fs.writeFileSync(file, Buffer.alloc(size, 7));
+    shared.state.fails = name => name.endsWith(cut);
+    assert.equal((await anew()).failed.length, 1);
+    const half = await brought();
+    assert.deepEqual([half.got.brought, fs.existsSync(half.file)], [[], false], 'nothing takes the half one');
+    shared.state.fails = null;
+    assert.deepEqual((await anew()).failed, []);
+    assert.ok(whole().equals(fs.readFileSync(file)), 'the account holds the whole file, and nothing else of it');
+    assert.ok((await brought()).got.brought.includes('recordings/r.pcm'));
+  }
+});
+
+test('another computer uploads after this round read the account: the newer file is not written over, and the next look keeps both', async () => {
+  const shared = account(), one = mac(shared);
+  one.write('cv.pdf', 'cv 1');
+  await one.run();
+  one.write('cv.pdf', 'mine');
+  shared.state.meanwhile = () => { shared.state.meanwhile = null; shared.theirs('cv.pdf', 'theirs'); };
+  assert.deepEqual((await one.run()).failed.map(each => each.name), ['cv.pdf']);
+  assert.equal(String(shared.files.get('cv.pdf')), 'theirs');
+  await one.run();
+  assert.deepEqual([String(shared.files.get('cv.pdf')), one.text(`cv.pdf.${sha('theirs').slice(0, 8)}.before-account`)], ['mine', 'theirs']);
 });

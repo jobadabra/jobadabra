@@ -1,4 +1,5 @@
 import {readScreenSource} from '../../static-screen-source.js';
+import {forgotten} from '../../../lib/store/forgotten.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -104,6 +105,15 @@ test('deleting a saved interview trashes its row and its recordings on the Mac',
   assert.deepEqual(left(), ['No tag.webm', 'Other 20260928 [ffff0000].webm']);
 });
 
+test('a deleted interview is forgotten by both forms of its tag, the short one only when it can mean no other', async () => {
+  const one = 'abcd1234-1111-aaaa', two = 'abcd1234-2222-bbbb';
+  const alone = recordings('Call [abcd12341111aaaa].webm').storage, shared = recordings('Call [abcd12341111aaaa].webm').storage;
+  assert.equal((await interviews.remove(alone, one, storeWith([one]))).ok, true);
+  assert.deepEqual(forgotten(alone), ['recordings/*[abcd12341111aaaa]', 'recordings/*[abcd1234]']);
+  assert.equal((await interviews.remove(shared, one, storeWith([one, two]))).ok, true);
+  assert.deepEqual(forgotten(shared), ['recordings/*[abcd12341111aaaa]']);
+});
+
 test('two interviews whose ids begin alike: only the whole id deletes, and a name holding 8 characters stays', async () => {
   const one = 'abcd1234-1111-aaaa', two = 'abcd1234-2222-bbbb';
   const {storage, left} = recordings('First [abcd12341111aaaa].webm', 'Second [abcd12342222bbbb].webm', 'Older [abcd1234].webm');
@@ -189,4 +199,14 @@ test('the one-time setup runs once at a time, reports as the setup banner, and a
   finish();
   assert.deepEqual(await first, {ok: true});
   assert.equal(interviews.prefetch({}, () => {}, () => Promise.resolve({code: 1})) === first, false);
+});
+
+test('Delete and Discard are remembered for the account; a file that only went missing is not', async () => {
+  const storage = tempStorage();
+  await interviews.remove(storage, 'abcd1234-5678', storeWith(['abcd1234-5678']));
+  assert.deepEqual(forgotten(storage), ['recordings/*[abcd12345678]', 'recordings/*[abcd1234]']);
+  fs.mkdirSync(storage.path('interviews/d1'), {recursive: true});
+  interviews.discard(storage, 'd1');
+  interviews.discard(storage, 'never-here');
+  assert.deepEqual(forgotten(storage), ['interviews/d1/', 'recordings/*[abcd12345678]', 'recordings/*[abcd1234]']);
 });

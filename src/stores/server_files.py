@@ -51,6 +51,12 @@ class Files:
             if not got['more']:
                 return held
 
+    def _id(self, app, name):
+        """Why (2 Jan 2027): reading the whole account to find one id is some 55 requests per file for a large one, past the day's allowance; only a file the cache
+        never read is looked up there."""
+        found = self.sync.db.execute('SELECT id FROM sync_files_there WHERE app_id = ? AND name = ?', (app, name)).fetchone()
+        return found['id'] if found else (self._rows().get((app, name)) or (None,))[0]
+
     def every(self):
         """Each job's files and the person's own in one reading: {(app, name): sha256}."""
         return {key: data.get('sha256') for key, (_, data) in self._rows().items()}
@@ -61,25 +67,28 @@ class Files:
 
     def get(self, app, name):
         """-> the bytes, or None when the account has no such file."""
-        row = self._rows().get((app, name))
-        return self.sync.site.get_file(row[0], self.sync.known_store()) if row else None
+        file_id = self._id(app, name)
+        return self.sync.site.get_file(file_id, self.sync.known_store()) if file_id else None
 
     def held(self):
-        """The person's own files as this cache last read them: no request. The caller reads the account in first (sync refresh)."""
-        return [{'name': row['name'], 'sha256': row['sha256']} for row in self.sync.db.execute("SELECT name, sha256 FROM sync_files_there WHERE app_id = '' ORDER BY name")]
+        """The person's own files as this cache last read them: no request. The caller reads the account in first (sync refresh). `rev`: the version read, which a
+        change hands back as `base`; None where the cache read the file before it kept versions."""
+        return [{'name': row['name'], 'sha256': row['sha256'], 'rev': row['rev']} for row in self.sync.db.execute(
+            "SELECT t.name, t.sha256, r.rev FROM sync_files_there t LEFT JOIN sync_files_rev r ON r.id = t.id WHERE t.app_id = '' ORDER BY t.name")]
 
     def gone(self, names):
         """Which of `names`, the person's own files, the account says it deleted, as this cache read it. A name merely not held is not among them."""
         marks = {row['mark'] for row in self.sync.db.execute('SELECT mark FROM sync_files_gone')}
         return [name for name in names if hashlib.sha256(name.encode('utf-8')).hexdigest() in marks]
 
-    def put(self, app, name, data):
-        self.sync.site.put_file(app, name, bytes(data), self.sync.known_store())
+    def put(self, app, name, data, base=None):
+        """`base`: only over the version the caller decided on (0: none there), so that a newer one from another computer is not written over; the site refuses."""
+        self.sync.site.put_file(app, name, bytes(data), self.sync.known_store(), **({} if base is None else {'base': base}))
 
-    def delete(self, app, name):
-        row = self._rows().get((app, name))
-        if row:
-            self.sync.site.delete_file(row[0], self.sync.known_store())
+    def delete(self, app, name, base=None):
+        file_id = self._id(app, name)
+        if file_id:
+            self.sync.site.delete_file(file_id, self.sync.known_store(), **({} if base is None else {'base': base}))
 
 
 class Settings:

@@ -91,8 +91,16 @@ async function joinAnew(storage, call, done, store) {
   return true;
 }
 
-/** Brings this Mac and the account level. -> {up, down, failed}: names moved each way, and {name, error} for what did not go (tried again next time). */
-export async function carry(storage, {call, cache, boards = addedBoards, moving = () => false, agreed = agreedWhole}) {
+let last = Promise.resolve();
+
+/** Brings this Mac and the account level, one run at a time: the minute's look and the way back share carried.json. -> {up, down, failed}: names moved each way, and {name, error} for what did not go. */
+export function carry(storage, options) {
+  const run = last.then(() => carryOnce(storage, options));
+  last = run.catch(() => {});
+  return run;
+}
+
+async function carryOnce(storage, {call, cache, boards = addedBoards, moving = () => false, agreed = agreedWhole}) {
   const book = path.join(cache, BOOK), done = {files: {}, seen: {}, rows: {}, ...json(book)};
   const may = agreed(storage) === true;   // without the yes to the words that say everything goes, nothing of this computer's goes up
   const result = {up: [], down: [], failed: []};

@@ -50,3 +50,10 @@ test('Discard takes the recording that was asked about, also when another was op
   assert.equal(await discardAsked('Delete?', {current: () => open, iv, popup, failed: () => {}}), 'first');
   assert.deepEqual(gone, ['first']);
 });
+
+test('a question that already says where and that a copy can be saved gets no second line, and still says missing audio', async () => {
+  const asked = [], iv = {copyInfo: async () => ({missing: true, accountToo: true})};
+  const popup = view => { asked.push(view.text); return {answer: Promise.resolve(2)}; };
+  await askDelete('Delete it? It goes everywhere. You can save a copy first.', {pageId: 'a'}, {iv, popup, failed: () => {}, complete: true});
+  assert.equal(asked[0], 'It goes everywhere. You can save a copy first.\nThe recording is not on this computer. The copy would have the text only.');
+});
