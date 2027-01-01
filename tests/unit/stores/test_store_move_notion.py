@@ -5,7 +5,7 @@ import unittest
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from src.stores import base, move, move_known, notion_page, sqlite
+from src.stores import base, move, move_known, move_own, notion_page, sqlite
 from tests import notion_stand_in
 from tests.unit.stores import test_store_notion   # the module: its tests are its own
 from tests.unit.stores.test_store_move import URL, fill
@@ -112,6 +112,16 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertEqual(len(self.mac.events.list(app_id=one['id'])), 2)
         self.assertEqual(len(self.mac.employers.list()), 1)
         self.assertEqual(len([a for a in self.mac.applications.list() if a['title'] == 'By hand' and not a['url']]), 2)
+
+    def test_a_file_too_big_stops_it_and_the_next_try_reads_only_what_changed(self):
+        kept = []
+        app = fill(self.notion)
+        with mock.patch.object(move, '_files', side_effect=move_own.TooBig(['huge.pdf'])):
+            self.assertEqual(self.move(keep=kept.append), {'ok': False, 'why': 'too big', 'files': ['huge.pdf']})
+        self.assertIn(app, self.pages_read)
+        with mock.patch.object(move_known, 'MARGIN_S', -3600):
+            self.assertTrue(self.move(begun=True, before=json.loads(json.dumps(kept[-1].now)))['ok'])
+        self.assertNotIn(app, self.pages_read)
 
     def test_the_last_comparison_reads_only_the_pages_changed_since_and_misses_nothing(self):
         kept = []

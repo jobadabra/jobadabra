@@ -69,6 +69,47 @@ class SiteHttpTests(unittest.TestCase):
                 self.site.sync([self.op], 0, None)
             self.assertEqual(slept.call_count, 2 + site_http.WAITS, 'the queue keeps it')
 
+    def test_a_move_goes_on_past_a_server_that_is_away_for_a_moment_and_gives_up_on_one_that_stays_away(self):
+        with mock.patch.object(site_http, 'time') as clock:
+            site = site_http.HttpSite('DT1.made-up', self.url, 'move-1')
+            Handler.answers = [(503, {}), (502, {}), (200, None)]
+            self.assertEqual(site.sync([self.op], 0, None)['results'][0]['status'], 'ok')
+            self.assertEqual([call.args[0] for call in clock.sleep.call_args_list], list(site_http.AGAIN_S[:2]))
+            Handler.answers = [(503, {})] * 9
+            with self.assertRaises(OSError):
+                site.sync([self.op], 0, None)
+            self.assertEqual(clock.sleep.call_count, 2 + len(site_http.AGAIN_S))
+            Handler.answers = [(503, {})]
+            with self.assertRaises(OSError):
+                self.site.sync([self.op], 0, None)
+            self.assertEqual(clock.sleep.call_count, 2 + len(site_http.AGAIN_S), 'daily use: the queue keeps it')
+
+    def test_a_dropped_connection_in_a_move_is_asked_again(self):
+        site = site_http.HttpSite('DT1.made-up', self.url, 'move-1')
+        real, dropped = site.opener.open, []
+
+        def once(*args, **kwargs):
+            if not dropped:
+                dropped.append(1)
+                raise ConnectionResetError('made up')
+            return real(*args, **kwargs)
+        with mock.patch.object(site, 'opener') as opener, mock.patch.object(site_http, 'time'):
+            opener.open.side_effect = once
+            self.assertEqual(site.sync([self.op], 0, None)['results'][0]['status'], 'ok')
+
+    def test_a_file_piece_has_longer_than_a_record(self):
+        site = site_http.HttpSite('DT1.made-up', self.url, 'move-1')
+        waits, real = [], site.opener.open
+
+        def seen(request, timeout=None):
+            waits.append(timeout)
+            return real(request, timeout=timeout)
+        with mock.patch.object(site, 'opener') as opener:
+            opener.open.side_effect = seen
+            site.get_file('f1', None)
+            site.sync([self.op], 0, None)
+        self.assertEqual(waits, [site_http.FILE_TIMEOUT, site_http.TIMEOUT])
+
     def test_each_refusal_is_its_own_error_and_never_a_success(self):
         for answer, kind in (((401, {'error': 'signed out'}), server.SignedOut), ((403, {'error': 'no consent'}), site_http.NoConsent),
                              ((409, {'error': 'store changed'}), server.StoreChanged), ((429, {}), OSError), ((503, {'error': 'later'}), OSError),

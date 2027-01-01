@@ -254,8 +254,8 @@ def _rounds(source, target, report, before, keep, own, jobs_db, live=None):
             own.add(reading.files)
         else:
             reading.left += [{'where': 'profile', 'what': name} for name, _, _ in reading.files]
+        keep(reading.known)   # a whole reading, whatever the target lacked: that is told by comparing. Before the files: a file too big stops there, and the next try reads only what changed
         differed['own'] = _files(target, own, report)
-        keep(reading.known)   # a whole reading, whatever the target lacked: that is told by comparing
         before = reading.known.now   # the next round reads again only what changed since, as a later run does
         if not any(differed.values()):
             if refused and live:   # into the account, the comparison has sent them again
