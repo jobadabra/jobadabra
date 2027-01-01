@@ -12,7 +12,11 @@ export const GOES = 'goes', SECRET = 'secret', COMPUTER = 'computer', RECORD = '
 
 const any = (...names) => new RegExp(`^(?:${names.join('|')})(?:/|$)`);
 const json = (...names) => any(...names.map(name => `${name}\\.json`));
-/** [what it matches, its sort, why]; the first that matches counts. Paths are relative to the data folder, with "/". */
+// When what goes is deleted on one computer, what the others do with their copy (owner, 1 Jan 2027). Only four things are deleted for good there, even if changed there: a recorded call, its transcript,
+// its notes and a private answer (a private answer is a row of the store, not a file). Every other file is set aside. Each GOES line below names its group; a test fails on one that names none.
+export const FOR_GOOD = 'for good', SET_ASIDE = 'set aside';
+
+/** [what it matches, its sort, why, and for what goes its group]; the first that matches counts. Paths are relative to the data folder, with "/". */
 export const FILES = [
   [/(\.before-account$|^account-removed(\/|$)|^account-forgotten\.json$|^account-removals\.json$)/, COMPUTER, 'what carrying kept aside here, and what was deleted here'],
   [/(^|\/)(\.DS_Store|[^/]*\.(lock|private-tmp|log|sock|mark)|[^/]*-(wal|shm|journal)|[^/]*\.bak[^/]*|[^/]*\.previous|install_id)$/, COMPUTER, 'locks, logs, half-written files and older copies'],   // words-ok: file names on this computer
@@ -21,17 +25,17 @@ export const FILES = [
 
   [any('profile\\.md', 'answers\\.md', 'knowledge\\.md', 'data/tracker\\.sqlite', 'data/texts', 'data/files'), RECORD, 'the store on this computer: moved as records, with the private answers left out'],
   [/^(cv\/tailored|cover-letter\/jobs)\/.*\.(png|html)$/, COMPUTER, 'pictures of a PDF\'s pages and its web version: a third of a used folder (1 Jan 2027), and the PDF goes'],
-  [any('cv\\.pdf', 'cv/cv\\.json', 'cv/import\\.json', 'cv/cv\\.docx', 'cv/docx\\.json', 'cv/style\\.css', 'cv/assets', 'cv/base\\.pdf', 'cv/added\\.json', 'cv/sources', 'cv/tailored'), GOES, 'the CV: the file, its data, pictures and design, other versions, and the one made for each job'],
-  [any('cover-letter'), GOES, 'the cover letter, its style, and the one made for each job'],
-  [any('portrait\\.md'), GOES, 'the portrait'],
-  [json('config/search', 'config/preferences', 'config/sources', 'config/scout_seeds'), GOES, 'what to search for and where'],
-  [json('person-changes'), GOES, 'when the person themselves changed a job: their later choice wins'],
-  [json('data/linkedin-messages'), GOES, 'which LinkedIn messages were already read into the applications: read twice, they would be added twice'],
+  [any('cv\\.pdf', 'cv/cv\\.json', 'cv/import\\.json', 'cv/cv\\.docx', 'cv/docx\\.json', 'cv/style\\.css', 'cv/assets', 'cv/base\\.pdf', 'cv/added\\.json', 'cv/sources', 'cv/tailored'), GOES, 'the CV: the file, its data, pictures and design, other versions, and the one made for each job', SET_ASIDE],
+  [any('cover-letter'), GOES, 'the cover letter, its style, and the one made for each job', SET_ASIDE],
+  [any('portrait\\.md'), GOES, 'the portrait', SET_ASIDE],
+  [json('config/search', 'config/preferences', 'config/sources', 'config/scout_seeds'), GOES, 'what to search for and where', SET_ASIDE],
+  [json('person-changes'), GOES, 'when the person themselves changed a job: their later choice wins', SET_ASIDE],
+  [json('data/linkedin-messages'), GOES, 'which LinkedIn messages were already read into the applications: read twice, they would be added twice', SET_ASIDE],
 
-  [any('interviews', 'recordings'), GOES, 'recorded conversations and their words'],
-  [any('answer-chains', 'apply-runs', 'answer-schema\\.json', 'asks\\.jsonl', 'sessions\\.json', 'review-states\\.json'), GOES, 'what a form run asked and was told: answers as they were typed'],
+  [any('interviews', 'recordings'), GOES, 'recorded conversations and their words', FOR_GOOD],
+  [any('answer-chains', 'apply-runs', 'answer-schema\\.json', 'asks\\.jsonl', 'sessions\\.json', 'review-states\\.json'), GOES, 'what a form run asked and was told: answers as they were typed', SET_ASIDE],
   [any('data/pasted-page\\.txt', 'data/shared-log\\.json', 'data/reports'), COMPUTER, 'what was last pasted or reported'],
-  [json('waiting-answers', 'learned-words', 'option-picks', 'menu-choices', 'misses'), GOES, 'answers in the person\'s own words'],
+  [json('waiting-answers', 'learned-words', 'option-picks', 'menu-choices', 'misses'), GOES, 'answers in the person\'s own words', SET_ASIDE],
   [any('before-your-details', 'backup', 'data/account', 'data/moving-home'), COMPUTER, 'older copies of the texts, and the account\'s cache'],
 
   [json('config/work-rights', 'config/profile-copy', 'profile/preferences-parse', 'cv/contact-proposals', 'cv/fact-proposals', 'cv/check'), COMPUTER, 'worked out from the Profile, the answers or the CV'],
@@ -81,6 +85,9 @@ export const SETTINGS = {
     'telemetryLooks', 'telemetryRuns', 'unsureMessageAt', 'updateCheckFailedAt', 'updateFoundSent', 'updateRecovery', 'updateTold', 'updateTried', 'waitingMessageAt', 'windowBackAt', 'windowSeenAt', 'wizardStep', 'workRightsMovedAt', 'workspaceReady',
   ],
 };
+
+/** -> whether a deleted file's other copies are deleted for good; any name that is not says no. */
+export const forGood = name => FILES.find(([rule]) => rule.test(name))?.[3] === FOR_GOOD;
 
 /** A file's sort, or '' when nobody sorted it. settings.json is sorted key by key (settingsThatGo). */
 export function sortOf(name) {

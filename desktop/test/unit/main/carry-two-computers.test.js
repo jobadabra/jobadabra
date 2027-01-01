@@ -83,14 +83,14 @@ test('a computer that was signed out does not send a file the account deleted me
 
 // Deletion against a change (owner's rule): nothing tells an edit by the person after the deletion from one the app made, so the deletion wins.
 const aside = (one, name) => fs.readFileSync(path.join(one.dir, 'account-removed', name), 'utf8');
-for (const [what, name] of [['a recording', 'recordings/call [abc].webm'], ['a transcript', 'interviews/one/transcript.md'], ['a private answer list', 'waiting-answers.json'], ['a CV', 'cv.pdf']]) {
+for (const [what, name] of [['a recording', 'recordings/call [abc].webm'], ['a transcript', 'interviews/one/transcript.md'], ['a portrait', 'portrait.md'], ['a CV', 'cv.pdf']]) {
   test(`${what} deleted on another computer and changed here is taken away, not sent`, async () => {
     const one = setup(name, {was: 'old', here: 'changed here', there: 'old'});
     one.account.delete(name); one.gone.push(name);
     await one.run();
     assert.equal(one.account.has(name), false);
     assert.equal(fs.existsSync(path.join(one.dir, name)), false);
-    if (name === 'cv.pdf') assert.equal(aside(one, name), 'changed here');   // a CV or a letter is set aside
+    if (!/^(recordings|interviews)\//.test(name)) assert.equal(aside(one, name), 'changed here');   // only a call, its words and notes go for good
     else assert.equal(one.everywhere().includes('changed here'), false, 'really deleted');
   });
 
@@ -180,8 +180,8 @@ test('a file added again after its deletion was taken in is a new file', async (
   assert.equal(one.account.get('cv.pdf').toString(), 'uploaded again');
 });
 
-test('a recording or a private answer file deleted in the account is deleted here, not set aside; a CV is set aside', async () => {
-  for (const [name, setAside] of [['recordings/call [abc].webm', false], ['interviews/one/notes.md', false], ['learned-words.json', false], ['cv.pdf', true]]) {
+test('a recording or a call\'s notes deleted in the account are deleted here; every other file is set aside', async () => {
+  for (const [name, setAside] of [['recordings/call [abc].webm', false], ['interviews/one/notes.md', false], ['learned-words.json', true], ['data/linkedin-messages.json', true], ['cv.pdf', true]]) {
     const one = setup(name, {was: 'old', here: 'old', there: 'old'});
     one.account.delete(name); one.gone.push(name);
     await one.run();

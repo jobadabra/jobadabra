@@ -5,7 +5,7 @@ import {writePrivate} from '../private-file.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {filesThatGo, GOES, sortOf} from '../data-sorted.js';
+import {filesThatGo, GOES, forGood, sortOf} from '../data-sorted.js';
 import {covers, removalDone, removals, tagOf} from './forgotten.js';
 import {joined, pruned, remembered} from './joined.js';
 
@@ -27,8 +27,7 @@ const ASIDE = 'account-removed';
 export const carries = name => name === path.posix.normalize(name) && !name.startsWith('..') && !path.posix.isAbsolute(name) && !name.includes('\\') && sortOf(name) === GOES && !name.endsWith('.before-account');
 const pieceName = (name, n, count) => (count === 1 ? name : `${name}.piece-${String(n).padStart(3, '0')}-of-${String(count).padStart(3, '0')}`);
 const signature = shas => shas.join(',');
-// A CV or a letter the account deleted is set aside, not deleted. A file merely gone from this disk is nobody's deletion: only the app's own note (lib/store/forgotten.js) is.
-const setAsideNotDeleted = name => /^(cv|cover-letter|config)\/|^cv\.pdf$/.test(name);
+// A file merely gone from this disk is nobody's deletion: only the app's own note (lib/store/forgotten.js) is. What a deletion does with a copy here: lib/data-sorted.js.
 
 function hashes(file, size) {
   const handle = fs.openSync(file, 'r'), shas = [];
@@ -149,12 +148,17 @@ async function settle(storage, call, name, {here, there, last, held, may, noted,
 
 
 
-/** A deleted file leaves no copy behind either: those this carrying made beside it go with it. */
-const dropCopies = (storage, name) => { for (const copy of copiesOf(storage, name)) fs.rmSync(copy, {force: true}); };
+/** The copies this carrying made beside a deleted file go the way the file goes. */
+const dropCopies = (storage, name) => {
+  for (const copy of copiesOf(storage, name)) {
+    if (forGood(name)) fs.rmSync(copy, {force: true});
+    else aside(storage, path.relative(storage.dir, copy).split(path.sep).join('/'));
+  }
+};
 
-/** A deletion the account records: a CV or a letter is set aside; a recording, a transcript, notes and private answers are really deleted. */
+/** A deletion the account records: a recorded call, its transcript and notes are really deleted; every other file is set aside. */
 function takeAway(storage, name) {
-  if (setAsideNotDeleted(name)) aside(storage, name);
+  if (!forGood(name)) aside(storage, name);
   else fs.rmSync(path.join(storage.dir, name), {force: true});
 }
 

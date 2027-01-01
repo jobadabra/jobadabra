@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {COMPUTER, FILES, filesThatGo, GOES, SECRET, SETTINGS, settingsThatGo, sortOf} from '../../../lib/data-sorted.js';
+import {COMPUTER, FILES, filesThatGo, FOR_GOOD, forGood, GOES, SET_ASIDE, SECRET, SETTINGS, settingsThatGo, sortOf} from '../../../lib/data-sorted.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 function sources(dir, ending, skip = ['node_modules', 'vendor', '__pycache__']) {
@@ -36,6 +36,12 @@ const NOT_KEPT = {
   parents: ['data', 'config', 'cv', 'data/'],
   otherFolders: ['assets', 'jobadabra.mcpb', 'LibreOffice.app', 'LibreOffice', 'program', 'python3', 'Chromium Embedded Framework'],
 };
+
+test('every kind of file that goes says what a deletion does with its copies elsewhere', () => {
+  for (const [rule, sort, why, group] of FILES) if (sort === GOES) assert.ok([FOR_GOOD, SET_ASIDE].includes(group), `${why} (${rule}) names no group`);
+  assert.deepEqual(['recordings/a.webm', 'interviews/x/transcript.txt', 'interviews/x/meta.json'].map(forGood), [true, true, true]);
+  assert.deepEqual(['portrait.md', 'sessions.json', 'review-states.json', 'apply-runs/a.json', 'data/linkedin-messages.json', 'person-changes.json', 'cv.pdf', 'cv/cv.json', 'cover-letter/a.pdf', 'config/search.json', 'nobody-sorted-this'].filter(forGood), []);
+});
 
 test('every file the app or the engine keeps is sorted', () => {
   const names = kept();
