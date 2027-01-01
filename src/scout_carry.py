@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from . import role_kinds, scout_overrun
 
 CARRY_DAYS = 7   # a feed not verified for this long leaves the index until it answers again
+FAILED_OFTEN = 5   # failed reads in a row that unread_line counts apart: a feed likelier broken than waiting
 NEW_EVERY = 4    # one read in this many goes to a feed never tried, so new finds are read without taking the run from the feeds due for a check
 
 
@@ -94,7 +95,7 @@ def unread_line(db, left_over, at):
     ensure_health(db)
     day = datetime.fromisoformat(at).date()
     ages = {name: [0, 0] for name in ('1 day or less', '2-3 days', f'4-{CARRY_DAYS} days', f'over {CARRY_DAYS} days')}
-    never, stale, tried = Counter(), Counter(), 0
+    never, stale, tried, broken = Counter(), Counter(), 0, 0
     for system, slug in left_over:
         row = db.execute('SELECT entry, verified_at FROM feed_entries WHERE ats = ? AND slug = ?', (system, slug)).fetchone()
         if not row:
@@ -104,12 +105,14 @@ def unread_line(db, left_over, at):
         age = (day - datetime.fromisoformat(row[1][:10]).date()).days
         bucket = list(ages)[0 if age <= 1 else 1 if age <= 3 else 2 if age <= CARRY_DAYS else 3]
         stale[system] += age > CARRY_DAYS
+        if age > CARRY_DAYS:
+            broken += bool(db.execute('SELECT 1 FROM feed_health WHERE ats = ? AND slug = ? AND fails >= ?', (system, slug, FAILED_OFTEN)).fetchone())
         ages[bucket][0] += 1
         ages[bucket][1] += int(json.loads(row[0]).get('jobs') or 0)
     read = ', '.join(f'{name}: {feeds} feeds with {jobs} jobs' for name, (feeds, jobs) in ages.items())
     def by_system(counts):
         return ', '.join(f'{system} {count}' for system, count in counts.most_common(6) if count)
-    old = f' ({by_system(stale)})' if by_system(stale) else ''
+    old = f' ({by_system(stale)}), of them {broken} failed {FAILED_OFTEN}+ times' if by_system(stale) else ''
     new = f'; {by_system(never)}' if never else ''
     return f'Scout: not read this run, by last read: {read}{old}; never read: {sum(never.values())} feeds ({tried} failed when tried{new})'
 

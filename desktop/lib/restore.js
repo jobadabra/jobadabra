@@ -91,7 +91,7 @@ export async function apply(storage, {call, runEngine, now = new Date(), ...opti
   }
   const settings = importedSettings(storage.settings(), now);
   const hours = Number.isFinite(schedule?.asked_hours) ? schedule.asked_hours : null;
-  storage.saveSettings({setupDone: true, importedAt: settings.importedAt, afterImport: settings.afterImport, apply: settings.apply, schedule: {...settings.schedule, ...(on && hours !== null ? {search: hours} : {})},
+  storage.saveSettings({setupDone: true, importedAt: settings.importedAt, afterImport: {...settings.afterImport, servers: true}, apply: settings.apply, schedule: {...settings.schedule, ...(on && hours !== null ? {search: hours} : {})},
     hostedSearch: {...hosted.state(storage), on, skipped: false, email, after: 0, copiedAt: copiedAt || now.toISOString(), hoursHeld: 0}});
   found = null;
   let jobs = 0;

@@ -17,7 +17,7 @@
   window.__jobadabraMarkProposal = (row, answer, key) => {
     const el = elOf(row.field);
     if (!el || row.filled || row.legal) return;
-    if (row.options?.length) el.dataset.jobadabraOptions = JSON.stringify(row.options.slice(0, 60));   // a select's choices: the app proposes one of them
+    if (row.options?.length) el.dataset.jobadabraOptions = JSON.stringify(row.options.slice(0, 300));   // a select's choices: the app proposes one of them
     if (answer?.value) el.dataset.jobadabraSuggested = String(answer.value).split(' || ')[0].slice(0, 200);
     if (answer?.use === 'propose') el.dataset.jobadabraGuess = '1';   // the AI's likely answer, not a stated fact: the app says so
     else if (key) el.dataset.jobadabraWants = key;
@@ -31,7 +31,7 @@
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '');
       el.dispatchEvent(new Event('input', {bubbles: true}));
     }
-    if (el && shown.length) el.dataset.jobadabraOptions = JSON.stringify(shown.slice(0, 60));
+    if (el && shown.length) el.dataset.jobadabraOptions = JSON.stringify(shown.slice(0, 300));
   };
   // The whole wording first. A label of exactly 120 characters is a cut key saved before the app carried the whole question (A114): it names a field only when one field begins with it.
   const find = async label => {

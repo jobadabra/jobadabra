@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {WORDS_VERSION} from '../../../lib/store-consent.js';
 import {phoneLists} from '../../../lib/phone-lists.js';
+import {createStoreRun} from '../../../lib/store-run.js';
 import {LIST_FIELDS, OPS_MAX, pushStore as push, recordsOf, STATE_FILE} from '../../../lib/store-push.js';
 
 // The site's answer about the yes, as it stands on this computer unless a test says otherwise.
@@ -189,16 +190,20 @@ test('many records go in requests of at most 200', on(async () => {
   assert.deepEqual(site.requests.map(batch => batch.length), [OPS_MAX, 5]);
 }));
 
-test("a quiet day still moves the header's date, once it is an hour old, and only after a round that read everything", on(async () => {
+test("a quarter of an hour with nothing new still sends the header's date, and only after a round that read everything", on(async () => {
   const site = server(), mac = computer(), lists = {focus: [{id: 'f1', title: 'Call'}], applying: []}, made = () => site.records.get('lists/lists:meta').data.made;
   const at = (hour, minute = 0) => `2026-12-31T${hour}:${String(minute).padStart(2, '0')}:00.000Z`;
-  await pushStore(mac, {tables: tables(job('a')), lists, made: at(10), post: site.post});
-  await pushStore(mac, {tables: tables(job('a')), lists, made: at(10, 59), post: site.post});
-  assert.equal(made(), at(10));
-  await pushStore(mac, {tables: {matches: []}, lists, made: at(12), post: site.post});
+  const round = (when, read = tables(job('a'))) => pushStore(mac, {tables: read, lists, made: when, post: site.post});
+  await round(at(10));
+  await round(at(10, 9));
+  assert.equal(made(), at(10), 'a round soon after sends no date again');
+  await round(at(10, 30), {matches: []});
   assert.equal(made(), at(10), 'applications were not read');
-  await pushStore(mac, {tables: tables(job('a')), lists, made: at(12), post: site.post});
-  assert.equal(made(), at(12));
+  // The app's quarter-hours (lib/store-run.js EVERY_MS), a round a little early or late: each one carries the date, so the phone's is never much older than that.
+  for (const [hour, minute] of [[10, 45], [10, 59], [11, 14], [11, 29]]) {
+    await round(at(hour, minute));
+    assert.equal(made(), at(hour, minute));
+  }
 }));
 
 test('an Applying row whose link is spelled another way than its job stays on the phone', on(async () => {
@@ -255,7 +260,7 @@ test('the record of what was sent is lost: what the copy does not take is not co
   assert.deepEqual(JSON.parse(mac.files[STATE_FILE]).sent['applications/a'].kept, ['stage']);
   site.requests.length = 0;
   assert.equal((await pushStore(mac, {tables: tables(job('a', {stage: 'Dismissed'})), post})).differs, 1, 'still said, not asked again');
-  assert.equal(site.requests.length, 0);
+  assert.deepEqual(site.requests, [[]]);   // only the empty ask
   const later = await pushStore(mac, {tables: tables(job('a', {stage: 'Applied'})), post: site.post});
   assert.deepEqual([later.sent, later.differs], [1, undefined]);
   assert.equal(site.records.get('applications/a').data.stage, 'Applied');
@@ -267,4 +272,36 @@ test('a delete the copy refuses is not counted as sent', on(async () => {
   site.records.get('applications/a').rev += 50;   // changed there since
   const got = await pushStore(mac, {tables: tables(job('b')), post: site.post});
   assert.deepEqual([got.sent, got.differs], [0, 1]);
+}));
+
+test('a copy deleted and started again by another computer takes nothing from this one, also after its yes is a new date', on(async () => {
+  const mac = computer(), bodies = [];
+  let id = 'one';
+  const post = async ops => { bodies.push(ops.length); const known = mac.settings().storeId; return known && known !== id ? {ok: false, error: 'store changed', store: id} : {ok: true, store: id, results: ops.map(op => ({opId: op.opId, status: 'ok', rev: 1}))}; };
+  await pushStore(mac, {tables: tables(job('a')), post});
+  assert.equal(mac.settings().storeId, 'one');
+  id = 'two';
+  mac.saveSettings({storeConsent: {yes: {...mac.settings().storeConsent.yes, at: 'another yes, made elsewhere'}}});
+  assert.deepEqual(await pushStore(mac, {tables: tables(job('a')), post}), {ok: false, reason: 'restarted', sent: 0});
+  assert.equal(mac.settings().storeId, 'one', 'not adopted');
+  assert.deepEqual(bodies, [1, 1], 'one round, refused for the id it named, and nothing after it');
+}));
+
+test('with nothing to send the site is still asked, so a computer that lost the right to write learns it', on(async () => {
+  const mac = computer(), bodies = [];
+  let writer = true;
+  const post = async ops => { bodies.push(ops.length); return writer ? {ok: true, store: 'one', results: ops.map(op => ({opId: op.opId, status: 'ok', rev: 1}))} : {ok: false, error: 'taken'}; };
+  await pushStore(mac, {tables: tables(job('a')), post});
+  bodies.length = 0; writer = false;
+  assert.deepEqual(await pushStore(mac, {tables: tables(job('a')), post}), {ok: false, reason: 'taken', sent: 0});
+  assert.deepEqual(bodies, [0]);
+}));
+
+test('a row answered "busy" stays to be sent, and the round does not count as copied', on(async () => {
+  const site = server(), mac = computer();
+  const busy = async batch => { const answer = await site.post(batch.filter(op => op.id !== 'b')); return {...answer, results: [...answer.results, ...batch.filter(op => op.id === 'b').map(op => ({opId: op.opId, status: 'busy'}))]}; };
+  const run = createStoreRun(mac, {env: {JOBADABRA_SERVER_STORE: '1'}, log: () => {}, lists: async () => null, parts: {agreed: () => true, readTables: async () => tables(job('a'), job('b')), readLinks: async () => ({}), pushStore: (storage, options) => pushStore(storage, {...options, post: busy})}});
+  await run.run();
+  assert.equal(run.state().copiedAt, null);
+  assert.equal(JSON.parse(mac.files[STATE_FILE]).pending.length, 1);
 }));
