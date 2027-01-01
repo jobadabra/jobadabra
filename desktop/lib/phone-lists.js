@@ -3,7 +3,7 @@
 // Every field is picked by name here, never copied over with its row, so a new field of a job, a step or an application stays on this computer until somebody adds it here and to FIELDS' test.
 // Never in it: CV, letters, answers, Profile, salary wishes (a posting's own stated pay goes), e-mails and messages, notes, passwords, keys. Pure. Guard: test/unit/main/phone-lists.test.js.
 // `copy`: bytes of the whole cut, under lib/phone-link.js MAX_COPY with room for the presses it adds. `about`: the most of one posting (the engine's own cap on a description).
-export const LIMITS = {focus: 20, jobs: 100, applying: 100, about: 12_000, line: 300, sentDays: 7, copy: 950_000};
+export const LIMITS = {focus: 20, jobs: 100, newJobs: 30, applying: 100, about: 12_000, line: 300, sentDays: 7, copy: 950_000};
 const AT_LEAST = 50;   // the digest's own default (src/digest.py MIN_DIGEST_SCORE)
 const OPEN = ['unreviewed', 'saved'], STAGES = ['filling', 'needs', 'ready', 'sent'], DAY = 86400_000;
 const text = (value, most = LIMITS.line) => { const said = String(value ?? '').trim(); return said.length > most ? `${said.slice(0, most - 1).trimEnd()}…` : said; };
@@ -26,8 +26,18 @@ const job = (row, about, match = {}, why = row.fit_detail?.strengths || row.fit_
   fits: parts(why?.strengths), check: parts(why?.gaps), found: day(row.first_seen_at), posted: day(row.posted_at), link: web(row.url), about: text(about, LIMITS.about), saved: row.status === 'saved', kit: !!row.kit, ...facts(match)});
 const application = row => ({id: text(row.id, 60), role: text(row.title), company: text(row.company), place: text(row.location), fit: number(row.fit), step: row.stage, section: text(row.section, 20), mark: text(row.line), sent: row.stage === 'sent' ? day(row.sentAt) : '', form: text(row.form, 60)});
 
-/** The jobs that go in: open ones, saved first, then the newest and strongest, at most LIMITS.jobs. */
-export const chosenJobs = jobs => jobs.filter(row => row.code && OPEN.includes(row.status)).sort((a, b) => (b.status === 'saved') - (a.status === 'saved') || day(b.first_seen_at).localeCompare(day(a.first_seen_at)) || (b.fit ?? -1) - (a.fit ?? -1)).slice(0, LIMITS.jobs);
+/**
+ * The jobs that go in: open ones. Saved jobs up to LIMITS.jobs, and new ones too: at least LIMITS.newJobs of them, more when the saved ones leave room, those at the person's digest minimum first.
+ * The phone keeps the first 100 in order, so the new ones' share comes before the last saved ones. The same rule as the account copy's list (jobadabra-web shared/store/phone-lists.js).
+ */
+export function chosenJobs(jobs, atLeast = AT_LEAST) {
+  const newest = (a, b) => day(b.first_seen_at).localeCompare(day(a.first_seen_at)) || (b.fit ?? -1) - (a.fit ?? -1), strong = row => (row.fit ?? -1) >= (Number.isFinite(atLeast) ? atLeast : AT_LEAST);
+  const open = jobs.filter(row => row.code && OPEN.includes(row.status));
+  const saved = open.filter(row => row.status === 'saved').sort(newest).slice(0, LIMITS.jobs);
+  const fresh = open.filter(row => row.status !== 'saved').sort((a, b) => strong(b) - strong(a) || newest(a, b)).slice(0, Math.max(LIMITS.newJobs, LIMITS.jobs - saved.length));
+  const first = LIMITS.jobs - Math.min(LIMITS.newJobs, fresh.length);
+  return [...saved.slice(0, first), ...fresh, ...saved.slice(first)];
+}
 
 /** The Focus steps that are shown, in the order they go in: the Mac's Up next. An item's `done` says it has a Done button (src/focus_items.py _item), not that it is done. */
 export const shownSteps = focus => focus.filter(item => item.place === 'up_next' && item.headline).slice(0, LIMITS.focus);
@@ -72,6 +82,6 @@ export function phoneLists({jobs = [], focus = [], applying = [], about = {}, ma
   const found = new Map(matches.flatMap(match => [match.url, match.code].filter(Boolean).map(key => [key, match])));
   return fit({version: 1, made: new Date(now).toISOString(), language: text(language, 10), atLeast: Number.isFinite(atLeast) ? atLeast : AT_LEAST,
     focus: shownSteps(focus).map(step),
-    jobs: chosenJobs(jobs).map(row => job(row, about[row.code], found.get(row.url) || found.get(row.code))),
+    jobs: chosenJobs(jobs, atLeast).map(row => job(row, about[row.code], found.get(row.url) || found.get(row.code))),
     applying: shownApplying(applying, now).map(application)});
 }
