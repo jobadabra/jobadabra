@@ -81,7 +81,8 @@ function readsButton(phone) {
     press.disabled = true;
     const done = phone.reads ? (await window.pilot.phoneStoreAccess(phone.id, false).catch(() => null))?.ok === true : await askPhoneCopyFrom($('phone-dialog'), phone.id, openPhones);
     await refreshPhones().catch(() => {});
-    showPhones(done === 'failed' || (phone.reads && !done) ? words('readsFail') : '');
+    const kept = view.phones.some(one => one.id === phone.id && one.leaving);   // a "Turn off" kept for later has its own sentence (showPhones)
+    showPhones(done === 'failed' || (phone.reads && !done && !kept) ? words('readsFail') : '');
   });
   return press;
 }
@@ -104,7 +105,7 @@ function phoneRow(phone) {
 function showPhones(said = '') {
   turn += 1;
   // A "Turn off" our site has not taken yet is kept and sent; until then the list says it is not done.
-  const kept = view.phones.some(phone => phone.leaving) ? words('readsFail') : '';
+  const kept = view.phones.some(phone => phone.leaving) ? words('readsKept') : '';
   const full = view.phones.length >= view.max, note = said || (view.telling ? words('telling') : kept), list = el('div', 'service-grid is-rows');
   list.append(...view.phones.map(phoneRow));
   draw(words('phonesTitle'), [...(note ? [line(note, true)] : []), ...(view.ok ? [] : [line(words('unreadable'))]), list, ...(view.phones.length ? [line(words(full ? 'full' : 'phonesText'))] : [])],
