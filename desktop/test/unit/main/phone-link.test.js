@@ -27,7 +27,7 @@ function phoneSide(w) {
   return {keyOf, pressOf};
 }
 // The one route the world's site below does not know: who may read the account's copy.
-const storeToo = (w, call) => async (storage, route, options) => (route.endsWith('/store') ? (w.allowedStore = options.body, w.meanwhile?.(storage), w.lost ? {ok: false, error: 'no answer'} : w.refuses ? {ok: false, status: 409, error: 'not connected'} : {ok: true}) : call(storage, route, options));
+const storeToo = (w, call) => async (storage, route, options) => (route.endsWith('/store') ? (w.allowedStore = options.body, w.meanwhile?.(storage), w.lost ? {ok: false, error: 'no answer'} : w.refuses ? {ok: false, status: 409, error: 'not connected', ...w.refuses} : {ok: true}) : call(storage, route, options));
 
 function world() {
   const w = {now: 1_800_000_000_000, down: false, files: new Map(), phones: [], copy: null, calls: [], link: '', twin: false, lists: JOBS, key: true};
@@ -225,6 +225,21 @@ test('Allow before the first upload is kept and sent after it, without waiting b
     assert.deepEqual([w.allowedStore, w.app.view().phones[0].reads], [{id: one.id, allow: true, store: 'copy-1'}, true]);
     assert.deepEqual(await w.app.sendWaiting(), {sent: 0});
     listsRead(JOBS); await round;
+  } finally { delete process.env.JOBADABRA_SERVER_STORE; }
+});
+test('a kept Allow outlives "not trusted yet" and other passing refusals; only a final answer ends it', async () => {
+  const w = world(), one = await w.connects();
+  try {
+    process.env.JOBADABRA_SERVER_STORE = '1';
+    w.settings = {storeConsent: {yes: {version: 3, at: 'now'}}};
+    await w.app.storeAccess(one.id, true);
+    w.settings = {...w.settings, storeCopiedAt: 'now'};
+    for (const refusal of [{status: 409, error: 'not trusted'}, {status: 401, error: 'unauthorized'}, {status: 429, error: 'slow down'}, {status: 403, error: 'no consent'}]) {
+      w.refuses = refusal;
+      assert.deepEqual([await w.app.sendWaiting(), w.app.view().phones[0].reads], [{sent: 0}, 'waiting'], refusal.error);
+    }
+    w.refuses = {status: 409, error: 'not connected'};
+    assert.deepEqual([await w.app.sendWaiting(), w.app.view().phones[0].reads], [{sent: 0}, false]);
   } finally { delete process.env.JOBADABRA_SERVER_STORE; }
 });
 test('a kept Allow can be taken back before it was ever sent', async () => {

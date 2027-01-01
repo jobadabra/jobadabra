@@ -184,7 +184,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
         if (!read().phones.some(phone => phone.id === id)) continue;
         const done = said('account copy', await site('PUT', '/api/app/phone/store', {id, allow: true, ...storeId.asked(storage)}));
         if (done.ok) { storeAsk.setReads(storage, id, true); sent += 1; }
-        else if (done.status >= 400 && done.status < 500) storeAsk.dropWaiting(storage, id);
+        else if (done.status === 400 || done.error === 'not connected') storeAsk.dropWaiting(storage, id);   // the site's only two final answers; 'not trusted yet', a busy or refused sign-in keeps it
       }
       return {sent};
     }),

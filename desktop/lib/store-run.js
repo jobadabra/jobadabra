@@ -62,7 +62,7 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
 
   async function once() {
     if (off() || (now() < waitUntil && yes() === waitedOn)) return null;
-    if (!use.agreed(storage)) { say({stopped: null, ...(use.copyKept(storage) ? {} : {copiedAt: null})}); return null; }   // a yes to older words: nothing is sent, and the copy is still as old as it was
+    if (!use.agreed(storage)) { failed = false; say({stopped: null, ...(use.copyKept(storage) ? {} : {copiedAt: null})}); return null; }   // a yes to older words: nothing is sent, and the copy is still as old as it was
     const going = follow();
     try { return await round(going); } finally { going.end(); }
   }
@@ -75,7 +75,7 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     const links = cut && await use.readLinks(storage, cut.applying.map(row => row.url).filter(Boolean)).catch(() => null);
     const ages = tables ? await noted(storage, use.readLinks) : {};
     const pushed = await use.pushStore(storage, {onProgress: going.sending, tables, ...ages, ...(links ? {lists: {...cut, links}, made: shown.copy.made, language: shown.copy.language} : {})});
-    failed = !pushed.ok && !['not trusted', 'taken', 'restarted', 'full'].includes(pushed.reason);   // those four have their own words
+    failed = !pushed.ok && !['not trusted', 'taken', 'restarted', 'full', 'no consent'].includes(pushed.reason);   // four have their own words; without a yes nothing is tried again
     if (pushed.ok) {
       // Also when there was nothing to send; never when the jobs could not be read: nothing current was copied then.
       say({stopped: pushed.held || null, ...(tables ? {copiedAt: new Date(now()).toISOString()} : {})});
