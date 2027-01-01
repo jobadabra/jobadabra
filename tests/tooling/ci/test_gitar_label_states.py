@@ -110,6 +110,19 @@ class OneSignalTest(unittest.TestCase):
         self.assertIsNone(read([suite('gitar-bot', [])]))
         self.assertEqual(read([suite('github-actions', [run()]), suite('gitar-bot', [run('COMPLETED', '2026-11-11T00:01:00Z')])]), {'running': False, 'startedAt': '2026-11-11T00:01:00Z'})
 
+    def test_a_queued_review_with_no_start_yet_is_the_newest(self):
+        """Codex on #5602: a re-asked review queued on a head with a completed run read "approved" (localeCompare puts '~' before a date)."""
+        self.assertEqual(wanted([run(), {'status': 'QUEUED', 'startedAt': None}], APPROVED), ['Gitar: reviewing'])
+
+    def test_a_long_thread_is_read_page_by_page_with_the_same_gh(self):
+        """Gitar on #5602: the REST fallback called the real gh. `answering` throws on any unexpected call."""
+        long = {'data': {'repository': {'pullRequest': {'state': 'OPEN', 'headRefOid': 'abc', 'comments': {'pageInfo': {'hasPreviousPage': True}, 'nodes': []}, 'labels': {'nodes': []},
+                'commits': {'nodes': [{'commit': {'checkSuites': {'nodes': []}}}]}}}}}
+        answers = {'graphql': long, 'repos/o/r/pulls/7': {'state': 'open', 'head': {'sha': 'abc'}},
+                   'repos/o/r/issues/7/comments': [[{'user': {'login': 'gitar-bot[bot]'}, 'body': VERDICT % APPROVED, 'updated_at': '2026-11-13T20:41:19Z'}]],
+                   'repos/o/r/issues/7/labels': [[]], 'repos/o/r/commits/abc/check-suites?per_page=100': {'check_suites': []}}
+        self.assertEqual(node(f"m.wantedFor('o/r', 7, {answering(answers)}).wanted"), ['Gitar: approved · not re-reviewed'])
+
     def test_the_rest_read_finds_the_same_run(self):
         """The REST path (a thread too long for GraphQL): the head's suites, Gitar's by app slug, then that suite's runs; the same shape as the GraphQL read."""
         suites = {'check_suites': [{'id': 1, 'app': {'slug': 'github-actions'}, 'latest_check_runs_count': 90}, {'id': 2, 'app': {'slug': 'gitar-bot'}, 'latest_check_runs_count': 1}]}

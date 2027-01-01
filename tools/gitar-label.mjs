@@ -12,7 +12,7 @@
 //     run running ......................................... Gitar: reviewing
 //     run completed, verdict edited at or after its start .. <verdict> (changes requested | approved with suggestions | approved)
 //     no run on the head, or a verdict older than the run .. <last verdict> · not re-reviewed (the same suffix for every verdict; owner, 13 Nov 2026: "Last verdict + not re-reviewed (Recommended)")
-//     no verdict on any push ............................... no Gitar label (Gitar is no longer used; owner, 23 Dec 2026)
+//     no verdict on any push ............................... no Gitar label (Gitar has given no answer: its plan may be stopped)
 //   A verdict edited AFTER the run completed (Gitar closing a finding when a session replies in a thread, on the same head) stays the head's verdict, shown plain: it is Gitar's judgement of a head it ran on,
 //   so the label does not bound the edit by the run's end (Gitar on #4048 offered completedAt + a slack; that would call a genuine "finding closed, now approved" edit "not re-reviewed" and adds a case). The case the
 //   owner saw (#4020) is the other one: an edit with NO run on the head.
@@ -35,7 +35,7 @@ export const LABELS = {
   suggestions: {name: 'Gitar: approved with suggestions', color: 'fbca04', description: 'Gitar approved; a minor finding is still open'},
   approved: {name: 'Gitar: approved', color: '0e8a16', description: 'Gitar fully approved the current head'},
 };
-// Gray, our side of the conversation (owner, 28 Oct 2026: "when we acknowledged and working on the feedback, a secondary label, a gray one"; "what's the latest status from Gitar and what's our current action").
+// Gray: Gitar's check run on the head is running (wantedLabels).
 export const WAITING = {name: 'Gitar: reviewing', color: '9ca3af', description: 'Gitar is reviewing the newest push: its check is running on it'};
 // Why (11 Nov 2026): "reviewing" is true only while Gitar's check RUN on the head is running (an empty check suite exists on every push, so it proves nothing). No "not started" label (owner, 1 Jan 2027: the plan may stop again).
 // Why (13 Nov 2026, owner: "Last verdict + not re-reviewed (Recommended)"; web #635 red hidden by "not started", #4026 "approved with suggestions" hidden the same way; Gitar had locked those PRs after the sessions' thread replies, so no re-review could be asked): the last verdict stays visible, with this suffix, until Gitar judges the new push. It replaces 28 Oct's "an old approval never stays green": the suffix says the verdict is old.
@@ -59,7 +59,6 @@ export function verdictKind(body) {
 // 500/502/503/504 gets one more try after ~10 s; a second failure and any other error still throw, so a failure stays red (#2516).
 const GH_RETRY = fileURLToPath(new URL('./gh_retry.py', import.meta.url));
 const gh = (...args) => execFileSync('python3', [GH_RETRY, ...args], {encoding: 'utf8'});
-const pages = path => JSON.parse(gh('api', path, '--paginate', '--slurp')).flat();
 
 /** Gitar's newest check RUN on the head, `{running, startedAt}`, or null when it has none (REST path: the head's suites, Gitar's by app slug, then its runs). Why (11 Nov 2026, owner: "why the label is not
  * right?"): GitHub queues an empty check SUITE for every installed app on each push, so a Gitar suite exists even when Gitar never starts; only a run proves it started. Matched by the app slug only, as the
@@ -74,7 +73,7 @@ export function gitarRunOnHead(repo, sha, run = gh) {
 export function newestRun(runs) {
   const some = runs.filter(Boolean);
   if (!some.length) return null;
-  const newest = [...some].sort((a, b) => String(a.startedAt || '~').localeCompare(String(b.startedAt || '~'))).at(-1);
+  const newest = [...some].sort((a, b) => (a.startedAt || '~') < (b.startedAt || '~') ? -1 : 1).at(-1);
   return {running: newest.status !== 'COMPLETED', startedAt: some.map(r => r.startedAt).filter(Boolean).sort().at(-1) || null};
 }
 
@@ -124,7 +123,7 @@ const PR_QUERY = `query($owner: String!, $name: String!, $pr: Int!) { repository
   state headRefOid
   comments(last: 100) { pageInfo { hasPreviousPage } nodes { author { login } body createdAt updatedAt } }
   labels(first: 30) { nodes { name } }
-  commits(last: 1) { nodes { commit { checkSuites(first: 20) { nodes { app { slug } checkRuns(first: 100) { nodes { status startedAt } } } } } } }
+  commits(last: 1) { nodes { commit { checkSuites(first: 100) { nodes { app { slug } checkRuns(last: 100) { nodes { status startedAt } } } } } } }
 } } }`;
 
 /** The PR's state, Gitar's newest Code Review comment, Gitar's check run on the head and the labels, from one GraphQL answer; null when Gitar's comment may sit
@@ -155,15 +154,16 @@ export function readPr(repo, pr, run = gh) {
 }
 
 /** The same read page by page over REST: for a thread whose Gitar comment is older than the 100 newest. */
-function readPrByRest(repo, pr, info) {
+function readPrByRest(repo, pr, info, run) {
+  const pages = path => JSON.parse(run('api', path, '--paginate', '--slurp')).flat();
   const comments = pages(`repos/${repo}/issues/${pr}/comments`);
   const reviews = comments.filter(c => c.user.login === 'gitar-bot[bot]' && /Code Review/.test(c.body));
   const latest = reviews.sort((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at)).at(-1);
   const labels = pages(`repos/${repo}/issues/${pr}/labels`).map(l => l.name);
-  return {state: info.state, headSha: info.head.sha, run: gitarRunOnHead(repo, info.head.sha), review: latest ? {body: latest.body, updated_at: latest.updated_at} : null, labels, viaRest: true};
+  return {state: info.state, headSha: info.head.sha, run: gitarRunOnHead(repo, info.head.sha, run), review: latest ? {body: latest.body, updated_at: latest.updated_at} : null, labels, viaRest: true};
 }
 
-const readLive = (repo, pr, run = gh) => readPr(repo, pr, run) || readPrByRest(repo, pr, JSON.parse(gh('api', `repos/${repo}/pulls/${pr}`)));
+const readLive = (repo, pr, run = gh) => readPr(repo, pr, run) || readPrByRest(repo, pr, JSON.parse(run('api', `repos/${repo}/pulls/${pr}`)), run);
 
 /** The read and the labels the PR should hold (exported: the cases play it with a fake gh): from Gitar's check run on the head and the verdict of its newest comment; nothing else. */
 export function wantedFor(repo, pr, run = gh) {
