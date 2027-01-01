@@ -1,18 +1,29 @@
 // What the locked copy for the person's iPhone holds, and nothing else: Focus, Jobs and Applying, cut to the fields the owner approved (24 Dec 2026, "i approve"; jobadabra-web docs/superpowers/specs/2026-12-24-phone-copy-design.md).
+// A job also carries what its posting says (1 Jan 2027, "To see all the details of a job").
 // Every field is picked by name here, never copied over with its row, so a new field of a job, a step or an application stays on this computer until somebody adds it here and to FIELDS' test.
-// Never in it: CV, letters, answers, Profile, salary wishes, e-mails and messages, notes, passwords, keys. Pure. Guard: test/unit/main/phone-lists.test.js.
-export const LIMITS = {focus: 20, jobs: 100, applying: 100, about: 4000, line: 300, sentDays: 7};
+// Never in it: CV, letters, answers, Profile, salary wishes (a posting's own stated pay goes), e-mails and messages, notes, passwords, keys. Pure. Guard: test/unit/main/phone-lists.test.js.
+// `copy`: bytes of the whole cut, under lib/phone-link.js MAX_COPY with room for the presses it adds. `about`: the most of one posting (the engine's own cap on a description).
+export const LIMITS = {focus: 20, jobs: 100, applying: 100, about: 12_000, line: 300, sentDays: 7, copy: 950_000};
+const AT_LEAST = 50;   // the digest's own default (src/digest.py MIN_DIGEST_SCORE)
 const OPEN = ['unreviewed', 'saved'], STAGES = ['filling', 'needs', 'ready', 'sent'], DAY = 86400_000;
 const text = (value, most = LIMITS.line) => { const said = String(value ?? '').trim(); return said.length > most ? `${said.slice(0, most - 1).trimEnd()}…` : said; };
 const parts = value => String(value || '').split(/;\s+/).map(one => text(one)).filter(Boolean).slice(0, 8);
 const web = value => (/^https:\/\//.test(value || '') ? text(value, 2000) : '');   // a button on the phone opens nothing but a web page
 const day = value => String(value || '').slice(0, 10);
 const number = value => (Number.isFinite(value) ? value : null);
+const lines = (value, split = /\n+|;\s+/) => (Array.isArray(value) ? value : String(value || '').split(split)).map(one => text(one)).filter(Boolean).slice(0, 12);
+const joined = value => text((Array.isArray(value) ? value.join(', ') : String(value || '')).replace(/ \+(?=,|$)/g, ' (a plus)'));
 
+/** What the search read from the posting itself (its Job Matches row, src/stores/base.py MATCH_FIELDS). Never the person's own wishes or notes. */
+const facts = match => ({salary: text(match.salary), contract: text(match.contract, 60), workload: text(match.workload, 60), seniority: text(match.seniority, 60), languages: joined(match.languages), technologies: joined(match.technologies),
+  does: lines(match.responsibilities), remote: text(match.remote_scope), visa: text(match.visa), onCall: text(match.on_call), deadline: day(match.deadline)});
+
+const LISTS = ['does', 'fits', 'check'], FACT_WORDS = Object.keys(facts({})).filter(name => name !== 'does');
+const WORDS = ['role', 'company', 'place', 'reason', 'mark', 'title', 'line', 'due'];
 /** The lines under a Focus step's title. A recruiter's own words (`detail`), what they pay and who wrote are left out: `meta` alone mixes them, so only the job and the day are taken. */
 const step = item => ({kind: text(item.kind, 40), title: text(item.headline), company: text(item.company), line: text(item.job), due: text(item.badge), tone: text(item.tone, 20), button: text(item.link_label, 60), link: web(item.link), job: web(item.job_url)});
-const job = (row, about) => ({id: text(row.code, 60), role: text(row.title), company: text(row.company), place: text(row.location), mode: text(row.work_mode, 40), fit: number(row.fit), reason: text(row.reason),
-  fits: parts(row.fit_detail?.strengths), check: parts(row.fit_detail?.gaps), found: day(row.first_seen_at), posted: day(row.posted_at), link: web(row.url), about: text(about, LIMITS.about), saved: row.status === 'saved'});
+const job = (row, about, match = {}, why = row.fit_detail?.strengths || row.fit_detail?.gaps ? row.fit_detail : match.fit_detail) => ({id: text(row.code, 60), role: text(row.title), company: text(row.company), place: text(row.location), mode: text(row.work_mode, 40), fit: number(row.fit), reason: text(row.reason),
+  fits: parts(why?.strengths), check: parts(why?.gaps), found: day(row.first_seen_at), posted: day(row.posted_at), link: web(row.url), about: text(about, LIMITS.about), saved: row.status === 'saved', kit: !!row.kit, ...facts(match)});
 const application = row => ({id: text(row.id, 60), role: text(row.title), company: text(row.company), place: text(row.location), fit: number(row.fit), step: row.stage, section: text(row.section, 20), mark: text(row.line), sent: row.stage === 'sent' ? day(row.sentAt) : '', form: text(row.form, 60)});
 
 /** The jobs that go in: open ones, saved first, then the newest and strongest, at most LIMITS.jobs. */
@@ -23,13 +34,44 @@ export const shownSteps = focus => focus.filter(item => item.done !== true && it
 /** The Applying rows that are shown, in the order they go in. A Sent row with no day is not shown: nothing says it is from this week. */
 export const shownApplying = (applying, now = Date.now()) => applying.filter(row => STAGES.includes(row.stage) && (row.stage !== 'sent' || now - Date.parse(row.sentAt) <= LIMITS.sentDays * DAY)).slice(0, LIMITS.applying);
 
+const size = lists => Buffer.byteLength(JSON.stringify(lists));
+const over = lists => size(lists) > LIMITS.copy;
+
+/** Short postings go whole; only the longest are cut, all to the same length, the longest that fits. */
+function trimPostings(lists) {
+  const whole = lists.jobs.map(one => one.about), trim = most => lists.jobs.forEach((one, n) => { one.about = most ? text(whole[n], most) : ''; });
+  let low = 0, high = LIMITS.about;
+  while (low < high) {
+    const most = Math.ceil((low + high) / 2);
+    trim(most);
+    if (over(lists)) high = most - 1; else low = most;
+  }
+  trim(low);
+}
+const shortenLines = most => lists => { for (const one of lists.jobs) for (const name of LISTS) one[name] = one[name].slice(0, most); };
+const bare = one => { for (const name of LISTS) one[name] = []; for (const name of FACT_WORDS) one[name] = ''; };
+function dropWeakFacts(lists) {
+  for (const one of [...lists.jobs].sort((a, b) => (a.fit ?? -1) - (b.fit ?? -1))) { if (!over(lists)) return; bare(one); }
+}
+const shortenWords = most => lists => { for (const one of [...lists.jobs, ...lists.applying, ...lists.focus]) for (const name of WORDS) if (typeof one[name] === 'string') one[name] = text(one[name], most); };
+
+/**
+ * The copy is never over LIMITS.copy, and no job is dropped. Postings give way first, then the lines of the lists, then the facts of the weakest jobs,
+ * and for rows that are still too long, their own words.
+ */
+function fit(lists) {
+  for (const give of [trimPostings, shortenLines(6), shortenLines(3), dropWeakFacts, shortenWords(150), shortenWords(80), shortenWords(40)]) if (over(lists)) give(lists);
+  return lists;
+}
+
 /**
  * The lists for the copy. `jobs`, `focus`: the last good reads (lib/view-cache.js). `applying`: the rows as Applying's own window drew them (stage, section, line), so the phone never says another thing about an application than this computer.
- * `about`: a job's code -> its posting's text. A job already applied to, dismissed or closed is not in Jobs; its application is in Applying.
+ * `about`: a job's code -> its posting's text. `matches`: the store's Job Matches rows. `atLeast`: the person's digest minimum. A job already applied to, dismissed or closed is not in Jobs; its application is in Applying.
  */
-export function phoneLists({jobs = [], focus = [], applying = [], about = {}, language = 'en', now = Date.now()}) {
-  return {version: 1, made: new Date(now).toISOString(), language: text(language, 10),
+export function phoneLists({jobs = [], focus = [], applying = [], about = {}, matches = [], atLeast = AT_LEAST, language = 'en', now = Date.now()}) {
+  const found = new Map(matches.flatMap(match => [match.url, match.code].filter(Boolean).map(key => [key, match])));
+  return fit({version: 1, made: new Date(now).toISOString(), language: text(language, 10), atLeast: Number.isFinite(atLeast) ? atLeast : AT_LEAST,
     focus: shownSteps(focus).map(step),
-    jobs: chosenJobs(jobs).map(row => job(row, about[row.code])),
-    applying: shownApplying(applying, now).map(application)};
+    jobs: chosenJobs(jobs).map(row => job(row, about[row.code], found.get(row.url) || found.get(row.code))),
+    applying: shownApplying(applying, now).map(application)});
 }
