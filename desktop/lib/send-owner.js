@@ -80,18 +80,21 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
   const aboutNamed = word => { const kept = keys()[word.job]; return !!kept?.named && (word.attempt || kept.last) === kept.named; };
   const leaving = word => { if (mayName() || aboutNamed(word)) return word; const {urlKey: _link, chrome: _theirs, ...rest} = word; return rest; };
   /**
-   * A computer with no yes of its own may belong to an account that has one: asked right before the Send (learn() asks only for such an account). -> whether to wait: the site is silent, and for less than BLIND_MS yet.
+   * A computer with no yes of its own may belong to an account that has one: asked right before the Send (learn() asks only for such an account). -> '' the Send may go on, 'silent' it waits for now, 'person' only their own Send may go.
    * Why a limit (1 Jan 2027): the yes lives in another database than the Send's lock, and its outage alone must not hold a Send for good.
    * With a yes kept here, only the person's own press (`person`) goes after it: without the claim their other computer could apply a second time, and that cannot be undone.
+   * A computer the site refuses ('refused') may stay refused: after that time Full automation stops waiting and hands the form to the person.
    */
   async function silentAboutCopy(job, person = false) {
-    if (!on(storage) || copy(storage)) return false;
+    if (!on(storage) || copy(storage)) return '';
     const said = await Promise.resolve().then(() => learn(storage)).catch(() => 'silent'), since = keys()[job]?.blind;
-    if (said !== 'silent') { if (since) keep(job, {blind: 0}); return false; }
-    if (!since || now() < since) { keep(job, {blind: now()}); return true; }
-    if (now() - since < BLIND_MS || (!person && had(storage))) return true;
+    if (said !== 'silent' && said !== 'refused') { if (since) keep(job, {blind: 0}); return ''; }
+    if (!since || now() < since) { keep(job, {blind: now()}); return 'silent'; }
+    if (now() - since < BLIND_MS) return 'silent';
+    if (!person && said === 'refused') return 'person';
+    if (!person && had(storage)) return 'silent';
     log('apply', 'no word on the account\'s copy for 10 minutes, the Send goes as without one', {job, person});
-    return false;
+    return '';
   }
   /** Finds the job's link key once. `wanted`: also before this computer knows of a yes. */
   async function named(url, wanted = false) {
@@ -170,14 +173,14 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
   }
   /** Why an unheard word holds the Send. With the copy, one the site cannot take yet says that the Send may still be out. */
   const unheard = job => (copy(storage) && stillSending(job) ? 'sending' : 'silent');
-  /** What keeps a Send back before the site is asked for a permit -> 'silent', or '' for nothing. */
+  /** What keeps a Send back before the site is asked for a permit -> 'silent', 'person' (only their own Send), or '' for nothing. */
   async function holdsBack(url, job, person) {
     const blind = await silentAboutCopy(job, person);
     await named(url);
     // Without the job's name no claim is written, and another computer of this person could send it too: Full automation waits and looks again; the person's own press goes.
     const nameless = !person && copy(storage) && !keys()[job]?.urlKey;
     if (nameless) log('apply', 'the job could not be named to the site, the Send waits', {job});
-    return nameless || blind ? 'silent' : '';
+    return nameless ? 'silent' : blind;
   }
   /**
    * Asked right before a Send. `person`: their own press. -> {ok: true, attempt} (attempt '': nobody had to be asked), or {ok: false, why}:
@@ -216,7 +219,8 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     // A word may carry its own link after this job's entry was dropped: its mark then stays.
     if (!kept?.urlKey && !word.urlKey) { const {chrome: _theirs, ...plain} = word; return leaving(plain); }
     if (!kept?.pressed || !kept.urlKey) return leaving(word);
-    if (await silentAboutCopy(word.job)) return null;
+    // A word is not held for good by a computer the site refuses: it then leaves as it is ('person').
+    if (await silentAboutCopy(word.job) === 'silent') return null;
     if (word.urlKey || !mayName()) return leaving(word);
     if (word.attempt === kept.pressed) keep(word.job, {named: kept.pressed});   // the site claims the job for it: what follows names it
     return {...word, urlKey: kept.urlKey};

@@ -406,3 +406,17 @@ test('after a move to another account an owed word goes without the job\'s link,
   await owner.renew(); await settle();
   assert.deepEqual(w.of('told'), [{do: 'told', job: JOB, attempt: 'a1', ended: 'confirmed'}]);
 });
+
+// A computer our site refuses for good must not hold its person's Sends for ever, nor leave Full automation waiting with nothing said.
+test('refused for good: the person\'s Send goes after 10 minutes, and Full automation hands the form to them', async () => {
+  for (const had of [false, true]) {
+    const w = rig({copy: false});
+    let at = 10_000_000;
+    const owner = w.start({learn: async () => 'refused', had: () => had, enabled: () => true, now: () => at});
+    assert.deepEqual(await owner.ask(URL, 'a1'), {ok: false, why: 'silent'});
+    at += 11 * 60_000;
+    assert.deepEqual(await owner.ask(URL, 'a1'), {ok: false, why: 'person'}, `had a yes: ${had}`);
+    assert.equal((await owner.ask(URL, 'a1', {person: true})).ok, true);
+    assert.equal(w.of('send').length, 1);
+  }
+});
