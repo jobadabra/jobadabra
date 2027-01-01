@@ -13,6 +13,7 @@ import {writePrivate} from './private-file.js';
 import {log as appLog} from './log.js';
 import {prepareSearch} from './search-prepared.js';
 import {savedText, TEXT_FILES} from './store/text-files.js';
+import {bringLostSettings} from './store/lost-settings.js';
 import {dropFragment, editTitles, hasFragment, titlesOf, view as viewRoles, withDerived} from './target-roles.js';
 
 // Accepting a draft writes the Profile, answers and the pipeline's settings into the user's folder.
@@ -163,8 +164,9 @@ export function dailyTarget(storage) {
   try { return clampTarget(JSON.parse(storage.readText('config/preferences.json') || '{}').daily_applications_target); }
   catch { return DEFAULT_TARGET; }
 }
-export async function setDailyTarget(storage, value, {run, ensurePage, writePage}) {
+export async function setDailyTarget(storage, value, {run, ensurePage, writePage, call}) {
   const target = clampTarget(value);
+  await bringLostSettings(storage, {call});
   await run(storage, ['src.notion.search_settings', 'sync']);
   const preferences = JSON.parse(storage.readText('config/preferences.json') || '{}');
   await saveSettings(storage, {preferences: {...preferences, daily_applications_target: target}}, {run, ensurePage, writePage});   // refused: the copy is untouched
@@ -195,8 +197,9 @@ export function addPlaces(storage, offered, deps) {
 }
 
 // The shared shape of both: sync the page, change the cached file, publish the page, check the change survived (a search can put the old file back).
-async function widen(storage, wanted, list, change, {run, ensurePage, writePage, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
+async function widen(storage, wanted, list, change, {run, ensurePage, writePage, call, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
   if (!wanted.length) return {added: []};
+  await bringLostSettings(storage, {call});
   // A search (Focus refresh, the daily run) syncs the page into the cache first; right after our write Notion can still list the old blocks, so
   // that sync puts the old settings back. The page is right a moment later: read it again and redo the change, a few times, before giving up.
   let lost = [], first = null;

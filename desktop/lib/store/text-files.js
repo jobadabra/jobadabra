@@ -9,6 +9,12 @@ export const TEXT_FILES = {profile: 'profile.md', answers: 'answers.md', knowled
 /** The account's cache, as src/stores/server.py cache_env: data/account/<first 16 of SHA-256 of the account>. */
 export const cacheFolder = (storage, account = '') => path.join(storage.path('data'), 'account', createHash('sha256').update(account).digest('hex').slice(0, 16));
 
+/** The files the account holds of a moved computer, as last carried (lib/store/carry.js); {} before a move or with no record. */
+export function accountHeld(storage) {
+  if (storage.settings?.().store !== 'server') return {};   // a screen test hands a storage of paths only
+  try { return JSON.parse(fs.readFileSync(path.join(cacheFolder(storage, storage.secret('JOBADABRA_DEVICE_ACCOUNT')), 'carried.json'), 'utf8')).files || {}; } catch { return {}; }
+}
+
 /** A saved text ('profile' | 'answers' | 'knowledge') as this computer holds it: the account's copy once the data is on our servers, else the app folder's file; '' when there is none. Not for a Notion store. */
 export function savedText(storage, name) {
   if (storage.settings().store !== 'server') return storage.readText(TEXT_FILES[name]) || '';
