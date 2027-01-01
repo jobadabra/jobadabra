@@ -73,10 +73,10 @@ async function accountFiles(storage, call) {
 
 async function up(storage, call, name, mine, theirs) {
   for (const piece of mine.pieces) {   // a piece already there is not sent again: a cut-off upload goes on
-    if (theirs?.shas.get(piece.name) !== piece.sha) await call(storage, 'files', 'put', {name: piece.name, path: path.join(storage.dir, name), from: piece.from, size: piece.size});
+    if (theirs?.shas.get(piece.name) !== piece.sha) await call(storage, 'files', 'put', {name: piece.name, path: path.join(storage.dir, name), from: piece.from, size: piece.size, seen: true});
   }
   const kept = new Set(mine.pieces.map(piece => piece.name));
-  for (const old of theirs?.parts || []) if (!kept.has(old)) await call(storage, 'files', 'delete', {name: old});
+  for (const old of theirs?.parts || []) if (!kept.has(old)) await call(storage, 'files', 'delete', {name: old, seen: true});
 }
 
 async function down(storage, call, name, theirs, file = path.join(storage.dir, name)) {
@@ -89,6 +89,8 @@ async function down(storage, call, name, theirs, file = path.join(storage.dir, n
       fs.appendFileSync(half, fs.readFileSync(one), {mode: 0o600});
       fs.rmSync(one);
     }
+    // Only what the list said the file is replaces the one here: a piece changed or cut short on the way is fetched again at the next look.
+    if (signature(hashes(half, fs.statSync(half).size)) !== theirs.sig) throw new Error('what came is not the file the account listed');
     fs.renameSync(half, file);
   } finally { fs.rmSync(half, {force: true}); fs.rmSync(one, {force: true}); }
 }
@@ -124,7 +126,7 @@ async function settleRemoval(storage, call, name, {here, there, last, may, remov
     return {went: 'down'};
   }
   if (!may) return {went: ''};   // removed here: off the account
-  for (const part of there.parts) await call(storage, 'files', 'delete', {name: part});
+  for (const part of there.parts) await call(storage, 'files', 'delete', {name: part, seen: true});
   return {went: 'up'};
 }
 
@@ -235,7 +237,7 @@ async function carryDeleted(storage, call, name, {here, there, done, gone, other
     delete done.files[name];
     return;
   }
-  for (const part of there?.parts || []) await call(storage, 'files', 'delete', {name: part});
+  for (const part of there?.parts || []) await call(storage, 'files', 'delete', {name: part, seen: true});
   if (here) takeAway(storage, name);
   dropCopies(storage, name);
   delete done.files[name];

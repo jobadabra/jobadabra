@@ -124,23 +124,23 @@ class HttpSite:
             store = got['store']
         return {**got, 'results': results}
 
-    def put_file(self, app, name, data, store):
+    def put_file(self, app, name, data, store, base=None):
         """Keeps a file under (app, name), replacing what is there."""
         boundary = uuid.uuid4().hex
-        fields = {'app': app, 'name': name, **({'store': store} if store else {}), **self.move}
+        fields = {'app': app, 'name': name, **({'store': store} if store else {}), **({} if base is None else {'base': base}), **self.move}
         parts = [f'--{boundary}\r\ncontent-disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode('utf-8') for key, value in fields.items()]
         head = f'--{boundary}\r\ncontent-disposition: form-data; name="file"; filename="f"\r\ncontent-type: application/octet-stream\r\n\r\n'.encode()
         self._post('/api/store/file', b''.join(parts) + head + data + f'\r\n--{boundary}--\r\n'.encode(), f'multipart/form-data; boundary={boundary}')
 
-    def _file(self, action, file_id, store):
-        body = {'action': action, 'id': file_id, **({'store': store} if store else {}), **self.move}
+    def _file(self, action, file_id, store, base=None):
+        body = {'action': action, 'id': file_id, **({'store': store} if store else {}), **({} if base is None else {'base': base}), **self.move}
         return self._post('/api/store/file', json.dumps(body).encode('utf-8'))
 
     def get_file(self, file_id, store):
         return self._file('get', file_id, store)
 
-    def delete_file(self, file_id, store):
-        self._file('delete', file_id, store)
+    def delete_file(self, file_id, store, base=None):
+        self._file('delete', file_id, store, base)
 
 
 def _error_of(error):

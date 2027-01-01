@@ -51,6 +51,22 @@ class Files:
             if not got['more']:
                 return held
 
+    def _there(self, app, name):
+        """-> the file's row as this cache last read it (id, rev), or None: no request."""
+        return self.sync.db.execute('SELECT t.id, r.rev FROM sync_files_there t LEFT JOIN sync_files_rev r ON r.id = t.id WHERE t.app_id = ? AND t.name = ?', (app, name)).fetchone()
+
+    def _id(self, app, name):
+        """Why (2 Jan 2027): reading the whole account to find one id is some 55 requests per file for a large one, past the day's allowance; only a file the cache
+        never read is looked up there."""
+        found = self._there(app, name)
+        return found['id'] if found else (self._rows().get((app, name)) or (None,))[0]
+
+    def _base(self, app, name, seen):
+        """`seen`: the change is only for the version this cache read (0: none there), so that a newer one from another computer is not written over or removed;
+        the site then refuses and the next look compares both."""
+        found = seen and self._there(app, name)
+        return {'base': (found['rev'] or 0) if found else 0} if seen else {}
+
     def every(self):
         """Each job's files and the person's own in one reading: {(app, name): sha256}."""
         return {key: data.get('sha256') for key, (_, data) in self._rows().items()}
@@ -61,8 +77,8 @@ class Files:
 
     def get(self, app, name):
         """-> the bytes, or None when the account has no such file."""
-        row = self._rows().get((app, name))
-        return self.sync.site.get_file(row[0], self.sync.known_store()) if row else None
+        file_id = self._id(app, name)
+        return self.sync.site.get_file(file_id, self.sync.known_store()) if file_id else None
 
     def held(self):
         """The person's own files as this cache last read them: no request. The caller reads the account in first (sync refresh)."""
@@ -73,13 +89,13 @@ class Files:
         marks = {row['mark'] for row in self.sync.db.execute('SELECT mark FROM sync_files_gone')}
         return [name for name in names if hashlib.sha256(name.encode('utf-8')).hexdigest() in marks]
 
-    def put(self, app, name, data):
-        self.sync.site.put_file(app, name, bytes(data), self.sync.known_store())
+    def put(self, app, name, data, seen=False):
+        self.sync.site.put_file(app, name, bytes(data), self.sync.known_store(), **self._base(app, name, seen))
 
-    def delete(self, app, name):
-        row = self._rows().get((app, name))
-        if row:
-            self.sync.site.delete_file(row[0], self.sync.known_store())
+    def delete(self, app, name, seen=False):
+        file_id = self._id(app, name)
+        if file_id:
+            self.sync.site.delete_file(file_id, self.sync.known_store(), **self._base(app, name, seen))
 
 
 class Settings:

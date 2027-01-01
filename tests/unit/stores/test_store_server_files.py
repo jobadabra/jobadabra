@@ -38,7 +38,7 @@ class Site:
     def get_file(self, file_id, store):
         return self.files[file_id]
 
-    def delete_file(self, file_id, store):
+    def delete_file(self, file_id, store, base=None):
         del self.files[file_id]
         self._change('files', file_id, None)
 
@@ -119,6 +119,35 @@ class FilesAndSettingsTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CarriedFilesTests(unittest.TestCase):
+    """Guard: data — what the minute's look asks the account for each file, and that it never writes over a newer one."""
+
+    def setUp(self):
+        self.site = Site()
+        self.stores = server.open_store(folder(self), site=self.site)
+        for n in range(5):
+            self.stores.files.put('', f'f{n}.json', b'made up %d' % n)
+        self.stores.sync.refresh()
+
+    def test_many_files_are_fetched_and_removed_without_reading_the_account_again(self):
+        readings = []
+        real = self.site.sync
+        self.site.sync = lambda *args: readings.append(1) or real(*args)
+        for n in range(5):
+            self.assertEqual(self.stores.files.get('', f'f{n}.json'), b'made up %d' % n)
+            self.stores.files.delete('', f'f{n}.json', seen=True)
+        self.assertEqual(len(readings), 0)
+
+    def test_a_guarded_change_names_the_version_this_computer_read(self):
+        asked = []
+        self.site.put_file = lambda app, name, data, store, base=None: asked.append((name, base))
+        self.stores.files.put('', 'f1.json', b'new', seen=True)
+        self.stores.files.put('', 'new.json', b'new', seen=True)
+        self.stores.files.put('', 'f1.json', b'new')
+        rev = self.stores.sync.db.execute("SELECT r.rev FROM sync_files_there t JOIN sync_files_rev r ON r.id = t.id WHERE t.name = 'f1.json'").fetchone()[0]
+        self.assertEqual(asked, [('f1.json', rev), ('new.json', 0), ('f1.json', None)])
 
 
 class HeldFilesTests(unittest.TestCase):

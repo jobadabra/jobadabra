@@ -33,7 +33,7 @@ function account() {
     if (method === 'delete') { gone.add(args.name); return void files.delete(args.name); }
     fs.mkdirSync(path.dirname(args.path), {recursive: true});
     if (!files.has(args.name)) return false;
-    fs.writeFileSync(args.path, files.get(args.name));
+    fs.writeFileSync(args.path, state.broken ? files.get(args.name).subarray(1) : files.get(args.name));
     return true;
   };
   return {files, settings, state, call};
@@ -300,4 +300,18 @@ test('the minute\'s look and "Move back" starting at the same moment take turns:
   startAccountCarry({storage: one.storage, every: () => null, call, log: (...line) => said.push(line)});   // its first look starts at once
   const back = await levelWithAccount(one.storage, {call});
   assert.deepEqual([back.failed, said, shared.state.puts.filter(name => name === 'cv.pdf')], [[], [], ['cv.pdf']]);
+});
+
+test('what came down is not what the account listed: the file here stays, and the next look fetches it again', async () => {
+  const shared = account(), one = mac(shared), two = mac(shared);
+  one.write('cv.pdf', 'cv 1');
+  await one.run(); await two.run();
+  one.write('cv.pdf', 'cv 2');
+  await one.run();
+  shared.state.broken = true;
+  assert.equal((await two.run()).failed[0].name, 'cv.pdf');
+  assert.equal(two.text('cv.pdf'), 'cv 1');
+  shared.state.broken = false;
+  await two.run();
+  assert.equal(two.text('cv.pdf'), 'cv 2');
 });
