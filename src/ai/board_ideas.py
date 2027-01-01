@@ -75,7 +75,7 @@ def valid(board, listing=False):
     url, name = str(board.get('search_url') or '').strip(), re.sub(r'\s+', ' ', str(board.get('name') or '')).strip()[:60]
     host = _host(url.replace('{role}', 'x').replace('{place}', 'x'))
     category = board.get('source_kind') == 'sector' and '{place}' not in url
-    if not (name and url.startswith('https://') and len(url) <= 300 and ('{role}' in url or listing or category) and host and '.' in host):
+    if not (name and url.startswith('https://') and len(url) <= 300 and ('{role}' in url or listing or category) and re.fullmatch(r'[\w-]+(\.[\w-]+)+', host)):   # Why (2 Jan 2027, #5542): an AI's "manpower bulgaria.com" took a board's place
         return None
     if set(re.findall(r'\{(\w*)\}', url)) - {'role', 'place'} or any(p in host for p in PORTALS) or any(host.endswith(o) for o in OWN_READERS) or closed(host):
         return None
@@ -437,6 +437,6 @@ def _merge(own, shared):
     for board in shared:   # ranked by jobs in places only (one install's whole list counts for each of its families): after the proposals, best first
         if board.get('rank'):
             merged.setdefault(board['host'], board)
-    for board in shared:
-        merged.setdefault(board['host'], board)
+    for board in shared:   # no record for this field: read in its turn, never as a stand-in (src/first_jobs.py)
+        merged.setdefault(board['host'], {**board, 'no_record': True})
     return list(merged.values())[:MAX_BOARDS * 2]

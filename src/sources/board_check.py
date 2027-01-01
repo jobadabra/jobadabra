@@ -108,6 +108,14 @@ def with_rounds(data, rounds):
     return saved
 
 
+ALWAYS_THERE = 'www.jobadabra.top'   # a name that resolves whenever this computer is online
+
+
+def _no_such_name(board):
+    """True when a second look-up still finds no such name while ours resolves: one bad network moment must not drop a good board."""
+    return careers._address(board['host']) == 'unresolved' and careers._address(ALWAYS_THERE) != 'unresolved'
+
+
 def checked(board, entry, fetch, day):
     """Keep an observed listing eligible until a contrary AI verdict is corroborated on a later day.
     Explicit earlier identities retain their existing handling; an unknown or busy answer confirms nothing.
@@ -136,7 +144,9 @@ def kind(board, fetch, ask=None, evidence=None):
     except urllib.error.HTTPError as error:
         return ('gone' if error.code in (404, 410) else None), ''
     except urllib.error.URLError as error:
-        return ('gone' if isinstance(error.reason, socket.gaierror) else None), ''
+        return ('gone' if isinstance(error.reason, socket.gaierror) and _no_such_name(board) else None), ''
+    except careers.NameNotResolved:
+        return ('gone' if _no_such_name(board) else None), ''
     except ValueError:   # careers.get_text: the host has no public address
         return 'gone', ''
     except Exception:  # noqa: BLE001 — a refusal or a passing error: the read's own answer stands
