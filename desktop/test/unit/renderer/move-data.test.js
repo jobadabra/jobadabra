@@ -66,6 +66,7 @@ test('a sign-in changed while a move runs draws nothing anew: one window, which 
   await mountMove(seen.pilot);
   press(row(), 'Move from Notion to our servers');
   press(dialogs()[0], 'Start moving');
+  seen.pilot.moveData = async () => ({offered: true, now: {state: 'copying'}});   // as the app answers while it runs
   document.dispatchEvent(new Event('signin-changed')); await turn();
   seen.tell({state: 'checking'});   // the check begins after the change
   seen.end(); await turn(); await turn();
