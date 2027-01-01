@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-// Why-changed: fix — a list of folders missed the app's integration tests, where a written-in year broke main on 1 Jan 2027 (#5565); a test file is now told by its path.
+// Why-changed: fix — the fixed list of folders missed the app's and the store's integration tests, so a new clock read there went unnoticed.
 const TEST_FILE = /(^|\/)(test|tests|integration)\/|\.test\.(m|c)?js$|(^|\/)test_[^/]*\.py$/;
 const READ = /\bDate\.now\(\)|\bnew Date\(\)|\bdatetime\.(?:utc)?(?:now|today)\(|\bdate\.today\(\)|\btime\.time\(\)/;
 const NOW = String.raw`(?:Date\.now\(\)|time\.time\(\))`;
