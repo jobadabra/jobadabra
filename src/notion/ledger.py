@@ -287,7 +287,8 @@ def sync(tracker, now=None, no_response_days=NO_RESPONSE_DAYS, dry_run=False):
             logged, last_at = logged + 1, max(last_at, when or '', key=moment)
         applied = _day(plain(props.get('Applied on')))
         last = _day(last_at) or applied
-        if (stage in WAITING_STAGES and not info['replied'] and applied and last
+        # Why (1 Jan 2027, as src/ledger_store.py sync): one silence moves a job once; while "No response" is the latest outcome event, it stays as the person set it.
+        if (stage in WAITING_STAGES and info['kind'] != 'No response' and not info['replied'] and applied and last
                 and (now.date() - last).days >= no_response_days):
             if not dry_run:
                 tracker.update_page(row['id'], {'Stage': {'select': {'name': 'No response'}}})

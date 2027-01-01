@@ -356,6 +356,15 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.kinds(tracker), [('No response', 'Auto rule')])
         self.assertIn('1 moved to No response', summary)
 
+    def test_a_job_set_back_after_no_response_stays_until_something_newer_happens(self):
+        history = [event('page-1', 'Applied', '2026-06-01'), event('page-1', 'No response', '2026-07-05')]
+        tracker = FakeTracker([row(applied='2026-06-01')], history)
+        ledger.sync(tracker, now=NOW)
+        self.assertEqual(tracker.updates, [])
+        tracker = FakeTracker([row(applied='2026-06-01')], history + [event('page-1', 'Applied', '2026-08-01')])
+        ledger.sync(tracker, now=NOW)
+        self.assertEqual(tracker.updates, [('page-1', {'Stage': {'select': {'name': 'No response'}}})])
+
     def test_recent_reply_resets_the_clock_and_later_stages_never_expire(self):
         confirmed = FakeTracker([row(stage='Confirmation received', applied='2026-08-01')],
                                 [event('page-1', 'Confirmation received', '2026-09-10')])
