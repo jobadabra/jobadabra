@@ -125,6 +125,7 @@ test('saved jobs never take every place: new matches keep at least 30, the stron
     assert.deepEqual([count(got, true), count(got, false)], gives, `${saved} saved, ${unsaved} new`);
     assert.equal(count(got.slice(0, 100), false), Math.min(gives[1], Math.max(30, 100 - saved)), 'a phone that keeps the first 100 still gets the new ones');
     assert.equal(got.filter(one => !one.saved && one.fit === 90).length, Math.min(unsaved, 5), 'an older strong match is not pushed out by newer weak ones');
+    assert.ok(got.filter(one => !one.saved).slice(0, Math.min(unsaved, 5)).every(one => one.fit === 90), 'strong ones come first');
   }
 });
 // The account copy's builder reads the same file (jobadabra-web), so both choose the same jobs in the same order. The order the store or the window holds them in does not count.
@@ -145,4 +146,9 @@ test('130 jobs with the longest postings fit the copy, and every one still says 
     assert.equal(lists.jobs.length, LIMITS.jobs + LIMITS.newJobs);
     assert.ok(lists.jobs.every(one => one.about.length >= 1000 && one.reason && one.fits.length && one.check.length && one.does.length === 3 && one.salary && one.technologies));
   }
+});
+test('codes are ordered letter by letter, not by the language of this computer', () => {
+  const real = String.prototype.localeCompare;
+  String.prototype.localeCompare = function (other) { return real.call(this, other, 'da'); };
+  try { assert.deepEqual(chosenJobs([row('b0000000'), row('aa000000'), row('ab000000')]).map(one => one.code), ['aa000000', 'ab000000', 'b0000000']); } finally { String.prototype.localeCompare = real; }
 });

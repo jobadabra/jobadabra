@@ -32,7 +32,8 @@ const application = row => ({id: text(row.id, 60), role: text(row.title), compan
  * The phone keeps the first 100 in order, so the new ones' share comes before the last saved ones. The same rule as the account copy's list (jobadabra-web shared/store/phone-lists.js).
  */
 export function chosenJobs(jobs) {
-  const newest = (a, b) => day(b.first_seen_at).localeCompare(day(a.first_seen_at)) || (b.fit ?? -1) - (a.fit ?? -1) || String(a.code).localeCompare(String(b.code)), strong = row => (row.fit ?? -1) >= AT_LEAST;
+  const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);   // never by a language's rules: a Danish one puts 'aa' last, and the account copy must order alike
+  const newest = (a, b) => day(b.first_seen_at).localeCompare(day(a.first_seen_at)) || (b.fit ?? -1) - (a.fit ?? -1) || byCode(a.code, b.code), strong = row => (row.fit ?? -1) >= AT_LEAST;
   const open = jobs.filter(row => row.code && OPEN.includes(row.status));
   const saved = open.filter(row => row.status === 'saved').sort(newest).slice(0, LIMITS.jobs);
   const fresh = open.filter(row => row.status !== 'saved').sort((a, b) => strong(b) - strong(a) || newest(a, b)).slice(0, Math.max(LIMITS.newJobs, LIMITS.jobs - saved.length));
