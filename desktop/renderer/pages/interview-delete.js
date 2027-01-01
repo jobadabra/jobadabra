@@ -7,13 +7,14 @@ const say = key => t(`pagesDynamicFocusInterviews.${key}`);
 
 /**
  * Asks, and saves the copy when the person wants one. `what`: {pageId, job} or {draftId}; `iv`: the interview bridge; `failed(words)` says that the copy was not saved.
+ * `complete`: the question already says where it is deleted and that a copy can be saved (the moved account's words).
  * -> null when nothing is to be deleted, else {copied}.
  */
-export async function askDelete(question, what, {iv, failed, popup}) {
+export async function askDelete(question, what, {iv, failed, popup, complete = false}) {
   const open = popup || (await import('../own-popup.js')).openPopup;   // loaded when asked: it needs a window
   const info = await iv.copyInfo(what);
   const asked = wordsOf(question);
-  const {answer} = open({title: asked.title, text: [asked.text, say(info.accountToo ? 'copyAccountToo' : 'copyFirst'), info.missing && say('copyNoAudio')].filter(Boolean).join('\n'),
+  const {answer} = open({title: asked.title, text: [asked.text, !complete && say(info.accountToo ? 'copyAccountToo' : 'copyFirst'), info.missing && say('copyNoAudio')].filter(Boolean).join('\n'),
     buttons: [say('copyAndDelete'), say('deleteNoCopy'), t('ownPopup.cancel')], cancelId: 2, defaultId: 2, glyph: 'alert', popup: 'delete-interview'});
   const said = await answer;
   if (said === 1) return {copied: false};

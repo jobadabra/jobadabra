@@ -6,3 +6,9 @@
 .aon-signin-fields { display: grid; grid-template-columns: minmax(0, 36ch) auto; justify-content: start; align-items: center; gap: var(--sp-2); }
 .aon-signin-fields input { width: 100%; }
 .aon-signin-fields button { justify-self: start; }
+.aon-refused { display: flex; align-items: center; gap: var(--sp-3); }
+.aon-refused p, .aon-refused-list p { margin: 0; }
+.aon-refused-list { display: grid; gap: var(--sp-3); }
+.aon-refused-list[hidden] { display: none; }
+.aon-refused-list .aon-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+.aon-sync { display: grid; gap: var(--sp-4); margin-bottom: var(--sp-5); }

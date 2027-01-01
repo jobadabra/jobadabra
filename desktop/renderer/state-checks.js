@@ -22,6 +22,7 @@ export const CHECKS = {
   // The review of a filled form could not read a required answer (lib/review-answers.js): the code is the field's shape.
   'review-unread': ['menu-input', 'menu-button', 'menu-box', 'file'],
   'kept-missing': ['unread', 'not-saved'],
+  'account-refused': ['invalid', 'not-kept', 'file-route', 'too-large'],   // lib/account-sync-handlers.js: the server refused a change for a shape or size of our own making
   'check-after-none': ['held'],   // a form handed over for a site's check soon after the second look said the page has none (lib/check-resume.js heldAfterNone)
   'answer-not-asked': ['refused-press'],
   'list-old': ['no-answer'],   // pages/jobs-reread.js (A342): the job list on screen stayed older than a fresh read over 5 minutes while the computer was online (site: jobadabra-web #862)

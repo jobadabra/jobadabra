@@ -38,7 +38,7 @@ class Site:
     def get_file(self, file_id, store):
         return self.files[file_id]
 
-    def delete_file(self, file_id, store):
+    def delete_file(self, file_id, store, base=None):
         del self.files[file_id]
         self._change('files', file_id, None)
 
@@ -119,6 +119,39 @@ class FilesAndSettingsTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CarriedFilesTests(unittest.TestCase):
+    """Guard: data — what the minute's look asks the account for each file, and that it never writes over a newer one."""
+
+    def setUp(self):
+        self.site = Site()
+        self.stores = server.open_store(folder(self), site=self.site)
+        for n in range(5):
+            self.stores.files.put('', f'f{n}.json', b'made up %d' % n)
+        self.stores.sync.refresh()
+
+    def test_many_files_are_fetched_and_removed_without_reading_the_account_again(self):
+        readings = []
+        real = self.site.sync
+        self.site.sync = lambda *args: readings.append(1) or real(*args)
+        for n in range(5):
+            self.assertEqual(self.stores.files.get('', f'f{n}.json'), b'made up %d' % n)
+            self.stores.files.delete('', f'f{n}.json')
+        self.assertEqual(len(readings), 0)
+
+    def test_a_change_names_the_version_the_caller_read(self):
+        asked = []
+        self.site.put_file = lambda app, name, data, store, base=None: asked.append((name, base))
+        rev = next(each['rev'] for each in self.stores.files.held() if each['name'] == 'f1.json')
+        self.stores.files.put('', 'f1.json', b'new', base=rev)
+        self.stores.files.put('', 'f1.json', b'new')
+        self.assertTrue(rev)
+        self.assertEqual(asked, [('f1.json', rev), ('f1.json', None)])
+
+    def test_a_cache_from_before_versions_were_kept_says_none(self):
+        self.stores.sync.db.execute('DELETE FROM sync_files_rev')
+        self.assertEqual({each['rev'] for each in self.stores.files.held()}, {None})
 
 
 class HeldFilesTests(unittest.TestCase):

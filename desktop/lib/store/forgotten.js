@@ -37,9 +37,10 @@ export function removalDone(storage, name) {
   if (held.includes(name)) writePrivate(storage.path(REMOVED), JSON.stringify({names: held.filter(each => each !== name)}));
 }
 
+// A tag is an interview's whole id (32 characters, 36 with dashes) or, on an older name, its first 8.
 // An entry that names anything else (a row from the account is data) covers nothing.
 export const covers = (entries, name) => entries.some(each => (/^interviews\/[^/]+\/$/.test(each) && name.startsWith(each))
-  || (/^recordings\/\*\[[^\]/]{1,12}\]$/.test(each) && name.startsWith('recordings/') && name.includes(each.slice('recordings/*'.length))));
+  || (/^recordings\/\*\[[^\]/]{1,36}\]$/.test(each) && name.startsWith('recordings/') && name.includes(each.slice('recordings/*'.length))));
 
-/** The 8 characters of an entry that names a recording by its interview's tag, or '' when `name` is covered by a whole id. */
-export const tagOf = (entries, name) => (name.startsWith('recordings/') && entries.find(each => /^recordings\/\*\[[^\]/]{1,12}\]$/.test(each) && name.includes(each.slice('recordings/*'.length)))?.slice('recordings/*['.length, -1)) || '';
+/** The tag of an entry that names a recording by its interview's tag, or '' when `name` is not covered by one. */
+export const tagOf = (entries, name) => (name.startsWith('recordings/') && entries.find(each => /^recordings\/\*\[[^\]/]{1,36}\]$/.test(each) && name.includes(each.slice('recordings/*'.length)))?.slice('recordings/*['.length, -1)) || '';
