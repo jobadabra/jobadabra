@@ -119,3 +119,22 @@ class FilesAndSettingsTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HeldFilesTests(unittest.TestCase):
+    """The app's carrying lists the person's own files often: from what the cache has read, never the whole account again."""
+
+    def test_the_own_files_are_listed_from_the_cache(self):
+        site = Site()
+        stores = server.open_store(folder(self), site)
+        stores.files.put('', 'recordings/call.webm', b'made up')
+        stores.files.put('job-1', 'CV.pdf', b'a job file')
+        stores.sync.refresh()
+        asked = []
+        real, site.sync = site.sync, lambda ops, since, store: asked.append(since) or real(ops, since, store)
+        held = bridge.call(stores, 'files', 'held', {})
+        self.assertEqual([(each['name'], each['sha256']) for each in held], [('recordings/call.webm', hashlib.sha256(b'made up').hexdigest())])
+        self.assertEqual(asked, [])
+        stores.files.delete('', 'recordings/call.webm')
+        stores.sync.refresh()
+        self.assertEqual(bridge.call(stores, 'files', 'held', {}), [])

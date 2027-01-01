@@ -4,12 +4,13 @@ Contract: ~/Documents/jobadabra/ONE-DATABASE-API.md. The token goes only to http
 Guarded by tests/unit/stores/test_store_site_http.py.
 """
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 
-from .server import SignedOut, StoreChanged
+from .server import SignedOut, NotHere, StoreChanged
 
 SITE = 'https://www.jobadabra.top'
 BODY_MAX = 3 * 1024 * 1024   # the site refuses 4 MB; ops go in as many calls as it takes to stay under this
@@ -26,6 +27,17 @@ class TooLarge(OSError):
 
 class Full(OSError):
     """507: the account has no room for it."""
+
+
+WAITS, LONGEST_WAIT_S = 5, 60
+
+
+class TooMany(OSError):
+    """Asked more often than the site allows; `seconds`: when it may be asked again."""
+
+    def __init__(self, seconds):
+        super().__init__('the account answered 429')
+        self.seconds = seconds
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -57,11 +69,22 @@ class HttpSite:
     """`token`: this device's credential (DT1.…). Every method raises SignedOut on 401, StoreChanged on 409 "store changed", NoConsent on 403,
     and OSError for the rest (offline, 429, 503, an answer that is not ours): the caller keeps its queue and asks again later."""
 
-    def __init__(self, token, site=SITE):
-        self.token, self.site = token, _checked(site)
+    def __init__(self, token, site=SITE, move=''):
+        """`move`: the id of the move this run belongs to; while one fills or empties the account, the site takes nothing without it."""
+        self.token, self.site, self.move = token, _checked(site), {'move': move} if move else {}
         self.opener = urllib.request.build_opener(_NoRedirect())
 
     def _post(self, path, body, content_type='application/json'):
+        """A move sends much at once: where the site says "too many" it waits as long as the site asks (up to a minute, its own count) and goes on. Everything else gives up and asks again later."""
+        for tries_left in range(WAITS if self.move else 0, -1, -1):
+            try:
+                return self._posted(path, body, content_type)
+            except TooMany as error:
+                if not tries_left or not 0 <= error.seconds <= LONGEST_WAIT_S:   # longer: the day's count is used up
+                    raise
+                time.sleep(error.seconds + 1)
+
+    def _posted(self, path, body, content_type):
         request = urllib.request.Request(self.site + path, data=body, method='POST', headers={
             'authorization': f'Bearer {self.token}', 'content-type': content_type, 'user-agent': 'Jobadabra'})
         try:
@@ -72,19 +95,26 @@ class HttpSite:
                 raise SignedOut('signed out') from None
             if error.code == 403:
                 raise NoConsent('no consent') from None
+            if error.code == 429:
+                asked = error.headers.get('retry-after') or ''
+                raise TooMany(int(asked) if asked.isdigit() else LONGEST_WAIT_S) from None
             if error.code == 413:
                 raise TooLarge('too large') from None
             if error.code == 507:
                 raise Full('full') from None
-            if error.code == 409 and _error_of(error) == 'store changed':
-                raise StoreChanged('store changed') from None
+            if error.code == 409:
+                said = _error_of(error)
+                if said == 'store changed':
+                    raise StoreChanged('store changed') from None
+                if said == 'not here':
+                    raise NotHere('not here') from None
             raise OSError(f'the account answered {error.code}') from None
 
     def sync(self, ops, since, store):
         """-> {store, results, changes, rev, more}. Many ops may take several calls; the results are all of theirs, the changes the last call's."""
         results = []
         for part in _parts(ops):
-            body = {'ops': part, 'since': since, **({'store': store} if store else {})}
+            body = {'ops': part, 'since': since, **({'store': store} if store else {}), **self.move}
             try:
                 got = json.loads(self._post('/api/store/sync', json.dumps(body, ensure_ascii=False).encode('utf-8')))
                 results += got['results']
@@ -97,13 +127,13 @@ class HttpSite:
     def put_file(self, app, name, data, store):
         """Keeps a file under (app, name), replacing what is there."""
         boundary = uuid.uuid4().hex
-        fields = {'app': app, 'name': name, **({'store': store} if store else {})}
+        fields = {'app': app, 'name': name, **({'store': store} if store else {}), **self.move}
         parts = [f'--{boundary}\r\ncontent-disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode('utf-8') for key, value in fields.items()]
         head = f'--{boundary}\r\ncontent-disposition: form-data; name="file"; filename="f"\r\ncontent-type: application/octet-stream\r\n\r\n'.encode()
         self._post('/api/store/file', b''.join(parts) + head + data + f'\r\n--{boundary}--\r\n'.encode(), f'multipart/form-data; boundary={boundary}')
 
     def _file(self, action, file_id, store):
-        body = {'action': action, 'id': file_id, **({'store': store} if store else {})}
+        body = {'action': action, 'id': file_id, **({'store': store} if store else {}), **self.move}
         return self._post('/api/store/file', json.dumps(body).encode('utf-8'))
 
     def get_file(self, file_id, store):

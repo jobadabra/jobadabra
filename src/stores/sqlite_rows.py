@@ -1,9 +1,40 @@
-"""What the SQLite store does beside sqlite.py, which is at its 500-line cap: removing a row by its name (the person's "Remove this board", desktop/lib/job-boards-handlers.js) and keeping a job's files under names every system can write."""
+"""What the SQLite store does beside sqlite.py, which is at its 500-line cap: removing a row by its name (the person's "Remove this board", desktop/lib/job-boards-handlers.js),
+keeping a job's files under names every system can write, and placing a record as it is (src/stores/move.py)."""
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import base
+
+from . import base
+
+
+class Placed:
+    """Only the move home calls these: a record keeps its own id and every field (place), and one its source no longer has goes (drop)."""
+
+    def place(self, record):
+        unknown = set(record) - set(self.fields)
+        if unknown:
+            raise KeyError(f'not a field: {", ".join(sorted(unknown))}')
+        return self._write(base.record(self.fields, record))
+
+    def drop(self, row_id):
+        if hasattr(self, 'delete'):
+            self.delete(row_id)   # a job goes with its sections and files
+            return
+        with self.db:
+            self.db.execute(f'DELETE FROM {self.table} WHERE id = ?', (row_id,))
+
+
+class PlacedByLink:
+    """The same for matches, which are known by their job's link (base.row_key)."""
+
+    def place(self, record):
+        return self._write(base.row_key(record), base.record(self.fields, record))
+
+    def drop(self, key):
+        with self.db:
+            self.db.execute('DELETE FROM matches WHERE url_key = ?', (key,))
 
 
 class ByName:

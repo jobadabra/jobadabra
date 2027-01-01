@@ -3,6 +3,7 @@
 // (useSleep / useClock set it). Guarded by desktop/test/unit/main/notion-retry.test.js, notion-cache.test.js and notion.test.js.
 import fs from 'node:fs';
 import path from 'node:path';
+import {refuseWrite} from './moving-pause.js';
 import {log} from './log.js';
 import * as sharedPace from './notion-pace.js';
 import * as requestLog from './request-log.js';
@@ -62,7 +63,8 @@ function count(method, route) {
 export async function call(token, method, route, body, fetcher = globalThis.fetch, {retries = 4, pace = fetcher === globalThis.fetch} = {}) {
   for (let attempt = 0; ; attempt++) {
     if (pace) { await turn(token); count(method, route); }
-    if (method !== 'GET' && !isRead(method, route)) forgetWrite(route);  // the app changed something: the page it wrote is read again, the others checked
+    if (method !== 'GET' && !isRead(method, route)) { refuseWrite(); forgetWrite(route); }   // refused while the data moves away from Notion, at each try: a change now would stay behind
+    // the app changed something: the page it wrote is read again, the others checked
     const started = Date.now();
     const response = await fetcher(API + route, {
       method,

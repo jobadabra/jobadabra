@@ -164,6 +164,15 @@ test('a press that has to wait stays at our site and is tried again', async () =
   await w.app.sync(); assert.deepEqual([w.presses.length, w.changes, w.whole(one).took], [1, 0, []]);
   w.says = 'kept'; await w.app.sync(); assert.deepEqual([w.presses.length, w.changes, w.whole(one).took.length], [0, 0, 1], 'left as it was: the phone hears that too');
 });
+test('for a move: what is not written here is counted, one that cannot be opened too, and no answer is not "none"', async () => {
+  const w = world(); assert.deepEqual(await w.app.uncollected(), {left: 0, unread: 0}, 'no iPhone');
+  const one = await w.connects(), good = w.pressOf(one, 'save', 'a');
+  w.presses = [good, {...w.pressOf(one, 'save', 'b'), body: good.body}, {...good, phone: 'nobody'}];
+  assert.deepEqual(await w.app.uncollected(), {left: 2, unread: 1});
+  w.presses = [good]; await w.app.collect(); w.presses = [good];
+  assert.deepEqual([w.acts, await w.app.uncollected()], [[['save', 'a']], {left: 0, unread: 0}], 'written here already');
+  w.down = true; assert.equal(await w.app.uncollected(), null);
+});
 test('a press on its way when the copy\'s key changed still counts', async () => {
   const w = world(), one = await w.connects(), two = await w.connects(), press = w.pressOf(one, 'save', 'a');
   await w.app.disconnect(two.id); w.presses = [press]; await w.app.sync();

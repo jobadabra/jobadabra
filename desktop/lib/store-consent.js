@@ -13,7 +13,7 @@ const ANSWER_MS = 8000;   // as long as a Send waits for the site's lock
 const HELD_MS = 4000;   // how long a delete waits to hear whether it takes a copy too (held)
 /** The version of the approved words this app shows. A changed word is a new version. */
 export const WORDS_VERSION = 3;
-/** The words that say EVERYTHING goes to our servers, private answers and recorded calls too (renderer/move-data.js; owner, 1 Jan 2027). Asked only before the move of the data, which comes later: nothing gives this yes yet.
+/** The words that say EVERYTHING goes to our servers, private answers and recorded calls too (renderer/move-data.js; owner, 1 Jan 2027). Asked only before the move of the data (lib/server-move.js).
  *  A yes to them covers the copy's words too; a yes to the copy's words never covers these. The site takes them only once it says `whole` (its privacy page then says the same). */
 export const WHOLE_WORDS = 4;
 const yesVersion = theirs => (theirs.agreed !== true ? 0 : theirs.agreedVersion === WHOLE_WORDS ? WHOLE_WORDS : WORDS_VERSION);

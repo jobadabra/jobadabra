@@ -99,7 +99,7 @@ def _stats(stats):
     return dict(stats or {})
 
 
-class _Table:
+class _Table(sqlite_rows.Placed):
     """A table of records with an `id`: `columns(record)` gives the looked-up columns kept beside `data`."""
     table, fields, live = '', (), ''
 
@@ -154,7 +154,7 @@ class Applications(_Table):
         self.file_root = files
 
     def columns(self, row):
-        return {'url_key': base.url_key(row['url']), 'stage': row['stage'] or ''}
+        return {'url_key': base.row_key(row), 'stage': row['stage'] or ''}
 
     def update(self, app_id, fields):
         return self._update(app_id, fields)
@@ -266,7 +266,7 @@ class Events(_Table):
                                    (app_id, kind)).rowcount
 
 
-class Matches:
+class Matches(sqlite_rows.PlacedByLink):
     fields = base.MATCH_FIELDS
 
     def __init__(self, db):
@@ -275,7 +275,7 @@ class Matches:
     # A match's id: stable, from its job's key (base.url_key), so a row written before matches had ids reads with the same one.
     @staticmethod
     def _id(key):
-        return uuid.uuid5(uuid.NAMESPACE_URL, key).hex
+        return key.removeprefix(base.NO_LINK) if key.startswith(base.NO_LINK) else uuid.uuid5(uuid.NAMESPACE_URL, key).hex
 
     def _row(self, key, data):
         return base.record(self.fields, {**json.loads(data), 'id': self._id(key)})

@@ -1,4 +1,5 @@
 """Guard: data — the account store loses no change: everything written reaches the site, once and in order, and waits there is no connection (src/stores/server.py)."""
+import hashlib
 import json
 import tempfile
 import unittest
@@ -12,7 +13,7 @@ class Site:
     """A made-up account that answers as POST /api/store/sync does (ONE-DATABASE-API.md). Never our real site."""
 
     def __init__(self):
-        self.rows, self.log, self.done, self.offline, self.heard, self.busy = {}, [], {}, False, [], False
+        self.rows, self.log, self.done, self.offline, self.heard, self.busy, self.bytes = {}, [], {}, False, [], False, {}
 
     def sync(self, ops, since, store):
         if self.offline:
@@ -29,7 +30,8 @@ class Site:
                 assert op.get('urlKey'), 'the site refuses a job without its link key'
             record = op.get('id') or 'section-' + op['set']['app_id'][:8] + '-' + op['set']['name']
             held = self.rows.get((op['table'], record), {}).get('data') or {}
-            data = None if op.get('delete') else {**held, **op['set']}
+            # as the site's shared/store/sync.js: an empty value where there was none is no change, so a new row lacks it
+            data = None if op.get('delete') else {**held, **{k: v for k, v in op['set'].items() if k in held or v not in ('', None)}}
             self.done[op['opId']] = {'opId': op['opId'], 'status': 'ok', 'id': record, 'rev': self.put(op['table'], record, data)}
         return self.done[op['opId']]
 
@@ -38,6 +40,19 @@ class Site:
         self.rows[(table, record)] = {'data': data, 'rev': rev}
         self.log.append({'table': table, 'id': record, 'rev': rev, 'writer': 'mac', 'deleted': data is None, 'data': data})
         return rev
+
+    def put_file(self, app, name, data, store):
+        if self.offline:
+            raise ConnectionError('offline')
+        self.bytes[f'{app}:{name}'] = data
+        self.put('files', f'{app}:{name}', {'app_id': app, 'name': name, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
+
+    def get_file(self, file_id, store):
+        return self.bytes[file_id]
+
+    def delete_file(self, file_id, store):
+        del self.bytes[file_id]
+        self.put('files', file_id, None)
 
     def data(self, table, record):
         return (self.rows.get((table, record)) or {}).get('data')
@@ -75,11 +90,11 @@ class ServerStoreTests(unittest.TestCase):
     def test_a_text_the_window_wrote_straight_to_its_file_goes_out_too(self):
         env = folder(self)
         mac = server.open_store(env, site=self.site)
-        path = Path(server.cache_env(env)['JOBADABRA_DATA_DIR']) / 'texts' / 'answers.md'
+        path = Path(server.cache_env(env)['JOBADABRA_DATA_DIR']) / 'texts' / 'profile.md'
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('written by the window', encoding='utf-8')
         self.assertEqual(mac.sync.flush(), 0)
-        self.assertEqual(self.site.data('texts', 'answers'), {'markdown': 'written by the window'})
+        self.assertEqual(self.site.data('texts', 'profile'), {'markdown': 'written by the window'})
         heard = len(self.site.heard)
         mac.sync.flush()
         self.assertEqual(len(self.site.heard), heard, 'unchanged: not sent again')

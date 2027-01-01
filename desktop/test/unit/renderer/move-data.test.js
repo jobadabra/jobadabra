@@ -12,9 +12,9 @@ const words = view => view.body.map(node => node.textContent).join(' ');
 const press = (root, label) => [...root.querySelectorAll('button')].find(node => node.textContent === label).click();
 const turn = () => new Promise(resolve => setImmediate(resolve));
 /** An app that offers the move; `answer` is what the move ends with. */
-function app(answer, {offered = true, now, ask = false, agree = async () => ({ok: true})} = {}) {
+function app(answer, {offered = true, now, back = false, ask = false, agree = async () => ({ok: true})} = {}) {
   const seen = {starts: 0};
-  seen.pilot = {moveData: async () => ({offered, ask, now}), moveDataAgree: agree, moveDataStart: () => { seen.starts++; return new Promise((resolve, reject) => { seen.end = () => (answer instanceof Error ? reject(answer) : resolve(answer)); }); }, onMoveData: tell => { seen.tell = tell; }};
+  seen.pilot = {moveData: async () => ({offered, back, ask, now}), moveDataAgree: agree, moveDataStart: () => { seen.starts++; return new Promise((resolve, reject) => { seen.end = () => (answer instanceof Error ? reject(answer) : resolve(answer)); }); }, onMoveData: tell => { seen.tell = tell; }};
   return seen;
 }
 beforeEach(() => {
@@ -65,6 +65,21 @@ test('without a yes to everything the question comes first; "Not now" opens noth
   kept = true;
   press(dialog, 'Try again'); await turn();
   assert.equal(seen.starts, 1);
+});
+
+test('the way back: the same window in its own words, and a stop says the data is still on our servers', async () => {
+  const seen = app({ok: false}, {back: true});
+  await mountMove(seen.pilot);
+  press(row(), 'Move back to this computer');
+  const [dialog] = dialogs();
+  assert.match(dialog.textContent, /comes back to this computer.*only on this computer.*keep a backup/s);
+  press(dialog, 'Start moving');
+  seen.tell({state: 'copying', step: {entity: 'applications', done: 1, total: 2}});
+  assert.match(dialog.textContent, /Copying from our servers/);
+  assert.match(line(), /^Moving back to this computer: \d+%$/);
+  seen.end(); await turn();
+  assert.match(dialog.textContent, /still on our servers and nothing was lost/);
+  assert.doesNotMatch(dialog.textContent, /Notion/);
 });
 
 test('a stop, an error or no answer says: still on Notion, with Try again', async () => {

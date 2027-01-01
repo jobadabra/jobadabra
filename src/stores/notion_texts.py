@@ -4,7 +4,7 @@ A page's other blocks (its child pages such as ⚙️ Search settings, the 📎 
 reading leaves them out and writing keeps them. Markdown ↔ blocks: src/stores/notion_blocks.py (tables included,
 for a Profile's experience table). Guarded by tests/unit/stores/test_store_notion.py (the store contract on the Notion stand-in).
 """
-from . import base
+from . import base, notion_page
 from .notion_blocks import to_blocks, to_markdown
 
 # Which page holds each text (the app and the workspace repo set these variables).
@@ -36,6 +36,10 @@ class NotionTexts:
             return ''
         text = [block for block in self._blocks(page_id) if block['type'] not in KEPT]
         return to_markdown(text, children=self._children)
+
+    def page(self, name):
+        """(the text with its bookmarks and columns, what could not be read): src/stores/move.py."""
+        return notion_page.text_page(self, name)
 
     def plain(self, name):
         """The page as Tracker.page_text reads it (headings, paragraphs, lists, table rows): what scoring and kits have always read."""

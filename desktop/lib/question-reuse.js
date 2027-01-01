@@ -16,7 +16,7 @@ export const ASKS = ['work_right', 'sponsorship'];
 export const DETAILS = 'details';
 // Why (13 Dec 2026, two live checks of 10 jobs): 25 was measured when a verdict had 5 short parts. It has 10 now and repeats the question, so 25 no longer fit max_tokens 2000: Free AI's reply was cut each time
 // (6 paid replies, 4.5 minutes, nothing kept) and no form was ever matched. 20 questions took 43 s in one reply; 10 leave room for long questions.
-const CHUNK = 10, AT_ONCE = 3;   // labels per call, calls at the same time
+export const CHUNK = 10, AT_ONCE = 3;   // labels per call, calls at the same time
 
 const SCHEMA = {type: 'object', additionalProperties: false, required: ['verdicts'], properties: {verdicts: {type: 'array', items: {type: 'object', additionalProperties: false,
   required: ['label', 'verdict', 'covered_by', 'value', 'topic', 'fact', 'asks', 'country', 'sensitive', 'person_only', 'market_pay', 'ordinary_consent'], properties: {label: {type: 'string'}, verdict: {type: 'string', enum: VERDICTS}, covered_by: {type: 'string'}, value: {type: 'string'},

@@ -1,0 +1,185 @@
+"""Moving home from Notion to this Mac (src/stores/move.py), from the Notion stand-in with made-up data: what is on the pages comes too, and Notion is only read."""
+import json
+import shutil
+import unittest
+from tempfile import TemporaryDirectory
+from unittest import mock
+
+from src.stores import base, move, move_known, notion_page, sqlite
+from tests import notion_stand_in
+from tests.unit.stores import test_store_notion   # the module: its tests are its own
+from tests.unit.stores.test_store_move import URL, fill
+
+
+@unittest.skipUnless(shutil.which('node'), 'node runs the Notion stand-in')
+class MoveFromNotionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        notion_stand_in.start(cls)
+
+    @classmethod
+    def tearDownClass(cls):
+        notion_stand_in.stop(cls)
+
+    def setUp(self):
+        self.notion = test_store_notion.NotionStoreTests.make(self)   # a fresh workspace built from config/notion_schema.json
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.mac = sqlite.open_store({'JOBADABRA_DATA_DIR': folder.name})
+        self.addCleanup(self.mac.applications.db.close)
+
+    def move(self, **how):
+        asked, real = [], self.tracker._request
+
+        def request(method, path, *rest, **options):
+            asked.append((method, path))
+            return real(method, path, *rest, **options)
+        with mock.patch.object(self.tracker, '_request', request):
+            done = move.move(self.notion, self.mac, **how)
+        self.pages_read = {p.split('/')[1] for _, p in asked if p.startswith('blocks/')}
+        self.assertEqual([(m, p) for m, p in asked if m != 'GET' and not p.endswith('/query')], [], 'Notion is only read')
+        return done
+
+    def test_everything_arrives_with_what_is_on_the_pages(self):
+        app = fill(self.notion)
+        job = self.notion.applications
+        job.set_section(app, base.JOB_ANSWERS_SECTION, '- Why us? — Because')
+        job.set_section(app, 'Background Apply', json.dumps({'log': 'x' * 5000}))
+        job.append_entry(app, base.LOGGED, '📥 29 Sep 2026', '> Free Monday?', [('image.png', b'PNG', 'image/png')])
+        job.attach(app, 'CV: SRE | Acme?.pdf', b'%PDF' * 2000, 'application/pdf')
+        job.create({'url': 'https://mail.google.com/mail/u/0/#all/abc', 'title': 'A lead', 'company': 'B'}, 'Recruiter lead')
+        self.notion.events.add('', 'Rejected', '2026-10-03', source='Gmail', source_id='m9', needs_you=True, changes={'fields': {}, 'subject': 'Which?'})
+        done = self.move()
+        self.assertEqual((done['ok'], done['counts']['applications'], done['counts']['events']), (True, 3, 2))
+        self.assertEqual(self.mac.applications.get(URL), job.get(URL))
+        self.assertEqual(self.mac.applications.sections(app), job.sections(app))
+        self.assertEqual({name: len(data) for name, data, _kind in self.mac.applications.files(app)}, {'cv.pdf': 4, 'image.png': 3, 'CV- SRE - Acme-.pdf': 8000})
+        self.assertEqual(self.mac.events.list(app_id=app), self.notion.events.list(app_id=app))
+        # What Notion's lists leave out.
+        self.assertEqual([(i['transcript'], i['review']) for i in self.mac.interviews.list()], [('A: hi', '## Good')])
+        self.assertEqual([i['body'] for i in self.mac.insights.list()], ['Apply earlier'] * 2)
+        self.assertEqual([r['report'] for r in self.mac.cron_runs.list()], ['# Report'] * 2)
+        self.assertEqual(self.mac.agent_runs.list()[0]['transcript'], 'typed')
+
+    def write(self, page_id, *blocks):
+        self.tracker.append_blocks(page_id, list(blocks))
+
+    def test_what_the_person_wrote_themselves_comes_too(self):
+        job = self.notion.applications.create({'url': URL, 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        text = lambda said: [{'type': 'text', 'text': {'content': said}}]
+        block = lambda kind, said, **more: {'type': kind, kind: {'rich_text': text(said), **more}}
+        self.write(job['id'], block('paragraph', 'My own note'), {'type': 'bookmark', 'bookmark': {'url': 'https://example.com/team', 'caption': text('Their team')}},
+                   {'type': 'equation', 'equation': {'expression': 'e=mc2'}}, block('heading_2', 'Pay'), block('paragraph', 'First'),
+                   {'type': 'embed', 'embed': {'url': 'https://example.com/map'}}, block('heading_2', 'Pay'), block('paragraph', 'Second'),
+                   {'type': 'child_page', 'child_page': {'title': 'My page inside'}})
+        self.write(self.inner(job['id']), block('paragraph', 'Kept deep inside'))
+        self.write(self.env['NOTION_PROFILE_PAGE_ID'], block('paragraph', 'About me'), {'type': 'bookmark', 'bookmark': {'url': 'https://example.com/me'}})
+        done = self.move()
+        self.assertEqual(self.mac.applications.sections(job['id']), {
+            'Pay': 'First\n\n[https://example.com/map](https://example.com/map)', 'Pay (2)': 'Second',
+            'Notes from Notion': 'My own note\n\n[https://example.com/team](https://example.com/team)\n\nTheir team\n\ne=mc2\n\n### My page inside\n\nKept deep inside'})
+        self.assertEqual(self.mac.texts.get('profile'), 'About me\n\n[https://example.com/me](https://example.com/me)')
+        self.assertEqual((done['ok'], done['left']), (True, []))
+
+    def inner(self, page_id):
+        return next(b['id'] for b in self.tracker._children(page_id) if b['type'] == 'child_page')
+
+    def test_a_block_nobody_thought_of_comes_as_a_note(self):
+        job = self.notion.applications.create({'url': URL, 'title': 'SRE'}, 'Saved')
+        self.write(job['id'], {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': 'Carried'}}]}})
+        with mock.patch.object(notion_page.Page, 'markdown', lambda _self, _blocks: ''):
+            self.assertTrue(self.move()['ok'])
+        self.assertEqual(self.mac.applications.section(job['id'], 'Notes from Notion'), 'Carried')
+
+    def test_double_rows_become_one_and_what_pointed_at_them_follows(self):
+        notion = self.notion
+        sent = notion.applications.put({'url': URL, 'title': 'SRE', 'stage': 'Applied', 'applied_on': '2026-09-05'})
+        talks = notion.applications.put({'url': f'{URL}/?utm_source=mail', 'title': 'SRE', 'company': 'Acme', 'stage': 'Interviewing', 'applied_on': '2026-09-09'})
+        for row, said in ((sent, 'one'), (talks, 'two')):
+            notion.applications.set_section(row['id'], base.KIT_SECTION, said)
+            notion.applications.attach(row['id'], 'cv.pdf', said.encode(), 'application/pdf')
+            notion.events.add(row['id'], 'Applied', '2026-09-05', source_id=said)
+        for name in ('Acme', 'ACME'):
+            notion.employers.put({'name': name, 'active': True})
+        for _row in range(2):   # added in Notion by hand, without a link
+            notion.applications.put({'title': 'By hand', 'stage': 'Saved'})
+        done = self.move()
+        self.assertEqual((done['ok'], done['joined']), (True, [{'title': 'SRE', 'company': 'Acme', 'rows': 2}]))
+        one = self.mac.applications.get(URL)
+        self.assertEqual((one['id'], one['stage'], one['applied_on']), (talks['id'], 'Interviewing', '2026-09-05'))
+        self.assertEqual(self.mac.applications.sections(one['id']), {base.KIT_SECTION: 'two', f'{base.KIT_SECTION} (2)': 'one'})
+        self.assertEqual({name: data for name, data, _ in self.mac.applications.files(one['id'])}, {'cv.pdf': b'two', 'cv (2).pdf': b'one'})
+        self.assertEqual(len(self.mac.events.list(app_id=one['id'])), 2)
+        self.assertEqual(len(self.mac.employers.list()), 1)
+        self.assertEqual(len([a for a in self.mac.applications.list() if a['title'] == 'By hand' and not a['url']]), 2)
+
+    def test_the_last_comparison_reads_only_the_pages_changed_since_and_misses_nothing(self):
+        kept = []
+        app = fill(self.notion)
+        quiet = self.notion.applications.create({'url': f'{URL}/2', 'title': 'Quiet'}, 'Saved')['id']
+        event, match = self.notion.events.list()[0]['id'], self.notion.matches.list()[0]['id']
+        self.assertTrue(self.move(keep=kept.append)['ok'])
+        self.assertLessEqual({app, quiet, event, match}, self.pages_read)
+        before = json.loads(json.dumps(kept[-1].now))
+        whole = {entity: move.prints(self.mac, entity) for entity in move.ENTITIES}
+        # Edited a moment ago: not trusted, every page is read again.
+        self.assertTrue(self.move(begun=True, before=before)['ok'])
+        self.assertLessEqual({app, quiet, event, match}, self.pages_read)
+        with mock.patch.object(move_known, 'MARGIN_S', -3600):
+            self.assertTrue(self.move(begun=True, before=before)['ok'])
+            self.assertFalse({app, quiet, event, match} & self.pages_read)
+            self.assertEqual({entity: move.prints(self.mac, entity) for entity in move.ENTITIES}, whole)
+            self.notion.applications.set_section(app, 'Pay', 'Changed since')
+            self.write(event, {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': 'Typed since'}}]}})
+            for page in (app, event):   # Notion stamps a page when a block on it changes; the stand-in only when a column does
+                before[page]['stamp'] = '2026-01-01T00:00:00.000Z'
+            done = self.move(begun=True, before=before)
+        self.assertEqual((done['ok'], self.mac.applications.section(app, 'Pay')), (True, 'Changed since'))
+        self.assertIn('Typed since', self.mac.texts.get('profile'))
+        self.assertFalse({quiet, match} & self.pages_read)
+        # A deleted row has no new edit to see: the lists, read anew each time, no longer hold it. A time Notion does not say clearly: the page is read.
+        for page in (quiet, match):
+            self.tracker._request('PATCH', f'pages/{page}', {'archived': True})
+        before[app]['stamp'] = before[event]['stamp'] = 'unclear'
+        with mock.patch.object(move_known, 'MARGIN_S', -3600), mock.patch.object(self.notion, 'stamps', lambda _entity: {app: 'unclear', event: 'unclear'}):
+            done = self.move(begun=True, before=before)
+        self.assertEqual((done['ok'], self.mac.applications.by_id(quiet), self.mac.matches.list()), (True, None, []))
+        self.assertEqual({name: count for name, count in done['counts'].items() if name != 'texts'},
+                         {name: len(move._rows(self.notion, name)) for name in move.ENTITIES if name != 'texts'})
+        self.assertLessEqual({app, event}, self.pages_read)
+
+    def test_a_job_without_a_link_stays_the_same_row_when_the_link_comes(self):
+        made = self.notion.applications.put({'title': 'By hand', 'stage': 'Saved'})
+        self.assertTrue(self.move()['ok'])
+        self.assertEqual(self.mac.applications.by_id(made['id'])['url'], '')
+        self.mac.applications.update(made['id'], {'url': URL})
+        self.assertEqual((self.mac.applications.get(URL)['id'], len(self.mac.applications.list())), (made['id'], 1))
+
+    def test_what_a_person_typed_on_any_other_page_comes_too_and_what_the_app_wrote_does_not(self):
+        fill(self.notion)
+        rows = {'events': 'event', 'matches': 'found', 'employers': 'employer', 'insights': 'insight', 'agent_runs': 'session', 'cron_runs': 'run'}
+        text = lambda said, who: {'type': 'paragraph', 'last_edited_by': {'object': 'user', 'id': who}, 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': said}}]}}
+        added = {getattr(self.notion, entity).list()[0]['id']: [text(f'Mine on {said}', 'person'), text('Robot words', 'app')] for entity, said in rows.items()}
+        children, real = self.tracker._children, self.tracker._request
+        self.enterContext(mock.patch.object(self.tracker, '_children', lambda page_id: children(page_id) + added.get(page_id, [])))
+        self.enterContext(mock.patch.object(self.tracker, '_request', lambda method, path, *rest, **more: {'type': {'app': 'bot'}.get(path[6:], 'person')} if path.startswith('users/') else real(method, path, *rest, **more)))
+        done = self.move()
+        told = self.mac.texts.get('profile')
+        self.assertTrue(done['ok'])
+        for entity, said in rows.items():
+            if entity in ('insights', 'cron_runs'):   # its page is its text: it came along
+                self.assertIn(f'Mine on {said}', json.dumps(getattr(self.mac, entity).list()))
+            else:
+                self.assertIn(f'Mine on {said}', told)
+        self.assertNotIn('Robot', told)
+
+    def test_a_column_the_person_added_comes_as_a_note(self):
+        self.tracker._request('PATCH', f"databases/{self.env['NOTION_APPLICATIONS_DB']}", {'properties': {'My mood': {'rich_text': {}}}})
+        job = self.notion.applications.create({'url': URL, 'title': 'SRE'}, 'Saved')
+        self.tracker._request('PATCH', f"pages/{job['id']}", {'properties': {'My mood': {'rich_text': [{'type': 'text', 'text': {'content': 'good'}}]}}})
+        self.assertTrue(self.move()['ok'])
+        self.assertEqual(self.mac.applications.section(job['id'], 'Notes from Notion'), 'My mood: good')
+
+
+if __name__ == '__main__':
+    unittest.main()

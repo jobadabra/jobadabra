@@ -1,0 +1,129 @@
+"""The move's other half (move.py): what is the person's but lies only on this computer, in the app's folder: the CV, letters, search settings, choices.
+
+Which files and settings those are is the app's list (desktop/lib/data-sorted.js); this only carries them and compares: a file is there when the account's own list names it with the
+same SHA-256, so a second run sends what differs and nothing twice. Nothing here is changed or deleted on this computer. A job's files go the same way (job_files_up), and come back to a computer that lacks them (job_files_down).
+The target: `files` list/get/put/delete by (app, name), app '' for the person's own; `settings` get/set by id.
+Guard: tests/unit/stores/test_store_move_own.py.
+"""
+import hashlib
+import json
+import mimetypes
+import re
+from pathlib import Path
+
+from . import sqlite
+
+LARGEST = 10_000_000   # a file the site takes (ONE-DATABASE-API.md, Limits)
+PIECE = re.compile(r'(.+)\.piece-\d{3}-of-(\d{3})')
+FROM_NOTION = 'cv/sources/from-notion'
+
+
+class TooBig(ValueError):
+    """Files the account cannot hold: `names`. The move is not complete without them, and says which."""
+    def __init__(self, names):
+        super().__init__(f'{len(names)} file(s) too big')
+        self.names = names
+
+
+def pieces(name, body):
+    """[(name, bytes)]: a file over the site's limit (a recorded call) goes in numbered pieces; `whole` is the way back."""
+    if len(body) <= LARGEST:
+        return [(name, body)]
+    parts = [body[at:at + LARGEST] for at in range(0, len(body), LARGEST)]
+    return [(f'{name}.piece-{n:03}-of-{len(parts):03}', part) for n, part in enumerate(parts, 1)]
+
+
+def whole(names):
+    """{file: [its pieces in order]} of the names the account lists; a file with a piece missing is left out."""
+    found = {}
+    for name in sorted(names):
+        cut = PIECE.fullmatch(name)
+        found.setdefault((cut[1], int(cut[2])) if cut else (name, 1), []).append(name)
+    return {name: parts for (name, count), parts in found.items() if len(parts) == count}
+
+
+class Own:
+    """`root`: the app's folder. `files`: paths under it. `settings`: {id: what it holds}."""
+    def __init__(self, root, files=(), settings=None):
+        self.root, self.files, self.settings = Path(root).resolve(), list(files), dict(settings or {})
+
+    @classmethod
+    def read(cls, path):
+        return cls(**json.loads(Path(path).read_text(encoding='utf-8')))
+
+    def _path(self, name):
+        path = (self.root / name).resolve()
+        if not path.is_relative_to(self.root):
+            raise ValueError('a file outside the app\'s folder')
+        return path
+
+    def add(self, files):
+        """Files the person put on a text's page in Notion [(name, bytes, type)]: kept with the CV's other versions, unless the app has the same file already."""
+        have = {_sha(self._path(name).read_bytes()) for name in self.files if self._path(name).is_file()} if files else ()
+        for name, body, _ in files:
+            if _sha(body) not in have:
+                plain = re.sub(r'[^\w.() -]', '-', Path(name).name)
+                place = f'{FROM_NOTION}/{plain}'
+                self._path(place).parent.mkdir(parents=True, exist_ok=True)
+                self._path(place).write_bytes(body)
+                self.files.append(place)
+
+    def copy(self, target, report=lambda entity, done, total: None):
+        """Sends what the account lacks or has otherwise, drops what is gone here. -> how many differed: 0 says the account holds exactly this."""
+        held, sent, differed = {each['name']: each['sha256'] for each in target.files.list('')}, set(), 0
+        for at, name in enumerate(self.files, 1):
+            try:
+                body = self._path(name).read_bytes()
+            except FileNotFoundError:   # gone since the app listed it: the next list says so
+                differed += 1
+                continue
+            for piece, part in pieces(name, body):
+                sent.add(piece)
+                if held.get(piece) != _sha(part):
+                    target.files.put('', piece, part)
+                    differed += 1
+            report('files', at, len(self.files))
+        for name in set(held) - sent:
+            target.files.delete('', name)
+            differed += 1
+        for key, data in self.settings.items():
+            if (target.settings.get(key) or {}) != data:   # the account holds no row without a field
+                target.settings.set(key, data)
+                differed += 1
+        return differed
+
+
+def _sha(body):
+    return hashlib.sha256(body).hexdigest()
+
+
+def files_here(stores, app_id):
+    """A job's files as this computer holds them. The account's own `files` fetches what lacks here, so one deleted in the source would come back from there."""
+    return sqlite.Applications.files(stores.sync.stores.applications, app_id) if hasattr(stores, 'sync') else stores.applications.files(app_id)
+
+
+def job_files_up(stores, report=lambda entity, done, total: None):
+    """The jobs' files in the account's cache, as the account itself lists them: sends what it lacks, drops what no job has. -> how many differed."""
+    held = {key: sha for key, sha in stores.files.every().items() if key[0]}
+    here = {(app['id'], name): body for app in stores.applications.list() for name, body, _ in files_here(stores, app['id'])}
+    if big := [name for (_, name), body in here.items() if len(body) > LARGEST]:
+        raise TooBig(big)
+    due = [key for key, body in here.items() if held.get(key) != _sha(body)]
+    for at, key in enumerate(due, 1):
+        stores.files.put(*key, here[key])
+        report('files', at, len(due))
+    gone = set(held) - set(here)
+    for key in gone:
+        stores.files.delete(*key)
+    return len(due) + len(gone)
+
+
+def job_files_down(stores):
+    """Before the account is read as the source: a file another computer added is fetched into this cache, or the move would leave it behind unseen."""
+    here = {(app['id'], name): _sha(body) for app in stores.applications.list() for name, body, _ in files_here(stores, app['id'])}
+    for (app, name), sha in stores.files.every().items():
+        if app and here.get((app, name)) != sha:
+            body = stores.files.get(app, name)
+            if body is None or _sha(body) != sha:
+                raise OSError('a file of a job could not be read whole')
+            stores.applications.attach(app, name, body, mimetypes.guess_type(name)[0] or 'application/octet-stream')

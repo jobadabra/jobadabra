@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from ..notion import titles
 from ..notion.client import Tracker, _rich
-from . import base
+from . import base, notion_page
 from . import notion_records as records
 from . import notion_rows as rows
 from .notion_columns import KnownColumns
@@ -189,6 +189,10 @@ class Applications(_Database):
 
     def _children(self, block_id):
         return [block for block in self.tracker._children(block_id) if not block.get('archived')]
+
+    def page(self, app_id):
+        """(sections, files, what could not be read) with what the person wrote outside the sections (src/stores/move.py)."""
+        return notion_page.job_page(self, app_id)
 
     def _sections(self, app_id):
         """[(name, heading block, body blocks)] of the page's sections, in page order."""
@@ -415,6 +419,19 @@ class NotionStores(base.Stores):
 
     def link(self, record_id):
         return f"https://www.notion.so/{str(record_id).replace('-', '')}" if record_id else None
+
+    def stamps(self, entity):
+        """{page id: when Notion last changed it} of a table, or of the Profile, answers and form knowledge pages ('texts') (src/stores/move_known.py)."""
+        if entity == 'texts':
+            pages = [page_id for page_id in map(self.texts._page, base.TEXTS) if page_id]
+            return {page_id: self.texts.tracker._request('GET', f'pages/{page_id}').get('last_edited_time') or '' for page_id in pages}
+        return {page['id']: page.get('last_edited_time') or '' for page in self.applications.tracker.query_database(getattr(self, entity).database_id)}
+
+    def typed_by_hand(self):
+        return notion_page.TypedByHand(self.applications.tracker)
+
+    def own_columns(self):
+        return notion_page.own_columns(self)
 
     def pipeline_page(self, heading, blocks):
         """Notion only, no entity of the interface: the section under `heading` on the 🎯 Pipeline page (src/notion/funnel.py writes its

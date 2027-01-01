@@ -1,0 +1,99 @@
+"""A job's files while the account store is the home (src/stores/server.py Sync): attached here at once and sent after the records, or when there is a
+connection again; on a computer that lacks the bytes they are fetched the first time they are asked for. Guard: tests/unit/stores/test_store_server_jobfiles.py.
+"""
+import hashlib
+import json
+import mimetypes
+from pathlib import Path
+
+from . import sqlite_rows
+
+LAYOUT = """
+    CREATE TABLE IF NOT EXISTS sync_files_there (id TEXT PRIMARY KEY, app_id TEXT NOT NULL, name TEXT NOT NULL, sha256 TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS sync_files_waiting (app_id TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (app_id, name));
+"""
+TABLES = ('sync_files_there', 'sync_files_waiting')
+
+
+def _sha(body):
+    return hashlib.sha256(body).hexdigest()
+
+
+class Waiting:
+    """Sync's side: what of the jobs' files the account holds, what still has to go there, and whether the account is on the server at all."""
+
+    @property
+    def not_here(self):
+        """Kept in the cache: the screen asks in a later run than the one the site said it to."""
+        return bool(self._mark('away', False))
+
+    @not_here.setter
+    def not_here(self, value):
+        with self.db:
+            self._set_mark('away', value)
+
+    def _note_file(self, change):
+        data = change['data']
+        with self.db:
+            self.db.execute('DELETE FROM sync_files_there WHERE id = ?', (change['id'],))
+            if not change['deleted']:   # app '' is the person's own: the app's carrying lists them from here (server_files.held)
+                self.db.execute('INSERT INTO sync_files_there (id, app_id, name, sha256) VALUES (?, ?, ?, ?)',
+                                (change['id'], data.get('app_id', ''), data['name'], data.get('sha256') or ''))
+
+    def _want_sent(self, app_id, name, body):
+        if not self.db.execute('SELECT 1 FROM sync_files_there WHERE app_id = ? AND name = ? AND sha256 = ?', (app_id, name, _sha(body))).fetchone():
+            with self.db:
+                self.db.execute('INSERT OR IGNORE INTO sync_files_waiting (app_id, name) VALUES (?, ?)', (app_id, name))
+
+    def _send_files(self):
+        """Sends the waiting files. -> how many still wait. One the site will never take is set aside with the refused changes."""
+        from . import server   # its exceptions; it imports this module
+        for row in self.db.execute('SELECT app_id, name FROM sync_files_waiting').fetchall():
+            path = self.stores.applications._folder(row['app_id']) / row['name']
+            try:
+                if path.is_file():
+                    self.site.put_file(row['app_id'], row['name'], path.read_bytes(), self.known_store())
+            except server.SignedOut:
+                self.forget()
+                break
+            except server.StoreChanged:
+                self._begin_again()
+                break
+            except server.NotHere:
+                self.not_here = True
+                break
+            except OSError as error:
+                if type(error).__name__ != 'TooLarge':
+                    break
+                with self.db:
+                    self.db.execute('INSERT INTO sync_aside (op, answer) VALUES (?, ?)',
+                                    (json.dumps({'table': 'files', 'app_id': row['app_id'], 'name': row['name']}), json.dumps({'status': 'invalid', 'why': 'too large'})))
+            with self.db:
+                self.db.execute('DELETE FROM sync_files_waiting WHERE app_id = ? AND name = ?', (row['app_id'], row['name']))
+        return self.db.execute('SELECT COUNT(*) FROM sync_files_waiting').fetchone()[0]
+
+
+class JobFiles:
+    """The applications' side (sqlite.Applications with `sync` set on it): attach and files."""
+    sync = None
+
+    def attach(self, app_id, name, data, content_type):
+        path = super().attach(app_id, name, data, content_type)
+        self.sync._want_sent(app_id, sqlite_rows.file_name(Path(name).name), bytes(data))
+        return path
+
+    def files(self, app_id):
+        """The job's files, first fetching those the account holds and this computer lacks; one that cannot be fetched now is asked for again next time."""
+        folder = self._folder(app_id)
+        waiting = {row['name'] for row in self.db.execute('SELECT name FROM sync_files_waiting WHERE app_id = ?', (app_id,))}
+        for row in self.db.execute('SELECT id, name, sha256 FROM sync_files_there WHERE app_id = ?', (app_id,)).fetchall():
+            here = folder / row['name']
+            if row['name'] in waiting or (here.is_file() and _sha(here.read_bytes()) == row['sha256']):
+                continue
+            try:
+                body = self.sync.site.get_file(row['id'], self.sync.known_store())
+            except OSError:
+                continue
+            if body is not None and _sha(body) == row['sha256'] and self.by_id(app_id):
+                super().attach(app_id, row['name'], body, mimetypes.guess_type(row['name'])[0] or 'application/octet-stream')
+        return super().files(app_id)

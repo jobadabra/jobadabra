@@ -79,8 +79,11 @@ def in_app_folder(path, env=None):
 
 def account_call(stores, entity, method, kwargs):
     """The account store's own entities (src/stores/server_files.py). Bytes never cross the bridge: a file is read from and written to a path in the app's folder."""
-    if (entity, method) == ('files', 'put') and set(kwargs) == {'name', 'path'}:
-        return stores.files.put('', kwargs['name'], in_app_folder(kwargs['path']).read_bytes())
+    if (entity, method) == ('files', 'put') and set(kwargs) in ({'name', 'path'}, {'name', 'path', 'from', 'size'}):
+        with in_app_folder(kwargs['path']).open('rb') as handle:   # one piece of a large file: `size` bytes from `from`
+            handle.seek(int(kwargs.get('from', 0)))
+            body = handle.read(int(kwargs.get('size', -1)))
+        return stores.files.put('', kwargs['name'], body)
     if (entity, method) == ('files', 'get') and set(kwargs) == {'name', 'path'}:
         data = stores.files.get('', kwargs['name'])
         if data is None:
@@ -91,6 +94,8 @@ def account_call(stores, entity, method, kwargs):
         return True
     if (entity, method) == ('files', 'list') and not kwargs:
         return stores.files.list()
+    if (entity, method) == ('files', 'held') and not kwargs:
+        return stores.files.held()
     if (entity, method) == ('files', 'delete') and set(kwargs) == {'name'}:
         return stores.files.delete('', kwargs['name'])
     if (entity, method) == ('settings', 'get') and set(kwargs) == {'id'}:
@@ -99,6 +104,12 @@ def account_call(stores, entity, method, kwargs):
         return stores.settings.set(kwargs['id'], kwargs['data'])
     if (entity, method) == ('sync', 'refresh') and not kwargs:
         return stores.sync.refresh()
+    if (entity, method) == ('sync', 'state') and not kwargs:
+        return stores.sync.state()
+    if entity == 'sync' and method == 'refused' and not kwargs:
+        return stores.sync.refused()
+    if entity == 'sync' and method in ('retry', 'drop') and set(kwargs) == {'id'}:
+        return getattr(stores.sync, method)(int(kwargs['id']))
     if (entity, method) == ('sync', 'forget') and not kwargs:
         return stores.sync.forget()
     raise PermissionError(f'not callable: {entity}.{method}')

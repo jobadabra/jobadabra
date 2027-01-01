@@ -69,6 +69,8 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     }
     return {ok: false, error: 'older'};
   }
+  /** What a press says, or null: taken before, from a phone we do not know, or not to be opened. */
+  const openedBy = (state, from, {phone, id, body}) => from && !Object.hasOwn(state.taken, id) && openPress({phone, id, body, sign: from.sign, keys: [state.key, ...state.past]});
   /** The presses waiting at our site. Each is taken once, and our site deletes it when it is dealt with; one that has to wait stays there. */
   async function collect() {
     if (!read().phones.length) return;
@@ -78,7 +80,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     let wrote = false;
     for (const {phone, id, body} of got.presses) {
       const state = read(), from = state.phones.find(one => one.id === phone);
-      const text = from && !Object.hasOwn(state.taken, id) && openPress({phone, id, body, sign: from.sign, keys: [state.key, ...state.past]});
+      const text = openedBy(state, from, {phone, id, body});
       let press = null;
       try { press = JSON.parse(text || 'null'); } catch { /* not a press */ }
       if (press && Number.isFinite(press.at)) {
@@ -209,6 +211,17 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
       return {ok: true, told};
     }),
     send: () => queued(async () => said('copy', await send())),
+    /** Only the presses, for a move of the data (lib/presses-before-move.js). */
+    collect: () => queued(collect),
+    /** What our site still holds of this computer's phones and is not written here -> {left, unread: of them cannot be opened}, or null: not known. Not queued: a collect may itself be waiting for the move to end. */
+    async uncollected() {
+      const state = read();
+      if (!state.phones.length) return {left: 0, unread: 0};
+      const got = await site('GET', 'presses');
+      if (!got.ok || !Array.isArray(got.presses)) return null;
+      const ours = got.presses.map(press => ({press, from: state.phones.find(one => one.id === press.phone)})).filter(({press, from}) => from && !Object.hasOwn(state.taken, press.id));
+      return {left: ours.length, unread: ours.filter(({press, from}) => !openedBy(state, from, press)).length};
+    },
     /** The phones' presses first, so the copy that follows shows them; then a new copy when the lists changed, or a week after the last one. */
     sync: () => queued(async () => { await collect().catch(error => appLog('phone', 'presses not read', {error: error.name})); const done = await send(true); return done.sent || !done.ok ? said('copy', done) : done; }),
     /** At start and every 5 minutes: pays what is owed, and learns of a phone that disconnected itself. A phone only the site knows is not ours: it goes. */

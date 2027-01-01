@@ -1,0 +1,62 @@
+// The way back: the account's database on our servers → this computer (lib/server-move.js is the way there; ONE-DATABASE.md). Its window is the move's (renderer/move-data.js), offered as offeredBack says.
+// Invariants: the account stays the home until the engine found both sides the same with the account taking no change from anybody (begin to:'mac'); stopped before that, the account takes changes again (drop).
+// Nothing on the account is deleted here: that is a call of its own, later. This computer's older files go to a backup folder.
+// Guard: test/unit/main/server-move-back.test.js, tests/unit/stores/test_store_move_account.py.
+import {randomUUID} from 'node:crypto';
+import fs from 'node:fs';
+import * as inFlight from './engine-runs-in-flight.js';
+import {FOLDER, oneAtATime, pass, putInPlace} from './home-move.js';
+import {log as appLog} from './log.js';
+import * as pause from './moving-pause.js';
+import * as pipelineRun from './pipeline-run.js';
+import {commit, finishMove, note, refusedFor, standing} from './server-move.js';
+import {bringFiles} from './store/bring-files.js';
+import {carry} from './store/carry.js';
+import {signedIn} from './store/device.js';
+import * as engine from './store/engine.js';
+import {moveCall} from './store/move-calls.js';
+import {cacheFolder} from './store/server.js';
+
+/** Whether the window may offer the way back: signed in, and on our servers. */
+export const offeredBack = storage => storage.settings().store === 'server' && !!signedIn(storage).token;
+
+/** The person's own files and search settings, level with the account, and then what this computer lacks. -> {failed: [{name, error}]} */
+export async function levelWithAccount(storage, {call = engine.call} = {}) {
+  const {failed} = await carry(storage, {call, cache: cacheFolder(storage, signedIn(storage).account)});
+  return {failed: [...failed, ...(await bringFiles(storage, {call})).failed]};
+}
+
+/** Our servers → this computer. See backOnce. */
+export const moveBackToThisComputer = (...given) => oneAtATime(() => backOnce(...given));
+
+/** `onStage`, `onProgress`: as home-move.js. `level`: brings the CV, letters, calls and search settings of the account here first. -> {ok: true, counts, left, backup} or {ok: false, reason}. */
+async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level = levelWithAccount, onProgress = () => {}, onStage = () => {}, settled = inFlight.settled, log = appLog, now = new Date(),
+  wait = ms => new Promise(done => setTimeout(done, ms))} = {}) {
+  if (storage.settings().store !== 'server') return {ok: false, reason: 'not on our servers'};
+  if (['commit', 'drop'].includes(standing(storage)?.state) && await finishMove(storage, {call, log}) !== 'done') return {ok: false, reason: 'stopped'};   // the move there, or an earlier way back, is not over
+  const id = randomUUID(), copy = (env = {}) => pass(storage, run, onProgress, {from: 'server', to: 'sqlite', env});
+  const stopped = answer => { log('store', 'the way back stopped', {why: answer.why}); return {ok: false, reason: answer.why}; };
+  onStage('copying');
+  if ((await level()).failed.length) return stopped({why: 'files'});   // one of them may be on the account alone
+  const copied = await copy();   // the account still takes changes: the long part, while the person works
+  if (!copied.ok && copied.why !== 'differs') return stopped(copied);
+
+  await settled();
+  const end = pause.begin();
+  try {
+    onStage('checking');
+    await settled();
+    note(storage, {id, to: 'mac', state: 'drop'});   // first: cut off from here on, the next start opens the account again
+    const began = await call(storage, 'begin', {moveId: id, to: 'mac'});
+    const checked = began.ok ? await copy({JOBADABRA_MOVE: id}) : {ok: false, why: refusedFor(began)};
+    if (!checked.ok) { await finishMove(storage, {call, log}); return stopped(checked); }
+    const backup = putInPlace(storage, now);
+    note(storage, {id, to: 'mac', state: 'commit', counts: checked.held}, {store: 'sqlite', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
+    const said = await commit(call, storage, standing(storage), wait);
+    if (said.ok) note(storage, {...standing(storage), state: 'done'});
+    else if (said.status) log('store', 'the account did not end the way back', {why: refusedFor(said)});   // everything is here whole; it takes no change until it is asked again
+    fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
+    log('store', 'moved back', {...checked.counts, left: checked.left.length, answered: said.ok});
+    return {ok: true, counts: checked.counts, left: checked.left, backup};
+  } finally { end(); }
+}

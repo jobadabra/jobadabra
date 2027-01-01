@@ -15,6 +15,8 @@ import * as sqliteStore from './sqlite.js';
 export {CLOUD, FILES, LINKS} from './caps.js';
 export const TEXTS = ['profile', 'answers', 'knowledge', 'portrait'];
 const ADAPTERS = {[notionStore.NAME]: notionStore, [sqliteStore.NAME]: sqliteStore};
+/** The account's store adds itself (server.js): importing it here would close a loop, since it reaches the engine. */
+export const addStore = adapter => { ADAPTERS[adapter.NAME] = adapter; };
 export const NAMES = Object.keys(ADAPTERS);
 
 // The active store: settings.store when the person chose one; else Notion, as before 9 Oct 2026 (connected: no change; not yet

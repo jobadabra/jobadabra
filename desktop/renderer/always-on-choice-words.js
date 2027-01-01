@@ -1,6 +1,7 @@
 // The words and states of the one Always on choice card (owner, 4 Nov 2026: "The user should choose between these 2 options. Either going with our servers, either going with his own, which is his Notion + his Github + his API AI Key"). Pure: renderer/pages/always-on-choice.js draws it.
 // Two ways, one running at a time; "ours" is not pickable until the site says it is open (the hosted runner is not live yet), unless it is what runs now (#3158). Guard: test/unit/renderer/always-on-choice-words.test.js.
 import '../i18n/screens-helpers.js';
+import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 export const NAME = t('helperMore.alwaysOn');
 export const LEAD = t('helperMore.alwaysLead');
@@ -44,6 +45,7 @@ const searching = (now, paused, here) => (now !== 'ours' ? LINES[now] || 'dataOf
 // The row at the top of the card: where jobs and applications are kept and what searches. -> {badge, line}. `store`: settings.store, the store really in use, never read from whether Always on is on.
 // Why (owner, 1 Jan 2027): "It shows that I'm using our servers... but behind the scenes I'm relying on Notion", "let's make it clear the data source".
 export function dataRow({store, now = null, paused = false, unsure = false} = {}) {
+  if (store === 'server') return {badge: t('pagesServerCopy.title'), line: ''};   // after the move of the data (lib/server-move.js): one place, whatever searches
   const here = store === 'sqlite';
   return {badge: t(here ? 'helperMore.dataHere' : 'helperMore.dataNotion'), line: unsure ? '' : t(`helperMore.${searching(now, paused, here)}`)};   // about Notion: chosen by the store
 }

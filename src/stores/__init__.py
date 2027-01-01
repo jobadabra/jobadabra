@@ -13,6 +13,7 @@ ADAPTERS = {
     'memory': 'src.stores.memory',
     'sqlite': 'src.stores.sqlite',
     'notion': 'src.stores.notion',
+    'server': 'src.stores.server',   # chosen only by a finished move (desktop/lib/server-move.js), which is behind its own switch
 }
 
 

@@ -50,6 +50,10 @@ class Files:
             if not got['more']:
                 return held
 
+    def every(self):
+        """Each job's files and the person's own in one reading: {(app, name): sha256}."""
+        return {key: data.get('sha256') for key, (_, data) in self._rows().items()}
+
     def list(self, app=''):
         return [{'app': owner, 'name': name, 'size': data.get('size'), 'sha256': data.get('sha256')}
                 for (owner, name), (_, data) in sorted(self._rows().items()) if owner == app]
@@ -58,6 +62,10 @@ class Files:
         """-> the bytes, or None when the account has no such file."""
         row = self._rows().get((app, name))
         return self.sync.site.get_file(row[0], self.sync.known_store()) if row else None
+
+    def held(self):
+        """The person's own files as this cache last read them: no request. The caller reads the account in first (sync refresh)."""
+        return [{'name': row['name'], 'sha256': row['sha256']} for row in self.sync.db.execute("SELECT name, sha256 FROM sync_files_there WHERE app_id = '' ORDER BY name")]
 
     def put(self, app, name, data):
         self.sync.site.put_file(app, name, bytes(data), self.sync.known_store())

@@ -33,7 +33,7 @@ export function registerCloudHandlers(ctx) {
   storeRun.start({powerMonitor});
   onViewChange((name, result) => { if (name === 'jobs' || name === 'focus') storeRun.changed(name, result); });
   ipcMain.handle('storeCopyState', () => storeRun.state());
-  registerHostedHandlers({DEMO, dialog, forgetPhones: phones.forgetAll, getWindow, ipcMain, powerMonitor, storage, toWindow, storeRun});   // hosted Always on: daily searches on our servers (lib/hosted-handlers.js)
+  registerHostedHandlers({DEMO, dialog, forgetPhones: phones.forgetAll, phones, getWindow, ipcMain, powerMonitor, storage, toWindow, storeRun});   // hosted Always on: daily searches on our servers (lib/hosted-handlers.js)
   ipcMain.handle('storeAskDue', async () => (DEMO ? null : storeAsk.due(storage, phones.view().phones)));
   ipcMain.handle('storeAskShown', (_, question) => { if (!DEMO) storeAsk.shown(storage, question); });
   if (!DEMO) settle(storage).catch(error => appLog('cloud', `asking what our servers hold failed: ${error.message}`));   // a "Turn on" whose answer never came before a quit (lib/quit-always-on.js)

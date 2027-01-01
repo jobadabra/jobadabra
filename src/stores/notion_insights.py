@@ -53,6 +53,12 @@ class NotionInsights:
                        key=lambda r: (r['day'], r['created_at']), reverse=True)
         return found[:limit] if limit else found
 
+    def whole(self, insight_id):
+        """One insight with its body, which list() leaves out (src/stores/move.py)."""
+        page = self.tracker._request('GET', f'pages/{insight_id}')
+        blocks = [b for b in self.tracker._children(insight_id) if not b.get('archived')]
+        return self._record(page, notion_blocks.to_markdown(blocks, children=self.tracker._children))
+
     def add(self, record):
         values = {k: v for k, v in record.items() if k not in ('id', 'created_at')}
         props = self._properties(values)
