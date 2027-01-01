@@ -49,9 +49,12 @@ const tables = (...applications) => ({applications, matches: []});
 
 test('nothing leaves without the switch and the stored yes', async () => {
   const site = server();
-  assert.deepEqual(await pushStore(computer(), {tables: tables(job('a')), post: site.post}), {ok: false, reason: 'no consent', sent: 0});
-  process.env.JOBADABRA_SERVER_STORE = '1';
-  try { assert.equal((await pushStore(computer(null), {tables: tables(job('a')), post: site.post})).reason, 'no consent'); } finally { delete process.env.JOBADABRA_SERVER_STORE; }
+  try {
+    process.env.JOBADABRA_SERVER_STORE = '0';
+    assert.deepEqual(await pushStore(computer(), {tables: tables(job('a')), post: site.post}), {ok: false, reason: 'no consent', sent: 0});
+    process.env.JOBADABRA_SERVER_STORE = '1';
+    assert.equal((await pushStore(computer(null), {tables: tables(job('a')), post: site.post})).reason, 'no consent');
+  } finally { delete process.env.JOBADABRA_SERVER_STORE; }
   assert.equal(site.requests.length, 0);
 });
 

@@ -27,7 +27,7 @@ function rig(answers = {}) {
 test('switched off: no request, never open, never agreed, even with a yes kept on the computer', async () => {
   const {storage, calls, options} = rig();
   storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION}}});
-  delete process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '0';
   assert.equal(await open(storage, options), false);
   assert.equal(agreed(storage), false);
   assert.equal((await give(storage, options)).ok, false);
@@ -63,6 +63,14 @@ test('the yes goes with every delete our servers confirmed, with a receipt or no
   storage.saveSettings({storeConsent: {yes: {version: WORDS_VERSION, at: AT}}});
   erasedHere(storage, await turnOff(storage, options));
   assert.deepEqual([agreed(storage), calls], [true, []]);
+});
+
+test('an account the site does not open it to: asked about once, then nothing is agreed, kept or sent', async () => {
+  delete process.env.JOBADABRA_SERVER_STORE;   // the app's own default: on
+  const {storage, calls, options} = rig({GET: site({open: false})});
+  assert.equal(await open(storage, options), false);
+  assert.equal(agreed(storage), false);
+  assert.deepEqual(calls.map(call => call.method || 'GET').filter(method => method !== 'GET'), []);
 });
 
 test('open only when the site takes the yes in the words this app shows', async () => {
@@ -117,10 +125,10 @@ test('what Settings shows: the site\'s own date, also of a yes to older words; w
   assert.deepEqual(await held(storage, options), {at: AT, owed: false});
   answers.DELETE = {status: 503, error: 'later'};
   assert.equal((await withdraw(storage, options)).ok, false);
-  assert.deepEqual(await held(storage, options), {at: '', owed: true});
+  assert.deepEqual(await held(storage, options), {at: '', owed: true, unknown: true});
   answers.DELETE = {ok: true};
   assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'told again, and confirmed');
-  delete process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '0';
   assert.equal(await held(storage, options), null);
 });
 
@@ -317,7 +325,7 @@ test("a computer with no yes of its own takes the account's, in these words only
   assert.equal(await accountYes(back.storage, back.options), 'no');
   const stranger = rig({GET: 'offline'});   // never a yes, never offered: not asked, so nothing of theirs waits
   assert.equal(await accountYes(stranger.storage, stranger.options), 'no');
-  delete process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '0';
   const off = could();
   assert.equal(await accountYes(off.storage, off.options), 'no');
   assert.deepEqual([...back.calls, ...stranger.calls, ...off.calls], []);
@@ -357,4 +365,64 @@ test('a yes read right before a Send keeps whose copy it is, and a yes given at 
     assert.equal(await accountYes(made.storage, made.options), 'yes');
     assert.equal(made.storage.settings().storeConsent.yes.account, account, at);
   }
+});
+
+// Why (1 Jan 2027): with the site silent, a delete that may take the copy asks only where this computer has reason to think there is one (renderer/pages/store-kept.js mayGo); nobody else reads that a copy goes.
+const SILENT = ['offline', 'hangs', {status: 401, ok: false}, {status: 429, ok: false}, {status: 503, ok: false}];
+/** As `rig`, with a site that can also hang until the caller gives up. */
+function quiet(answers) {
+  const made = rig(answers), fetch = made.options.fetcher;
+  made.options = {wait: 20, fetcher: (url, init) => (made.answers[init.method] === 'hangs' ? new Promise((_, no) => {
+    const open = setInterval(() => {}, 1000);   // a request on its way keeps the process alive; the deadline's own timer does not
+    init.signal.addEventListener('abort', () => { clearInterval(open); no(init.signal.reason); });
+  }) : fetch(url, init))};
+  return made;
+}
+
+test('held, never heard of a copy: a silent site is "none", as before there was a copy', async () => {
+  for (const GET of SILENT) {
+    const {storage, options, answers} = quiet({GET: site()});
+    await consentState(storage, options);   // the store is open to this account, and no yes was ever given
+    answers.GET = GET;
+    assert.deepEqual(await held(storage, options), {at: '', owed: false}, JSON.stringify(GET));
+  }
+});
+
+test('held, knew of a copy: a silent site leaves it unknown; an answer that shows none, a confirmed delete, and another account forget it', async () => {
+  for (const GET of SILENT) {
+    const {storage, options, answers} = quiet({GET: site({open: false, agreedAt: AT})});   // a yes given on another computer: this one keeps none
+    assert.deepEqual(await held(storage, options), {at: AT, owed: false});
+    answers.GET = GET;
+    assert.deepEqual(await held(storage, options), {at: '', owed: false, unknown: true}, JSON.stringify(GET));
+  }
+  const {storage, options, answers} = quiet({GET: site({agreedAt: AT})});
+  await held(storage, options);
+  Object.assign(answers, {GET: site()});
+  await held(storage, options);
+  answers.GET = 'offline';
+  assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'the last answer showed none');
+  answers.GET = site({agreed: true, agreedAt: AT});
+  await consentState(storage, options);
+  await withdraw(storage, options);
+  answers.GET = 'offline';
+  assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'the site confirmed the delete');
+  await give(storage, options);
+  moved(storage);
+  assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'another account');
+});
+
+// Why (1 Jan 2027, Backup's probe): a proxy's page with 200 read as "no copy", so a delete went on unasked for someone who has one, and what this computer remembered was forgotten.
+test('held: a 200 that is not our site\'s answer is no answer, not "no copy"', async () => {
+  const NOT_OURS = {ok: true};
+  const {storage, options, answers} = quiet({GET: NOT_OURS});
+  assert.deepEqual(await held(storage, options), {at: '', owed: false}, 'never heard of a copy');
+  answers.GET = site({agreedAt: AT});
+  await held(storage, options);
+  answers.GET = NOT_OURS;
+  await consentState(storage, options);
+  assert.deepEqual(await held(storage, options), {at: '', owed: false, unknown: true}, 'knew of one, and still does');
+  answers.GET = site({agreed: true, agreedAt: AT});
+  await consentState(storage, options);
+  answers.GET = NOT_OURS;
+  assert.deepEqual(await held(storage, options), {at: AT, owed: false}, 'its own yes');
 });

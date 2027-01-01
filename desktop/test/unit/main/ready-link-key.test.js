@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {buildBatch} from '../../../lib/ready-batch.js';
 import {registerReadyHandlers} from '../../../lib/ready-handlers.js';
 import {autoSend, runSend, send} from '../../../lib/ready-site.js';
-import {bindJobKey, createSendOwner} from '../../../lib/send-owner.js';
+import {SEND_COPY, bindJobKey, createSendOwner} from '../../../lib/send-owner.js';
 
 const URL_ = 'https://jobs.example.test/one?utm_source=a', KEY = 'https://jobs.example.test/one';
 const JOB = {code: 'J1', url: URL_, title: 'Role', company: 'Birch'};
@@ -66,16 +66,18 @@ test('the app\'s own builder names the job: Ready to send posts it with the copy
   bindJobKey(async () => KEY);
   process.env.JOBADABRA_SERVER_STORE = '1';
   try {
-    for (const [yes, expected] of [[true, KEY], [false, undefined]]) {
+    // `used`: whether a Send uses the copy. The app ships with it off (the last row), and then names no job even with a yes.
+    for (const [yes, used, expected] of [[true, true, KEY], [false, true, undefined], [true, false, undefined]]) {
+      SEND_COPY.used = used;
       const posted = [], handlers = {};
       globalThis.fetch = async (url, init) => { if (new URL(url).pathname === '/api/ready/batch') posted.push(JSON.parse(init.body)); return Response.json({ok: true, queued: 1, store: {}}); };
-      const kept = {hostedSearch: {on: true}, ...(yes ? {storeConsent: {yes: {version: 2, at: '2027-01-01T00:00:00.000Z'}}} : {})};
+      const kept = {hostedSearch: {on: true}, ...(yes ? {storeConsent: {yes: {version: 3, at: '2027-01-01T00:00:00.000Z'}}} : {})};
       registerReadyHandlers({ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, storage: storage(kept), deps: {...deps, jobs: () => [{...JOB, fit: 90, status: 'saved', kit: true, tailored: true, letter: true}]}});
       await handlers.readySend(null, {confirmed: true});
       assert.equal(posted[0]?.jobs[0].urlKey, expected);
     }
   } finally {
-    globalThis.fetch = realFetch; delete process.env.JOBADABRA_SERVER_STORE;
+    globalThis.fetch = realFetch; delete process.env.JOBADABRA_SERVER_STORE; SEND_COPY.used = false;
     for (const [name, value] of marks) if (value !== undefined) process.env[name] = value;
   }
 });

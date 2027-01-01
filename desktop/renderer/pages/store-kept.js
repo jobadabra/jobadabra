@@ -46,10 +46,16 @@ export function stateLines(held, {stopped, copiedAt} = {}, now = Date.now()) {
   return [WORDS.stopped[stopped], time ? WORDS.copied(when) : WORDS.none, stopped === 'many gone' && WORDS.heldBack].filter(Boolean);
 }
 
-/** Before something else deletes everything on our servers: asks when that takes the copy too, so nobody loses it unasked. `title`, `yes`: that action's own words. -> whether to go on. */
-export async function mayGo(title, yes, {pilot = window.pilot, ask = askConsent} = {}) {
-  const held = await pilot.storeConsentHeld().catch(() => null);
-  return !held?.at || await ask({title, text: WORDS.goes, yes, no: WORDS.cancel, even: true}) === true;
+const HELD_MS = 6000;   // only for an app that does not answer at all: main's own read gives up sooner and answers from memory (lib/store-consent.js held)
+/** Before something else deletes everything on our servers: asks when that takes the copy too, so nobody loses it unasked, also when it cannot be known whether there is one (no answer within `wait` ms, a
+ *  failed read, a site that does not say). `title`, `yes`: that action's own words. -> whether to go on. */
+export async function mayGo(title, yes, {pilot = window.pilot, ask = askConsent, wait = HELD_MS} = {}) {
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(resolve, wait, {unknown: true}); });
+  const read = (async () => pilot.storeConsentHeld())().catch(() => ({unknown: true}));   // also a throw on the spot, and a failure after the limit
+  const held = await Promise.race([read, late]);
+  clearTimeout(timer);
+  return !held || !(held.at || held.unknown) || await ask({title, text: WORDS.goes, yes, no: WORDS.cancel, even: true}) === true;
 }
 
 /** Asks the one question again, and says so when our servers did not keep the yes. After a yes, whatever is due next follows (each iPhone's question, once each: store-ask-once.js).
