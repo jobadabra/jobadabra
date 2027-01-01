@@ -144,14 +144,15 @@ export function openRestore(address = '') {
   if (!dialog.open) dialog.showModal();
 }
 
-/** "Restore your profile, or replace it?", before Always on here would write over the copy of another computer. -> 'replace', 'restore' (the restore is open then) or 'cancel'. */
-export function askStored(address = '') {
+/** "Restore your profile, or replace it?", before Always on here would write over the copy of another computer. `restore: false`: our servers cannot give it back now, so only "Replace it" or "Not now". -> 'replace', 'restore' (the restore is open then) or 'cancel'. */
+export function askStored({restore: can = true} = {}) {
   build();
   return new Promise(resolve => {
     settle = resolve;
     const pick = answer => { settle = null; resolve(answer); };
-    step('stored', {title: word('storedTitle'), lead: word('storedLead'), parts: [el('p', 'muted small restore-hint', word('storedNote'))], actions: [cancel(),
-      button(word('replace'), 'danger-outline', () => { pick('replace'); dialog.close(); }), button(word('restore'), 'primary', () => { pick('restore'); openRestore(address); })]});
+    const replace = button(word('replace'), 'danger-outline', () => { pick('replace'); dialog.close(); }), hint = key => el('p', 'muted small restore-hint', word(key));
+    if (can) step('stored', {title: word('storedTitle'), lead: word('storedLead'), parts: [hint('storedNote')], actions: [cancel(), replace, button(word('restore'), 'primary', () => { pick('restore'); openRestore(); })]});
+    else step('stored', {title: word('storedOnlyTitle'), lead: word('storedLead'), parts: [hint('storedNote'), hint('storedOnlyKeep')], actions: [replace, button(t('pagesCommon.notNow'), 'primary', () => dialog.close())]});
     if (!dialog.open) dialog.showModal();
   });
 }
