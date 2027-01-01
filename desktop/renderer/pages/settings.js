@@ -27,8 +27,8 @@ import {detailsChanged} from './details-drafts.js';
 import {profileTab, showContact} from './profile.js';
 import {startDefault} from '../tab-choice.js';
 import {byStore} from '../store-words.js';
-import {openPhones, refreshPhones} from './phone-connect.js';
-import {view as phoneView} from '../phone-view.js';
+import {openPhones, refreshPhones, seenLine} from './phone-connect.js';
+import {phoneStanding, view as phoneView} from '../phone-view.js';
 import {SERVICES, isListed, isRequired} from './services-list.js';
 import {addReportButtons} from './connect-report.js';
 import {openLinkedinConsent, refreshLinkedin, view as linkedinView} from './linkedin-consent.js';
@@ -139,7 +139,7 @@ function statusFrom({extension, google, gmail}) {
   const engine = chosenAi(shared.state.settings, !!ownKeys(shared.state).ANTHROPIC_API_KEY, 'settings');
   // A plan (Claude Code, Codex) that cannot run says why too (state().aiPlanTrouble, lib/ai-needed.js planTrouble: Verify's answer or a task's sign-out, lib/plan-health.js).
   const plan = isPlanEngine(engine) && shared.state.aiPlanTrouble ? {reason: shared.state.aiPlanTrouble} : null;
-  const broken = engine && (aiProblem(engine, shared.state) || plan);   // nothing chosen yet: "Not connected", as before
+  const phone = phoneStanding(phoneView.phones, seenLine), broken = engine && (aiProblem(engine, shared.state) || plan);   // nothing chosen yet: "Not connected", as before
   const ai = outOfCredit(shared.state, engine) ? {on: false, words: t('aiSwitch.outOfCredit')} : broken ? {on: false, words: t('aiSwitch.notWorking', {reason: broken.reason.charAt(0).toUpperCase() + broken.reason.slice(1)})}
     : aiService(aiReady(), shared.state.aiKeyBad);   // a key the provider refused (401, lib/ai-key-health.js) is never "Connected"
   const on = {ai: ai.on, notion: !!shared.state.secrets.NOTION_TOKEN, serpapi: !!shared.state.secrets.SERPAPI_API_KEY, brave: !!shared.state.secrets.BRAVE_SEARCH_API_KEY,
@@ -147,12 +147,12 @@ function statusFrom({extension, google, gmail}) {
     telegram: !!(shared.state.secrets.TELEGRAM_BOT_TOKEN && shared.state.settings.telegramChatId), notify: !!shared.state.notifyBy?.includes('email'), google: !!google?.connected, gmail: !!gmail?.connected, extension: extension.on, 'linkedin-jobs': linkedinView.on, 'linkedin-easy-apply': easyApplyRow(easyApplyView).on,
     'linkedin-messages': messagesView.on && messagesView.signedIn, phone: phoneView.phones.length > 0};
   const detail = {ai: aiReady() && {cli: t('pagesFinalLabels.claudePlan'), codex: t('pagesFinalLabels.codexPlan'), antigravity: t('aiEngines.connectedPlan'), openai: t('pagesFinalLabels.openaiApiKey'), gemini: keyTitle('gemini'), openrouter: keyTitle('openrouter'), api: t('pagesFinalLabels.anthropicApiKey'), free: t('helperMore.builtInAi')}[aiSource(shared.state)], google: google?.connected && google.email, gmail: gmail?.connected && gmail.email, extension: extension.on && versionWords(extension.version, extension.standing),
-    phone: phoneView.phones.map(phone => phone.name).join(', '), telegram: on.telegram && shared.state.settings.telegramBot && `@${shared.state.settings.telegramBot}`, notify: on.notify && shared.state.settings.notifyEmail,
+    phone: phone.detail, telegram: on.telegram && shared.state.settings.telegramBot && `@${shared.state.settings.telegramBot}`, notify: on.notify && shared.state.settings.notifyEmail,
     'linkedin-messages': messagesView.signedIn && messagesView.on && messagesWords(messagesView), cloud: shared.state.settings.cloud?.repo, 'tg-cloud': shared.state.settings.telegramCloud?.url?.replace('https://', '')};
   const needs = signinLine(linkedinView);   // #3911: LinkedIn jobs is on but its sign-in needs the person: the card says so, never "Connected"
-  const words = {extension: extension.on || extension.checking ? '' : extension.words, 'linkedin-jobs': needs || t('pagesCommon.off'), 'linkedin-easy-apply': easyApplyRow(easyApplyView).words, 'linkedin-messages': messagesView.on ? messagesWords(messagesView) : t('pagesCommon.off'), ai: ai.words};
+  const words = {phone: phone.words, extension: extension.on || extension.checking ? '' : extension.words, 'linkedin-jobs': needs || t('pagesCommon.off'), 'linkedin-easy-apply': easyApplyRow(easyApplyView).words, 'linkedin-messages': messagesView.on ? messagesWords(messagesView) : t('pagesCommon.off'), ai: ai.words};
   const checking = {google: !google, extension: extension.checking};
-  return {on, detail, words, checking, tone: {extension: standingTone(extension)}, aiBroken: !!broken, needsYou: {'linkedin-jobs': !!needs, 'linkedin-easy-apply': easyApplyRow(easyApplyView).lost}, extensionIdle: extension.state === 'idle', missing: SERVICES.find(service => isRequired(service) && !on[service.id] && !checking[service.id]) || null};
+  return {on, detail, words, checking, tone: {extension: standingTone(extension), phone: phone.tone}, aiBroken: !!broken, needsYou: {'linkedin-jobs': !!needs, 'linkedin-easy-apply': easyApplyRow(easyApplyView).lost}, extensionIdle: extension.state === 'idle', missing: SERVICES.find(service => isRequired(service) && !on[service.id] && !checking[service.id]) || null};
 }
 // The extension's state: renderer/service-status.js extensionFrom (a kept record is judged at the time it was kept).
 // The extension card's first paint reads the same kept record (pages/extension-setup.js), so there is one copy.
@@ -226,7 +226,7 @@ function renderConnections(status) {
     const actions = el('span', 'service-actions');
     actions.append(stateLine(on[service.id] && !needsYou, detail[service.id], checking[service.id], words[service.id], tone[service.id]),
       ...(service.id === 'linkedin-messages' ? messagesActions() : [button]));  // state, then the way in (LinkedIn messages: its switch and Read now)
-    box.append(tile(service.icon, on[service.id] && !needsYou && tone[service.id] !== 'warn' ? 'good' : 'warn'), text, actions);
+    box.append(tile(service.icon, tone[service.id] === 'quiet' ? 'neutral' : on[service.id] && !needsYou && tone[service.id] !== 'warn' ? 'good' : 'warn'), text, actions);
     return box;
   };
   // A service still being checked sits with the connected ones until it answers (it usually is).
@@ -290,7 +290,7 @@ function renderServices(status) {
     const card = Object.assign(document.createElement('button'), {type: 'button', className: 'service-card', title: t('pagesSetup.openService', {service: service.name})});
     const text = el('span', 'service-text');
     text.append(el('b', '', service.name), stateLine(on[service.id], detail[service.id], checking[service.id], words[service.id], tone[service.id]));
-    card.append(tile(service.icon, on[service.id] && tone[service.id] !== 'warn' ? 'good' : 'warn'), text);
+    card.append(tile(service.icon, tone[service.id] === 'quiet' ? 'neutral' : on[service.id] && tone[service.id] !== 'warn' ? 'good' : 'warn'), text);
     card.addEventListener('click', () => openSetting(service.id));
     return card;
   }));
