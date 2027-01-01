@@ -1,6 +1,7 @@
 // Guard: safety — the account's copy is for reading only: with a yes kept and given, every Send path asks our site exactly what it asks with no yes, so no job is sent twice or held by a record that is not ready.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {jobCode} from '../../../lib/job-code.js';
 import {bindJobKey, createSendOwner} from '../../../lib/send-owner.js';
 import {WORDS_VERSION} from '../../../lib/store-consent.js';
 
@@ -12,6 +13,8 @@ async function everyPath(kept, {key = async (_, url) => url} = {}) {
   const asked = [], said = [];
   let silent = false, at = 1_000_000;
   const settings = {hostedSearch: {on: true}, ...structuredClone(kept)};
+  // A job whose link an earlier, full use of the copy kept: with a yes it must not leave either (Scout feed coverage's read: without this, mayName's yes branch could be left ungated).
+  settings.sendKeys = {[jobCode(URL_)]: {urlKey: URL_, pressed: 'a2'}};
   const storage = {settings: () => settings, saveSettings: patch => Object.assign(settings, patch), secret: () => 'JPF1.install-0001.tok', path: () => '/nowhere'};
   globalThis.fetch = async (url, init = {}) => {
     asked.push([init.method || 'GET', new URL(url).pathname, init.body ? JSON.parse(init.body) : null]);
