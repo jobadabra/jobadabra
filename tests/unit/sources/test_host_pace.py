@@ -8,6 +8,7 @@ import threading
 import tokenize
 import unittest
 import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -197,6 +198,60 @@ class PaceTest(PaceCase):
             self.read('/ok')
         self.assertEqual(len(self.clock.slept), 2)   # the 2nd and 3rd waited their turn
         self.assertTrue(all(wait >= 1 for wait in self.clock.slept))
+
+
+class MemoryTest(PaceCase):
+    """What a pace remembers between runs (each run is a new process: `reset`)."""
+    URL = 'https://jobs.slowsite.example/1'
+
+    def run_once(self, asks=50):
+        """One run, a day after the last: asks until the pace says Busy; the site answers every request. -> good answers."""
+        self.clock.now += 86400
+        host_pace.reset()
+        for good in range(asks):
+            try:
+                host_pace.turn(self.URL)
+            except host_pace.Busy:
+                return good
+            host_pace.answer(self.URL, 200)
+        return asks
+
+    def gap(self):
+        return host_pace._load().get('slowsite.example', {}).get('gap', 0)
+
+    def test_good_answers_count_across_runs_until_the_pace_recovers(self):
+        host_pace.answer(self.URL, 429, wait=60)
+        for _ in range(host_pace.SPEEDUP_AFTER - 1):
+            self.assertEqual(self.run_once(), 1)   # a gap over MAX_WAIT: one request a run
+            self.assertEqual(self.gap(), 60)       # no faster before the tenth good answer
+        self.run_once()
+        self.assertEqual(self.gap(), 60 * host_pace.SPEEDUP)   # the same step as within one run
+
+    def test_a_learned_pace_is_forgotten_after_keep_days_whoever_else_saves(self):
+        host_pace.answer(self.URL, 429, wait=60)
+        for _ in range(host_pace.KEEP_DAYS + 1):
+            self.run_once()
+            host_pace.answer('https://other.example.net/x', 429, wait=1)
+        host_pace.reset()
+        self.assertEqual(self.gap(), 0)
+
+    def test_a_slow_down_sets_the_good_answers_back_to_zero(self):
+        host_pace.answer(self.URL, 429, wait=60)
+        for _ in range(host_pace.SPEEDUP_AFTER - 1):
+            self.run_once()
+        self.clock.now += 86400
+        host_pace.reset()
+        host_pace.answer(self.URL, 429, wait=60)
+        self.run_once()
+        self.assertEqual(self.gap(), 120)
+
+    def test_a_site_that_keeps_saying_slow_down_stays_slow(self):
+        for day in range(60):
+            self.clock.now += 86400
+            host_pace.reset()
+            host_pace.turn(self.URL)
+            host_pace.answer(self.URL, 429, wait=60)
+        self.assertEqual(self.gap(), host_pace.MAX_GAP)
 
 
 # Every engine reader of a public site, called on an address that answers 429 without end: each must end as "try later" (Busy, or its own

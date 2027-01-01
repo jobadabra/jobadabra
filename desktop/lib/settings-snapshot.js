@@ -107,6 +107,8 @@ export const SKIP = {
   // The demo, tests and dev builds only.
   demoAndTests: ['anthropicKeyTest', 'claudeReadyTest', 'demoBrowser', 'demoDetailsReview', 'demoExtensionUpdate', 'demoFacts', 'demoLearnedSources', 'demoLetterSetup', 'demoLinkOff', 'demoLinkSilent', 'demoPaused',
     'demoListMeanings', 'demoNotLearned', 'demoOlder', 'demoSetAside', 'demoTriageMatch', 'demoTriageReads', 'demoWhich', 'test', 'testChannel', 'testMode'],
+  // The scores a search cut off by a stopped AI is still owed (lib/ai-owed.js): the app's own bookkeeping, not a choice; ai_paused already says the AI stopped.
+  scoresOwed: ['aiOwed'],
   // Technical reports itself: a snapshot is only ever sent while it is on.
   reports: ['firstSearchTracked', 'telemetry', 'telemetryHealthAt', 'telemetryId', 'telemetryLooks', 'telemetryRuns'],
   // A mark of when something ran, was asked, told or offered: no choice of the person's.
@@ -116,7 +118,7 @@ export const SKIP = {
     'lastMailAt', 'lastMailOkAt', 'mailAfterSend', 'sentJobs', 'owedSends', 'lastRunVersion', 'lastScoutAt', 'lastSearchAt', 'lastSearchOk', 'lastSearchStartedAt', 'searchRetries', 'lastStartedVersion', 'leaveAsked', 'mailAutomationOnAt',
     'mailPressesWritten', 'mailRowsAppOff', 'notificationsHintAt', 'mailRowsPressed', 'mailRowsSettled', 'missingFactsOffered', 'nextStep', 'notifyEmailAt', 'notifyOffer', 'onboarding', 'ownKeyHintSeen', 'planWarned',
     'profileMovedAt', 'ready', 'refusedCheckWaiting', 'refusedIncognitoWaiting', 'refusedOffer', 'reminded', 'reportedFailures', 'reportsSent', 'runsSyncedTo', 'scoutDefaultPinned',
-    'searchChangedAt', 'setupFurthest', 'shareEmployersChosen', 'siteTokenWait', 'storeTextsWin', 'surveyTidy', 'surveyTries', 'tailorOffer', 'unsureMessageAt', 'updateTold', 'updateTried',
+    'searchChangedAt', 'setupFurthest', 'setupLeft', 'shareEmployersChosen', 'siteTokenWait', 'storeTextsWin', 'surveyTidy', 'surveyTries', 'tailorOffer', 'unsureMessageAt', 'updateTold', 'updateTried',
     'waitingMessageAt', 'windowBackAt', 'windowSeenAt', 'wizardStep', 'workRightsMovedAt', 'workspaceReady'],
   // The person's own data or a credential's place: never sent, not even as a flag.
   personal: ['answeredBefore', 'answeredKey', 'answeredQuestions', 'backupFolder', 'contact', 'contactAsks', 'cvName', 'dailyMessage', 'declarationUses', 'dismissedQuestions', 'factHistory', 'factWording', 'hiddenQuestions', 'installSource', 'keptTypos', 'linkedinImport',

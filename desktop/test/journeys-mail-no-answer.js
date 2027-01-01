@@ -1,7 +1,7 @@
 // A Gmail check whose mail server does not answer, from the engine's read to what the app says and counts (Sentry JOB-PILOTTO-APP-5J, 14 Dec 2026); registered by journeys.test.js.
 // The engine's real check (src/ai/mail.py) runs against a server on this computer, in a temporary data folder, with no AI, no Keychain and no real mailbox.
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {execFileSync, spawn} from 'node:child_process';
 import {EventEmitter} from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -59,6 +59,9 @@ async function check(t, silent) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-mail-silent-'));
   t.after(() => { server.closeAllConnections(); server.close(); fs.rmSync(home, {recursive: true, force: true}); });
   const env = {...process.env, JOBADABRA_DATA_DIR: home, CONFIG_DIR: home, JOBADABRA_STORE: 'sqlite', NOTION_TOKEN: '', PYTHONUTF8: '1'};
+  // Why (31 Dec 2026): on a Mac whose python3 is the system's 3.9 these two failed on an assertion about the mail server, not about the Python.
+  const [major, minor] = execFileSync(python, ['-c', 'import sys; print(*sys.version_info[:2])']).toString().trim().split(' ').map(Number);
+  assert.ok(major === 3 && minor >= 10, `this scenario runs the engine, which needs Python 3.10 or newer; "${python}" is ${major}.${minor}. Put the repository's .venv/bin first on PATH, or set JOBADABRA_CHECK_PYTHON.`);
   const child = spawn(python, ['-c', CHECK, `http://127.0.0.1:${server.address().port}`, String(silent)], {cwd: root, env});
   let said = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { said += data; });

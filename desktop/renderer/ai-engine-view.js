@@ -104,13 +104,17 @@ export const usageAfter = ({paidBy = '', usd = 0} = {}) => (paidBy === 'api' && 
 export const lastCost = ({paidBy = '', usd = 0} = {}, what = t('helperMore.draftNoun')) => (paidBy === 'api' && costText(usd) ? t('helperMore.lastCost', {what, amount: dollars(usd)}) : '');
 
 // The chosen engine (ai-engines.js ENGINE) or null. In Settings an install that had a key before the choice existed shows 'api'
-// (it keeps running on the key); the wizard shows nothing chosen until the user picks.
+// (it keeps running on the key); the wizard preselects Built-in AI for a new person (saved only by its button) and shows nothing for another with no pick.
 export function chosen(settings = {}, hasKey = false, context = 'settings') {
   if (context === 'wizard' && !freeOn(settings) && !ENGINE_IDS.includes(settings.aiEngine) && !hasKey) return 'free';   // Free is preselected for a new user (owner, 16 Oct 2026)
   if (usingFree(settings)) return 'free';   // a later pick of another engine wins
   if (ENGINE_IDS.includes(settings.aiEngine)) return settings.aiEngine;
   return context === 'settings' && hasKey ? 'api' : null;
 }
+
+/** Whether the setup's AI step offers "Skip for now": not while Built-in AI is selected, whose own button does it in one press (owner, 31 Dec 2026:
+ * Skip then answered "No AI is chosen"). With another company's card open it stays. */
+export const showSkip = picked => picked !== 'free';
 
 // The Claude Code status block: dot lines (installed, signed in), the path, and whether it can be chosen.
 export function cliStatus(status = null, family = 'claude') {

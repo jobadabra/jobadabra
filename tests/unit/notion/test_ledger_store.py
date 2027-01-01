@@ -188,7 +188,7 @@ class ScheduledTests(unittest.TestCase):
         stores.applications.create({'url': 'https://x.test/live', 'title': 'Live'}, 'Kit ready')
         with mock.patch.object(ledger_store.ats, 'is_live', side_effect=lambda url, company: url != URL), redirect_stdout(StringIO()):
             line, closed = ledger_store.close_gone(stores)
-        self.assertEqual((line, closed), ('Taken-down postings: 2 saved/kit-ready job(s), 1 closed; 0 unsaved match(es) closed.', ['SRE (Acme)']))
+        self.assertEqual((line, closed), ('Taken-down postings: 2 saved/kit-ready job(s), 1 closed; 0 unsaved match(es) closed, 0 on their own pages.', ['SRE (Acme)']))
         self.assertEqual(stores.applications.get(URL)['stage'], 'Closed')
 
 
@@ -203,7 +203,7 @@ class ScheduledTests(unittest.TestCase):
         def is_live(url, company):
             asked.append(url)
             return None if url.startswith(quiet) else url == board + '2'
-        with mock.patch.object(ledger_store.ats, 'is_live', side_effect=is_live), redirect_stdout(StringIO()):
+        with mock.patch.object(ledger_store.ats, 'is_live', side_effect=is_live), mock.patch.object(ledger_store.gone_pages, 'close', return_value=0), redirect_stdout(StringIO()):
             line, names = ledger_store.close_gone(stores, {board + '3'})   # still counted open by the store: asked all the same
         self.assertEqual({row['url']: row['status'] for row in stores.matches.list()},
                          {URL: 'Open', board + '3': 'Closed', board + '2': 'Open', quiet + 'a': 'Open', quiet + 'b': 'Open', 'https://x.test/own-page': 'Open'})

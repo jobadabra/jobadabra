@@ -141,6 +141,18 @@ test('a form is not given up while an AI ask is open, and gets the full wait aga
   assert.deepEqual(await run(99, 99), ['failed', 'no-record'], 'an ask that never ends is cut off too');
 });
 
+// Why (31 Dec 2026, two employers' postings in a measured run): the posting's own pass recorded "0 filled", and its countdown kept running on the real form, which was given up with 14 fields just typed.
+test('an empty record from the posting does not count against the form the tab moved on to; a tab that stays is still given up', async () => {
+  const run = async moves => { let seconds = 0;   // the extension is asked once a second whether it is still at work
+    const page = {goto: async () => {}, evaluate: async () => false, waitForFunction: async () => {}, url: () => (moves && seconds >= 2 ? 'https://forms.example/apply' : POSTING)};
+    const standIn = {started: () => 1, outcome: () => (seconds >= 4 ? {filled: 3, left: 0} : {filled: 0, left: 1}), role: () => 'form'};
+    const busy = {serviceWorkers: () => [{evaluate: async () => { seconds++; return true; }}], newPage: async () => page};
+    const done = await fillJob({context: busy, standIn, job: {id: 'j1', url: POSTING}, fillSeconds: 3, settleMs: 0, record: () => null});
+    return [done.state, done.wall]; };
+  assert.deepEqual(await run(true), ['prepared', ''], 'the form gets its own countdown');
+  assert.deepEqual(await run(false), ['failed', 'timeout']);
+});
+
 test('the outcome words: prepared needs a fill with nothing required left; an account page is a wall; no panel is no form', () => {
   assert.deepEqual(classify({outcome: {filled: 9, left: 0, role: 'form'}, panel: true}), {state: 'prepared', wall: ''});
   assert.deepEqual(classify({outcome: {filled: 9, left: 2, role: 'form'}, panel: true}), {state: 'partial', wall: ''});

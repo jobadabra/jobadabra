@@ -15,6 +15,9 @@ import {reportedEngine} from './ai/names.js';
 import {keyHealth as keyHealthOf, watchKeyHealth} from './ai-key-health.js';
 import {watchPlanHealth} from './plan-health.js';
 import {watchPaused} from './ai-paused.js';
+import {watchOwed} from './ai-owed.js';
+import {cloudRuns} from './demo.js';
+import {aiReadyOf} from './pipeline-args.js';
 import {stopReason, stopText} from '../i18n/ai-stop-words.js';
 import {getLocale} from '../i18n/index.js';
 import * as claudeCode from './claude-code.js';
@@ -59,6 +62,9 @@ export function createAppAllowance(ctx) {
     watchKeyHealth(getStorage, {onRejected: engine => { appLog('ai', `the ${engine} key was refused (401)`); toWindow('aiKeyRejected', {engine}); }});   // one rejected call tells Connections and the window
     watchPlanHealth(getStorage, {onSignedOut: family => appLog('ai', `a task said the ${family} plan is signed out`)});   // Settings' plan card and the AI question read it
     watchPaused(getStorage, {onNew: tellStop({notify, isFocused}), log: appLog});   // any AI call's final stop keeps the "AI paused" line and is said once; a good answer ends it
+    // The AI back: the scores a cut-off search is owed are made, once (lib/ai-owed.js). While Always on runs the searches, its own run scores them.
+    watchOwed(getStorage, {ready: storage => aiReadyOf(storage) && !cloudRuns(storage.settings(), DEMO), busy: () => !!pipeline.running(),
+      start: (storage, {max, send}) => pipeline.scoreQueue(storage, log, 'schedule', {max, send})});   // nobody pressed it
   };
   // Guard for what starts NEW work (Prepare kit, Fill in Chrome / Apply with Claude, manual searches): once the free allowance
   // is over and there is no key, the window says so and the action answers with why. Never used for what is already under way.

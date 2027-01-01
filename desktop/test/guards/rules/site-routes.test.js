@@ -32,10 +32,13 @@ test('every site route that shipped code writes out is in the list', () => {
   assert.deepEqual(unlisted, [], 'add the route to docs/site-routes.json and to the site (kind "app")');
 });
 
+// The one exception (owner's merge, 31 Dec 2026): a route only the iPhone app calls has no caller here, its code is in the jobadabra-phone repository. Such an entry says so; every other app route needs a caller.
+const ELSEWHERE = 'jobadabra-phone';
+const uncalled = (routes, all) => routes.filter(route => route.kind === 'app' && route.from !== ELSEWHERE && !all.includes(route.path) && !all.includes(route.path.replace(/^\/api/, '')) && !all.includes(route.path.replace(/\/$/, '')) && !(route.path.split('/').length > 4 && all.includes(route.path.replace(/[^/]+$/, '') + '${')))
+  .map(route => route.path);
+
 test('every route listed for the app is still written somewhere in shipped code', () => {
-  const all = sources.map(source => source.text).join('\n');
-  const gone = manifest.routes.filter(route => route.kind === 'app' && !all.includes(route.path) && !all.includes(route.path.replace(/^\/api/, '')) && !all.includes(route.path.replace(/\/$/, '')) && !(route.path.split('/').length > 4 && all.includes(route.path.replace(/[^/]+$/, '') + '${')))
-    .map(route => route.path);
+  const gone = uncalled(manifest.routes, sources.map(source => source.text).join('\n'));
   assert.deepEqual(gone, [], 'no shipped code calls these any more: drop them from docs/site-routes.json (kind "app") or change the kind');
 });
 
@@ -43,4 +46,10 @@ test('the scan finds the routes the app is known to call (it cannot pass by find
   const found = new Set(sources.flatMap(({text}) => [...text.matchAll(OURS)].map(match => match[1])));
   for (const path of ['/api/index', '/report/telemetry', '/api/contribute', '/api/feedback']) assert.ok(found.has(path), path);
   assert.ok(found.size >= 15, `routes found: ${found.size}`);
+});
+
+test('only an entry marked as the iPhone app\'s may have no caller here', () => {
+  const entry = extra => ({path: '/api/nobody/calls-this', kind: 'app', ...extra});
+  assert.deepEqual(uncalled([entry(), entry({from: 'elsewhere'}), entry({from: 'jobadabra-phone'})], ''), ['/api/nobody/calls-this', '/api/nobody/calls-this']);
+  assert.deepEqual(manifest.routes.filter(route => route.from && (route.from !== ELSEWHERE || route.kind !== 'app')), [], 'the only value "from" has, on an app route');
 });

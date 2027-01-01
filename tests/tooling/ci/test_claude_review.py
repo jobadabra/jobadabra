@@ -282,7 +282,7 @@ class ClaudeReviewTest(unittest.TestCase):
     def test_the_comment_ask_is_at_claude_review_and_nothing_looser(self):
         """Gitar's finding on the cr 3b PR: a loose "contains review" spent the plan on "@claude please don't review"; the owner's "@claude  review" (two spaces, #4144) must start one. Runs the plan job's step script."""
         text = (ROOT / '.github' / 'workflows' / 'claude-review.yml').read_text(encoding='utf-8')
-        block = text.split('        run: |\n', 1)[1].split('\n\n  review:', 1)[0]   # the plan job's one step; no YAML parser on every machine
+        block = text.split('\n  plan:\n', 1)[1].split('        run: |\n', 1)[1].split('\n\n  review:', 1)[0]   # the plan job's one step; no YAML parser on every machine
         step = '\n'.join(line[10:] for line in block.split('\n'))
         def asks(body):
             with tempfile.TemporaryDirectory() as tmp:
@@ -307,9 +307,39 @@ class ClaudeReviewTest(unittest.TestCase):
         self.assertIn('types: [opened, synchronize, reopened, ready_for_review]', caller)
         self.assertIn("if: github.event_name == 'pull_request_target' && !(github.event.pull_request.draft && startsWith(github.event.pull_request.head.ref, 'fixer/'))", caller)
         self.assertIn('gh workflow run claude-review.yml -R "$GITHUB_REPOSITORY" -f prs="$PR" -f sha="$HEAD"', caller)
+        self.assertIn("format(' @ {0}', inputs.sha)", caller.split('\n', 2)[1], 'the run name says the head, so a retry can tell it was started')
         verdict = (ROOT / '.github' / 'workflows' / 'pr-verdict.yml').read_text(encoding='utf-8')
         self.assertNotIn('claude-review.yml', verdict, 'one trigger: the after-green dispatch is gone')
         self.assertNotIn('hand_over_green', (ROOT / 'tools' / 'pr-verdict.py').read_text(encoding='utf-8'))
+
+    def test_a_dispatch_github_failed_is_tried_again_never_on_a_4xx_and_never_twice_for_one_head(self):
+        """31 Dec 2026, #5552: one HTTP 500 left the PR without a review. Runs the start job's step with a stand-in gh."""
+        text = (ROOT / '.github' / 'workflows' / 'claude-review.yml').read_text(encoding='utf-8')
+        block = text.split('\n  start:\n', 1)[1].split('        run: |\n', 1)[1].split('\n\n  plan:', 1)[0]
+        step = '\n'.join(line[10:] for line in block.split('\n'))
+        stub = '''sleep() { :; }
+gh() {
+  if [ "$1 $2" = "run list" ]; then echo list >> calls; [ -z "$LIST_FAILS" ] || return 1; printf '%s\\n' "$RUNS"; return 0; fi
+  echo dispatch >> calls; n=$(grep -c dispatch calls); said=$(printf '%s' "$ANSWERS" | cut -d'|' -f"$n")
+  [ "$said" = ok ] && return 0; echo "could not create workflow dispatch event: $said" >&2; return 1
+}
+'''
+        def run(answers, runs='', list_fails=''):
+            with tempfile.TemporaryDirectory() as tmp:
+                env = {**os.environ, 'PR': '7', 'HEAD': 'abc', 'GITHUB_REPOSITORY': 'o/r', 'ANSWERS': answers, 'RUNS': runs, 'LIST_FAILS': list_fails}
+                done = subprocess.run(['bash', '-e', '-c', stub + step], cwd=tmp, env=env, capture_output=True, text=True, encoding='utf-8', timeout=30)
+                calls = (Path(tmp) / 'calls').read_text().split()
+            return done.returncode, calls.count('dispatch')
+        self.assertEqual(run('ok'), (0, 1))
+        self.assertEqual(run('HTTP 500|ok'), (0, 2))
+        self.assertEqual(run('connection reset|HTTP 502|ok'), (0, 3))
+        self.assertEqual(run('HTTP 422|ok'), (1, 1))
+        self.assertEqual(run('HTTP 429|ok'), (1, 1))
+        self.assertEqual(run('HTTP 500|HTTP 403|ok'), (1, 2))
+        self.assertEqual(run('HTTP 500|ok', runs='Claude review · 7 @ abc'), (0, 1), 'the 500 had started it')
+        self.assertEqual(run('HTTP 500|ok', runs='Claude review · 7 @ old\nClaude review · 77 @ abc'), (0, 2), 'another head or PR is not this one')
+        self.assertEqual(run('HTTP 500|ok', list_fails='1'), (1, 1), 'unknown: never a second start')
+        self.assertEqual(run('HTTP 500|HTTP 500|HTTP 500|HTTP 500|ok'), (1, 4))
 
 
 if __name__ == '__main__':

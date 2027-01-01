@@ -9,6 +9,10 @@ export const NAMES = ['jobs', 'focus', 'strategy', 'contact', 'interviews', 'cal
 // Notion nor fails when it's busy (lib/server.js me(): answered from here, refreshed in the background).
 // Not "cache/": on a Mac that's Chromium's own Cache folder (case-insensitive), which Electron may clear.
 const file = name => `view-cache/${name}.json`;
+const listeners = new Set();
+/** `listener(name, result)` after every write of a saved read: the app's one "what a screen shows changed" (lib/store-run.js sends the copy soon after). -> a way to stop. */
+export const onViewChange = listener => { listeners.add(listener); return () => listeners.delete(listener); };
+const told = (name, result) => { for (const listener of listeners) listener(name, result); };
 const workspace = storage => storage.settings().notionIds?.NOTION_APPLICATIONS_DB || '';
 
 // Keep a fresh result (not an error, not a list read from the cache because Notion was unreachable: stale === true); returns it.
@@ -17,6 +21,7 @@ const workspace = storage => storage.settings().notionIds?.NOTION_APPLICATIONS_D
 export function remember(storage, name, result) {
   if (NAMES.includes(name) && result && result.ok !== false && !result.error && result.stale !== true) {
     storage.writeText(file(name), JSON.stringify({at: new Date().toISOString(), workspace: workspace(storage), result}));
+    told(name, result);
   }
   return result;
 }
@@ -81,6 +86,7 @@ export function jobDeleted(storage, url) {
   if (!saved?.result?.jobs) return;
   saved.result.jobs = saved.result.jobs.filter(item => item.url !== url);
   storage.writeText(file('jobs'), JSON.stringify({at: saved.at, workspace: workspace(storage), result: saved.result}));
+  told('jobs', saved.result);
 }
 // The job list was cleared (Settings → Clear my job list): the saved list and Focus are dropped, so no start paints the cleared jobs back.
 export function jobsCleared(storage) {
@@ -96,6 +102,7 @@ export function statusChanged(storage, url, status, stage) {
     if (job) {
       Object.assign(job, {status}, stage ? {stage} : {});
       storage.writeText(file('jobs'), JSON.stringify({at: saved.at, workspace: workspace(storage), result: saved.result}));
+      told('jobs', saved.result);
     }
   }
   if (recall(storage, 'focus')) storage.writeText(file('focus'), '');

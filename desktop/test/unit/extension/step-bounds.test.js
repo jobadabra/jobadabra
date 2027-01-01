@@ -16,7 +16,7 @@ test('within: a step that never answers rejects with its name; one that answers 
 });
 
 test('clickCombosNow: no debugger, page or AI call outside a deadline (bound / within)', () => {
-  const source = read('flow.js'), start = source.indexOf('async function clickCombosNow'), body = source.slice(start, source.indexOf('\n}\n', start));
+  const source = read('flow.js'), start = source.indexOf('function comboTools'), body = source.slice(start, source.indexOf('\n}\n', source.indexOf('async function clickCombosNow')));
   const calls = ['attachDebugger(', 'chrome.debugger.sendCommand(', 'chrome.scripting.executeScript(', 'apiFor('];
   const bounded = [...body.matchAll(/(?:bound\('(\w+)'|within\(STEP_MS\.(\w+))/g)].length;
   assert.ok(bounded >= 6, `the steps are wrapped (found ${bounded} deadlines)`);

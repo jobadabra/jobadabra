@@ -68,6 +68,8 @@ def server_copy(stores):
 def call(stores, entity, method, kwargs):
     if (entity, method) == ('server_copy', 'read') and not kwargs:
         return server_copy(stores)
+    if (entity, method) == ('server_copy', 'keys') and set(kwargs) == {'urls'}:   # the same key for the phone's rows, whose link may be spelled another way
+        return {url: base.url_key(url) for url in kwargs['urls']}
     if (entity, method) == ('applications', 'attach') and 'path' in kwargs and set(kwargs) <= {'app_id', 'name', 'content_type', 'path'}:
         return attach_file(stores, kwargs)
     if (entity, method) == ('job_page', 'read') and set(kwargs) == {'app_id'}:
