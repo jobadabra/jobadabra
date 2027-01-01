@@ -75,6 +75,12 @@ test('a stopped job is not opened: not by its own button, not in a batch', async
   assert.deepEqual([batch.outcomes.map(o => o.status), opened], [['not-started'], []]);
 });
 
+test('a print that comes out empty is not the file: nothing is written, the form stays stopped', async () => {
+  const storage = home();
+  const problem = await stopFor(storage, URL_, {printPdf: async () => ({pdf: Buffer.alloc(0), overflow: []})});
+  assert.deepEqual([problem.state, fs.existsSync(cv.pdfPath(storage, 'J1'))], ['gone', false]);
+});
+
 test('the app loads the answer: without it a form start would not be checked', () => {
   const main = fs.readFileSync(new URL('../../../main.js', import.meta.url), 'utf8');
   assert.match(main, /import \{setPrinter\} from '\.\/lib\/tailored-files\.js';/);

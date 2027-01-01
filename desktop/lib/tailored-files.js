@@ -46,12 +46,13 @@ async function printAgain(storage, {what, record}, printPdf) {
   const code = record.job.code;
   if (what === 'letter') {
     const pdf = await letterPdf(storage, {code, text: jobLetter.load(storage, code).text, contact: await contactDetails.read(storage), printPdf});
+    if (!pdf?.length) return false;   // an empty file would read as the letter
     writePrivate(jobLetter.pdfPath(storage, code), pdf);
     return true;
   }
   if (!record.template || record.inPlace || !record.cv) return false;
   const printed = await printPdf(cv.writeHtml(storage, record.cv, `${record.job.code}.html`));
-  if (printed.overflow?.length) return false;
+  if (printed.overflow?.length || !printed.pdf?.length) return false;
   writePrivate(cv.pdfPath(storage, code), printed.pdf);
   return true;
 }
