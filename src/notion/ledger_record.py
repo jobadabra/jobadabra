@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from . import client as notion
+from ..day import iso_day
 from ..sources import ats
 from .ledger_blocks import _block, _chunks, _day, _key, _text, plain
 
@@ -145,7 +146,7 @@ def build_fields(url, app, kit, match, posting, form, run, cv, now):
     record = {
         'version': RECORD_VERSION, 'recorded_at': now.isoformat(timespec='seconds'), 'url': url,
         'job': {'title': app.get('title'), 'company': app.get('company'),
-                'location': app.get('location'), 'posted': app.get('posted') or None,
+                'location': app.get('location'), 'posted': iso_day(app.get('posted')) or None,
                 'applied_on': applied.isoformat(), 'ats': found[0] if found else None,
                 'description': (posting or {}).get('description', '')},
         'match': match, 'answers_captured': captured, 'answers': answers, 'cover_letter': cover,

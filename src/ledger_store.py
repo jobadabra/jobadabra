@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 
 from . import gone_pages, notification_cards as cards
 from .ai import kit as kit_module, score_evidence
+from .day import iso_day
 from .notion import ledger
 from .notion.ledger_record import RECORD_HEADING, build_fields, cv_version, record_markdown
 from .sources import ats
@@ -224,7 +225,7 @@ def add_application(stores, url, *, applied=None, approx=False, channel=None, vi
                        if name == 'fit' or app.get(name) in (None, '')})  # what you set stays
         app = stores.applications.update(app['id'], fields)
     else:
-        posted = (meta.get('date_posted') or '')[:10]
+        posted = iso_day(meta.get('date_posted'))
         fields.update({'url': url, 'title': (meta.get('title') or url)[:200], 'company': meta.get('company') or '',
                        'location': meta.get('location') or '', 'source': 'Manual' if source == 'CLI' else source,
                        'origin': origin_rule.LABELS[origin_rule.stored(origin) or origin_rule.OUTBOUND]})

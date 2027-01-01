@@ -7,6 +7,7 @@ import sys
 from datetime import date
 
 from . import store
+from .day import iso_day
 from .ai.kit import KIT_HEADING
 from .desktop_jobs import has_kit, stage_status
 from .stores import base, rules
@@ -100,7 +101,7 @@ def set_status(db, url, status, stores=None, on=None):
     outcome = stage = was = None
     if stores and status in NOTION_STAGES:  # the store first: if it can't be written, nothing changes
         job = {'title': row['title'], 'company': row['company'], 'location': row['location'], 'url': row['url'],
-               'posted': (row['posted_at'] or row['first_seen_at'] or '')[:10]}
+               'posted': iso_day(row['posted_at']) or iso_day(row['first_seen_at'])}
         try:
             outcome, stage, was = _mark(stores, job, status, on)
         except InProcess as error:

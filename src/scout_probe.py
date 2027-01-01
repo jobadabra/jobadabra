@@ -9,6 +9,7 @@ import urllib.parse
 from collections import Counter
 from datetime import timedelta
 from .paths import keyword_regex, place_regex
+from .day import iso_day
 from .sources import ats, careers, feeds
 from . import scout_core
 from .scout_core import SMALL_GUESS, _SEARCH, ensure_tables, now
@@ -187,8 +188,8 @@ def quality(jobs):
     swiss = [j for j in preferred if SWISS_OR_ZURICH.search(j['location'] or '')]
     stack = [j for j in relevant if STACK.search(j.get('description') or '')]
     cutoff = (now() - timedelta(days=90)).date().isoformat()
-    fresh = [j for j in relevant if (j.get('date_posted') or '')[:10] >= cutoff] if relevant else []
-    dated = [j for j in relevant if j.get('date_posted')]
+    fresh = [j for j in relevant if iso_day(j.get('date_posted')) >= cutoff] if relevant else []
+    dated = [j for j in relevant if iso_day(j.get('date_posted'))]
     fresh_share = (len(fresh) / len(dated)) if dated else 0.5
     salary = any(j.get('salary') for j in preferred)
     # Up to 20 for matching roles anywhere, 40 for roles in preferred places, 10 each for Switzerland,

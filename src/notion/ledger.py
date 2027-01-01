@@ -41,6 +41,7 @@ from . import client as notion
 from . import origin as origin_rule
 from ..ai import kit as kit_module
 from .. import tz
+from ..day import iso_day
 from ..sources import ats
 # The pieces (see each file's docstring); every name stays importable from this module.
 from .ledger_blocks import (plain, _text, _chunks, _block, _rich, _typed, md_blocks, _key, _day)  # noqa: F401
@@ -365,7 +366,7 @@ def add_application(tracker, url, *, applied=None, approx=False, channel=None, v
                       if name == 'Fit score' or not plain(row['properties'].get(name))})  # what you set stays
         tracker.update_page(row['id'], props)
     else:
-        posted = (meta.get('date_posted') or '')[:10]
+        posted = iso_day(meta.get('date_posted'))
         props.update({
             'Job': {'title': [{'text': {'content': (meta.get('title') or url)[:200]}}]},
             'Company': text(meta.get('company')), 'Location': text(meta.get('location')),

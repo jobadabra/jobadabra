@@ -9,6 +9,7 @@ tests/unit/stores/test_store_rules.py on the memory store.
 import os
 
 from . import base
+from ..day import iso_day
 from ..app_source import APP_SOURCE
 
 SOFT_STAGES = {'Saved', 'Dismissed', 'Kit ready'}
@@ -32,11 +33,12 @@ def new_job(job):
         job = {**job, 'fit': job['fit'].get('score')}
     url = job.get('url') or ''
     ats = next((name for key, name in ATS_HOSTS if key in url), '')
-    posted = (job.get('posted_at') or job.get('first_seen_at') or '')[:10]   # a crawled job's dates (Tracker._create_row's Posted)
+    posted = iso_day(job.get('posted_at')) or iso_day(job.get('first_seen_at'))   # a crawled job's dates (Tracker._create_row's Posted)
     return {'source': os.getenv('JOBADABRA_SOURCE') or 'Telegram', 'origin': 'Outbound',
             **({'ats': ats} if ats else {}), **({'posted': posted} if posted else {}),
-            **({} if job.get('posted_at') else {'notes': 'Posted date is when Jobadabra first saw the job.'}),
-            **{k: v for k, v in job.items() if k in base.APPLICATION_FIELDS and v not in (None, '')}}
+            **({} if iso_day(job.get('posted_at')) else {'notes': 'Posted date is when Jobadabra first saw the job.'}),
+            **{k: v for k, v in job.items() if k in base.APPLICATION_FIELDS and v not in (None, '') and k != 'posted'},
+            **({'posted': iso_day(job['posted'])} if iso_day(job.get('posted')) else {})}
 
 
 def mark_from(stores, job, stage, today=None):
