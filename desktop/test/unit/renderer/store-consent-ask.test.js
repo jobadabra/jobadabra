@@ -55,3 +55,10 @@ test('from the list of phones, the list closes before the question opens and com
   assert.equal(await askPhoneCopyFrom(dialog, 'p1', async () => { open = true; did.push('list back'); }, {pilot, ask}), true);
   assert.deepEqual(did, ['list closed', 'asked', 'allowed', 'list back']);
 });
+
+// Second reading of #5532 (1 Jan 2027): with our site unreachable, "Turn on" closed the list and opened it again with nothing said.
+test('from the list of phones, a site that cannot be reached is said; the question asked by itself just stays away', async () => {
+  const pilot = {storeConsentOpen: async () => false}, ask = async () => { throw new Error('no question'); };
+  assert.equal(await askPhoneCopyFrom({close() {}}, 'p1', async () => {}, {pilot, ask}), 'failed');
+  assert.equal(await askPhoneCopy('p1', {pilot, ask}), false);
+});
