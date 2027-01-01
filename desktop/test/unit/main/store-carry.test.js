@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
-import {bookAfterMove, carry, changedHere} from '../../../lib/store/carry.js';
+import {bookAfterMove, carry, changedHere, heldNow} from '../../../lib/store/carry.js';
 import {LARGEST} from '../../../lib/store/carried-files.js';
 import {MOVED} from '../../../lib/desktop-ai-changes.js';
 import {forget, forgotten, noteRemoval} from '../../../lib/store/forgotten.js';
@@ -118,7 +118,7 @@ test('a file that does not go is said, and goes the next time', async () => {
 test('after a move, a CV changed here since goes up; it is not replaced by the one that moved', async () => {
   const shared = account(), one = mac(shared);
   one.write('cv.pdf', 'as moved'); shared.files.set('cv.pdf', Buffer.from('as moved'));
-  bookAfterMove(one.storage, path.join(one.storage.dir, 'data', 'account', 'x'), undefined);
+  bookAfterMove(one.storage, path.join(one.storage.dir, 'data', 'account', 'x'), heldNow(one.storage, undefined));
   one.write('cv.pdf', 'changed since');
   const done = await one.run();
   assert.deepEqual([done.failed, one.text('cv.pdf'), String(shared.files.get('cv.pdf'))], [[], 'changed since', 'changed since']);

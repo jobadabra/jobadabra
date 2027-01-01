@@ -11,6 +11,7 @@ import * as pause from '../../../lib/moving-pause.js';
 import {finishMove, moveToOurServers, offered, standing} from '../../../lib/server-move.js';
 import {createStorage} from '../../../lib/storage.js';
 import {moveCall} from '../../../lib/store/move-calls.js';
+import {changedHere} from '../../../lib/store/carry.js';
 import {cacheFolder} from '../../../lib/store/server.js';
 
 const HELD = {applications: 2, files: 1}, DONE = {ok: true, counts: {applications: 2}, held: HELD, joined: [], left: []};
@@ -124,4 +125,22 @@ test('the site\'s answer: only its own ok counts, and a page in between or a 5xx
   assert.deepEqual([sent[0][1].redirect, JSON.parse(sent[0][1].body)], ['error', {do: 'commit', moveId: 'm', counts: HELD}]);
   for (const [status, body, seen] of [[200, undefined, 0], [503, {error: 'later'}, 0], [409, {why: 'counts'}, 409], [401, {}, 401]]) assert.equal((await moveCall(storage, 'commit', {}, {fetcher: answer(status, body)})).status, seen);
   assert.equal((await moveCall(storage, 'state', {}, {fetcher: async () => { throw new Error('offline'); }})).status, 0);
+});
+
+test('a file or a choice changed while the account is asked to take the move still counts as changed here, also when its answer comes later', async () => {
+  const cache = storage => cacheFolder(storage, 'acc_one');
+  const written = storage => { storage.writeText('cover-letter/letter.json', '{"text": "made up"}'); fs.writeFileSync(storage.path('cv.pdf'), 'written a moment ago'); storage.saveSettings({minFit: 70}); };
+  for (const [during, answer] of [[null, OK], ['cover-letter/letter.json', OK], ['cv.pdf', OK], ['minFit', OK], ['all', GONE]]) {
+    const storage = home(), {call, options} = world(storage, {answers: {commit: [answer]}});
+    const asked = async (given, act, body) => {
+      if (act === 'commit' && during === 'cover-letter/letter.json') storage.writeText('cover-letter/letter.json', '{"text": "made up"}');
+      if (act === 'commit' && during === 'cv.pdf') fs.writeFileSync(storage.path('cv.pdf'), 'written a moment ago');
+      if (act === 'commit' && during === 'minFit') storage.saveSettings({minFit: 70});
+      if (act === 'commit' && during === 'all') written(storage);
+      return call(given, act, body);
+    };
+    await moveToOurServers(storage, {...options, call: asked});
+    if (answer === GONE) assert.equal(await finishMove(storage, {call: world(storage).call, log: () => {}}), 'done');
+    assert.equal(changedHere(storage, cache(storage)), during !== null, `written during the commit: ${during}`);
+  }
 });

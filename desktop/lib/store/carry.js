@@ -55,12 +55,17 @@ export const accountRows = (storage, boards) => Object.fromEntries(Object.entrie
 /** A row as the account keeps it: no empty field of a new row (sent, it would differ for ever). */
 export const plain = value => Object.fromEntries(Object.entries(value).filter(([, each]) => each !== null && each !== undefined && each !== ''));
 
-/** Right after a whole move, while the app is paused: both sides hold the same. Without this, the next look would take a file changed here since for an older one, and the account's would replace it. */
-export function bookAfterMove(storage, cache, boards) {
+/** What this computer holds at this moment, for bookAfterMove: taken before the move's last comparison, so what is written after it still counts as changed here. */
+export function heldNow(storage, boards) {
   const sent = Object.entries(accountRows(storage, boards)).map(([id, data]) => [id, {mine: data, theirs: plain(data)}]);
   const seen = {}, files = Object.fromEntries([...localFiles(storage.dir, seen).files].map(([name, file]) => [name, file.sig]));
-  const done = {files, seen, lists: {}, rows: Object.fromEntries(sent)};
-  for (const name of Object.keys(files)) noteList(storage, name, done);
+  return {files, seen, lists: {}, rows: Object.fromEntries(sent)};
+}
+
+/** Right after a whole move: both sides hold what `held` (heldNow) says. Without this, the next look would take a file changed here since for an older one, and the account's would replace it. */
+export function bookAfterMove(storage, cache, held) {
+  const done = structuredClone(held);
+  for (const name of Object.keys(done.files)) noteList(storage, name, done);
   fs.mkdirSync(cache, {recursive: true});
   fs.writeFileSync(path.join(cache, BOOK), JSON.stringify(done));
 }

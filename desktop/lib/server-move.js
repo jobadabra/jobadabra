@@ -20,7 +20,7 @@ import {collected, noPhones, stillWaiting} from './presses-before-move.js';
 import {SITE} from './updater.js';
 import {writePrivate} from './private-file.js';
 import {agreedWhole} from './store-consent.js';   // an older yes says "Answers to private questions stay on this computer": with it nothing is sent
-import {accountRows, bookAfterMove, plain} from './store/carry.js';
+import {accountRows, bookAfterMove, heldNow, plain} from './store/carry.js';
 import {signedIn} from './store/device.js';
 import {moveCall} from './store/move-calls.js';
 import {cacheFolder} from './store/server.js';
@@ -144,7 +144,7 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
   const copied = await copy();
   if (!copied.ok && copied.why !== 'differs') return stopped(copied);
 
-  let end = () => {}, checked, waiting = 'some';
+  let end = () => {}, checked, held, waiting = 'some';
   try {
     for (let round = 0; waiting === 'some'; round++) {
       if (round === ROUNDS || !(await collected(phones))) return stopped({why: 'presses'});
@@ -152,6 +152,7 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
       end = pause.begin();
       onStage('checking');
       await settled();
+      held = heldNow(storage, boards);
       checked = await copy();
       if (!checked.ok) return stopped(checked);
       waiting = await stillWaiting(phones);
@@ -165,6 +166,7 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
     fs.writeFileSync(path.join(storage.path(filled), UNCONFIRMED), '');
     const backup = putInPlace(storage, now, checked, [[filled, place]]);
     note(storage, {id, account, to: 'server', state: 'commit', counts: checked.held}, {store: 'server', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
+    bookAfterMove(storage, cacheFolder(storage, account), held);   // before the commit: cut off while it is asked, the next look still knows what both held
     const said = await commit(call, storage, standing(storage), wait);
     if (!said.ok && said.status) {   // the account says no: back on Notion at once; the pause still held every write
       note(storage, {id, account, to: 'server', state: 'copying'}, {store: 'notion', storeMovedAt: undefined, storeArchive: undefined});
@@ -172,7 +174,6 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
     }
     if (said.ok) confirmed(storage);
     rememberNotion(storage, storage.path(FOLDER));
-    bookAfterMove(storage, cacheFolder(storage, account), boards);
     fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
     log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, answered: said.ok});
     return {ok: true, counts: checked.counts, joined: checked.joined, left: checked.left};
