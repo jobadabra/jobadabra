@@ -27,7 +27,7 @@ function setup(name, {was, here, there}) {
     return true;
   };
   const everywhere = () => [...account.values(), ...fs.readdirSync(dir, {recursive: true}).map(each => path.join(dir, each)).filter(each => fs.statSync(each).isFile()).map(each => fs.readFileSync(each))].map(String);
-  return {dir, run: () => carry(storage, {call, cache, boards: async () => undefined, agreed: () => true}), everywhere};
+  return {dir, cache, account, run: () => carry(storage, {call, cache, boards: async () => undefined, agreed: () => true}), everywhere};
 }
 
 test('answers asked on both computers since the last look: neither computer\'s are lost', async () => {
@@ -54,4 +54,30 @@ test('both changed one answer: one is used and the other is kept beside it', asy
   const one = setup('option-picks.json', {was: '{}', here: '{"country":"mine"}', there: '{"country":"theirs"}'});
   await one.run();
   assert.ok(one.everywhere().some(text => text.includes('mine')) && one.everywhere().some(text => text.includes('theirs')));
+});
+
+// Deleted means deleted (owner): an entry or a file removed on one computer does not come back from another.
+for (const [name, start, kept, theirs, mine] of [
+  ['learned-words.json', '{"gone":"1","stays":"2"}', {stays: '2', theirs: '3', mine: '4'}, '{"stays":"2","theirs":"3"}', '{"gone":"1","stays":"2","mine":"4"}'],
+  ['sessions.json', '[{"id":"gone"},{"id":"stays"}]', ['mine', 'stays', 'theirs'], '[{"id":"stays"},{"id":"theirs"}]', '[{"id":"gone","n":1},{"id":"stays"},{"id":"mine"}]'],
+  ['asks.jsonl', 'gone\nstays\n', ['mine', 'stays', 'theirs'], 'stays\ntheirs\n', 'gone\nstays\nmine\n'],
+]) test(`${name}: an entry removed on the other computer stays removed when both changed the list`, async () => {
+  const one = setup(name, {was: start, here: start, there: start});
+  await one.run();   // both hold the same: what was carried is noted
+  fs.writeFileSync(path.join(one.dir, name), mine);
+  one.account.set(name, Buffer.from(theirs));
+  await one.run();
+  const text = fs.readFileSync(path.join(one.dir, name), 'utf8');
+  const got = name.endsWith('.jsonl') ? text.split('\n').filter(Boolean).sort() : Array.isArray(kept) ? JSON.parse(text).map(each => each.id).sort() : JSON.parse(text);
+  assert.deepEqual(got, kept);
+  assert.equal(one.account.get(name).toString(), text);
+  assert.ok(!fs.readFileSync(path.join(one.cache, 'carried.json'), 'utf8').includes('gone'), 'the book keeps no removed entry, only hashes');
+});
+
+test('a computer that was signed out does not send a file the account deleted meanwhile', async () => {
+  const one = setup('cv.pdf', {was: 'letter', here: 'letter', there: 'letter'});
+  await one.run();
+  one.account.delete('cv.pdf');   // deleted elsewhere while this one was out, so it holds no record of the deletion
+  await one.run();
+  assert.equal(one.account.has('cv.pdf'), false);
 });

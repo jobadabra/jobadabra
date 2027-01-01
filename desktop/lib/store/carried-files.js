@@ -7,7 +7,7 @@ import path from 'node:path';
 import {filesThatGo, GOES, sortOf} from '../data-sorted.js';
 import {wholeFiles} from './bring-files.js';
 import {covers} from './forgotten.js';
-import {joined} from './joined.js';
+import {joined, remembered} from './joined.js';
 
 export const LARGEST = 10_000_000;   // src/stores/move_own.py LARGEST: one piece as the site takes it
 const ASIDE = 'account-removed';
@@ -89,10 +89,10 @@ function aside(storage, name) {
 }
 
 /** Both sides changed it since the last look: a list of lines or entries is joined (lib/store/joined.js); what cannot be joined without loss keeps the account's version beside this computer's. Then it goes up. -> its new sig. */
-async function both(storage, call, name, here, there, seen) {
+async function both(storage, call, name, here, there, seen, was) {
   const file = path.join(storage.dir, name), theirs = `${file}.${there.sig.slice(0, 8)}.before-account`;
   await down(storage, call, name, there, theirs);
-  const made = joined(name, fs.readFileSync(file, 'utf8'), fs.readFileSync(theirs, 'utf8'));
+  const made = joined(name, fs.readFileSync(file, 'utf8'), fs.readFileSync(theirs, 'utf8'), was);
   if (made) {
     const half = `${file}.private-tmp`;
     fs.writeFileSync(half, made.text, {mode: 0o600});
@@ -105,7 +105,7 @@ async function both(storage, call, name, here, there, seen) {
 }
 
 /** One file whose two sides differ. `mine`, `theirs`, `last`: what each side holds and what was last carried; `removed`: the account says it deleted it. -> {went: 'up' | 'down' | '', sig: what both hold now}. */
-async function settle(storage, call, name, {here, there, last, may, removed, seen}) {
+async function settle(storage, call, name, {here, there, last, may, removed, seen, was}) {
   const mine = here?.sig, theirs = there?.sig, file = path.join(storage.dir, name), nothing = {went: ''};
   // New or changed there, untouched here (or this computer's first look: the account's wins, this one's is kept beside it). Deleted here but changed there: the change wins.
   // Gone from here without the app removing it (removalGoes): it comes back.
@@ -114,7 +114,7 @@ async function settle(storage, call, name, {here, there, last, may, removed, see
     await down(storage, call, name, there);
     return {went: 'down', sig: theirs};
   }
-  if (here && there && theirs && mine !== last && theirs !== last) return may ? {went: 'up', sig: await both(storage, call, name, here, there, seen)} : nothing;
+  if (here && there && theirs && mine !== last && theirs !== last) return may ? {went: 'up', sig: await both(storage, call, name, here, there, seen, was)} : nothing;
   if (here && (there || mine !== last)) {   // changed here: this computer's goes up
     if (!may || (theirs === '' && mine === last)) return nothing;
     await up(storage, call, name, here, there);
@@ -130,12 +130,24 @@ async function settle(storage, call, name, {here, there, last, may, removed, see
   return {went: 'up'};
 }
 
+/** What both sides hold of a list now, kept as hashes so that the next join knows what was removed since. */
+export function noteList(storage, name, done) {
+  const sig = done.files[name], was = done.lists[name];
+  if (!sig) delete done.lists[name];
+  if (!sig || was?.[0] === sig || done.seen[name]?.[2] === undefined || signature(done.seen[name][2]) !== sig) return;
+  let text;
+  try { text = fs.readFileSync(path.join(storage.dir, name), 'utf8'); } catch { return; }
+  const shape = remembered(name, text);
+  if (shape !== null) done.lists[name] = [sig, shape];
+}
+
 /** One look at every file. `may`: whether anything of this computer's may go up or be deleted there. `done`: the book's {files, seen}; `one(name, work)` records a failure. */
 export async function carryFiles(storage, {call, done, gone, may, result, one}) {
   let account, deleted;
   try { account = await accountFiles(storage, call); const said = await call(storage, 'files', 'gone'); deleted = Array.isArray(said) ? said : []; } catch (error) { result.failed.push({name: 'files', error: String(error?.message || error)}); return; }
   const {files: local, unread} = localFiles(storage.dir, done.seen);
   result.failed.push(...unread.map(name => ({name, error: 'could not be read'})));
+  done.lists ||= {};
   const skipped = name => unread.some(each => name === each || name.startsWith(`${each}/`));
   for (const name of new Set([...local.keys(), ...account.keys(), ...Object.keys(done.files)].filter(each => !skipped(each) && carries(each)))) {
     const here = local.get(name), there = account.get(name), mine = here?.sig, theirs = there?.sig;
@@ -149,10 +161,11 @@ export async function carryFiles(storage, {call, done, gone, may, result, one}) 
       }
       if (mine === theirs) { if (mine) done.files[name] = mine; else delete done.files[name]; return; }
       const removed = deleted.some(each => each === name || each.startsWith(`${name}.piece-`));
-      const {went, sig} = await settle(storage, call, name, {here, there, last: done.files[name], may, removed, seen: done.seen});
+      const {went, sig} = await settle(storage, call, name, {here, there, last: done.files[name], may, removed, seen: done.seen, was: done.lists[name]?.[1]});
       if (!went) return;
       if (sig) done.files[name] = sig; else delete done.files[name];   // what both sides hold now: after a removal, nothing
       result[went].push(name);
     });
+    noteList(storage, name, done);
   }
 }

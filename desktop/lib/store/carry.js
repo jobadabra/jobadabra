@@ -12,7 +12,7 @@ import {MOVED} from '../desktop-ai-changes.js';
 import {fillSettingsOf} from '../fill-settings.js';
 import {addedBoards} from '../hosted-search.js';
 import {agreedWhole} from '../store-consent.js';
-import {carryFiles, localFiles} from './carried-files.js';
+import {carryFiles, localFiles, noteList} from './carried-files.js';
 import {forget, forgotten} from './forgotten.js';
 
 const BOOK = 'carried.json';
@@ -59,8 +59,10 @@ export const plain = value => Object.fromEntries(Object.entries(value).filter(([
 export function bookAfterMove(storage, cache, boards) {
   const sent = Object.entries(accountRows(storage, boards)).map(([id, data]) => [id, {mine: data, theirs: plain(data)}]);
   const seen = {}, files = Object.fromEntries([...localFiles(storage.dir, seen).files].map(([name, file]) => [name, file.sig]));
+  const done = {files, seen, lists: {}, rows: Object.fromEntries(sent)};
+  for (const name of Object.keys(files)) noteList(storage, name, done);
   fs.mkdirSync(cache, {recursive: true});
-  fs.writeFileSync(path.join(cache, BOOK), JSON.stringify({files, seen, rows: Object.fromEntries(sent)}));
+  fs.writeFileSync(path.join(cache, BOOK), JSON.stringify(done));
 }
 
 /** Whether something here differs from what was last carried: a cheap look that asks nobody. */
