@@ -59,6 +59,37 @@ export async function again(storage, fetcher = globalThis.fetch) {
   return {ok: true};
 }
 
+// A delete still owed to the account this computer would leave: done first. -> null, or why the code is not sent.
+async function owedDelete() {
+  const gone = await account.finishDelete();
+  if (gone.ok) return null;
+  return gone.status || gone.partly ? notificationFailure({ok: false, error: 'The website did not accept it.'}, 'notAccepted')
+    : notificationFailure({ok: false, error: 'The website could not be reached. Try again when you are online.'}, 'unreachable');
+}
+
+// What Always on sends or deletes must not reach the other account's copy (lib/account-move.js), so the site says first which account this is. `to`: the code's address.
+// -> {moves: the code would move this computer, there: an earlier code already did, stop: the answer instead of sending the code}
+async function beforeCode(storage, ask, to) {
+  const always = storage.settings().hostedSearch;
+  if (account.unsure(storage) && await account.settle(storage, ask) === 'moved') return {moves: true, there: true};
+  if (!always?.on && !always?.copiedAt && !always?.deleteOwed) return {moves: false};
+  const here = await ask();
+  if (!here.ok) return {moves: false, stop: here};   // offline: nothing was sent and nothing changes
+  if (String(here.email || '').toLowerCase() === to) return {moves: false};   // a second code for the account it is on already moves nothing
+  return {moves: true, stop: always.deleteOwed ? await owedDelete() : null};
+}
+
+// Sends the code. -> null once this computer is on the account, or the answer for the person. `open`: an earlier code's answer is still missing, so this one's refusal settles nothing.
+async function sendCode(storage, ask, {moves, open, send}) {
+  const answer = await send();
+  if (answer.choose || (!answer.ok && Object.hasOwn(WORDS, answer.error))) {   // a clear answer: nothing moved by this code
+    if (!open) account.settled(storage);
+    return answer.choose ? {ok: false, error: '', choose: answer.choose} : said(answer);
+  }
+  if (answer.ok) { if (moves) account.moved(storage); return null; }
+  return moves && await account.settle(storage, ask) === 'moved' ? null : said(answer);   // lost: it stays open until the site says which account this is
+}
+
 /**
  * The code from the e-mail: the site adds this install to the address, then the choice the person made is saved. -> {ok} or {ok: false, error: words}; `turnOnAgain`: Always on ran here for another account and is off now.
  * When other installs use the address the site answers with them first and changes nothing: {ok: false, choose: {full, installs: [{id, profile, computer, lastSeen}]}}; the same code then goes again with `stop`, the ids
@@ -68,28 +99,15 @@ export async function enter(storage, code, fetcher = globalThis.fetch, {stop = n
   const join = kept(storage), digits = String(code || '').replace(/\D/g, '');
   if (!join) return refuse('expired');
   if (digits.length !== 6) return refuse('digits');
-  const ask = () => accountThere(storage, fetcher), always = storage.settings().hostedSearch, wasOn = !!always?.on && !always.deleteOwed, open = account.unsure(storage);   // open: an earlier code whose answer got lost
-  let moves = false, answer = null;
-  if (open && await account.settle(storage, ask) === 'moved') answer = {ok: true, was: 'moved'};
-  else if (always?.on || always?.copiedAt || always?.deleteOwed) {   // what Always on sends or deletes must not reach the other account's copy (lib/account-move.js)
-    const before = await ask();
-    if (!before.ok) return before;   // offline: nothing was sent and nothing changes
-    moves = String(before.email || '').toLowerCase() !== join.email;   // a second code for the account it is on already moves nothing
-    if (moves && always.deleteOwed) {   // still owed to the account it would leave: done first, or the code is not sent
-      const gone = await account.finishDelete();
-      if (!gone.ok) return notificationFailure({ok: false, error: gone.status || gone.partly ? 'The website did not accept it.' : 'The website could not be reached. Try again when you are online.'}, gone.status || gone.partly ? 'notAccepted' : 'unreachable');
-    }
-  }
-  if (!answer) {
+  const ask = () => accountThere(storage, fetcher), always = storage.settings().hostedSearch, wasOn = !!always?.on && !always.deleteOwed, open = account.unsure(storage);
+  const {moves, there, stop: instead} = await beforeCode(storage, ask, join.email);
+  if (instead) return instead;
+  if (!there) {
     if (moves) account.began(storage, join.email);
-    answer = await call(storage, 'POST', '/api/account/email/join/verify', {email: join.email, code: digits, ask: true, ...(Array.isArray(stop) ? {stop: stop.map(String)} : {}), ...await installNames(storage)}, fetcher);
+    const body = {email: join.email, code: digits, ask: true, ...(Array.isArray(stop) ? {stop: stop.map(String)} : {}), ...await installNames(storage)};
+    const refused = await sendCode(storage, ask, {moves, open, send: () => call(storage, 'POST', '/api/account/email/join/verify', body, fetcher)});
+    if (refused) return refused;
   }
-  if (answer.choose || (!answer.ok && Object.hasOwn(WORDS, answer.error))) {   // a clear answer: nothing moved by this code
-    if (!open) account.settled(storage);
-    return answer.choose ? {ok: false, error: '', choose: answer.choose} : said(answer);
-  }
-  if (!answer.ok && !(moves && await account.settle(storage, ask) === 'moved')) return said(answer);   // lost: it stays open until the site says which account this is
-  if (answer.ok && moves) account.moved(storage);
   const {at: _at, ...choice} = join;
-  return {...await saveOrJoin(storage, choice, fetcher), ...((moves || answer.was) && wasOn ? {turnOnAgain: true} : {})};
+  return {...await saveOrJoin(storage, choice, fetcher), ...(moves && wasOn ? {turnOnAgain: true} : {})};
 }
