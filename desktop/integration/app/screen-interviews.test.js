@@ -82,7 +82,7 @@ before(async () => {
     await section('delete', async () => {
       await kit.open(4);
       await kit.choose(ids.neutral, /^Delete$/);
-      (await kit.until(() => document.querySelector('.own-popup[open] .dialog-foot button:last-child'), 'the question before it is deleted')).click();   // the person agrees
+      (await kit.until(() => [...document.querySelectorAll('.own-popup[open] .dialog-foot button')].find(button => button.textContent === 'Delete without a copy'), 'the question before it is deleted')).click();   // the person agrees
       // Demo mode writes nothing, so the page's re-read draws the same four rows again: what it says is the check here; the store's own list is below.
       const message = await kit.until(() => /Deleted/.test(document.getElementById('iv-message').textContent) && document.getElementById('iv-message').textContent, 'the "Deleted" line');
       return {message};
