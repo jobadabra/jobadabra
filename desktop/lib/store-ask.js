@@ -51,6 +51,7 @@ export function setLeaving(storage, id) {
   const mine = asked(storage);
   storage.saveSettings({storeAsked: {...mine, waiting: without(mine.waiting, id), leaving: [...without(mine.leaving, id), id]}});
 }
+/** The phones whose kept "Turn off" our site has not taken yet -> their ids, from settings (none: []). */
 export const leaving = storage => asked(storage).leaving;
 /** The phones whose kept Allow has not reached our site yet. */
 export const waiting = storage => asked(storage).waiting;
