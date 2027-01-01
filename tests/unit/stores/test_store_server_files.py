@@ -145,15 +145,15 @@ class HeldFilesTests(unittest.TestCase):
         stores.files.put('', 'cv.pdf', b'made up')
         stores.files.put('job-1', 'CV.pdf', b'a job file')
         stores.sync.refresh()
-        self.assertEqual(bridge.call(stores, 'files', 'gone', {}), [])
+        self.assertEqual(bridge.call(stores, 'files', 'gone', {'names': ['cv.pdf', 'CV.pdf']}), [])
         stores.files.delete('', 'cv.pdf')
         stores.files.delete('job-1', 'CV.pdf')
         stores.sync.refresh()
-        self.assertEqual(bridge.call(stores, 'files', 'gone', {}), ['cv.pdf'])   # the person's own only
+        self.assertEqual(bridge.call(stores, 'files', 'gone', {'names': ['cv.pdf', 'CV.pdf']}), ['cv.pdf'])   # the person's own only
         stores.sync._empty()   # the account begun anew: nothing there was deleted
-        self.assertEqual(bridge.call(stores, 'files', 'gone', {}), [])
+        self.assertEqual(bridge.call(stores, 'files', 'gone', {'names': ['cv.pdf', 'CV.pdf']}), [])
         stores.files.put('', 'cv.pdf', b'again')
         stores.files.delete('', 'cv.pdf')
         stores.files.put('', 'cv.pdf', b'and again')
         stores.sync.refresh()
-        self.assertEqual(bridge.call(stores, 'files', 'gone', {}), [])
+        self.assertEqual(bridge.call(stores, 'files', 'gone', {'names': ['cv.pdf', 'CV.pdf']}), [])

@@ -25,7 +25,7 @@ class DeletedWhileSignedOutTests(unittest.TestCase):
         here.sync.forget()   # signed out
         there.files.delete('', 'cv.pdf')
         here.sync.refresh()   # signed in again
-        self.assertEqual(bridge.call(here, 'files', 'gone', {}), ['cv.pdf'])
+        self.assertEqual(bridge.call(here, 'files', 'gone', {'names': ['cv.pdf', 'never-there.pdf']}), ['cv.pdf'])
 
 
 if __name__ == '__main__':

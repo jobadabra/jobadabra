@@ -4,6 +4,7 @@ A file goes to the account at once and raises when it isn't stored: nothing here
 account, never from the cache. A settings row waits in the same queue as everything else, so settle() covers it.
 Guarded by tests/unit/stores/test_store_server_files.py.
 """
+import hashlib
 import json
 
 from . import base, sqlite
@@ -67,9 +68,10 @@ class Files:
         """The person's own files as this cache last read them: no request. The caller reads the account in first (sync refresh)."""
         return [{'name': row['name'], 'sha256': row['sha256']} for row in self.sync.db.execute("SELECT name, sha256 FROM sync_files_there WHERE app_id = '' ORDER BY name")]
 
-    def gone(self):
-        """The names of the person's own files the account says it deleted, as this cache read it. A name merely not held is not among them."""
-        return [row['name'] for row in self.sync.db.execute('SELECT name FROM sync_files_gone ORDER BY name')]
+    def gone(self, names):
+        """Which of `names`, the person's own files, the account says it deleted, as this cache read it. A name merely not held is not among them."""
+        marks = {row['mark'] for row in self.sync.db.execute('SELECT mark FROM sync_files_gone')}
+        return [name for name in names if hashlib.sha256(name.encode('utf-8')).hexdigest() in marks]
 
     def put(self, app, name, data):
         self.sync.site.put_file(app, name, bytes(data), self.sync.known_store())

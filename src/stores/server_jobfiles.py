@@ -10,10 +10,11 @@ from . import sqlite_rows
 
 LAYOUT = """
     CREATE TABLE IF NOT EXISTS sync_files_there (id TEXT PRIMARY KEY, app_id TEXT NOT NULL, name TEXT NOT NULL, sha256 TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS sync_files_gone (name TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS sync_files_seen (id TEXT PRIMARY KEY, mark TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS sync_files_gone (mark TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS sync_files_waiting (app_id TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (app_id, name));
 """
-TABLES = ('sync_files_there', 'sync_files_waiting', 'sync_files_gone')
+TABLES = ('sync_files_there', 'sync_files_waiting', 'sync_files_seen', 'sync_files_gone')   # emptied when the account begins anew; signing out keeps the marks
 
 
 def _sha(body):
@@ -37,9 +38,11 @@ class Waiting:
         data = change['data']
         with self.db:
             if change['deleted']:   # a deletion names no file: the name is the one this cache knew the row by, and only that says the account took it away
-                self.db.execute("INSERT OR IGNORE INTO sync_files_gone SELECT name FROM sync_files_there WHERE id = ? AND app_id = ''", (change['id'],))
+                self.db.execute('INSERT OR IGNORE INTO sync_files_gone SELECT mark FROM sync_files_seen WHERE id = ?', (change['id'],))
             elif not data.get('app_id'):
-                self.db.execute('DELETE FROM sync_files_gone WHERE name = ?', (data['name'],))
+                mark = _sha(data['name'].encode('utf-8'))   # no name: this outlives signing out, when the copy of the account's data goes
+                self.db.execute('INSERT OR REPLACE INTO sync_files_seen (id, mark) VALUES (?, ?)', (change['id'], mark))
+                self.db.execute('DELETE FROM sync_files_gone WHERE mark = ?', (mark,))
             self.db.execute('DELETE FROM sync_files_there WHERE id = ?', (change['id'],))
             if not change['deleted']:   # app '' is the person's own: the app's carrying lists them from here (server_files.held)
                 self.db.execute('INSERT INTO sync_files_there (id, app_id, name, sha256) VALUES (?, ?, ?, ?)',

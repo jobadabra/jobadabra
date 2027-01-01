@@ -9,9 +9,18 @@ const isObject = value => !!value && typeof value === 'object' && !Array.isArray
 const hash = value => crypto.createHash('sha256').update(value).digest('hex').slice(0, 16);
 const lines = text => text.split('\n').filter(Boolean);
 
-/** A value as a map of its entries by name: a list's by their id or whole words, an object's by key; null for a plain value. */
+// What makes a list's entry the same entry after it changed: its counters, times and choices are not part of it.
+function nameOf(item) {
+  if (!isObject(item)) return JSON.stringify(item);
+  if (item.id !== undefined) return `id:${item.id}`;
+  if (item.fingerprint !== undefined) return `fingerprint:${item.fingerprint}`;
+  if (item.label === undefined && item.topic === undefined) return JSON.stringify(item);
+  return JSON.stringify([item.host, item.topic, item.label, item.value].map(each => String(each ?? '').trim().toLowerCase()));
+}
+
+/** A value as a map of its entries by name: a list's by nameOf, an object's by key; null for a plain value. */
 function entries(value) {
-  if (Array.isArray(value)) return new Map(value.map(item => [isObject(item) && item.id !== undefined ? `id:${item.id}` : JSON.stringify(item), item]));
+  if (Array.isArray(value)) return new Map(value.map(item => [nameOf(item), item]));
   return isObject(value) ? new Map(Object.entries(value)) : null;
 }
 
@@ -49,5 +58,21 @@ export function joined(name, mine, theirs, was) {
   try {
     const state = {whole: true}, made = merge(parsed(name, theirs), parsed(name, mine), was, state);
     return {text: name.endsWith('.jsonl') ? made.map(line => `${line}\n`).join('') : JSON.stringify(made), whole: state.whole};
+  } catch { return null; }
+}
+
+// The entries of `copy` that were known (`was`) and are no longer in `now` go.
+function without(copy, was, now) {
+  const held = entries(copy), kept = entries(now), base = isObject(was) ? was : {};
+  if (!held || !kept) return copy;
+  const made = [...held].filter(([name]) => kept.has(name) || !Object.hasOwn(base, hash(name))).map(([name, item]) => [name, kept.has(name) ? without(item, base[hash(name)], kept.get(name)) : item]);
+  return Array.isArray(copy) ? made.map(([, item]) => item) : Object.fromEntries(made);
+}
+
+/** A kept copy of a list (`*.before-account`) with every entry removed since `was` taken out, or null when it cannot be read as one. */
+export function pruned(name, copy, was, now) {
+  try {
+    const made = without(parsed(name, copy), was, parsed(name, now));
+    return name.endsWith('.jsonl') ? made.map(line => `${line}\n`).join('') : JSON.stringify(made);
   } catch { return null; }
 }

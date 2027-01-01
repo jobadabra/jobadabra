@@ -26,7 +26,7 @@ function account() {
       state.puts.push(args.name);
       return void files.set(args.name, args.size === undefined ? whole : whole.subarray(args.from, args.from + args.size));
     }
-    if (method === 'gone') return [...gone];
+    if (method === 'gone') return args.names.filter(each => gone.has(each));
     if (method === 'delete') { gone.add(args.name); return void files.delete(args.name); }
     fs.mkdirSync(path.dirname(args.path), {recursive: true});
     if (!files.has(args.name)) return false;
@@ -246,7 +246,7 @@ test('a recording deleted offline leaves the account when the computer is back, 
   assert.deepEqual([...shared.files.keys()], ['recordings/Other [ffff0000].webm']);
   for (const mac_ of [two, three]) {
     assert.equal(mac_.text(call), null);
-    assert.equal(mac_.text(`account-removed/${call}`), 'made up sound');
+    assert.equal(mac_.text(`account-removed/${call}`), null, 'really deleted, not set aside');
     assert.equal(mac_.text('recordings/Other [ffff0000].webm'), 'kept');
   }
 });
