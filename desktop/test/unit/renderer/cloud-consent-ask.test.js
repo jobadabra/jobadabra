@@ -43,7 +43,7 @@ test('applications with the computer off are promised for one day, and only wher
   const line = refused => consentLine(true, {open: true, agreed: true, refused}).line;
   assert.match(line(''), /^Your Apply schedules also run with your computer off, for up to one day\.$/);
   for (const refused of ['named', 'pro', 'unknown']) assert.doesNotMatch(line(refused), /one day/, refused);
-  assert.equal(line('named'), 'With the computer off: not available now');
+  assert.equal(line('named'), 'With the computer off: not available now. While Jobadabra is open, they run on this Mac.');
   for (const refused of ['', 'named']) assert.equal(consentLine(true, {open: true, agreed: true, refused}).button, '', 'after a yes no button offers the opposite');
   assert.equal(consentLine(true, {open: true, agreed: false}).button, 'Run them with my computer off');
 });

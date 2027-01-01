@@ -37,6 +37,20 @@ export const choices = ({open, canRun = true, canGetKey = false, now = null}) =>
   ];
 };
 
+/**
+ * The row at the top of the card: where jobs and applications are kept and what searches. -> {badge, line}. `store`: settings.store, the store really in use, never read from
+ * whether Always on is on. Why (owner, 1 Jan 2027: "It shows that I'm using our servers... but behind the scenes I'm relying on Notion", "let's make it clear the data source").
+ */
+export function dataRow({store, now = null, paused = false, unsure = false} = {}) {
+  const here = store === 'sqlite';
+  const line = unsure ? '' : now === 'both' ? t('helperMore.dataBoth') : now === 'own' ? t('helperMore.dataOwn')
+    : now === 'ours' ? t(paused ? 'helperMore.dataPaused' : here ? 'helperMore.dataOursHere' : 'helperMore.dataOursNotion') : t('helperMore.dataOff');
+  return {badge: t(here ? 'helperMore.dataHere' : 'helperMore.dataNotion'), line};
+}
+
+/** -> the ways that carry the tick: only what runs. A card that is only opened is never ticked (owner, 1 Jan 2027: looking and running looked the same). */
+export const ticked = now => (now === 'both' ? ['ours', 'own'] : now ? [now] : []);
+
 /** -> [text, tone] for the card's status pill. */
 export const pill = (now, paused = false) => (paused && now === 'ours' ? [t('helperMore.hostedPausedPill'), 'warn'] : now === 'both' ? [t('helperMore.onTwice'), 'warn'] : now === 'ours' ? [t('helperMore.onOurs'), 'good'] : now === 'own' ? [t('helperMore.onOwn'), 'good'] : [t('helperMore.off'), 'neutral']);
 

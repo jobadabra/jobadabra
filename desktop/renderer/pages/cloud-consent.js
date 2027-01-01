@@ -31,7 +31,7 @@ export async function drawConsent(on) {
   show(row, !!view);
   if (!view) return;
   $('hosted-consent-line').textContent = view.line;
-  $('hosted-consent-pill').replaceChildren(pill(word(view.agreed ? 'pillOn' : 'pillOff'), view.refused ? 'warn' : view.agreed ? 'good' : 'neutral', {dot: view.agreed}));
+  $('hosted-consent-pill').replaceChildren(pill(word(view.refused ? 'pillNot' : view.agreed ? 'pillOn' : 'pillOff'), view.refused ? 'warn' : view.agreed ? 'good' : 'neutral', {dot: view.agreed}));
   const button = $('hosted-consent-go');
   // Why (23 Dec 2026, owner: "keep my cv on my computer doesn't make any sense if he agrees to enable always on"): after a yes there is no button here; "Turn off and delete" on the same card takes the yes back and deletes everything.
   show(button, !!view.button);

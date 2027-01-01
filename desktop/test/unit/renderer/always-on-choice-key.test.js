@@ -12,7 +12,7 @@ const card = await import('../../../renderer/pages/always-on-choice.js');
 const NO_KEY = {on: false, available: true, open: true, canRun: false, canGetKey: true};
 const $ = id => document.getElementById(id);
 const ours = () => [...$('aon-choices').querySelectorAll('button')].find(button => button.dataset.choice === 'ours');
-const picked = () => ours().getAttribute('aria-checked') === 'true';
+const picked = () => ours().getAttribute('aria-current') === 'true';   // opened: the tick is only for what runs (always-on-data-row.test.js)
 
 beforeEach(() => {
   document.body.replaceChildren();
