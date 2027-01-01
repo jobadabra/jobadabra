@@ -13,10 +13,11 @@ export const forget = (storage, pid) => { try { fs.rmSync(storage.path(FOLDER, S
 const commandOf = pid => new Promise(resolve => execFile('ps', ['-o', 'command=', '-p', String(pid)], (error, out) => resolve(error ? '' : out.trim())));
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-/** Ends every noted process that is not one of `ours` (this app's own live runs), and resolves when each is gone. */
-export async function end(storage, ours = new Set(), {killAfterMs = 8000, platform = process.platform, command = commandOf, log = appLog} = {}) {
+/** Ends every noted process that is not one of `ours` (this app's own live runs). -> true when each is gone; false when one is still there `giveUpMs` after it was killed: its note stays, and nothing is read beside it. */
+export async function end(storage, ours = new Set(), {killAfterMs = 8000, giveUpMs = 10000, platform = process.platform, command = commandOf, running = alive, log = appLog} = {}) {
   let names = [];
-  try { names = fs.readdirSync(storage.path(FOLDER)); } catch { return; }
+  let gone = true;
+  try { names = fs.readdirSync(storage.path(FOLDER)); } catch { return gone; }
   for (const pid of names.map(Number).filter(pid => pid > 1 && !ours.has(pid))) {
     let module = '';
     try { module = fs.readFileSync(storage.path(FOLDER, String(pid)), 'utf8'); } catch { continue; }
@@ -24,8 +25,15 @@ export async function end(storage, ours = new Set(), {killAfterMs = 8000, platfo
       log('store', 'ending an engine run left from an earlier start, before the move', {pid, module});
       const signal = name => { try { process.kill(-pid, name); } catch { try { process.kill(pid, name); } catch {} } };
       signal('SIGTERM');
-      for (const started = Date.now(); alive(pid); await new Promise(done => setTimeout(done, 100))) if (Date.now() - started > killAfterMs) signal('SIGKILL');
+      const started = Date.now();
+      let killed = false;
+      while (running(pid) && Date.now() - started <= killAfterMs + giveUpMs) {
+        if (!killed && Date.now() - started > killAfterMs) { signal('SIGKILL'); killed = true; }
+        await new Promise(done => setTimeout(done, 100));
+      }
+      if (running(pid)) { log('store', 'an engine run left from an earlier start could not be ended', {pid, module}); gone = false; continue; }
     }
     forget(storage, pid);
   }
+  return gone;
 }

@@ -26,7 +26,7 @@ export function cannotMove(storage) {
 }
 
 /** One copy and comparison `from` a store `to` another. `own`: a file that says what of the app's folder goes too; `env`: for this run. -> the engine's answer, or {ok: false, why: 'stopped'} when it gave none. */
-export async function pass(storage, run, onProgress, {from = 'notion', to = 'sqlite', own = '', env = {}} = {}) {
+export async function pass(storage, run, onProgress, {from = 'notion', to = 'sqlite', own = '', env = {}, strays = pipelineRun.endStrays} = {}) {
   const args = ['src.stores.move', '--from', from, '--to', to, '--folder', storage.path(FOLDER), ...(own ? ['--own', own] : [])];
   // What stays behind and the joined jobs are named in the answer: the person's data, so it goes to no log (privateOutput), and the progress is read from it here.
   let rest = '';
@@ -35,7 +35,7 @@ export async function pass(storage, run, onProgress, {from = 'notion', to = 'sql
     rest = lines.pop();   // a line may come in two pieces
     for (const line of lines) { const step = STEP.exec(line.trim()); if (step) onProgress({entity: step[1], done: Number(step[2]), total: Number(step[3])}); }
   };
-  await pipelineRun.endStrays(storage);   // what an earlier start left writing would be missed by this reading
+  if (!await strays(storage)) return {ok: false, why: 'stopped'};   // what an earlier start left writing would be missed by this reading
   try {
     // Why (2 Jan 2027): the app alone died (a crash, a kill) and this engine went on for 87 s beside the next start, free to write after the move. Its input is a pipe the app
     // holds open and never writes (lib/pipeline-run.js): the app's end closes it and the engine leaves at once (src/stores/move.py). A sleeping computer closes nothing.

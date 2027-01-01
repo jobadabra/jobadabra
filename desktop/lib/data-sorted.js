@@ -46,6 +46,7 @@ export const FILES = [
     COMPUTER, 'what was learned about forms and pages, asked again or sent by our site'],
   [json('runs', 'queue', 'ready', 'ready-top', 'notices', 'opened-rows', 'problems-told', 'reliability', 'flow-open', 'apply-batch-open', 'telemetry-queue', 'settings-snapshot', 'backups-made', 'reset-pending', 'manifest', 'store-push', 'notion-dropout',
     'hosted-gmail-in', 'linkedin-messages-in', 'ai-calls', 'analytics'), COMPUTER, 'queues, and what this computer ran, told or showed'],
+  [any('running'), COMPUTER, 'which engine processes are alive on this computer'],
   [any('install-source\\.txt'), COMPUTER, 'where this copy of the app came from'],
   [json('data/[a-z_-]+_refused', 'data/(added|found)_boards', 'data/board_[a-z]+', 'data/board-asks', 'data/benchmarks', 'data/contribution_sent', 'data/coverage', 'data/discovery-config', 'data/employer_index', 'data/employers_left', 'data/eures_regions', 'data/facts',
     'data/field_stamp', 'data/focus-last-sent', 'data/geo', 'data/hints', 'data/host_pace', 'data/ladder-[a-z-]+', 'data/late_reads', 'data/learning-queue', 'data/linkedin_guest', 'data/mail-state', 'data/notion-at-the-move\\.json', 'data/meanings', 'data/meanings_outbox', 'data/move-[a-z-]+',
