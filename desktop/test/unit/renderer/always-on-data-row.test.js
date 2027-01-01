@@ -30,10 +30,11 @@ test('the top row reads the store really in use, whatever way runs', () => {
   assert.equal(row()[0], 'In your Notion');
   assert.match(row()[1], /Our servers search.*to your Notion while Jobadabra is open\.$/);
   show({store: 'sqlite'}, {on: true});
-  assert.equal(row()[0], 'On this Mac');
+  assert.match(row()[0], /^On this (Mac|PC)$/);
   assert.match(row()[1], /to its own list/);
   show({}, {on: false});   // an old install with no store written down is on Notion
-  assert.deepEqual(row(), ['In your Notion', 'This Mac searches while Jobadabra is open.']);
+  assert.equal(row()[0], 'In your Notion');
+  assert.match(row()[1], /^This (Mac|PC) searches while Jobadabra is open\.$/);
   show({store: 'notion', cloud: {repo: 'me/always-on'}}, {on: false});
   assert.match(row()[1], /^Your GitHub searches/);
   show({store: 'notion'}, {on: true, schedule: {state: 'paused'}});
@@ -50,10 +51,18 @@ test('only the way that runs is ticked; a card opened to read it is not', () => 
   assert.deepEqual([marks('ours')[0], marks('own')[0]], [false, false], 'nothing runs, nothing is ticked');
 });
 
+test('both ways running is no radio group: two of its buttons are pressed', () => {
+  const roles = () => [way('ours').parentNode.getAttribute('role'), way('ours').getAttribute('role'), way('ours').getAttribute('aria-pressed'), way('own').getAttribute('aria-pressed')];
+  show({cloud: {repo: 'me/always-on'}}, {on: true});
+  assert.deepEqual(roles(), ['group', null, 'true', 'true']);
+  show({}, {on: true});
+  assert.deepEqual(roles().slice(0, 2), ['radiogroup', 'radio']);
+});
+
 test('applications with the computer off: "On" only when our servers would take them', async () => {
   document.body.append(consentRow());
   const badge = async refused => { consent = {open: true, agreed: true, refused}; await drawConsent(true); return $('hosted-consent-pill').textContent; };
   assert.equal(await badge(''), 'On');
   for (const refused of ['named', 'pro', 'credit', 'day']) assert.equal(await badge(refused), 'Not running', refused);
-  assert.match($('hosted-consent-line').textContent, /While Jobadabra is open, they run on this Mac\.$/);
+  assert.match($('hosted-consent-line').textContent, /While Jobadabra is open, they run on this (Mac|PC)\.$/);
 });

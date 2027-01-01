@@ -76,7 +76,9 @@ export function mountChoice() {
   const move = el('div', 'aon-actions'), moveLine = el('p', 'muted small');
   data.id = 'aon-data'; badge.id = 'aon-data-pill'; where.id = 'aon-data-line'; move.id = 'hosted-move'; moveLine.id = 'hosted-move-line';
   title.append(el('b', '', t('helperMore.dataTitle')), badge); text.append(title, where, moveLine); data.append(tile('database'), text, move);
-  card.append(head, el('p', 'muted panel-lead', LEAD), data, group, keyRow, note, privacy);
+  // #account-devices: the signed-in devices of this account are drawn there by their own module; empty = not shown.
+  const devices = el('div'); devices.id = 'account-devices';
+  card.append(head, el('p', 'muted panel-lead', LEAD), data, devices, group, keyRow, note, privacy);
   $('setting-cloud').before(card);
   beforeOpen.cloud = () => pick('own');
   beforeOpen.hosted = () => pick('ours');

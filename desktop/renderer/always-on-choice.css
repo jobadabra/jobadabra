@@ -2,7 +2,7 @@
    .setting.x, not .x: style.css loads later and sets .setting's margin and radius. */
 .setting.aon-chooser { margin-bottom: 0; border-bottom: 0; border-radius: var(--r-md) var(--r-md) 0 0; }
 .aon-data { margin-bottom: var(--sp-4); }
-#hosted-move:empty, #hosted-move-line:empty { display: none; }
+#account-devices:empty, #hosted-move:empty, #hosted-move-line:empty { display: none; }
 .setting.aon-way { border-top: 0; border-radius: 0 0 var(--r-md) var(--r-md); padding-top: 0; }
 .aon-way > .summary-head, .aon-way > .panel-lead { display: none; }
 

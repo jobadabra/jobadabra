@@ -85,24 +85,26 @@ function logoTile(name, on) {
 }
 
 // The card's own button and its states, without its content.
-function choiceButton(choice, on, opened) {
+function choiceButton(choice, {on, opened, many}) {
   const card = el('button', `ui-choice${on ? ' is-selected' : ''}${!on && opened ? ' is-open' : ''}${choice.disabled ? ' is-disabled' : ''}${choice.size ? ` is-${choice.size}` : ''}`);
   Object.assign(card, {type: 'button', disabled: !!choice.disabled});
   card.dataset.choice = choice.id;
-  card.setAttribute('role', 'radio');
-  card.setAttribute('aria-checked', String(on));
+  // Two in use at once (Always on running both ways) is no radio group, which has at most one: toggle buttons then.
+  if (many) card.setAttribute('aria-pressed', String(on));
+  else { card.setAttribute('role', 'radio'); card.setAttribute('aria-checked', String(on)); }
   if (opened) card.setAttribute('aria-current', 'true');
   return card;
 }
 
-// `selected`: one id or a list. `opened`: the card whose details show below without being the one in use (Settings → Always on): its own look, no tick.
+// `selected`: one id, a list (more than one: pressed buttons in a group, not radios) or null. `opened`: the card whose details show below without being the one in use (Settings → Always on): its own look, no tick.
 export function choiceCards(choices, {selected = null, opened = null, onPick = () => {}, label = ''} = {}) {
   const group = el('div', 'ui-choices');
-  group.setAttribute('role', 'radiogroup');
+  const ids = [].concat(selected), many = ids.length > 1;
+  group.setAttribute('role', many ? 'group' : 'radiogroup');
   if (label) group.setAttribute('aria-label', label);
   for (const choice of choices) {
-    const on = [].concat(selected).includes(choice.id);
-    const card = choiceButton(choice, on, choice.id === opened);
+    const on = ids.includes(choice.id);
+    const card = choiceButton(choice, {on, opened: choice.id === opened, many});
     const text = el('span', 'ui-choice-text');
     // badge: [text, tone], a pill beside the title (Settings → Apply's "Best quality" / "More applications, lower quality").
     const title = choice.badge ? el('span', 'ui-choice-title') : el('b', '', choice.title);
