@@ -9,7 +9,7 @@ import './journeys-fill-twice.test.js'; import '../../journeys-delete-owed.js'; 
 import './journeys-ai-signed-out.test.js'; import './journeys-email-buttons.test.js'; import '../../journeys-quiet-run.js'; import '../../journeys-two-writers.js';
 import '../../journeys-long-question.js'; import '../../journeys-profile.js'; import '../../journeys-salary-market.js'; import '../../journeys-use.js'; import '../../journeys-tailored-file.js'; import '../../journeys-manual-consent.js'; import '../../journeys-server-place.js';
 import '../../journeys-cover-letter-notice.js'; import '../../journeys-night-redirect.js'; import '../../journeys-night-page-shown.js'; import '../../journeys-night-consent.js'; import '../../journeys-trial-skip.js';
-import '../../journeys-eligibility.js'; import '../../journeys-notion-return.js'; import '../../journeys-restore-always-on.js'; import '../../journeys-lost-settings.js';
+import '../../journeys-eligibility.js'; import '../../journeys-claude-local.js'; import '../../journeys-notion-return.js'; import '../../journeys-restore-always-on.js'; import '../../journeys-lost-settings.js';
 import '../../journeys-popup.js'; import '../../journeys-form-counts.js'; import '../../journeys-kit-unread.js'; import '../../journeys-private-kit.js'; import '../../journeys-server-consent.js';
 import '../../journeys-linkedin-refresh.js'; import '../../journeys-linkedin-scheduled.js'; import '../../journeys-unknown-send.js';
 import '../../journeys-server-copy.js'; import '../../journeys-no-browser.js'; import '../../journeys-form-kits.js';

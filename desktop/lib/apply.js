@@ -270,12 +270,12 @@ export function claudePrereqs(platform = process.platform, {binary = claudeBinar
   return {claude: !!binary(), signedIn: signedIn(), git: platform === 'win32' ? !!bash() : null, windows: platform === 'win32', chrome: chrome()};
 }
 
-// Apply with Claude works when Claude Code is installed (with Git for Windows there) and Notion holds the kits.
+// Apply with Claude works when Claude Code is installed (with Git for Windows there) and the kits can be read: from the app's own data, or from Notion.
 // Sessions start from lib/claude-session.js: Terminal on the Mac, a console window on Windows.
 export function claudeReady(storage, binary = claudeBinary, platform = process.platform, bash = gitBash) {
   if (!binary()) return {ok: false, error: 'Apply with Claude needs Claude Code: install it from claude.com/claude-code, or use Fill in Chrome.'};
   if (platform === 'win32' && !bash()) return {ok: false, error: 'Apply with Claude on Windows needs Git for Windows (git-scm.com), which Claude Code uses. Or use Fill in Chrome.'};
-  if (storage.settings().store !== 'server' && !storage.secret('NOTION_TOKEN')) return {ok: false, error: 'Apply with Claude reads your application from Notion. Connect Notion in Settings first, or use Fill in Chrome.'};
+  if (!session.dataInApp(storage) && !storage.secret('NOTION_TOKEN')) return {ok: false, error: 'Apply with Claude reads your application from Notion. Connect Notion in Settings first, or use Fill in Chrome.'};
   return {ok: true};
 }
 
