@@ -23,13 +23,13 @@ const facts = back => { const parts = el('div', 'dialog-parts'); parts.append(..
 const named = names => { const list = el('ul', 'consent-lines'); list.append(...names.map(name => el('li', '', name))); return list; };
 
 // A stop the person can do something about says what; the way there, refused before it began, keeps its own words for the sign-in and the yes.
-const STOPS = {claude: 'claudeOpen', account: 'otherAccount', empty: 'emptyCopy', 'signed out': 'signedOut', consent: 'consentAgain'};
+const STOPS = {claude: 'claudeOpen', account: 'otherAccount', empty: 'emptyCopy', 'signed out': 'signedOut', consent: 'consentAgain', 'new device': 'stopNewDevice'};
 // The way there says each stop's own reason. `FINAL`: trying again cannot help, so there is no button for it.
 const REASONS = {offline: 'stopOffline', busy: 'stopBusy', differs: 'stopDiffers', consent: 'stopConsent', 'signed out': 'stopSignedOut', other: 'stopOtherMoving', moved: 'stopMoved', 'notion ids': 'stopNoId'};
 const FINAL = ['other', 'moved', 'notion ids'];
 const stoppedWords = (reason, back) => {
   if (!back && REASONS[reason]) return say(REASONS[reason]);
-  return STOPS[reason] && (back || ['claude', 'account', 'empty'].includes(reason)) ? say(STOPS[reason]) : toward(back)('stopped');
+  return STOPS[reason] && (back || ['claude', 'account', 'empty', 'new device'].includes(reason)) ? say(STOPS[reason]) : toward(back)('stopped');
 };
 
 // A record our servers would not take (src/stores/move_fit.py `refused`): its own sentence, with the record named.
