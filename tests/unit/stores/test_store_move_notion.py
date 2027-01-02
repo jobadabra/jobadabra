@@ -106,6 +106,13 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertEqual(self.mac.texts.get('profile'), 'About me\n\n[https://example.com/me](https://example.com/me)')
         self.assertEqual((done['ok'], done['left']), (True, []))
 
+    def test_a_found_job_nobody_touched_is_not_asked_for_and_one_typed_on_is(self):
+        untouched, typed = (self.notion.matches.upsert({'url': f'{URL}/{n}', 'title': 'SRE', 'company': 'Acme'})['id'] for n in (1, 2))
+        self.write(typed, {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': 'Ask about on-call'}}]}})
+        self.assertTrue(self.move()['ok'])
+        self.assertEqual({untouched, typed} & self.pages_read, {typed})
+        self.assertIn('Ask about on-call', self.mac.texts.get('profile'))
+
     def inner(self, page_id):
         return next(b['id'] for b in self.tracker._children(page_id) if b['type'] == 'child_page')
 
@@ -232,6 +239,8 @@ class MoveFromNotionTests(unittest.TestCase):
         app = fill(self.notion)
         quiet = self.notion.applications.create({'url': f'{URL}/2', 'title': 'Quiet'}, 'Saved')['id']
         event, match = self.notion.events.list()[0]['id'], self.notion.matches.list()[0]['id']
+        for page in (event, match):   # changed since it was made: a page only this app wrote once is never asked for
+            self.tracker._request('PATCH', f'pages/{page}', {'properties': {}})
         self.assertTrue(self.move(keep=kept.append)['ok'])
         self.assertLessEqual({app, quiet, event, match}, self.pages_read)
         before = json.loads(json.dumps(kept[-1].now))

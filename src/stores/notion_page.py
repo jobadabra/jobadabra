@@ -73,6 +73,29 @@ def files_seen(tracker):
     return tracker.__dict__.setdefault('_files_seen', {})
 
 
+def untouched(tracker):
+    """{table: ids of the found jobs' or events' pages that only this app has ever written, at their creation} (note_untouched)."""
+    return tracker.__dict__.setdefault('_untouched', {})
+
+
+def note_untouched(tracker, entity, pages):
+    """From a table's rows as Notion lists them; found jobs and events only, the tables this app never writes a body on. Why (2 Jan 2027, the owner's 5,552 found jobs, 3,077 of them never edited): what a person typed was asked for
+    page by page, though this app creates these pages empty. Empty for certain only when made and last changed by this connection, at one and the same time:
+    a person typing within that minute is the last editor, and a page imported or duplicated was not made by us. Anything missing: the page is read."""
+    if entity not in ('matches', 'events'):
+        return
+    if '_own_bot' not in tracker.__dict__:
+        try:
+            tracker._own_bot = tracker._request('GET', 'users/me').get('id')
+        except urllib.error.HTTPError as error:
+            if error.code not in (400, 403, 404):
+                raise
+            tracker._own_bot = None
+    bot = tracker._own_bot
+    untouched(tracker)[entity] = {page['id'] for page in pages if bot and (page.get('created_by') or {}).get('id') == bot == (page.get('last_edited_by') or {}).get('id')
+                                  and page.get('created_time') and page.get('created_time') == page.get('last_edited_time')}
+
+
 def beyond(tracker):
     """The ids of pages read with something on them that is kept elsewhere (a page or table inside, a synced copy): it can change while the page's own last edit stays."""
     return tracker.__dict__.setdefault('_beyond', set())
@@ -340,6 +363,8 @@ class TypedByHand:
         return self.apps.get(who, False)
 
     def left(self, row):
+        if any(row['id'] in ids for ids in untouched(self.tracker).values()):
+            return []
         return Page(self.tracker, row['id']).left(_said(row), lambda block: not self._by_app(block))
 
 
