@@ -151,7 +151,10 @@ class TheTableAndTheWorkflow(unittest.TestCase):
 
     def test_the_comment_says_the_judge_ran_once_and_for_how_many_jobs(self):
         text = pair.table(self.results(4), '7', 'b' * 40, 'a' * 40, spread=lambda person: 2)
-        self.assertIn('Judged once for both sides: 4 jobs shown on both (b08: 4)', text)
+        self.assertIn('Judged once for both sides: 4 jobs shown on both', text)
+        row = {'title': 'Good to merge: x.', 'summary': '[Open the search run](https://x/1)\n\nGreen, because.\n\n<!-- pair-kept {"people": {}} -->\n\n<details>\n</details>'}
+        text = pair.table(self.results(4), '7', 'b' * 40, 'a' * 40, spread=lambda person: 2, decision=row)
+        self.assertEqual([text.count(part) for part in ('<details>', 'Green, because', 'pair-kept', 'Open the search run')], [1, 1, 0, 0], 'the comment says the row\'s words once')
         self.assertNotIn('Judged once', pair.table(self.results(None), '7', 'b' * 40, 'a' * 40, spread=lambda person: 2), 'a pair judged the old way does not claim it')
 
     def test_side_json_carries_the_count_from_the_judged_file(self):

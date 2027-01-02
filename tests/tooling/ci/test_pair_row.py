@@ -17,21 +17,21 @@ def rows(**sides):
 
 
 class TheRow(unittest.TestCase):
-    def test_a_loss_beyond_the_band_is_red_with_the_person_and_the_numbers_and_the_way_out(self):
+    def test_a_loss_beyond_the_band_is_red_with_the_person_and_the_numbers_and_no_way_round(self):
         out = pair_row.decide({'c04': moves(15, 5)}, ['c04'], {'c04'}, {'c04': None}, 1, rows(c04=1))
         self.assertEqual(out['conclusion'], 'failure')
-        self.assertIn('c04 15 → 5', out['title'])
-        self.assertIn('ruleset override', out['summary'])
+        self.assertRegex(out['title'], r'^Do not merge: .* went from 15 to 5 right jobs')
+        self.assertNotIn('override', out['summary'])
 
     def test_run_43498213279s_same_code_spread_of_7_is_not_a_loss(self):
-        out = pair_row.decide({'c04': moves(15, 8)}, ['c04'], {'c04'}, {'c04': None}, 1, rows(c04=1))   # 8 vs 15, the same code both sides
+        out = pair_row.decide({'c04': moves(15, 8)}, ['c04'], {'c04'}, {'c04': None}, 1, rows(c04=1), nothing=True)   # 8 vs 15, the same code both sides
         self.assertEqual(out['conclusion'], 'success')
-        self.assertIn('within ±7, not a proven gain', out['title'])
+        self.assertIn('Could be chance', out['summary'])
 
     def test_the_band_is_never_below_the_same_minute_noise_floor(self):
         """Gitar on #4114: the night's across-days spread (1-2 jobs for a steady person) is not the main-vs-PR noise of one minute: run 43498213279 gave 8 vs 15 for the same code, and 13 Nov 2026's
         c04 gave 17 / 15 / 36 on the same code in three same-minute rounds."""
-        verdict = lambda before, after, spread: pair_row.decide({'p3': moves(before, after)}, ['p3'], {'p3'}, {'p3': spread}, 1, rows(p3=1))['conclusion']   # noqa: E731
+        verdict = lambda before, after, spread: pair_row.decide({'p3': moves(before, after)}, ['p3'], {'p3'}, {'p3': spread}, 1, rows(p3=1), nothing=True)['conclusion']   # noqa: E731
         self.assertEqual(verdict(10, 6, 1), 'success', 'lost 4 with spread 1: inside the floor of 7')
         self.assertEqual(verdict(10, 3, 1), 'success', 'lost 7 = the floor, not beyond it')
         self.assertEqual(verdict(10, 2, 1), 'failure', 'positive control: lost 8 is beyond the floor')
@@ -39,43 +39,37 @@ class TheRow(unittest.TestCase):
         self.assertEqual(verdict(30, 21, 10), 'success')
 
     def test_a_gain_beyond_the_band_says_so(self):
-        out = pair_row.decide({'c15': moves(5, 20)}, ['c15'], {'c15'}, {'c15': None}, 1, rows(c15=1))
-        self.assertIn('gain beyond ±7', out['title'])
+        out = pair_row.decide({'c15': moves(5, 20)}, ['c15'], {'c15'}, {'c15': None}, 1, rows(c15=1), claims={'c15'})
+        self.assertRegex(out['title'], r'^Good to merge: .* got 20 right jobs, was 5\. Nobody lost jobs\.')
 
-    def test_a_pair_that_did_not_count_runs_once_more_then_is_red_never_green(self):
-        """Owner via sa, 14 Nov 2026: "not valid or a swing → one re-run, then decide". Reverses 13 Nov's "never red" (sa: a stalled call is not a loss): a stall that repeats in the one re-run is red with its reason,
-        so a PR is not open forever on a pair that cannot count; the first attempt stays pending and asks for the one re-run."""
+    def test_a_pair_that_did_not_count_runs_once_more_then_waits_never_red_never_green(self):
+        """Owner, through the Coordinator session, 3 Jan 2027: a run that could not measure is "NOT RED, NOT GREEN". Replaces 14 Nov's red "not valid twice": the run failed, not the PR."""
         flat = {'b10': {'main': [{'valid': False, 'shared': False}], 'pr': [{'valid': False, 'shared': False}]}}
-        first = pair_row.decide({}, ['b10'], {'b10'}, {}, 1, flat)
+        first = pair_row.decide({}, ['b10'], {'b10'}, {}, 1, flat, claims={'b10'})
         self.assertEqual((first['conclusion'], first['rerun']), ('pending', ['b10']))
         self.assertIn('boards not shared', first['title'])
-        second = pair_row.decide({}, ['b10'], {'b10'}, {}, 2, flat)
-        self.assertEqual((second['conclusion'], second['rerun']), ('failure', []))
-        self.assertTrue(second['title'].startswith('not valid twice: b10'))
-        self.assertIn('boards not shared', second['title'])
-        self.assertEqual(pair_row.decide({}, ['b10'], {'b10'}, {}, 2, flat, second_ran=False)['conclusion'], 'pending', 'the second run was never started: it did not fail twice')
-        self.assertIn('run the pair by hand', first['summary'])   # #4103: an unowned second run that never starts is closed by a pair by hand, and the row says so
-        self.assertNotIn('running once more', first['title'])
+        second = pair_row.decide({}, ['b10'], {'b10'}, {}, 2, flat, claims={'b10'})
+        self.assertEqual((second['conclusion'], second['rerun']), ('pending', []))
+        self.assertIn('not the PR\'s fault', second['summary'])
+        self.assertIn('start it by hand', first['summary'])   # #4103: an unowned second run that never starts is closed by a pair by hand, and the row says so
 
     def test_a_person_who_never_searched_is_not_run_again_but_says_run_it_again(self):   # Gitar on #4065 and #3967: the turn found no room; a second long wait is not queued
-        out = pair_row.decide({'c04': moves(15, 14)}, ['c04', 'b10'], {'c04'}, {'c04': None}, 1, rows(c04=1))
+        out = pair_row.decide({'c04': moves(15, 14)}, ['c04', 'b10'], {'c04'}, {'c04': None}, 1, rows(c04=1), nothing=True)
         self.assertEqual((out['conclusion'], out['rerun']), ('pending', []))
         self.assertIn('run it again', out['title'])
 
     def test_three_people_all_fit_in_the_title_which_is_all_the_checks_list_shows(self):   # Gitar on #4077
         done = {p: moves(15, 14) for p in ('c04', 'c10', 'c15')}
-        out = pair_row.decide(done, list(done), set(done), {p: None for p in done}, 1, rows(c04=1, c10=1, c15=1))
-        self.assertEqual(out['conclusion'], 'success')
+        out = pair_row.decide(done, list(done), set(done), {p: None for p in done}, 1, rows(c04=1, c10=1, c15=1), claims=set(done))
         self.assertLessEqual(len(out['title']), 140)
-        for person in done:
-            self.assertIn(f'{person} 15 → 14', out['title'])
+        self.assertEqual(out['summary'].count('| 15 | 14 | Could be chance |'), 3)
 
-    def test_the_second_run_keeps_the_first_runs_counted_lines_in_front(self):   # Gitar on #4059: the re-run counts only the missing people, the row must still show the first run's
-        first = 'c04 15 → 14 right jobs (one run a side, within the usual difference of 7: not a proven gain)'
-        out = pair_row.decide({'b10': moves(2, 9)}, ['b10'], {'b10'}, {'b10': None}, 2, rows(b10=1), earlier=[first])
+    def test_the_second_run_keeps_the_first_runs_numbers(self):   # Gitar on #4059: the re-run counts only the missing people, the row must still show the first run's
+        first = pair_row.decide({'c04': moves(15, 14)}, ['c04', 'b10'], {'c04', 'b10'}, {}, 1, rows(c04=1, b10=1), claims={'b10'})
+        self.assertEqual(first['rerun'], ['b10'])
+        out = pair_row.decide({'b10': moves(2, 12)}, ['b10'], {'b10'}, {'b10': None}, 2, rows(b10=1), kept=pair_row.kept_of(first['summary']), claims={'b10'})
         self.assertEqual(out['conclusion'], 'success')
-        self.assertTrue(out['summary'].startswith(first))
-        self.assertIn('b10 2 → 9', out['title'])
+        self.assertIn('| 15 | 14 |', out['summary'])
 
     def test_a_newer_head_makes_the_old_row_grey_and_runs_nothing(self):
         out = pair_row.decide({'c04': moves(15, 5)}, ['c04'], {'c04'}, {}, 1, rows(c04=1), newer_head=True)
@@ -96,7 +90,7 @@ def row_of(state, owner='7', people=('c04',), summary=''):
 
 def ev(kind, **more):
     base = {'run_id': '7', 'run_url': 'u', 'comment_url': 'c', 'started': '20:29', 'now': 'n', 'people': ['c04'], 'claim': False, 'ended': 'failure', 'newer': False,
-            'done': {'c04': moves(15, 14)}, 'ran': ['c04'], 'seen': {'c04'}, 'spreads': {'c04': None}, 'rows': rows(c04=1), 'rerun_failed': False}
+            'done': {'c04': moves(15, 14)}, 'ran': ['c04'], 'seen': {'c04'}, 'spreads': {'c04': None}, 'rows': rows(c04=1), 'rerun_failed': False, 'nothing': True}
     return {**base, 'kind': kind, **more}
 
 
@@ -124,7 +118,7 @@ class TheRowsStatesHaveOneWriter(unittest.TestCase):
             (row_of('running'), ev('ended', done={}, rows=rows(c04=1)), 'rerunning'),   # not counted, a side ran: once more
             (row_of('running'), ev('ended', done={}, seen=set(), rows={}), 'unproven'),   # never searched: not run again (#3967)
             (row_of('running'), ev('ended', done={}, rerun_failed=True), 'unproven'),
-            (row_of('rerunning'), ev('ended', done={}), 'counted'),   # never a third: red "not valid twice"
+            (row_of('rerunning'), ev('ended', done={}), 'unproven'),   # never a third by itself: it waits, it is not the PR's red
             (row_of('running', '3'), ev('ended'), 'noop'), (row_of('running', '3'), ev('died'), 'noop'),   # another run's row
             (row_of('waiting', ''), ev('ended'), 'noop'), (row_of('unproven', ''), ev('died'), 'noop'),
         ]
@@ -166,19 +160,20 @@ class TheRowsStatesHaveOneWriter(unittest.TestCase):
         second_start = pair_row.next_row({'external_id': first['api']['external_id'], 'summary': first['api']['output']['summary']}, ev('started', run_id='2', claim=True))
         self.assertEqual(second_start['state'], 'rerunning')
         second = pair_row.next_row({'external_id': second_start['api']['external_id'], 'summary': second_start['api']['output']['summary']}, ev('ended', run_id='2', done={}))
-        self.assertEqual((second['state'], second['rerun'], second['api']['status'], second['api']['conclusion']), ('counted', [], 'completed', 'failure'))   # not valid twice: red, never green
-        self.assertIn('not valid twice', second['api']['output']['title'])
+        self.assertEqual((second['state'], second['rerun'], second['api']['status'], second['api'].get('conclusion')), ('unproven', [], 'in_progress', None))   # not measured twice: neither red nor green
+        self.assertIn('after two runs', second['api']['output']['title'])
 
     def test_a_failed_second_dispatch_says_so_and_asks_for_nothing(self):
         out = pair_row.next_row(row_of('running'), ev('ended', done={}, rerun_failed=True))
         self.assertEqual((out['state'], out['rerun']), ('unproven', []))
-        self.assertIn('second run did not start', out['api']['output']['title'])
+        self.assertIn('run it again', out['api']['output']['title'])
 
-    def test_the_second_runs_numbers_keep_the_first_runs_counted_lines(self):
-        first = 'c04 15 → 14 right jobs (one run a side, within the usual difference of 7: not a proven gain)'
-        out = pair_row.next_row(row_of('rerunning', '7', ('b10', 'c04'), summary=first + '\nnot counted: b10'), ev('ended', people=['b10'], ran=['b10'], done={'b10': moves(2, 9)}, rows=rows(b10=1), seen={'b10'}))
-        self.assertIn('c04 15 → 14', out['api']['output']['summary'])
-        self.assertIn('b10 2 → 9', out['api']['output']['title'])
+    def test_the_second_runs_row_keeps_the_first_runs_numbers(self):
+        first = pair_row.next_row(row_of('running', '7', ('b10', 'c04')), ev('ended', ran=['b10', 'c04'], seen={'b10', 'c04'}, rows=rows(b10=1, c04=1)))
+        self.assertEqual((first['state'], first['rerun']), ('rerunning', ['b10']))
+        out = pair_row.next_row(row_of('rerunning', '7', ('b10', 'c04'), summary=first['api']['output']['summary']), ev('ended', people=['b10'], ran=['b10'], done={'b10': moves(2, 9)}, rows=rows(b10=1), seen={'b10'}))
+        self.assertIn('| 15 | 14 |', out['api']['output']['summary'])
+        self.assertIn('| 2 | 9 |', out['api']['output']['summary'])
 
 class TheRowDemandsAProvenGainOnlyFromThePeopleTheMovesLinesName(unittest.TestCase):
     """Owner, 14 Nov 2026: "The PR CI check (search pair) should tell us": green = valid, nobody worse, and the claimed gain beyond the usual difference; red = no gain or a loss."""
@@ -191,17 +186,13 @@ class TheRowDemandsAProvenGainOnlyFromThePeopleTheMovesLinesName(unittest.TestCa
 
     def test_the_row_says_which_person_carried_the_yes(self):   # sa, 14 Nov 2026
         out = self.verdict({'p3': moves(5, 20), 'p9': moves(12, 12)}, {'p3', 'p9'})
-        self.assertTrue(out['title'].startswith('gain proven by p3: '), out['title'])
-        self.assertTrue(out['summary'].startswith('The yes is carried by p3.'))
-        self.assertNotIn('gain proven by', self.verdict({'p3': moves(15, 15)}, set())['title'], 'a pair that claims nothing names no one')
-        first = 'p3 5 → 20 right jobs (one run a side, gain beyond the usual difference of 7)'
-        self.assertIn('gain proven by p3', self.verdict({'p9': moves(12, 12)}, {'p3', 'p9'}, earlier=[first])['title'])
+        self.assertEqual(out['title'], 'Good to merge: Carpenter, Belgium got 20 right jobs, was 5. Nobody lost jobs.')
 
-    def test_a_named_person_level_within_the_band_is_red_no_proven_gain_with_the_way_out(self):
+    def test_a_named_person_level_within_the_band_is_red_a_rise_that_can_be_chance_proves_nothing(self):
         out = self.verdict({'p3': moves(15, 17)}, {'p3'})
         self.assertEqual(out['conclusion'], 'failure')
-        self.assertTrue(out['title'].startswith('no proven gain: p3 15 → 17'), out['title'])
-        self.assertIn('ruleset override', out['summary'])
+        self.assertTrue(out['title'].startswith('Do not merge: no clear improvement.'), out['title'])
+        self.assertNotIn('override', out['summary'])
         self.assertEqual(out['rerun'], [])
 
     def test_a_gain_of_exactly_the_band_is_not_beyond_it(self):
@@ -213,19 +204,18 @@ class TheRowDemandsAProvenGainOnlyFromThePeopleTheMovesLinesName(unittest.TestCa
         self.assertEqual(self.verdict(done, {'p3', 'p9'})['conclusion'], 'success')
         self.assertEqual(self.verdict({'p3': moves(5, 6), 'p9': moves(12, 12)}, {'p3', 'p9'})['conclusion'], 'failure')
 
-    def test_a_pair_for_people_no_moves_line_names_claims_nothing_and_a_loss_is_still_red(self):
-        self.assertEqual(self.verdict({'p3': moves(15, 15)}, set())['conclusion'], 'success', 'a by-hand pair with no Moves line: no claim, no gain demanded')
-        self.assertEqual(self.verdict({'p3': moves(15, 2)}, set())['conclusion'], 'failure')
-        self.assertEqual(self.verdict({'p3': moves(15, 15)}, {'b02'})['conclusion'], 'success', 'a named person this pair did not measure is not judged here')
+    def test_a_pr_that_names_nothing_is_red_and_one_that_says_it_moves_nothing_only_has_to_harm_nobody(self):
+        self.assertIn('does not say what it improves', self.verdict({'p3': moves(15, 15)}, set())['title'])
+        self.assertEqual(self.verdict({'p3': moves(15, 15)}, set(), nothing=True)['conclusion'], 'success')
+        self.assertEqual(self.verdict({'p3': moves(15, 2)}, set(), nothing=True)['conclusion'], 'failure')
 
     def test_a_gain_the_first_run_already_proved_is_not_lost_when_the_second_run_repeats_other_people(self):
-        first = 'p3 5 → 20 right jobs (one run a side, gain beyond the usual difference of 7)'
-        out = self.verdict({'p9': moves(12, 12)}, {'p3', 'p9'}, earlier=[first])
+        out = self.verdict({'p9': moves(12, 12)}, {'p3', 'p9'}, kept={'people': {'p3': {'before': 5, 'after': 20, 'd': None}}, 'things': []})
         self.assertEqual(out['conclusion'], 'success')
 
     def test_a_loss_beyond_the_band_stays_a_loss_not_a_missing_gain(self):
         out = self.verdict({'p3': moves(15, 2)}, {'p3'})
-        self.assertTrue(out['title'].startswith('fell:'), out['title'])
+        self.assertIn('went from 15 to 2 right jobs', out['title'])
 
     def test_the_body_names_its_people_pending_or_numbered_and_nothing_names_nobody(self):
         import pair
@@ -234,15 +224,12 @@ class TheRowDemandsAProvenGainOnlyFromThePeopleTheMovesLinesName(unittest.TestCa
         self.assertEqual(pair.claims('Moves: nothing (a comment line)'), set())
         self.assertEqual(pair.claims('Move: p3 right jobs 0 → pending ('), set())
 
-    def test_settle_keeps_ships_hold_when_the_row_is_red_for_no_gain(self):
+    def test_settle_lifts_ships_hold_only_when_the_row_is_green(self):
         import pair
         body = 'Moves: p3 right jobs 0 → pending (1 run a side, same minute, usual difference 2)'
-        done = {'p3': {'before': 15, 'after': 16, 'd': None, 'line': 'Moves: p3 right jobs 15 → 16 (1 run a side, same minute, usual difference not measured yet)'}}
-        kept = pair.settle(body, '[xx] DONT MERGE t', ['search-hold'], done, ['p3'], 1)
-        self.assertFalse(kept['lift'])
-        self.assertIn('no proven gain for p3', ' '.join(kept['verdict']))
-        done['p3']['after'] = 30
-        self.assertTrue(pair.settle(body, '[xx] DONT MERGE t', ['search-hold'], done, ['p3'], 1)['lift'], 'positive control: a proven gain lifts it')
+        done = {'p3': {'before': 15, 'after': 30, 'd': None, 'line': 'Moves: p3 right jobs 15 → 30 (1 run a side, same minute, usual difference not measured yet)'}}
+        for decision, lifted in (('success', True), ('failure', False), ('', False), ('pending', False)):
+            self.assertEqual(pair.settle(body, '[xx] DONT MERGE t', ['search-hold'], done, ['p3'], decision)['lift'], lifted, decision)
 
     def test_the_workflow_hands_the_prs_body_to_the_row(self):
         text = (Path(__file__).resolve().parents[3] / '.github' / 'workflows' / 'search-pair.yml').read_text()

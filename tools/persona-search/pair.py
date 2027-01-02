@@ -5,11 +5,11 @@ tools/persona-search/gate-personas.json, and the profiles, search-profiles.json)
   pair.py people '<json list>' <changed-files>   -> people=<json> for the matrix (each: id, kind, runs, own_draft), need=<searches at once> for claim.py
   pair.py side <out> <side>                      -> <out>/side.json: right jobs, found, first relevant, board words, broker waits, valid
   pair.py minutes <times.env> <person> <out>     -> <out>/<person>.minutes.txt: minutes per part (setup, draft, searches, judge)
-  pair.py table <results> <pr> <main sha> <pr sha> -> the PR comment's markdown on stdout
+  pair.py table <results> <pr> <main sha> <pr sha> --row=row.json -> the PR comment's markdown on stdout
   pair.py pending < body                         -> the people of the body's "→ pending" Moves lines as a dispatch list ([1, "b02"]), nothing when none (tools/ship-search-hold.sh)
   pair.py row <results> <people> <attempt> <newer 0|1> -> row.json: the "Search before/after" check run's conclusion, title and summary, and the people to run once more (pair_row.py)
   pair.py head <state> <measured> <now> <compare.json> -> "<moved> <newer>" (0|1 each): whether the PR's head moved since the pair measured, and whether it moved in a way these numbers no longer stand for (head_verdict)
-  pair.py settle <results> <view.json> <attempt> <people> -> settle.json: the body with the numbers written, the title (hold lifted or kept), the people to run again, the verdict
+  pair.py settle <results> <view.json> <people> --row=row.json -> settle.json: the body with the numbers written, the title (hold lifted when the row is green), the words about the hold
 """
 import importlib.util
 import json
@@ -25,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import engine_calls  # noqa: E402 — beside this file
 import pair_row  # noqa: E402 — beside this file, run as a script by search-pair.yml
+import pair_rule  # noqa: E402 — beside this file: what makes the check green or red
 NIGHT = 18   # the night's people p1..p18 (gate-personas.json)
 MAX_PEOPLE = 3   # a dispatch's people (sa, 13 Nov 2026: "<=3 people per dispatch is right")
 # The files that write a person's search words before any search (the strategy draft): a PR touching one drafts per side and runs 2 searches a side for each person,
@@ -103,11 +104,11 @@ def side(out, name):
     right = sum(1 for r in judged.get('rows') or [] if r.get('role') == 'yes' and r.get('place') == 'yes') if judged else None
     first = re.search(r'1st/10th relevant at (\S+?)/', relay)
     row = {'side': name, 'shown_on_both': (judged.get('pooled') or {}).get('shown_on_both'), 'right': right, 'found': len(json.loads(read('jobs.json') or '[]')), 'first_s': first.group(1) if first else None,
-           'words': board_words(press), 'refusing': refusing_boards(press), 'calls': calls, 'failed': failed, 'engines': engines, 'short_call_max_ms': short_ms, 'wait_p50_ms': p50, 'wait_p90_ms': p90,
+           'words': board_words(press), 'boards': pair_rule.boards(press), 'refusing': refusing_boards(press), 'calls': calls, 'failed': failed, 'engines': engines, 'short_call_max_ms': short_ms, 'wait_p50_ms': p50, 'wait_p90_ms': p90,
            'shared': not (out / 'boards-not-shared').exists(),   # the workflow marks a side whose draft install had no board proposal (run.mjs --propose failed): it asked for itself
            'valid': bool(calls) and p90 is not None and p90 <= VALID_P90_MS and not failed and pair_row.one_kind(engines) and short_ms <= engine_calls.HUNG_SHORT_MS and right is not None and not (out / 'boards-not-shared').exists()}
     (out / 'side.json').write_text(json.dumps(row) + '\n', encoding='utf-8')
-    print(json.dumps(row))
+    print(json.dumps({key: value for key, value in row.items() if key != 'boards'}))
 
 
 PARTS = (('setup', 'setup_start', 'draft_start'), ('draft', 'draft_start', 'press_start'), ('searches', 'press_start', 'judge_start'), ('judge', 'judge_start', 'end'))
@@ -177,54 +178,57 @@ def measured(people_rows, spread=usual):
     return out
 
 
-def table(results, pr, main_sha, pr_sha, spread=usual):
-    """The PR comment: per person both sides, a ready Moves line when both sides are valid, and the minutes per part."""
-    results, lines = Path(results), []
+def details(results, main_sha, pr_sha, spread=usual):
+    """What the run did, as short lists in a closed fold (the owner, 3 Jan 2027, of the eight-column table: "Very hard to read. horizontal scrolling")."""
+    results = Path(results)
     people_rows = sides(results)
-    lines += ['<!-- search-pair -->', f'### Before/after: main `{main_sha[:8]}` (the commit the PR sits on) vs #{pr} `{pr_sha[:8]}`, same minute', '',
-              "| Person | Right jobs main → PR | Found | First relevant (s) | First 2 board words (main · PR) | Refusing boards' jobs, second they came (main · PR) | Broker wait p50/p90 (s) · AI calls refused | Valid |",
-              '|---|---|---|---|---|---|---|---|']
     done = measured(people_rows, spread)
+    lines = ['<details>', '<summary>Details</summary>', '', f'Compared: main `{main_sha[:8]}` (the commit the PR sits on) and the PR `{pr_sha[:8]}`, searched in the same minute.', '']
     for person, sides_ in sorted(people_rows.items()):
         a, b = sides_['main'], sides_['pr']
-        lines.append(f"| {person} | {_cell(a, 'right')} → {_cell(b, 'right')} | {_cell(a, 'found')} → {_cell(b, 'found')} | {_cell(a, 'first_s')} → {_cell(b, 'first_s')} "
-                     f"| {'; '.join(', '.join(r['words']) or '—' for r in a)} · {'; '.join(', '.join(r['words']) or '—' for r in b)} "
-                     f"| {_refusing(a)} · {_refusing(b)} "
-                     f"| {' / '.join(_wait(r) for r in a + b)} "
-                     f"| {'yes' if person in done else '**no**: not counted'} |")
+        words = lambda rows: '; '.join(', '.join(r['words']) or '—' for r in rows) or '—'   # noqa: E731
+        lines += [f'**{pair_rule.who(person)}** ({person})' + ('' if person in done else ': not counted, ' + pair_row.why_not_counted({person: sides_})), '',
+                  f"- Right jobs: {_cell(a, 'right')} → {_cell(b, 'right')}", f"- Jobs found: {_cell(a, 'found')} → {_cell(b, 'found')}", f"- First relevant job, seconds: {_cell(a, 'first_s')} → {_cell(b, 'first_s')}",
+                  f'- First board words: {words(a)} → {words(b)}', f'- Boards that refuse our plain reader: {_refusing(a)} → {_refusing(b)}',
+                  f"- AI wait before: {' / '.join(_wait(r) for r in a) or '—'}", f"- AI wait after: {' / '.join(_wait(r) for r in b) or '—'}"]
+        if a and a[0].get('shown_on_both') is not None:   # Why (14 Nov 2026, sa for the owner: "Yes, judge each job once"; per person since 3 Jan 2027, when the wide table went): a job both sides showed was judged one time, so its verdict cannot differ between them
+            lines.append(f"- Judged once for both sides: {a[0]['shown_on_both']} jobs shown on both")
+        lines.append('')
     if not people_rows:
-        lines.append('| — | no side ran (the turn gave up, or a side failed before its search) | | | | | | **no** |')
-    lines.append('')
+        lines += ['No side ran: the turn gave up, or a side failed before its search.', '']
     drafts = {r.get('own_draft') for r in (json.loads(p.read_text()) for p in results.glob('*/person.json'))}
-    lines.append('Each side drafted its own search plan and searched twice: this PR changes the plan\'s producer.' if True in drafts
-                 else 'Same draft both sides: one search plan per person, made once, searched by main and the PR at the same minute.')
-    both = {person: sides_['main'][0]['shown_on_both'] for person, sides_ in sorted(people_rows.items()) if sides_['main'] and sides_['main'][0].get('shown_on_both') is not None}
-    if both:   # Why (14 Nov 2026, sa for the owner: "Yes, judge each job once"): the judge saw both sides' jobs together, so a job on both sides has one verdict
-        lines.append(f"Judged once for both sides: {sum(both.values())} jobs shown on both ({', '.join(f'{person}: {count}' for person, count in both.items())}); each has the same verdict on both sides.")
-    lines.append(f'A side whose broker wait p90 is over {VALID_P90_MS // 1000} s, with one refused AI call, a short AI call over {engine_calls.HUNG_SHORT_MS // 1000} s, or Free AI beside another AI is not valid (Codex and Claude together count): shown, not counted (start the pair again).')
+    lines += ["Each side drafted its own search plan and searched twice: this PR changes the plan's producer." if True in drafts else 'Both sides used the same search plan.', '',
+              f'A side is not counted when its AI wait (the slowest tenth) is over {VALID_P90_MS // 1000} s, an AI call was refused, a short AI call took over {engine_calls.HUNG_SHORT_MS // 1000} s, or Free AI answered beside another AI.']
     if any(r.get('shared') is False for rows in people_rows.values() for r in rows['main'] + rows['pr']):
-        lines.append("The draft's board proposal failed, so each side asked for its own boards: not counted (start the pair again).")
+        lines += ['', "The draft's board proposal failed, so each side asked for its own boards: not counted."]
     timed = [p.read_text(encoding='utf-8').strip() for p in sorted(results.glob('*.minutes.txt'))]
     if timed:
-        lines += ['', 'Minutes per part: ' + '; '.join(timed)]
+        lines += ['', 'Minutes per part:', '', *(f'- {line}' for line in timed)]
     if done:
-        lines += ['', 'Paste into the PR body (the PR check reads it):', '```', *(m['line'] for m in done.values()), '```']
-    # Why (14 Nov 2026, plan 3/5): the verdict starts the next pair from this line (tools/pr_verdict_pair.py): the head this pair measured (a later head whose search files did not change keeps its numbers) and its people (a head with no pending Moves line measures the same people again).
-    lines += ['', f'<!-- search-pair-meta {json.dumps({"sha": pr_sha, "people": sorted(people_rows)})} -->']
-    return '\n'.join(lines)
+        lines += ['', 'The right jobs as the description keeps them:', '', *(f"- {m['line']}" for m in done.values())]
+    return '\n'.join(lines + ['', '</details>'])
+
+
+def table(results, pr, main_sha, pr_sha, spread=usual, decision=None):
+    """The PR comment: the row's title, its short table and its one line on why, then the details fold. decision: the row's {title, summary} (pair_row.decide); none when another run owns the row."""
+    said = decision or {'title': f'The searches of #{pr} ended, and another run owns the result.', 'summary': ''}
+    text = pair_row.KEPT.sub('', re.sub(re.escape(pair_row.LINK) + r'[^)]*\)\n*', '', said['summary'].split('<details>')[0])).strip()   # the row's own text already holds the details
+    # Why (14 Nov 2026, plan 3/5): the verdict starts the next pair from this line (tools/pr_verdict_pair.py): the head this pair measured (a later head whose search files did not change keeps its numbers) and its people (a head with no pending line measures the same people again).
+    meta = f'<!-- search-pair-meta {json.dumps({"sha": pr_sha, "people": sorted(sides(results))})} -->'
+    return '\n'.join(['<!-- search-pair -->', f"### {said['title']}", '', *([text, ''] if text else []), details(results, main_sha, pr_sha, spread), '', meta])
 
 
 # The hold (plan docs/superpowers/plans/2026-11-13-search-pair.md 4/4; owner via sa, 13 Nov 2026: "we shoulndt do  by hand"): a "→ pending" Moves line makes ship hold the PR
-# (draft, "DONT MERGE" in its title, label HOLD_LABEL) and start this pair; the pair writes the numbers and lifts ONLY the hold ship set (the label), when no person fell
-# beyond their usual difference (7 jobs when it is not measured yet). A side not valid runs once more, then the pair reports and the hold stays.
+# (draft, "DONT MERGE" in its title, label HOLD_LABEL) and start this pair; the pair writes the numbers and lifts ONLY the hold ship set (the label), when its row is green (pair_rule.py).
 HOLD_LABEL = 'search-hold'
 PENDING_LINE = r'^(?P<lead>[ \t]*[-*]?[ \t]*)\**Moves:\**[ \t]*(?P<person>{person})\s+\S.*\d\S*\s*(?:→|->)\s*pending\s*\(.*$'   # the shape tools/pr-body-check.py PENDING reads
 
 
 def pending(body):
-    """The people of the body's pending Moves lines as a dispatch list: night people as numbers, profiles as ids; [] when none."""
+    """The people of the body's pending Improves and Moves lines as a dispatch list: night people as numbers, profiles as ids; [] when none."""
     out = []
-    for person in (m.group('person') for m in re.finditer(PENDING_LINE.format(person=r'p\d{1,2}|[a-z]\d{2}'), body or '', re.M)):
+    moves = [m.group('person') for m in re.finditer(PENDING_LINE.format(person=r'p\d{1,2}|[a-z]\d{2}'), body or '', re.M)]
+    for person in [one['person'] for one in pair_rule.named(body) if one['pending']] + moves:
         one = int(person[1:]) if re.fullmatch(r'p\d{1,2}', person) else person
         if one not in out:
             out.append(one)
@@ -235,67 +239,31 @@ NAMED_LINE = re.compile(r'^[ \t]*[-*]?[ \t]*\**Moves:\**[ \t]*(p\d{1,2}|[a-z]\d{
 
 
 def claims(body):
-    """The people the body's Moves lines name, pending or already numbered, as the ids the sides' folders use ('p3', 'b08'); empty for `Moves: nothing`. The PR claims a gain by naming them (pair_row.no_proven_gain)."""
+    """The people the body's Moves lines name, pending or already numbered, as the ids the sides' folders use ('p3', 'b08'); empty for `Moves: nothing`. The PR claims a gain by naming them (pair_row.decide), unless an Improves line names something else."""
     return {m.group(1) for m in NAMED_LINE.finditer(body or '')}
 
 
-COUNTED_LINE = re.compile(r'^[ \t]*[-*]?[ \t]*\**Moves:\**[ \t]*(p\d{1,2}|[a-z]\d{2}) right jobs (\S+) (?:→|->) (\S+) \(.*?usual difference (not measured yet|[\d.]+)\)', re.M)
+NOTHING_LINE = re.compile(r'^[ \t]*[-*]?[ \t]*\**Moves:\**[ \t]*nothing\b', re.M)
 
 
-def counted(body):
-    """{person: {before, after, d}} of the body's already numbered Moves lines (a first run wrote them): a second run that repeats only the people not valid then still sees a gain the first one proved."""
-    out = {}
-    for m in COUNTED_LINE.finditer(body or ''):
-        try:
-            out[m.group(1)] = {'before': float(m.group(2)), 'after': float(m.group(3)), 'd': None if m.group(4).startswith('not') else float(m.group(4))}
-        except ValueError:
-            continue
-    return out
-
-
-def settle(body, title, labels, done, ran, attempt, seen=None, rerun=()):
-    """What the pair does to its PR: {body, title, lift, verdict}. done: measured(); ran: the people dispatched (ids); attempt: 1 or 2;
-    seen: the people with any side that ran (default: ran), so a person whose search never started (the turn gave up) is not "not valid" and is not run again;
-    rerun: the people the row really dispatched again (pair_row.decide's rerun, empty when the dispatch failed): the one source of "runs once more" (Gitar on #4077)."""
-    body, verdict, fell = body or '', [], []
-    named, earlier = claims(body), counted(body)   # read before the numbers replace the pending lines
-    seen = set(ran if seen is None else seen)
+def settle(body, title, labels, done, ran, decision, seen=None, things=()):
+    """What the pair does to its PR: {body, title, lift, verdict}. done: measured(); ran: the people dispatched (ids); decision: the row's conclusion ('' when another run owns the row): the one source of the hold, so the two never disagree;
+    seen: the people with any side that ran (default: ran); things: the named things' numbers (pair_rule.improvements)."""
+    body, seen = body or '', set(ran if seen is None else seen)
     for person, m in done.items():
         body = re.sub(PENDING_LINE.format(person=re.escape(person)), lambda hit, line=m['line']: hit.group('lead') + line, body, flags=re.M)   # the bullet stays
-        tolerance = pair_row.band(m['d'])   # Why (13 Nov 2026, sa): 7 jobs while unmeasured, not 1: run 43498213279 gave 8 vs 15 for the same code (pair_row.py)
-        if m['before'] - m['after'] > tolerance:
-            fell.append(f"{person} fell {m['before']:g} → {m['after']:g} ("
-                        + (f"usual difference {tolerance:g})" if m['d'] is not None else f'usual difference not measured yet: {pair_row.BAND_FLOOR} jobs allowed)'))
-    invalid = [p for p in ran if p in seen and p not in done]
-    never = [p for p in ran if p not in seen]
-    ours = HOLD_LABEL in labels
-    # Why (13 Nov 2026, #3946 then #4044: a by-hand pair queued a third run on main's workflow by itself; since 1/3 every pair runs once more by itself through its row): settle only words the verdict.
-    # Why (Gitar on #4044): the run again is decided once, by pair_row.decide (every PR, once; owner via sa, 13 Nov 2026); this only words the verdict, and 3/3 deletes the hold path.
-    again = bool(ours and invalid and rerun and not fell)
-    still = pending(body)
-    every = {**earlier, **done}
-    flat = pair_row.no_proven_gain(every, {person: m['d'] for person, m in every.items()}, named) if not invalid and not never else []   # the row is red for it (pair_row.decide)
-    # Why (Gitar on #3967; 14 Nov 2026, owner: the pair's row is the verdict): the label is ship's hold; a PR retitled by hand keeps it until the numbers are in, then loses it with no title change.
-    #   It also stays while the row is red for no proven gain, so the hold and the row never disagree until the hold goes (5/5).
-    lift = ours and not fell and not flat and not still and not invalid and not never
-    head = 'Hold kept' if ours else 'Not held by ship (no "search-hold" label)'
+    body = pair_rule.filled(body, things)
+    ours, still = HOLD_LABEL in labels, pending(body)
+    # Why (Gitar on #3967; 14 Nov 2026, owner: the pair's row is the verdict): the label is ship's hold; a PR retitled by hand keeps it until the row is green, then loses it with no title change.
+    lift = ours and decision == 'success' and not still and all(p in done for p in ran if p in seen)
+    verdict = []
     if lift:
         title = re.sub(r'\s*DONT MERGE\s*', ' ', title, count=1).strip()
-        verdict.append('Hold lifted: every pending number is in and none fell beyond its usual difference; the PR is marked ready at READY.')
-    elif fell:
-        verdict.append(f'{head}: ' + '; '.join(fell) + '. Name the cause in the PR, or fix it and ship again.')
-    elif flat:
-        verdict.append(f"{head}: no proven gain for {', '.join(flat)} (none moved beyond the usual difference): close the PR, or name the gain by hand and merge with the ruleset override.")
-    elif never:
-        verdict.append(f"{head}: {', '.join(never)} never searched (the turn found no room at the broker, or the run failed first): start the pair again later.")
-    elif again:
-        verdict.append(f"Hold kept: {', '.join(invalid)} not valid; the pair runs once more for them.")
-    elif invalid:
-        verdict.append(f"{head}: {', '.join(invalid)} not valid" + (' twice' if ours else '') + ': start the pair again later, or write the number by hand.')
-    elif still and ours:
-        verdict.append('Hold kept: the body still has a pending number this pair did not run.')
-    elif not ours and done and 'DONT MERGE' in title:
-        verdict.append('Numbers written. The hold was not set by ship (no "search-hold" label): lift it by hand.')
+        verdict.append('The "DONT MERGE" mark is removed.')
+    elif ours:
+        verdict.append('The "DONT MERGE" mark stays until this check is green.')
+    elif done and 'DONT MERGE' in title and decision == 'success':
+        verdict.append('The "DONT MERGE" mark was not set by ship (no "search-hold" label): remove it by hand.')
     return {'body': body, 'title': title, 'lift': lift, 'verdict': verdict}
 
 
@@ -336,9 +304,6 @@ def main(argv):
     if command == 'minutes' and len(argv) == 5:
         minutes(argv[2], argv[3], argv[4])
         return 0
-    if command == 'table' and len(argv) == 6:
-        print(table(argv[2], argv[3], argv[4], argv[5]))
-        return 0
     if command == 'head' and len(argv) == 6:   # head <state> <measured sha> <now sha> <compare.json> -> "<moved 0|1> <newer 0|1>", what search-pair.yml's comment job reads
         moved, newer = head_verdict(argv[2], argv[3], argv[4], json.loads(Path(argv[5]).read_text(encoding='utf-8') or '{}'))
         print(f'{int(moved)} {int(newer)}')
@@ -348,8 +313,13 @@ def main(argv):
         if found:
             print(json.dumps(found))
         return 0
-    body_file = next((a[len('--body='):] for a in argv if a.startswith('--body=')), '')   # the PR's view.json: its body names the people whose gain the PR claims
-    argv = [a for a in argv if not a.startswith('--body=')]
+    flags = dict(a[2:].split('=', 1) for a in argv if re.match(r'--(body|row)=', a))   # body: the PR's view.json, whose body names what the PR claims; row: row.json, what `row` decided
+    argv = [a for a in argv if not re.match(r'--(body|row)=', a)]
+    load = lambda name: json.loads(Path(flags[name]).read_text(encoding='utf-8') or '{}') if name in flags and Path(flags[name]).exists() else {}   # noqa: E731
+    if command == 'table' and len(argv) == 6:
+        decided = load('row')
+        print(table(argv[2], argv[3], argv[4], argv[5], decision=None if decided.get('noop', True) else decided['api']['output']))
+        return 0
     if command == 'row' and len(argv) in (10, 11):   # row <dl> <people json> <newer 0|1> <rerun_failed 0|1> <old.json> <run id> <run url> <comment url>: the row after the pair ended (pair_row.next_row)
         rows = sides(argv[2])
         ran = sorted(set(json.loads(argv[3])), key=str)
@@ -357,20 +327,22 @@ def main(argv):
         old = json.loads(Path(argv[6]).read_text(encoding='utf-8') or '{}')
         event = {'kind': 'ended', 'run_id': argv[7], 'run_url': argv[8], 'comment_url': argv[9], 'done': done, 'ran': ran, 'seen': set(rows), 'spreads': {person: usual(person) for person in done},
                  'rows': rows, 'newer': argv[4] == '1', 'rerun_failed': argv[5] == '1',
-                 'claims': sorted(claims(json.loads(Path(body_file).read_text(encoding='utf-8') or '{}').get('body') if body_file and Path(body_file).exists() else ''))}
+                 'claims': sorted(claims(load('body').get('body'))), 'named': pair_rule.named(load('body').get('body')), 'nothing': bool(NOTHING_LINE.search(load('body').get('body') or ''))}
         out = pair_row.next_row(old, event)
-        # Why (14 Nov 2026, owner on #4187: "I don't see the actual run"): the row's own page is where "Details" lands, so the before/after table is in its summary too (the optional 11th argument: the comment's markdown).
-        if len(argv) == 11 and not out['noop'] and Path(argv[10]).exists() and 'output' in out['api']:
-            out['api']['output']['summary'] += '\n\n' + Path(argv[10]).read_text(encoding='utf-8').replace('<!-- search-pair -->', '').strip()
+        # Why (14 Nov 2026, owner on #4187: "I don't see the actual run"): the row's own page is where "Details" lands, so the run's details are in its summary too (the optional 11th argument: "<main sha> <pr sha>").
+        if len(argv) == 11 and not out['noop'] and 'output' in out['api']:
+            out['api']['output']['summary'] += '\n\n' + details(argv[2], *argv[10].split())
         out['rerun'] = [int(p[1:]) if re.fullmatch(r'p\d{1,2}', p) else p for p in out['rerun']]   # the dispatch's own form: night people as numbers, profiles as ids
         Path('row.json').write_text(json.dumps(out), encoding='utf-8')
         print(out['api'].get('output', {}).get('title', out.get('why', '')))
         return 0
-    if command == 'settle' and len(argv) in (6, 7):   # people: setup's matrix entries (each its id); an optional 7th: the row's real rerun (json list)
-        view = json.loads(Path(argv[3]).read_text(encoding='utf-8'))
-        ran = [entry['id'] for entry in json.loads(argv[5])]
+    if command == 'settle' and len(argv) == 5:   # people: setup's matrix entries (each its id)
+        view, decided = json.loads(Path(argv[3]).read_text(encoding='utf-8')), load('row')
         rows = sides(argv[2])
-        out = settle(view.get('body'), view.get('title') or '', [label['name'] for label in view.get('labels') or []], measured(rows), sorted(set(ran)), int(argv[4]), seen=set(rows), rerun=json.loads(argv[6]) if len(argv) == 7 else ())
+        done = measured(rows)
+        things = pair_rule.improvements(pair_rule.named(view.get('body')), done, rows, {person: m['d'] for person, m in done.items()})
+        out = settle(view.get('body'), view.get('title') or '', [label['name'] for label in view.get('labels') or []], done, sorted({entry['id'] for entry in json.loads(argv[4])}),
+                     '' if decided.get('noop', True) else decided['api'].get('conclusion', ''), seen=set(rows), things=things)
         Path('settle.json').write_text(json.dumps(out), encoding='utf-8')
         print('\n'.join(out['verdict']))
         return 0
