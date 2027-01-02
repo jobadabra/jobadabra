@@ -29,12 +29,12 @@ test('this computer is asked about first; Cancel signs nothing out', async () =>
   assert.equal(one.asked[0].cancelId, 1);
 });
 
-test('after a yes this computer is signed out; another device goes without a question; an unknown id does nothing', async () => {
+test('after a yes this computer is signed out; another device is asked about too; an unknown id does nothing', async () => {
   const one = setup();
   assert.deepEqual(await one.sign('there'), {ok: true});
   assert.equal((await one.sign('nobody')).ok, false);
   assert.deepEqual(await one.sign('here'), {ok: true, self: true});
-  assert.deepEqual([one.did, one.asked.length], [['remove there', 'drop', 'signOut', 'secret JOBADABRA_DEVICE_TOKEN '], 1]);
+  assert.deepEqual([one.did, one.asked.length], [['remove there', 'drop', 'signOut', 'secret JOBADABRA_DEVICE_TOKEN '], 2]);
 });
 
 test('signed out from elsewhere: the copy goes, then the token; a busy site changes nothing', async () => {
