@@ -46,3 +46,11 @@ test('facts() refuses an empty profile instead of giving one', async () => {
   const storage = {settings: () => ({store: 'sqlite'}), readText: () => '', secret: () => '', path: name => `/nowhere/${name}`};
   await assert.rejects(facts(storage), /no Profile/);
 });
+
+test('facts() refuses escaped marks and a table that lost a saved row, and takes a clean Profile', async () => {
+  const of = lines => ({settings: () => ({store: 'sqlite'}), secret: () => '', path: name => `/nowhere/${name}`, readText: name => (name === 'profile.md' ? `## 🛂 Work eligibility\n${lines}\n` : '')});
+  const clean = await facts(of('- Nationality: Romania\n- United States: No, needs sponsorship [per country]'));
+  assert.match(clean.work, /"US"/);
+  await assert.rejects(facts(of('- Nationality: Romania\n- United States: No, needs sponsorship \\[per country\\]')), /escaped marks/);
+  await assert.rejects(facts(of('- Nationality: Romania\n- United States: No, needs sponsorship')), /missing from the table/);   // a row that lost its mark
+});
