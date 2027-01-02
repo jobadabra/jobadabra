@@ -162,6 +162,12 @@ export function afterMoveBack(storage) {
   storage.saveSettings({storeCopiedAt: null});
 }
 
+/** The data just came back to this computer: what is kept of the copy from before the move is dropped, also when nothing was ever sent from there. */
+export function noteMoveBack(storage) {
+  storage.writeText(STATE_FILE, JSON.stringify({moved_home: true}));
+  afterMoveBack(storage);
+}
+
 // A move of the data, either way, gives the account another store: what was sent and the store's id are the old one's.
 function load(storage, yes) {
   const state = keptState(storage), moved = movedHere(storage), switched = switchedFrom(storage, state);

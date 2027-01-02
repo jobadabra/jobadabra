@@ -14,6 +14,7 @@ import * as poolShare from './pool-share.js';
 import * as reminders from './interview-reminders.js';
 import {notificationLanguage} from './notification-language.js';
 import * as runHistory from './run-history.js';
+import {refreshRights} from './rights-refresh.js';
 import * as startupMove from './startup-move.js';
 import * as telegramCloud from './telegram-cloud.js';
 import * as viewCache from './view-cache.js';
@@ -72,6 +73,7 @@ export function registerBackgroundHandlers(ctx) {
     const interruptedByUpdate = takeUpdateRecovery(storage, updatedAtStart);
     if (updatedAtStart) backgroundApplyFor(storage).markUpdatedStart(interruptedByUpdate);   // before any poll can hand a held job over as "closed"
     lookForCutOff({storage, moves, touchJobs, toWindow});
+    void moves.catch(() => {}).then(() => refreshRights(storage)).then(done => { if (done) appLog('profile', 'the work rights copy was corrected'); }).catch(error => appLog('profile', `the work rights copy was not looked at: ${error.message}`));
     // A confirmed Send the store did not take is written again until it does (lib/owed-sends.js), also after a restart: this timer's first round is 30 s after the start.
     watchStalled(() => settleOwed(storage, markAppliedOf(storage)), {onError: error => appLog('extension', `unsaved Sends not looked at: ${error.message}`)});
     // Stalled press (2026-10-29, owner): a press with no reply 3 minutes on is handed to the person by the app's own timer, extension open or not (guard test/unit/main/stalled-press-wired.test.js).

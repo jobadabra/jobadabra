@@ -181,3 +181,18 @@ test('the new question shown before the first round: the older yes is gone alrea
     }
   } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
 });
+
+test('a phone that disconnected itself takes its kept "Turn off" with it: our site no longer has it, so it is not asked for ever', async () => {
+  const before = process.env.JOBADABRA_SERVER_STORE;
+  process.env.JOBADABRA_SERVER_STORE = '1';
+  try {
+    const one = computer(), asked = [];
+    one.storage.writeText('phone-link.sealed', one.storage.seal(JSON.stringify({phones: [{id: PHONE}], key: null, past: [], taken: {}, n: 0, owed: [], all: false, used: true})));
+    const app = createPhoneLink({storage: one.storage, lists: async () => null, twin: () => false, hasKey: () => true, call: async () => ({ok: true, phones: []}),
+      account: async (_, route, {body}) => { asked.push(body); return {ok: false, status: 404, error: ''}; }});
+    await app.storeAccess(PHONE, false);
+    await app.settle();
+    await app.sendWaiting();
+    assert.deepEqual([storeAsk.leaving(one.storage), app.view().phones, asked.length], [[], [], 1]);
+  } finally { if (before === undefined) delete process.env.JOBADABRA_SERVER_STORE; else process.env.JOBADABRA_SERVER_STORE = before; }
+});

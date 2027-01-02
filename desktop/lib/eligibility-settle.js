@@ -53,7 +53,7 @@ export async function settle(storage, {ai = {}, fetcher, copy = saveCopy, now = 
   storage.saveSettings({eligibilityFold: foldRecord(storage, {changed: concluded, before: lines, now})});
   await sections.save(storage, 'eligibility', next, fetcher);
   const back = (await sections.read(storage, fetcher)).eligibility || [];
-  if (linesSig(back) !== linesSig(next.filter(line => String(line.value ?? '').trim()))) {   // read back, else all goes back (lib/profile-move.js)
+  if (linesSig(back.filter(line => String(line.value ?? '').trim())) !== linesSig(next.filter(line => String(line.value ?? '').trim()))) {   // read back, else all goes back (lib/profile-move.js)
     await sections.save(storage, 'eligibility', lines, fetcher);
     storage.saveSettings({eligibilityFold: prior});   // the earlier Undo stays
     throw new Error('Work eligibility did not save as concluded; your lines are as they were');

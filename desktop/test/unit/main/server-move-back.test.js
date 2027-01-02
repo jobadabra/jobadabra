@@ -9,6 +9,7 @@ import * as pause from '../../../lib/moving-pause.js';
 import {moveBackToThisComputer} from '../../../lib/server-move-back.js';
 import {finishMove, standing} from '../../../lib/server-move.js';
 import {createStorage} from '../../../lib/storage.js';
+import {STATE_FILE} from '../../../lib/store-push.js';
 
 const DONE = {ok: true, counts: {applications: 2}, held: {applications: 2}, joined: [], left: []}, OK = {ok: true}, GONE = {ok: false, status: 0};
 function home(settings = {}) {
@@ -37,6 +38,12 @@ test('copied while the person works; the account is closed only for the comparis
   assert.deepEqual(asked, [{args: ['--from', 'server', '--to', 'sqlite'], move: undefined, paused: false}, {args: ['--from', 'server', '--to', 'sqlite'], move: id, paused: true}]);
   assert.deepEqual(calls, [['begin', 'mac', id, true], ['commit', '', id, true]]);
   assert.equal(fs.readFileSync(path.join(done.backup, 'data/tracker.sqlite'), 'utf8'), 'from before');
+});
+
+test('the way back before anything was sent from there forgets the old copy\'s id: the next round does not wait six hours as for a stranger\'s', async () => {
+  const storage = home({storeId: 'the-copy-from-before-the-move', storeCopiedAt: 'before'}), {options} = world(storage);
+  assert.equal((await moveBackToThisComputer(storage, options)).ok, true);
+  assert.deepEqual([storage.settings().storeId, storage.settings().storeCopiedAt, JSON.parse(storage.readText(STATE_FILE))], ['', null, {moved_home: true}]);
 });
 
 test('stopped at any point before the end: still on our servers, this computer\'s files untouched, and the account takes changes again', async () => {
