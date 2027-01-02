@@ -68,6 +68,7 @@ const FOLD_SETTERS = {
   'pages/experience-profile.js': 'remembers the person\'s toggle per card',
   'pages/job-preferences.js': 'remembers the person\'s toggle per side',
   'pages/activity.js': 'the person\'s View technical log press',
+  'pages/always-on-choice.js': 'More under Always on: opened only for a sentence that is not on screen yet, never on a refresh with the same one',
   'pages/activity-render.js': 'only when another run is shown (dataset.for), and an empty log has nothing to open',
   'pages/nav.js': 'opens what the person asked to go to',
   'pages/strategy-cards.js': 'opens the card the person asked to go to',
