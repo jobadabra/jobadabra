@@ -77,6 +77,18 @@ def beyond(tracker):
     return tracker.__dict__.setdefault('_beyond', set())
 
 
+class Noted:
+    """What the store's pages showed while they were read, for the move: a mixin of NotionStores."""
+
+    def files_seen(self):
+        """The pictures and files read on pages so far (files_seen above)."""
+        return files_seen(self.applications.tracker)
+
+    def beyond(self):
+        """Pages whose own last edit does not tell whether what was read from them changed (beyond above): known once they were read."""
+        return beyond(self.applications.tracker)
+
+
 class Page:
     """One page's blocks, each level asked of Notion once."""
 
