@@ -1,7 +1,7 @@
 // The popup picks the best N jobs by fit that were not checked before (owner, 30 Oct 2026), and each read's chip says its mode, never a guess (lib/apply-triage-pick.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {chipOf, estimateOf, pickForTriage, pickWhenFresh} from '../../../renderer/apply-triage-pick.js';
+import {chipOf, estimateOf, pickForTriage, pickWhenFresh, rowChipOf} from '../../../renderer/apply-triage-pick.js';
 import {startable} from '../../../lib/apply.js';
 import {listReady, startListRead} from '../../../renderer/pages/jobs-state.js';
 
@@ -187,4 +187,22 @@ test('a job with an application at work says its step, never the earlier check\'
   // Why-changed: these two said a sentence and "In a session" — owner, 23 Dec 2026, on the picture of the new rows: "yes"; the row's status and button say it.
   assert.equal(said({stage: 'needs', step: ['Continue', {fresh: true}]}), '', 'nothing particular to do: no mark, and still not the old check');
   assert.equal(said({stage: 'filling', step: null}), '', 'the app is still filling: no step for the person');
+});
+
+// Why (2 Jan 2027, the owner's app on 0.9.129): one job read "5 answers needed" on Jobs and "1 question" under Applying; 4 of the 5 only the application's own form takes.
+test('a checked job has one count on Jobs and under Applying: what can be answered here', async () => {
+  const {askedHere} = await import('../../../renderer/apply-readiness-view.js');
+  const answer = (label, formOnly) => ({kind: 'answer', label, asked: label, ...(formOnly ? {formOnly: true} : {})}), detail = label => ({kind: 'detail', label, asked: label});
+  const read = missing => ({simple: true, eligible: true, captcha: false, login: false, accountCreation: false, questions: missing.map(item => ({label: item.label, required: true})), match: {missing, unjudged: 0, unnamed: 0}});
+  for (const [missing, count] of [
+    [[answer('A', true), answer('B', true), answer('C'), answer('D', true), answer('E', true)], 1],
+    [[detail('Notice period'), answer('C'), answer('D', true)], 2],   // both drawers count
+    [[answer('C'), answer('D')], 2],
+    [[answer('A', true), answer('B', true)], 0],
+  ]) {
+    const job = read(missing), chip = chipOf(job);
+    assert.equal(askedHere(job)?.count || 0, count);
+    assert.equal(Number((chip.short || '').match(/\d+/)?.[0] || 0), count, chip.short);
+    assert.equal(rowChipOf(job).short.match(/\d+/)?.[0] ?? '0', String(count), rowChipOf(job).short);
+  }
 });

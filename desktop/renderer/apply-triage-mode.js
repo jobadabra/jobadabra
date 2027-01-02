@@ -12,6 +12,12 @@ export const needsMatch = read => readsQuestions(read) && read.questions?.length
 /** A read's required questions and the positions of choice controls and consent-capable controls. Every caller of the match builds its input here. */
 export const askedOf = (url, read) => ({url, questions: read.questions, ...(read.picks?.length ? {picks: read.picks} : {}), ...(read.consentControls?.length ? {consentControls: read.consentControls} : {})});
 
+/**
+ * Whether the person can answer an open item of a check here: not what only the application's own form takes (a consent, a one-job question). The one rule of every
+ * "answers needed" count. Why (2 Jan 2027, seen on 0.9.129): one job read "5 answers needed" on Jobs and "1 question" under Applying.
+ */
+export const answerableHere = item => !item?.formOnly;
+
 /** The two saved settings a consent depends on, read one way: an absent one is on. */
 export const consentSettings = settings => ({acceptConsents: settings?.acceptConsents !== false, clickDropdowns: settings?.clickDropdowns !== false});
 /**

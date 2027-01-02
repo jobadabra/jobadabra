@@ -106,6 +106,31 @@ def plain_text(parts):
     return ''.join(_content(part) for part in parts or [])
 
 
+# ---------- a page as the AI reads it in Notion ----------
+
+def page_text(blocks, rows, words=plain_text):
+    """Headings, paragraphs, lists and table rows as plain text (Tracker.page_text). rows(table block) -> its row blocks; words(rich text) -> str."""
+    lines = []
+    for block in blocks:
+        kind = block['type']
+        body = block.get(kind, {})
+        if kind.startswith('heading_'):
+            lines.append('\n' + '#' * int(kind[-1]) + ' ' + words(body.get('rich_text')))
+        elif kind in ('paragraph', 'quote', 'callout'):
+            lines.append(words(body.get('rich_text')))
+        elif kind in ('bulleted_list_item', 'numbered_list_item', 'to_do'):
+            lines.append('- ' + words(body.get('rich_text')))
+        elif kind == 'table':
+            for row in rows(block):
+                lines.append(' | '.join(words(cell) for cell in row['table_row']['cells']))
+    return '\n'.join(line for line in lines if line.strip()).strip()
+
+
+def as_in_notion(markdown):
+    """A moved text as Notion's page gave it to the AI: the same words without the move's escapes and spacing. What was made from the page is recognised by it (src/ai/score.py)."""
+    return page_text(to_blocks(markdown), lambda table: table['table']['children'])
+
+
 # ---------- records: the app's own JSON, never Markdown ----------
 # Why (21 Dec 2026, seen live): a background run's JSON went through the Markdown codec below, and a list in it came back as `\[…\]`. It no longer parsed, so a reopened application was
 # refused at every poll and stood still for good. Text written as Markdown before that date is held by Notion as it was, so to_record reads it too.

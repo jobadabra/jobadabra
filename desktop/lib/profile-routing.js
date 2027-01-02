@@ -11,12 +11,34 @@ const digest = value => createHash('sha256').update(JSON.stringify(value)).diges
 const contentKey = line => unsureKey({...line, page: ''});
 const sourceKey = line => JSON.stringify([line.page, line.context, contentKey(line)]);
 const lineText = line => line.label ? `${line.label}: ${line.value}` : line.value;
+const placeKey = (line, destination) => JSON.stringify([line.page, contentKey(line), destination]);
 const ownLines = (outline, page) => {
   const paths = contexts(outline);
   return itemsOf(outline, page, {includeOwned: true}).map(line => ({...line, context: paths.get(line.id.slice(page.length + 1)) || []}));
 };
 const read = async opened => Object.fromEntries(await Promise.all(['profile', 'answers'].map(async page => [page, await opened.page(page).outline()])));
 const linesOf = outlines => Object.entries(outlines).flatMap(([page, outline]) => ownLines(outline, page));
+
+// Why (2 Jan 2027): a line that did not read back where it was put waits until it or that heading changes, else every Jobs load copied it and paid for the AI again.
+function stuckLines(saved, outlines, lines) {
+  const places = new Set(Object.values(outlines).flatMap(outline => outline.filter(each => each.type?.startsWith('heading_')).map(each => JSON.stringify(contexts(outline).get(each.id)))));
+  const entries = saved.filter(entry => places.has(entry.path) && lines.some(line => placeKey(line, entry.path) === entry.key));
+  return {
+    entries,
+    holds: line => entries.some(entry => placeKey(line, entry.path) === entry.key),
+    add: (lines, sources, to) => {
+      const path = JSON.stringify(to);
+      entries.push(...lines.filter(line => sources.has(sourceKey(line))).map(line => ({key: placeKey(line, path), path})));
+      log('profile', 'a saved line did not read back where it was put; it stays where it was', {lines: sources.size});
+    },
+  };
+}
+/** Removes the line we just added under the heading (never one that was there), only when it is the one new block of the page. */
+async function takeBack(page, headingId, before, existed) {
+  if (existed) return;
+  const after = await page.outline(), at = after.findIndex(each => each.id === headingId);
+  if (after.length === before.length + 1 && at >= 0) await page.remove(after[at + 1], {ifUnchanged: true});
+}
 
 /** Join concurrent reads. The in-memory retry timer holds only a digest/deadline, never a second source of applicant data. */
 export function organize(storage, options = {}) {
@@ -33,9 +55,10 @@ async function route(storage, {fetcher, ai = {}, now = new Date(), copy = saveCo
   if (!fresh.length && retry?.stamp === stamp && now.getTime() < retry.after) return empty;
   const opened = openStore(storage, {fetcher, cache: false}), outlines = await read(opened);
   const wanted = new Set(pending.map(unsureKey)), freshIds = new Set(fresh.map(line => line.id));
-  const candidates = linesOf(outlines).filter(line => wanted.has(unsureKey(line)) || freshIds.has(line.id));
-  if (!candidates.length) return empty;
   const catalogue = destinations(outlines), byId = new Map(catalogue.map(each => [each.id, each]));
+  const lines = linesOf(outlines), stuck = stuckLines(storage.settings().profileStuck || [], outlines, lines);
+  const candidates = lines.filter(line => (wanted.has(unsureKey(line)) || freshIds.has(line.id)) && !stuck.holds(line));
+  if (!candidates.length) return empty;
   const judged = await judge(candidates, ai, {destinations: catalogue});
   // The person may have edited a line while the model answered. A stale decision must never recreate that previous value.
   const current = linesOf(await read(opened)), live = new Set(current.map(sourceKey));
@@ -84,9 +107,14 @@ async function route(storage, {fetcher, ai = {}, now = new Date(), copy = saveCo
     if (!(await liveSources()).length) continue;
     const target = {...line, page: destination.page, context: destination.path}, targetKey = sourceKey(target);
     const existed = ownLines(outline, destination.page).some(each => sourceKey(each) === targetKey);
+    const before = await page.outline();
     if (!existed) await page.insertAfter(heading.id, [lineText(line)]);
     const targetExists = async () => ownLines(await page.outline(), destination.page).some(each => sourceKey(each) === targetKey);
-    if (!await targetExists()) throw Error('The saved-line destination did not read back; originals were kept');
+    if (!await targetExists()) {   // our copy goes again, the originals stay, and the other lines go on
+      await takeBack(page, heading.id, before, existed);
+      stuck.add(candidates, sources, destination.path);
+      continue;
+    }
     let removed = 0;
     // Re-read after every removal: Markdown IDs are line numbers and a person can edit Notion between requests.
     for (const identity of sources) {
@@ -110,7 +138,7 @@ async function route(storage, {fetcher, ai = {}, now = new Date(), copy = saveCo
     const matches = candidates.filter(line => unsureKey(line) === unsureKey(entry));
     return !matches.length || matches.some(line => !handled.has(sourceKey(line)));
   });
-  storage.saveSettings({profileUnsure: remaining});
+  storage.saveSettings({profileUnsure: remaining, profileStuck: stuck.entries});
   clarity.record(storage, candidates, judged, {now, present: linesOf(await read(opened)), rubric: true});
   retried.set(storage.dir, {stamp: digest(remaining), after: now.getTime() + DAY});
   log('profile', 'unplaced lines organized from validated AI destinations', {requestedBy: 'saved questions read', sources: candidates.length, moved, remaining: remaining.length, stale: candidates.filter(line => !live.has(sourceKey(line))).length});
