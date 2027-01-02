@@ -48,7 +48,7 @@ import {sessionsNamedIn, sessionsWithTab} from './session-tab.js';
 import {sharedCheck} from './shared-check.js';
 import {ownSecretHints} from './secrets.js';
 import {withAccounts, withCompanies, withoutHost} from './site-accounts.js';
-import {isTwin} from './twin.js';
+import {isTwin} from './twin.js'; import {calledOff, phoneFiller, setPhoneFiller} from './phone-apply.js';
 import {OUTCOME_STAGES as BOARD_STAGES} from '../renderer/jobs-board-rules.js';
 import {demoFormsOpen, demoPath, demoTriageMatch, demoTriageRead, blocked} from './demo.js';
 import {compareReads, matchReads} from './triage-match.js';
@@ -114,7 +114,7 @@ export function registerApplyHandlers(ctx) {
   // Why (7 Nov 2026, owner's 0.9.13 retest): old extension code filled the forms and nothing said so; a press that opens Chrome says it ('' when the copy is current or unknown). Not for the hidden browser: it carries its own copy.
   const withNote = result => (result?.ok ? {...result, extensionNote: staleNote()} : result);
   const needExtension = () => (DEMO ? null : extensionGate());   // a Chrome form with no extension to fill it: install it first (lib/extension-gate.js)
-  const background = givenBackground || backgroundApplyFor(storage);   // a test hands in a controller over a fake store and browser
+  const background = givenBackground || backgroundApplyFor(storage); setPhoneFiller(phoneFiller({DEMO, allowanceBlock, aiNeeded, applyRunner, background, needsNotion, storage, clock, prepare: asked => readiness.applyReadiness(jobOf(asked), {notices: 'all'}), held: url => batches.current()?.state === 'preparing' || checkFirst.holds(url)}));   // a test hands in a controller over a fake store and browser; the iPhone's Apply (lib/phone-apply.js)
   server.setVisitRoute('/extension/background-apply', payload => background.handle(payload));
   // Apply readiness (R1, spec 2026-11-07-apply-readiness-design.md): ONE step per job, its kit when missing, then its stored form check or one fresh read in the hidden browser (lib/apply-readiness.js). The demo has no hidden browser or store: it reads what settings.demoTriageReads names (lib/demo.js).
   const matchLogged = withinLimit(asked => matchReads(storage, asked).catch(error => { appLog('apply', 'triage: the question match failed', {error: String(error?.message || error).slice(0, 300)}); return {}; }));   // one matcher, one time limit and one log line for every caller
@@ -145,7 +145,7 @@ export function registerApplyHandlers(ctx) {
   ipcMain.handle('triageCancel', () => { readiness.cancel(); return background.cancelTriage(); });
   // A Full automation batch checks its forms first, then the person confirms the split (spec 2026-11-07-full-automation-check-first; owner, 7 Nov 2026): the held batches and their reads live in the app (lib/apply-check-first.js).
   // storedCheck(job): the check prepared with the job's kit, fresh, or null: Apply readiness's own reader (lib/apply-readiness.js), unless a test hands one in.
-  const checkFirst = createCheckFirst({stored: storedCheck, match: matchHeld, read: job => (DEMO ? demoTriageRead(storage.settings(), job.url) : readiness.applyReadiness(jobOf(job)).then(done => done.check, error => { appLog('apply', 'readiness: the held batch read failed', {error: String(error?.message || error).slice(0, 200)}); return null; })),   // Why (8 Nov 2026, R2): the held batch's read goes through the same step, so a stored check is reused instead of a second form read (a fresh simple form is stored only once a question match judged it)
+  const checkFirst = createCheckFirst({calledOff, stored: storedCheck, match: matchHeld, read: job => (DEMO ? demoTriageRead(storage.settings(), job.url) : readiness.applyReadiness(jobOf(job)).then(done => done.check, error => { appLog('apply', 'readiness: the held batch read failed', {error: String(error?.message || error).slice(0, 200)}); return null; })),   // Why (8 Nov 2026, R2; 2 Jan 2027): the held batch's read goes through the same step, so a stored check is reused instead of a second form read (a fresh simple form is stored only once a question match judged it); one the person or the phone called off is left out (calledOff)
     settings: () => storage.settings?.(), enqueue: (jobs, mode, batch, eligibility) => background.enqueue(jobs, mode, batch, eligibility), openInChrome: jobs => applyRunner.openInChrome(storage, jobs, {move: chromeMove(storage)}), chromeBlocked: needExtension});
   const holdForCheck = async (jobs, batch, eligibility) => {
     const can = await background.canQueue('auto', batch, jobs);   // the batch's own Full automation confirmation, the browser and free slots, refused before the check with enqueue's own answer
@@ -229,7 +229,7 @@ export function registerApplyHandlers(ctx) {
     return hidden ? started : withNote(started);
   };
   ipcMain.handle('apply', (_, options) => applyBatch(options));
-  ipcMain.handle('applyBatchStop', () => batches.stop());   // the batch card's Stop (renderer/pages/sessions.js)
+  ipcMain.handle('applyBatchStop', () => { const codes = batches.current()?.jobCodes; calledOff({codes, all: !codes?.length}); return batches.stop(); });   // the batch card's Stop (renderer/pages/sessions.js)
   ipcMain.handle('applyBatchForget', () => batches.forget());   // the card of a batch that ended with the app: Start again opened the Apply dialog
   ipcMain.handle('applyBatchState', () => batches.current());   // a window that opens or reloads mid-batch draws its card
   ipcMain.handle('applyOne', async (_, url, details, pick) => {
