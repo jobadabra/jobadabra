@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from src import hosted_database
 from src.ai import insights
@@ -28,6 +29,12 @@ class HostedReportTests(unittest.TestCase):
         self.assertIn('Weekly report', said)
         ops = [op for op in hosted_database.record_ops(folder, before, RECORDS) if op['table'] == 'insights']
         self.assertIn(('insight-week-2027-01', 'Weekly report'), [(op['id'], op['set']['category']) for op in ops])
+
+    def test_a_save_numbers_its_parts_and_its_commit_says_how_many(self):
+        sent = []
+        with mock.patch.object(hosted_database, 'OPS', 1):
+            hosted_database._save('https://x/api/store/run', 'token', [{'opId': 'a'}, {'opId': 'b'}], lambda url, token, body: sent.append(body))
+        self.assertEqual([(b['part'], b.get('parts'), b.get('commit')) for b in sent], [(1, None, None), (2, 2, True)])
 
 
 if __name__ == '__main__':

@@ -68,7 +68,8 @@ def _save(url, token, ops, call):
     save = uuid.uuid4().hex
     parts = list(batches(ops))
     for number, part in enumerate(parts, 1):
-        call(url, token, {'save': save, 'ops': part, **({'commit': True} if number == len(parts) else {})})
+        # The site refuses a save whose parts are not numbered, and a commit that does not say how many there were (api/store-run.js).
+        call(url, token, {'save': save, 'part': number, 'ops': part, **({'commit': True, 'parts': len(parts)} if number == len(parts) else {})})
 
 
 def save_memory(site, token, ops, call=_call):
