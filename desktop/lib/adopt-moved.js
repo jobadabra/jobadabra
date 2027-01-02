@@ -4,6 +4,7 @@
 // Guard: test/unit/main/adopt-moved.test.js.
 import fs from 'node:fs';
 import path from 'node:path';
+import {ADOPT} from '../renderer/adopt-switch.js';
 import {filesThatGo} from './data-sorted.js';
 import {log as appLog} from './log.js';
 import * as pause from './moving-pause.js';
@@ -12,7 +13,7 @@ import {moveCall} from './store/move-calls.js';
 import {TEXT_FILES} from './store/text-files.js';
 import {consentState} from './store-consent.js';
 
-export const ADOPT = {on: false};
+export {ADOPT};
 
 const TABLES = ['applications', 'matches', 'events', 'interviews', 'insights', 'employers', 'agent_runs'];
 

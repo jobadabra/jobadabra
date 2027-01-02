@@ -2,6 +2,7 @@
 // Why (owner, 30 Dec 2026, asking why Gmail and Notion were not connected after the import): sign-ins never travel in a backup, and the app only said so where each one was missing.
 // Only what the person used is listed. After a restore from our servers (`servers`, lib/restore.js) nobody here knows that: the settings that said it were on the lost computer, so Gmail and Telegram are listed until
 // they are connected or the list is hidden (1 Jan 2027: it named only the AI and the CV). Automatic applying is not: its words say that it was on. The Built-in AI is left out: its key comes back by itself (#5450).
+import {ADOPT} from './adopt-switch.js';
 import {autoConfirmed} from './apply-settings-model.js';
 
 /**
@@ -12,7 +13,7 @@ export function leftToReconnect({settings = {}, secrets = {}, hasCv = false, aiW
   const list = settings.afterImport;
   if (!list) return [];
   return [
-    settings.store === 'server' && !secrets.JOBADABRA_DEVICE_TOKEN && 'account',   // Why (2 Jan 2027): a backup of a moved account opened on another computer looked empty, with no word why
+    ADOPT.on && settings.store === 'server' && !secrets.JOBADABRA_DEVICE_TOKEN && 'account',   // Why (2 Jan 2027): a backup of a moved account opened on another computer looked empty, with no word why
     !aiWorks && 'ai',
     notion === false && 'notion',
     !hasCv && notion !== false && 'cv',   // a CV kept in Notion comes back with it

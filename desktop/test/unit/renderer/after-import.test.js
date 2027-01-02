@@ -1,6 +1,7 @@
 // Focus → "Your data is back": only what the person used and is still missing is listed (renderer/after-import-model.js), and every row has its words in each language.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {ADOPT} from '../../../renderer/adopt-switch.js';
 import {leftToReconnect} from '../../../renderer/after-import-model.js';
 import {messages} from '../../../i18n/catalogs/pages/after-import.js';
 
@@ -42,6 +43,9 @@ test('every row has its line in all seven languages, and a title unless it is a 
 });
 test('a moved account\'s backup on a computer that is not signed in says so first, until it signs in', () => {
   const moved = {store: 'server', afterImport: {mode: false, times: false}}, known = {hasCv: true, aiWorks: true};
+  assert.deepEqual(leftToReconnect({settings: moved, ...known}), [], 'switched off: Settings would show no sign-in to point at');
+  ADOPT.on = true;
   assert.deepEqual(leftToReconnect({settings: moved, ...known}), ['account']);
   assert.deepEqual(leftToReconnect({settings: moved, secrets: {JOBADABRA_DEVICE_TOKEN: true}, ...known}), []);
+  ADOPT.on = false;
 });
