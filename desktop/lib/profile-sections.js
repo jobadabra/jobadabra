@@ -2,6 +2,7 @@
 // Languages. Each is a heading on the Profile page with "Label: value" lines under it, the shape of 📇 Contact details (lib/contact.js), on every store
 // (lib/store): the Profile stays one page, so a value moved here never leaves it. Forms and Strategy read these facts from here: one source per value.
 // Guarded by test/unit/main/profile-sections.test.js.
+import {t} from '../i18n/detail-notices.js';
 import {answerSaved} from './saved-answers.js';
 import {openStore} from './store/index.js';
 import {splitMark, withMark} from '../renderer/question-kind.js';
@@ -50,17 +51,39 @@ export async function read(storage, fetcher) {
   return Object.fromEntries(Object.keys(SECTIONS).map(key => [key, (found[key]?.lines || []).map(line => parseLine(line.text)).filter(item => item.label)]));
 }
 
-// The section's lines replaced by these items ({label, value, kind?}); its heading is added at the end of the page the first time.
+/** The text an item is written as. */
+export const lineFor = item => withMark(`${String(item.label).replace(/[\s:]+$/, '').trim()}: ${String(item.value).trim()}${String(item.note || '').trim() ? ` (note: ${String(item.note).trim()})` : ''}`, {kind: item.kind || 'text'});
+
+const words = text => String(text || '').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+const LIMIT = 1900;   // a Notion bullet is cut there (lib/notion-read.js)
+/** Whether a {label, value} written as a line reads back as itself, with no word cut or taken for a mark or a note. */
+export function holds(item) {
+  const line = lineFor(item), back = parseLine(line);
+  return line.length <= LIMIT && words(back.value) === words(item.value) && words(back.label) === words(String(item.label).replace(/[\s:]+$/, ''));
+}
+const labelKey = label => words(String(label || '').replace(/[\s:]+$/, ''));
+
+// The section's facts replaced by these items ({label, value, kind?}); its heading is added at the end of the page the first time.
+// The new lines go in first and are read back, and only then do the old ones go: cut off or refused anywhere, nothing is lost (2 Jan 2027: a move's pause between
+// a removal and the insert would have dropped the section). A line with no "label: value" that no item rewrites is a person's own and stays.
 export async function save(storage, key, items, fetcher) {
   if (!SECTIONS[key]) throw new Error(`"${key}" is not a Your details section`);
   const page = profile(storage, fetcher);
-  const found = grouped(await page.blocks())[key];
-  for (const line of [...(found?.lines || [])].reverse()) await page.remove(line);   // last first: this Mac's ids are line numbers
-  const lines = (items || []).filter(item => item?.label && String(item.value ?? '').trim()).map(item => withMark(`${String(item.label).replace(/[\s:]+$/, '').trim()}: ${String(item.value).trim()}${String(item.note || '').trim() ? ` (note: ${String(item.note).trim()})` : ''}`, {kind: item.kind || 'text'}));
+  const section = async () => grouped(await page.blocks())[key];
+  const found = await section();
+  const lines = (items || []).filter(item => item?.label && String(item.value ?? '').trim()).map(lineFor);
+  const named = new Set((items || []).filter(item => item?.label && String(item.value ?? '').trim()).map(item => labelKey(item.label)));
   // Why (#3850, owner 12 Nov 2026): a written section is a saved answer, which compares the stored form checks again (lib/saved-answers.js, 13 Dec 2026); Work eligibility, where work rights live, also refreshes the engine's copy (lib/work-rights.js).
   const written = () => { if (key === 'eligibility') writeRights(storage, lines.map(parseLine)); answerSaved(storage); return lines; };
-  if (!lines.length) return written();
-  const heading = found?.heading.id || await page.appendHeading(SECTIONS[key]);
-  await page.insertAfter(heading, lines);
+  let old = found?.lines || [];
+  if (lines.length) {
+    const heading = found?.heading.id || await page.appendHeading(SECTIONS[key]);
+    await page.insertAfter(heading, lines);
+    const now = (await section())?.lines || [];   // read again: on this computer and our servers a line's id is its number, which the insert moved
+    if (lines.some((line, at) => words(now[at]?.text) !== words(line.slice(0, LIMIT)))) throw Object.assign(new Error(t('detailNotice.saveFailed')), {notInPlace: true});
+    old = now.slice(lines.length);
+  }
+  const replaced = line => { const item = parseLine(line.text); return !!item.label && (!!item.value || named.has(labelKey(item.label))); };
+  for (const line of old.filter(replaced).reverse()) await page.remove(line);   // last first: line numbers above stay
   return written();
 }
