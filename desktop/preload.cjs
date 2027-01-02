@@ -145,7 +145,7 @@ contextBridge.exposeInMainWorld('pilot', {
   onLinkedinImportStep: callback => ipcRenderer.on('linkedinImportStep', (_, step) => callback(step)),
   linkedinJobsState: call('linkedinJobsState'), linkedinJobsAsked: call('linkedinJobsAsked'), linkedinJobsAnswer: call('linkedinJobsAnswer'), linkedinJobsConnect: call('linkedinJobsConnect'), linkedinJobsSignIn: call('linkedinJobsSignIn'), linkedinJobsOn: call('linkedinJobsOn'), linkedinJobsOff: call('linkedinJobsOff'),
   alwaysOnGmailState: call('alwaysOnGmailState'), alwaysOnGmailSet: call('alwaysOnGmailSet'),   // Gmail on Always on (lib/hosted-gmail.js)
-  accountDevices: call('accountDevices'), accountDeviceSignOut: call('accountDeviceSignOut'), accountSignIn: call('accountSignIn'), accountRefused: call('accountRefused'), accountRefusedAct: call('accountRefusedAct'),   // the account's signed-in devices (lib/account-devices-handlers.js)
+  accountDevices: call('accountDevices'), accountDeviceSignOut: call('accountDeviceSignOut'), accountSignIn: call('accountSignIn'), welcomeSignIn: call('welcomeSignIn'), accountRefused: call('accountRefused'), accountRefusedAct: call('accountRefusedAct'),   // the account's signed-in devices (lib/account-devices-handlers.js)
   linkedinMessagesState: call('linkedinMessagesState'), linkedinMessagesSet: call('linkedinMessagesSet'), linkedinMessagesReadNow: call('linkedinMessagesReadNow'),   // LinkedIn messages, read directly (lib/linkedin-messages.js)
   extensionUpdate: call('extensionUpdate'),
   easyApplyState: call('easyApplyState'), easyApplyOn: call('easyApplyOn'), easyApplyOff: call('easyApplyOff'),

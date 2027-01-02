@@ -4,6 +4,7 @@ import '../i18n/account-devices.js';
 import '../i18n/screens-helpers.js';
 import {getLocale, t} from '../i18n/index.js';
 import {log as appLog} from './log.js';
+import {ADOPT, adoptMoved} from './adopt-moved.js';
 import {dropStoppedMove} from './drop-stopped-move.js';
 import {registerAccountSync} from './account-sync-handlers.js';
 import * as device from './store/device.js';
@@ -35,7 +36,7 @@ function refusal({status, error}) {
  * Registers accountDevices -> {signedIn: false, offered} or {signedIn: true, ok, devices}; accountDeviceSignOut(id) -> {ok, cancelled?, self?, message?};
  * accountSignIn('start', {email}) -> {ok, ask, minutes} and accountSignIn('verify', {email, code, ask}) -> {ok} (either: {ok: false, message, devices?}).
  */
-export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storage, calls = device, drop = dropCopy, dropHalf = dropStoppedMove, state = syncState}) {
+export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storage, calls = device, drop = dropCopy, dropHalf = dropStoppedMove, state = syncState, adopt = adoptMoved}) {
   registerAccountSync({DEMO, dialog, getWindow, ipcMain, storage});
   const leave = async () => {
     try { await drop(storage); } catch (error) { appLog('account', 'the copy on this computer was not removed', {error: error.message}); return false; }
@@ -51,10 +52,19 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
     const sync = await state(storage).catch(() => null);
     return {signedIn: true, ok: got.ok, devices: got.ok ? got.devices : [], ...(sync && {sync: {waiting: sync.waiting, refused: sync.refused, notHere: !!sync.not_here}})};
   };
+  // Right after a sign-in, and only then (no reminder): a fresh computer is asked to show the data already on our servers (lib/adopt-moved.js).
+  const offerData = async () => {
+    const ask = async () => (await dialog.showMessageBox(getWindow(), {popup: 'adopt-account', type: 'question', message: t('accountDevices.adoptTitle'), detail: t('accountDevices.adoptBody'),
+      buttons: [t('accountDevices.adoptYes'), t('accountDevices.adoptNo')], defaultId: 0, cancelId: 1})).response === 0;
+    try { if (await adopt(storage, {ask}) === 'adopted') getWindow()?.reload(); } catch (error) { appLog('account', 'the data on our servers was not taken', {error: String(error?.code || error?.name || 'error')}); }
+  };
+  // Welcome's "Sign in" (renderer/pages/welcome-sign-in.js): only while taking the account's data is switched on and the site offers it to an unknown computer.
+  ipcMain.handle('welcomeSignIn', async () => !DEMO && ADOPT.on && !calls.signedIn(storage).token && calls.offeredToAnyone());
   ipcMain.handle('accountSignIn', async (_, step, body = {}) => {
     if (DEMO) return {ok: false, message: t('accountDevices.offline')};
     const email = String(body.email || '').slice(0, 200), code = String(body.code || '').slice(0, 12), asked = String(body.ask || '').slice(0, 64);
     const got = step === 'start' ? await calls.start(email, {language: getLocale()}) : step === 'verify' ? await calls.verify(storage, {email, code, ask: asked}) : {ok: false};
+    if (got.ok && step === 'verify') await offerData();
     if (got.ok) return step === 'start' ? {ok: true, ask: got.ask, minutes: got.minutes} : {ok: true};
     return {ok: false, message: refusal(got), ...(got.devices && {devices: got.devices.map(each => ({name: String(each.name || ''), seen: each.seen}))})};
   });
