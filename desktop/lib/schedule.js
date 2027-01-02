@@ -69,7 +69,7 @@ const EVERY_MS = 10 * 60 * 1000, SETTLE_MS = 5 * 60 * 1000;
 // answers(): one small request to our site got an answer. A name that resolves is not enough: on 24 Dec 2026 the names resolved (from the cache) while every read said "fetch failed".
 // settled(): true once the app's own start-up work is done (no engine process runs). The search the app catches up at its start waits for two quiet looks in a row, at most
 // SETTLE_MS; never a later check, never the person's own Find jobs press. While it waits, the window says "due now", as for any check a few minutes past its time.
-// Why (A306, 24 Dec 2026, coordinator 27: "yes, build it as you propose"): after a restart the caught-up search started beside the start-up reads (load 708), spent 97 s of its 3 minutes before it read anything, and scored 0 of 769.
+// Why (A306, 24 Dec 2026, coordinator 27: "yes, build it as you propose"): after a restart the caught-up search started beside the start-up reads (load 708), spent 97 s of its 3 minutes before it read anything, and scored 0 of 769. Only the search waits: `upkeep` (our servers search, this Mac only looks over its applications) runs no search and does not.
 export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}, upkeep = async () => {}}, powerMonitor,
   {linkedin = async () => {}, firstCheck = 30 * 1000, covered = async () => false, online = async () => true, retryMs = 60 * 1000, clock = Date.now,
     mailBusy = () => false, settled = () => true, answers = async () => true, settleMs = SETTLE_MS, settleEvery = 1000, pause = ms => new Promise(done => setTimeout(done, ms))} = {}) {
