@@ -19,9 +19,9 @@ test('what changed elsewhere is read in at the start and every minute, only with
   const register = store => registerAccountSync({DEMO: false, dialog: {}, getWindow: () => null, ipcMain: {handle: () => {}}, storage: {settings: () => ({store})}, carrying: () => {},
     every: (run, ms) => { timers.push({run, ms}); }, call: async (_, entity, method) => { did.push(method); return []; }});
   register('server');
-  assert.deepEqual(did, ['refresh']);
+  assert.deepEqual(did, ['pull']);
   timers.find(timer => timer.ms === 60_000).run();
-  assert.deepEqual(did, ['refresh', 'refresh']);
+  assert.deepEqual(did, ['pull', 'pull']);
   register('notion');
   assert.equal(did.length, 2);
 });
@@ -40,7 +40,7 @@ test('Drop asks first; Try again does not', async () => {
   assert.ok(!no.did.some(([method]) => method === 'drop'));
   const yes = setup(1);
   assert.deepEqual([await yes.act(7, 'drop'), await yes.act(8, 'retry')], [{ok: true}, {ok: true}]);
-  assert.deepEqual(yes.did.filter(([method]) => !['refused', 'refresh'].includes(method)), [['drop', 7], ['retry', 8]]);   // refresh: the read at the start
+  assert.deepEqual(yes.did.filter(([method]) => !['refused', 'pull'].includes(method)), [['drop', 7], ['retry', 8]]);   // pull: the read at the start
 });
 
 test('a text can be copied before it is dropped, and copying drops nothing by itself', async () => {
@@ -54,4 +54,14 @@ test('OK takes the account\'s row without asking, only for a job already marked 
   const one = setup();
   assert.deepEqual([await one.act(8, 'ok'), await one.act(7, 'ok')], [{ok: true}, {ok: false, cancelled: true}]);
   assert.deepEqual([one.asked.length, one.did.filter(([method]) => method === 'drop')], [0, [['drop', 8]]]);
+});
+
+test('the open screens are told to redraw only when a read brought a change', async () => {
+  const reads = [{upto: 4, moved: false}, {upto: 4, moved: false}, {upto: 5, moved: true}, null, {upto: 6, moved: false}], told = [];
+  let tick;
+  registerAccountSync({DEMO: false, dialog: {}, getWindow: () => ({webContents: {send: name => told.push([name, reads.length])}}), ipcMain: {handle: () => {}}, storage: {settings: () => ({store: 'server'})},
+    carrying: () => {}, every: (run, ms) => { if (ms === 60_000) tick = run; }, call: async () => reads.shift()});
+  for (let i = 0; i < 4; i++) { await new Promise(setImmediate); tick(); }
+  await new Promise(setImmediate);
+  assert.deepEqual(told, [['accountChanged', 2], ['accountChanged', 0]]);   // the read that moved it; one another run had already made
 });
