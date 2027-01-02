@@ -85,7 +85,8 @@ export function mountChoice() {
   privacy.append(tile('shield', 'neutral'), text, actions);
   const ways = el('div', 'aon-ways'); ways.id = 'aon-ways';
   ways.append(el('p', 'muted small', LEAD), group, note);
-  const mail = $('hosted-email-row'), apart = $('hosted-apart'), fold = foldOf(ways, ...(mail ? [mail] : []));
+  const mail = $('hosted-email-row'), apart = $('hosted-apart'), ours = el('div'), fold = foldOf(ways, ours);
+  ours.id = 'aon-more-ours'; if (mail) ours.append(mail);   // the address and the device-only rows of our servers: the own way has its own rows above
   cloud.before(keyRow);
   ($('setting-hosted') || cloud).after(privacy, fold, ...(apart ? [apart] : []));
   beforeOpen.cloud = () => pick('own');
@@ -114,10 +115,10 @@ export function draw() {
   keyText.className = keyStep?.error ? 'message error' : 'message';
   keyText.textContent = keyStep ? plainError(keyStep.error) || t('helperMore.gettingKey') : '';
   const shown = ownBlocked({now, picked}) ? 'ours' : picked;   // nothing to set up in the own way while our servers run it: what runs stays in view
-  show($('aon-privacy'), shown === 'ours');
+  show($('aon-privacy'), shown === 'ours'); show($('aon-more-ours'), shown === 'ours');
   if ($('hosted-apart')) show($('hosted-apart'), shown === 'ours');
   if ($('run-mode-text')) show($('run-mode-text'), now !== 'ours');   // our servers' own line says it, with the next search
-  $('aon-more-names').textContent = [...(shown === 'ours' ? [TEST] : []), t('helperMore.onOwnAccounts'), t('pagesPlans.changeEmail'), t('helperMore.deviceOnlyPill')].join(' · ');
+  $('aon-more-names').textContent = (shown === 'ours' ? [TEST, t('helperMore.onOwnAccounts'), t('pagesPlans.changeEmail'), t('helperMore.deviceOnlyPill')] : [t('helperMore.onOurServers')]).join(' · ');
   show($('aon-protect-open'), now === 'ours' || now === 'both');   // hostedSearch.on: the way that runs on our servers
   const alt = $('aon-key-alt');
   if (alt) alt.hidden = alt.dataset.need !== '1' || !oursReachable();   // "no key? use our servers" only while our servers can take it
