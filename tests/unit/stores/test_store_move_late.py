@@ -1,5 +1,6 @@
 """Guard: data. What the one check must not lose (src/stores/move.py): an account record no listing returned stays unless Notion says its page is gone, and what is
 written in Notion while the check runs is looked for once more before the switch. Made-up data and a made-up account."""
+import types
 import unittest
 import urllib.error
 from unittest import mock
@@ -54,6 +55,16 @@ class MissingFromAListingTests(Checked):
         done = self.check()
         self.assertEqual((done['ok'], done.get('unlisted'), asked), (True, None, [self.other]), done)
         self.assertNotIn(self.other, [row['id'] for row in self.held().events.list()])
+
+
+class FoundJobTests(unittest.TestCase):
+    """The account's id of a found job is made from its link, so Notion is asked for the page a reading saw it on."""
+    def test_it_is_asked_about_by_that_page_and_stays_when_no_page_is_known(self):
+        asked = []
+        source = types.SimpleNamespace(gone=lambda page: asked.append(page) or page == 'trashed')
+        reading = move.Reading(source, before={'there': {'key': 'one'}, 'trashed': {'key': 'two'}})
+        kept = [reading.keeps('account-1', 'one'), reading.keeps('account-2', 'two'), reading.keeps('account-3', 'never seen')]
+        self.assertEqual((kept, asked, len(reading.unlisted)), ([True, False, True], ['there', 'trashed'], 2))
 
 
 class NotionSaysGoneTests(unittest.TestCase):

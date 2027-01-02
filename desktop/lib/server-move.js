@@ -16,7 +16,7 @@ import {log as appLog} from './log.js';
 import * as pause from './moving-pause.js';
 import {rememberNotion} from './notion-after-move.js';
 import * as pipelineRun from './pipeline-run.js';
-import {collected, noPhones, stillWaiting} from './presses-before-move.js';
+import {collected, noPhones, writableLater} from './presses-before-move.js';
 import {SITE} from './updater.js';
 import {writePrivate} from './private-file.js';
 import {openApplications} from './terminals.js';
@@ -28,7 +28,7 @@ import {cacheFolder} from './store/server.js';
 
 const OWN = path.join(FOLDER, 'own.json');
 const UNCONFIRMED = 'move-not-confirmed';   // src/stores/server_signout.py: while it lies there nothing empties this computer's copy
-const COMMIT_TRIES = 3, COMMIT_WAIT_MS = 2000, ROUNDS = 3;   // ROUNDS: how often a press on the iPhone during the last comparison starts that again
+const COMMIT_TRIES = 3, COMMIT_WAIT_MS = 2000;
 
 /** Whether this computer could move: signed in, and on Notion. The window asks our site too (lib/move-data-handlers.js): only an account it says `whole` to is offered it, and it says so to none yet. */
 export const offered = storage => !!signedIn(storage).token && !cannotMove(storage);
@@ -206,23 +206,18 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
   const copied = await copy({rounds: 1});
   if (!copied.ok && copied.why !== 'differs') return stopped(copied);
 
-  let end = () => {}, checked, held, waiting = 'some';
+  let end = () => {};
   try {
-    for (let round = 0; waiting === 'some'; round++) {
-      onProgress({waits: true});   // a running search ends first: said, or the window stands still
-      if (round === ROUNDS || !(await collected(phones))) return stopped({why: 'presses'});
-      await settled();
-      end = pause.begin();
-      onStage('checking');
-      await settled();
-      held = heldNow(storage, boards);
-      checked = await copy({check: true});
-      if (!checked.ok) return stopped(checked);
-      if (claude().length) return inClaude();   // one started while we copied
-      waiting = await stillWaiting(phones);
-      if (waiting === 'unknown') return stopped({why: 'presses'});
-      if (waiting === 'some') { end(); end = () => {}; }   // written only outside the pause
-    }
+    onProgress({waits: true});   // a running search ends first: said, or the window stands still
+    if (!(await collected(phones))) return stopped({why: 'presses'});
+    await settled();
+    end = pause.begin();
+    onStage('checking');
+    await settled();
+    const held = heldNow(storage, boards), checked = await copy({check: true});
+    if (!checked.ok) return stopped(checked);
+    if (claude().length) return inClaude();   // one started while we copied
+    if (!(await writableLater(phones))) return stopped({why: 'presses'});   // one pressed during the check stays on our site and is written to the new home (lib/presses-before-move.js)
     return await switchAndCommit(storage, {id, account, checked, held, now, call, wait, stopped, log});
   } finally { end(); }
 }
