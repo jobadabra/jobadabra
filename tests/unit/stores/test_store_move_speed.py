@@ -18,6 +18,7 @@ class Account:
 
     def __init__(self, rows=0, together=1):
         self.rev, self.rows, self.asked, self.refuse = 0, {}, [], ()
+        self.why = site_http.NoLine   # what a refused file is answered
         self.lock, self.gate, self.now, self.most = threading.Lock(), None, 0, 0
         if together > 1:
             self.gate = threading.Barrier(together, timeout=5)
@@ -43,7 +44,7 @@ class Account:
             if self.gate:
                 self.gate.wait()
             if name in self.refuse:
-                raise site_http.NoLine('made up')
+                raise self.why('made up')
             with self.lock:
                 self._change('files', f'{app}:{name}', {'app_id': app, 'name': name, 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
         finally:
@@ -129,6 +130,59 @@ class SendingTests(unittest.TestCase):
         self.assertEqual(account.most, 4)
         self.assertIn('n5.txt', waiting)
         self.assertEqual(set(waiting) | {row['data']['name'] for row in account.rows.values() if row['table'] == 'files'}, {f'n{n}.txt' for n in range(8)}, 'none is lost')
+
+    def eight_waiting(self, why):
+        """Eight job files, several on the way, and the sixth answered with `why`. -> (account, the computer's folder, stores, the names still waiting, the names the account has)."""
+        account, env = Account(together=4), folder(self)
+        stores = server.open_store(env, account)
+        self.addCleanup(stores.sync.db.close)
+        stores.sync.reload()
+        stores.applications.put({'id': 'a', 'url': 'https://example.com/a', 'company': 'Made Up', 'title': 'Role'})
+        app = stores.applications.list()[0]['id']
+        account.refuse, account.why = ('n5.txt',), why
+        with stores.sync.together():
+            for n in range(8):
+                stores.applications.attach(app, f'n{n}.txt', str(n).encode(), 'text/plain')
+        self.assertEqual(account.most, 4)
+        waiting = {row['name'] for row in stores.sync.db.execute('SELECT name FROM sync_files_waiting')}
+        there = {row['data']['name'] for row in account.rows.values() if row['table'] == 'files'}
+        return account, env, stores, app, waiting, there
+
+    def test_signed_out_with_files_on_the_way_loses_none_and_the_rest_go_after_signing_in_again(self):
+        account, env, stores, app, waiting, there = self.eight_waiting(server.SignedOut)
+        self.assertTrue(stores.sync.signed_out)
+        self.assertIn('n5.txt', waiting)
+        self.assertEqual(waiting | there, {f'n{n}.txt' for n in range(8)}, 'nothing is marked as sent that the account lacks')
+        account.refuse, account.gate = (), None
+        again = server.open_store(env, account)
+        self.addCleanup(again.sync.db.close)
+        again.sync.refresh()
+        self.assertEqual(again.sync.db.execute('SELECT COUNT(*) FROM sync_files_waiting').fetchone()[0], 0)
+        self.assertEqual({key[1]: sha for key, sha in again.files.every().items()},
+                         {f'n{n}.txt': hashlib.sha256(str(n).encode()).hexdigest() for n in range(8)})
+
+    def test_an_account_begun_anew_with_files_on_the_way_gets_no_more_of_them_and_they_stay_here(self):
+        account, env, stores, app, waiting, there = self.eight_waiting(server.StoreChanged)
+        self.assertEqual(waiting, set(), 'what was for the deleted data is not sent into the new')
+        account.refuse, account.gate = (), None
+        stores.sync.refresh()
+        self.assertEqual({row['data']['name'] for row in account.rows.values() if row['table'] == 'files'}, there)
+        here = stores.sync.stores.applications._folder(app)
+        self.assertEqual({path.name for path in here.iterdir()}, {f'n{n}.txt' for n in range(8)})
+
+    def test_a_moves_own_files_stop_at_a_sign_out_and_the_next_run_sends_what_is_left(self):
+        for why in (server.SignedOut, server.StoreChanged):
+            with self.subTest(why.__name__):
+                account = Account()
+                account.refuse, account.why = ('f2.txt',), why
+                stores, own = self.own(account)
+                with self.assertRaises(why):
+                    own.copy(stores)
+                self.assertNotIn(('', 'f2.txt'), stores.files.every())
+                account.refuse = ()
+                stores.sync.reload()
+                own.copy(stores)
+                self.assertEqual((own.copy(stores), len(stores.files.every())), (0, 8))
 
 
 class Line(BaseHTTPRequestHandler):
