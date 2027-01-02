@@ -13,7 +13,7 @@ import {writePrivate} from './private-file.js';
 import {log as appLog} from './log.js';
 import {prepareSearch} from './search-prepared.js';
 import {savedText, TEXT_FILES} from './store/text-files.js';
-import {withoutMoveNotes} from '../renderer/notes-aside.js';
+import {splitNotes, withoutMoveNotes} from '../renderer/notes-aside.js';
 import {dropFragment, editTitles, hasFragment, titlesOf, view as viewRoles, withDerived} from './target-roles.js';
 
 // Accepting a draft writes the Profile, answers and the pipeline's settings into the user's folder.
@@ -40,7 +40,7 @@ export function saveLocal(storage, {profile = null, answers = null}, {backup = f
       for (const [name] of there) writePrivate(path.join(folder, name), storage.readText(name));
     }
   }
-  for (const [name, text] of files) storage.writeText(name, text);
+  for (const [name, text] of files) storage.writeText(name, name === 'profile.md' ? splitNotes(storage.readText(name)).join(text) : text);   // a move's notes stay
   return folder;
 }
 // Trying: an accepted draft kept on this Mac (the window's saveStrategy without Notion, lib/strategy-draft-handlers.js; the plain-node app of the e2e harness seeds

@@ -6,6 +6,7 @@ import {rowInAppLanguage} from '../../renderer/run-skipped.js';
 import {osText} from '../../i18n/platform.js';
 import * as engine from './engine.js';
 import * as md from './markdown-page.js';
+import {splitNotes} from '../../renderer/notes-aside.js';
 import {fromRecord} from '../run-rows.js';
 import {TEXT_FILES} from './text-files.js';
 
@@ -60,6 +61,12 @@ export function pageOver(read, save, inTurn = work => work()) {
   };
 }
 
+/**
+ * The Profile's page: pageOver without a move's notes (renderer/notes-aside.js), the one gate for every reader and writer of the app. Reads never show the
+ * block; a save works on the rest and puts the block back as it was. The whole file is storage's own (savedText), for copies, backups and the move.
+ */
+export const profilePage = (read, save, inTurn) => pageOver(() => splitNotes(read()).own, next => save(splitNotes(read()).join(next)), inTurn);
+
 // The run history (src/stores cron_runs), through the engine.
 export function runsThrough(storage, call) {
   const runs = {
@@ -87,7 +94,7 @@ export function open(storage, {call = engine.call} = {}) {
   const page = name => {
     const file = FILES[name];
     if (!file) throw new Error(`No text called ${name}`);
-    return pageOver(() => storage.readText(file), markdown => storage.writeText(file, markdown));
+    return (name === 'profile' ? profilePage : pageOver)(() => storage.readText(file), markdown => storage.writeText(file, markdown));
   };
   return {name: NAME, label: LABEL, caps: CAPS, page, runs: runsThrough(storage, call), link: () => null, textLink: () => null};
 }

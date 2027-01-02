@@ -5,8 +5,6 @@
 // Ids are line numbers (`L<n>`) of the text the block was read from. An edit names the block it read; if that line no longer
 // holds the same text (the file changed in between), the edit throws instead of touching the wrong line.
 
-import {notesSpan} from '../../renderer/notes-aside.js';
-
 const HEADING = /^(#{1,3})\s+(.*)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
@@ -54,11 +52,8 @@ export function outline(text) {
 export const blocks = text => outline(text).filter(item => item.type !== 'table');
 
 // Readable text as the AI prompts use it: table rows as "a | b" (Notion: lib/notion-read.js pageText).
-/** The entries of an outline() as that flat text; lets a caller leave entries out first. */
-export const flat = items => items.flatMap(item => (item.type === 'table' ? item.rows.map(row => row.cells.join(' | ')) : [item.text]))
+export const readable = text => outline(text).flatMap(item => (item.type === 'table' ? item.rows.map(row => row.cells.join(' | ')) : [item.text]))
   .filter(Boolean).join('\n');
-/** A page's Markdown as the flat text the AI reads: one line per entry, table rows as "a | b", no heading marks. */
-export const readable = text => flat(outline(text));
 
 function at(lines, blockId, expect) {
   const n = lineOf(blockId);
@@ -84,11 +79,7 @@ export function remove(text, item) {
 }
 
 export function append(text, values) {
-  const body = String(text || '').replace(/\s+$/, ''), lines = body.split('\n'), notes = notesSpan(lines);
-  if (notes?.[1] === lines.length) {   // a move's notes are last: the line goes above them (renderer/notes-aside.js)
-    const above = lines.slice(0, notes[0]).join('\n').replace(/\s+$/, '');
-    return `${above ? `${above}\n` : ''}${values.map(bullet).join('\n')}\n\n${lines.slice(notes[0]).join('\n')}\n`;
-  }
+  const body = String(text || '').replace(/\s+$/, '');
   return (body ? `${body}\n` : '') + values.map(bullet).join('\n') + '\n';
 }
 

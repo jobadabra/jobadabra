@@ -57,7 +57,7 @@ test('scenario: after a move, sorting saved lines neither sends the moved notes 
   await judgeNew(storage, {ai, copy: async () => ({})});
   assert.ok(sent.length, 'the real line is judged');
   assert.doesNotMatch(sent.join('\n'), /150k|Acme/);
-  assert.match(await opened.page('profile').text(), /Notes from Notion[\s\S]*Salary anchor: 150k/);
+  assert.match(storage.readText('profile.md'), /## Notes from Notion\n\n\*\*Acme\*\*\n\n- Salary anchor: 150k\n/, 'the block is on this computer as it was');
   assert.doesNotMatch(sent.join('\n'), /Notes from Notion/, 'nor is the block offered as a place to put a line');
   assert.doesNotMatch(await opened.page('answers').text(), /150k/);
 });

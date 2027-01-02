@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as engine from './engine.js';
 import {addStore} from './index.js';
-import {pageOver, runsThrough} from './sqlite.js';
+import {pageOver, profilePage, runsThrough} from './sqlite.js';
 import {cacheFolder} from './text-files.js';
 
 export {cacheFolder};
@@ -34,7 +34,7 @@ export function open(storage, {call = engine.call, account = storage.secret('JOB
     if (!SENT.includes(name)) throw new Error(`No text called ${name}`);
     const file = path.join(cacheFolder(storage, account), 'texts', `${name}.md`);
     const read = () => { try { return fs.readFileSync(file, 'utf8'); } catch (error) { if (error.code === 'ENOENT') return ''; throw error; } };
-    return pageOver(read, markdown => call(storage, 'texts', 'set', {name, markdown}), inTurn(file));
+    return (name === 'profile' ? profilePage : pageOver)(read, markdown => call(storage, 'texts', 'set', {name, markdown}), inTurn(file));
   };
   return {name: NAME, label: LABEL, caps: CAPS, page, runs: runsThrough(storage, call), link: () => null, textLink: () => null};
 }
