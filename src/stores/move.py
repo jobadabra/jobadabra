@@ -421,6 +421,7 @@ def main(argv=None):
     parser.add_argument('--folder', required=True, help='the data folder being filled; for a store elsewhere, where the move keeps its marker')
     parser.add_argument('--own', help='a JSON file {root, files, settings}: what of the app\'s folder goes too (move_own.py)')
     parser.add_argument('--rounds', type=int, default=ROUNDS, help='how many comparisons at most (the app gives the copy in the open fewer than the one in the pause)')
+    parser.add_argument('--ahead', help='the folder of a reading made before the move (move_ahead.py)')
     args = parser.parse_args(argv)
     if os.environ.get('JOBADABRA_ENDS_WITH_APP'):
         threading.Thread(target=_end_with_app, daemon=True).start()
@@ -434,9 +435,10 @@ def main(argv=None):
     if not begun and is_empty(target):
         folder.mkdir(parents=True, exist_ok=True)
         marker.write_text(json.dumps(names))
+    ahead = move_known.load(Path(args.ahead) / READ) if args.ahead else {}
     with sign_of_life.said():
         done = _named(lambda: move(source, target, begun, _print_step,
-                    move_known.load(folder / READ) if begun else None, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None,
+                    {**ahead, **(move_known.load(folder / READ) if begun else {})}, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None,
                     part=lambda found: move_known.save(folder / READ, found), rounds=args.rounds),
                       args.to == 'server')   # the window of the way there has words for them; the other moves answer as before
     done = move_account.instead_of_a_home(done, os.environ.get('JOBADABRA_DATA_DIR') or paths.DATA,

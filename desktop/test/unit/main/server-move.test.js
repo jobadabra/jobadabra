@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {FOLDER} from '../../../lib/home-move.js';
+import {AHEAD, FOLDER} from '../../../lib/home-move.js';
 import {WHOLE_WORDS} from '../../../lib/store-consent.js';
 import {registerMoveData} from '../../../lib/move-data-handlers.js';
 import * as pause from '../../../lib/moving-pause.js';
@@ -197,4 +197,15 @@ test('the copy in the open reads twice at most; the comparison in the pause keep
   assert.equal((await moveToOurServers(storage, options)).ok, true);
   const rounds = args => args.includes('--rounds') ? args[args.indexOf('--rounds') + 1] : undefined;
   assert.deepEqual(asked.map(each => [each.paused, rounds(each.args)]), [[false, '2'], [true, undefined]]);
+});
+
+test('what was read ahead goes to every pass of the move, and is deleted with the half copy once the move is done', async () => {
+  const storage = home(), {asked, options} = world(storage);
+  fs.mkdirSync(storage.path(AHEAD), {recursive: true});
+  assert.equal((await moveToOurServers(storage, options)).ok, true);
+  assert.deepEqual(asked.map(each => each.args[each.args.indexOf('--ahead') + 1]), [storage.path(AHEAD), storage.path(AHEAD)]);   // the copy in the open and the one in the pause
+  assert.ok(!fs.existsSync(storage.path(AHEAD)));
+  const without = home(), next = world(without);
+  await moveToOurServers(without, next.options);
+  assert.ok(!next.asked[0].args.includes('--ahead'));
 });

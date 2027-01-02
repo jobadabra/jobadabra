@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {filesThatGo, settingsThatGo} from './data-sorted.js';
 import * as inFlight from './engine-runs-in-flight.js';
-import {cannotMove, FOLDER, oneAtATime, pass, putInPlace} from './home-move.js';
+import {cannotMove, AHEAD, FOLDER, oneAtATime, pass, putInPlace} from './home-move.js';
 import {addedBoards} from './hosted-search.js';
 import {log as appLog} from './log.js';
 import * as pause from './moving-pause.js';
@@ -135,7 +135,7 @@ async function copyOnce(storage, {id, boards, run, onProgress, log, rounds}) {
   if (!sameAccount(storage)) return {ok: false, why: 'account'};
   const env = envFor(storage, id);
   tellUnsorted(log, writeOwn(storage, boards));
-  return pass(storage, run, onProgress, {to: 'server', own: storage.path(OWN), env, rounds});
+  return pass(storage, run, onProgress, {to: 'server', own: storage.path(OWN), env, rounds, ahead: fs.existsSync(storage.path(AHEAD)) ? storage.path(AHEAD) : ''});
 }
 
 /**
@@ -156,6 +156,7 @@ async function settle(storage, {call, wait, log, id, account, place, backup}) {
     if (said.ok) confirmed(storage);
     rememberNotion(storage, storage.path(FOLDER));
     fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
+    fs.rmSync(storage.path(AHEAD), {recursive: true, force: true});   // read for this move: done with, and it holds the person's words
   } catch (error) { failed('tidying up')(error); }   // asked again at the next start (finishMove)
   return {confirmed: said.ok};
 }

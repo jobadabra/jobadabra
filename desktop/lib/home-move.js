@@ -12,6 +12,7 @@ import * as notionGate from './notion-gate.js';
 import * as pipelineRun from './pipeline-run.js';
 import {TEXT_FILES} from './store/text-files.js';
 
+export const AHEAD = path.join('data', 'moving-ahead');   // what was read of Notion before the move (src/stores/move_ahead.py): its own folder, never a half move
 export const FOLDER = path.join('data', 'moving-home');   // data/… beside what it replaces: the same disk, so putting it in place is a rename
 const DATABASE = ['tracker.sqlite', 'tracker.sqlite-wal', 'tracker.sqlite-shm', 'files'];
 const TEXTS = ['profile', 'answers', 'knowledge'];   // the engine's (src/stores/base.py TEXTS); the portrait stays where it is
@@ -26,9 +27,9 @@ export function cannotMove(storage) {
   return settings.cloud?.repo || settings.telegramCloud ? 'cloud' : '';
 }
 
-/** One copy and comparison `from` a store `to` another. `own`: a file that says what of the app's folder goes too; `env`: for this run. `rounds`: how many comparisons at most (0: the engine's own). -> the engine's answer, or {ok: false, why: 'stopped'} when it gave none. */
-export async function pass(storage, run, onProgress, {from = 'notion', to = 'sqlite', own = '', env = {}, rounds = 0, strays = pipelineRun.endStrays} = {}) {
-  const args = ['src.stores.move', '--from', from, '--to', to, '--folder', storage.path(FOLDER), ...(own ? ['--own', own] : []), ...(rounds ? ['--rounds', String(rounds)] : [])];
+/** One copy and comparison `from` a store `to` another. `own`: a file that says what of the app's folder goes too; `env`: for this run. `ahead`: the folder of a reading made before the move. `rounds`: how many comparisons at most (0: the engine's own). -> the engine's answer, or {ok: false, why: 'stopped'} when it gave none. */
+export async function pass(storage, run, onProgress, {from = 'notion', to = 'sqlite', own = '', env = {}, ahead = '', rounds = 0, strays = pipelineRun.endStrays} = {}) {
+  const args = ['src.stores.move', '--from', from, '--to', to, '--folder', storage.path(FOLDER), ...(own ? ['--own', own] : []), ...(ahead ? ['--ahead', ahead] : []), ...(rounds ? ['--rounds', String(rounds)] : [])];
   // What stays behind and the joined jobs are named in the answer: the person's data, so it goes to no log (privateOutput), and the progress is read from it here.
   let rest = '';
   const onText = text => {

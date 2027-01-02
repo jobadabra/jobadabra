@@ -1,7 +1,9 @@
 // "Moving your data" (renderer/move-data.js): what the window asks. Offered only where lib/server-move.js offered() says so; the demo never offers it. Guard: test/unit/main/server-move.test.js.
+import fs from 'node:fs';
 import {dropStoppedMove, stopped} from './drop-stopped-move.js';
 import {moveStory} from './move-story.js';
 import * as pause from './moving-pause.js';
+import {AHEAD} from './home-move.js';
 import {notionChanges} from './notion-after-move.js';
 import {WHOLE_WORDS, agreedWhole, consentState, give} from './store-consent.js';
 import {moveBackToThisComputer, offeredBack} from './server-move-back.js';
@@ -43,7 +45,11 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
       return !home && !answer.ok && stopped(storage) ? {...answer, cancel: true} : answer;
     } finally { now = null; }
   });
-  ipcMain.handle('moveDataCancel', async () => ({ok: !DEMO && !now && !!stopped(storage) && !await dropStoppedMove(storage)}));
+  ipcMain.handle('moveDataCancel', async () => {
+    const ok = !DEMO && !now && !!stopped(storage) && !await dropStoppedMove(storage);
+    if (ok) fs.rmSync(storage.path(AHEAD), {recursive: true, force: true});   // cancelled: nothing read for the move stays
+    return {ok};
+  });
   if (DEMO) return;
   const ask = () => { if (!pause.moving()) void finish(storage).then(done => { if (done === 'done') toWindow('moveData', {confirmed: true}); }).then(() => changes(storage)).catch(() => {}); };   // not beside a move's own commit
   ask();
