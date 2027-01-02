@@ -91,7 +91,9 @@ export async function startSessionKit({settings = {}} = {}) {
     await new Promise(resolve => running.close(resolve));
     globalThis.fetch = realFetch;
     terminals._reset(); review._reset(); server.setTabsHandler(() => []);
-    fs.rmSync(dir, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});   // the app's last writes can still land in the folder (ENOTEMPTY on CI, #5087)
+    // The app's last writes can still land in the folder (ENOTEMPTY on CI, #5087). Async: it starts the whole removal again after a wait; rmSync lists the folder once and then retries only the
+    // empty-folder step, so a file written late stays for good (3 Jan 2027, main red at 3a31ded6).
+    await fs.promises.rm(dir, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});
   };
   /** The Apply press for a job: a form session, and the form tab opened through the recorder (lib/apply.js applyOne with the kit's door; the store write behind it is not played). */
   const applyOne = (url, details = {}, id = undefined) => apply.applyOne(storage, url, details, {open: browser.open, run: async () => ({code: 0}), ...(id ? {id: () => id} : {}), focus: async () => 'none'});
