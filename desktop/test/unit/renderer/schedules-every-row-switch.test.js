@@ -16,6 +16,11 @@ test('the Schedules table has the four automations the owner named, each with an
   for (const row of taskRows) assert.match(row, /class="mail-cell"/, `${nameOf(row)} has an E-mail me cell`);
 });
 
+test('no Schedules row is a label: a form label swaps the weights of its title and description (owner, 2 Jan 2027)', () => {
+  assert.doesNotMatch(table, /<label class="task-row/);
+  for (const row of taskRows) assert.match(row, /<select data-schedule="\w+" aria-label="[^"]+" data-i18n-aria-label="[\w.]+"/);
+});
+
 test('every Schedules row has a switch: its cell names a mail the app can switch, with a label, and no two rows share one', () => {
   const slots = taskRows.map(row => ({name: nameOf(row), slot: /class="mail-cell" data-mail-slot="([^"]+)"/.exec(row)?.[1]}));
   for (const {name, slot} of slots) {

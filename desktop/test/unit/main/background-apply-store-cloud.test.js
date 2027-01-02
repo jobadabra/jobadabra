@@ -7,7 +7,7 @@ import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js
 
 const config = {mode: 'auto', chosenAt: '2026-10-27T10:00:00Z', autoConfirmedAt: '2026-10-27T10:00:01Z', auto: {waitMin: 0}};
 const ready = {answer: 'ready', step: 'final', submitControl: 'Send my application', requiredComplete: true, pageCurrent: true, factsOnly: true, safe: true, botCheck: false, signature: 'page-1'};
-function rig() {
+function rig(storage = {}) {
   let time = Date.parse('2026-10-27T12:00:00Z'), id = 0;
   const apps = new Map(), sections = new Map(), events = [];
   const call = async (_storage, entity, method, args) => {
@@ -20,7 +20,7 @@ function rig() {
     if (entity === 'events' && method === 'add') { const row = {...args, id: `e${++id}`}; events.push(row); return row; }
     throw new Error(`unexpected ${entity}.${method}`);
   };
-  const store = createBackgroundApplyStore({}, {call, now: () => time, realNow: () => time, uuid: () => `attempt-${++id}`});
+  const store = createBackgroundApplyStore(storage, {call, now: () => time, realNow: () => time, uuid: () => `attempt-${++id}`});
   const job = {id: 'job-1', url: 'https://jobs.example.test/1', fit: 90, company: 'Fictional Cloud', stage: 'Kit ready'};
   apps.set(job.url, job);
   sections.set(`${job.id}:📝 Application kit`, '```json\n{"eligible":true,"answers":[]}\n```');
@@ -103,4 +103,14 @@ test('a send that failed puts the item back where it was, and only a cloud item'
   await r.store.sendToCloud(r.job.url, row.session);
   await r.store.fromCloud(r.job.url, row.session, {state: 'submitted', attempt: 'a'});
   assert.equal(await r.store.unsend(r.job.url, row.session), null, 'a receipt never goes back');
+});
+
+test('after a move, Full automation presses nothing until Notion was read for what was sent', async () => {
+  let move = {state: 'done', to: 'server', pressesAt: 1};
+  const r = rig({settings: () => ({serverMove: move}), keptNotionKey: () => 'ntn_test'}), row = await claimed(r);
+  await r.store.ready(r.job.url, row.session, 'owned', ready);
+  const held = await r.store.reserve(r.job.url, row.session, 'owned', ready, config);
+  assert.deepEqual([held.submit, held.reason, r.events.length, held.dueAt > Date.parse('2026-10-27T12:00:00Z')], [false, 'waiting', 0, true]);
+  move = {...move, sentLookedAt: 1};
+  assert.equal((await r.store.reserve(r.job.url, row.session, 'owned', ready, config)).submit, true);
 });

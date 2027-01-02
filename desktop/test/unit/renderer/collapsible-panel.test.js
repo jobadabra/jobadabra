@@ -29,6 +29,7 @@ const CHEVRON_FILES = {
   'page-parts.js': 'reviewList: the whole detail row and the Reviewed line toggle (a <details> summary)',
   'pages/application-answers.js': 'native <details>: the whole Other saved answers row toggles',
   'pages/desktop-ai-changes.js': 'native <details>: the whole Changes row toggles',
+  'pages/always-on-choice.js': 'native <details>: the whole More row toggles',
   'pages/activity-mail.js': 'the fold is one full-width button',
   'interview-insight.js': 'the bar folds, the arrow bubbles',
   'pages/jobs-fit.js': 'Collapse button, not a fold bar',
@@ -58,7 +59,7 @@ test('rows with their own chevron button toggle on the whole bar, with the point
   assert.match(read('pages/learned-rows.js'), /toggleOnBar\(\w+, toggle\)/);
 });
 test('long detail cards start closed, forms stay open; Work history starts open (owner, 18 Oct 2026, mockup 09)', () => {
-  assert.match(read('pages/profile.js'), /foldProfilePanels\(\{closed: new Set\(\['setting-experience-sources', 'setting-details-profile'\]\)\}\)/);
+  assert.match(read('pages/profile.js'), /foldProfilePanels\(\{closed: new Set\(\['setting-experience-sources', 'setting-details-profile', 'setting-moved-notes'\]\)\}\)/);
 });
 
 // Owner, 18 Oct 2026: Edit on a card redraws it and removes its own button, so the click reached the bar with a detached target and folded the card.

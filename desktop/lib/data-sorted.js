@@ -36,7 +36,7 @@ export const FILES = [
   [any('answer-chains', 'apply-runs', 'answer-schema\\.json', 'asks\\.jsonl', 'sessions\\.json', 'review-states\\.json'), GOES, 'what a form run asked and was told: answers as they were typed', SET_ASIDE],
   [any('data/pasted-page\\.txt', 'data/shared-log\\.json', 'data/reports'), COMPUTER, 'what was last pasted or reported'],
   [json('waiting-answers', 'learned-words', 'option-picks', 'menu-choices', 'misses'), GOES, 'answers in the person\'s own words', SET_ASIDE],
-  [any('before-your-details', 'backup', 'data/account', 'data/moving-home'), COMPUTER, 'older copies of the texts, and the account\'s cache'],
+  [any('before-your-details', 'backup', 'data/account', 'data/moving-home', 'data/moving-ahead'), COMPUTER, 'older copies of the texts, and the account\'s cache'],
 
   [json('config/work-rights', 'config/profile-copy', 'profile/preferences-parse', 'cv/contact-proposals', 'cv/fact-proposals', 'cv/check'), COMPUTER, 'worked out from the Profile, the answers or the CV'],
   [any('cv/match', 'cv/pdf-probe\\.html', 'cv\\.previous\\.pdf', 'draft\\.json', 'draft\\.[a-z-]+\\.json', 'profile', 'cv/[^/]+\\.html'), COMPUTER, 'a check or a draft, made again'],
@@ -66,7 +66,7 @@ export const SETTINGS = {
   [COMPUTER]: [
     // Yes given on this computer, and what it is connected to.
     'alwaysOnGmail', 'applyAll', 'backupFolder', 'betaChannel', 'claudeAuto', 'claudeConsent', 'cloud', 'cloudConsent', 'desktopAi', 'emailConsent', 'hostedSearch', 'linkedin', 'linkedinImport', 'linkedinJobs', 'linkedinMessages', 'openAtLogin', 'phoneTelegram',
-    'sendKeys', 'sessionsInApp', 'store', 'serverMove', 'storeAsked', 'storeConsent', 'storeCopiedAt', 'storeId', 'storePhonesMoved', 'storeStopped', 'storeTextsWin', 'telegramCloud', 'telemetry', 'testerLogs', 'accountLeft', 'accountMoved',
+    'sendKeys', 'sessionsInApp', 'store', 'serverMove', 'storeAsked', 'storeConsent', 'storeCopiedAt', 'storeId', 'storePhonesMoved', 'storeStopped', 'storeTextsWin', 'telegramCloud', 'telemetry', 'testerLogs', 'accountLeft', 'accountMoved', 'ownNumber',
     'notionIds', 'notionKeptFolder', 'notionMoveIn', 'notionPage', 'importedNotion', 'cvInNotion', 'letterInNotion', 'profileId',
     // Which AI, and how it does.
     'aiEngine', 'aiEngineOffered', 'aiFallback', 'aiFree', 'aiKeyRejected', 'aiOwed', 'aiPaused', 'aiPrevious', 'aiTrial', 'antigravity', 'claudeCode', 'codex', 'desktopAiChanges', 'openrouterModel', 'ownKeyHintSeen', 'trialServer',
@@ -82,7 +82,7 @@ export const SETTINGS = {
     'lastSearchAt', 'lastSearchOk', 'lastSearchStartedAt', 'linkedinScheduledAt', 'lastStartedVersion', 'leaveAsked', 'mailAfterSend', 'mailAutomationOnAt', 'mailNote', 'mailPressesWritten', 'mailPush', 'mailRowsAppOff', 'mailRowsPressed', 'mailRowsSettled', 'mailSkippedAt', 'mailWasConnected',
     'missingFactsOffered', 'nextStep', 'notificationsHintAt', 'notifyEmailAt', 'notifyJoin', 'notifyOffer', 'onboarding', 'originFilled', 'owedSends', 'plan', 'planWarned', 'proWaitlist', 'profileMovedAt', 'profileUnsureAt', 'reachedViaFilled', 'ready', 'readySizeRefusals', 'readyToldAt',
     'refusedCheckWaiting', 'refusedIncognitoWaiting', 'refusedNeedsAllow', 'refusedNeedsIncognito', 'refusedOffer', 'refusedOpenSwitch', 'refusedShowCheck', 'reminded', 'reportForm', 'reportedFailures', 'reportsSent', 'restoresSeen', 'runsSyncedTo', 'scheduledApply', 'scheduledReport',
-    'scoutDefaultPinned', 'searchChangedAt', 'searchReport', 'searchRetries', 'sendWords', 'setupDone', 'setupFurthest', 'setupLeft', 'shareEmployersChosen', 'siteTokenWait', 'surveyMovedAt', 'surveyTidy', 'surveyTries', 'tailorOffer', 'telegramOffset', 'telemetryHealthAt', 'telemetryId',
+    'scoutDefaultPinned', 'searchChangedAt', 'phoneStarts', 'phoneCalledOff', 'searchReport', 'searchRetries', 'sendWords', 'setupDone', 'setupFurthest', 'setupLeft', 'shareEmployersChosen', 'siteTokenWait', 'surveyMovedAt', 'surveyTidy', 'surveyTries', 'tailorOffer', 'telegramOffset', 'telemetryHealthAt', 'telemetryId',
     'telemetryLooks', 'telemetryRuns', 'unsureMessageAt', 'updateCheckFailedAt', 'updateFoundSent', 'updateRecovery', 'updateTold', 'updateTried', 'waitingMessageAt', 'windowBackAt', 'windowSeenAt', 'wizardStep', 'workRightsMovedAt', 'workspaceReady',
   ],
 };

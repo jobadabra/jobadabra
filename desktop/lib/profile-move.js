@@ -214,12 +214,14 @@ const texts = async opened => (await Promise.all(['profile', 'answers'].map(name
 
 // The whole move. → {moved, conflicts, copy} ({moved: 0} when there is nothing to move or no AI). Throws when a value is missing after it.
 // save: the section writer (a test passes one that fails).
-// Why (PR B2c, owner 28 Oct 2026: a fact line goes to its home, nothing deleted): the move ran once (17 Oct), so an answer saved later and judged a Your details
-// fact (lib/question-lists.js factsWaiting: those questions' keys) stayed on the answers page, hidden from What we learned. It runs again when that set changes.
-/** settings -> true when the move has not run, or answers judged Your details facts wait that it has not judged yet. */
+/** settings -> true for a Profile that came here from a move: nothing sorts or moves its lines by itself. */
 // Why (2 Jan 2027): a Profile that came from a move to our servers (the only way onto them) is not rearranged by itself: it would spend the person's AI and change
 // their page with no word and no Undo. The lines stay where they are, and forms read them there.
 export const keptAsMoved = settings => settings.store === 'server';
+
+// Why (PR B2c, owner 28 Oct 2026: a fact line goes to its home, nothing deleted): the move ran once (17 Oct), so an answer saved later and judged a Your details
+// fact (lib/question-lists.js factsWaiting: those questions' keys) stayed on the answers page, hidden from What we learned. It runs again when that set changes.
+/** settings -> true when the move has not run, or answers judged Your details facts wait that it has not judged yet. */
 export const moveDue = settings => !settings.profileMovedAt || Boolean(settings.factsWaiting && settings.factsWaiting !== settings.factsMovedFor);
 
 export async function move(storage, {fetcher, ai = {}, copy = saveCopy, save = sections.save, now = new Date()} = {}) {

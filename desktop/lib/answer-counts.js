@@ -6,6 +6,9 @@ export const ANSWER_ENGINES = ['api', 'cli', 'openai', 'codex', 'gemini', 'antig
 export const ANSWER_COUNTS = ['calls', 'fields', 'returned', 'kept', 'empty', 'unknown', 'proposed', 'cut'];
 // How long a call took, in buckets (seconds, upper bounds; the last is "more"): the median is read from them.
 export const MS_BUCKETS = [5, 10, 20, 40, 80];
+// The slow end, beside the buckets (both inside "more"), and the asks given up on, which are no call at all: how long may a form wait for its AI
+// (Sentry JOBADABRA-APP-7R, 2 Jan 2027)? Apart from ANSWER_COUNTS: the site has columns of its own for these names. Sent only when above 0.
+export const SLOW_COUNTS = ['over_160', 'over_320', 'timeouts'];
 
 const count = value => Math.max(0, Math.min(500, Math.round(Number(value)) || 0));
 export const blankAnswers = engine => ({engine, ...Object.fromEntries(ANSWER_COUNTS.map(key => [key, 0])), ms: Array(MS_BUCKETS.length + 1).fill(0)});
@@ -15,12 +18,16 @@ export function addAnswer(map, trace) {
   const engine = String(trace?.engine || '');
   if (!ANSWER_ENGINES.includes(engine)) return false;
   const entry = map.get(engine) || blankAnswers(engine);
+  const add = key => { entry[key] = (entry[key] || 0) + 1; };   // an entry kept on disk by an older version lacks the newer counts
+  if (trace.timedOut) { add('timeouts'); map.set(engine, entry); return true; }
   entry.calls++;
   for (const key of ['fields', 'returned', 'kept', 'empty', 'proposed']) entry[key] += count(trace[key]);
   entry.unknown += Array.isArray(trace.unknownIds) ? Math.min(10, trace.unknownIds.length) : 0;   // the ids themselves are never sent
   if (['max_tokens', 'length'].includes(String(trace.stop || ''))) entry.cut++;   // the answer was cut off at the token limit
   const seconds = (Number(trace.ms) || 0) / 1000, bucket = MS_BUCKETS.findIndex(edge => seconds <= edge);
   entry.ms[bucket === -1 ? MS_BUCKETS.length : bucket]++;
+  if (seconds > 160) add('over_160');
+  if (seconds > 320) add('over_320');
   map.set(engine, entry);
   return true;
 }
@@ -30,6 +37,7 @@ export function mergeAnswers(map, taken) {
   for (const [engine, entry] of taken) {
     const again = map.get(engine) || blankAnswers(engine);
     for (const key of ANSWER_COUNTS) again[key] += entry[key];
+    for (const key of SLOW_COUNTS.filter(each => entry[each])) again[key] = (again[key] || 0) + entry[key];
     entry.ms.forEach((n, i) => { again.ms[i] += n; });
     map.set(engine, again);
   }

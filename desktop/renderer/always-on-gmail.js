@@ -4,18 +4,18 @@ import '../i18n/screens-helpers.js';
 import {t} from '../i18n/index.js';
 import {el, tile} from './components.js';
 
-/** The row: a tile, the name and its line, then the switch (a checkbox in a check-row, as the AI fallback switch). `pilot` is window.pilot (a test passes a fake). */
+/** The row: a tile, the name and its line, then the switch (style.css .switch, named by its aria-label). `pilot` is window.pilot (a test passes a fake). */
 export function gmailRow(pilot = globalThis.window?.pilot) {
-  const node = el('div', 'aon-row aon-stack');
+  const node = el('div', 'aon-row');
   node.dataset.alwaysOnGmail = '';
   const text = el('div', 'aon-text');
   text.append(el('b', '', t('helperMore.alwaysOnGmail')), el('p', 'muted small', t('helperMore.alwaysOnGmailLine')));
-  const label = el('label', 'check-row');
+  const shell = el('span', 'switch');
   const box = Object.assign(document.createElement('input'), {type: 'checkbox', checked: true});
   box.setAttribute('aria-label', t('helperMore.alwaysOnGmailSwitch'));
   box.addEventListener('change', () => { pilot?.alwaysOnGmailSet(box.checked).then(now => { box.checked = !!now?.on; }, () => { box.checked = !box.checked; }); });
   pilot?.alwaysOnGmailState?.().then(now => { box.checked = now?.on !== false; }, () => {});
-  label.append(box);
-  node.append(tile('mail', 'signal'), text, label);
+  shell.append(box, el('span'));
+  node.append(tile('mail', 'neutral'), text, shell);
   return node;
 }

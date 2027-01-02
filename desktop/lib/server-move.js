@@ -10,13 +10,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {filesThatGo, settingsThatGo} from './data-sorted.js';
 import * as inFlight from './engine-runs-in-flight.js';
-import {cannotMove, FOLDER, oneAtATime, pass, putInPlace} from './home-move.js';
+import {cannotMove, AHEAD, FOLDER, oneAtATime, pass, putInPlace} from './home-move.js';
 import {addedBoards} from './hosted-search.js';
 import {log as appLog} from './log.js';
 import * as pause from './moving-pause.js';
 import {rememberNotion} from './notion-after-move.js';
 import * as pipelineRun from './pipeline-run.js';
-import {collected, noPhones, stillWaiting} from './presses-before-move.js';
+import {collected, noPhones, writableLater} from './presses-before-move.js';
 import {SITE} from './updater.js';
 import {writePrivate} from './private-file.js';
 import {openApplications} from './terminals.js';
@@ -29,7 +29,7 @@ import {cacheFolder} from './store/server.js';
 const OWN = path.join(FOLDER, 'own.json');
 const STILL = path.join(FOLDER, 'still');   // each own file as it stood when the pause began (freeze)
 const UNCONFIRMED = 'move-not-confirmed';   // src/stores/server_signout.py: while it lies there nothing empties this computer's copy
-const COMMIT_TRIES = 3, COMMIT_WAIT_MS = 2000, ROUNDS = 3;   // ROUNDS: how often a press on the iPhone during the last comparison starts that again
+const COMMIT_TRIES = 3, COMMIT_WAIT_MS = 2000;
 
 /** Whether this computer could move: signed in, and on Notion. The window asks our site too (lib/move-data-handlers.js): only an account it says `whole` to is offered it, and it says so to none yet. */
 export const offered = storage => !!signedIn(storage).token && !cannotMove(storage);
@@ -148,11 +148,11 @@ const leftCounts = left => left.reduce((counts, {where, kind}) => {
 const stoppedWith = log => answer => { log('store', 'move to the account stopped', {why: answer.why, ...(answer.differs && {differs: differing(answer.differs)})}); return {ok: false, reason: answer.why, ...(answer.files && {files: answer.files}), ...(answer.records && {records: answer.records})}; };
 
 /** One reading of Notion and what this computer alone holds, sent to the account. -> pass()'s answer, or {ok: false, why: 'account'}: signed in elsewhere since. */
-async function copyOnce(storage, {id, boards, run, onProgress, log}) {
+async function copyOnce(storage, {id, boards, run, onProgress, log, ...how}) {
   if (!sameAccount(storage)) return {ok: false, why: 'account'};
   const env = envFor(storage, id);
   tellUnsorted(log, writeOwn(storage, boards));
-  return pass(storage, run, onProgress, {to: 'server', own: storage.path(OWN), env});
+  return pass(storage, run, onProgress, {to: 'server', own: storage.path(OWN), env, ...how, ahead: fs.existsSync(storage.path(AHEAD)) ? storage.path(AHEAD) : ''});
 }
 
 /**
@@ -173,6 +173,7 @@ async function settle(storage, {call, wait, log, id, account, place, backup}) {
     if (said.ok) confirmed(storage);
     rememberNotion(storage, storage.path(FOLDER));
     fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
+    fs.rmSync(storage.path(AHEAD), {recursive: true, force: true});   // read for this move: done with, and it holds the person's words
   } catch (error) { failed('tidying up')(error); }   // asked again at the next start (finishMove)
   return {confirmed: said.ok};
 }
@@ -189,7 +190,7 @@ async function switchAndCommit(storage, {id, account, checked, held, now, call, 
   note(storage, {id, account, to: 'server', state: 'commit', counts: checked.held}, {store: 'server', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
   const said = await settle(storage, {call, wait, log, id, account, place, backup});
   if (said.refused) return stopped({why: said.refused});
-  log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, ...(checked.left.length && {kinds: leftCounts(checked.left)}), answered: said.confirmed});
+  log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, ...(checked.left.length && {kinds: leftCounts(checked.left)}), ...(checked.unlisted && {unlisted: checked.unlisted}), answered: said.confirmed});
   return {ok: true, counts: checked.counts, joined: checked.joined, left: checked.left, ...(!said.confirmed && {unconfirmed: true})};
 }
 
@@ -216,31 +217,40 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
   if (!began.ok) return stopped({why: refusedFor(began)});
 
   const boards = await boardsOf(storage);   // through the engine, so before the pause, which holds every other run
-  const copy = () => copyOnce(storage, {id, boards, run, onProgress, log});
-  const copied = await copy();
+  const copy = how => copyOnce(storage, {id, boards, run, onProgress, log, ...how});
+  // Why (2 Jan 2027, the owner): one copy in the open, then one check in the pause, and that's it. Our own runs write all through the copy, so comparing rounds after it, of about
+  // 14 minutes each, kept finding a change. The check reads Notion once and confirms what it brought over from our servers alone (src/stores/move.py `check`).
+  const copied = await copy({rounds: 1});
   if (!copied.ok && copied.why !== 'differs') return stopped(copied);
 
-  let end = () => {}, checked, held, waiting = 'some';
+  let end = () => {};
   try {
-    for (let round = 0; waiting === 'some'; round++) {
-      if (round === ROUNDS || !(await collected(phones))) return stopped({why: 'presses'});
-      await settled();
-      end = pause.begin();
-      onStage('checking');
-      await settled();
-      held = heldNow(storage, boards);
-      checked = await copy();
-      if (!checked.ok) return stopped(checked);
-      if (claude().length) return inClaude();   // one started while we copied
-      waiting = await stillWaiting(phones);
-      if (waiting === 'unknown') return stopped({why: 'presses'});
-      if (waiting === 'some') { end(); end = () => {}; }   // written only outside the pause
-    }
+    onProgress({waits: true});   // a running search ends first: said, or the window stands still
+    if (!(await collected(phones))) return stopped({why: 'presses'});
+    await settled();
+    end = pause.begin();
+    onStage('checking');
+    await settled();
+    const held = heldNow(storage, boards), checked = await copy({check: true});
+    if (!checked.ok) return stopped(checked);
+    if (claude().length) return inClaude();   // one started while we copied
+    if (!(await writableLater(phones))) return stopped({why: 'presses'});   // one pressed during the check stays on our site and is written to the new home (lib/presses-before-move.js)
     return await switchAndCommit(storage, {id, account, checked, held, now, call, wait, stopped, log});
   } finally {
     end();   // first: whatever the deleting does, the app is not left paused
     try { fs.rmSync(storage.path(STILL), {recursive: true, force: true}); } catch { /* in use just then: the next pass deletes it */ }   // however it ended: it holds answers and recorded calls
   }
+}
+
+/** A move that ended or never was: the account drops its copy, asked again until it answers. -> finishMove's answer. */
+async function dropCopy(storage, move, call) {
+  // `over`: this computer is the home already; only a copy that never was one is dropped, so the account is asked whose it is first.
+  const where = move.over ? await whereIs(call, storage, move.id) : 'open';
+  if (where === 'unknown') return 'waiting';
+  const said = where === 'open' ? await call(storage, 'drop', {moveId: move.id, lost: true}) : {ok: true};   // `lost`: after a new sign-in this is another device to the account, which waits seven days
+  if (!said.ok && (said.status !== 409 || await whereIs(call, storage, move.id) !== 'gone')) return 'waiting';
+  note(storage, !move.over && storage.settings().store === 'server' ? move.before : undefined);   // a way back that stopped: still on our servers
+  return 'done';
 }
 
 /**
@@ -250,15 +260,7 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
 export async function finishMove(storage, {call: askSite = moveCall, log = appLog} = {}) {
   const call = tied(askSite);
   const move = standing(storage);
-  if (move?.state === 'drop') {
-    // `over`: this computer is the home already; only a copy that never was one is dropped, so the account is asked whose it is first.
-    const where = move.over ? await whereIs(call, storage, move.id) : 'open';
-    if (where === 'unknown') return 'waiting';
-    const said = where === 'open' ? await call(storage, 'drop', {moveId: move.id, lost: true}) : {ok: true};   // `lost`: after a new sign-in this is another device to the account, which waits seven days
-    if (!said.ok && (said.status !== 409 || await whereIs(call, storage, move.id) !== 'gone')) return 'waiting';
-    note(storage, undefined);
-    return 'done';
-  }
+  if (move?.state === 'drop') return dropCopy(storage, move, call);
   if (move?.state !== 'commit') return 'none';
   const said = await call(storage, 'commit', {moveId: move.id, counts: move.counts});
   if (open(said)) return 'waiting';

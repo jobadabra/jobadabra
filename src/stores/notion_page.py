@@ -9,6 +9,7 @@ Nothing is written to Notion. Guard: tests/unit/stores/test_store_move_notion.py
 import contextlib
 import json
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -72,6 +73,90 @@ def files_seen(tracker):
     return tracker.__dict__.setdefault('_files_seen', {})
 
 
+# The skip below, off with False (every page is then read). It needs a typed block to move its PAGE's own last edit. Notion's documentation does not say so
+# (https://developers.notion.com/reference/page only says "Date and time when this page was updated"), so it was tried on one made-up page (2 Jan 2027, the
+# owner's yes): blank, last edited 12:27:49 and still so two minutes later; one line of text added and nothing else: 12:29:54. Seen through Notion's connector,
+# not the public API, on one top-level paragraph; last_edited_by was not shown, so within the minute a page was made that half is still assumed.
+SKIP_UNTOUCHED = True
+
+
+def untouched(tracker):
+    """{table: ids of the found jobs' or events' pages that only this app has ever written, at their creation} (note_untouched)."""
+    return tracker.__dict__.setdefault('_untouched', {})
+
+
+def note_untouched(tracker, entity, pages):
+    """From a table's rows as Notion lists them; found jobs and events only, the tables this app never writes a body on. Why (2 Jan 2027, the owner's 5,552 found jobs, 3,077 of them never edited): what a person typed was asked for
+    page by page, though this app creates these pages empty. Empty for certain only when made and last changed by this connection, at one and the same time:
+    a person typing within that minute is the last editor, and a page imported or duplicated was not made by us. Anything missing: the page is read."""
+    if not SKIP_UNTOUCHED or entity not in ('matches', 'events'):
+        return
+    if '_own_bot' not in tracker.__dict__:
+        try:
+            tracker._own_bot = tracker._request('GET', 'users/me').get('id')
+        except urllib.error.HTTPError as error:
+            if error.code not in (400, 403, 404):
+                raise
+            tracker._own_bot = None
+    bot = tracker._own_bot
+    untouched(tracker)[entity] = {page['id'] for page in pages if bot and (page.get('created_by') or {}).get('id') == bot == (page.get('last_edited_by') or {}).get('id')
+                                  and page.get('created_time') and page.get('created_time') == page.get('last_edited_time')}
+
+
+def beyond(tracker):
+    """The ids of pages read with something on them that is kept elsewhere (a page or table inside, a synced copy): it can change while the page's own last edit stays."""
+    return tracker.__dict__.setdefault('_beyond', set())
+
+
+def one_reading(tracker):
+    """-> a context manager: inside it, what a block holds is asked of Notion once on this thread. A record's contents and what was typed on its page are read from
+    one answer. Why (2 Jan 2027, the owner's move): each run's page was read twice over, ~25 minutes more. Call this on one thread; the managers work on any."""
+    kept = tracker.__dict__.get('_one_reading')
+    if kept is None:
+        kept, real = threading.local(), tracker._children
+
+        def children(block_id):
+            read = getattr(kept, 'blocks', None)
+            if read is None:
+                return real(block_id)
+            if block_id not in read:
+                read[block_id] = real(block_id)
+            return list(read[block_id])
+        tracker._one_reading, tracker._children = kept, children
+
+    @contextlib.contextmanager
+    def reading():
+        kept.blocks = {}
+        try:
+            yield
+        finally:
+            del kept.blocks
+    return reading
+
+
+class Noted:
+    """What the move needs of a Notion source, a mixin of NotionStores: what its pages showed while they were read, and how many may be asked for at once."""
+
+    at_once = 4   # pages in flight (move_flight.py); the shared pace still holds them to Notion's limit
+
+    def gone(self, page_id):
+        """Whether Notion itself shows a page as archived or in the trash. A refusal raises, 404 too: Notion says that also of a page it no longer shares with us."""
+        page = self.applications.tracker._request('GET', f'pages/{page_id}')
+        return bool(page.get('archived') or page.get('in_trash'))
+
+    def one_reading(self):
+        """While a record's page is read for the move, each of its blocks is asked for once (one_reading above)."""
+        return one_reading(self.applications.tracker)
+
+    def files_seen(self):
+        """The pictures and files read on pages so far (files_seen above)."""
+        return files_seen(self.applications.tracker)
+
+    def beyond(self):
+        """Pages whose own last edit does not tell whether what was read from them changed (beyond above): known once they were read."""
+        return beyond(self.applications.tracker)
+
+
 class Page:
     """One page's blocks, each level asked of Notion once."""
 
@@ -111,10 +196,12 @@ class Page:
         return notion_blocks.to_markdown(list(self.carried(blocks)), children=lambda block_id: list(self.carried(self.under(block_id))))
 
     def everything(self, blocks=None):
-        """Every block of the page, whatever it lies in; not the pages inside it."""
+        """Every block of the page, whatever it lies in; not the pages inside it. A page that shows what is kept elsewhere is noted in `tracker.beyond`."""
         for block in self.under(self.page_id) if blocks is None else blocks:
             if block['type'] in FILES:
                 files_seen(self.tracker).setdefault(self.root, set()).add(block['id'])
+            if block['type'] in PAGES or (block.get('synced_block') or {}).get('synced_from'):
+                beyond(self.tracker).add(self.root)
             yield block
             if block['type'] not in PAGES:
                 yield from self.everything(self.kids(block))
@@ -226,8 +313,9 @@ def text_page(store, name):
     return markdown, page.left(markdown), page.files()
 
 
-def own_columns(stores):
-    """Columns a person added to one of our tables and filled in: {page id: ["column: value"]}. The store has no place for them: they go to the notes."""
+def own_columns(stores, seen=None):
+    """Columns a person added to one of our tables and filled in: {page id: ["column: value"]}. The store has no place for them: they go to the notes.
+    `seen`: filled with {page id: last edit} as these words were read, so that the look after the move (move_since.py) counts an edit made from here on."""
     found, jobs = {}, {}
     for spec_name, entity in (('NOTION_APPLICATIONS_DB', 'applications'), ('NOTION_EVENTS_DB', 'events'), ('NOTION_MATCHES_DB', 'matches'),
                               ('NOTION_INTERVIEWS_DB', 'interviews'), ('NOTION_EMPLOYERS_DB', 'employers')):
@@ -235,6 +323,8 @@ def own_columns(stores):
         ours = {*spec['columns'], *(spec.get('retired') or ())}
         for page in stores.applications.tracker.query_database(getattr(stores, entity).database_id):
             mine = [f'{column}: {value}' for column, value in values(page) if column not in ours]
+            if seen is not None:
+                seen[page['id']] = page.get('last_edited_time') or ''
             if entity == 'applications':
                 jobs[page['id']] = dict(values(page))
             elif entity == 'events':
@@ -280,6 +370,8 @@ class TypedByHand:
         return self.apps.get(who, False)
 
     def left(self, row):
+        if any(row['id'] in ids for ids in untouched(self.tracker).values()):
+            return []
         return Page(self.tracker, row['id']).left(_said(row), lambda block: not self._by_app(block))
 
 

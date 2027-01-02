@@ -1,5 +1,6 @@
 // Strategy, the "What you're targeting" lists edited in the app: which lists, cleaning the edits, applying them, editLists.
 // Re-exported by strategy.js. Guarded by desktop/test/unit/renderer/strategy-edit-loading.test.js and strategy-targets.test.js.
+import {bringLostSettings} from './store/lost-settings.js';
 import {ADD_ROLES_ATTEMPTS, escapeRegex, saveSettings} from './strategy-settings.js';
 import {editTitles, titlesOf} from './target-roles.js';
 import {remoteChoiceOf, remoteWordsOf} from '../renderer/remote-word.js';
@@ -79,9 +80,11 @@ export const edited = (files, edits) => Object.entries(edits).every(([name, edit
   return edit.add.every(item => have.has(item.toLowerCase())) && edit.remove.every(item => !have.has(item.toLowerCase()));
 });
 const readFiles = storage => Object.fromEntries(Object.entries(FILES).map(([name, file]) => [name, JSON.parse(storage.readText(file) || '{}')]));
-export async function editLists(storage, asked, {run, ensurePage, writePage, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
+/** Adds and removes entries of the search's lists as `asked`: brings a lost settings file back first, then saves, and tries again while the saved copy does not show the edit. -> {changed: the lists' names}. */
+export async function editLists(storage, asked, {run, ensurePage, writePage, call, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
   const edits = cleanEdits(asked);
   if (!Object.keys(edits).length) return {changed: []};
+  await bringLostSettings(storage, {call});
   for (let attempt = 0; attempt < ADD_ROLES_ATTEMPTS; attempt++) {
     if (attempt) await wait(2000 * attempt);
     await run(storage, ['src.notion.search_settings', 'sync']);

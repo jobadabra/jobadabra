@@ -5,10 +5,10 @@ import {test} from 'node:test';
 import {createCloudAuto} from '../../../lib/cloud-auto.js';
 
 const T0 = Date.parse('2026-11-10T21:00:00Z');   // clock: fixed fixture time; the test hands every clock to the module
-function rig({sites = {}, skipCode: firstSkip = '', eligible = true, takeFails = 0, attachments = {}} = {}) {
+function rig({sites = {}, skipCode: firstSkip = '', eligible = true, takeFails = 0, attachments = {}, move} = {}) {
   let failing = takeFails, skipCode = firstSkip, beforeBuild = () => {};
   const gone = new Set();   // sessions the store no longer holds as cloud items: the real side.take answers null for them
-  let settings = {}, time = T0;
+  let settings = move ? {serverMove: move} : {}, time = T0;
   const marks = [], calls = [], taken = [], applied = [], logs = [];
   const storage = {settings: () => settings, saveSettings: patch => { settings = {...settings, ...patch}; }};
   const entries = ['a', 'b'].map(name => ({session: `s-${name}`, url: `https://jobs.example.test/${name}`, title: `Job ${name}`, company: 'Fictional', state: {state: 'filling', mode: 'auto', chosenAt: '2026-11-10T09:00:00Z', autoConfirmedAt: '2026-11-10T09:00:01Z', queuedAt: T0 - 60000, allowIneligible: false}}));
@@ -293,4 +293,17 @@ test('a retry checks that sessions are still held after reading the attachments'
   await r.auto.takeBack();
   assert.deepEqual(r.calls.filter(call => call[0] === 'post').at(-1)[1].jobs.map(job => job.id), ['code-b']);
   assert.deepEqual(r.calls.filter(call => call[0] === 'stop'), [['stop', 'code-a']]);
+});
+
+test('after a move, nothing is handed to the cloud until the hold ends, the retry of an unanswered send included', async () => {
+  const held = rig({move: {state: 'commit', to: 'server'}});
+  assert.deepEqual(await held.auto.handOver('screen locked'), {skipped: 'held after the move'});
+  assert.deepEqual(held.marks, []);
+  const answers = [{ok: false, error: 'offline'}], r = rig({sites: {post: () => answers.shift() || {ok: true, queued: 2}}});
+  await r.auto.handOver('the Mac sleeps');
+  r.storage.saveSettings({serverMove: {state: 'done', to: 'server'}});
+  r.marks.length = 0;
+  await r.auto.takeBack();
+  assert.ok(!r.marks.includes('post'), 'not posted again while held');
+  assert.ok(r.marks.includes('take'), 'its outcomes are still asked for');
 });

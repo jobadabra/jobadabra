@@ -2,7 +2,8 @@
 
 Why (1 Jan 2027): a made-up Notion of 1,000 rows takes about 2,000 requests a reading, 11.5 minutes at Notion's limit, and the app is paused for the last one.
 The records themselves are always read anew; only their pages are spared, and only when Notion gives the page the same last edit as then and that edit was
-well before the reading began (Notion tells it to the minute, and two clocks differ). Kept in the folder being filled, beside the same data, and gone with it.
+well before the reading began (Notion tells it to the minute, and two clocks differ). A page that shows what is kept elsewhere (a page inside it, a synced copy)
+is always read again: an edit there leaves its own time as it was (2 Jan 2027: it was compared with the old words and called the same). Kept in the folder being filled, beside the same data, and gone with it.
 Guard: tests/unit/stores/test_store_move_notion.py.
 """
 import json
@@ -13,7 +14,7 @@ MARGIN_S = 600
 PART_EVERY_S = 30   # how often a running reading is written down
 # Raise it whenever what is remembered about a page, or what is read from one, changes. Why (2 Jan 2027, Server applying): a resumed move crashed on a run
 # remembered without its 'row', and would have kept rows read the old way, without the text the new reading brings.
-VERSION = 3
+VERSION = 4
 
 
 def _seconds(stamp):
@@ -24,12 +25,18 @@ def _seconds(stamp):
         return float('inf')
 
 
+def recent(stamp, reading_began):
+    """Whether a page's time can stand over a change made after that reading saw it (Notion tells it to the minute). A time that cannot be read tells nothing."""
+    return reading_began - MARGIN_S < _seconds(stamp) < float('inf')
+
+
 class Known:
     """`before`: {record id: {stamp, at, left, …}} of an earlier reading. `now`: the same of this one, to be kept."""
 
-    def __init__(self, before=None, stamps=None, clock=time.time, files=None):
+    def __init__(self, before=None, stamps=None, clock=time.time, files=None, beyond=None):
         self.before, self.stamps, self.now, self.at = before or {}, {}, {}, clock()
-        self._ask, self._files = stamps, files
+        self.first = {}   # {page id: last edit} of pages already read when their table is looked at: the earlier time counts
+        self._ask, self._files, self._beyond = stamps, files, beyond
         self.part, self._parted = None, time.monotonic()   # `part(found)`: keeps what was read so far
 
     def pictures(self, row_id):
@@ -37,15 +44,20 @@ class Known:
         seen = self._files().get(row_id) if self._files else None
         return len(seen) if seen else self.now.get(row_id, {}).get('pictures', 0)
 
+    def below(self):
+        """The pages read that show what is kept elsewhere."""
+        return sorted(self._beyond()) if self._beyond else []
+
     def look(self, entity):
         """The last edit of every page of a table, asked before its pages are read."""
         if self._ask:
-            self.stamps.update(self._ask(entity))
+            found = self._ask(entity)
+            self.stamps.update(found, **{page: stamp for page, stamp in self.first.items() if page in found})
 
     def get(self, row_id):
         """What was found on this page, or None when it must be read."""
         was, stamp = self.before.get(row_id), self.stamps.get(row_id)
-        if not was or not stamp or was['stamp'] != stamp or was['at'] - _seconds(stamp) < MARGIN_S:
+        if not was or was.get('beyond') or not stamp or was['stamp'] != stamp or was['at'] - _seconds(stamp) < MARGIN_S:
             return None
         self.now[row_id] = was
         return was
@@ -54,6 +66,8 @@ class Known:
         if self.stamps.get(row_id):
             if self._files and (seen := self._files().get(row_id)):
                 found['pictures'] = len(seen)
+            if self._beyond and row_id in self._beyond():
+                found['beyond'] = True
             self.now[row_id] = {**self.now.get(row_id, {}), 'stamp': self.stamps[row_id], 'at': self.at, **found}
             if self.part and time.monotonic() - self._parted >= PART_EVERY_S:
                 self.part({**self.before, **self.now})   # the earlier reading's pages not reached yet stay: `get` asks their last edit again

@@ -100,6 +100,7 @@ NO_CARRY = {
     ('src/scout_index.py', 'first'): 'the central scout, on CI, always at NORMAL',
     ('src/scout_notion.py', 'check'): 'Notion feed rows, no AI',
     ('src/doctor.py', '_safe'): 'the doctor screen, no search',
+    ('src/stores/move_flight.py', 'fetch'): 'the move\'s reads and uploads, no AI',
     ('src/stores/job_page.py', 'stores.applications.sections'): 'store reads, no AI',
     ('src/stores/job_page.py', 'stores.events.list'): 'store reads, no AI',
     ('src/stores/job_page.py', 'stores.interviews.list'): 'store reads, no AI',

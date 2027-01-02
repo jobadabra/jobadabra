@@ -61,3 +61,9 @@ Site Reliability Engineer with 8 years running Kubernetes on AWS; led the monito
 - OpenTelemetry (CV gap: confirmed skill)
 - Vault (CV gap: not a gap)
 - Please confirm or discard each.
+
+## Notes from Notion
+
+### Interview remarks
+- A recruiter mentioned a budget of £90,000 for a similar role
+- Ask about on-call before the second call

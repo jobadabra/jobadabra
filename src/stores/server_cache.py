@@ -45,7 +45,7 @@ class Cache:
             held = self._seen('texts', name)[2]
             if held is None:
                 return ''
-            if held.get('markdown'):
+            if held.get('markdown') and not (path.is_file() and path.stat().st_size):   # still as read: an edit saved meanwhile stays
                 sqlite.Texts.set(self.stores.texts, name, held['markdown'])
         except (OSError, ValueError):
             pass
@@ -68,6 +68,7 @@ class Cache:
             self.db.execute('DELETE FROM sync_dirty')
 
     def _empty(self):
+        self.read_whole = None
         with self.db, self._unnoted():
             for table in (*KEYS, 'sections', 'sync_queue', 'sync_aside', 'sync_seen', 'sync_dirty', 'sync_mark', *server_jobfiles.TABLES):
                 self.db.execute(f'DELETE FROM {table}')

@@ -1,4 +1,5 @@
 """Moving home from Notion to this Mac (src/stores/move.py), from the Notion stand-in with made-up data: what is on the pages comes too, and Notion is only read."""
+import threading
 import http.client
 import io
 import json
@@ -71,7 +72,7 @@ class MoveFromNotionTests(unittest.TestCase):
         told = []
         self.assertTrue(self.move(report=lambda entity, done, total, reading=False, again=False: told.append((entity, done, total, reading, again)))['ok'])
         first = [step for step in told if not step[4]]
-        order = [*move.ENTITIES[1:], 'texts', 'files']
+        order = [*move.ENTITIES[1:], 'texts', 'cvs', 'files']
         self.assertEqual(list(dict.fromkeys(step[0] for step in first)), order)
         for entity in order:
             mine = [step for step in first if step[0] == entity]
@@ -104,6 +105,14 @@ class MoveFromNotionTests(unittest.TestCase):
             'Notes from Notion': 'My own note\n\n[https://example.com/team](https://example.com/team)\n\nTheir team\n\ne=mc2\n\n### My page inside\n\nKept deep inside'})
         self.assertEqual(self.mac.texts.get('profile'), 'About me\n\n[https://example.com/me](https://example.com/me)')
         self.assertEqual((done['ok'], done['left']), (True, []))
+
+    @mock.patch.object(notion_page, 'SKIP_UNTOUCHED', True)
+    def test_a_found_job_nobody_touched_is_not_asked_for_and_one_typed_on_is(self):
+        untouched, typed = (self.notion.matches.upsert({'url': f'{URL}/{n}', 'title': 'SRE', 'company': 'Acme'})['id'] for n in (1, 2))
+        self.write(typed, {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': 'Ask about on-call'}}]}})
+        self.assertTrue(self.move()['ok'])
+        self.assertEqual({untouched, typed} & self.pages_read, {typed})
+        self.assertIn('Ask about on-call', self.mac.texts.get('profile'))
 
     def inner(self, page_id):
         return next(b['id'] for b in self.tracker._children(page_id) if b['type'] == 'child_page')
@@ -161,11 +170,78 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertNotIn(app, self.pages_read)
         self.assertEqual([r['report'] for r in self.mac.cron_runs.list()], ['# Report'] * 2)
 
+    def test_a_stop_between_a_rows_text_and_what_else_is_on_its_page_keeps_neither(self):
+        """A row saved with its text only would be reused, though what is read next may say its page must always be read again."""
+        run = self.fill({'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': 'Salary left'}}]}})
+        parts = []
+        with mock.patch.object(move_known, 'PART_EVERY_S', 0), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            with mock.patch.object(notion_page.TypedByHand, 'left', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                self.move(part=lambda found: parts.append(dict(found)))
+            self.assertNotIn(run, [row_id for found in parts for row_id in found])
+            parts.clear()
+            self.assertTrue(self.move(part=lambda found: parts.append(dict(found)))['ok'])
+        self.assertTrue(any(run in found for found in parts))
+        self.assertEqual([e for found in parts for e in found.values() if 'row' in e and 'left' not in e], [])
+
+    def test_pages_asked_several_at_once_are_kept_as_when_asked_one_by_one(self):
+        said = lambda text: {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': text}}]}}
+        runs = [self.fill(said(f'Left {n}'), url=f'{URL}?fill={n}') for n in range(12)]
+        kept, threads, real = [], set(), notion_page.TypedByHand.left
+
+        def left(typed, row):
+            threads.add(threading.get_ident())
+            return real(typed, row)
+        with mock.patch.object(notion_page.TypedByHand, 'left', left), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            done = self.move(keep=kept.append)
+            self.assertNotIn(threading.get_ident(), threads)
+            with mock.patch.object(type(self.notion), 'at_once', 1):
+                again = self.move(keep=kept.append, begun=True)
+        self.assertTrue(done['ok'] and again['ok'], (done, again))
+        self.assertEqual([done[key] for key in ('counts', 'left', 'joined')], [again[key] for key in ('counts', 'left', 'joined')])
+        self.assertEqual({run: kept[0].now[run] | {'at': 0} for run in runs}, {run: kept[-1].now[run] | {'at': 0} for run in runs})
+
+    def test_each_records_page_is_asked_once_and_the_count_moves_while_it_is(self):
+        """2 Jan 2027, the owner's move: 782 fill runs were read twice, and the window stood at "782 of 782" through the second time."""
+        said = lambda text: {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': text}}]}}
+        records = [self.fill(said(f'Left {n}'), url=f'{URL}?fill={n}') for n in range(3)]
+        cron = self.notion.cron_runs.begin('Daily search', 'this Mac')['id']
+        self.write(cron, said('Two boards did not answer'))
+        talk = self.notion.interviews.save('', {'title': 'Call', 'transcript': 'Hello', 'review': '## Went well\n\nCalm'})['id']
+        records += [cron, talk, self.notion.insights.add({'title': 'Reply rate', 'body': 'Half of them'})['id']]
+        asked, real = [], self.tracker._request
+
+        def request(method, path, *rest, **options):
+            asked.append(path)
+            return real(method, path, *rest, **options)
+        told = []
+        with mock.patch.object(self.tracker, '_request', request), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            done = move.move(self.notion, self.mac, report=lambda entity, now, total, **how: told.append((entity, now, total, len(asked))))
+        self.assertTrue(done['ok'], done)
+        pages = [path for path in asked if path.startswith('blocks/') and path.split('/')[1] in records]
+        self.assertEqual(sorted(pages), sorted(set(pages)))
+        self.assertEqual({path.split('/')[1] for path in pages}, set(records))
+        last = next(at for entity, now, total, at in told if (entity, now, total) == ('agent_runs', 3, 3))   # the part is counted to its end
+        self.assertEqual([path for path in asked[last:] if path.startswith('blocks/') and path.split('/')[1] in records[:3]], [])
+
+    def test_a_copy_asked_for_two_rounds_stops_there_though_the_source_keeps_changing(self):
+        """The copy in the open: the comparison in the pause reads everything again, so a third and fourth reading only cost time."""
+        readings, real = [], move.Reading.__init__
+
+        def reading(found, *args, **how):
+            readings.append(1)
+            self.notion.cron_runs.begin('Mail check', 'this Mac')   # the app's own runs go on meanwhile
+            real(found, *args, **how)
+        with mock.patch.object(move.Reading, '__init__', reading):
+            done = move.move(self.notion, self.mac, rounds=2)
+        self.assertEqual((done['ok'], done['why'], len(readings)), (False, 'differs', 2))
+
     def test_the_last_comparison_reads_only_the_pages_changed_since_and_misses_nothing(self):
         kept = []
         app = fill(self.notion)
         quiet = self.notion.applications.create({'url': f'{URL}/2', 'title': 'Quiet'}, 'Saved')['id']
         event, match = self.notion.events.list()[0]['id'], self.notion.matches.list()[0]['id']
+        for page in (event, match):   # changed since it was made: a page only this app wrote once is never asked for
+            self.tracker._request('PATCH', f'pages/{page}', {'properties': {}})
         self.assertTrue(self.move(keep=kept.append)['ok'])
         self.assertLessEqual({app, quiet, event, match}, self.pages_read)
         before = json.loads(json.dumps(kept[-1].now))
@@ -250,8 +326,10 @@ class MoveFromNotionTests(unittest.TestCase):
         with mock.patch.object(type(self.notion.applications), 'tailored', lambda table, app_id, fresh=False: column.get(app_id, [])), \
                 mock.patch('urllib.request.urlopen', open_), mock.patch.object(move_own.Own, 'copy', lambda *a: 0), \
                 mock.patch('src.stores.move_known.MARGIN_S', float('-inf')):   # these pages are seconds old: else each is read again anyway
-            done = self.move(own=own)
+            told = []
+            done = self.move(own=own, report=lambda entity, now, total, **how: told.append((entity, now, total)))
         self.assertTrue(done['ok'], done)
+        self.assertIn(('cvs', 4, 4), told)
         self.assertEqual((root / f'cv/tailored/{there}.pdf').read_bytes(), b'%PDF only in Notion')
         self.assertEqual(json.loads((root / f'cv/tailored/{there}.json').read_text())['job']['company'], 'Acme1')
         self.assertIn(f'cv/tailored/{there}.pdf', own.files)
@@ -310,6 +388,63 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertTrue(done['ok'], done)
         self.assertEqual(self.mac.agent_runs.get(run)['fields']['data']['page_text'], 'Salary left')
         self.assertEqual(self.mac.cron_runs.get(cron)['report'], 'Two boards did not answer')
+
+    def test_a_remembered_job_that_no_longer_matches_its_page_differs_once_not_for_good(self):
+        job = self.notion.applications.create({'url': URL, 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        self.notion.applications.set_section(job['id'], 'Notes', 'old')
+        kept = {}
+        with mock.patch.object(move_known, 'MARGIN_S', -3600):
+            self.assertTrue(self.move(keep=lambda known: kept.update(known.now))['ok'])
+            for found in kept.values():   # remembered otherwise than the page is, its edit time the same
+                if 'parts' in found:
+                    found['parts'] = 'of another reading'
+            self.assertTrue(self.move(before=kept, begun=True)['ok'])
+
+    def test_an_edit_below_a_page_is_seen_though_the_page_keeps_its_time(self):
+        job = self.notion.applications.create({'url': URL, 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        text = lambda said: {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': said}}]}}
+        self.write(job['id'], {'type': 'child_page', 'child_page': {'title': 'My page inside'}})
+        child = self.inner(job['id'])
+        self.write(child, text('old words'))
+        real = self.tracker._request
+        frozen = real('GET', f"pages/{job['id']}")['last_edited_time']
+
+        def still(*args, **kwargs):   # the job page's own last edit never moves, wherever it is told
+            answer = real(*args, **kwargs)
+            for page in [answer, *(answer.get('results') or [] if isinstance(answer, dict) else [])]:
+                if isinstance(page, dict) and page.get('id') == job['id'] and 'last_edited_time' in page:
+                    page['last_edited_time'] = frozen
+            return answer
+
+        kept = {}
+        with mock.patch.object(self.tracker, '_request', still), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            self.assertTrue(self.move(keep=lambda known: kept.update(known.now))['ok'])
+            self.write(child, text('added below'))
+            self.assertTrue(self.move(before=kept, begun=True)['ok'])
+        self.assertIn('added below', str(self.mac.applications.sections(job['id'])))
+
+    def test_a_synced_copy_edited_elsewhere_is_seen_though_the_page_keeps_its_time(self):
+        job = self.notion.applications.create({'url': URL, 'title': 'SRE', 'company': 'Acme'}, 'Saved')
+        text = lambda said: {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': said}}]}}
+        self.write(job['id'], {'type': 'synced_block', 'synced_block': {'synced_from': {'block_id': 'an-original-on-another-page'}}})
+        copy = next(b['id'] for b in self.tracker._children(job['id']) if b['type'] == 'synced_block')
+        self.write(copy, text('old words'))   # Notion hands out the original's blocks under the copy
+        real = self.tracker._request
+        frozen = real('GET', f"pages/{job['id']}")['last_edited_time']
+
+        def still(*args, **kwargs):   # an edit of the original does not move this page's own last edit
+            answer = real(*args, **kwargs)
+            for page in [answer, *(answer.get('results') or [] if isinstance(answer, dict) else [])]:
+                if isinstance(page, dict) and page.get('id') == job['id'] and 'last_edited_time' in page:
+                    page['last_edited_time'] = frozen
+            return answer
+
+        kept = {}
+        with mock.patch.object(self.tracker, '_request', still), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            self.assertTrue(self.move(keep=lambda known: kept.update(known.now) or self.assertIn(job['id'], known.below()))['ok'])
+            self.write(copy, text('added at the original'))
+            self.assertTrue(self.move(before=kept, begun=True)['ok'])
+        self.assertIn('added at the original', str(self.mac.applications.sections(job['id'])))
 
     def test_a_job_without_a_link_stays_the_same_row_when_the_link_comes(self):
         made = self.notion.applications.put({'title': 'By hand', 'stage': 'Saved'})

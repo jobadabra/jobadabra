@@ -49,10 +49,10 @@ export async function drawConsent(on) {
 
 /** The card's part, hidden until drawConsent has something to say. */
 export function consentRow() {
-  const line = el('p', 'muted small'), go = el('button', 'secondary'), state = el('span'), head = el('div', 'aon-title', el('b', '', word('rowTitle'))), text = el('div', 'aon-text'), actions = el('div', 'aon-actions'), row = el('div', 'aon-row aon-stack');
+  const line = el('p', 'muted small'), go = el('button', 'secondary'), state = el('span'), head = el('div', 'aon-title', el('b', '', word('rowTitle'))), text = el('div', 'aon-text'), actions = el('div', 'aon-actions'), row = el('div', 'aon-row');
   state.id = 'hosted-consent-pill'; head.append(' ', state); text.append(head, line); actions.append(go);
   row.id = 'hosted-consent'; line.id = 'hosted-consent-line'; go.id = 'hosted-consent-go'; row.hidden = true;
-  row.append(tile('send'), text, actions);
+  row.append(tile('send', 'neutral'), text, actions);
   return row;
 }
 

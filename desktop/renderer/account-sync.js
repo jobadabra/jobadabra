@@ -1,4 +1,4 @@
-// What still waits to be sent to the account and what it refused, in the signed-in block (account-devices.js): the sentences, Show, and per change Try again and Drop.
+// What still waits to be sent to the account and what it refused, in the card that says where the data is (Settings → Data & backup, #account-sync; account-devices.js puts them there): the sentences, Show, and per change Try again and Drop.
 import '../i18n/account-devices.js';
 import {el} from './components.js';
 import {t} from '../i18n/index.js';

@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import {DEVICE_SECRET, deviceSecret, siteHeaders} from './device-secret.js';
 import {log as appLog} from './log.js';
 import {installKey, SITE_BASE} from './notify-channel.js';
+import {takeOwnNumber} from './own-install.js';
 import {siteOffForUser} from './recipes.js';
 import {isTwin} from './twin.js';
 
@@ -42,8 +43,19 @@ export function registerDevice(storage, {fetcher = globalThis.fetch, now = Date.
   return asking;
 }
 
+/** Registers; refused, this computer takes its own number (lib/own-install.js) and registers that. Never throws. */
+export async function prove(storage, options = {}) {
+  const {fetcher = globalThis.fetch, log = appLog} = options;
+  if (await registerDevice(storage, options) !== 'refused') return;
+  try {
+    if (!await takeOwnNumber(storage, {fetcher})) return;
+    log('site', 'this computer was a copy of another: it has its own number now', {});
+    await registerDevice(storage, options);
+  } catch (error) { log('site', 'taking an own number failed', {error: String(error?.name || 'error')}); }
+}
+
 /** Soon after the start, then every hour until it is done (a new installation gets its key later). */
 export function startDeviceProof(storage) {
-  setTimeout(() => registerDevice(storage), FIRST_MS).unref();
-  setInterval(() => registerDevice(storage), HOUR).unref();
+  setTimeout(() => prove(storage), FIRST_MS).unref();
+  setInterval(() => prove(storage), HOUR).unref();
 }

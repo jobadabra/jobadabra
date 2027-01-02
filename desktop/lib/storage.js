@@ -66,7 +66,7 @@ export function createStorage(dir, crypto) {
       if (all[name] && !all[aside] && !open(name, all[name])) writeJson('secrets.json', {...all, [aside]: all[name]});
     },
     // Why (Scout feed coverage, 1 Jan 2027): after the move to our servers a search still read the search settings in Notion and wrote them over the newer ones. Some thirty places take this key, so the one
-    // that gives it out says no: with the data on our servers nothing reaches Notion. Only the daily look whether Notion still changes, and an export with the keys, ask for it by `keptNotionKey`.
+    // that gives it out says no: with the data on our servers nothing reaches Notion. Only the daily look whether Notion still changes, the look after a move for what was sent meanwhile (notion-sent-look.js), and an export with the keys, ask for it by `keptNotionKey`.
     secret(name) { return name === 'NOTION_TOKEN' && readJson('settings.json', {}).store === 'server' ? '' : held(name); },
     keptNotionKey: () => held('NOTION_TOKEN'),
     // Which secrets are set and usable, for the UI; never the values. One that cannot be decrypted shows as not set.
