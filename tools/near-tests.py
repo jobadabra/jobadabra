@@ -10,7 +10,7 @@ time-out is a failure). CI runs everything it always did.
 A second push of a branch runs the rule tests and, of the change's tests, only those near what differs from the last run (main's new files too) and those that did not pass then
 (tools/near_record.py); the same commit on the same main needs no run. A failing test of the change that fails on main too is named and does not stop the push (tools/near_main.py).
 
-  python3 tools/near-tests.py [--base origin/main] [--budget 300]     exit 1: a test failed, or one of the change's own tests could not run here
+  python3 tools/near-tests.py [--base origin/main] [--budget 300] [--wall 0]     exit 1: a test failed, or one of the change's own tests could not run here
                                                                      exit 0: no failure (some may be left to CI, named), or this tool could not start (said on screen)
 """
 import argparse
@@ -33,7 +33,7 @@ import near_record  # noqa: E402
 BEAT = 5           # seconds between live lines
 FOLDERS = {'desktop': 'desktop', 'worker': 'app-core', 'integration': 'desktop'}
 STAGE = {'desktop': ['scripts/stage.mjs', '--files-only'], 'worker': ['scripts/stage-shared.mjs']}
-HANG = 900         # seconds: the rule batch is never cut by the limit; past this something hangs and the push is stopped
+HANG = 900         # seconds: the rule batch is never cut by the limit; past this something hangs and the push is stopped; only --wall cuts it sooner
 SLOW_FILE = 20     # seconds: a file that took longer last time starts after the quick ones
 # The change's own quick tests (changed, imports a changed file, names one) run before the rule batches; those reached only through a helper, and slow ones, after them.
 # Why (24 Dec 2026, coordinator 27 after cp's #5373): on a loaded Mac the rule batches used ~270 of the 300 s before the change's tests started, and the picked extension-contract test never ran.
@@ -168,7 +168,9 @@ def close(queue, again, running, over, failed, left, undecided):
     for process, (job, output, _, retry) in running.items():
         if retry:
             undecided.append(job['label'])
-        elif job['required'] and not over:
+        elif job['required'] and over:
+            undecided += unrun(job)   # still running at the limit: maybe hung, so named as not decided
+        elif job['required']:
             failed.append(job['label'])
         else:
             left += unrun(job) if over else [job['label']]
@@ -254,7 +256,7 @@ def slowest(job, output, seconds, top=5):
     return (', slowest: ' + ', '.join(f'{name.rsplit("/", 1)[-1]} {took:.0f}s' for took, name in sorted(found, reverse=True)[:top])) if found else ''
 
 
-def early_python(rules, env, node, base, say, seconds, told):
+def early_python(rules, env, node, base, say, seconds, told, wall=float('inf')):
     """Run the python rule batch outside the one-run lock -> (failed, not decided, seconds it took); nothing when there is none. Never cut by the limit, as every rule batch."""
     batch = [item for item in rules if item[0] == 'python']
     if not batch:
@@ -263,7 +265,7 @@ def early_python(rules, env, node, base, say, seconds, told):
     with near_queue.python_slot(say):
         scratch = tempfile.mkdtemp(prefix='nt-py-')
         try:
-            failed, left, undecided = run(jobs(batch, [], node, base, False), dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch), node, base, began + HANG, began + HANG, say, seconds, told, 1)
+            failed, left, undecided = run(jobs(batch, [], node, base, False), dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch), node, base, began + HANG, began + HANG, say, seconds, told, 1, wall)
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
     return failed + left, undecided, time.monotonic() - began
@@ -275,10 +277,10 @@ def stage(items, node, env):
         subprocess.run([node, *STAGE[area]], cwd=ROOT / FOLDERS[area], env=env, check=True, capture_output=True)
 
 
-def before_line(rules, others, first, env, node, base, say, seconds, told, own_only=False):
+def before_line(rules, others, first, env, node, base, say, seconds, told, own_only=False, wall=float('inf')):
     """What runs before the line, never waiting for another run: the python rule batch (not with own_only), then the change's own quick tests under near_own.OWN_CAP.
     -> (failed, not decided, seconds it took, the others still to run in the line, labels that ran). Own tests the cap cut stay in the line's list."""
-    failed, undecided, took = ([], [], 0.0) if own_only else early_python(rules, env, node, base, say, seconds, told)
+    failed, undecided, took = ([], [], 0.0) if own_only else early_python(rules, env, node, base, say, seconds, told, wall)
     own = [item for item in near_own.own_items(others, first, label_of) if item[0] != 'integration' or item[1].split('/')[1] not in not_installed()]
     ran = [label_of(*item) for item in rules if item[0] == 'python'] if not own_only else []
     if not own:
@@ -289,7 +291,7 @@ def before_line(rules, others, first, env, node, base, say, seconds, told, own_o
     scratch = tempfile.mkdtemp(prefix='nt-own-')
     try:
         own_failed, cut, own_undecided = run(jobs([], own, node, base, False, {label_of(*item) for item in own}), dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch), node, base,
-                                             began + near_own.OWN_CAP, began + near_own.OWN_CAP, say, seconds, told)
+                                             began + near_own.OWN_CAP, began + near_own.OWN_CAP, say, seconds, told, wall=wall)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     done = [label_of(*item) for item in own if label_of(*item) not in cut]
@@ -420,10 +422,11 @@ def main(argv=None):
         env.pop('E2E_HEADED', None)   # never a visible browser from a push
         # Why (23 Dec 2026): ship.sh's own settings reached the tests it ran; with SHIP_MODE=pr a test of ship.sh took the PR path and failed only here.
         env = {name: value for name, value in env.items() if not name.startswith('SHIP_')}
+        wall = started + args.wall if args.wall else float('inf')
         # The python rule batch reads files only: it runs before this run waits in line, at most two on this computer at once (near_queue.python_slot).
         # Why (24 Dec 2026, coordinator 27, then the owner: "The tests that belong to a change always run on the Mac before the push, without waiting in the line"): four sessions waited in one line while
         #   that batch (~73 s) held the lock, and #5392 went red on CI on one own test of 64 s. So the batch, then the change's own tests (near_own), run before the line; a failure stops the push before any wait.
-        early_failed, early_undecided, early_took, others, ran_early = before_line(rules, others, first, env, node, args.base, say, seconds, told_early := {}, args.own_only)
+        early_failed, early_undecided, early_took, others, ran_early = before_line(rules, others, first, env, node, args.base, say, seconds, told_early := {}, args.own_only, wall)
         if early_failed or args.own_only:
             return near_own.stop_early(early_failed, early_undecided, mentioned(args.base, ran_early))
         waited = time.monotonic()
@@ -454,7 +457,6 @@ def main(argv=None):
     told, excused = {}, []
     try:
         began = started + waited + early_took   # the time the python batch took before the line is not this run's budget
-        wall = started + args.wall if args.wall else float('inf')
         own = dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch)
         failed, left, undecided = run(jobs([item for item in rules if item[0] != 'python'], others, node, args.base, cycles, first, width), own, node, args.base, began + args.budget, began + HANG, say, seconds, told, width, wall)
         failed, undecided = early_failed + failed, early_undecided + undecided

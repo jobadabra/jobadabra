@@ -66,8 +66,8 @@ class NearOwnTest(unittest.TestCase):
         now = near.time.monotonic()
         queue = [job('red', 'raise SystemExit(1)'), job('hangs', 'import time; time.sleep(30)'), job('batch', '', [('python', 'tests/a.py'), ('python', 'tests/b.py')])]
         with redirect_stdout(io.StringIO()):
-            failed, left, _ = near.run(queue, None, None, 'main', now + 60, now + 60, lambda text: None, {}, {}, 1, now + 1)
-        self.assertEqual((failed, left), (['red'], ['hangs', 'tests/a.py', 'tests/b.py']))
+            failed, left, undecided = near.run(queue, None, None, 'main', now + 60, now + 60, lambda text: None, {}, {}, 1, now + 1)
+        self.assertEqual((failed, left, undecided), (['red'], ['tests/a.py', 'tests/b.py'], ['hangs']))
 
 
 if __name__ == '__main__':

@@ -33,4 +33,4 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'   # the render tests run in Unit, with a display
       - run: npm ci
         working-directory: app-core
-      - run: python3 tools/near-tests.py --base HEAD^1 --budget 360 --wall 420
+      - run: python3 tools/near-tests.py --base HEAD^1 --budget 360 --wall 400
