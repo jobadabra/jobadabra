@@ -229,7 +229,7 @@ export function registerApplyHandlers(ctx) {
     return hidden ? started : withNote(started);
   };
   ipcMain.handle('apply', (_, options) => applyBatch(options));
-  ipcMain.handle('applyBatchStop', () => { calledOff({codes: batches.current()?.jobCodes}); return batches.stop(); });   // the batch card's Stop (renderer/pages/sessions.js)
+  ipcMain.handle('applyBatchStop', () => { const codes = batches.current()?.jobCodes; calledOff({codes, all: !codes?.length}); return batches.stop(); });   // the batch card's Stop (renderer/pages/sessions.js)
   ipcMain.handle('applyBatchForget', () => batches.forget());   // the card of a batch that ended with the app: Start again opened the Apply dialog
   ipcMain.handle('applyBatchState', () => batches.current());   // a window that opens or reloads mid-batch draws its card
   ipcMain.handle('applyOne', async (_, url, details, pick) => {
