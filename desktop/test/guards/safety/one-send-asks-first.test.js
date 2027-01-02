@@ -5,7 +5,7 @@ import {test} from 'node:test';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
 import {jobCode} from '../../../lib/job-code.js';
 import {lock} from '../../../lib/ready-site.js';
-import {attemptOf, createSendOwner, endWord, movedHere} from '../../../lib/send-owner.js';
+import {attemptOf, createSendOwner, endWord, movedInstall} from '../../../lib/send-owner.js';
 
 const URL = 'https://jobs.example.test/one', JOB = jobCode(URL), OWNER = 'hidden-browser';
 const judged = {answer: 'ready', step: 'final', submitControl: 'Send application', requiredComplete: true, factsOnly: true, safe: true, pageCurrent: true, botCheck: false, signature: 'p1'};
@@ -93,7 +93,7 @@ test('a moved account asks before every Send also with Always on off, and with n
 
 test('a computer counts as moved when its data is on our servers, and only on a real install', () => {
   const on = store => ({settings: () => ({store})});
-  assert.deepEqual([movedHere(on('server'), () => true), movedHere(on('notion'), () => true), movedHere(on('sqlite'), () => true), movedHere(on('server'), () => false)], [true, false, false, false]);
+  assert.deepEqual([movedInstall(on('server'), () => true), movedInstall(on('notion'), () => true), movedInstall(on('sqlite'), () => true), movedInstall(on('server'), () => false)], [true, false, false, false]);
 });
 
 test('a permit whose answer got lost is found again, not refused as a second Send', async () => {
