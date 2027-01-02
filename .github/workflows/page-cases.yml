@@ -160,6 +160,7 @@ on:
       - 'desktop/renderer/left-for-person.js'
       - 'desktop/renderer/live-trace.js'
       - 'desktop/renderer/max-automation.js'
+      - 'desktop/renderer/notes-aside.js'
       - 'desktop/renderer/notion-reason.js'
       - 'desktop/renderer/open-to-apply.js'
       - 'desktop/renderer/os.js'

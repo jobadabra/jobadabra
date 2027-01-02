@@ -4,6 +4,7 @@
 //   Profile (update / add / remove); the user accepts each one, and only those lines change. Never a rebuild.
 // - Not changed: searches and preferences, existing matches and scores, applications already sent.
 // The previous PDF is kept as cv.previous.pdf (a large file, on this Mac only) until the next replacement.
+import {withoutMoveNotes} from '../renderer/notes-aside.js';
 import {nameOfClient} from './ai/names.js';
 import {priceOf} from './ai/models.js';
 import {anthropicApi} from './ai/anthropic-api.js';
@@ -47,7 +48,7 @@ export async function review(storage, apiKey, {client = null, fetcher} = {}) {
   if (store.trying(storage)) throw new Error('Connect Notion first: the Profile is compared with your CV there');
   if (!fs.existsSync(storage.path(PREVIOUS))) throw new Error('The previous CV is not on this computer, so there is nothing to compare');
   // The Profile's lines in the active store (lib/store: Notion's page, or profile.md on this Mac).
-  const lines = (await store.openStore(storage, {fetcher}).page('profile').blocks()).filter(block => block.text.trim());
+  const lines = withoutMoveNotes(await store.openStore(storage, {fetcher}).page('profile').blocks()).filter(block => block.text.trim());
   const pdf = name => ({type: 'document', source: {type: 'base64', media_type: 'application/pdf', data: fs.readFileSync(storage.path(name)).toString('base64')}});
   const anthropic = client || anthropicApi(apiKey);
   const response = await anthropic.messages.create({
