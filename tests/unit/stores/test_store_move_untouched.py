@@ -2,6 +2,7 @@
 (src/stores/notion_page.py note_untouched). Each condition broken once, and the page is read."""
 import unittest
 import urllib.error
+from unittest import mock
 
 from src.stores import notion, notion_page
 
@@ -57,6 +58,10 @@ class UntouchedPageTests(unittest.TestCase):
 
     def test_when_notion_will_not_say_who_we_are_every_page_is_read(self):
         self.assertTrue(self.asked(page(), refuses=True))
+
+    def test_switched_off_every_page_is_read(self):
+        with mock.patch.object(notion_page, 'SKIP_UNTOUCHED', False):
+            self.assertTrue(self.asked(page()))
 
     def test_other_tables_are_always_read(self):
         self.assertTrue(self.asked(page(), entity='employers'))

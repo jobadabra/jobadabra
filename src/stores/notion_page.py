@@ -73,6 +73,12 @@ def files_seen(tracker):
     return tracker.__dict__.setdefault('_files_seen', {})
 
 
+# The skip below, off with False (every page is then read). It rests on one thing Notion's documentation does not say: that adding or editing a block moves its
+# PAGE's last_edited_time and last_edited_by. https://developers.notion.com/reference/page only says "Date and time when this page was updated" (read 2 Jan 2027),
+# and the block's own times are defined apart (https://developers.notion.com/reference/block). To be settled on one made-up page of a real workspace.
+SKIP_UNTOUCHED = True
+
+
 def untouched(tracker):
     """{table: ids of the found jobs' or events' pages that only this app has ever written, at their creation} (note_untouched)."""
     return tracker.__dict__.setdefault('_untouched', {})
@@ -82,7 +88,7 @@ def note_untouched(tracker, entity, pages):
     """From a table's rows as Notion lists them; found jobs and events only, the tables this app never writes a body on. Why (2 Jan 2027, the owner's 5,552 found jobs, 3,077 of them never edited): what a person typed was asked for
     page by page, though this app creates these pages empty. Empty for certain only when made and last changed by this connection, at one and the same time:
     a person typing within that minute is the last editor, and a page imported or duplicated was not made by us. Anything missing: the page is read."""
-    if entity not in ('matches', 'events'):
+    if not SKIP_UNTOUCHED or entity not in ('matches', 'events'):
         return
     if '_own_bot' not in tracker.__dict__:
         try:
