@@ -25,7 +25,7 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
   ipcMain.handle('moveData', async () => {
     if (!DEMO && !now && standing(storage)?.waiting) await finish(storage).catch(() => {});   // signed in again since: ask now, not in ten minutes
     const moved = standing(storage), after = !DEMO && moved?.state === 'done' && moved.to === 'server';   // notionChanged absent: not after a move, or no check tried yet; null: the newest check failed
-    const none = {offered: false, ...(after && moved.notionChanged !== undefined && {notionChanged: moved.notionChanged}), notice: DEMO ? '' : noticeOf(storage)};
+    const none = {offered: false, ...(after && moved.notionChanged !== undefined && {notionChanged: moved.notionChanged, sentSeen: !!(moved.sentLookedAt || moved.sentCheckedAt)}), notice: DEMO ? '' : noticeOf(storage)};
     if (!DEMO && (now?.back || (!now && offeredBack(storage)))) return {...none, offered: true, back: true, ask: false, now: now || {state: 'start'}};
     // Why (2 Jan 2027): a move stopped while copying keeps our site refusing the iPhone and the copy, so Cancel is there whatever else is switched on.
     const cancelOnly = !DEMO && !now && stopped(storage) ? {...none, offered: true, ask: false, now: {state: 'stopped', cancel: true, only: true}} : none;
