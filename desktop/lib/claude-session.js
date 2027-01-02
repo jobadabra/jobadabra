@@ -56,7 +56,7 @@ export function sessionEnv(storage, parent = process.env, platform = process.pla
 }
 
 // Whether the person's data lives with the app (this computer or our servers), not in Notion.
-const dataInApp = storage => (storage.settings().store || 'notion') !== 'notion';
+export const dataInApp = storage => (storage.settings().store || 'notion') !== 'notion';
 
 // The session's instructions: the skill does the work; this names the job, the files and the hand-off.
 export function prompt(url, {auditFile, session = '', inApp = false}) {
