@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {adoptMoved, untouched} from '../../../lib/adopt-moved.js';
+import {ensureConfig} from '../../../lib/pipeline-env.js';
 import {createStorage} from '../../../lib/storage.js';
 
 function fresh() {
@@ -17,13 +18,23 @@ function fresh() {
 const MOVED = {ok: true, state: 'moved', moveId: 'move-0001'};
 const take = (storage, more = {}) => {
   let asked = 0;
-  const done = adoptMoved(storage, {on: true, call: async () => MOVED, moving: () => false, consent: async () => {}, log: () => {}, ask: async () => { asked++; return true; }, ...more});
+  const done = adoptMoved(storage, {on: true, call: async () => MOVED, moving: () => false, consent: async () => {}, read: async () => {}, log: () => {}, ask: async () => { asked++; return true; }, ...more});
   return done.then(answer => ({answer, asked, store: storage.settings().store}));
 };
 
+test('the settings files every first start writes are the app\'s own; a changed one is the person\'s', () => {
+  const storage = fresh();
+  ensureConfig(storage);
+  assert.equal(untouched(storage), true);
+  storage.writeText('config/search.json', '{"role_keywords": ["made up"]}');
+  assert.equal(untouched(storage), false);
+});
+
 test('asked, then the account is this computer\'s home as after a move', async () => {
   const storage = fresh();
-  assert.deepEqual(await take(storage), {answer: 'adopted', asked: 1, store: 'server'});
+  let read = 0;
+  assert.deepEqual(await take(storage, {read: async () => { read++; }}), {answer: 'adopted', asked: 1, store: 'server'});
+  assert.equal(read, 1, 'the account is read in at once, before the screen is drawn again');
   assert.equal(storage.settings().setupDone, true, 'a new computer is not sent through setup over the account\'s data');
   assert.equal(storage.settings().afterImport.servers, true, 'Focus lists what to connect, AI first');
   assert.deepEqual(storage.settings().serverMove, {id: 'move-0001', account: 'acc_one', to: 'server', state: 'done'});

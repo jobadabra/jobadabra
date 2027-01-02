@@ -10,6 +10,9 @@ import {cacheFolder} from './store/server.js';
 
 const TICK_MS = 60_000, FULL_MS = 10 * 60_000, SLEPT_MS = 3 * TICK_MS;
 
+/** Reads the account in now, not at the next look: a computer that has just taken it (lib/adopt-moved.js) must not show an empty list for a minute. -> carry()'s answer. */
+export const readIn = storage => carryAll(storage, {call: engine.call, cache: cacheFolder(storage, signedIn(storage).account), moving: pause.moving});
+
 /** Starts the looks (every minute; the first at once). Only a moved, signed-in account is asked anything, and never during a move. -> {tick}. */
 export function startAccountCarry({storage, every = setInterval, now = Date.now, call = engine.call, moving = pause.moving, carry = carryAll, changed = changedHere, log = appLog}) {
   let busy = false, ticked = null, full = 0, failed = false;
