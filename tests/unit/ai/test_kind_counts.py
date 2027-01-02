@@ -271,5 +271,29 @@ class LocatedFitTest(unittest.TestCase):
         self.assertNotIn('kind_counts', employer_index.clean([{**feed, 'kind_counts': [['ch', 3]]}])[0])
 
 
+class OnePassTest(unittest.TestCase):
+    def test_the_list_and_the_line_come_from_one_pass_over_the_index(self):
+        """Three passes over 9,000 employers took about 100 s of a 135 s search on a busy Mac (3 Jan 2027)."""
+        import io
+        from contextlib import redirect_stdout
+        from src import daily_helpers, role_kinds
+        from src.sources import feeds
+        index = [{'company': 'Soft', 'places': ['Zurich'], 'kinds': {'software': 1.0}}, {'company': 'Law', 'places': ['Zurich'], 'kinds': {'legal': 1.0}},
+                 {'company': 'Unjudged', 'places': ['Zurich']}, {'company': 'Abroad', 'places': ['Oslo'], 'kinds': {'software': 1.0}}]
+        passes, real, out = [], employer_index.relevant, io.StringIO()
+
+        def counted(*args, **kwargs):
+            passes.append(1)
+            return real(*args, **kwargs)
+        with mock.patch.object(employer_index, 'load_beside', return_value=index), mock.patch.object(employer_index, 'me_now', return_value={}), \
+                mock.patch.object(employer_index, 'relevant', counted), mock.patch.object(daily_helpers, 'scored_companies', return_value=set()), \
+                mock.patch.object(role_kinds, 'of_search', return_value=['software']), \
+                mock.patch.object(daily_helpers.features, 'disabled', return_value=False), mock.patch.object(daily_helpers.os, 'getenv', return_value=None), \
+                mock.patch.object(feeds, 'could_be_in_places', lambda job: job['location'] == 'Zurich'), redirect_stdout(out):
+            kept = daily_helpers.downloaded_index()
+        self.assertEqual((sorted(f['company'] for f in kept), len(passes)), (['Soft'], 1))
+        self.assertIn('Employers: 1 of 3 in your places hire for your kind of role', out.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()

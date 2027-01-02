@@ -377,7 +377,7 @@ def merge(starter, index, skip=lambda company: False):
     return list(merged.values())
 
 
-def relevant(index, wanted_location, wanted_kinds=None, me=None, keep=(), today=None, said=None, countries=None):
+def relevant(index, wanted_location, wanted_kinds=None, me=None, keep=(), today=None, said=None, countries=None, counts=None):
     """Only feeds with roles in the user's own places (their search.json), so a worldwide index doesn't cost every
     crawl the time of feeds it would throw away. A feed with no place information (older index) is kept. With the kinds of role the user
     looks for (role_kinds.of_search), also only feeds that hire for one of them: a software company is skipped for a photographer
@@ -385,6 +385,8 @@ def relevant(index, wanted_location, wanted_kinds=None, me=None, keep=(), today=
     with no mix yet is not read (owner, 26 Oct 2026). With `me` (this user's labels), also not a feed that many installs of their family
     read fine and never found a job at (quiet_for, 7 Oct 2026): before QUIET_FROM only named (shadow mode), and never a company in `keep`
     (where this user already has a scored job). `said`, a list, gets one line per decision for the log: [(company, label, 'out'|'shadow')].
+    `counts`, a dict, gets 'in_places' (feeds in the places) and 'for_kind' (those of them hiring for the kind, before `keep` and quiet), so the log line needs no pass of its own.
+    Why (3 Jan 2027): three passes over 9,000 employers for one list and one line took about 100 s of a 135 s search on a busy Mac, and no site was read.
     The feeds whose places name the user's come first, those with no place information after them (kept, not dropped): the feeds read first are the top of this list (src/first_jobs.py pick).
     Why (#2920, 7 Nov 2026, p6 Zagreb): 372 of 413 feeds passing the filter had no place information, so the first 15 reads came from employers nobody had seen hiring there (0 of 21 role matches in Zagreb)."""
     kept = []
@@ -393,7 +395,11 @@ def relevant(index, wanted_location, wanted_kinds=None, me=None, keep=(), today=
     for f in index:
         if f.get('places') and not any(wanted_location({'location': place}) for place in f['places']):
             continue
-        if not role_kinds.fits(role_kinds.located(f, countries), wanted_kinds) and not (wanted_kinds and role_kinds.UNKNOWN in wanted_kinds and f['company'] in keep):
+        fits = role_kinds.fits(role_kinds.located(f, countries), wanted_kinds)
+        if counts is not None:
+            counts['in_places'] = counts.get('in_places', 0) + 1
+            counts['for_kind'] = counts.get('for_kind', 0) + bool(fits)
+        if not fits and not (wanted_kinds and role_kinds.UNKNOWN in wanted_kinds and f['company'] in keep):
             continue   # an unknown kind still reads the companies where this user already has a scored job
         label = quiet_label(f, me) if me and f['company'] not in keep else ''
         if label and said is not None:
