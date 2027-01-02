@@ -24,9 +24,15 @@
   // A menu that names its own list (aria-controls, aria-owns) offers that list's lines and no others. Why (A163, 22 Dec 2026, live): a two-choice consent menu was asked about with six
   // "choices", other lists' lines among them, and the AI picked none. A menu that names no list, or whose named list shows no line, is read as before.
   const ownList = () => String(menu?.getAttribute('aria-controls') || menu?.getAttribute('aria-owns') || '').split(/\s+/).map(id => id && window.__jobadabraRequired?.reference(menu, id)).find(Boolean);
+  // A list's own "Loading..." or "No results" line is no choice (2 Jan 2027: a place box whose server took 5 s was given up with the AI asked to choose "Loading..."). Told by what the line says of itself
+  // in its markup, never by its words; a line the page names an option is one.
+  const LOADING = '[data-loading], [class*="loading" i]', STATE = `${LOADING}, [data-empty], [class*="noresults" i], [class*="no-results" i]`;
+  const isState = o => !o.matches('[role=option]') && (o.matches(STATE) || !!o.querySelector(STATE));
+  // Is the open menu's own list still asking for its choices?
+  const searching = () => { const list = ownList(); return !!list && (list.matches(LOADING) || [...list.querySelectorAll(LOADING)].some(node => node.offsetParent !== null)); };
   const optionNodes = () => {
     if (suggestCtx) return window.__jobadabraSuggest.appeared(suggestCtx.el, suggestCtx.before);
-    const all = Array.from(D.all(OPTION)).filter(o => o.offsetParent !== null && !o.querySelector(OPTION) && !/iti__/.test(o.className) && !window.__jobadabraControls?.shownValue(o)), list = ownList();
+    const all = Array.from(D.all(OPTION)).filter(o => o.offsetParent !== null && !o.querySelector(OPTION) && !isState(o) && !/iti__/.test(o.className) && !window.__jobadabraControls?.shownValue(o)), list = ownList();
     const own = list ? all.filter(o => list.contains(o)) : [];
     return own.length ? own : all;
   };
@@ -76,7 +82,7 @@
     for (const text of tries) {
       if (suggestCtx) { try { el.focus({preventScroll: true}); } catch { /* a box that cannot take focus is typed at where it is */ } }   // a blur (another tab, the app window) took the focus: the keys go to the focused box
       if (!(await need({kind: 'type', text, keys: !!suggestCtx}))) return {option: null, shown};
-      for (let waited = 0; waited < 3000; waited += 250) {
+      for (let waited = 0; waited < 3000 || (waited < 8000 && searching()); waited += 250) {   // a list still asking its server is waited for
         await sleep(250); loadMoreOptions();
         if (matchOption(answer)) return {option: matchOption(answer), shown};
         if (waited >= 1500 && optionNodes().length) break;
@@ -121,7 +127,7 @@
       if (!(await need({kind: 'type', text}))) break;
       tried.push(text);
       let found = [];
-      for (let waited = 0; waited < 3000; waited += 250) {
+      for (let waited = 0; waited < 3000 || (waited < 8000 && searching()); waited += 250) {
         await sleep(250);
         if (matchOption(answer)) return {option: matchOption(answer), shown: found};
         found = realOptions().map(o => clean(o.textContent)).filter(Boolean).slice(0, 300);
