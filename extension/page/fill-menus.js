@@ -24,8 +24,8 @@
   // A menu that names its own list (aria-controls, aria-owns) offers that list's lines and no others. Why (A163, 22 Dec 2026, live): a two-choice consent menu was asked about with six
   // "choices", other lists' lines among them, and the AI picked none. A menu that names no list, or whose named list shows no line, is read as before.
   const ownList = () => String(menu?.getAttribute('aria-controls') || menu?.getAttribute('aria-owns') || '').split(/\s+/).map(id => id && window.__jobadabraRequired?.reference(menu, id)).find(Boolean);
-  // A list's own "Loading..." or "No results" line is no choice (2 Jan 2027: a place box whose server took 5 s was given up with the AI asked to choose "Loading..."). Told by what the line says of itself
-  // in its markup, never by its words; a line the page names an option is one.
+  // A list's own "Loading..." or "No results" line is no choice (2 Jan 2027: a place box whose server took 5 s was given up with the AI asked to choose "Loading..."). Told by the state attribute or class the
+  // page's markup gives the line, never by the text the person reads; a line the page names an option is one.
   const LOADING = '[data-loading], [class*="loading" i]', STATE = `${LOADING}, [data-empty], [class*="noresults" i], [class*="no-results" i]`;
   const isState = o => !o.matches('[role=option]') && (o.matches(STATE) || !!o.querySelector(STATE));
   // Is the open menu's own list still asking for its choices?
@@ -52,15 +52,15 @@
     const options = optionNodes();
     const exact = options.filter(o => norm(o.textContent) === want);
     if (exact.length === 1) return exact[0];
-    // The one option among several that fit (the same text twice is one answer): two places that fit are the AI's or the person's to tell apart, never the first of them (2 Jan 2027).
-    const only = fits => { const hits = options.filter(fits); return new Set(hits.map(o => norm(o.textContent))).size === 1 ? hits[0] : null; };
+    // The one option that fits: two that fit are the AI's or the person's to tell apart, never the first of them (2 Jan 2027). The same text twice is one answer only as chosenOption says.
+    const only = fits => { const hits = options.filter(fits); return new Set(hits.map(o => clean(o.textContent))).size === 1 ? chosenOption(hits, clean(hits[0].textContent)) : null; };
     // "Geneva, Switzerland": an option naming every part (Geneva … Switzerland).
     const parts = want.split(/\s*,\s*/).filter(Boolean);
     const named = parts.length > 1 && only(o => parts.every(part => norm(o.textContent).includes(part)));
     if (named) return named;
-    // "Zurich (Switzerland)", "Zurich Switzerland": an option holding every word whole.
+    // "Zurich (Switzerland)", "Zurich Switzerland": an option of exactly the same words. A word more is another answer ("I do not require" for "I do require").
     const wordsOf = text => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean), words = wordsOf(want);
-    const worded = words.length > 1 && only(o => { const held = new Set(wordsOf(norm(o.textContent))); return words.every(word => held.has(word)); });
+    const worded = words.length > 1 && only(o => { const held = new Set(wordsOf(norm(o.textContent))); return held.size === new Set(words).size && words.every(word => held.has(word)); });
     if (worded) return worded;
     const starts = options.filter(o => norm(o.textContent).startsWith(want));
     if (starts.length === 1) return starts[0];

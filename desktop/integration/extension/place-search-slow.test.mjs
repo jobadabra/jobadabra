@@ -22,6 +22,7 @@ after(async () => { await browser?.close(); });
 // The fill and its real clicks, as flow.js does them; the AI's pick stands in (the Swiss one of what it is shown).
 async function pick(answer, placesWait = 100, {places = null, ai = true} = {}) {
   const page = await browser.newPage(), asked = [];
+  try {
   await page.setContent(FORM);
   await page.evaluate(([ms, list]) => { window.placesWait = ms; window.placesList = list; }, [placesWait, places]);
   for (const file of PAGE_FILES) await page.addScriptTag({path: path.join(EXTENSION_DIR, file)});
@@ -33,8 +34,8 @@ async function pick(answer, placesWait = 100, {places = null, ai = true} = {}) {
     type: async text => { await page.locator('[role=combobox]').fill(''); await page.locator('[role=combobox]').pressSequentially(text); },
     choose: async need => { asked.push(...need.choices); return ai ? need.choices.find(one => one.includes('Switzerland')) || '' : ''; }});
   const value = await page.locator('[role=combobox]').inputValue();
-  await page.close();
   return {picked: out.picked, value, asked};
+  } finally { await page.close(); }
 }
 
 test('places that arrive after 5 s are still picked, and "Loading..." is never offered as a choice', clocked(90000, async () => {
@@ -55,6 +56,9 @@ for (const [saved, places, want] of [
   ['Belgrade', null, ''],
   ['Zurich, Switzerland', ['Zürich Flughafen, Zurich, Switzerland', ZURICH.replace('Zürich,', 'Zürich Altstadt,')], ''],
   ['Genève, Suisse', ['Geneva, Switzerland', 'Geneva, Illinois, United States'], ''],
+  // Every word held is not the same answer: a word more can turn it round. And one text with two values is two choices.
+  ['I do require sponsorship', ['I do not require sponsorship', 'I do not know'], ''],
+  ['New York City', ['New York City|ny', 'New York City|other'], ''],
 ]) test(`without the AI, "${saved}" ${want ? 'is picked' : 'stays with the person'}`, clocked(90000, async () => {
   assert.equal((await pick(saved, 100, {places, ai: false})).value, want);
 }));

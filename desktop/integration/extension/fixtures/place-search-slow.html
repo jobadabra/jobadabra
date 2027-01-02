@@ -29,7 +29,7 @@
   };
   const show = () => {
     if (!results.length) return draw('<div class="ashby-application-form-input-autocomplete-popup-empty"><div class="_noResults_x"><p>No results</p></div></div>');
-    draw(results.map(name => `<div class="ashby-application-form-input-autocomplete-popup-result"><div role="option" aria-selected="false" class="_result_x">${name}</div></div>`).join(''));
+    draw(results.map(entry => { const [name, value] = entry.split('|'); return `<div class="ashby-application-form-input-autocomplete-popup-result"><div role="option" aria-selected="false" class="_result_x"${value ? ` data-value="${value}"` : ''}>${name}</div></div>`; }).join(''));   // "name|value": a choice with its own value
     for (const item of popup.querySelectorAll('[role=option]')) item.addEventListener('click', () => { box.value = item.textContent; form.dataset.place = item.textContent; close(); box.focus(); });
   };
   box.addEventListener('input', () => {
