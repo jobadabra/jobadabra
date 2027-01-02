@@ -23,6 +23,7 @@ test('a choice question carries its choices to the phone, a private or unread on
     trace: [said('Office', {outcome: 'left', options: ['Zurich', 'Geneva']}), said('Gender', {category: 'demographic', options: ['A', 'B']})]});
   assert.deepEqual(out.map(each => [each.kind, each.options]), [['choice', ['1 month', '3 months']], ['choice', ['Zurich', 'Geneva']], ['choice', undefined], ['text', undefined]]);
   assert.equal(reviewOf({after: [row('Office', '')], trace: [said('Office', {outcome: 'left', options: ['a'.repeat(120), 'b']})]})[0].options, undefined);   // cut by the record
+  assert.equal(reviewOf({after: [row('Office', '')], trace: [said('Office', {outcome: 'left', options: Array.from({length: 300}, (_, at) => `o${at}`)})]})[0].options, undefined);   // a full record may be a cut one
 });
 
 test('a long question cut short in the fill\'s record is still matched', () => {
