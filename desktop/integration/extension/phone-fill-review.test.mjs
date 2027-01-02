@@ -51,14 +51,15 @@ const answered = body => {
 };
 
 // One fill of the made-up form, with the AI's recorded replies.
-const review = () => {
+const review = (more = {}, asked = []) => {
   const fetchImpl = async (url, options = {}) => {
     const route = new URL(url).pathname.split('/').pop(), body = String(options.body || '');
+    asked.push(body);
     const said = route === 'ai' && body.includes('<form_fields>') ? answered(body) : pageAnswer;
     const value = route === 'ai' ? {model: 'm', stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1}, content: [{type: 'text', text: JSON.stringify(said)}]} : {ok: true};
     return {ok: true, status: 200, json: async () => value};
   };
-  return fillForReview({chromium: browser, batch: {contact: CONTACT, jobs: [job], facts: {profile: 'Name: Alex Example'}}, site: 'https://site.example', token: 't', fetchImpl, settleMs: 0,
+  return fillForReview({chromium: browser, batch: {contact: CONTACT, jobs: [{...job, ...more}], facts: {profile: 'Name: Alex Example'}}, site: 'https://site.example', token: 't', fetchImpl, settleMs: 0,
     extraArgs: [`--host-resolver-rules=${hostRules(forms.port)}`, '--ignore-certificate-errors'], launchOptions: {ignoreHTTPSErrors: true}});
 };
 
@@ -79,6 +80,16 @@ test('every field is told with where its answer came from, private ones keep no 
   assert.deepEqual(seen('Choose a password'), ['yours', '']);
   assert.ok(out.picture.length > 1000, 'a picture of the filled form');
   assert.deepEqual([posted.length, out.pressed], [0, 0], 'nothing was sent');
+}));
+
+test('a private answer from the phone reaches its field, appears nowhere in the result or the AI asks, and no picture is kept', {timeout: RUN_MS + 2 * CLOSE_MS}, clocked(RUN_MS, async () => {
+  shows = PAGE;
+  const asked = [], out = await review({private: [{label: 'What is your disability status?', value: 'Made-up private words'}, {label: 'Do you have a criminal record?', value: 'Made-up other words'}]}, asked);
+  const by = words => out.fields.find(field => field.label.startsWith(words));
+  assert.deepEqual([by('What is your disability')?.state, by('What is your disability')?.filled, by('Do you have a criminal')?.filled], ['yours', true, false], JSON.stringify(out.fields));
+  assert.ok(!JSON.stringify(out).includes('Made-up') && !asked.join('').includes('Made-up'), 'the words are in no result and no ask of the AI');
+  assert.equal(out.picture, '');
+  assert.equal(posted.length, 0);
 }));
 
 test('a form showing a field the list hides is told without its picture', {timeout: RUN_MS + 2 * CLOSE_MS}, clocked(RUN_MS, async () => {

@@ -11,11 +11,11 @@ import {siteClient} from './night-ai.mjs';
 import {answeringFor} from './night-answering.mjs';
 import {endNight, openNightBrowser} from './night-browser.mjs';
 import {net} from './no-submit.mjs';
-import {createStandIn} from './stand-in.mjs';
+import {createStandIn, told} from './stand-in.mjs';
 
 /* global document, window -- the functions that run in the page */
 const MAX_PICTURE = 1.5 * 1024 * 1024, MOST_FIELDS = 150;
-const PRIVATE = ['demographic', 'legal'], OWN_WORDS = /your details|your consent setting|standard answer/;
+const PRIVATE = ['demographic', 'legal'], HIDDEN = [...PRIVATE, 'knockout'], OWN_WORDS = /your details|your consent setting|standard answer/;
 const plain = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 // By its words and which of them it is: two "Employer" boxes are two questions.
@@ -24,21 +24,20 @@ function byQuestion(rows) {
   for (const row of rows || []) { const words = plain(row.label), nth = (times.get(words) || 0) + 1; times.set(words, nth); keyed.set(`${words}\n${nth}`, row); }
   return keyed;
 }
-// The fill's record cuts long questions: the same words from the start are the same question.
-const told = (rows, label) => { const words = plain(label); return rows.find(row => plain(row.label) === words) || rows.find(row => words.length > 30 && plain(row.label).length > 30 && words.startsWith(plain(row.label))); };
 
-const isPrivate = (now, said) => PRIVATE.includes(said?.category) || now.type === 'password' || secretLabel(now.label);
+const isPrivate = (now, said, own = []) => PRIVATE.includes(said?.category) || now.type === 'password' || secretLabel(now.label) || !!told(own, now.label);
 
 /** Pure. Whether a picture of the filled page could hold what the list hides: a private answer or a box we cannot read on the page, or a private field the fill typed that the
- * reading did not find. A password is drawn as dots. */
-export function showsPrivate(after = [], trace = []) {
-  const onPage = after.some(now => now.type !== 'password' && (now.readable === false || (isPrivate(now, told(trace, now.label)) && !!String(now.value ?? ''))));
-  return onPage || trace.some(said => PRIVATE.includes(said.category) && said.outcome === 'filled' && !after.some(now => told([said], now.label)));
+ * reading did not find. `own`: the private answers typed for this fill. A knockout counts too: a criminal record or a public official cannot be told apart from the other knockouts. A password is drawn as dots. */
+export function showsPrivate(after = [], trace = [], own = []) {
+  const held = (now, said) => isPrivate(now, said, own) || said?.category === 'knockout';
+  const onPage = after.some(now => now.type !== 'password' && (now.readable === false || (held(now, told(trace, now.label)) && !!String(now.value ?? ''))));
+  return onPage || trace.some(said => HIDDEN.includes(said.category) && said.outcome === 'filled' && !after.some(now => told([said], now.label)));
 }
 
-function stateOf({now, was, said, offered}) {
-  const hidden = isPrivate(now, said);
-  if (hidden) return {state: 'yours', value: ''};
+function stateOf({now, was, said, offered, own}) {
+  const hidden = isPrivate(now, said, own);
+  if (hidden) return {state: 'yours', value: '', filled: !!String(now.value ?? '')};   // of a private box: only whether it holds something
   if (now.readable === false) return {state: 'unread', value: ''};
   const value = String(now.value ?? '');
   // Suggested by the fill and not typed: shown for the person to confirm or change.
@@ -64,17 +63,19 @@ function choicesOf(state, now, said) {
 /** Pure. `before`, `after`: readAnswers rows of the page before and after the fill; `trace`: the fill's own record of each field (labels and sources, no values).
  * `answers`: what the AI gave, with each question.
  * -> [{label, kind, required, value, state: saved | guess | check | proposed | document | page | missing | empty | yours | unread, why, options?}]. */
-export function reviewOf({before = [], after = [], trace = [], answers = []} = {}) {
+export function reviewOf({before = [], after = [], trace = [], answers = [], own = []} = {}) {
   const had = byQuestion(before);
   // A password is never read off the page; the fill's record still says it is there, for the person.
   const passwords = trace.filter(row => /^password:/.test(row.reason) && !after.some(now => told([row], now.label)))
     .map(row => ({label: row.label, kind: 'text', required: true, value: '', state: 'yours', why: ''}));
   const read = [...byQuestion(after)].slice(0, MOST_FIELDS).map(([key, now]) => {
     const said = told(trace, now.label), offered = told(answers, now.label)?.answer?.value;
-    const {state, value} = stateOf({now, was: had.get(key), said, offered: String(offered ?? '')}), options = choicesOf(state, now, said);
-    return {label: now.label.slice(0, 300), kind: now.kind, required: !!now.required, value: value.slice(0, 4000), state, why: ['guess', 'check', 'proposed'].includes(state) ? String(said?.reason || said?.low || '').slice(0, 200) : '', ...(options.length && {kind: 'choice', options})};
+    const {state, value, filled} = stateOf({now, was: had.get(key), said, offered: String(offered ?? ''), own}), options = choicesOf(state, now, said);
+    return {label: now.label.slice(0, 300), kind: now.kind, required: !!now.required, value: value.slice(0, 4000), state, ...(filled !== undefined && {filled}), ...(said?.category && {category: said.category}), why: ['guess', 'check', 'proposed'].includes(state) ? String(said?.reason || said?.low || '').slice(0, 200) : '', ...(options.length && {kind: 'choice', options})};
   });
-  return [...read, ...passwords.filter((one, at) => passwords.findIndex(each => each.label === one.label) === at)];
+  // An answer of the person's whose question the page does not show: still told, as open, never silently dropped.
+  const lost = own.filter(one => !after.some(now => told(own, now.label) === one)).map(one => ({label: one.label, kind: 'text', required: true, value: '', state: 'yours', filled: false, why: ''}));
+  return [...read, ...passwords.filter((one, at) => passwords.findIndex(each => each.label === one.label) === at), ...lost];
 }
 
 // The boxes of a form another site draws in the page run apart from it and are reached by their own session.
@@ -133,7 +134,7 @@ export async function fillForReview({chromium, batch, site, token, fetchImpl = f
     const after = ['filled', 'bot-check'].includes(state) ? await look(context, done.page) : null;
     // A check page often cannot be read: it is still a check, told with no fields.
     if (after === null && state === 'filled') return {state: 'failed', fields: [], picture: '', pressed: guard.blocked.length};
-    return {state, fields: reviewOf({before, after: after || [], trace: standIn.trace(job.url), answers: standIn.said(job.url)}), picture: (after || state === 'already-applied') && !showsPrivate(after || [], standIn.trace(job.url)) ? await picture(done.page) : '', pressed: guard.blocked.length};
+    return {state, fields: reviewOf({before, after: after || [], trace: standIn.trace(job.url), answers: standIn.said(job.url), own: job.private || []}), picture: (after || state === 'already-applied') && !showsPrivate(after || [], standIn.trace(job.url), job.private || []) ? await picture(done.page) : '', pressed: guard.blocked.length};
   } finally {
     if (context) await endNight(context, profile);
     await standIn.close().catch(() => {});
