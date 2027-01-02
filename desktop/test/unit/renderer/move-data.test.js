@@ -109,6 +109,7 @@ test('the way there says each stop for what it is, and offers no second try wher
   }
   assert.match(words(viewOf({state: 'checking'})), /You can quit Jobadabra if you need to/);
   assert.doesNotMatch(words(viewOf({state: 'checking', back: true})), /You can quit/);
+  assert.match(words(viewOf({state: 'cancelled', back: true})), /The move is cancelled/);   // no `backCancelled` sentence exists
 });
 
 test('the way back refused to a computer signed in under a day ago says when it can be done', () => {

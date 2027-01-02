@@ -69,7 +69,7 @@ export function viewOf({state, story = null, files = [], names = [], back = fals
   const own = back && refused ? say('backRefusedLead') : '';   // a refused move: the copy on our servers goes, so the way back's usual words are not true
   if (state === 'done' && unconfirmed && !back) return {title: say('unconfirmedTitle'), body: [el('p', '', say('unconfirmed'))], foot: [['closeWindow', 'primary', 'close']]};
   if (state === 'done') return {title: word('doneTitle'), body: [el('p', '', own || word('done')), ...results(live, story, endedAt)], foot: [['closeWindow', 'primary', 'close']]};
-  if (state === 'cancelled') return {title: word('title'), body: [el('p', '', word('cancelled'))], foot: [['closeWindow', 'primary', 'close']]};
+  if (state === 'cancelled') return {title: word('title'), body: [el('p', '', back ? say('cancelled') : word('cancelled'))], foot: [['closeWindow', 'primary', 'close']]};
   if (state === 'stopped') return stoppedView({files, names, back, reason, records, cancel, failed, only, tick, local});
   return {title: word('title'), body: [el('p', '', own || word('lead')), facts(back, local)], tick, foot: [['cancel', 'secondary', 'close'], ['start', 'primary', 'start']]};
 }
