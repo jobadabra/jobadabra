@@ -54,8 +54,9 @@ export function outline(text) {
 export const blocks = text => outline(text).filter(item => item.type !== 'table');
 
 // Readable text as the AI prompts use it: table rows as "a | b" (Notion: lib/notion-read.js pageText).
-export const readable = text => outline(text).flatMap(item => (item.type === 'table' ? item.rows.map(row => row.cells.join(' | ')) : [item.text]))
+export const flat = items => items.flatMap(item => (item.type === 'table' ? item.rows.map(row => row.cells.join(' | ')) : [item.text]))
   .filter(Boolean).join('\n');
+export const readable = text => flat(outline(text));
 
 function at(lines, blockId, expect) {
   const n = lineOf(blockId);

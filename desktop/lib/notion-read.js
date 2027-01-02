@@ -2,6 +2,7 @@
 // block or table cell, and the copy of the current strategy kept before a new one replaces it. Re-exported by notion.js.
 // Guarded by desktop/test/unit/main/notion-cache.test.js, notion.test.js and notion-fresh.test.js.
 // ---------- text blocks of a page (the standard answers' ❓ lines, the 🧠 Form knowledge bullets) ----------
+import {withoutMoveNotes} from '../renderer/notes-aside.js';
 import {call, listChildren, trees, reading, writes, CHECKED_MS, SETTLE_MS, MAX_AGE_MS} from './notion-core.js';
 const plainOf = block => (block[block.type]?.rich_text || []).map(t => t.plain_text).join('');
 // Every block with text, in page order, down to toggles and nested lists (2 levels): [{id, type, text, parent}].
@@ -60,7 +61,10 @@ export async function pageText(token, pageId, fetcher, options) {
       if (block.children) walk(block.children);
     }
   };
-  walk(await pageTree(token, pageId, fetcher, options));
+  // The moved notes block (a Profile taken back into Notion can carry it) is left out unless the caller asks for the whole page.
+  const tree = await pageTree(token, pageId, fetcher, options);
+  const entries = tree.map((block, at) => ({at, type: block.type, text: plain(block[block.type]?.rich_text)}));
+  walk(options?.keepNotes ? tree : withoutMoveNotes(entries).map(entry => tree[entry.at]));
   return lines.filter(Boolean).join('\n');
 }
 export async function setBlockText(token, block, text, fetcher) {

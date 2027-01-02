@@ -68,7 +68,7 @@ export const STEPS = [
     // the draft is written into it, never only backed up before the local copy goes (setup ended with the Notion Profile blank and the draft in backup/).
     const blank = async name => {
       if (!pageOf(name)) return false;
-      const text = (await pageText(token, pageOf(name)).catch(() => 'unreadable')).trim();
+      const text = (await pageText(token, pageOf(name), undefined, {keepNotes: true}).catch(() => 'unreadable')).trim();
       return !text || text === schema.PLACEHOLDER;   // a page the app built holds its placeholder until something is written
     };
     const moveIn = [], keep = [];
