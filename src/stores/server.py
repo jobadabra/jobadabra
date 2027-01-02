@@ -146,7 +146,7 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
             if not changed:
                 return
             if table == 'settings' and key == 'prepare_inputs':
-                changed = dict(data)   # the site keeps exactly what is sent for this row, so every field goes each time
+                changed.update(data)   # the site keeps exactly what is sent for this row: every field goes each time, and a removed one still goes as None
             # A new row says it was empty before: where the site already holds this job, it keeps what it has and takes what it lacks.
             op = {'set': changed, 'was': {name: '' if was is None else was[name] for name in changed if was is None or name in was}}
             if was is None:
