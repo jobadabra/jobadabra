@@ -76,7 +76,33 @@ test('only the listed files read the whole Profile', () => {
   const found = (folder, ext, call) => fs.readdirSync(path.join(root, folder), {recursive: true}).filter(name => name.endsWith(ext))
     .filter(name => call.test(fs.readFileSync(path.join(root, folder, name), 'utf8'))).map(name => `${folder}/${name.replaceAll('\\', '/')}`).sort();
   assert.deepEqual(found('desktop/lib', '.js', /savedText\(storage, (name|'profile')\)|(readText|read)\('profile\.md'\)|\['profile\.md', 'answers\.md'\]\.map/), [
-    'desktop/lib/goals.js', 'desktop/lib/hosted-search.js', 'desktop/lib/migrate.js', 'desktop/lib/owner-values.js', 'desktop/lib/reset.js', 'desktop/lib/store-handlers.js',
+    'desktop/lib/goals.js', 'desktop/lib/hosted-search.js', 'desktop/lib/migrate.js', 'desktop/lib/owner-values.js', 'desktop/lib/profile-move.js', 'desktop/lib/reset.js', 'desktop/lib/store-handlers.js',
     'desktop/lib/store/text-files.js', 'desktop/lib/strategy-settings.js']);
   assert.deepEqual(found('src', '.py', /texts\.get\(('profile'|name)\)/), ['src/doctor.py', 'src/stores/copy.py', 'src/stores/move.py']);
+});
+
+// Why (2 Jan 2027, Scout on #5651): a second move from a page that already had the heading makes two blocks; only the first was left out, and any save deleted the second.
+test('two blocks, with a section between or side by side: neither is read, and a save keeps both', async () => {
+  const other = '## Notes from Notion\n\n**Beta**\n\n- Email: second@example.com\n';
+  for (const text of [`# Profile\n\n${BLOCK}\n## Languages\n- German: B1\n\n${other}`, `# Profile\n\n${BLOCK}\n${other}`]) {
+    const {storage, page, file} = await made(text);
+    assert.doesNotMatch(JSON.stringify([await page.text(), await page.blocks(), await contact.read(storage)]), /recruiter@|second@|Beta|French/);
+    await contact.save(storage, {email: 'new@example.org'});
+    await page.append(['Notice: 1 month']);
+    assert.ok(file().includes(BLOCK.trimEnd()) && file().includes(other.trimEnd()), file());
+    assert.equal(file().split('## Notes from Notion').length, 3, 'both, once each');
+    assert.match(await page.text(), /new@example\.org[\s\S]*Notice: 1 month|Notice: 1 month[\s\S]*new@example\.org/);
+  }
+});
+
+// The screen that shows the person their own page ({whole: true}, Job preferences "The rest of your Profile"): they can read and delete their words.
+test('the person reads and deletes the moved notes on their own screen; a line added there is not lost inside them', async () => {
+  const {storage, page, file} = await made(PAGE);
+  const own = openStore(storage).page('profile', {whole: true});
+  const line = (await own.outline()).find(block => block.text === 'Email: recruiter@example.com');
+  await own.remove(line, {ifUnchanged: true});
+  await own.append(['Notice: 1 month']);
+  assert.doesNotMatch(file(), /recruiter@/);
+  assert.match(file(), /French: C2/);
+  assert.match(await page.text(), /Notice: 1 month/);
 });

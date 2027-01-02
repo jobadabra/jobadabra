@@ -55,7 +55,8 @@ test('a goal and a preference are never read from, written into or placed inside
   assert.match(goal, /Minimum salary: 150k/);
   assert.match(withoutMoveNotes(goal), /Minimum acceptable: 170k/);
   const read = readProfile([{type: 'heading_2', id: 'h', text: 'Notes from Notion'}, {type: 'paragraph', id: 'n', text: 'Minimum salary: 150k'}]);
-  assert.deepEqual([read.rest, read.anchor, Object.values(read.fields).filter(Boolean)], [[], null, []]);
+  assert.deepEqual([read.anchor, Object.values(read.fields).filter(Boolean), read.other], [null, [], []]);
+  assert.deepEqual(read.rest.map(entry => entry.heading || entry.text), ['Notes from Notion', 'Minimum salary: 150k'], 'shown to the person, to read and delete');
 });
 
 test('rebuilding the strategy keeps the block, last, and takes no contact detail from it', () => {

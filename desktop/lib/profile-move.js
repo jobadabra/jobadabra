@@ -13,6 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {anthropicApi} from './ai/anthropic-api.js';
 import {openStore} from './store/index.js';
+import {savedText} from './store/text-files.js';
+import {notionInUse} from './notion-gate.js';
 import * as sections from './profile-sections.js';
 import * as backup from './backup.js';
 import {keep} from './set-aside.js';
@@ -191,7 +193,9 @@ export async function saveCopy(storage, {fetcher, now = new Date(), run = backup
   const opened = openStore(storage, {fetcher});
   const dir = path.join(storage.dir, 'before-your-details', now.toISOString().slice(0, 19).replace(/[:T]/g, '-'));
   fs.mkdirSync(dir, {recursive: true});
-  for (const name of ['profile', 'answers']) fs.writeFileSync(path.join(dir, `${name}.md`), await opened.page(name).text());
+  // A copy is the whole page: on this computer or our servers the saved file, a move's notes included (the page layer leaves them out).
+  const whole = name => (name === 'profile' && !notionInUse(storage) ? savedText(storage, name) : '');
+  for (const name of ['profile', 'answers']) fs.writeFileSync(path.join(dir, `${name}.md`), whole(name) || await opened.page(name).text());
   const {file} = await run(storage, {now});
   return {dir, file};
 }
