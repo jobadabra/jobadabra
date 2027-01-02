@@ -101,6 +101,20 @@ class HostedRun(unittest.TestCase):
         after = [{'url': 'https://a/1', 'title': 'Unscored'}, {'url': 'https://a/2', 'title': 'Scored', 'fit': 72}, {'url': 'https://a/3', 'title': 'Blank', 'fit': ''}]
         self.assertEqual([(m['title'], m['fit']) for m in hosted_run.new_matches([], after)], [('Scored', 72), ('Unscored', None), ('Blank', None)])
 
+    def test_a_server_search_sends_back_no_change_to_any_application(self):
+        """The server's run holds no applications, so its No response and taken-down rules reach nobody: a covered Mac runs them (desktop/lib/covered-upkeep.js)."""
+        seen = []
+
+        def search(env):
+            from src.stores import sqlite
+            store = sqlite.open_store(env)
+            self.addCleanup(store.matches.db.close)
+            seen.append(store.applications.list())
+            return 0
+        body = hosted_run.run(self.site, 'HR1.r.t', self.folder, search=search)
+        self.assertEqual(seen, [[]])
+        self.assertEqual(set(body), {'status', 'matches'})
+
     def test_the_pushed_config_sits_on_the_engines_own_config_files(self):
         # 17 Oct 2026 (hosted e2e): the folder held only search/profile/cv, and `daily` died on a missing config/preferences.json
         self.assertTrue(hosted_run.pull_config(self.site, 'HR1.r.t', self.folder))

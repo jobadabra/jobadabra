@@ -216,6 +216,12 @@ class ScheduledTests(unittest.TestCase):
         with self.assertRaises(TypeError):   # dry_run is named: a stray second argument must not quietly close nothing
             ledger_store.close_gone(stores, {URL})
 
+    def test_close_gone_never_closes_a_job_being_applied_to(self):
+        stores, _ = stores_with('Saved')
+        with mock.patch.object(ledger_store.ats, 'is_live', return_value=False), redirect_stdout(StringIO()):
+            ledger_store.close_gone(stores, busy=[URL + '/'])   # the same job, as the Applying list spells it
+        self.assertEqual(stores.applications.get(URL)['stage'], 'Saved')
+
     def test_close_gone_closes_a_taken_down_match_and_never_asks_a_silent_board_twice(self):
         stores, _ = stores_with('Applied')   # URL has an application: its match is not this check's business
         board = 'https://boards.greenhouse.io/acme/jobs/'

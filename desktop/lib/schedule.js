@@ -70,7 +70,7 @@ const EVERY_MS = 10 * 60 * 1000, SETTLE_MS = 5 * 60 * 1000;
 // settled(): true once the app's own start-up work is done (no engine process runs). The search the app catches up at its start waits for two quiet looks in a row, at most
 // SETTLE_MS; never a later check, never the person's own Find jobs press. While it waits, the window says "due now", as for any check a few minutes past its time.
 // Why (A306, 24 Dec 2026, coordinator 27: "yes, build it as you propose"): after a restart the caught-up search started beside the start-up reads (load 708), spent 97 s of its 3 minutes before it read anything, and scored 0 of 769.
-export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}}, powerMonitor,
+export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}, upkeep = async () => {}}, powerMonitor,
   {linkedin = async () => {}, firstCheck = 30 * 1000, covered = async () => false, online = async () => true, retryMs = 60 * 1000, clock = Date.now,
     mailBusy = () => false, settled = () => true, answers = async () => true, settleMs = SETTLE_MS, settleEvery = 1000, pause = ms => new Promise(done => setTimeout(done, ms))} = {}) {
   let busy = false, retry = null, mailRetry = null, stopped = false, atStart = true;
@@ -137,6 +137,7 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
       const servers = (due(storage.settings()) || insightDue(storage.settings(), clock())) && await covered();
       if (!stopped && due(storage.settings()) && !servers && !await searchNow()) return;
       if (!retrying) await runDueMail();
+      if (!stopped && servers) await upkeep();   // lib/covered-upkeep.js
       if (!stopped && servers && linkedinDue(storage.settings())) await linkedin();
       if (!stopped && servers && insightDue(storage.settings(), clock())) await insight();
       const at = Date.parse(storage.settings().insightRetry?.at || '') - clock();   // the try lands at the minute the person was told, not at the next 10-minute check

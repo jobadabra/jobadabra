@@ -336,13 +336,13 @@ def _gone(url, company, silent):
     return live is False
 
 
-def _close_gone_matches(stores, silent, dry_run):
+def _close_gone_matches(stores, silent, dry_run, busy=()):
     """Open matches nobody saved or applied to whose board no longer lists them → match status Closed (they leave the list, as a refresh removes them). Returns how many."""
     stages, boards, closed = stores.applications.stages(), set(), 0
     for row in sorted(stores.matches.list('Open'), key=lambda row: -float(row.get('fit') or 0)):
         url = (row.get('url') or '').strip()
         board = ats.detect(url)
-        if not board or stages.get(base.url_key(url)) or (board not in boards and len(boards) >= MATCH_BOARDS):
+        if not board or stages.get(base.url_key(url)) or base.url_key(url) in busy or (board not in boards and len(boards) >= MATCH_BOARDS):
             continue
         boards.add(board)
         if not _gone(url, row.get('company') or '', silent):
@@ -354,16 +354,17 @@ def _close_gone_matches(stores, silent, dry_run):
     return closed
 
 
-def close_gone(stores, *, dry_run=False):
+def close_gone(stores, *, dry_run=False, busy=()):
     """Saved / Kit ready jobs whose posting was taken down → Closed (the kit stays), and unsaved matches too (_close_gone_matches). The job's own board decides; one
     that can't tell closes nothing. Returns (summary line, ["Title (Company)", …] of the saved ones) as the Notion path.
 
     Why (31 Dec 2026, a user, ref 41297806fac0650d): jobs that were no longer open stayed among the matches; every open one, seen or not for 7 days, is asked about."""
+    busy = {base.url_key(u) for u in busy}   # being applied to on this computer now: none of the three closes it
     apps = stores.applications.list(stages=list(ledger.NOT_STARTED))
     closed, silent = [], set()
     for app in apps:
         url = (app['url'] or '').strip()
-        if not url or not _gone(url, app['company'], silent):
+        if not url or base.url_key(url) in busy or not _gone(url, app['company'], silent):
             continue
         current = stores.applications.get(url)  # read again: the owner may have started applying since
         if (current or {}).get('stage') not in ledger.NOT_STARTED:
@@ -373,6 +374,6 @@ def close_gone(stores, *, dry_run=False):
         if not dry_run:
             stores.applications.update(current['id'], {'stage': 'Closed'})
         closed.append(name)
-    matches = _close_gone_matches(stores, silent, dry_run)
-    pages = gone_pages.close(stores, dry_run)
+    matches = _close_gone_matches(stores, silent, dry_run, busy)
+    pages = gone_pages.close(stores, dry_run, busy=busy)
     return f'Taken-down postings: {len(apps)} saved/kit-ready job(s), {len(closed)} closed; {matches} unsaved match(es) closed, {pages} on their own pages.', closed
