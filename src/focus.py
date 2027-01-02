@@ -462,7 +462,7 @@ def main(argv=None):
         code = f' (HTTP {error.code})' if hasattr(error, 'code') else ''
         print(f'Warning: Focus could not read Notion{code}; reminder skipped.')
         return 0
-    suggestions_kept.keep(stores, focus['suggestions'], datetime.now(TZ))
+    suggestions_kept.keep(stores, focus.get('suggestions', []), datetime.now(TZ))
     if args.command == 'remind':
         text = reminder(focus)
         if text and args.send:
