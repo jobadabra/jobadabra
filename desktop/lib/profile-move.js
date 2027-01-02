@@ -7,6 +7,7 @@
 // Guarded by test/unit/main/profile-move.test.js.
 import {t} from '../i18n/detail-notices.js';
 import {withDisplay} from '../i18n/store-errors.js';
+import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {anthropicApi} from './ai/anthropic-api.js';
@@ -194,6 +195,16 @@ export async function saveCopy(storage, {fetcher, now = new Date(), run = backup
   return {dir, file};
 }
 
+// Why (2 Jan 2027, the owner's log): a try that could not be checked ran again at every open, with an AI call, a copy, a backup and the same lines added again.
+const printOf = (items, waiting) => createHash('sha256').update(JSON.stringify([waiting, items.filter(item => !item.home).map(({page, label, value}) => JSON.stringify([page, label, value])).sort()])).digest('hex');
+
+// What a section is written as, or null when all is there already. A save cut off part way can leave a line twice: one of each is written back.
+function toWrite(current, moved) {
+  const held = [...new Map(current.map(line => [sections.lineFor(line), line])).values()];
+  const added = moved.filter(each => !current.some(line => same(line.value) === same(each.value)));
+  return added.length || held.length < current.length ? [...held, ...added.map(({label, value}) => ({label, value}))] : null;
+}
+
 const texts = async opened => (await Promise.all(['profile', 'answers'].map(name => opened.page(name).text()))).join('\n');
 
 // The whole move. → {moved, conflicts, copy} ({moved: 0} when there is nothing to move or no AI). Throws when a value is missing after it.
@@ -208,27 +219,33 @@ export async function move(storage, {fetcher, ai = {}, copy = saveCopy, save = s
   const opened = openStore(storage, {fetcher});
   const all = [...itemsOf(await opened.page('profile').outline(), 'profile', {withOpen: true}), ...itemsOf(await opened.page('answers').outline(), 'answers', {withOpen: true})];
   const items = all.filter(item => !item.open), open = all.filter(item => item.open);
+  const print = printOf(items, waiting);
+  if (storage.settings().factsMoveFailed === print) return {moved: 0, conflicts: storage.settings().profileConflicts || [], cleared: 0, stopped: true};
   // Your details' own lines are judged too, only to name their fact: a ❓ copy of it elsewhere is then cleared (owner's Profile, 18 Oct 2026).
   const judged = await judge(all, ai);
-  const {moves, conflicts} = planOf(items, judged);
+  const {moves: planned, conflicts} = planOf(items, judged);
+  // A line a section could not hold word for word (a ":" in its label, an ending read as a note or a mark) stays where it is.
+  const moves = planned.filter(sections.holds);
   const stale = staleOpen(open, items, judged);
   storage.saveSettings({profileConflicts: conflicts});
   const judgedNow = Boolean(ai.client || ai.apiKey);   // judged once: a Profile with nothing to move is not asked again
   if (judgedNow) keepUnsure(storage, items.filter(item => !item.home && judged.get(item.id)?.home === 'unsure'), now);
   // Why (2026-10-27, owner): this narrow migration only organized Your details; other lines still need the context-aware Profile router.
   if (judgedNow) clarity.record(storage, items.filter(item => item.home || placed(judged.get(item.id))), judged, {now});
-  if (!moves.length && !stale.length) { if (judgedNow) storage.saveSettings({profileMovedAt: now.toISOString(), factsMovedFor: waiting}); return {moved: 0, conflicts, cleared: 0}; }
+  if (!moves.length && !stale.length) { if (judgedNow) storage.saveSettings({profileMovedAt: now.toISOString(), factsMovedFor: waiting, factsMoveFailed: undefined}); return {moved: 0, conflicts, cleared: 0}; }
   const kept = await copy(storage, {fetcher, now});
   const before = items.map(item => same(item.value));
   const current = await sections.read(storage, fetcher);
+  const gaveUp = error => { storage.saveSettings({factsMoveFailed: print}); return error; };   // not for a refused or cut-off write: that is tried again
   for (const home of Object.keys(sections.SECTIONS)) {
-    const added = moves.filter(each => each.home === home);
-    if (added.length) await save(storage, home, [...current[home], ...added.filter(each => !current[home].some(line => same(line.value) === same(each.value))).map(({label, value}) => ({label, value}))], fetcher);
+    const lines = toWrite(current[home], moves.filter(each => each.home === home));
+    if (!lines) continue;
+    try { await save(storage, home, lines, fetcher); } catch (error) { throw error.notInPlace ? gaveUp(error) : error; }
   }
   // Each moved line must read back from its section before any original goes: a failed write stops here with both pages as they were.
   const written = await sections.read(storage, fetcher);
   const missing = moves.filter(each => !written[each.home].some(line => same(line.value) === same(each.value)));
-  if (missing.length) throw withDisplay(new Error(`Your details move: ${missing.length} line(s) did not save; nothing was removed (the pages before it are in ${kept.dir})`), 'storeError.profileMissing', {count: missing.length, path: kept.dir});
+  if (missing.length) throw gaveUp(withDisplay(new Error(`Your details move: ${missing.length} line(s) did not save; nothing was removed (the pages before it are in ${kept.dir})`), 'storeError.profileMissing', {count: missing.length, path: kept.dir}));
   // The originals go once their line is written; found again by their text (an id may have shifted), last first, a section's own lines never.
   const gone = new Set([...moves.flatMap(each => each.from), ...stale].map(item => `${item.page}\n${item.key}`));
   for (const name of ['answers', 'profile']) {
@@ -238,7 +255,7 @@ export async function move(storage, {fetcher, ai = {}, copy = saveCopy, save = s
   const after = same(await texts(opened));
   const lost = before.filter(value => !after.includes(value));
   if (lost.length) throw withDisplay(new Error(`Your details move: ${lost.length} value(s) not found after it; the pages before it are in ${kept.dir}`), 'storeError.profileLost', {count: lost.length, path: kept.dir});
-  storage.saveSettings({profileMovedAt: now.toISOString(), factsMovedFor: waiting});
+  storage.saveSettings({profileMovedAt: now.toISOString(), factsMovedFor: waiting, factsMoveFailed: undefined});
   return {moved: moves.length, conflicts, cleared: stale.length, copy: kept};
 }
 
