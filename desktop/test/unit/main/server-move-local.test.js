@@ -9,7 +9,7 @@ import {createStorage} from '../../../lib/storage.js';
 import {FOLDER} from '../../../lib/home-move.js';
 import {holds} from '../../../lib/notion-sent-look.js';
 import {moveBackToThisComputer} from '../../../lib/server-move-back.js';
-import {moveToOurServers, offered, standing} from '../../../lib/server-move.js';
+import {moveToOurServers, offered, sourceOf, standing} from '../../../lib/server-move.js';
 import {WHOLE_WORDS} from '../../../lib/store-consent.js';
 import {cacheFolder} from '../../../lib/store/server.js';
 
@@ -48,6 +48,7 @@ test('moved: read from this computer, its files stay, and nothing of Notion is h
   assert.equal((await moveToOurServers(storage, options)).ok, true);
   assert.deepEqual([asked[0].slice(0, 5), storage.settings().store, standing(storage).from], [['src.stores.move', '--from', 'sqlite', '--to', 'server'], 'server', 'sqlite']);
   assert.deepEqual(localUntouched(storage), ['the local data', 'the local profile']);
+  assert.equal(sourceOf(storage), 'sqlite');   // still known once done: the window's last words are not Notion's
   assert.ok(!fs.existsSync(storage.path('data/notion-at-the-move.json')));
   assert.ok(!holds(storage).some(reason => reason.startsWith('notion')));
 });

@@ -32,7 +32,11 @@ const UNCONFIRMED = 'move-not-confirmed';   // src/stores/server_signout.py: whi
 const COMMIT_TRIES = 3, COMMIT_WAIT_MS = 2000;
 
 /** The home a move would take from, or took from: 'notion' or 'sqlite' (this computer's own files). */
-export const sourceOf = storage => standing(storage)?.state === 'commit' ? standing(storage).from || 'notion' : storage.settings().store === 'sqlite' ? 'sqlite' : 'notion';
+export const sourceOf = storage => {
+  const move = standing(storage), {store} = storage.settings();
+  if (store === 'server' && move?.to === 'server') return move.from || 'notion';   // the record, also once done: the window's words follow it
+  return store === 'sqlite' ? 'sqlite' : 'notion';
+};
 /** Why the data cannot go to our servers, '' when it can. Why (3 Jan 2027, first testers): most keep their data on this computer, and the rule for a move out of Notion turned them away. */
 const cannotGoUp = storage => {
   const {store, cloud, telegramCloud} = storage.settings();
