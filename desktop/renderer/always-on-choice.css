@@ -97,9 +97,21 @@
 .move-body .dialog-part:first-child { padding-top: 0; }
 .move-body .dialog-part:last-child { padding-bottom: 0; }
 .move-percent { font-size: var(--fs-display); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.move-bar { height: var(--sp-2); border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.move-bar { position: relative; height: var(--sp-2); border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
 .move-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--info); transition: width .5s; }
-.move-step { min-height: 1.4em; font-variant-numeric: tabular-nums; }
+.move-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--line-strong), transparent); animation: move-alive 1.8s linear infinite; }   /* it works, also while the number stands */
+@keyframes move-alive { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.move-step { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-1) var(--sp-4); min-height: 1.4em; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.move-step > span:first-child { font-weight: 600; }
+.move-parts { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.move-parts li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; }
+.move-parts .is-waiting { color: var(--muted); }
+.move-parts .is-now { font-weight: 600; }
+.move-mark { display: grid; color: var(--muted); }
+.move-mark svg { width: var(--sp-4); height: var(--sp-4); }
+.is-done .move-mark { color: var(--good); }
+.is-now .move-mark { color: var(--info); }
+.is-now .move-mark svg { animation: spin 1.6s linear infinite; }   /* style.css @keyframes spin */
 .move-body .move-tick { align-items: center; margin: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--r-md); font-weight: 600 !important; }
 .move-tick input { margin: 0; }
-@media (prefers-reduced-motion: reduce) { .move-bar > span, .aon-more > summary svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .move-bar > span, .aon-more > summary svg { transition: none; } .move-bar::after, .is-now .move-mark svg { animation: none; } .move-bar::after { display: none; } }
