@@ -43,7 +43,7 @@ function moved(lines) {
   const run = spawnSync(python, ['-c', 'import json, sys; from src.stores.notion_blocks import to_markdown; sys.stdout.write(to_markdown(json.load(sys.stdin)))'],
     {cwd: root, input: JSON.stringify(blocks), encoding: 'utf8', env: {...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8'}});
   assert.equal(run.status, 0, run.stderr);
-  return `${run.stdout}\n`;
+  return `${run.stdout.replace(/\r\n/g, "\n")}\n`;   // Windows: a text stream's own line ends
 }
 function storageWith(settings, secrets = {}) {
   const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-moved-')), {encrypt: value => value, decrypt: value => value});
@@ -158,4 +158,14 @@ test('a paragraph changed to text that starts like a list, a heading or a table 
     const text = md.setText('old', md.outline('old')[0], value);
     assert.deepEqual(md.outline(text).map(({type, text: words}) => [type, words]), [['paragraph', value]], text);
   }
+});
+
+test('a Profile the engine wrote on Windows, with that system\'s line ends, has the same facts, and a save keeps them', async () => {
+  const mac = await onThisMac(), windows = await onThisMac();
+  for (const file of ['profile.md', 'answers.md']) windows.storage.writeText(file, windows.storage.readText(file).replace(/\n/g, '\r\n'));   // src/stores/sqlite.py Texts.set: os.linesep
+  assert.match(windows.storage.readText('profile.md'), /\]\r\n/);
+  const all = async ({storage}) => [await sections.read(storage), await contact.read(storage), await workTable(storage), await openStore(storage).page('answers').outline(), await profileTexts(storage)];
+  assert.deepEqual(await all(windows), await all(mac));
+  for (const {storage} of [mac, windows]) await contact.save(storage, {...await contact.read(storage), phone: '000'});
+  assert.deepEqual(await all(windows), await all(mac));
 });
