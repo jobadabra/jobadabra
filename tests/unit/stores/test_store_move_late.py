@@ -157,6 +157,17 @@ class WrittenDuringTheCheckTests(Checked):
         self.assertTrue(self.check(report=report)['ok'])
         self.assertEqual((told['applications'][1], told['events'][1]), (1, 1), told)
 
+    def test_the_late_reading_is_told_so_the_window_never_stands_still(self):
+        self.stamped()
+        send, steps = self.send_while_checking(), []
+
+        def report(entity, now, total, **how):
+            send(entity, now, total, **how)
+            if how.get('reading') and entity == 'applications':
+                steps.append(how.get('again', 0))
+        self.assertTrue(self.check(report=report)['ok'])
+        self.assertTrue([again for again in steps if again], steps)   # the late reading's own, after the first reading's
+
     def test_nothing_written_meanwhile_is_one_reading(self):
         self.stamped()
         readings, real = [], move.Reading.__init__

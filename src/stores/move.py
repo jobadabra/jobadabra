@@ -187,7 +187,7 @@ def _rounds(source, target, report, before, keep, own, jobs_db, live=None, part=
             sent.update(move_account.sent_ones(target))
         confirming = reading is not None   # the check's own: the target alone, and the person sees no second check
         loud = functools.partial(report, again=_round + 1) if _round else report
-        tell = _silent if confirming or late else loud
+        tell = _silent if confirming else loud   # a late reading is told too: minutes of it must not look like a standstill (2 Jan 2027)
 
         told = functools.partial(_counted, brought, loud, tell)
         if live or move_account.is_account(target):
