@@ -431,8 +431,10 @@ class CronRuns(_Table):
         self._write({**row, 'progress': [*(row['progress'] or []), line]})
 
     def touch(self, run_id, stats=None):
-        row = self._get(run_id)
-        self._write({**row, 'stats': {**(row.get('stats') or {}), **_stats(stats or {})}})
+        # One statement: the heartbeat writes from its own connection (src/run_log.py), and read-then-write could put back a row the run has since finished.
+        with self.db:
+            if not self.db.execute('UPDATE cron_runs SET data = json_patch(data, ?) WHERE id = ?', (json.dumps({'stats': _stats(stats or {})}), run_id)).rowcount:
+                raise KeyError(run_id)
 
     def finish(self, run_id, status, summary='', report='', result='', log='', stats=None, title='', details=None):
         return self._update(run_id, {'status': status, 'summary': summary, 'report': report, 'result': result,

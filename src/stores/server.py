@@ -443,6 +443,7 @@ class _Stores(base.Stores):
 def open_store(env=None, site=None):
     """`env` as the sqlite store's, plus JOBADABRA_ACCOUNT_ID and JOBADABRA_DEVICE_TOKEN. `site`: see the module's head; with neither one nor a token every change
     waits in the queue."""
+    given = functools.partial(open_store, dict(os.environ if env is None else env), site)   # the same store again, over its own connection (beside.py)
     env = cache_env(os.environ if env is None else env)
     if site is None and env.get('JOBADABRA_DEVICE_TOKEN'):
         from .site_http import SITE, HttpSite   # it names this module's exceptions
@@ -456,6 +457,7 @@ def open_store(env=None, site=None):
     entities = {name: _Sent(getattr(cache, name), sync) for name in ENTITIES}
     stores = _Stores(name='server', **entities)
     stores.sync, stores.files, stores.settings = sync, server_files.Files(sync), server_files.Settings(sync)
+    stores.again = given
     return stores
 
 
