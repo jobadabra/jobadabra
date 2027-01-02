@@ -63,6 +63,23 @@ test('this computer keeps a line past the Notion cut whole, and saving it again 
   assert.deepEqual((await sections.read(home.storage)).availability, long);
 });
 
+test('a read-back that fails once takes the new lines out again; one that stays down leaves both', async () => {
+  for (const [fails, times] of [[1, 1], [Infinity, 2]]) {
+    const home = notion();
+    await sections.save(home.storage, 'availability', LINES, home.fetcher);
+    let written = false, failed = 0;
+    const dropping = async (url, init) => {
+      if (init?.body?.includes('children')) written = true;
+      else if (written && failed < fails) { failed++; throw new Error('fetch failed'); }
+      return home.fetcher(url, init);
+    };
+    await assert.rejects(sections.save(home.storage, 'availability', [{label: 'Notice period', value: '1 month'}], dropping));
+    const now = (await sections.read(home.storage, home.fetcher)).availability;
+    assert.equal(now.filter(line => line.label === 'Notice period').length, times);
+    assert.ok(now.some(line => line.value === '2 months'), 'the old line is never lost');
+  }
+});
+
 const ai = calls => ({client: {messages: {create: async request => {
   const items = JSON.parse(request.messages[0].content);
   calls.push(items.length);
@@ -90,6 +107,13 @@ test('a try that could not be checked is not repeated for the same lines: no AI 
   assert.deepEqual([calls.length, await pageOf(home).text()], [1, text]);
   await pageOf(home).write('## Targets\n- Notice period: 2 months\n- Salary: 100 CHF\n');   // other lines: tried again
   assert.equal((await move(home.storage, {ai: ai(calls), copy})).moved, 2);
+});
+
+test('the move writes one of each back into a section that a cut-off save left with a line twice', async () => {
+  const home = sqlite();
+  await pageOf(home).write(`## ${sections.SECTIONS.availability}\n- Salary: 100 CHF\n- Salary: 100 CHF\n## Targets\n- Notice period: 2 months\n`);
+  assert.equal((await move(home.storage, {ai: ai([]), copy})).moved, 1);
+  assert.deepEqual((await sections.read(home.storage)).availability.map(line => line.value), ['100 CHF', '2 months']);
 });
 
 function opened(home, calls) {

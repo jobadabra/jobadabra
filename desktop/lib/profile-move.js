@@ -198,6 +198,13 @@ export async function saveCopy(storage, {fetcher, now = new Date(), run = backup
 // Why (2 Jan 2027, the owner's log): a try that could not be checked ran again at every open, with an AI call, a copy, a backup and the same lines added again.
 const printOf = (items, waiting) => createHash('sha256').update(JSON.stringify([waiting, items.filter(item => !item.home).map(({page, label, value}) => JSON.stringify([page, label, value])).sort()])).digest('hex');
 
+// What a section is written as, or null when all is there already. A save cut off part way can leave a line twice: one of each is written back.
+function toWrite(current, moved) {
+  const held = [...new Map(current.map(line => [sections.lineFor(line), line])).values()];
+  const added = moved.filter(each => !current.some(line => same(line.value) === same(each.value)));
+  return added.length || held.length < current.length ? [...held, ...added.map(({label, value}) => ({label, value}))] : null;
+}
+
 const texts = async opened => (await Promise.all(['profile', 'answers'].map(name => opened.page(name).text()))).join('\n');
 
 // The whole move. → {moved, conflicts, copy} ({moved: 0} when there is nothing to move or no AI). Throws when a value is missing after it.
@@ -231,9 +238,9 @@ export async function move(storage, {fetcher, ai = {}, copy = saveCopy, save = s
   const current = await sections.read(storage, fetcher);
   const gaveUp = error => { storage.saveSettings({factsMoveFailed: print}); return error; };   // not for a refused or cut-off write: that is tried again
   for (const home of Object.keys(sections.SECTIONS)) {
-    const added = moves.filter(each => each.home === home).filter(each => !current[home].some(line => same(line.value) === same(each.value)));
-    if (!added.length) continue;   // already there: nothing is written again
-    try { await save(storage, home, [...current[home], ...added.map(({label, value}) => ({label, value}))], fetcher); } catch (error) { throw error.notInPlace ? gaveUp(error) : error; }
+    const lines = toWrite(current[home], moves.filter(each => each.home === home));
+    if (!lines) continue;
+    try { await save(storage, home, lines, fetcher); } catch (error) { throw error.notInPlace ? gaveUp(error) : error; }
   }
   // Each moved line must read back from its section before any original goes: a failed write stops here with both pages as they were.
   const written = await sections.read(storage, fetcher);
