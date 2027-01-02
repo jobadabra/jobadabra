@@ -74,6 +74,8 @@ export function oneAtATime(work, kind = 'move') {
   doing = kind;
   return (under = work().finally(() => { under = null; }));
 }
+/** Whether a move of the data, either way, is running in this app right now. */
+export const moveRunning = () => !!under && doing === 'move';
 /** Notion → this computer. See moveOnce. */
 export const moveToThisComputer = (...call) => oneAtATime(() => moveOnce(...call));
 

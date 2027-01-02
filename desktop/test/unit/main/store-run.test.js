@@ -1,6 +1,7 @@
 // Guard: privacy — the copy on our servers is sent only with the switch and the yes, never by the demo; every row the phone shows arrives in it (lib/store-run.js).
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {oneAtATime} from '../../../lib/home-move.js';
 import {phoneLists} from '../../../lib/phone-lists.js';
 import {leftOut, recordsOf} from '../../../lib/store-push.js';
 import {createStoreRun, EVERY_MS, FIRST_MS, SOON_MS, stepId, storeLists, UNTRUSTED_MS} from '../../../lib/store-run.js';
@@ -33,6 +34,18 @@ test('a minute after the start, then every quarter of an hour; nothing with the 
   t.mock.timers.tick(EVERY_MS);
   await new Promise(done => setImmediate(done));
   assert.equal(on.did.filter(one => one === 'push').length, 2);
+});
+
+test('while the data is being moved nothing is read or sent: our site refuses it, and the read of Notion runs beside the move', async () => {
+  const w = rig();
+  let finish;
+  const move = oneAtATime(() => new Promise(done => { finish = done; }));
+  await w.run.run();
+  assert.deepEqual(w.did, []);
+  finish();
+  await move;
+  await w.run.run();
+  assert.deepEqual(w.did, ['tables', 'lists', 'push']);
 });
 
 test('a computer the site does not trust yet waits for hours', async () => {
