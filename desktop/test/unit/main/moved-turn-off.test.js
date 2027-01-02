@@ -93,3 +93,12 @@ test('a Turn off our site did not take is asked again when the Mac wakes', async
   for (let turn = 0; turn < 100 && mine.hostedSearch.offOwed; turn++) await new Promise(done => setTimeout(done, 10));
   assert.deepEqual([mine.hostedSearch.on, !!mine.hostedSearch.offOwed], [false, false]);
 });
+
+test('a changed notification address does not turn a moved account back on', async () => {
+  const ours = site({answer: {body: {ok: true, state: 'off'}}});
+  globalThis.fetch = ours.fetch;
+  const {mine, handlers} = computer();
+  await turnOn(handlers.storage, {email: 'new@example.com'}, {follow: true});
+  assert.ok(!ours.asked.some(each => each.includes('turnOn')));
+  assert.equal(mine.hostedSearch.on, false);
+});

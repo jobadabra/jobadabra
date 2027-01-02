@@ -23,6 +23,6 @@ export async function followNotify(storage, {fetcher, turnOn = hosted.turnOn} = 
   if (await hosted.settleAccount(storage, fetcher ? {fetcher} : {}) === 'unsure') return {ok: false, error: hosted.NO_ANSWER};   // it may be on another account by now (lib/account-move.js)
   const now = hosted.state(storage), email = channel.emailOf(storage);
   if (!now.on || !email || email === String(now.email || '').toLowerCase()) return {ok: true, moved: false};
-  const done = await turnOn(storage, {email}, fetcher ? {fetcher} : {});
-  return {...done, moved: !!done.ok};
+  const done = await turnOn(storage, {email}, {follow: true, ...(fetcher && {fetcher})});
+  return {...done, moved: !!done.ok && !done.off};
 }

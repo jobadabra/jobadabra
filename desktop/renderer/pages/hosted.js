@@ -83,7 +83,7 @@ export function mountCard() {
   const whose = done => done.left ? t('pagesServerCopy.removedThere') : done.stored && t('pagesServerCopy.leftThere');   // taken off the account, or moved to another: nothing there was deleted (lib/account-move.js)
   $('hosted-turn-off').addEventListener('click', async () => {
     if (movedAccount) return turnOffKept(refresh);   // nothing is deleted, so nothing is asked
-    const done = await asked('hosted-turn-off', WORDS.offAsk, t('pagesPlans.turnOffDelete'), () => window.pilot.hostedOff()); if (!done) return; if (!done.kept) settingDone({...done, error: done.error || whose(done) || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); window.dispatchEvent(new Event(CHANGED)); });
+    const done = await asked('hosted-turn-off', WORDS.offAsk, t('pagesPlans.turnOffDelete'), () => window.pilot.hostedOff()); if (!done) return; if (!done.kept) settingDone({...done, error: done.error || whose(done) || t('pagesPlans.turnOffFailed')}, {done: t(done.stays ? 'pagesMoveData.offKept' : 'pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); window.dispatchEvent(new Event(CHANGED)); });
   $('hosted-delete').addEventListener('click', async () => {
     const done = await asked('hosted-delete', WORDS.allAsk, t('pagesPlans.deleteServerData'), () => window.pilot.hostedDelete());
     if (!done) return;

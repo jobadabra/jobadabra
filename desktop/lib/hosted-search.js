@@ -165,8 +165,9 @@ export async function turnOn(storage, {email}, options = {}) {
   if (!EMAIL.test(address)) return {ok: false, error: 'Enter an email address like you@example.com.'};
   const ready = options.key ? {ok: true} : await ensureKey(storage, options);
   if (!ready.ok) return ready;
-  const set = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, turnOn: true, email: address, ...hoursOf(storage)}, ...options});
+  const set = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, ...(!options.follow && {turnOn: true}), email: address, ...hoursOf(storage)}, ...options});   // `follow`: a changed address, not a press
   if (!set.ok) return set;
+  if (options.follow && set.state === 'off') { save(storage, OFF); return {ok: true, off: true}; }
   save(storage, {on: true, skipped: false, deleteOwed: false, offOwed: false, ask: undefined, email: address, after: state(storage).after || 0, hoursHeld: heldBy(hoursOf(storage).freqHours, set)});
   nothingLeft(storage);   // on again for this account by the person's own press: an older delete left undone here is over
   const pushed = await pushConfig(storage, options);
