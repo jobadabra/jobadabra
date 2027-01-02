@@ -1353,7 +1353,7 @@ jobs:
           phase: start
         timeout-minutes: 5
       - name: Is a red already known? (finished results only, no waiting)
-        if: needs.changes.outputs.gate == 'true'
+        if: needs.changes.outputs.gate == 'true' && inputs.over_red_main == ''   # a forced release (beta-release.sh --force) is how the fix of a red main goes out
         timeout-minutes: 5
         shell: bash -eo pipefail {0}   # a program piped into tee/cat keeps its exit code (tests/test_workflow_pipefail.py)
         run: tools/release-checks.sh --known-red "$TAG" "$REF"

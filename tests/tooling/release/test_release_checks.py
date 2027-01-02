@@ -59,6 +59,9 @@ if args[0] == 'api':
             runs = [r for r in runs if r['status'] != 'completed']
         print('\n'.join(r['head_sha'] for r in runs))
         sys.exit(0)
+    if endpoint.endswith('/pulls'):   # no merged PR for this commit
+        print('')
+        sys.exit(0)
     if '/compare/' in endpoint:
         head = endpoint.split('...')[1]
         print(json.load(open(os.path.join(state, 'compare.json'))).get(head, 'ahead'))
@@ -216,6 +219,11 @@ class ReleaseChecks(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn('desktop-v9 stays a pre-release: main is red', out)
         self.assertEqual(self.polls, [])
+
+    def test_known_red_stops_when_github_cannot_be_read(self):
+        code, out = self.run_checks([1], None, mode='--known-red')   # the fake gh fails on the run list
+        self.assertEqual(code, 1, out)
+        self.assertIn("main's runs could not be read", out)
 
     def test_after_ci_neither_waits_for_nor_reads_the_build(self):
         code, out = self.run_checks([1], ['failure'], mode='--after-ci')   # the build is red and running; this part must not look

@@ -16,12 +16,16 @@ gh() { python3 "$(dirname "${BASH_SOURCE[0]}")/gh_retry.py" "$@"; }
 # Why (3 Jan 2027, owner: "I want as a target to have around 15m from beta start to release"): the beta's start waits for nothing. Each merge cancels main's running build.yml,
 # so the wait moved to the newer run again and again (run 53334916320: over 27 minutes). It reads what has finished: main's newest verdict, and the checks of the commit's own PR.
 if [ "$mode" = known-red ]; then
-  read -r verdict sha <<<"$(gh run list -R "$repo" --workflow build.yml --branch main --status completed -L 30 --json conclusion,databaseId,headSha | python3 "$(dirname "${BASH_SOURCE[0]}")/e2e_gate.py" latest-verdict "$repo")"
-  if [ "$verdict" = red ]; then echo "$tag stays a pre-release: main is red (build.yml on ${sha:0:7})."; exit 1; fi
+  # a failed read is never "no red found": it stops the beta
+  unread() { echo "$tag stays a pre-release: $1 could not be read. Start the beta again."; exit 1; }
+  runs=$(gh run list -R "$repo" --workflow build.yml --branch main --status completed -L 30 --json conclusion,databaseId,headSha) || unread "main's runs"
+  read -r verdict sha <<<"$(printf '%s' "$runs" | python3 "$(dirname "${BASH_SOURCE[0]}")/e2e_gate.py" latest-verdict "$repo")"
+  case "$verdict" in red|green|none) ;; *) unread "main's verdict" ;; esac
+  if [ "$verdict" = red ]; then echo "$tag stays a pre-release: main is red (build.yml on ${sha:0:7}). If this commit fixes it: tools/beta-release.sh --force \"<why>\"."; exit 1; fi
   # main's own green run of this very commit is newer evidence than its PR's checks
   if [ "$verdict" != green ] || [ "$sha" != "$ref" ]; then
-    head=$(gh api "repos/$repo/commits/$ref/pulls" --jq '[.[] | select(.merged_at != null)][0].head.sha // ""' || true)
-    state=""; [ -z "$head" ] || state=$(gh api "repos/$repo/commits/$head/status" --jq '[.statuses[] | select(.context == "All checks passed")][0].state // ""' || true)
+    head=$(gh api "repos/$repo/commits/$ref/pulls" --jq '[.[] | select(.merged_at != null)][0].head.sha // ""') || unread "the commit's PR"
+    state=""; [ -z "$head" ] || state=$(gh api "repos/$repo/commits/$head/status" --jq '[.statuses[] | select(.context == "All checks passed")][0].state // ""') || unread "the PR's checks"
     case "$state" in failure|error) echo "$tag stays a pre-release: the PR of ${ref:0:7} was merged with red checks."; exit 1;; esac
   fi
   echo "No finished red (main's newest verdict: $verdict ${sha:0:7}): the beta goes on."
