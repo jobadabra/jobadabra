@@ -1,5 +1,7 @@
 // Jobs → a job's page (lib/job-page-handlers.js): one store's record, sections and events through the engine, on every store.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
@@ -99,4 +101,19 @@ test('the core carries the stored apply check while it is this posting\'s, else 
   const alone = await jobCore({}, 'https://x/5', {call: fakeStore({id: 'a5', posted: '2026-11-10', apply_readiness: stored}).call});
   assert.equal(alone.check.login, true);
   assert.equal(alone.check.stored, true, 'the same read rowCheck gives the list');
+});
+
+test('"Save as…" on the tailored CV writes this computer\'s CV for that job, under the name a form gets', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-save-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  fs.mkdirSync(path.join(dir, 'cv', 'tailored'), {recursive: true});
+  fs.writeFileSync(path.join(dir, 'cv', 'tailored', 'J1.pdf'), '%PDF made-up');
+  fs.writeFileSync(path.join(dir, 'cv', 'tailored', 'J1.json'), JSON.stringify({job: {code: 'J1', company: 'Acme'}}));
+  const handlers = {}, asked = [], to = path.join(dir, 'saved.pdf');
+  const dialog = {showSaveDialog: async options => { asked.push(options.defaultPath); return {filePath: to}; }};
+  registerJobPageHandlers({ipcMain: {handle: (name, fn) => { handlers[name] = fn; }}, storage: {path: (...parts) => path.join(dir, ...parts), settings: () => ({})}, DEMO: false, here: dir, log: () => {}, dialog});
+  assert.deepEqual(await handlers.tailoredCvSave(null, 'J1'), {ok: true});
+  assert.deepEqual([asked, fs.readFileSync(to, 'utf8')], [['CV_Acme.pdf'], '%PDF made-up']);
+  assert.deepEqual(await handlers.tailoredCvSave(null, 'J2'), {ok: false});
+  assert.equal(asked.length, 1, 'no dialog for a CV that is not there');
 });

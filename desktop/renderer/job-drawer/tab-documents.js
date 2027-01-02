@@ -53,8 +53,12 @@ function cvCard(job, files, redraw) {
   if (file) pairs.push([t('helpers.file'), [el('span', 'attachment-name', file.name)]]);
   const actions = [];
   if (job.code) actions.push(docButton(t('helpers.open'), () => window.pilot.openTailoredCv(job.code), true));
-  if (file?.url) {
-    const save = docButton(t('helpers.saveAs'), async () => { const done = await window.pilot.jobFileSave(file.name, file.url).catch(() => null); if (done?.ok) save.textContent = t('helpers.saved'); });
+  // The CV on this computer, the one "Open" shows; the job's own file only when there is no job code to find it by.
+  if (job.code || file?.url) {
+    const save = docButton(t('helpers.saveAs'), async () => {
+      const done = await (job.code ? window.pilot.tailoredCvSave(job.code) : window.pilot.jobFileSave(file.name, file.url)).catch(() => null);
+      if (done?.ok) save.textContent = t('helpers.saved');
+    });
     actions.push(save);
   } else if (file) actions.push(el('span', 'muted small', t('helpers.largeSave')));
   pairs.push([t('helpers.actions'), actions]);

@@ -12,22 +12,24 @@ const {documentsTab} = await import('../../../renderer/job-drawer/tab-documents.
 const doc = name => ({name, type: 'application/pdf', url: `data:application/pdf;name=${name}`});
 const LETTER = doc('Letter_Sam_Example_Acme.pdf');
 
-async function tab(documents) {
+async function tab(documents, code = 'J1') {
   const saved = [];
   globalThis.window.pilot = {
     cvOf: async () => ({tailored: true}), jobLetter: async () => null, openTailoredCv: () => {},
     jobFileSave: async (name, url) => { saved.push([name, url]); return {ok: true}; },
+    tailoredCvSave: async code => { saved.push(code); return {ok: true}; },
   };
-  const job = {code: 'J1', title: 'SRE', company: 'Acme', url: 'https://example.test/1', tailored: true};
+  const job = {code, title: 'SRE', company: 'Acme', url: 'https://example.test/1', tailored: true};
   const [cv, , ...rest] = documentsTab({job, parts: {documents}}, () => {});
   const save = node => node?.querySelectorAll('button').find(button => button.textContent.trim().startsWith('Save'));
   return {cv, rest, saved, save};
 }
 
-test('a job that holds only a letter: the CV row names no file and offers nothing to save; the letter stays in the job\'s own list', async () => {
+test('a job that holds only a letter: the CV row names no file, and "Save as…" saves the CV on this computer, the one "Open" shows; the letter stays in the job\'s own list', async () => {
   const t = await tab([LETTER]);
   assert.doesNotMatch(t.cv.textContent, /Letter_/);
-  assert.equal(t.save(t.cv), undefined);
+  t.save(t.cv).click();
+  assert.deepEqual(t.saved, ['J1'], 'by the job\'s code, never the letter\'s bytes');
   assert.equal(t.rest.length, 1);
   assert.match(t.rest[0].textContent, /Letter_Sam_Example_Acme\.pdf/);
 });
@@ -38,9 +40,15 @@ test('with a letter first, the CV row shows and saves the CV, and the other file
     assert.ok(t.cv.textContent.includes(name), name);
     assert.doesNotMatch(t.cv.textContent, /Letter_/);
     t.save(t.cv).click();
-    assert.deepEqual(t.saved, [[name, doc(name).url]]);
+    assert.deepEqual(t.saved, ['J1']);
     assert.doesNotMatch(t.rest[0].textContent, /CV[ _]/);
   }
+});
+
+test('a job with no code saves the CV file it holds', async () => {
+  const name = 'CV_Sam_Example_Acme.pdf', t = await tab([LETTER, doc(name)], '');
+  t.save(t.cv).click();
+  assert.deepEqual(t.saved, [[name, doc(name).url]]);
 });
 
 test('a job that holds only its CV has no second list', async () => {
