@@ -63,4 +63,5 @@ test('Overview says where Always on runs as Automation does, and names GitHub on
   const of = (hosted, cloud) => overviewRun({hosted, state: {settings: {cloud}}});
   assert.deepEqual([of({on: true}), of({on: false})], [['Always on', 'On: our servers'], ['Always on', 'Off — runs while the app is open']]);
   assert.deepEqual(of({on: false}, {repo: 'me/jobs'}), ['Always on: your GitHub', 'On — GitHub me/jobs']);
+  assert.deepEqual(of({on: true}, {repo: 'me/jobs'}), ['Always on', 'On twice'], 'both ways at once is said, as Automation says it');
 });

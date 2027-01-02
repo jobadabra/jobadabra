@@ -68,6 +68,6 @@ export const notice = ({now, picked}) => (now === 'both' ? t('helperMore.bothAlw
 /** -> [label, words] of Overview's Automation card for where Always on runs, as the Automation page says it; the GitHub line only for a person on GitHub. */
 export function overviewRun(shared) {
   const repo = shared.state?.settings?.cloud?.repo, now = runningNow(shared);
-  if (repo) return [t('screenStaticProfile.text233'), t('pagesShortSettings.m336', {repo})];
+  if (repo && now !== 'both') return [t('screenStaticProfile.text233'), t('pagesShortSettings.m336', {repo})];
   return [NAME, unknown(shared) ? '—' : now ? pill(now, shared.hosted?.schedule?.state === 'paused')[0] : t('pagesSetup.offOpen')];
 }
