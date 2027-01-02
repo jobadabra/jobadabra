@@ -17,9 +17,8 @@
     {"suite": "wizard", "step": "a valid API key is accepted and saved"},
     {"suite": "wizard", "step": "a CV is chosen and read"},
     {"suite": "wizard", "step": "the strategy is built from the CV and shows roles to search for"},
-    {"suite": "wizard", "step": "saving the strategy reaches the finish action"},
+    {"suite": "wizard", "step": "saving the strategy opens Jobs and starts the first search"},
     {"suite": "wizard", "step": "finishing the setup without Notion opens the Jobs list, with the strategy kept on this Mac"},
-    {"suite": "wizard", "step": "Jobs opens on the Find jobs card; pressing it starts the first search"},
     {"suite": "wizard", "step": "a new install keeps its data on this Mac: the store is set once at first start"}
    ],
    "tier": 1

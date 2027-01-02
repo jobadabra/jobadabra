@@ -8,7 +8,7 @@ const scenario = async ({failSave = false, withApi = true} = {}) => {
   let canned = original;
   const proxy = {canned: () => canned, setCanned: fn => { canned = fn; }};
   const ctx = {proxy, page: {
-    locator: selector => ({isVisible: async () => { events.push(selector); return true; }}),
+    evaluate: async () => { events.push('searching'); return true; },   // the page says the first search runs
     click: async selector => {
       events.push(selector);
       assert.equal(selector, '#draft-save');
@@ -30,7 +30,7 @@ const scenario = async ({failSave = false, withApi = true} = {}) => {
 test('strategy save answers CV details without generating or approving a letter', async () => {
   const {events, error} = await scenario();
   assert.equal(error, undefined);
-  assert.deepEqual(events, ['api-enter', '#draft-save', '#finish', 'api-restore']);
+  assert.deepEqual(events, ['api-enter', '#draft-save', 'searching', 'api-restore']);
 });
 
 test('failure restores the proxy without continuing', async () => {

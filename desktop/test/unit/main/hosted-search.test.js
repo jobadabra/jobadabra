@@ -125,13 +125,12 @@ test('a profile that cannot be read, or is empty, never replaces the good copy o
   }
 });
 
-test('Always on stays in Settings while setup ends after strategy with the shared finish action', async () => {
+test('Always on stays in Settings while setup ends after strategy', async () => {
   const view = wizardFixture();
   assert.deepEqual(view.list.children.map(item => item.textContent), ['Welcome', 'AI', 'Your CV', 'Your strategy']);
   view.goStep('draft');
   await view.saveDraft();
-  assert.equal(view.document.getElementById('finish').closest('.step').dataset.step, 'draft');
-  await view.click('finish');
+  await new Promise(done => setImmediate(done));
   assert.equal(view.settings.setupDone, true);
   const page = readScreenSource(new URL('../../../renderer/pages/hosted.js', import.meta.url), 'utf8');
   assert.match(page, /export function init\(\) \{ mountCard\(\); mountChoice\(\); mountDeviceOnly\(\);/);

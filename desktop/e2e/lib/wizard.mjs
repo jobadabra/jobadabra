@@ -8,7 +8,7 @@ import path from 'node:path';
 import {browserAskSeen} from './browser-ask.mjs';
 import {familySecret} from './engine.mjs';
 import {pageText} from './notion.mjs';
-import {pollUntil, stepTimeLeft, stepWait} from './wait-on-state.mjs';
+import {pollUntil, stepTimeLeft} from './wait-on-state.mjs';
 
 // The strategy the wizard builds from the CV is the fictional draft the demo shows. Why (2 Nov 2026, owner: "I think we agreed to move the variable things outside of e2e"): the stand-in matched
 // this ask by the request's full text and beta 16 hung 30 s on one miss; answered by its schema, no key can miss. What the app does with a real draft: integration/store/wizard-strategy-from-cv.test.mjs.
@@ -118,14 +118,13 @@ export async function runWizard(ctx, {linkBrowser} = {}) {
     const goals = await page.locator('#setup-strategy-slot #strategy-main-goals .main-goals').innerText();
     if (!goals || /No roles yet/.test(goals)) throw new Error('the strategy has no roles to search for');
   }, {needs: ctx.needs});
-  await ctx.run('saving the strategy reaches the finish action', async () => {
+  // The press that saves is the press that searches (owner, 24 Oct 2026: nothing starts behind the person's back); the app's questions wait until the search has ended.
+  await ctx.run('saving the strategy opens Jobs and starts the first search', async () => {
+    linkBrowser(ctx.profile);
+    await browserAskSeen(page);
     await saveWizardStrategy(ctx);
   }, {needs: ctx.needs});
   await ctx.run('finishing the setup without Notion opens the Jobs list, with the strategy kept on this Mac', async () => {
-    // Why (13 Dec 2026): finishing with Ready to send on gets Jobadabra's browser (owner: "Yes, start it by itself"); linked here, so no run downloads 200 MB (Windows has no link). Handed in: this file must not reach playwright (a desktop unit test loads it).
-    linkBrowser(ctx.profile);
-    await browserAskSeen(page);
-    await page.click('#finish');
     await page.waitForFunction(() => !!document.querySelector('.view:not([hidden])'), null, {timeout: 60000});
     const view = await page.evaluate(() => document.querySelector('.view:not([hidden])')?.dataset.view);
     if (view !== 'jobs') throw new Error(`after a setup without Notion the app shows "${view}", not the Jobs list`);
@@ -134,20 +133,6 @@ export async function runWizard(ctx, {linkBrowser} = {}) {
     if (!state.hasProfile) throw new Error('the strategy was not kept on this Mac');
     if (!fs.existsSync(path.join(ctx.profile, 'profile.md'))) throw new Error('profile.md is not in the app folder');
   }, {needs: ctx.needs, data: true});
-  // Nothing starts behind the person's back (owner, 24 Oct 2026): Jobs shows the big Find jobs card, and the first search starts when it is pressed.
-  await ctx.run('Jobs opens on the Find jobs card; pressing it starts the first search', async () => {
-    await page.waitForFunction(() => document.body.dataset.findCard === 'empty', null, {timeout: 30000});
-    // Why (2 Nov 2026, run 41392139479's trace: the review drawer "intercepts pointer events" on this press for 30 s): right after setup the app opens Fill your details
-    // once on the first missing fact (renderer/pages/missing-facts-open.js; owner, 18 Oct 2026: "be proactive"), and the fictional applicant always has some. The person
-    // closes it, then presses Find jobs. A slow live AI ask had opened it after the press; answered by name, it opens before.
-    const drawer = page.getByRole('dialog', {name: 'Questions to review'});
-    await stepWait('Fill your details opened after setup', timeout => drawer.waitFor({state: 'visible', timeout}));
-    await drawer.getByRole('button', {name: 'Close', exact: true}).first().click();
-    await stepWait('Fill your details closed', timeout => drawer.waitFor({state: 'hidden', timeout}));
-    if (!(await page.locator('#find-card .magic-go').count())) throw new Error('the Find jobs card has no button');
-    await page.click('#find-card .magic-go');
-    await page.waitForFunction(() => document.body.dataset.findCard === 'searching', null, {timeout: 30000});
-  }, {needs: ctx.needs});
   // A new install (the wizard suite: no store at launch, ctx.newInstall): the app gives it this Mac at first start (lib/store-handlers.js settleStore), so it is never "trying".
   // Starting on Notion (Notion connected while this Mac's store is still empty) is an integration test, not a journey step: integration/store/wizard-start-on-notion.test.mjs (1 Nov 2026, wizard 2/2).
   if (ctx.newInstall) {
@@ -199,8 +184,8 @@ export async function saveWizardStrategy(ctx) {
   try {
     await ctx.withApi(async () => {
       await page.click('#draft-save');
-      const {value: visible} = await pollUntil(() => page.locator('#finish').isVisible(), Boolean, {capMs: stepTimeLeft()});
-      if (!visible) throw new Error('strategy save did not reveal Go to my jobs');
+      const {value: searching} = await pollUntil(() => page.evaluate(() => document.body.dataset.findCard === 'searching'), Boolean, {capMs: stepTimeLeft()});
+      if (!searching) throw new Error('saving the strategy did not start the first search');
     });
   } finally { proxy.setCanned(previous); }
 }

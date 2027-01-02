@@ -6,4 +6,3 @@
 .ready-group .review-item > .ui-pill { display: block; flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ready-group-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .ready-group-head h2 { margin: 0; }
-#setup-ready { margin-inline-end: auto; }   /* setup's last step: the line about Ready to send stands left, the button right */

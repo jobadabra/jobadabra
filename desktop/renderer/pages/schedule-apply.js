@@ -1,4 +1,4 @@
-// The two Apply schedules' questions (owner, 13 Dec 2026): what Ready to send does is said once before its first run (the notice after the update, or the line at the end of setup), and turning Apply for me on is confirmed.
+// The two Apply schedules' questions (owner, 13 Dec 2026): what Ready to send does is said once before its first run (the notice at the next start of the app; setup itself does not ask), and turning Apply for me on is confirmed.
 // On Pro, Apply for me has no daily limit once the person said yes to those words (`settings.applyAll`: {at, answer}; owner, 24 Dec 2026): asked when it is turned on, and once of those who had it on before.
 // Invariant: `settings.readyToldAt` is written only once the person saw the words; lib/scheduled-apply.js starts no Ready to send run without it. Guard: test/unit/renderer/schedule-apply.test.js.
 import '../../i18n/screens-pages.js';
@@ -77,7 +77,7 @@ export async function openReadyNotice(changed = () => {}) {
   return answer;
 }
 
-/** Start-up: an install that was set up before Ready to send existed sees the notice once, through the app's one pop-up slot. Never in the demo. */
+/** Start-up: an install that was never told about Ready to send (set up since the last start, or before it existed) sees the notice once, through the app's one pop-up slot. Never in the demo. */
 export function init({changed}) {
   if (!shared.state.demo && moreDue(shared.state)) slot.offer({id: 'apply-more', rank: 1, open: async () => {
     if (document.querySelector('dialog[open]') || !$('wizard').hidden || !moreDue(shared.state)) return false;
@@ -91,12 +91,3 @@ export function init({changed}) {
     return true;
   }});
 }
-
-/** The setup's last step: what to save with setupDone. The line counts as read only when it was on the screen. */
-export function setupPatch() {
-  if (!$('setup-ready').offsetParent) return {};
-  if ($('setup-ready-on').checked) getBrowser();   // the line named the download and its size
-  return toldPatch({off: !$('setup-ready-on').checked});
-}
-/** A setup done before had its own notice: the line is for a first setup only. */
-export const showSetupLine = () => { show($('setup-ready'), !shared.state.settings.readyToldAt); show($('setup-ready-browser'), browserMissing()); };

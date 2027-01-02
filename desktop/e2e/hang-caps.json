@@ -711,11 +711,6 @@
         "n": 10,
         "p95Seconds": 1.3
       },
-      "Jobs opens on the Find jobs card; pressing it starts the first search": {
-        "seconds": 30,
-        "n": 10,
-        "p95Seconds": 1.9
-      },
       "nothing was queued to report to the product": {
         "seconds": 30,
         "n": 10,
@@ -743,7 +738,7 @@
         "provisional": true,
         "reason": "provisional: 3 x its slowest calm sample, 30 s floor, rounded up to 5 s; regenerate after 5 main runs (tools/e2e-step-timings.mjs)"
       },
-      "saving the strategy reaches the finish action": {
+      "saving the strategy opens Jobs and starts the first search": {
         "seconds": 30,
         "n": 3,
         "maxSeconds": 1.5,
