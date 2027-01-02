@@ -32,9 +32,11 @@ import {applyChosen} from '../renderer/apply-settings-model.js';   // nothing is
 import {backgroundApplyFor} from './background-apply-controller.js';   // its filled forms are kept on disk when the computer goes away
 
 // What the AI may answer a form from: the same texts the normal Apply gives it (Profile, standard answers, search settings, the CV's facts).
+// Throws with no Profile to read: never sent empty (lib/ready-batch.js then holds the jobs).
 export async function facts(storage) {
   const [{profile = '', answers = ''} = {}, {configForPrompt}, {cvFactsOf}] = await Promise.all([
-    import('./strategy.js').then(strategy => strategy.profileTexts(storage)).catch(() => ({})), import('./config-text.js'), import('./server-env.js')]);
+    import('./strategy.js').then(strategy => strategy.profileTexts(storage)), import('./config-text.js'), import('./server-env.js')]);
+  if (!profile.trim()) throw new Error('no Profile to answer from');
   const {workTable} = await import('./base-facts.js'), table = await workTable(storage);   // the same table the Mac's own fill reads (the site keeps it as JSON)
   return {profile: withoutPlaceless(storage, markUnconfirmed(storage, profile)), standard: withoutPlaceless(storage, answers), search: await configForPrompt(storage, 'search.json'), cvFacts: cvFactsOf(storage), knowledge: '', work: table ? JSON.stringify(table) : ''};
 }
