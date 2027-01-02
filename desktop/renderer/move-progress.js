@@ -32,11 +32,11 @@ export function lasted(ms) {
   return hours ? `${hours}:${two(minutes)}:${two(seconds % 60)}` : `${minutes}:${two(seconds % 60)}`;
 }
 
-/** What one part of the running step came to, or where it stands: {state: 'done' | 'now' | 'waiting', done, total, checked, changed}. `last`: in the last check, where the counts are of what was compared. */
-export function partWords({name, state, done = 0, total = 0, checked = null, changed = null}, last = false) {
+/** What one part of the running step came to, or where it stands: {state: 'done' | 'now' | 'waiting', done, total, checked, changed}. `last`: in the last check; `reading`: a part that is only being read there is not checked yet, so its count stays in the line under the bar. */
+export function partWords({name, state, done = 0, total = 0, checked = null, changed = null}, last = false, reading = false) {
   if (state === 'done' && checked && changed !== null) return changed ? say('changed', {checked: number(checked), count: changed, shown: number(changed)}) : say('allSame', {checked: number(checked)});
   if (state === 'done' && !last && done && name !== 'texts') return number(done);
-  if (state === 'now' && last && total) return say('checkedOf', {done: number(done), total: number(total)});
+  if (state === 'now' && last && total && !reading) return say('checkedOf', {done: number(done), total: number(total)});
   return say(`part_${state}`);
 }
 
@@ -64,19 +64,19 @@ export function progressView({clock = Date.now, every = setInterval, clear = cle
   });
   list.setAttribute('aria-live', 'off');   // the window says how it ended; the whole list is there to be read, not said at once
   // A part's line is made once for its step, so the numbers change and nothing under them moves.
-  const drawLines = (each, parts, last) => {
+  const drawLines = (each, parts, last, reading) => {
     const names = parts.map(part => part.name).join(' ');
     if (each.names !== names) {
       each.names = names;
       each.results = parts.map(() => el('span'));
       each.lines.replaceChildren(...parts.map((part, at) => { const line = el('li'); line.append(el('span', '', say(part.name))); line.append(each.results[at]); return line; }));
     }
-    parts.forEach((part, at) => { each.lines.children[at].className = `is-${part.state}`; each.results[at].textContent = partWords(part, last); });
+    parts.forEach((part, at) => { each.lines.children[at].className = `is-${part.state}`; each.results[at].textContent = partWords(part, last, reading); });
   };
   const drawRows = (told, at, took) => rows.forEach((each, index) => {
     const is = index < at ? 'done' : index === at ? 'now' : 'waiting', last = index === STEPS.length - 1, ran = is === 'done' && took[index];
-    each.got.textContent = is === 'waiting' ? '' : (told?.finished?.[index] || []).filter(([name]) => is === 'done' || !told.parts?.some(part => part.name === name)).map(([name, count]) => (name === 'texts' ? say(name) : `${say(name)} ${number(count)}`)).join(' · ');
-    drawLines(each, index === (told?.step || 0) && (is === 'now' || last) ? told?.parts || [] : [], last);
+    each.got.textContent = is === 'waiting' ? '' : (told?.finished?.[index] || []).filter(([name]) => is === 'done' || !told.parts?.some(part => part.name === name)).map(([name, count]) => (name === 'texts' ? say(name) : `${say(name)}\u00a0${number(count)}`)).join('\u00a0· ');   // a number stays with its name, and the dot at the end of its line
+    drawLines(each, index === (told?.step || 0) && (is === 'now' || last) ? told?.parts || [] : [], last, told?.verb === 'reading');
     each.word.textContent = ran ? say('doneIn', {time: lasted(ran)}) : say(`part_${is}`);
     if (each.is === is) return;
     each.is = is; each.row.className = `is-${is}`; each.mark.replaceChildren(icon(MARKS[is]));

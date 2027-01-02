@@ -34,7 +34,7 @@ test('the steps say done, now and waiting, with what is finished; the time goes 
   const story = {percent: 72, step: 2, part: 'matches', verb: 'reading', done: 0, total: 0, finished: [[['applications', 340], ['other', 782], ['texts', 3]], [['files', 381]]], movedAt: 1000, aliveAt: 1000, dueAt: 0};
   view.draw({story, since: 1000, lead: 'Copying from Notion.'});
   assert.deepEqual([...list.children].map(row => row.className), ['is-done', 'is-done', 'is-now']);
-  assert.match(list.textContent, /Read and copy.*Applications 340 · Interviews and history 782 · Profile and answers.*Done.*CV, letters and settings 381.*Last check.*Now/s);
+  assert.match(list.textContent.replaceAll('\u00a0', ' '), /Read and copy.*Applications 340 · Interviews and history 782 · Profile and answers.*Done.*CV, letters and settings 381.*Last check.*Now/s);
   assert.doesNotMatch(list.textContent, /Compare once more/);
   assert.equal(lead.textContent, 'Copying from Notion.');
   now += 187_000; tick();
@@ -79,6 +79,7 @@ test('a part says its result only from counts that are there', () => {
   assert.equal(partWords(part({done: 340, total: 340}), true), 'Done');
   assert.equal(partWords(part({checked: 0, changed: 0}), true), 'Done');
   assert.equal(partWords(part({state: 'now', done: 210, total: 386}), true), '210 of 386 checked');
+  assert.equal(partWords(part({state: 'now', done: 210, total: 386}), true, true), 'Now', 'read is not checked');
   assert.equal(partWords(part({state: 'now', done: 210}), true), 'Now');
   assert.equal(partWords(part({done: 1204, total: 1204})), '1,204');
   assert.equal(partWords(part({state: 'waiting'})), 'Waiting');
@@ -91,7 +92,7 @@ test('each finished step says how long it took; the running one lists its parts,
   draw({state: 'checking', story});
   const lines = () => [...body().querySelectorAll('.move-lines')].flatMap(list => [...list.children]);
   const [first] = lines();
-  assert.match(body().textContent, /Read and copy.*Applications 1,340.*Done in 4:35.*Copy the files.*Done in 1:01.*Last check.*Now.*Applications.*340 checked · all the same.*Jobs found.*210 of 386 checked/s);
+  assert.match(body().textContent.replaceAll('\u00a0', ' '), /Read and copy.*Applications 1,340.*Done in 4:35.*Copy the files.*Done in 1:01.*Last check.*Now.*Applications.*340 checked · all the same.*Jobs found.*210 of 386 checked/s);
   const ended = {...story, parts: [parts[0], {...parts[1], state: 'done', checked: 386, changed: 2}]};
   draw({state: 'checking', story: ended});
   assert.equal(lines()[0], first, 'a new number moves no line');

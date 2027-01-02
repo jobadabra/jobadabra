@@ -69,7 +69,7 @@ export function viewOf({state, story = null, files = [], names = [], back = fals
 
 /** The window over a move: `start()` begins it and resolves to its answer; `draw(now)` shows where it is. */
 export function moveWindow({start, drop}) {
-  const dialog = el('dialog', 'save-dialog panel-dialog move-dialog'), heading = el('h2'), body = el('div', 'move-body'), foot = el('div', 'dialog-foot'), head = el('div', 'dialog-head'), mark = el('span'), count = el('span', 'muted small move-count');
+  const dialog = el('dialog', 'save-dialog panel-dialog move-dialog'), heading = el('h2'), body = el('div', 'move-body'), foot = el('div', 'dialog-foot'), head = el('div', 'dialog-head'), mark = el('span'), count = el('span', 'move-count');
   count.setAttribute('aria-live', 'polite'); count.setAttribute('aria-atomic', 'true');   // read when the step changes: it is written only then (draw)
   heading.id = 'move-data-title'; heading.setAttribute('tabindex', '-1'); heading.setAttribute('autofocus', ''); dialog.setAttribute('aria-labelledby', heading.id); body.setAttribute('role', 'status');
   const cross = button('', 'icon-button', () => dialog.close());

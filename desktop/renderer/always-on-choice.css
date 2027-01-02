@@ -96,7 +96,7 @@
 .move-body > p { margin: 0; }
 .move-body .dialog-part:first-child { padding-top: 0; }
 .move-body .dialog-part:last-child { padding-bottom: 0; }
-.move-count { white-space: nowrap; }
+.move-count { white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 .move-percent { font-size: var(--fs-display); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .move-bar { position: relative; height: var(--sp-2); border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
 .move-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--info); transition: width .5s; }
@@ -114,7 +114,7 @@
 .move-lines li > span:last-child { color: var(--muted); }
 .move-got { display: block; font-weight: 400; }
 .move-got:empty { display: none; }
-.move-note { min-height: 1.4em; }   /* it comes and goes: the list under it stays where it is */
+.move-body > .move-note { min-height: 1.4em; margin-top: calc(-1 * var(--sp-3)); }   /* it comes and goes: the list under it stays where it is */
 .move-mark { display: grid; color: var(--muted); }
 .move-mark svg { width: var(--sp-4); height: var(--sp-4); }
 .is-done .move-mark { color: var(--good); }
