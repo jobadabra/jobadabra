@@ -21,6 +21,7 @@ import {logFile} from './log.js';
 import {onNotion} from './notion-gate.js';
 import {reportedEngine} from './ai/names.js';
 import {testerMode} from './tester-mode.js';
+import {osText} from '../i18n/platform.js';
 import {findingOf, namesOf, writeFinding} from './tester-finding.js';
 import {testerReport, testerLogs, testerState, testerEnv, uploadBundle} from './tester-bundle.js';
 
@@ -29,7 +30,7 @@ export function supportState({app, storage, getPlan, screen = ''}) {
   const settings = storage.settings();
   return {version: app.getVersion(), os: `${process.platform} ${os.release()} ${process.arch}`, locale: app.getLocale?.() || '-', screen: screen || '-',
     aiEngine: reportedEngine(storage, getPlan?.().state?.().plan), aiReady: !!claudeCode.aiReadyWith(settings, keysOf(storage)),
-    store: onNotion(storage) ? 'notion' : 'this Mac', extensionPaired: !!server.extensionSeen(), theme: settings.theme || 'dark'};
+    store: settings.store === 'server' ? 'our servers' : onNotion(storage) ? 'notion' : osText('this Mac', process.platform), extensionPaired: !!server.extensionSeen(), theme: settings.theme || 'dark'};
 }
 
 /** The attempt id of what a report is about, read when its window opens (a later search must not take it): this session's application, or the search that finished last; '' when neither. */

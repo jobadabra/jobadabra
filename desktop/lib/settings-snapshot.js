@@ -81,7 +81,7 @@ export const FIELDS = {
   ai_paused: {area: 'ai', from: ['aiPaused'], read: ({settings}) => !!settings.aiPaused},
   desktop_ai: {area: 'ai', from: ['desktopAi'], read: ({settings}) => !!settings.desktopAi?.connectedAt},
   // The app
-  store: {area: 'app', from: ['store'], read: ({settings}) => word(settings.store || 'notion', ['notion', 'sqlite'])},
+  store: {area: 'app', from: ['store'], read: ({settings}) => word(settings.store || 'notion', ['notion', 'sqlite', 'server'])},
   language: {area: 'app', from: ['displayLanguage'], read: ({settings}) => (/^[a-z]{2}(?:-[A-Z]{2})?$|^system$/.test(settings.displayLanguage || '') ? settings.displayLanguage : 'default')},
   theme: {area: 'app', from: ['theme'], read: ({settings}) => word(settings.theme || 'dark', ['dark', 'light', 'system'])},
   beta: {area: 'app', from: ['betaChannel'], read: ({settings}) => settings.betaChannel === true},

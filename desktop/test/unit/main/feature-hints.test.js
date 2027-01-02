@@ -236,6 +236,11 @@ test('a backup on this computer\'s own disk: said on Focus on one day only, what
   assert.equal(await person(t, unsafe).hints.weekly(async () => []), null);
 });
 
+test('no backup line on a moved account: the data is not on this disk (3 Jan 2027)', t => {
+  const settings = {lastBackupAt: '2026-12-01T10:00:00Z', store: 'server'};
+  assert.equal(person(t, {settings, placed: () => ({safe: false}), cloud: () => false}).ask('focus'), null);
+});
+
 test('no backup line: the first day, no backup yet, a safe place, a folder the person chose, or a place that cannot be read', t => {
   const settings = {lastBackupAt: '2026-12-01T10:00:00Z'}, placed = () => ({safe: false}), cloud = () => true, ask = state => person(t, {settings, placed, cloud, ...state}).ask('focus');
   assert.equal(ask({}), 'backup');
