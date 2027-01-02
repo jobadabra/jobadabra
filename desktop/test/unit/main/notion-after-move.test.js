@@ -44,3 +44,18 @@ test('asked once a day after the move; a warning stays until a look succeeds and
   assert.deepEqual([await look(DAY * 32), kept()], [3, 3], 'an earlier warning stays: what it names may be missing here');
   fs.rmSync(dir, {recursive: true});
 });
+
+test('with Data & backup open and "You can now remove" shown, Notion is asked again after minutes, and a refusal takes the words away', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'after-move-open-'));
+  let settings = {serverMove: {state: 'done', to: 'server', sentCheckedAt: 1, notionChanged: 0, lookedAt: DAY * 10}}, asked = 0;
+  const storage = {dir, path: name => path.join(dir, name), settings: () => settings, saveSettings: more => { settings = {...settings, ...more}; }, keptNotionKey: () => 'ntn_made_up'};
+  fs.mkdirSync(path.join(dir, 'data'));
+  fs.writeFileSync(storage.path(path.join('data', 'notion-at-the-move.json')), '{}');
+  const look = (now, opened) => notionChanges(storage, {now, opened, run: async () => { asked++; return {code: 3, stdout: '{"refused": true}\n'}; }});
+  await look(DAY * 10 + 60_000, true);
+  await look(DAY * 10 + 20 * 60_000, false);
+  assert.equal(asked, 0, 'not within minutes of the last look, and not in the background');
+  await look(DAY * 10 + 20 * 60_000, true);
+  assert.deepEqual([asked, settings.serverMove.notionChanged], [1, undefined], 'access removed: neither "you can remove" nor "could not check"');
+});
+

@@ -19,12 +19,20 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
   let now = null;   // while it runs
   const tell = more => { now = {...now, ...more}; toWindow('moveData', now); };
   const at = () => now || (standing(storage)?.state === 'copying' ? {state: 'stopped', cancel: !!stopped(storage)} : {state: 'start'});   // begun before and not running: it stopped
+  // Why (3 Jan 2027): "You can now remove Jobadabra in Notion" stayed up to a day after the person had done it. Not waited for: the row is drawn again if the answer changed.
+  let looking = false;
+  const lookAgain = said => {
+    if (looking) return;
+    looking = true;
+    void Promise.resolve(changes(storage, {opened: true})).then(() => { if (standing(storage)?.notionChanged !== said) toWindow('moveData', {looked: true}); }).catch(() => {}).finally(() => { looking = false; });
+  };
   ipcMain.handle('sendHold', () => ({reasons: DEMO ? [] : shownHolds(storage)}));
   ipcMain.handle('sendHoldChecked', (_, what) => { if (!DEMO) checkedByHand(storage, what); return {ok: true}; });
   ipcMain.handle('moveDataRunning', () => !!now);   // nothing asked of our site (pages/store-kept.js reads it at every drawing)
   ipcMain.handle('moveData', async () => {
     if (!DEMO && !now && standing(storage)?.waiting) await finish(storage).catch(() => {});   // signed in again since: ask now, not in ten minutes
     const moved = standing(storage), after = !DEMO && moved?.state === 'done' && moved.to === 'server';   // notionChanged absent: not after a move, or no check tried yet; null: the newest check failed
+    if (after) lookAgain(moved.notionChanged);
     const none = {offered: false, ...(after && moved.notionChanged !== undefined && {notionChanged: moved.notionChanged, sentSeen: !!(moved.sentLookedAt || moved.sentCheckedAt)}), notice: DEMO ? '' : noticeOf(storage)};
     if (!DEMO && (now?.back || (!now && offeredBack(storage)))) return {...none, offered: true, back: true, ask: false, now: now || {state: 'start'}};
     // Why (2 Jan 2027): a move stopped while copying keeps our site refusing the iPhone and the copy, so Cancel is there whatever else is switched on.

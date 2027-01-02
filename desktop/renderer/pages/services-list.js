@@ -28,6 +28,8 @@ const ALL_SERVICES = [
   {id: 'ai', name: 'AI', icon: 'bot', what: t('pagesDetails.aiChoices'), required: true,
     why: t('pagesDetails.aiWhy')},
   {id: 'notion', name: 'Notion', icon: 'layers', what: t('pagesDetails.workspace'), required: false, needed: () => inNotion() || ownAccounts(),   // about Notion
+    // Why (3 Jan 2027, 0.9.132): a moved account still showed Notion "Connected", "where your applications are kept", from the key kept for one last read (lib/notion-after-move.js).
+    gone: () => shared.state.settings.store === 'server' || (shared.state.settings.store === 'sqlite' && !ownAccounts()),   // one's own GitHub writes into Notion
     why: t('pagesDetails.notionWhy')},
   {id: 'google', name: t('pagesLinkedinServices.googleCalendar'), icon: 'calendar', what: t('pagesDetails.readOnly'), required: () => READ_CALENDAR,
     why: t('pagesDetails.calendarWhy'), needed: () => READ_CALENDAR},   // Calendar only (owner, 8 Dec 2026: "IMAP only (Recommended)"); Gmail is the next row
@@ -50,5 +52,5 @@ const ALL_SERVICES = [
 ];
 export const SERVICES = ALL_SERVICES.filter(service => offered(service.id));
 export const isRequired = service => (typeof service.required === 'function' ? service.required() : !!service.required);
-/** Whether Connections (and ⌘K) lists it: connected, so it can be managed or disconnected, or required, or needed. on: each service's state by id (pages/settings.js statusFrom). */
-export const isListed = (service, on) => !!on[service.id] || isRequired(service) || !!service.needed?.();
+/** Whether Connections (and ⌘K) lists it: connected, so it can be managed or disconnected, or required, or needed, and never one the account has left (gone). on: each service's state by id (pages/settings.js statusFrom). */
+export const isListed = (service, on) => !service.gone?.() && (!!on[service.id] || isRequired(service) || !!service.needed?.());

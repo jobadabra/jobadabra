@@ -126,7 +126,7 @@ function listen(pilot, find, question) {
   let heard = drawn.get(pilot);
   if (heard) return heard;
   drawn.set(pilot, heard = {progress: () => {}});
-  pilot.onMoveData?.(next => heard.progress(next));
+  pilot.onMoveData?.(next => (next.looked ? heard.redraw() : heard.progress(next)));   // looked: Notion was asked again (lib/notion-after-move.js)
   // Not while a move runs: its window and row are the ones that hear its answer (Phone app, 2 Jan 2027: a second window left the first saying "Checking…" with no way to close it).
   heard.redraw = () => (heard.running ? void (heard.stale = true) : void mountMove(pilot, find, question).catch(() => {}));
   document.addEventListener('signin-changed', () => heard.redraw());

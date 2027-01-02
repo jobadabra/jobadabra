@@ -47,3 +47,11 @@ test('a move that ends in this window changes the badge at once, not at the next
   for (let turn = 0; turn < 3; turn++) await new Promise(resolve => setImmediate(resolve));
   assert.equal($('store-pill').textContent, 'On our servers');
 });
+
+test('Connections lists no Notion for a moved account, though the old key is still kept', async () => {
+  const {SERVICES, isListed} = await import('../../../renderer/pages/services-list.js');
+  const notion = SERVICES.find(service => service.id === 'notion');
+  const listed = (store, caps) => { shared.state = {settings: {store}, store: {...say, caps}}; return isListed(notion, {notion: true}); };
+  assert.deepEqual([listed('server', []), listed('sqlite', []), listed('notion', ['links'])], [false, false, true]);
+});
+
