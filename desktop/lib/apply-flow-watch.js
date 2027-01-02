@@ -65,7 +65,7 @@ export function createApplyFlowWatch({start = startAttempt, now = Date.now, setT
       if (item.over || item.attempt || items.get(item.view.id) !== item || item.view.background?.state !== 'queued') return;
       // A wait the computer slept through (a dark wake runs the app while macOS still says asleep) proves nothing about the browser: it waits again. Why (21 Dec 2026, Flow health
       // "Apply in the background is broken in 0.9.74 · queue: never-started ×1": the app's store call hung through the owner's sleep).
-      if (takenAt >= since || slept() > asleep) { queueWait(item); return; }
+      if (takenAt >= since || slept() > asleep || item.view.background.waitsForSlot) { queueWait(item); return; }   // held back on purpose (full slots, or the AI signed out: lib/ai-hold.js)
       item.attempt = start('background', item.view.background.mode === 'auto' ? 'auto' : 'fill');
       item.attempt.step('queue');
       end(item, 'failed', 'never-started');

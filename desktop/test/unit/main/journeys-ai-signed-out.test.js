@@ -5,6 +5,9 @@ import {test} from 'node:test';
 import {createAiHold} from '../../../lib/ai-hold.js';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {finishedHandoff} from '../../../lib/background-apply-store.js';
+import {createAnnounce} from '../../../lib/background-announce.js';
+import {checkEnd} from '../../../lib/check-resume.js';
+import {wasReady} from '../../../renderer/ready-groups.js';
 
 const job = (session, state) => ({version: 1, session, mode: 'fill', chosenAt: 'c1', state, owner: 'o1'});
 const rig = (states, {login = 'signed-out', now = () => Date.now(), at = new Date().toISOString()} = {}) => {
@@ -68,4 +71,55 @@ test('a program that cannot say whether it is signed in holds the queue for the 
   assert.deepEqual(control.started(await control.poll()), []);
   clock += 2 * 3600_000;
   assert.deepEqual(control.started(await control.poll()).sort(), ['a', 'b', 'c']);
+});
+
+// The cases the review found before the first upload (2 Jan 2027).
+const settle = () => new Promise(resolve => setImmediate(resolve));
+const holdOver = (probe, {at = new Date().toISOString(), engine = 'codex'} = {}) => {
+  const settings = {aiEngine: engine, aiPaused: {engine, reason: 'signedOut', at}};
+  const storage = {settings: () => settings, saveSettings: patch => Object.assign(settings, patch), secret: () => '', path: name => name};
+  return {settings, hold: createAiHold(storage, {probe, now: () => Date.now()})};
+};
+
+test('scenario: a look that began before a newer sign-out does not clear it', async () => {
+  let answer;
+  const {settings, hold} = holdOver(() => new Promise(resolve => { answer = resolve; }));
+  assert.equal(hold.holds(), true);
+  settings.aiPaused = {engine: 'codex', reason: 'signedOut', at: new Date(Date.now() + 1000).toISOString()};
+  answer('signed-in');
+  await settle();
+  assert.equal(settings.aiPaused?.reason, 'signedOut');
+});
+
+test('scenario: after a restart an old sign-out holds the queue until the first look answers', async () => {
+  let answer, back = 0;
+  const {hold} = holdOver(() => new Promise(resolve => { answer = resolve; }), {at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()});
+  assert.equal(hold.holds(() => back++), true, 'nothing starts before the program has answered');
+  answer('unknown');
+  await settle();
+  assert.equal(hold.holds(), false, 'it cannot say: only the usual hour holds');
+  assert.equal(back, 1, 'the queue is woken');
+});
+
+test('scenario: a look that fails after "signed out" does not hold the queue for good', async () => {
+  let clock = Date.now(), calls = 0;
+  const settings = {aiEngine: 'codex', aiPaused: {engine: 'codex', reason: 'signedOut', at: new Date(clock).toISOString()}};
+  const hold = createAiHold({settings: () => settings, saveSettings: patch => Object.assign(settings, patch)},
+    {probe: async () => { if (calls++) throw new Error('no answer'); return 'signed-out'; }, now: () => clock});
+  hold.holds(); await settle();
+  clock += 2 * 60 * 60 * 1000;
+  hold.holds(); await settle();
+  assert.equal(hold.holds(), false);
+});
+
+test('scenario: a ready form whose refill finds the AI signed out leaves Ready to send', () => {
+  assert.equal(wasReady({readyToSendAt: 1, state: 'needs_user_handoff', reason: 'ai_stopped'}), false);
+  assert.equal(wasReady({readyToSendAt: 1, state: 'needs_user_handoff', reason: 'review_requested'}), true);
+});
+
+test('scenario: after a solved check a signed-out AI is a filling that did not go on, and the notice names the AI', () => {
+  assert.deepEqual(checkEnd({state: 'needs_user_handoff', reason: 'ai_stopped', check: {solved: true}}), ['failed', 'ai-stopped', 'solved']);
+  const said = [];
+  createAnnounce((...args) => said.push(args)).announce({id: 'a', url: 'https://jobs.example.test/a', background: {}}, 'ai_stopped', {});
+  assert.match(String(said[0][1]), /The AI cannot answer/);
 });

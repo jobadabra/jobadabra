@@ -34,7 +34,7 @@ export function checkEnd({state, reason = '', check}) {
   if (WORKING.has(state)) return null;
   if (isCheck(reason)) return check?.solved ? ['failed', 'check-again', 'solved'] : ['handoff', 'still-asked', 'solved'];
   if (BY_PERSON.has(reason)) return ['cancelled', '', 'solved'];
-  if (['no_form', 'judgment_unavailable', 'page_unavailable', 'no_progress'].includes(reason)) return ['failed', reason.replace(/_/g, '-'), 'solved'];   // words-ok: our own hand-off reason ids, not page knowledge
+  if (['no_form', 'judgment_unavailable', 'page_unavailable', 'no_progress', 'ai_stopped'].includes(reason)) return ['failed', reason.replace(/_/g, '-'), 'solved'];   // words-ok: our own hand-off reason ids, not page knowledge
   return ['ok', '', 'fill'];
 }
 /** Pure: the person pressed Try again on a held check (also one asked twice): counted from the start. null when it is not held at a check, or a Submit was pressed. */
