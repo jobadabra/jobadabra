@@ -194,8 +194,9 @@ class TheRun(unittest.TestCase):
             self.assertIn('group: release-promote', lane)
             self.assertNotIn('release-stable.sh', lane)
             self.assertLess(lane.index('release-checks.sh --after-ci'), lane.index('beta-approve.sh'))
-        for name in ('test-mac', 'test-windows', 'main-ci', 'release-mac', 'release-windows'):
+        for name in ('test-mac', 'test-windows', 'release-mac', 'release-windows'):
             self.assertIn("needs.changes.outputs.gate == 'true'", job(name).split('steps:')[0], f'{name} does not run in a hot beta')
+        self.assertIn("if: needs.changes.outputs.gate == 'true'", job('main-ci').split('- name: Is a red already known?')[1], 'a hot beta reads no verdict')
 
     def test_the_built_app_is_still_signed_and_started_once_and_no_unit_test_runs(self):
         for name in ('build', 'windows'):

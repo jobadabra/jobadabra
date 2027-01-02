@@ -93,13 +93,13 @@ class DesktopWorkflowTest(unittest.TestCase):
         # Owner, 7 Oct 2026: "Anything new? -> Build -> E2E -> Release" per platform, "literally that clean": each step one box (a job or one matrix), no called workflows.
         job = lambda name: WORKFLOW.split(f'\n  {name}:\n')[1].split('\n\n  # ')[0]
         self.assertNotIn('uses: ./.github/workflows/', WORKFLOW, 'a called workflow draws all its jobs in the graph')
-        self.assertIn('needs: changes ', job('build'))
-        self.assertIn('needs: changes ', job('windows'))
+        self.assertIn('needs: [changes, main-ci] ', job('build'))
+        self.assertIn('needs: [changes, main-ci] ', job('windows'))
         # The same unit tests on both platforms, only the desktop app's: Python pipeline + app, never the Worker or the site (own pipelines; owner, 10 Oct 2026). In a tested run they are
-        # a leg "Unit tests · Mac/Windows" of the Test matrix (owner, 1 Nov 2026), in a Build only run a step of the Build box; both call one action (tests/test_desktop_unit_red_runs_e2e.py).
+        # the Mac leg of the nightly's Test matrix only (3 Jan 2027), in a Build only run a step of the Build box; both call one action (tests/test_desktop_unit_red_runs_e2e.py).
         unit_action = (pathlib.Path(__file__).resolve().parents[3] / '.github/actions/unit-tests/action.yml').read_text()
         mac_unit = job('test-mac').split('Unit tests · desktop app')[1].split('\n      - ')[0]
-        win_unit = job('test-windows').split('Unit tests · desktop app')[1].split('\n      - ')[0]
+        win_unit = job('windows').split('Unit tests · desktop app')[1].split('\n      - ')[0]
         # The same step on both platforms, apart from the list of areas: TEMPORARILY Windows runs only the app's tests (196 Python tests fail there for environmental reasons;
         # owner, 10 Oct 2026: fix them, then run both). When that is done: set Windows' areas to 'python desktop' in desktop.yml and delete WINDOWS_PYTHON_PENDING here.
         WINDOWS_PYTHON_PENDING = True
@@ -175,7 +175,7 @@ class DesktopWorkflowTest(unittest.TestCase):
         ci = job('main-ci')
         self.assertIn('needs: changes', ci)
         self.assertIn("if: needs.changes.outputs.gate == 'true'", ci)
-        self.assertIn('tools/release-checks.sh --wait-ci "$TAG" "$REF"', ci)
+        self.assertIn('tools/release-checks.sh --known-red "$TAG" "$REF"', ci)
         for name in ('release-mac', 'release-windows'):
             release = job(name)
             self.assertIn('MAIN_CI: ${{ needs.main-ci.result }}', release)

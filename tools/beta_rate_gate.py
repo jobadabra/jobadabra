@@ -66,13 +66,9 @@ def blocking_lanes(jobs, registry):
     return [f'{LANE_NAMES[lane]}: {suite}' for lane in LANE_NAMES for suite in blocking_jobs(jobs, registry, lane)]
 
 
-# Why (1 Nov 2026, owner: "let's go this way"): the desktop unit tests are a leg of each lane's Test matrix, a job named whole ("Unit tests · Mac"), not a step of the Build box.
-UNIT_JOBS = ('Unit tests · Mac', 'Unit tests · Windows')
-
-
 def gate_jobs(jobs, registry):
-    """(name to show, job) of every job that decides a release; a missing unit leg comes with an empty job."""
-    found = [(name, next((job for job in jobs if job.get('name') == name), {})) for name in UNIT_JOBS]
+    """(name to show, job) of every job that decides a release. The unit tests are not one of them (3 Jan 2027): main and the PR ran them, and the nightly's Mac leg only alerts."""
+    found = []
     for label in LANE_NAMES.values():
         prefix = f'E2E · {label} · '
         for job in jobs:
@@ -103,9 +99,7 @@ def settled_jobs(repo, rid, registry, github=gh, sleep=time.sleep, clock=time.mo
 def backbone_check(jobs, registry):
     """Hold either beta on any backbone job that is not green; a suite's single try is the verdict (spec rule L, 31 Oct 2026).
 
-    The "Unit tests · <lane>" job is read here too. Why (31 Oct 2026, owner, "D: unit red still runs e2e"): a red unit test does not stop the e2e (beta 41215677698 lost 45 minutes
-    of e2e to 1 flaky unit test), so the release is where one unit red still refuses both platforms. A finished job that did not pass by conclusion_of is red, and so is a missing job: a unit leg
-    that was cancelled or skipped never passed (Gitar on #2858), and the e2e jobs do not show it. A job with no result yet is neither: it refuses on its own line.
+    A job with no result yet is neither red nor green: it refuses on its own line.
     """
     late = unreported(jobs, registry)
     red = {name for name, job in gate_jobs(jobs, registry) if conclusion_of(job) != 'success'} - set(late)

@@ -2,19 +2,33 @@
 # The release checks every platform's beta approval shares (e2e.yml promote for Mac/Linux, e2e-windows.yml approve-windows): the unit suites are green on the
 # commit, and (soak on) the Notion schema is additive over the current stable. Each platform's own end-to-end suites are checked by its own job.
 #   tools/release-checks.sh <tag> <commit sha>      exit 1, with the reason on stdout, when the build must not be offered
-#   tools/release-checks.sh --wait-ci <tag> <sha>   only main's build.yml verdict (the wait): desktop.yml's "Main's CI" job, started with the beta
-#   tools/release-checks.sh --after-ci <tag> <sha>  only the rest (the soak's schema check): the Release jobs, after reading that job's result
+#   tools/release-checks.sh --known-red <tag> <sha>  desktop.yml's "Main's CI" job: refuses only a red that has already FINISHED; never waits
+#   tools/release-checks.sh --after-ci <tag> <sha>   only the rest (the soak's schema check): the Release jobs, after reading that job's result
 set -euo pipefail
-mode=all; case "${1:-}" in --wait-ci|--after-ci) mode=${1#--}; shift;; esac
-tag=${1:?usage: tools/release-checks.sh [--wait-ci|--after-ci] <tag> <sha>}; ref=${2:?usage: tools/release-checks.sh [--wait-ci|--after-ci] <tag> <sha>}
+mode=all; case "${1:-}" in --known-red|--after-ci) mode=${1#--}; shift;; esac
+tag=${1:?usage: tools/release-checks.sh [--known-red|--after-ci] <tag> <sha>}; ref=${2:?usage: tools/release-checks.sh [--known-red|--after-ci] <tag> <sha>}
 . "$(dirname "${BASH_SOURCE[0]}")/repos.sh"
 repo=${GITHUB_REPOSITORY:-$JOBADABRA_PUBLIC_REPO}
 # Why (3 Nov 2026, owner: "Both (Recommended)"; beta 41639241372's Windows release died on GitHub's "504 Gateway Timeout"): every gh call goes through
 # tools/gh_retry.py, the one helper pr-labels.mjs uses too: a GitHub 500/502/503/504 gets one more try after ~10 s; anything else, or a second failure, still fails here.
 gh() { python3 "$(dirname "${BASH_SOURCE[0]}")/gh_retry.py" "$@"; }
 
-# Why (1 Nov 2026, owner: "why Windows is waiting on Mac?", "the blocking of the main's CI"): the wait below runs once, in desktop.yml's "Main's CI" job started with the beta (--wait-ci),
-# not inside each Release job after its own work; the Release jobs run --after-ci.
+# Why (3 Jan 2027, owner: "I want as a target to have around 15m from beta start to release"): the beta's start waits for nothing. Each merge cancels main's running build.yml,
+# so the wait moved to the newer run again and again (run 53334916320: over 27 minutes). It reads what has finished: main's newest verdict, and the checks of the commit's own PR.
+if [ "$mode" = known-red ]; then
+  read -r verdict sha <<<"$(gh run list -R "$repo" --workflow build.yml --branch main --status completed -L 30 --json conclusion,databaseId,headSha | python3 "$(dirname "${BASH_SOURCE[0]}")/e2e_gate.py" latest-verdict "$repo")"
+  if [ "$verdict" = red ]; then echo "$tag stays a pre-release: main is red (build.yml on ${sha:0:7})."; exit 1; fi
+  # main's own green run of this very commit is newer evidence than its PR's checks
+  if [ "$verdict" != green ] || [ "$sha" != "$ref" ]; then
+    head=$(gh api "repos/$repo/commits/$ref/pulls" --jq '[.[] | select(.merged_at != null)][0].head.sha // ""' || true)
+    state=""; [ -z "$head" ] || state=$(gh api "repos/$repo/commits/$head/status" --jq '[.statuses[] | select(.context == "All checks passed")][0].state // ""' || true)
+    case "$state" in failure|error) echo "$tag stays a pre-release: the PR of ${ref:0:7} was merged with red checks."; exit 1;; esac
+  fi
+  echo "No finished red (main's newest verdict: $verdict ${sha:0:7}): the beta goes on."
+  exit 0
+fi
+
+# The wait below is for beta-approve.yml (no mode): the beta's own Release jobs run --after-ci.
 if [ "$mode" != after-ci ]; then
   # A beta cut right after a push to main meets main's own build.yml still running on the same commit (beta 17, 24 Oct 2026: "build.yml on b5c13d0: none", the run was 35 min in):
   # wait for it, bounded, and decide on its result; only red, cancelled (see below) or a run still going after the wait stop the release.
@@ -76,7 +90,7 @@ if [ "$mode" != after-ci ]; then
 fi
 
 # The schema is additive over the current stable, so "Back to stable" cannot split anybody's data.
-if [ "$mode" != wait-ci ] && [ "${JOBADABRA_SOAK:-}" = on ]; then
+if [ "${JOBADABRA_SOAK:-}" = on ]; then
   stable=$(gh release list -R "$repo" -L 20 --json tagName,isPrerelease,isDraft -q '[.[] | select(.isDraft | not) | select(.isPrerelease | not)][0].tagName')
   if [ -z "$stable" ] || [ "$stable" = "$tag" ]; then echo "No older stable to compare the schema with."; exit 0; fi
   tmp=$(mktemp -d)

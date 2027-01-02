@@ -345,7 +345,7 @@ jobs:
   # before Compile, with the stop step before the publish, so a Build only run never publishes a build whose unit tests are red.
   build:
     name: Build · Mac
-    needs: changes   # the version and the draft release exist
+    needs: [changes, main-ci]   # the version and the draft release exist; a red main ends the beta here, before a build
     if: needs.changes.outputs.released == 'true'
     runs-on: macos-latest   # Apple Silicon; Why (30 Oct 2026, beta 41114966182): macOS 14 brownout; build on the image the e2e runs on.
     timeout-minutes: 30
@@ -497,7 +497,7 @@ jobs:
 
   windows:
     name: Build · Windows
-    needs: changes   # the version and the draft release exist: no wait for the Mac build
+    needs: [changes, main-ci]   # as Build · Mac: no wait for the Mac build
     if: needs.changes.outputs.released == 'true'
     runs-on: windows-latest
     timeout-minutes: 40
@@ -1110,14 +1110,6 @@ jobs:
         timeout-minutes: 5
         working-directory: desktop
         run: npm ci --fetch-timeout=60000 || npm ci --fetch-timeout=60000
-      - name: Unit tests · desktop app (Python pipeline and app, side by side)
-        if: matrix.suite == 'unit'
-        timeout-minutes: 17
-        uses: ./.github/actions/unit-tests
-        with:
-          # TEMPORARY (10 Oct 2026): 196 of the 1,943 Python tests fail on Windows for environmental reasons (SQLite files left open in temp folders, tests of the repo's own
-          # dev scripts, a few Mac-only assumptions): until they are fixed the Windows unit leg runs the app's tests only. Then this reads 'python desktop', as on the Mac.
-          areas: 'desktop'
       - name: Install the tests
         if: matrix.suite != 'unit'
         timeout-minutes: 5
@@ -1340,12 +1332,15 @@ jobs:
   main-ci:
     name: ${{ format('Main''s CI on {0}', needs.changes.outputs.built_from) }}
     needs: changes
-    if: needs.changes.outputs.gate == 'true'
+    # Never skipped while something builds: build and windows need it, and a skipped ancestor would skip the jobs after them (a hot beta too). Only a tested run reads anything.
+    if: needs.changes.outputs.released == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 70   # Why (31 Oct 2026, a8; beta 41246139016): release-checks.sh waits up to RELEASE_CI_WAIT (3600 s) for main's build.yml; 5 minutes killed it in an all-green beta
+    timeout-minutes: 10
     permissions:
       contents: read
-      actions: read   # build.yml's runs on the commit and on newer commits of main
+      actions: read         # build.yml's finished runs on main
+      pull-requests: read   # the PR this commit came from
+      statuses: read        # its "All checks passed"
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: desktop-v${{ needs.changes.outputs.version }}
@@ -1357,10 +1352,11 @@ jobs:
         with:
           phase: start
         timeout-minutes: 5
-      - name: Wait for main's build.yml on this commit and read its verdict
-        timeout-minutes: 65
+      - name: Is a red already known? (finished results only, no waiting)
+        if: needs.changes.outputs.gate == 'true'
+        timeout-minutes: 5
         shell: bash -eo pipefail {0}   # a program piped into tee/cat keeps its exit code (tests/test_workflow_pipefail.py)
-        run: tools/release-checks.sh --wait-ci "$TAG" "$REF"
+        run: tools/release-checks.sh --known-red "$TAG" "$REF"
       - if: always() && hashFiles('.github/actions/gh-ledger/action.yml') != ''
         uses: ./.github/actions/gh-ledger
         with:
@@ -1411,6 +1407,14 @@ jobs:
         timeout-minutes: 5
         with:
           node-version: '22'
+      - name: Tell the owner the Mac unit tests are red (nightly only; holds nothing)
+        if: inputs.nightly
+        continue-on-error: true   # an alert never decides a release
+        timeout-minutes: 5
+        working-directory: desktop/e2e
+        run: |
+          red=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.name == "Unit tests · Mac" and .conclusion == "failure") | .html_url')
+          if [ -n "$red" ]; then TEXT="🔴 Mac unit tests are red in the nightly (nothing is held): $red" node --input-type=module -e "const {postTelegram} = await import('./lib/telegram-post.mjs'); console.log(await postTelegram(process.env.TEXT, {bot: {token: process.env.CI_ALERTS_TELEGRAM_BOT_TOKEN, chat: process.env.CI_ALERTS_TELEGRAM_CHAT_ID}}))"; fi
       - name: The E2E suites' HTML report (also when one failed)
         timeout-minutes: 5
         working-directory: desktop/e2e
@@ -1470,13 +1474,13 @@ jobs:
           set -o pipefail   # a program piped into tee keeps its exit code (tests/test_workflow_pipefail.py)
           node passed-on-retry.mjs --artifacts ../../e2e-artifacts | tee ../../passed-on-retry.txt   # Why (1 Nov 2026, owner: "Auto-retry in betas only"): the beta released past these; empty when none retried
           { echo 'text<<RETRY_END'; cat ../../passed-on-retry.txt; echo RETRY_END; } >> "$GITHUB_OUTPUT"   # Why (1 Nov 2026, a8): the offer job writes the line into the notes
-      - name: Main's CI was green on this commit (the Main's CI job waited for it)
+      - name: No red was known on main when the beta started (the Main's CI job)
         timeout-minutes: 5
         env:
           MAIN_CI: ${{ needs.main-ci.result }}
         run: |
-          # Why (1 Nov 2026, a8; Gitar on #2858): only a result that said success is success; red, timed out, cancelled, skipped or missing all stop the release, with today's words.
-          if [ "$MAIN_CI" != success ]; then echo "$TAG stays a pre-release: build.yml is not green on its commit (the Main's CI job ended: ${MAIN_CI:-missing})."; exit 1; fi
+          # Why (1 Nov 2026, Gitar on #2858; 3 Jan 2027, no more waiting): the job now fails only on a red that had finished; anything but its success still stops the release.
+          if [ "$MAIN_CI" != success ]; then echo "$TAG stays a pre-release: the Main's CI job did not pass (it ended: ${MAIN_CI:-missing})."; exit 1; fi
       - name: The shared release checks after main's CI (soak on, the Notion schema additive over stable)
         timeout-minutes: 10   # Why (1 Nov 2026, a8): only the schema comparison is left here; the wait for main's build.yml moved to the main-ci job (it needed 65 min while it waited here)
         env:
@@ -1640,13 +1644,13 @@ jobs:
           set -o pipefail   # a program piped into tee keeps its exit code (tests/test_workflow_pipefail.py)
           node passed-on-retry.mjs --artifacts ../../e2e-artifacts | tee ../../passed-on-retry.txt   # Why (1 Nov 2026, owner: "Auto-retry in betas only"): the beta released past these; empty when none retried
           { echo 'text<<RETRY_END'; cat ../../passed-on-retry.txt; echo RETRY_END; } >> "$GITHUB_OUTPUT"   # Why (1 Nov 2026, a8): the offer job writes the line into the notes
-      - name: Main's CI was green on this commit (the Main's CI job waited for it)
+      - name: No red was known on main when the beta started (the Main's CI job)
         timeout-minutes: 5
         env:
           MAIN_CI: ${{ needs.main-ci.result }}
         run: |
-          # Why (1 Nov 2026, a8; Gitar on #2858): only a result that said success is success; red, timed out, cancelled, skipped or missing all stop the release, with today's words.
-          if [ "$MAIN_CI" != success ]; then echo "$TAG stays a pre-release: build.yml is not green on its commit (the Main's CI job ended: ${MAIN_CI:-missing})."; exit 1; fi
+          # Why (1 Nov 2026, Gitar on #2858; 3 Jan 2027, no more waiting): the job now fails only on a red that had finished; anything but its success still stops the release.
+          if [ "$MAIN_CI" != success ]; then echo "$TAG stays a pre-release: the Main's CI job did not pass (it ended: ${MAIN_CI:-missing})."; exit 1; fi
       - name: The shared release checks after main's CI (soak on, the Notion schema additive over stable)
         timeout-minutes: 10   # Why (1 Nov 2026, a8): only the schema comparison is left here; the wait for main's build.yml moved to the main-ci job (it needed 65 min while it waited here)
         env:
