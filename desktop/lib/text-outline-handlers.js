@@ -72,6 +72,7 @@ const forgetWords = (storage, changes) => { for (const {was} of changes.filter(c
 
 const known = name => store.TEXTS.includes(String(name));
 
+/** The window's calls on the saved texts (read as items, edit, delete the moved notes) -> each answers {ok, ...}; `ipcMain` gets the handlers, the texts come from the store `open` gives (demo: this Mac's files). */
 export function registerTextOutlineHandlers({ipcMain, storage, DEMO, log, open = store.openStore, copy}) {
   // Demo (look-around, screenshots): the demo folder's own files, through this Mac's adapter, whatever store the demo says it uses.
   const opened = () => (DEMO ? sqliteStore.open(storage) : open(storage));

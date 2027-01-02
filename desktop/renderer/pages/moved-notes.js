@@ -25,8 +25,8 @@ export async function showMovedNotes() {
   body.replaceChildren(...notes.flatMap(entry => (/^heading_/.test(entry.type) ? [el('h4', '', entry.text)] : lineOf(entry).map(line => el('p', 'muted', line)))));
   const remove = Object.assign(el('button', 'danger-outline small-btn', word('delete')), {type: 'button'});
   body.append(remove);
-  $('moved-notes-title').textContent = word('title');
-  $('moved-notes-lead').textContent = word('lead');
+  card.querySelector('h3').textContent = word('title');
+  card.querySelector('.card-words p').textContent = word('lead');
   remove.addEventListener('click', async () => {
     if (!await confirmPopup(word('question'), word('confirm'), {danger: true})) return;
     const result = await window.pilot.deleteMoveNotes().catch(error => ({ok: false, error: error.message}));
