@@ -124,3 +124,14 @@ test('scenario: after a solved check a signed-out AI is a filling that did not g
   createAnnounce((...args) => said.push(args)).announce({id: 'a', url: 'https://jobs.example.test/a', background: {}}, 'ai_stopped', {});
   assert.match(String(said[0][1]), /The AI cannot answer/);
 });
+
+test('scenario: an old "signed in" answer says nothing about a later sign-out: it holds until its own look answers', async () => {
+  let clock = NOW, answer;
+  const settings = {aiEngine: 'codex', aiPaused: {engine: 'codex', reason: 'signedOut', at: new Date(clock).toISOString()}};
+  const hold = createAiHold({settings: () => settings, saveSettings: patch => Object.assign(settings, patch)}, {probe: () => new Promise(resolve => { answer = resolve; }), now: () => clock});
+  hold.holds(); answer('signed-in'); await settle();
+  assert.equal(settings.aiPaused, null);
+  settings.aiPaused = {engine: 'codex', reason: 'signedOut', at: new Date(clock + 1000).toISOString()};
+  clock += 2 * 60 * 60 * 1000;
+  assert.equal(hold.holds(), true);
+});

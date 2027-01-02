@@ -18,15 +18,15 @@ export async function probeLogin(engine, storage) {
 
 /** -> {signedOut(): is the chosen AI's kept stop a sign-out, holds(onBack): does the queue wait now; starts a look when one is due and calls onBack when it no longer waits}. */
 export function createAiHold(storage, {probe = probeLogin, now = Date.now, log = () => {}} = {}) {
-  let looked = 0, looking = false, waited = true, last = {engine: '', login: ''};
+  let looked = 0, looking = false, waited = true, last = {engine: '', at: '', login: ''};
   const kept = () => { const settings = storage?.settings?.(), stop = settings?.aiPaused; return stop?.reason === 'signedOut' && stop.engine === engineOf(storage) ? stop : null; };
   // Until the first look at a stop answers, the queue waits: a restart forgets what the last look said, and an hour-old stop alone would let the forms start against a signed-out AI.
-  const waits = stop => !!LOOK_EVERY_MS[stop.engine] && (last.engine !== stop.engine || last.login === 'signed-out') || !!pausedNow(storage.settings(), stop.engine, now());
+  const waits = stop => !!LOOK_EVERY_MS[stop.engine] && (last.engine !== stop.engine || last.at !== stop.at || last.login === 'signed-out') || !!pausedNow(storage.settings(), stop.engine, now());
   async function look({engine, at}, onBack) {
     looking = true;
     try {
       const login = await probe(engine, storage).catch(error => { log('apply', 'the AI sign-in was not looked at', {engine, error: String(error?.message || error)}); return 'unknown'; });
-      last = {engine, login};
+      last = {engine, at, login};
       const stop = kept();
       if (stop?.engine !== engine || stop.at !== at) return;   // another AI or a newer sign-out since the look began: this answer is not about it
       const back = login === 'signed-in';
