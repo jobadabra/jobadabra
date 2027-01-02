@@ -1,5 +1,6 @@
 // The words and states of the one Always on choice card (owner, 4 Nov 2026: "The user should choose between these 2 options. Either going with our servers, either going with his own, which is his Notion + his Github + his API AI Key"). Pure: renderer/pages/always-on-choice.js draws it.
 // Two ways, one running at a time; "ours" is not pickable until the site says it is open (the hosted runner is not live yet), unless it is what runs now (#3158). Guard: test/unit/renderer/always-on-choice-words.test.js.
+import '../i18n/screens.js';
 import '../i18n/screens-helpers.js';
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
@@ -63,3 +64,10 @@ export const ownBlocked = ({now, picked}) => now === 'ours' && picked === 'own';
 /** -> one line when the picked way is not the running one (nothing turns off by itself), or when both run, else ''. */
 export const notice = ({now, picked}) => (now === 'both' ? t('helperMore.bothAlways') : ownBlocked({now, picked}) ? t('helperMore.oursRunsNow') : now && picked && now !== picked
   ? t('helperMore.alwaysRunning', {where: NAMES[now]}) : '');
+
+/** -> [label, words] of Overview's Automation card for where Always on runs, as the Automation page says it; the GitHub line only for a person on GitHub. */
+export function overviewRun(shared) {
+  const repo = shared.state?.settings?.cloud?.repo, now = runningNow(shared);
+  if (repo) return [t('screenStaticProfile.text233'), t('pagesShortSettings.m336', {repo})];
+  return [NAME, unknown(shared) ? '—' : now ? pill(now, shared.hosted?.schedule?.state === 'paused')[0] : t('pagesSetup.offOpen')];
+}

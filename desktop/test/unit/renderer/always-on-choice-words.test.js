@@ -57,3 +57,10 @@ test('after an import, until our site answered, the badge says neither On nor Of
 test('after the move of the data the row says our servers, whatever searches, and never Notion', () => {
   for (const now of [null, 'ours', 'own', 'both']) assert.deepEqual(dataRow({store: 'server', now}), {badge: 'On our servers', line: ''});
 });
+
+test('Overview says where Always on runs as Automation does, and names GitHub only for a person on GitHub', async () => {
+  const {overviewRun} = await import('../../../renderer/always-on-choice-words.js');
+  const of = (hosted, cloud) => overviewRun({hosted, state: {settings: {cloud}}});
+  assert.deepEqual([of({on: true}), of({on: false})], [['Always on', 'On: our servers'], ['Always on', 'Off — runs while the app is open']]);
+  assert.deepEqual(of({on: false}, {repo: 'me/jobs'}), ['Always on: your GitHub', 'On — GitHub me/jobs']);
+});
