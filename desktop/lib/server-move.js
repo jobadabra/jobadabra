@@ -242,6 +242,17 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
   }
 }
 
+/** A move that ended or never was: the account drops its copy, asked again until it answers. -> finishMove's answer. */
+async function dropCopy(storage, move, call) {
+  // `over`: this computer is the home already; only a copy that never was one is dropped, so the account is asked whose it is first.
+  const where = move.over ? await whereIs(call, storage, move.id) : 'open';
+  if (where === 'unknown') return 'waiting';
+  const said = where === 'open' ? await call(storage, 'drop', {moveId: move.id, lost: true}) : {ok: true};   // `lost`: after a new sign-in this is another device to the account, which waits seven days
+  if (!said.ok && (said.status !== 409 || await whereIs(call, storage, move.id) !== 'gone')) return 'waiting';
+  note(storage, !move.over && storage.settings().store === 'server' ? move.before : undefined);   // a way back that stopped: still on our servers
+  return 'done';
+}
+
 /**
  * At every start and now and then: what has no answer yet is asked again. -> 'none' | 'done' | 'waiting' (no answer, signed out, or signed in with another account than the move's) | 'refused': the account will not take this move.
  * Refused, nothing is thrown away and nothing goes back to Notion by itself: this computer's copy holds everything, what was written since too, and the way back makes it the home.
@@ -249,15 +260,7 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
 export async function finishMove(storage, {call: askSite = moveCall, log = appLog} = {}) {
   const call = tied(askSite);
   const move = standing(storage);
-  if (move?.state === 'drop') {
-    // `over`: this computer is the home already; only a copy that never was one is dropped, so the account is asked whose it is first.
-    const where = move.over ? await whereIs(call, storage, move.id) : 'open';
-    if (where === 'unknown') return 'waiting';
-    const said = where === 'open' ? await call(storage, 'drop', {moveId: move.id, lost: true}) : {ok: true};   // `lost`: after a new sign-in this is another device to the account, which waits seven days
-    if (!said.ok && (said.status !== 409 || await whereIs(call, storage, move.id) !== 'gone')) return 'waiting';
-    note(storage, !move.over && storage.settings().store === 'server' ? move.before : undefined);   // a way back that stopped: still on our servers
-    return 'done';
-  }
+  if (move?.state === 'drop') return dropCopy(storage, move, call);
   if (move?.state !== 'commit') return 'none';
   const said = await call(storage, 'commit', {moveId: move.id, counts: move.counts});
   if (open(said)) return 'waiting';
