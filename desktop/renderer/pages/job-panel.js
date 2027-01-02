@@ -20,7 +20,8 @@ import {$} from './core.js';
 import {shared} from './shared.js';
 import {plainError} from '../run-warnings.js';
 import {readOf} from './jobs-triage.js';
-import {canRescore} from '../job-row-model.js';
+import {canRescore, isCandidate} from '../job-row-model.js';
+import {keepItems} from './job-keep.js';
 import {ringPress} from './rescore-run.js';
 import {jobHint, lookAtJob} from './feature-hints.js';
 import {canTailor, tailoringNow, tailorRun} from '../tailor-run.js';
@@ -32,6 +33,7 @@ export const panelUrl = () => state.url;
 const pressOf = job => (canRescore(job) && shared.rescoreJob ? ringPress(job, shared.rescoreJob) : null);   // this job's own Re-score
 shared.panelJob = () => (state.url ? state.job : null);   // ⌘K's commands about the open job (pages/nav.js)
 shared.tailorPanelJob = () => tailorHere(state.job);
+shared.keepPanelJob = () => (state.url ? Object.values(keepOf(state.job)).filter(Boolean).map(item => ({...item, run: () => keepHere(item)})) : []);
 
 // The jobs on screen, in order (the list's rows or the board's cards): what previous / next walk through.
 const shownUrls = () => [...document.querySelectorAll(`${$('jobs-board').hidden ? '#jobs-body .job-row' : '#jobs-board .board-card'}[data-url]`)]
@@ -46,11 +48,23 @@ function neighbour(step) {
 function footer(job, page) {
   const bar = el('footer', 'jd-foot');
   bar.append(button(t('pagesJobs.openPosting'), () => window.pilot.openExternal(job.url)));
+  const {save, dismiss} = keepOf(job);
+  for (const item of [dismiss, save].filter(Boolean)) bar.append(Object.assign(button(item.label, () => keepHere(item)), {title: item.title}));
   const press = pressOf(job);
   if (press) bar.append(Object.assign(button(press.label, press.run), {disabled: press.busy, title: press.tip}));
   const cv = state.tab === 'documents' ? null : cvButton(job);   // the Documents tab has its own, with the letter and "Tailor again"
   if (cv) bar.append(cv);
   return bar;
+}
+
+// Save and Dismiss for a job not applied to yet, Save alone as a dismissed one's way back (pages/job-keep.js, as in its row's ⋯).
+const keepOf = job => (isCandidate(job) || job.status === 'dismissed' ? keepItems(job) : {});
+async function keepHere(item) {
+  const {url} = state;
+  await item.run();
+  if (state.url !== url) return;   // another job was opened meanwhile
+  state.job = (shared.allJobs || []).find(job => job.url === url) || state.job;
+  draw();
 }
 
 // Tailor CV on every tab (owner, 13 Dec 2026: "very visible"): the bar's one main button until the job has its tailored CV, then the way to open it.

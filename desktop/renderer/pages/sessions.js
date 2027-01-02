@@ -8,6 +8,7 @@ import {el, pill} from '../components.js';
 import {icon} from '../icons.js';
 import {avatar} from '../jobs-view.js';
 import {chromePaused, dockEmptyView, dockOrder, firstLine, isLive, isSubmitted, sessionDuration, tickSessionClocks, sessionLabel, sessionReview, sessionUrgency, sessionsFoot} from '../session-state.js';
+import {companyOf} from '../job-row-model.js';
 import {shared} from './shared.js';
 import {hasSessionCache, rememberSessions, rememberedSessions} from '../sessions-cache.js';
 import {$, show} from './core.js';
@@ -48,6 +49,8 @@ export const sessionJob = item => shared.allJobs.find(job => pageKey(job.url) ==
 /** Read the session or job title, with a localized fallback when neither is recorded. */
 export const sessionTitle = item => item.title || sessionJob(item).title || t('pagesProfile.application');
 export const sessionCompany = item => item.company || sessionJob(item).company || new URL(item.url || 'https://job').hostname.replace(/^www\./, '');
+/** The company's name to show, as Jobs writes it; sessionCompany is the stored one, which finds the form's tab. */
+export const sessionEmployer = item => companyOf(sessionJob(item)) || sessionCompany(item);
 // A submitted application is finished work: it lives on Jobs, not on this screen. A Read with Claude session is not an application at all
 // (owner, 7 Oct 2026: "this is only for applying to jobs"): its result is in Recent activity. This list feeds the page, the badge, the dock and
 // "N sessions need you", so leaving it out here leaves it out of all of them.
@@ -86,7 +89,7 @@ if (!sessionList.length) {
 }
 
 export function sessionLogo(item) {
-  const {initials, hue} = avatar(sessionCompany(item));
+  const {initials, hue} = avatar(sessionEmployer(item));
   const badge = el('span', 'logo', initials);
   badge.style.setProperty('--hue', hue);
   return badge;
@@ -127,6 +130,7 @@ function renderNavBadge() {
   $('nav-sessions').hidden = !sessionList.length;
   $('nav-sessions').className = `nav-sessions tone-${tone}`;
   $('nav-sessions-text').textContent = text;
+  if (shared.needsYou !== count) { shared.needsYou = count; document.dispatchEvent(new Event('needs-you-changed')); }   // Focus's own line says the same number (pages/focus-waiting.js)
   $('nav-sessions').title = text;   // one row, cut with an ellipsis when narrow; the full text is here
 }
 export function renderDock() {
@@ -157,7 +161,7 @@ export function renderDock() {
     const [label, tone] = sessionStatus(item);
     const card = el('div', `sd-card tone-${tone}`);
     const words = el('div', 'sd-words');
-    const title = el('b', 'focus-headline', `${sessionCompany(item)} · ${sessionTitle(item)}`);
+    const title = el('b', 'focus-headline', `${sessionEmployer(item)} · ${sessionTitle(item)}`);
     title.title = title.textContent;
     const state = el('div', 'sd-state');  // the badge, then what it's doing (or asking), on one line under the title
     const note = el('span', 'muted small sd-note', isSubmitted(item) ? t('pagesSessionStates.markedApplied') : item.status === 'input' ? item.brief || item.note || '' : item.note || '');

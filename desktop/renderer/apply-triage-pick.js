@@ -69,12 +69,12 @@ export function chipOf(read) {
 
 /**
  * The chip of a job with no application at work: what will happen to it (renderer/outcome-tag.js) with the short reason, else
- * chipOf(read) for a check that found no way to apply. null before any check: no tag (owner, 19 Dec 2026). `job` carries the automation limit. Pure.
+ * chipOf(read) for a check that found no way to apply. null before any check: no tag (owner, 19 Dec 2026). `job` carries the automation limit, `picked` the mode its Apply runs in. Pure.
  * Never asked while an application is at work: that one is the newer evidence and shows its own mark (pages/jobs-triage.js triageChip; owner's QA report, 18 Dec 2026, item 13; A55).
  */
-export function rowChipOf(read, job = null) {
+export function rowChipOf(read, job = null, picked = '') {
   if (!read || notTried(read)) return null;
-  const chip = chipOf(read), tag = read.unreadable === true || postingGone(read) ? null : jobOutcome(read, job);
+  const chip = chipOf(read), tag = read.unreadable === true || postingGone(read) ? null : jobOutcome(read, job, picked);
   if (!tag) return chip;
   return {label: tag.text, tone: tag.tone, short: tag.why || (tag.mode === 'can' ? '' : chip.short ?? chip.detail), detail: [tag.help, chip.detail].filter(Boolean).join(' ')};
 }

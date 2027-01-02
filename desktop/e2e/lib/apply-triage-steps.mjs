@@ -22,7 +22,7 @@ const CHECK_END = new RegExp([controlStatus.en.nothingChecked, controlStatus.en.
  * Why (10 Nov 2026, owner: "Steps also read words and timings from the app, never copies"): the check's words changed 6 times in 4 days (#3527-#3637) and each typed copy went red after the merge.
  * `notChecked` is '': a job nobody checked has no tag (owner, 19 Dec 2026: rows show what will happen, no tag before a check), so a wait on it also waits for the row.
  */
-export const CHIP_WORDS = {notChecked: '', couldntRead: helperTail.couldntRead, simpleForm: helperState.outcomeWaits};
+export const CHIP_WORDS = {notChecked: '', couldntRead: helperTail.couldntRead, simpleForm: helperState.outcomeChrome};
 /** A catalog line as a matcher: its {placeholders} match any words, the rest is the line as the app paints it. */
 export const catalogLine = template => new RegExp(template.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+?'));
 

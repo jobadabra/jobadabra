@@ -4,7 +4,6 @@
 // verification" and "Needs you first", so a job is in one place only. Rows come from session-log.js (applications) and ready-tab.js (checked jobs, not started); nothing here submits.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
-import {titleCase} from '../fragment-words.js';
 import {hostOf} from '../form-fills-view.js';
 import {el, moreButton, pill} from '../components.js';
 import {buttonTip, markOf} from '../step-mark.js';
@@ -36,7 +35,7 @@ export function rowMore(items, title, ending = false) {
   return more;
 }
 /**
- * One row. `identity` holds the Needs you job's company, location and code when available. `menu()` gives its ⋯, `ending`: it is being cancelled or dismissed, so its button says "Cancelling…" and nothing in it can be pressed; `open` is the press on the row itself.
+ * One row. `identity` holds the Needs you job's company and location when available. `menu()` gives its ⋯, `ending`: it is being cancelled or dismissed, so its button says "Cancelling…" and nothing in it can be pressed; `open` is the press on the row itself.
  * The button shows it is busy while its press runs, also across the list's redraws (ready-action.js), and a press that throws calls `failed(reason)` (the window's toast, passed in: importing it here would load the whole window). A step the app does itself has no button.
  */
 export function rowOf({key, step, fit, title, company, identity = company, tell = '', logo, press, menu = null, ending = false, open = null, current = false}, failed) {
@@ -70,34 +69,18 @@ function reportLink(id) {
   return link;
 }
 const reportLinks = (mine, step, key) => (mine && endedBadly(step) ? [reportLink(key)] : []);
-const companyWords = name => (name ?? '').trim().replace(/\s+/g, ' ');
-/** Case variants share a spelling, preferring the supplied mixed case over a formatted slug or an all-caps name. */
-function companySpellings(entries) {
-  const names = new Map();
-  for (const entry of entries) {
-    const raw = companyWords(entry.company), key = raw.toLowerCase();
-    if (!raw) continue;
-    const name = raw === key ? titleCase(raw) : raw;
-    const supplied = raw !== key && raw !== raw.toUpperCase();
-    const rank = supplied ? 2 : Number(raw === key);
-    if (rank > (names.get(key)?.rank ?? -1)) names.set(key, {name, rank});
-  }
-  return names;
-}
-/** The job's identity uses available facts only. Its code belongs to the posting across application attempts. */
-function identityOf(entry, names) {
-  // Why (21 Dec 2026, #5074): a live application without a company still identifies the site it came from.
-  const company = names.get(companyWords(entry.company).toLowerCase())?.name || (entry.url && hostOf(entry.url));
-  const code = entry.code?.trim();
-  return [company, entry.location?.trim(), code && `#${code}`].filter(Boolean).join(' · ');
+/** Where the job is, from the facts known: its company as Jobs writes it, and its place. */
+function identityOf(entry) {
+  // Why (21 Dec 2026, #5074; 3 Jan 2027, seen in the owner's app): no company known, the site names it; the company is never respelled and no job code is shown, so the row reads as in Jobs.
+  const company = (entry.shown || entry.company || '').trim() || (entry.url && hostOf(entry.url));
+  return [company, entry.location?.trim()].filter(Boolean).join(' · ');
 }
 /** Draws the sections of `entries` into `box`; no entry leaves it empty. */
 export function paintNeeds(box, entries, failed) {
-  const names = companySpellings(entries);
   box.replaceChildren(...needSections(entries).map(({name, rows}) => {
     const card = el('section', 'card ready-group ap-now'), list = el('ol', 'ss-list');
     card.dataset.section = name;
-    list.append(...rows.map(entry => rowOf({...entry, identity: identityOf(entry, names)}, failed)));
+    list.append(...rows.map(entry => rowOf({...entry, identity: identityOf(entry)}, failed)));
     card.append(...[headOf(name, rows.length), list].filter(Boolean));
     return card;
   }));

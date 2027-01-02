@@ -42,7 +42,7 @@ before(() => {
         above: row && above ? Math.round(box(row).top - box(above).bottom) : null, between: chips.length > 1 ? Math.round(box(chips[1]).top - box(chips[0]).bottom) : null};
     });
   }});
-  seen = probeWindow({files: {'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, use: [boardOf], timeout: 180000, script: kit => kit.chips()}).result;
+  seen = probeWindow({settings: {apply: {mode: 'fill'}}, files: {'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, use: [boardOf], timeout: 180000, script: kit => kit.chips()}).result;
 });
 
 test('each board card shows its outcome tag and "Account needed", one line each, spaced from the text and from each other', live, () => {

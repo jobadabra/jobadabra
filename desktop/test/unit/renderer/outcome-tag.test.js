@@ -36,3 +36,9 @@ test('a session never says it sends itself once it was handed over or limited', 
   }
   assert.equal(sessionOutcome({background: {mode: 'auto', state: 'filling'}}).mode, 'auto');
 });
+
+test('in Standard the tag says what the button says: the form opens in the person\'s Chrome', () => {
+  const captcha = {...clean, simple: false, captcha: true, why: 'captcha'};
+  assert.equal(rowChipOf(captcha, null, 'check').label, 'In your Chrome');
+  assert.equal(rowChipOf(captcha, null, 'fill').label, 'Waits for your Submit');
+});

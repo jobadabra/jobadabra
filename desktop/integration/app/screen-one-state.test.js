@@ -76,7 +76,7 @@ test('"Was it sent?" is asked only of a job at Applying with no application open
 
 test('a job that was only checked keeps its check and its own Apply button', live, () => {
   const {plain} = screen.result.jobs;
-  assert.match(plain.line, /^Waits for your Submit/);
-  assert.match(plain.button, /^Apply/);
+  assert.match(plain.line, /^In your Chrome/);
+  assert.equal(plain.button, 'Apply in Chrome', 'the line and the button name the same place');
   assert.deepEqual(screen.result.severe, []);
 });

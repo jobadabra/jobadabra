@@ -30,7 +30,7 @@ let screen, unread, closed;
 
 before(() => {
   if (needsElectron.skip) return;
-  screen = probeWindow({settings: {demoTriageReads: Object.fromEntries(CASES.map(item => [item.url, item.read]))}, files: {'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, timeout: 180000, script: async kit => {
+  screen = probeWindow({settings: {apply: {mode: 'fill'}, demoTriageReads: Object.fromEntries(CASES.map(item => [item.url, item.read]))}, files: {'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.go('jobs');
     await kit.until(() => document.querySelectorAll('article.job-row').length >= 5, 'the five job rows');
@@ -58,7 +58,7 @@ before(() => {
   if (needsElectron.skip) return;
   const reads = Object.fromEntries(CASES.map((item, index) => [item.url, index === 4 ? {unreadable: true, why: 'timeout'} : index === 0 ? {...item.read, simple: true, why: '', questions: ['Start date']} : item.read]));
   const match = {[CASES[0].url]: {missing: [{kind: 'detail', label: 'Notice period'}], unjudged: 0}};   // L2b: the demo's one match says the first form lacks a detail
-  unread = probeWindow({settings: {demoTriageReads: reads, demoTriageMatch: match}, files: {'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, timeout: 180000, script: async kit => {
+  unread = probeWindow({settings: {apply: {mode: 'fill'}, demoTriageReads: reads, demoTriageMatch: match}, files: {'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.go('jobs');
     await kit.until(() => document.querySelectorAll('article.job-row').length >= 5, 'the five job rows');
@@ -81,7 +81,7 @@ before(() => {
 before(() => {
   if (needsElectron.skip) return;
   const GONE = {unreadable: true, why: 'posting_gone'}, reads = {[CASES[0].url]: GONE, [CASES[1].url]: GONE, [CASES[2].url]: {unreadable: true, why: 'timeout'}};
-  closed = probeWindow({settings: {demoTriageReads: reads}, files: {'jobs.json': {jobs: JOBS.slice(0, 3), total: 3, filtered: 3}}, timeout: 180000, script: async kit => {
+  closed = probeWindow({settings: {apply: {mode: 'fill'}, demoTriageReads: reads}, files: {'jobs.json': {jobs: JOBS.slice(0, 3), total: 3, filtered: 3}}, timeout: 180000, script: async kit => {
     await kit.until(() => document.querySelector('.nav[data-view=focus]:not([hidden])'), 'the menu');
     await kit.go('jobs');
     await kit.until(() => document.querySelectorAll('article.job-row').length >= 3, 'the three job rows');

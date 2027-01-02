@@ -48,7 +48,8 @@ import {paintViews} from './jobs-views.js';
 import {renderFilterMenu} from './jobs-filter-menu.js';
 import {canRescore, NA, rowModel} from '../job-row-model.js';
 import {companyCell, placeCell} from './jobs-row-cells.js';
-import {alsoOnTags, holdsAny, linksOf, onEveryCopy, setStatusOnCopies} from './jobs-copies.js';
+import {alsoOnTags, holdsAny, linksOf, onEveryCopy} from './jobs-copies.js';
+import {changeStatus, keepItems, wire} from './job-keep.js';
 import {filterContext, paintApplyButton} from './jobs-auto-ready.js';
 import {boardIds, findsMore, inFilters, inFiltersLoose, soleFilter} from '../jobs-filters.js';
 import {paintScoreCall} from './jobs-score-call.js';
@@ -80,6 +81,9 @@ const toServer = jobsState.toServer;   // jobs on their way to our servers (⋯,
 const claudeStarted = new Set();
 
 document.addEventListener('sessions-loaded', () => renderStuck());
+wire({changed: (...move) => jobsChanged(...move), rerender: () => renderJobs(), failed: (job, why) => toastMessage(t('pagesJobs.statusNotChanged'), why, jobPlace(job), 'bad'), askWhy: job => askWhy(job),   // called later: these pages may still be loading here
+  dropped: job => { if (jobsState.statFilter?.urls) linksOf([job]).forEach(url => jobsState.statFilter.urls.delete(fullKey(url))); },   // a counter's list is a fixed set of jobs: it must let the dismissed one go
+  workAt: job => { const live = sessionFor(job.url); return {atWork: workOf(job, live, {starting: applyStarting(job.url)}), unsure: pressedUnsure(runOf(live)), open: () => openSession(live.id)}; }});
 
 const COUNTS_ALL = new Set(['interviews']);   // a counter whose jobs are applications too (Applied is the menu's list, jobs-view.js statClick)
 /**
@@ -226,17 +230,7 @@ export function renderJobs() {
     const box = el('div', 'row-actions');
     const menu = [];
     // Notion is the source of truth: if it can't be written, nothing changes and the user is told.
-    const setStatus = next => async () => {
-      const current = sessionFor(job.url);
-      if (pressedUnsure(runOf(current))) return openSession(current.id);  // Why (18 Dec 2026, QA N07): a menu opened before the receipt was lost must still lead to verification; so must one opened before a Send in the person's own Chrome.
-      const result = await setStatusOnCopies(job, next, (url, status) => window.pilot.setStatus(url, status));   // a merged row stands for every copy of its posting (pages/jobs-copies.js)
-      if (!result.ok) { toastMessage(t('pagesJobs.statusNotChanged'), result.error || t('pagesCommon.wrong'), jobPlace(job), 'bad'); return; }
-      const stage = result.stage || job.stage;   // what Notion now holds (a dismissed job in process becomes Closed)
-      jobsChanged(job, {status: next, stage: next === 'applied' && stage === 'Applying' ? 'Applied' : stage});
-      if (next === 'dismissed' && jobsState.statFilter?.urls) linksOf([job]).forEach(url => jobsState.statFilter.urls.delete(fullKey(url)));   // a counter's list is a fixed set of jobs: it must let the dismissed one go
-      renderJobs();
-      if (next === 'dismissed') askWhy(job);   // one optional tap: why (counted with the score band only)
-    };
+    const setStatus = next => () => changeStatus(job, next), keep = keepItems(job);   // pages/job-keep.js, shared with the job's page
     // A job still Applying with no session open (its session ended some other way): "I submitted it" or "Not submitted", from the row's button and its ⋯ menu.
     const notSent = async () => {
       const result = await onEveryCopy(job, url => window.pilot.unapplyJob(url));
@@ -386,7 +380,7 @@ export function renderJobs() {
     }
     // Actions read as verbs (the Status column shows where a job stands).
     menu.push('-');
-    if (!verify && saveAt === 'menu') menu.push({icon: 'bookmark', label: t('pagesCommon.save'), run: setStatus('saved'), title: t('pagesJobsHelp.keepList')});
+    if (keep.save && saveAt === 'menu') menu.push(keep.save);
     // Why (18 Dec 2026, QA N07): only the verification drawer can settle an active unconfirmed attempt.
     if (!verify && job.stage === 'Applying') {
       menu.push({icon: 'tick', label: t('pagesSession.iSubmitted'), run: setStatus('applied'), title: t('pagesDynamicJobs.m234', {"storeName": storeName()})});
@@ -404,7 +398,7 @@ export function renderJobs() {
         renderJobs();
       }});
     if (!verify && reopenable(job.stage)) menu.push({icon: 'undo', label: t('pagesJobs.reopen'), run: setStatus('applied'), title: t('pagesDynamicJobs.m237', {"storeName": storeName()})});
-    if (!verify && job.status !== 'dismissed') menu.push({icon: 'close', label: t('pagesCommon.dismiss'), run: setStatus('dismissed'), title: t('pagesJobsHelp.notInterested'), danger: true});
+    if (keep.dismiss) menu.push(keep.dismiss);
     // A dismissed job can go for good (owner, 7 Oct 2026): its Notion pages to the trash (30 days there), and no search brings it back.
     else if (!verify) menu.push({icon: 'trash', label: t('pagesCommon.delete'), danger: true, title: byStore(t('pagesJobsFinal.deleteNotion'), t('pagesJobsFinal.deleteForever')),
       run: async () => {

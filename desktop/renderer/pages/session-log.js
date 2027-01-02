@@ -19,7 +19,7 @@ import {checkingTab, tabLost, formGone, formReady, formShown, reviewStates, sile
 import {nudgeMissingDetails} from './contact-proposals.js';
 import {sessionPanels} from '../sessions-cache.js';
 import {plainFold} from './live-parts.js';
-import {isLive, logChoice, openLog, refreshSessions, renderDock, renderNextStep, resumeSession, sessionCompany, sessionDuration, sessionJob, sessionList, sessionLogo, sessionReview, sessionState, sessionTail, sessionTitle, sentSessions, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
+import {isLive, logChoice, openLog, refreshSessions, renderDock, renderNextStep, resumeSession, sessionEmployer, sessionDuration, sessionJob, sessionList, sessionLogo, sessionReview, sessionState, sessionTail, sessionTitle, sentSessions, sessionsFromCache, sessionsLoaded, ticking} from './sessions.js';
 import {richText} from './rich-text.js';
 import {formLogText, renderFormLog, renderSteps, terminalShown, toggleTechnicalLog} from './session-steps.js';
 import {toastMessage} from './startup.js';
@@ -170,7 +170,7 @@ export function renderSessionPage() {
   paintCancelAll($('ss-cancel-all'), sessionList);
   $('ss-stop').hidden = !stopShown(shared.stopPinnedUntil);   // shown for 30 s by its ⌘K entry only (nav.js)
   if (panels.loading) { clearHeader(); return; }  // nothing to describe yet
-  paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionCompany, stageOf});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
+  paintApplying(sessionList, {titleOf: sessionTitle, companyOf: sessionEmployer, stageOf});   // the count line, Did you submit these?, Just sent (pages/applying-page.js)
   // The Filling stage (owner, 17 Dec 2026: "which is working by itself … which needs his action"): each row has one line saying that the app works, instead of the state's pill (the stage is the tab).
   const row = entry => {
     const [label, tone] = stateOf(entry), stage = stageOf(entry), status = rowStatus(entry, sendingSince(entry.id));
@@ -179,7 +179,7 @@ export function renderSessionPage() {
     const words = el('div', 'ss-row-words'), role = el('b', 'ss-row-role', sessionTitle(entry));
     role.title = sessionTitle(entry);  // one line in the list; the whole title on hover
     const tell = rowTell(entry, sessionList);   // two postings of one role at one company: the place or the posting number tells them apart
-    words.append(role, el('span', 'muted small ss-row-top', [sessionCompany(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), rowNext(entry, stage, label, status));
+    words.append(role, el('span', 'muted small ss-row-top', [sessionEmployer(entry), tell, clockTime(entry.startedAt)].filter(Boolean).join(' · ')), rowNext(entry, stage, label, status));
     const chips = el('div', 'ss-row-state');
     if (status?.kind !== 'sending') chips.append(modeChip(entry));   // "Waits for your Submit" is not true of a Send that is going
     li.append(sessionLogo(entry), words, chips, rowMore(() => applicationMenu(entry), sessionTitle(entry), entry.cancelling));
@@ -192,7 +192,7 @@ export function renderSessionPage() {
   const needRow = entry => {
     const job = sessionJob(entry);
     return {key: entry.id, url: entry.url, step: stepAt(entry, 'needs'), fit: job.fit, title: sessionTitle(entry),
-      company: job.company?.trim() || entry.company, location: job.location?.trim() || entry.location, code: job.code || entry.jobCode,
+      company: sessionEmployer(entry), location: job.location?.trim() || entry.location,
       logo: sessionLogo(entry), open: () => openSession(entry.id), press: (step, button) => shared.doStep(entry, step, button), menu: () => applicationMenu(entry), ending: !!entry.cancelling, current: entry.id === item?.id && drawerOpen()};
   };
   const redraw = () => document.dispatchEvent(new Event('applying-stage'));
@@ -202,9 +202,9 @@ export function renderSessionPage() {
   if (!item) { clearHeader(); return; }
   const [label, tone] = stateOf(item);
   // "Acme Robotics · Cloud Engineering Manager", then one status line (renderNextStep writes it): the list row beside it already shows the state's pill and mode.
-  $('ss-title').textContent = sessionCompany(item);
+  $('ss-title').textContent = sessionEmployer(item);
   $('ss-role').textContent = `· ${sessionTitle(item)}`;
-  hoverTitle(`${sessionCompany(item)} · ${sessionTitle(item)}`);   // A162: a long title is cut with …; the whole one shows on hover
+  hoverTitle(`${sessionEmployer(item)} · ${sessionTitle(item)}`);   // A162: a long title is cut with …; the whole one shows on hover
   $('ss-status').replaceChildren();
   show($('ss-log'), terminalShown(item));   // the terminal only for a Claude conversation with Claude help on, or when asked (session-steps.js)
   renderSteps(item);   // no terminal behind a form session: the form in Chrome is the whole story

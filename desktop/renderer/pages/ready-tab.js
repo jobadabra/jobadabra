@@ -11,6 +11,7 @@ import {toastMessage} from './startup.js';
 import {$, show} from './core.js';
 import {shared} from './shared.js';
 import {readOf} from './jobs-triage.js';
+import {companyOf} from '../job-row-model.js';
 import {jobStep} from '../next-step.js';
 import {stepAt} from './session-step.js';
 import {rowOf} from './needs-list.js';
@@ -26,7 +27,7 @@ const stepFailed = (reason, place) => toastMessage(word('actionFailed'), reason,
 /** One saved form's row (pages/needs-list.js), with the one step it waits on and the press that does it. */
 function readyRow({session}) {
   const step = stepAt(session, 'ready'), job = shared.allJobs.find(each => each.url === session.url);
-  return rowOf({key: session.id, step, fit: job?.fit ?? session.fit, title: session.title || '', company: session.company || '', logo: deps.logo(session), open: () => deps.open.session(session), press: (what, button) => deps.open.step(session, what, button), menu: () => applicationMenu(session), ending: !!session.cancelling}, stepFailed);
+  return rowOf({key: session.id, step, fit: job?.fit ?? session.fit, title: session.title || '', company: companyOf(job) || session.company || '', logo: deps.logo(session), open: () => deps.open.session(session), press: (what, button) => deps.open.step(session, what, button), menu: () => applicationMenu(session), ending: !!session.cancelling}, stepFailed);
 }
 let drawnNeeds = '[]';
 /** A checked job that waits for the person before it can start, as a row of Needs you (pages/needs-list.js): its step, and the press that does it. */
@@ -56,8 +57,8 @@ export function paintReady() {
   show($('ss-ready-count'), count > 0);
   shared.readyCount = count;
   const needsJobs = groups.needs.filter(entry => entry.job);   // its sessions are Needs you's own rows (pipeline-stage.js): only the jobs not started come here
-  const rows = needsJobs.map(entry => ({...needRowOf(entry), location: entry.job.location, code: entry.job.code}));
-  const seen = JSON.stringify(rows.map(({key, step, line, fit, title, company, location, code, ending}) => [key, step, line, fit, title, company, location, code, ending]));
+  const rows = needsJobs.map(entry => ({...needRowOf(entry), shown: companyOf(entry.job), location: entry.job.location, code: entry.job.code}));
+  const seen = JSON.stringify(rows.map(({key, step, line, fit, title, shown, location, ending}) => [key, step, line, fit, title, shown, location, ending]));
   shared.readyNeeds = rows.length;
   shared.needRows = rows;   // drawn in Needs you's sections by session-log.js, beside the applications
   if (seen !== drawnNeeds) { drawnNeeds = seen; document.dispatchEvent(new Event('applying-stage')); }

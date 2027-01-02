@@ -23,7 +23,7 @@ const JOBS = [
 const screens = {};
 
 // In the window (serialised: no closure over this file): what each row draws, as a person sees it and as the layout measures it.
-const probe = width => probeWindow({env: {JOBADABRA_SHOT_WIDTH: String(width)}, files: {'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, timeout: 180000, script: async kit => {
+const probe = width => probeWindow({settings: {apply: {mode: 'fill'}}, env: {JOBADABRA_SHOT_WIDTH: String(width)}, files: {'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, timeout: 180000, script: async kit => {
   await kit.until(() => document.querySelector('.nav[data-view=jobs]:not([hidden])'), 'the menu');
   await kit.go('jobs');
   const rows = () => [...document.querySelectorAll('article.job-row')];

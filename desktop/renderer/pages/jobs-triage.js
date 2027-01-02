@@ -11,7 +11,7 @@ import {postingGone, wasSent} from '../open-to-apply.js';
 import {listReady} from './jobs-state.js';
 import {currentReadiness, heldAfterList} from '../apply-readiness-read.js';
 import {askedOf, awaitsMatch, needsMatch} from '../apply-triage-mode.js';
-import {applyOf} from '../apply-settings-model.js';
+import {applyOf, rowMode} from '../apply-settings-model.js';
 import {shared} from './shared.js';
 import {STEP_KEYS, addStep, beginCheck, endSteps, moveStep, startSteps} from '../readiness-steps.js';
 
@@ -39,7 +39,7 @@ export function keepStored(jobs = []) {
 /** The tag of a job's row: what will happen to it, from its last check (apply-triage-pick.js rowChipOf); '' (nothing is drawn) before any check. */
 export function triageChip(job, {detail: withDetail = true, work = null} = {}) {   // detail false: the value only (a narrow board card); work: the job's application at work, which wins over its last read (rowChipOf)
   if (work) { const mark = work.step && markOf(work.step); return mark ? markChip(mark) : ''; }   // its status and its button say the rest
-  const tag = rowChipOf(readOf(job?.url), job);
+  const tag = rowChipOf(readOf(job?.url), job, rowMode(shared.state?.settings, job));
   if (!tag) return '';
   const {label, tone, detail, short} = tag;
   return chip(label, {tone, detail: withDetail ? short ?? detail : '', title: detail || label});   // one short line; the whole detail is the tooltip

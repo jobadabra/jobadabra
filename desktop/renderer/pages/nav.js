@@ -184,6 +184,7 @@ function addOldScoresCommand(add) {
   const open = shared.panelJob?.();   // one job's drawer is open: its own Re-score
   if (open && canRescore(open) && !rescoringJob(open)) add('Jobs', t('pagesJobsHelp.oneCommand', {title: open.title}), t('pagesJobsHelp.oneTip'), 're-score rescore score this job again', () => shared.rescoreJob(open));
   if (open && canTailor(open) && !tailoringNow(open)) add('Jobs', `${t('helpers.tailor')}: ${open.title}`, t('pagesJobsHelp.tailorHelp'), 'tailor cv resume cover letter this job adapt', () => shared.tailorPanelJob());
+  for (const item of shared.keepPanelJob?.() || []) add('Jobs', `${item.label}: ${open.title}`, item.title, 'save keep dismiss skip restore this job', item.run);
   const count = knownOutdated().count;
   if (!(count > 0) || rescoring()) return;
   add('Jobs', pressLabel(count), noticeTitle(count), 're-score rescore scores stale previous strategy search settings outdated old',

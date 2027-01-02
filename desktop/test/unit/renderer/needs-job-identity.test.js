@@ -26,22 +26,22 @@ const check = {eligible: true, simple: false, questions: ['Why this role?'], mat
 const checked = (slug, fields) => ({url: `https://jobs.example.test/roles/${slug}`, title: 'Platform Engineer', status: 'saved', check, ...fields});
 const shown = key => [...box.querySelectorAll('li')].find(row => row.dataset.key === key)?.querySelector('.ss-row-top')?.textContent ?? '';
 
-test('similar checked and live jobs show a consistent company, each city and each stable job code', () => {
+test('similar checked and live jobs show the company, each city and no job code', () => {
   const london = checked('london', {company: 'NORTHWIND', location: 'London', code: 'a102bcde'});
   const berlin = checked('berlin', {company: 'northwind', location: 'Berlin', code: 'b903ef12'});
   const live = {key: 'session-1', title: 'Platform Engineer', step: ['Continue', {}], company: 'Northwind', location: 'Berlin', code: 'c807ab35', press() {}};
   shared.allJobs = [london, berlin];
   paintReady();
   paintNeeds(box, [live, ...shared.needRows]);
-  assert.match(shown(london.url), /^Northwind · London · #a102bcde(?: · |$)/);
-  assert.match(shown(berlin.url), /^Northwind · Berlin · #b903ef12(?: · |$)/);
-  assert.equal(shown(live.key), 'Northwind · Berlin · #c807ab35');
+  assert.match(shown(london.url), /^NORTHWIND · London(?: · |$)/);
+  assert.match(shown(berlin.url), /^northwind · Berlin(?: · |$)/);
+  assert.equal(shown(live.key), 'Northwind · Berlin');
 
   shared.allJobs = [berlin, london];
   paintReady();
   paintNeeds(box, [...shared.needRows, {...live, key: 'session-2'}]);
-  assert.match(shown(london.url), /^Northwind · London · #a102bcde(?: · |$)/);
-  assert.equal(shown('session-2'), 'Northwind · Berlin · #c807ab35');
+  assert.match(shown(london.url), /^NORTHWIND · London(?: · |$)/);
+  assert.equal(shown('session-2'), 'Northwind · Berlin');
 });
 
 test('absent identity fields leave only the available values and brand styling survives', () => {
@@ -53,9 +53,9 @@ test('absent identity fields leave only the available values and brand styling s
   paintReady();
   paintNeeds(box, [empty, withHost, ...shared.needRows]);
   assert.equal(shown(empty.key), '');
-  assert.equal(shown(withHost.key), 'careers.example.test · #d710cba5');
-  assert.match(shown(branded.url), /^iExample · #765abc12(?: · |$)/);
-  assert.match(shown(slug.url), /^iExample(?: · |$)/);
+  assert.equal(shown(withHost.key), 'careers.example.test');
+  assert.match(shown(branded.url), /^iExample(?: · |$)/);
+  assert.match(shown(slug.url), /^iexample(?: · |$)/);
 });
 
 test('a refreshed check repaints when only job identity changed', () => {
@@ -69,4 +69,14 @@ test('a refreshed check repaints when only job identity changed', () => {
   assert.equal(paints, 1);
   paintReady();
   assert.equal(paints, 1);
+});
+
+test('the company reads as in Jobs: its clean name, else the stored one as it is', () => {
+  const clean = checked('ably', {company: 'Ably30', company_shown: 'Ably (UK)', code: '5ead0a82'}), stored = checked('mistral', {company: 'mistral.ai'});
+  shared.allJobs = [clean, stored];
+  paintReady();
+  paintNeeds(box, shared.needRows);
+  assert.match(shown(clean.url), /^Ably \(UK\)(?: · |$)/);
+  assert.match(shown(stored.url), /^mistral\.ai(?: · |$)/);
+  assert.doesNotMatch(box.textContent, /#/);
 });

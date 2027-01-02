@@ -20,6 +20,7 @@
 /* A list row (the question navigator, renderer/question-nav.js; owner, 18 Oct 2026): an icon tile, a bold label over a muted detail line,
    a state pill on the right; the current row has the signal edge. A heading names a group; a search box tops a long list. */
 .ui-menu.is-list { max-height: min(420px, 70vh); overflow-y: auto; gap: 2px; }
+.ui-menu.is-list.has-icons { max-height: calc(100vh - 16px); }   /* a job's ⋯ with its Apply ways: every action in sight (Save and Dismiss were below the cut) */
 .ui-menu button.ui-menu-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3);
   padding: 7px var(--sp-2); border-left: 3px solid transparent; }
 .ui-menu button.ui-menu-row:not(:has(.ui-menu-tile)) { grid-template-columns: minmax(0, 1fr) auto; }

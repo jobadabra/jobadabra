@@ -38,7 +38,7 @@ before(() => {
       label: row.querySelector('.role > .chip-tag .chip-value')?.textContent.trim() || '', detail: row.querySelector('.role > .chip-tag .chip-detail')?.textContent.trim() || '',
       account: row.querySelector('.tags .ui-tag.is-account')?.textContent.trim() || ''}));
   }});
-  seen = probeWindow({files: {'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, use: [rowsOf], timeout: 180000, script: kit => kit.rows(), after: async (kit, opened) => ({opened, reloaded: await kit.rows()})}).result;
+  seen = probeWindow({settings: {apply: {mode: 'fill'}}, files: {'jobs.json': {jobs: JOBS, total: JOBS.length, filtered: JOBS.length}}, use: [rowsOf], timeout: 180000, script: kit => kit.rows(), after: async (kit, opened) => ({opened, reloaded: await kit.rows()})}).result;
 });
 
 for (const moment of ['opened', 'reloaded']) {

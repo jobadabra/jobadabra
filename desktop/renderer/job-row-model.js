@@ -13,7 +13,7 @@ export const NA = 'N/A';
 
 // A candidate is a job you may still apply to: not applied, not dismissed, not in an application stage, and nobody wrote to you about it.
 // Only a candidate has an apply read ("Not checked") and a fit it waits for ("Not scored"); the others have what happened to them.
-const isCandidate = job => !isInbound(job) && !SENT.has(job.stage) && job.status !== 'applied' && job.status !== 'dismissed' && job.stage !== 'Dismissed' && job.stage !== 'Closed';
+export const isCandidate = job => !isInbound(job) && !SENT.has(job.stage) && job.status !== 'applied' && job.status !== 'dismissed' && job.stage !== 'Dismissed' && job.stage !== 'Closed';
 
 /** Whether a job's own Re-score is offered (the ring's mark, the ⋯ menu, the drawer, ⌘K): the engine takes only a job you may still apply to, with a score to replace (src/ai/score_old.py one_job). */
 export const canRescore = job => isCandidate(job) && job.fit != null && !!job.code;
@@ -21,6 +21,9 @@ export const canRescore = job => isCandidate(job) && job.fit != null && !!job.co
 // The rejection review's verdict in words that stand alone (src/ai/rejection.py VERDICTS); "Unclear" alone says nothing.
 /** Label an original rejection verdict without rewriting its content. */
 export const rejectionWords = verdict => (verdict === 'Unclear' ? t('helperTail.rejectionUnclear') : t('helperTail.whyRejected', {verdict}));
+
+/** The employer's name as every screen writes it: the clean one (src/employer_shown.py) where there is one, else the stored one. */
+export const companyOf = job => (job?.company_shown || job?.company || '').trim();
 
 /**
  * The row's parts for one job. Every row has the same slots (an inbound reply is built like a job match: owner, 2 Nov 2026, "there should not be much
@@ -32,6 +35,6 @@ export const rejectionWords = verdict => (verdict === 'Unclear' ? t('helperTail.
  */
 export function rowModel(job) {
   const candidate = isCandidate(job);
-  const name = (job.company_shown || job.company || (isInbound(job) ? job.via : '') || '').trim();
+  const name = companyOf(job) || (isInbound(job) ? job.via || '' : '').trim();
   return {candidate, triage: candidate, fit: candidate || job.fit != null, who: {name: name || NA, blank: !name}, rejection: job.rejection ? rejectionWords(job.rejection) : ''};
 }
