@@ -6,7 +6,7 @@ import urllib.error
 from datetime import datetime, timezone
 from unittest import mock
 
-from src.stores import memory, move, notion_page, server
+from src.stores import memory, move, move_sent, notion_page, server
 from tests.unit.stores.test_store_move import URL, fill
 from tests.unit.stores.test_store_server import Site, folder, own_jobs_db
 
@@ -146,6 +146,20 @@ class WrittenDuringTheCheckTests(Checked):
         with mock.patch.object(move.Reading, '__init__', reading), mock.patch.object(move, '_files', files):
             done = self.check(report=send)
         self.assertEqual((done['ok'], done.get('why'), done.get('differs')), (False, 'differs', {'applications': 1}), done)
+
+    def test_a_send_in_flight_past_the_last_look_is_brought_over_by_the_look_after_the_switch(self):
+        """Another computer's Submit is pressed during the late reading and reaches Notion only after the move's last look: the move cannot see it. The look
+        after the switch (move_sent.py) marks it on the account, and nothing is sent automatically before that look (desktop/lib/notion-sent-look.js)."""
+        three = self.home.applications.create({'url': 'https://jobs.example.com/in-flight', 'title': 'Lead'}, 'Saved')['id']
+        self.stamped()
+        self.assertTrue(self.check(report=self.send_while_checking())['ok'])   # the change that brings the late reading
+        self.home.applications.update(three, {'stage': 'Applied', 'applied_on': '2027-01-02'})   # the press reaches Notion now
+        self.assertEqual(self.held().applications.by_id(three)['stage'], 'Saved')
+        account = self.account()
+        account.sync.refresh()
+        self.assertEqual(move_sent.bring(self.home.applications, account.applications)['brought'], 1)
+        row = self.held().applications.by_id(three)
+        self.assertEqual((row['stage'], row['applied_on']), ('Applied', '2027-01-02'))
 
     def test_what_the_late_reading_brought_over_is_told_as_brought_over(self):
         self.stamped()
