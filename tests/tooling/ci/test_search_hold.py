@@ -2,7 +2,11 @@
 Without it an unmeasured or worse search change becomes mergeable (owner via sa, 13 Nov 2026: "anything not a draft is safe to merge"), or a hold a person set is lifted by a tool.
 Plays tools/persona-search/pair.py pending and settle on bodies shaped like a real PR's, and checks the lines it writes pass tools/pr-body-check.py."""
 import importlib.util
+import json
+import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -82,6 +86,30 @@ class SearchHoldTest(unittest.TestCase):
         self.assertEqual(out['title'], TITLE)
         self.assertEqual(pair.pending(out['body']), [])
         self.assertIn('remove it by hand', out['verdict'][0])
+
+
+class TheReviewAfterTheHold(unittest.TestCase):
+    """3 Jan 2027, #5688: Claude's review skips a title with DONT MERGE and only a push starts it, so a search PR whose hold the pair lifted waited for a review that never came."""
+    def lifted(self, lift, dispatch_fails=False):
+        text = (ROOT / '.github' / 'workflows' / 'search-pair.yml').read_text(encoding='utf-8')
+        start = text.index('              if [ "$(jq -r .lift settle.json)" = true ]; then')
+        step = text[start:text.index('\n              fi\n', start) + len('\n              fi\n')]
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, 'settle.json').write_text(json.dumps({'lift': lift}))
+            Path(folder, 'gh').write_text('#!/bin/sh\necho "$*" >> calls.txt\n' + ('case "$1" in workflow) exit 1;; esac\n' if dispatch_fails else ''))
+            os.chmod(Path(folder, 'gh'), 0o755)
+            ran = subprocess.run(['bash', '-c', 'set -euo pipefail\n' + step], cwd=folder, capture_output=True, text=True,
+                                 env={**os.environ, 'PATH': f"{folder}{os.pathsep}{os.environ['PATH']}", 'PR': '7', 'GITHUB_REPOSITORY': 'o/r', 'GITHUB_REF_NAME': 'main', 'now': 'abc123'})
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            calls = Path(folder, 'calls.txt')
+            return calls.read_text().splitlines() if calls.exists() else []
+
+    @unittest.skipIf(os.name == 'nt', 'the step runs on Linux')
+    def test_a_lifted_hold_asks_for_the_review_of_that_head_once_and_a_kept_one_does_not(self):
+        review = 'workflow run claude-review.yml --repo o/r --ref main -f prs=7 -f sha=abc123'   # with a sha it is the automatic way: one review per head (tools/claude-review.mjs decide)
+        self.assertEqual(self.lifted(True), ['pr edit 7 --repo o/r --remove-label search-hold', review])
+        self.assertEqual(self.lifted(False), [])
+        self.assertEqual(self.lifted(True, dispatch_fails=True)[-1], review, 'a review that could not start never turns the pair red')
 
 
 if __name__ == '__main__':

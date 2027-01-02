@@ -9,7 +9,7 @@ import {checkedByHand, lookForSent, shownHolds} from './notion-sent-look.js';
 import * as pipelineRun from './pipeline-run.js';
 import {WHOLE_WORDS, agreedWhole, consentState, give} from './store-consent.js';
 import {moveBackToThisComputer, offeredBack} from './server-move-back.js';
-import {finishMove, moveToOurServers, noticeOf, offered, standing} from './server-move.js';
+import {finishMove, moveToOurServers, noticeOf, offered, sourceOf, standing} from './server-move.js';
 
 const AGAIN_MS = 10 * 60 * 1000;
 
@@ -39,7 +39,7 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
     const cancelOnly = !DEMO && !now && stopped(storage) ? {...none, offered: true, ask: false, now: {state: 'stopped', cancel: true, only: true}} : none;
     if (DEMO || !(now || offered(storage))) return cancelOnly;
     const takes = now ? false : (await consent.consentState(storage)).whole, ask = !now && !consent.agreedWhole(storage);
-    return ask && !takes ? cancelOnly : {offered: true, ask, now: at()};
+    return ask && !takes ? cancelOnly : {offered: true, ask, now: at(), ...(sourceOf(storage) === 'sqlite' && {local: true})};
   });
   ipcMain.handle('moveDataAgree', async () => {
     const again = standing(storage)?.waiting === 'consent';   // the move is half done and our site asks for the yes again

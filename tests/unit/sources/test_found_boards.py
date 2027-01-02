@@ -241,6 +241,29 @@ class FoundBoardsTests(unittest.TestCase):
         jobs, found_state, route = found_boards.read_board(BOARD, SEARCH, fetch=lambda url: page)
         self.assertEqual((found_state, route['kind'], len(jobs)), ('ok', 'state', 3))
 
+    def test_only_a_word_s_own_page_lets_the_read_go_on_a_board_with_one_list_is_done(self):   # Gitar on #5688
+        from src.ai import slots
+        from src.sources import board_pages, read_budget
+        state = {'kind': 'state', 'url': 'https://b.example/'}
+        with mock.patch.object(read_budget, 'lane_end', return_value=1), mock.patch.object(slots, 'go_on', return_value=1), mock.patch.object(read_budget, 'past_cut', return_value=False):
+            self.assertIsNone(board_pages.held('ok', state, {'search_url': 'https://b.example/?q={role}'}))
+            for route, url in ((state, 'https://b.example/jobs'), ({'kind': 'feed', 'url': 'https://b.example/rss'}, 'https://b.example/?q={role}')):
+                self.assertEqual(board_pages.held('ok', route, {'search_url': url}), 'its jobs came as one list')
+
+    def test_a_board_read_from_its_page_data_is_asked_every_word_also_when_its_route_is_kept(self):
+        asked = []
+
+        def fetch(url):
+            asked.append(url)
+            rows = [{'headline': f'Programador {len(asked)}{i}', 'url': f'/vaga/{len(asked)}{i}/p', 'company': 'Acme', 'city': 'Lisboa'} for i in range(3)]
+            return f'<html><body>{"<p>Vagas de emprego na sua zona.</p>" * 40}<script>var S = {json.dumps({"r": rows})};</script></body></html>'
+        for kept in (None, {'kind': 'state', 'url': 'https://old.example/?q=first-word'}):
+            asked.clear()
+            jobs, _, route = found_boards.read_board(BOARD, {**SEARCH, 'jobs_board_search_queries': ['programador', 'analista']}, fetch=fetch, route=kept)
+            self.assertGreater(len(set(asked)), 1)
+            self.assertNotIn('https://old.example/?q=first-word', asked)
+            self.assertEqual((len(jobs), route['kind']), (3 * len(asked), 'state'))
+
     def _company(self, hiring):
         page = f'<html><script type="application/ld+json">{json.dumps({**JOB, "hiringOrganization": hiring})}</script><body>x</body></html>'
         jobs, _, _ = found_boards.read_board(BOARD, SEARCH, fetch=lambda url: page, early=True)

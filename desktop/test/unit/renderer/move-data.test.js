@@ -109,6 +109,7 @@ test('the way there says each stop for what it is, and offers no second try wher
   }
   assert.match(words(viewOf({state: 'checking'})), /You can quit Jobadabra if you need to/);
   assert.doesNotMatch(words(viewOf({state: 'checking', back: true})), /You can quit/);
+  assert.match(words(viewOf({state: 'cancelled', back: true})), /The move is cancelled/);   // no `backCancelled` sentence exists
 });
 
 test('the way back refused to a computer signed in under a day ago says when it can be done', () => {
@@ -299,4 +300,12 @@ test('a record our servers would not take is named, with its word or its size wh
   assert.match(stopped(word), /the word “Call \(2nd\)” for Acme · SRE/);
   assert.match(stopped(long), /Acme · SRE holds more text/);
   assert.match(stopped(unknown), /still on Notion and nothing was lost\. Try again to go on from here.*Acme · SRE/s);
+});
+
+test('from this computer the window never names Notion, and asks for no other place to be stopped', () => {
+  for (const now of [{state: 'start'}, {state: 'stopped', reason: 'differs'}, {state: 'stopped', reason: 'offline', cancel: true}, {state: 'done'}, {state: 'cancelled'}]) {
+    const view = viewOf({...now, local: true});
+    assert.doesNotMatch(words(view), /Notion/, now.state);
+    assert.ok(!view.tick, now.state);
+  }
 });

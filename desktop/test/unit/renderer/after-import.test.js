@@ -43,11 +43,11 @@ test('every row has its line in all seven languages, and a title unless it is a 
 });
 test('a moved account\'s backup on a computer that is not signed in says so first, until it signs in', () => {
   const moved = {store: 'server', afterImport: {mode: false, times: false}}, known = {hasCv: true, aiWorks: true};
-  assert.deepEqual(leftToReconnect({settings: moved, ...known}), [], 'switched off: Settings would show no sign-in to point at');
-  ADOPT.on = true;
   assert.deepEqual(leftToReconnect({settings: moved, ...known}), ['account']);
   assert.deepEqual(leftToReconnect({settings: moved, secrets: {JOBADABRA_DEVICE_TOKEN: true}, ...known}), []);
   ADOPT.on = false;
+  assert.deepEqual(leftToReconnect({settings: moved, ...known}), [], 'switched off: Settings would show no sign-in to point at');
+  ADOPT.on = true;
 });
 
 test('the AI setting opens by itself only right after a new computer took the data, and only with no working AI', () => {
