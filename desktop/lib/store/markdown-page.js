@@ -14,7 +14,7 @@ const RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 // Why (2 Jan 2027, the first moved account): text moved from Notion is stored by src/stores/notion_blocks.py, which puts a backslash before its special characters
 // ("English: C1 \[language\]") and folds an address Notion linked ("[a@b.c](mailto:a@b.c)"). Read raw, no kind mark was seen: the work-eligibility table was
 // empty and "\[duration\]" was part of an answer. Every reader gets the words as Notion shows them; bold stays, as its readers expect it.
-const ESCAPED = /\\([\\*`[\]#>|+.▸-])/g;
+const ESCAPED = /\\([\\*`[\]#>|+.)▸-])/g;
 const LINK = /\[((?:\\.|[^\]\\])*)\]\(([^)\s]*)\)/g;
 const address = text => text.replace(/^(?:mailto:|tel:|https?:\/\/)/i, '').replace(/\/$/, '').toLowerCase();
 const unescaped = text => text.replace(ESCAPED, '$1');
@@ -82,9 +82,13 @@ const one = line => String(line).replace(/\s*\n\s*/g, ' ').trim();
 const bullet = line => `- ${stored(one(line))}`;
 const prefixOf = line => (line.match(HEADING) ? `${line.match(HEADING)[1]} ` : (line.match(/^(\s*([-*+]|\d+[.)])\s+)/) || ['', ''])[1]);
 
+// A paragraph's text that would read as a list, a heading or a table row gets a backslash, as the move writes it (notion_blocks.py _guard).
+const asParagraph = line => (NUMBERED.test(line) ? line.replace(/^(\d+)/, '$1\\') : HEADING.test(line) || BULLET.test(line) || ROW.test(line) ? `\\${line}` : line);
+
 export function setText(text, item, value) {
   const lines = String(text).split('\n'), n = at(lines, item.id, item.text);
-  lines[n] = prefixOf(lines[n]) + stored(one(value));
+  const prefix = prefixOf(lines[n]), words = stored(one(value));
+  lines[n] = prefix + (prefix ? words : asParagraph(words));
   return lines.join('\n');
 }
 

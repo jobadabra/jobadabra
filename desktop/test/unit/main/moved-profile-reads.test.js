@@ -152,3 +152,10 @@ test('the texts the AI answers from have the words, not the move\'s backslashes 
   for (const words of ['Title: ❓ (asked by Acme) [pick one: Mr | Mrs]', 'Why us: I like [brackets] and *stars*', 'Driving licence [yes/no]', 'Yes [weekends]']) assert.ok(answers.includes(words), answers);
   assert.match(storage.readText('profile.md'), /\\\[duration\\\]/);   // the stored text itself is unchanged
 });
+
+test('a paragraph changed to text that starts like a list, a heading or a table stays a paragraph with those words', () => {
+  for (const value of ['- not a list', '* starred', '1. first', '2) second', '# title', '| a | b |', '> said', 'Plain: words [language]', '**Bold** words']) {
+    const text = md.setText('old', md.outline('old')[0], value);
+    assert.deepEqual(md.outline(text).map(({type, text: words}) => [type, words]), [['paragraph', value]], text);
+  }
+});
