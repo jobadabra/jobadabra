@@ -467,7 +467,7 @@ class Texts:
     def set(self, name, markdown):
         path = self.path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
-        sqlite_rows.write_whole(path, markdown.replace('\n', os.linesep).encode('utf-8'))   # as write_text wrote it
+        sqlite_rows.write_whole(path, markdown.replace('\r\n', '\n').encode('utf-8'))   # \n on Windows too, as the app writes it: its page reader found no line there (2 Jan 2027)
 
     def plain(self, name):
         return self.get(name)
