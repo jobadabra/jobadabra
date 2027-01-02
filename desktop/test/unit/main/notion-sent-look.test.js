@@ -55,7 +55,7 @@ test('Notion refusing us is said as such at the first try; the person who checke
 });
 
 test('a way back that has not finished keeps what held before it', () => {
-  const before = {state: 'done', to: 'server', pressesAt: 1};
+  const before = {state: 'done', to: 'server', pressesAt: 1, lookTriedAt: 1};
   assert.equal(sendHold(home({to: 'mac', state: 'drop', before})), 'notion');
   assert.equal(sendHold(home({to: 'mac', state: 'drop', over: true, before})), '');
   const storage = home({to: 'mac', state: 'drop', before});
@@ -69,6 +69,7 @@ test('"I checked" counts only while that wait is open, and nothing is offered be
   assert.deepEqual([unconfirmed.settings().serverMove.sentCheckedAt, never.settings().serverMove], [undefined, null]);
   const storage = home();
   assert.deepEqual(shownHolds(storage), []);
+  assert.equal(checkedByHand(storage, 'notion'), false, 'the first look still runs');
   await lookForSent(storage, {run: engine(1).run, log: quiet});
   assert.deepEqual(shownHolds(storage), ['notion']);
   assert.equal(checkedByHand(storage, 'presses'), false);

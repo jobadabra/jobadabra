@@ -37,7 +37,7 @@ export const heldUntil = (storage, now, otherwise = 0) => (sendHold(storage) ? n
 /** The person's "I checked …" for `what` ('presses', else Notion): that one is no longer waited for. */
 // Why (2 Jan 2027): ⌘K can be run at any time; said while nothing waits (an unconfirmed move, or no move at all) it would end a hold that had not begun.
 export function checkedByHand(storage, what, now = Date.now) {
-  const open = holds(storage);
+  const open = shownHolds(storage);   // only what the window offers: not while the first look still runs
   if (what === 'presses' ? !open.includes('presses') : !open.some(reason => reason.startsWith('notion'))) return false;
   keep(storage, {[what === 'presses' ? 'pressesCheckedAt' : 'sentCheckedAt']: now()});
   return true;
