@@ -162,8 +162,8 @@ def _heartbeat(run):
                             warning = f'Run history heartbeat skipped: {notion_outage.said(error)}'
                             if warning not in run.setdefault('warnings', []):
                                 run['warnings'].append(warning)
-        except Exception:  # noqa: BLE001 - no second connection: the run goes on without its heartbeat
-            return
+        except Exception as error:  # noqa: BLE001 - no second connection: the run goes on without its heartbeat, and says so
+            run.setdefault('warnings', []).append(f'Run history heartbeat stopped: {type(error).__name__}')
     threading.Thread(target=beat, name='run-row-heartbeat', daemon=True).start()
 
 

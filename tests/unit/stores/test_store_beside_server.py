@@ -48,6 +48,41 @@ class BesideServerTest(unittest.TestCase):
             run_log._heartbeat(run)   # reopens the store: the patched touch is the one the thread's own has
             self.assertTrue(beaten.wait(5), 'the heartbeat reached the store')
 
+    def test_a_beat_never_puts_back_a_row_the_run_has_finished_meanwhile(self):
+        run_id = self.stores.cron_runs.begin('search', 'Mac', {})['id']
+        other = self.stores.again()   # the run's own writes, while the beat is between its read and its write
+        self.addCleanup(other.sync.db.close)
+        real, once = sqlite.CronRuns._get, []
+
+        def between(table, row_id):
+            row = real(table, row_id)
+            if not once:
+                once.append(True)
+                other.cron_runs.finish(run_id, 'Done', summary='made up')
+            return row
+        with mock.patch.object(sqlite.CronRuns, '_get', between):
+            self.stores.cron_runs.touch(run_id, {'duration_s': 7})
+        if not once:
+            other.cron_runs.finish(run_id, 'Done', summary='made up')
+        row = self.stores.cron_runs.get(run_id)
+        self.assertEqual((row['status'], row['summary'], row['stats']['duration_s']), ('Done', 'made up', 7))
+
+    def test_a_heartbeat_with_no_connection_says_so_on_the_run(self):
+        run, said = {'mode': 'search'}, threading.Event()
+
+        def broken(stores):
+            def here():
+                said.set()
+                raise OSError('made up')
+            return here
+        with mock.patch.object(beside, 'opener', broken), mock.patch.dict(run_log._open, {'stores': self.stores, 'id': 'x', 'run': run}):
+            run_log._heartbeat(run)
+            self.assertTrue(said.wait(5))
+            for thread in threading.enumerate():
+                if thread.name == 'run-row-heartbeat':
+                    thread.join(2)
+        self.assertEqual(run['warnings'], ['Run history heartbeat stopped: OSError'])
+
 
 if __name__ == '__main__':
     unittest.main()
