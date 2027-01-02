@@ -94,7 +94,7 @@ export function createSubmitWatch(ctx) {
       await chrome.storage.session.set({[`judged:${tabId}`]: pressAt});
       await chrome.storage.session.remove(`submit:${tabId}`);
       decide('submitted', 'marked Applied', {host: gate.host, path: gate.path});
-      await note(tabId, '✈️ Submitted: marked Applied in Jobadabra and Notion.', pageKey(tab.url));
+      await note(tabId, '✈️ Submitted: marked Applied in Jobadabra.', pageKey(tab.url));
       notConfirmation.delete(tabId);
       await ended(tabId, true).catch(() => {});   // the Apply is over: the dim lifts; a failure here never reads as the mark failing (Gitar on #4573)
       return {done: true};
