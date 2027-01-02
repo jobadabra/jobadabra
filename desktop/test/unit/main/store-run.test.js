@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {oneAtATime} from '../../../lib/home-move.js';
 import {phoneLists} from '../../../lib/phone-lists.js';
 import {leftOut, recordsOf} from '../../../lib/store-push.js';
-import {createStoreRun, EVERY_MS, FIRST_MS, SOON_MS, stepId, storeLists, UNTRUSTED_MS} from '../../../lib/store-run.js';
+import {createStoreRun, EVERY_MS, FIRST_MS, SOON_MS, STEP_MS, stepId, storeLists, UNTRUSTED_MS} from '../../../lib/store-run.js';
 
 const ON = {JOBADABRA_SERVER_STORE: '1'};
 function rig({env = ON, demo = false, agreed = true, answer = {ok: true}} = {}) {
@@ -138,6 +138,22 @@ test('changes are sent once, after a quiet moment; the same value again asks for
   await refused.run.run();
   refused.run.changed('jobs', [1]); t.mock.timers.tick(SOON_MS); await settle();
   assert.equal(refused.did.filter(step => step === 'push').length, 1);
+});
+
+test('an application\'s new step goes at once, once, and a change that can wait goes with it', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  const w = rig(), pushes = () => w.did.filter(step => step === 'push').length;
+  w.run.changed('applying', [{id: 'a', stage: 'filling'}]); t.mock.timers.tick(SOON_MS); await settle();
+  const before = pushes();
+  w.run.changed('applying', [{id: 'a', stage: 'filling', line: '3 of 9'}]); t.mock.timers.tick(STEP_MS); await settle();
+  assert.equal(pushes(), before, 'progress within a step waits');
+  w.run.changed('applying', [{id: 'a', stage: 'needs', section: 'answer'}]);
+  w.run.changed('jobs', [1]);
+  t.mock.timers.tick(STEP_MS); await settle();
+  assert.equal(pushes(), before + 1);
+  t.mock.timers.tick(SOON_MS); await settle();
+  assert.equal(pushes(), before + 1, 'no second round for what that one took');
 });
 
 test('a change made while a push runs is sent after it, never beside it', async t => {
