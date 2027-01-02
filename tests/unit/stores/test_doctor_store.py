@@ -38,6 +38,11 @@ class StoreChecks(unittest.TestCase):
             check = doctor.check_store(stores)
         self.assertEqual((check.state, check.detail), (FAIL, 'memory: matches could not be read (OSError)'))
 
+    def test_a_moved_account_is_named_in_plain_words(self):
+        stores = memory.open_store()
+        with mock.patch.object(stores, 'name', 'server'):
+            self.assertEqual(doctor.check_store(stores).detail, 'in your account on our servers, readable')
+
     def test_without_notion_the_data_checks_run_on_this_macs_store(self):
         with mock.patch.object(doctor, 'gh', return_value=None):
             checks = {c.name: c for c in doctor.run_checks(None, NOW, stores=store_with_a_kit())}

@@ -103,7 +103,7 @@ def check_notion(tracker, store=None):
 
 def check_store(stores):
     """Can the user's data be read where it lives (src/stores)? One narrow read per table the checks below use."""
-    where = 'Notion' if stores.name == 'notion' else 'this Mac' if stores.name == 'sqlite' else stores.name
+    where = {'notion': 'Notion', 'sqlite': 'this Mac', 'server': 'your account on our servers'}.get(stores.name, stores.name)
     for entity, read in (('applications', lambda: stores.applications.list(stages=['Applying'])),
                          ('matches', lambda: stores.matches.list(status='Open')),
                          ('runs', lambda: stores.cron_runs.list(since=datetime.now(timezone.utc).date().isoformat()))):
@@ -111,7 +111,8 @@ def check_store(stores):
             read()
         except Exception as error:  # noqa: BLE001 — the check reports it
             return Check('Setup', 'Your data', FAIL, f'{where}: {entity} could not be read ({type(error).__name__})',
-                         'Settings → Connections: reconnect Notion' if stores.name == 'notion' else 'Restart the app; if it stays, restore the latest backup')
+                         'Settings → Connections: reconnect Notion' if stores.name == 'notion'
+                         else 'Restart the app' if stores.name == 'server' else 'Restart the app; if it stays, restore the latest backup')
     return Check('Setup', 'Your data', OK, f'in {where}, readable')
 
 

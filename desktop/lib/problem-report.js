@@ -35,7 +35,7 @@ export function cleanProblem(said) {
   if (out.flow ? FLOWS[out.flow].steps.includes(said.step) : STEPS.has(said.step)) out.step = said.step;
   if (typeof said.attempt === 'string' && /^[a-z0-9]{8}$/.test(said.attempt)) out.attempt = said.attempt;
   for (const name of ['seconds', 'n']) if (whole(said[name])) out[name] = said[name];
-  if (['sqlite', 'notion'].includes(said.store)) out.store = said.store;
+  if (['sqlite', 'notion', 'server'].includes(said.store)) out.store = said.store;
   const trail = cleanTrail(said.trail);
   if (trail.length) out.trail = trail;
   return out;

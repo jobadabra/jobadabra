@@ -57,8 +57,8 @@ export const HINTS = {
   match: {at: 'job', weekly: ({seen}) => seen.panels.length >= PANELS, when: ({storage, ctx, seen}) => seen.panels.length >= PANELS && !!jobsOf(storage).find(job => job.url === ctx.url && !applied(job))?.code && {}},
   import: {at: 'jobs', when: ({storage, seen}) => seen.days.length >= IMPORT_DAYS && jobsOf(storage).some(applied) && {}},
   calendar: {at: 'interviews', when: ({storage, now}) => coming(storage, now, 60).length >= 2 && {}},
-  // Why (owner, 30 Dec 2026, "I approve"): the only backup was on the disk it should outlive, and only Settings said so. Not after the person chose a folder: they know where it goes. `local`: the CV and answers are not in Notion either.
-  backup: {at: 'focus', once: true, when: ({storage, placed, cloud}) => { const {lastBackupAt, backupFolder, store} = storage.settings(); return lastBackupAt && !backupFolder && placed(storage).safe === false && {local: store === 'sqlite', cloud: !!cloud(storage)}; }},
+  // Why (owner, 30 Dec 2026, "I approve"): the only backup was on the disk it should outlive, and only Settings said so. Not after the person chose a folder: they know where it goes. `local`: the CV and answers are not in Notion either. Never on a moved account (3 Jan 2027): its data is on our servers, not on this disk.
+  backup: {at: 'focus', once: true, when: ({storage, placed, cloud}) => { const {lastBackupAt, backupFolder, store} = storage.settings(); return store !== 'server' && lastBackupAt && !backupFolder && placed(storage).safe === false && {local: store === 'sqlite', cloud: !!cloud(storage)}; }},
 };
 
 /** One app's hints. `steps` = {isUsed(name), uses(name)} (lib/feature-steps.js); `track` is PostHog's. -> {at, answer, free, take, hinted}; none throws. */

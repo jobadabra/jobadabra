@@ -67,7 +67,7 @@ import {listedAsClosed} from '../open-to-apply.js';
 const writes = jobWrites({read: options => window.pilot.jobs(options), paint: fresh => { landList(fresh); renderJobs(); }});
 // A342: after a stale or failed read the list is read again by itself until a fresh one lands (pages/jobs-reread.js); shared.jobsFresh lets Sent say "empty" only then.
 const reread = createReread({read: () => writes.read(), land: fresh => { landList(fresh); renderFindCard(); renderJobs(); afterFresh(); }, log: (what, facts) => window.pilot.uiLog?.(what, facts)?.catch?.(() => {}),
-  report: said => window.pilot.telemetryRecord?.('problem', said)?.catch?.(() => {}), store: () => (shared.state?.settings?.store === 'sqlite' ? 'sqlite' : 'notion')});
+  report: said => window.pilot.telemetryRecord?.('problem', said)?.catch?.(() => {}), store: () => (['sqlite', 'server'].includes(shared.state?.settings?.store) ? shared.state.settings.store : 'notion')});
 export const jobsChanged = (job = null, patch = {}) => writes.changed(job, patch);
 /** What main did to the list by itself: new open questions, a job it marked Applied (lib/server-env.js markApplied), a job saved or dismissed on the iPhone (lib/phone-presses.js), or old cancels it marked (lib/old-cancels.js): the page reads them again. */
 export const hearMoves = () => window.pilot.onMoved(steps => {
