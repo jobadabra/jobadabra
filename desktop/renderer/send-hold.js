@@ -45,7 +45,9 @@ export function offerCommands(add = addCommand, pilot = () => window.pilot) {
   add({group: 'Go to', name: () => t('helperFlow.heldCheckedPhone'), hint: '', keywords: 'iphone phone move checked send held automatic', when: () => there.includes('presses'), run: () => void sayChecked(pilot(), 'presses')});
 }
 
-if (typeof window !== 'undefined' && window.pilot?.sendHold) {
+/** Starts the notice and its ⌘K commands (app.js, once). Never at import: the drawer imports this file, and a repeating timer there kept every drawer test's process alive. */
+export function startSendHold() {
+  if (!window.pilot?.sendHold) return;
   offerCommands();
   void drawSendHold();
   setInterval(() => void drawSendHold(), EVERY_MS);
