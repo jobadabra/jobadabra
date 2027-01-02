@@ -1,6 +1,6 @@
-// Moves the person's home from Notion to the account's database on our servers in one go (owner, 1 Jan 2027; ONE-DATABASE.md). Offered only to an account our site says `whole` to: none today.
-// Invariants: Notion stays the home until the engine found both sides the same AND the account took the commit; cut off anywhere before that, nothing changed and the next try goes on (same move id).
-// Notion is only read, before and after. Everything of the person goes (owner, 1 Jan 2027: "Let's keep the data in one place"); only keys and sign-ins stay (data-sorted.js).
+// Moves the person's home (Notion, or this computer's own files) to the account's database on our servers in one go (owner, 1 Jan 2027; ONE-DATABASE.md). Offered only to an account our site says `whole` to: none today.   // about Notion
+// Invariants: the home it came from (`serverMove.from`, unset: Notion) is only read, and stays the home until the engine found both sides the same AND the account took the commit; cut off anywhere before that, nothing changed and the next try goes on (same move id).
+// A local home's files are never moved aside or removed. Everything of the person goes (owner, 1 Jan 2027: "Let's keep the data in one place"); only keys and sign-ins stay (data-sorted.js).
 // Only the account's own word about this move id says it was not done (commit, whereIs); while it is not confirmed, a mark keeps this computer's copy from being emptied.
 // A commit without an answer may have gone through: then this computer is on the account at once and its changes wait in the cache's queue (the site takes none before the commit), and finishMove() asks again.
 // A move belongs to the account that began it (serverMove.account): with another one signed in nothing is asked, read into place, replaced or dropped (sameAccount, tied).
@@ -14,7 +14,7 @@ import {cannotMove, AHEAD, FOLDER, oneAtATime, pass, putInPlace} from './home-mo
 import {addedBoards} from './hosted-search.js';
 import {log as appLog} from './log.js';
 import * as pause from './moving-pause.js';
-import {rememberNotion} from './notion-after-move.js';
+import {forgetNotion, rememberNotion} from './notion-after-move.js';
 import * as pipelineRun from './pipeline-run.js';
 import {collected, noPhones, writableLater} from './presses-before-move.js';
 import {SITE} from './updater.js';
@@ -31,8 +31,16 @@ const STILL = path.join(FOLDER, 'still');   // each own file as it stood when th
 const UNCONFIRMED = 'move-not-confirmed';   // src/stores/server_signout.py: while it lies there nothing empties this computer's copy
 const COMMIT_TRIES = 3, COMMIT_WAIT_MS = 2000;
 
-/** Whether this computer could move: signed in, and on Notion. The window asks our site too (lib/move-data-handlers.js): only an account it says `whole` to is offered it, and it says so to none yet. */
-export const offered = storage => !!signedIn(storage).token && !cannotMove(storage);
+/** The home a move would take from, or took from: 'notion' or 'sqlite' (this computer's own files). */
+export const sourceOf = storage => standing(storage)?.state === 'commit' ? standing(storage).from || 'notion' : storage.settings().store === 'sqlite' ? 'sqlite' : 'notion';
+/** Why the data cannot go to our servers, '' when it can. Why (3 Jan 2027, first testers): most keep their data on this computer, and the rule for a move out of Notion turned them away. */
+const cannotGoUp = storage => {
+  const {store, cloud, telegramCloud} = storage.settings();
+  if (store !== 'sqlite') return cannotMove(storage);
+  return cloud?.repo || telegramCloud ? 'cloud' : '';
+};
+/** Whether this computer could move: signed in, with its home here or in Notion. The window asks our site too (lib/move-data-handlers.js): only an account it says `whole` to is offered it. */
+export const offered = storage => !!signedIn(storage).token && !cannotGoUp(storage);
 
 /** Where a move stands: {id, to: 'server' | 'mac', state: 'copying' | 'commit' | 'drop' (the way back stopped: the account is to take changes again) | 'done', counts}, or null. */
 export const standing = storage => storage.settings().serverMove || null;
@@ -152,26 +160,27 @@ async function copyOnce(storage, {id, boards, run, onProgress, log, ...how}) {
   if (!sameAccount(storage)) return {ok: false, why: 'account'};
   const env = envFor(storage, id);
   tellUnsorted(log, writeOwn(storage, boards));
-  return pass(storage, run, onProgress, {to: 'server', own: storage.path(OWN), env, ...how, ahead: fs.existsSync(storage.path(AHEAD)) ? storage.path(AHEAD) : ''});
+  return pass(storage, run, onProgress, {from: sourceOf(storage), to: 'server', own: storage.path(OWN), env, ...how, ahead: fs.existsSync(storage.path(AHEAD)) ? storage.path(AHEAD) : ''});
 }
 
 /**
  * After the switch this computer is on the account: nothing that fails may answer "stopped", which the window words as "still on Notion". Only the account's clear no goes back.   // about Notion
  * -> {refused: why} or {confirmed: whether the account has answered that it took the move}.
  */
-async function settle(storage, {call, wait, log, id, account, place, backup}) {
+async function settle(storage, {call, wait, log, id, account, from, place, backup}) {
   const failed = what => error => log('store', `moved to the account, ${what} failed`, {error: error.code || error.name});
   let said = {ok: false, status: 0};
   try { said = await commit(call, storage, standing(storage), wait); } catch (error) { failed('asking for the commit')(error); }
   if (!said.ok && said.status) {   // the account says no: back on Notion at once; the pause still held every write
-    note(storage, {id, account, to: 'server', state: 'copying'}, {store: 'notion', storeMovedAt: undefined, storeArchive: undefined});
+    note(storage, {id, account, to: 'server', from, state: 'copying'}, {store: from, storeMovedAt: undefined, storeArchive: undefined});
     fs.rmSync(storage.path(place), {recursive: true, force: true});   // the copy never became the account's home: what lay there before comes back
     if (backup) fs.renameSync(path.join(backup, place), storage.path(place));
     return {refused: refusedFor(said)};
   }
   try {
     if (said.ok) confirmed(storage);
-    rememberNotion(storage, storage.path(FOLDER));
+    if (from === 'notion') rememberNotion(storage, storage.path(FOLDER));
+    else forgetNotion(storage);
     fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
     fs.rmSync(storage.path(AHEAD), {recursive: true, force: true});   // read for this move: done with, and it holds the person's words
   } catch (error) { failed('tidying up')(error); }   // asked again at the next start (finishMove)
@@ -179,7 +188,7 @@ async function settle(storage, {call, wait, log, id, account, place, backup}) {
 }
 
 /** The copy is whole: make it this computer's home and have the account take over. -> the move's answer. The caller holds the pause. */
-async function switchAndCommit(storage, {id, account, checked, held, now, call, wait, stopped, log}) {
+async function switchAndCommit(storage, {id, account, from, checked, held, now, call, wait, stopped, log}) {
   // Switched first, then committed: cut off in between, this computer asks for the commit again and never goes on writing to Notion beside an account that already took over.
   if (!sameAccount(storage)) return stopped({why: 'account'});
   const place = path.relative(storage.dir, cacheFolder(storage, account));
@@ -187,8 +196,8 @@ async function switchAndCommit(storage, {id, account, checked, held, now, call, 
   fs.writeFileSync(path.join(storage.path(filled), UNCONFIRMED), '');
   const backup = putInPlace(storage, now, checked, [[filled, place]]);
   bookAfterMove(storage, cacheFolder(storage, account), held);   // before the home is switched: cut off from here on, the next look still knows what both held (a stopped move's book is never read: the carry works only on our servers)
-  note(storage, {id, account, to: 'server', state: 'commit', counts: checked.held}, {store: 'server', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
-  const said = await settle(storage, {call, wait, log, id, account, place, backup});
+  note(storage, {id, account, to: 'server', from, state: 'commit', counts: checked.held}, {store: 'server', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
+  const said = await settle(storage, {call, wait, log, id, account, from, place, backup});
   if (said.refused) return stopped({why: said.refused});
   log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, ...(checked.left.length && {kinds: leftCounts(checked.left)}), ...(checked.unlisted && {unlisted: checked.unlisted}), answered: said.confirmed});
   return {ok: true, counts: checked.counts, joined: checked.joined, left: checked.left, ...(!said.confirmed && {unconfirmed: true})};
@@ -202,17 +211,17 @@ export const moveToOurServers = (...given) => oneAtATime(() => moveOnce(...given
  */
 async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boardsOf = addedBoards, phones = noPhones, onProgress = () => {}, onStage = () => {}, settled = inFlight.settled, log = appLog,
   now = new Date(), wait = ms => new Promise(done => setTimeout(done, ms)), claude = openApplications} = {}) {
-  const reason = cannotMove(storage);
+  const reason = cannotGoUp(storage);
   if (reason) return {ok: false, reason};
   if (!agreedWhole(storage)) return {ok: false, reason: 'consent'};
   // Why (2 Jan 2027): such a session writes to Notion through Claude's own tools, which nothing here can stop: what it writes after the move would stay behind.
   const inClaude = () => ({ok: false, reason: 'claude', names: claude()});
   if (claude().length) return inClaude();
-  const {account} = signedIn(storage), id = idOfThisTry(storage);
+  const {account} = signedIn(storage), id = idOfThisTry(storage), from = sourceOf(storage);
   const stopped = stoppedWith(log);
   log('store', 'move to the account started', {});
   onStage('copying');
-  note(storage, {id, account, to: 'server', state: 'copying'});
+  note(storage, {id, account, to: 'server', from, state: 'copying'});
   const began = await tied(call)(storage, 'begin', {moveId: id, to: 'server'});
   if (!began.ok) return stopped({why: refusedFor(began)});
 
@@ -235,7 +244,7 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
     if (!checked.ok) return stopped(checked);
     if (claude().length) return inClaude();   // one started while we copied
     if (!(await writableLater(phones))) return stopped({why: 'presses'});   // one pressed during the check stays on our site and is written to the new home (lib/presses-before-move.js)
-    return await switchAndCommit(storage, {id, account, checked, held, now, call, wait, stopped, log});
+    return await switchAndCommit(storage, {id, account, from, checked, held, now, call, wait, stopped, log});
   } finally {
     end();   // first: whatever the deleting does, the app is not left paused
     try { fs.rmSync(storage.path(STILL), {recursive: true, force: true}); } catch { /* in use just then: the next pass deletes it */ }   // however it ended: it holds answers and recorded calls

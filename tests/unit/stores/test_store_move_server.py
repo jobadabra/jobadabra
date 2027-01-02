@@ -3,8 +3,8 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from src.stores import memory, move, server, site_http
-from tests.unit.stores.test_store_move import URL, fill
+from src.stores import memory, move, server, site_http, sqlite
+from tests.unit.stores.test_store_move import URL, everything, fill
 from tests.unit.stores.test_store_server import Site, folder, own_jobs_db
 
 
@@ -72,6 +72,25 @@ class MoveToTheAccountTests(unittest.TestCase):
             self.assertTrue(move.move(self.home, target)['ok'])
         self.assertTrue(lost)
         self.assertNotEqual(self.site.data('events', lost[0])['note'], 'cut')
+
+
+class FromThisComputerTests(unittest.TestCase):
+    """A person who never used Notion: the home is the app's own files on this computer."""
+
+    def test_the_local_home_arrives_whole_and_is_not_touched(self):
+        own, site, env = folder(self), Site(), folder(self)
+        own_jobs_db(self)
+        home = sqlite.open_store(own)
+        self.addCleanup(home.applications.db.close)
+        app = fill(home)
+        before = everything(home)
+        done = move.move(home, server.open_store(env, site=site))
+        self.assertEqual((done['ok'], done['counts']['applications'], done['counts']['matches']), (True, 2, 1))
+        fresh = server.open_store(folder(self), site=site)
+        fresh.sync.refresh()
+        self.assertEqual(fresh.applications.sections(app), home.applications.sections(app))
+        self.assertEqual(fresh.texts.get('profile'), home.texts.get('profile'))
+        self.assertEqual(everything(home), before)
 
 
 class NamedStopTests(unittest.TestCase):

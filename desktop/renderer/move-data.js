@@ -9,9 +9,12 @@ import {icon} from './icons.js';
 import {progressView, stepCount} from './move-progress.js';
 
 const say = (key, values) => t(`pagesMoveData.${key}`, values);
+// From this computer's own files, the sentences that name Notion have their own words (`local…`); a sentence with none is the same for both.
+const LOCAL = ['button', 'lead', 'time', 'copying', 'done', 'stopped', 'cancelled', 'lineStopped', 'stopOffline', 'stopBusy', 'stopDiffers', 'stopConsent', 'stopSignedOut', 'stopWord', 'stopLong'];
+const localKey = (key, local) => (local && LOCAL.includes(key) ? `local${key[0].toUpperCase()}${key.slice(1)}` : key);
 const FACTS = [['elsewhere', 'alert'], ['time', 'clock']], BACK_FACTS = [['backOnly', 'alert'], ['backPause', 'clock']];
 const MARKS = {copying: ['database', 'signal'], checking: ['refresh', 'info'], stopped: ['alert', 'warn'], done: ['check-circle', 'good']};   // the icon beside the title says the state before the words do
-const toward = back => key => say(back ? `back${key[0].toUpperCase()}${key.slice(1)}` : key);   // the same window for the way there and the way back
+const toward = (back, local) => key => say(back ? `back${key[0].toUpperCase()}${key.slice(1)}` : localKey(key, local));   // the same window for the way there and the way back
 
 /** The question before the move: everything goes, private answers and recorded calls too. Words version 4 (lib/store-consent.js WHOLE_WORDS); changed words go back to the owner, a changed meaning is a new version.
  * `parts`: the same sentences under three names (owner, 2 Jan 2027), so the question is read at a glance. */
@@ -19,7 +22,11 @@ export const wholeWords = () => ({title: say('askTitle'), lines: [say('askJobs')
   parts: [{glyph: 'database', name: t('pagesSettingsPlaces.keep'), lines: [say('askJobs'), say('askPrivate'), say('askCalls')]}, {glyph: 'shield', name: t('pagesSettingsPlaces.protect'), text: say('askRead')}, {glyph: 'trash', name: t('pagesSettingsPlaces.remove'), text: say('askDelete')}], yes: say('askYes'), no: say('askNo')});
 
 const button = (words, tone, press) => { const node = el('button', tone, words); node.type = 'button'; node.addEventListener('click', press); return node; };
-const facts = back => { const parts = el('div', 'dialog-parts'); parts.append(...(back ? BACK_FACTS : FACTS).map(([key, glyph]) => askPart(glyph, say(key), el('p', '', say(`${key}Text`))))); return parts; };
+const facts = (back, local) => {   // from this computer there is no other place to stop first
+  const parts = el('div', 'dialog-parts'), shown = back ? BACK_FACTS : local ? FACTS.slice(1) : FACTS;
+  parts.append(...shown.map(([key, glyph]) => askPart(glyph, say(localKey(key, local && !back)), el('p', '', say(`${key}Text`)))));
+  return parts;
+};
 const named = names => { const list = el('ul', 'consent-lines'); list.append(...names.map(name => el('li', '', name))); return list; };
 
 // A stop the person can do something about says what; the way there, refused before it began, keeps its own words for the sign-in and the yes.
@@ -27,18 +34,18 @@ const STOPS = {claude: 'claudeOpen', account: 'otherAccount', empty: 'emptyCopy'
 // The way there says each stop's own reason. `FINAL`: trying again cannot help, so there is no button for it.
 const REASONS = {offline: 'stopOffline', busy: 'stopBusy', differs: 'stopDiffers', consent: 'stopConsent', 'signed out': 'stopSignedOut', other: 'stopOtherMoving', moved: 'stopMoved', 'notion ids': 'stopNoId'};
 const FINAL = ['other', 'moved', 'notion ids'];
-const stoppedWords = (reason, back) => {
-  if (!back && REASONS[reason]) return say(REASONS[reason]);
-  return STOPS[reason] && (back || ['claude', 'account', 'empty', 'new device'].includes(reason)) ? say(STOPS[reason]) : toward(back)('stopped');
+const stoppedWords = (reason, back, local) => {
+  if (!back && REASONS[reason]) return say(localKey(REASONS[reason], local));
+  return STOPS[reason] && (back || ['claude', 'account', 'empty', 'new device'].includes(reason)) ? say(STOPS[reason]) : toward(back, local)('stopped');
 };
 
 // A record our servers would not take (src/stores/move_fit.py `refused`): its own sentence, with the record named.
-const refusedWords = ([first] = []) => (!first ? '' : first.word ? say('stopWord', {word: first.word, record: first.record}) : first.long ? say('stopLong', {record: first.record}) : '');
+const refusedWords = ([first] = [], local = false) => (!first ? '' : first.word ? say(localKey('stopWord', local), {word: first.word, record: first.record}) : first.long ? say(localKey('stopLong', local), {record: first.record}) : '');
 
 /** The view of a move that stopped: why, what can be done, and "Cancel the move" on the way there. */
-function stoppedView({files, names, back, reason, records = [], cancel, failed, only, tick}) {
+function stoppedView({files, names, back, reason, records = [], cancel, failed, only, tick, local}) {
   const cancels = cancel && !back;
-  return {title: say('stoppedTitle'), body: [el('p', '', refusedWords(records) || stoppedWords(reason, back)), ...(records.length ? [named(records.map(each => each.record))] : []), ...(cancels && failed ? [el('p', '', say('cancelFailed'))] : []), ...(names.length ? [named(names)] : []), ...(files.length ? [el('p', '', say('big')), named(files)] : [])], tick: only ? '' : tick, foot: [['closeWindow', 'secondary', 'close'], ...(cancels ? [['cancelMove', 'secondary', 'drop']] : []), ...(only || (!back && FINAL.includes(reason)) ? [] : [['retry', 'primary', 'start']])]};
+  return {title: say('stoppedTitle'), body: [el('p', '', refusedWords(records, local) || stoppedWords(reason, back, local)), ...(records.length ? [named(records.map(each => each.record))] : []), ...(cancels && failed ? [el('p', '', say('cancelFailed'))] : []), ...(names.length ? [named(names)] : []), ...(files.length ? [el('p', '', say('big')), named(files)] : [])], tick: only ? '' : tick, foot: [['closeWindow', 'secondary', 'close'], ...(cancels ? [['cancelMove', 'secondary', 'drop']] : []), ...(only || (!back && FINAL.includes(reason)) ? [] : [['retry', 'primary', 'start']])]};
 }
 
 // The list of steps with what each part came to, kept when the move is over; none when this window saw nothing of it.
@@ -49,9 +56,9 @@ function results(live, story, endedAt) {
 }
 
 /** What the window shows for `now`: {state: 'start' | 'copying' | 'checking' | 'done' | 'stopped', story, files, back}. -> {title, body: [nodes], foot: [[word key, tone, what it does]], stays} */
-export function viewOf({state, story = null, files = [], names = [], back = false, reason = '', records = [], refused = false, cancel = false, failed = false, only = false, unconfirmed = false, since = 0, endedAt = 0}, live = progressView()) {
-  const tick = back ? '' : 'elsewhereBox';   // every time a move starts or goes on: another computer may have been started since
-  const word = toward(back);
+export function viewOf({state, story = null, files = [], names = [], back = false, reason = '', records = [], refused = false, cancel = false, failed = false, only = false, unconfirmed = false, local = false, since = 0, endedAt = 0}, live = progressView()) {
+  const tick = back || local ? '' : 'elsewhereBox';   // every time a move starts or goes on: another computer may have been started since
+  const word = toward(back, local);
   if (state === 'copying' || state === 'checking') {
     // Comparing again before the switch, as the way back does: everything is copied by then, and "Copying" would say it began again.
     const copying = story?.step === 2 ? say('onlyChanges') : word('copying');
@@ -62,9 +69,9 @@ export function viewOf({state, story = null, files = [], names = [], back = fals
   const own = back && refused ? say('backRefusedLead') : '';   // a refused move: the copy on our servers goes, so the way back's usual words are not true
   if (state === 'done' && unconfirmed && !back) return {title: say('unconfirmedTitle'), body: [el('p', '', say('unconfirmed'))], foot: [['closeWindow', 'primary', 'close']]};
   if (state === 'done') return {title: word('doneTitle'), body: [el('p', '', own || word('done')), ...results(live, story, endedAt)], foot: [['closeWindow', 'primary', 'close']]};
-  if (state === 'cancelled') return {title: word('title'), body: [el('p', '', say('cancelled'))], foot: [['closeWindow', 'primary', 'close']]};
-  if (state === 'stopped') return stoppedView({files, names, back, reason, records, cancel, failed, only, tick});
-  return {title: word('title'), body: [el('p', '', own || word('lead')), facts(back)], tick, foot: [['cancel', 'secondary', 'close'], ['start', 'primary', 'start']]};
+  if (state === 'cancelled') return {title: word('title'), body: [el('p', '', word('cancelled'))], foot: [['closeWindow', 'primary', 'close']]};
+  if (state === 'stopped') return stoppedView({files, names, back, reason, records, cancel, failed, only, tick, local});
+  return {title: word('title'), body: [el('p', '', own || word('lead')), facts(back, local)], tick, foot: [['cancel', 'secondary', 'close'], ['start', 'primary', 'start']]};
 }
 
 /** The window over a move: `start()` begins it and resolves to its answer; `draw(now)` shows where it is. */
@@ -134,7 +141,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
   const place = find('hosted-move'), line = find('hosted-move-line'), heard = listen(pilot, find, question);
   if (heard.shown) { place?.replaceChildren(); if (line) line.textContent = ''; heard.progress = () => {}; }   // drawn before: nothing of the other sign-in stays
   heard.shown = true;
-  const {offered = false, back = false, ask = false, now = {state: 'start'}, notionChanged, notice = ''} = await pilot.moveData?.().catch(() => ({})) || {};
+  const {offered = false, back = false, local = false, ask = false, now = {state: 'start'}, notionChanged, notice = ''} = await pilot.moveData?.().catch(() => ({})) || {};
   // After the move: what Notion got since. `notionChanged` undefined: nothing to say; null: the newest check failed, which is never "nothing changed".
   const since = notionChanged === undefined ? '' : notionChanged === null ? say('notionUnknown') : notionChanged ? say('notionChanged', {count: notionChanged}) : say('notionNone');
   const told = notice ? say(notice) : since;
@@ -145,12 +152,12 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     return null;
   }
   if (!offered) return null;
-  const word = toward(back);
+  const word = toward(back, local);
   let at = now, owed = ask;   // owed: the yes is not with our site yet
   let again = false;   // our site asked for the yes again: the next try puts the question first
   const open = async () => {
     if (owed && await question(wholeWords()) !== true) return;
-    popup.open({...at, back, refused: notice === 'refusedMove'});
+    popup.open({...at, back, local, refused: notice === 'refusedMove'});
   };
   const press = button('', back ? 'secondary' : 'primary', open);
   const show = next => {
@@ -159,7 +166,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     press.textContent = at.state === 'start' ? word('button') : say(at.state === 'stopped' ? 'again' : 'open');
     line.textContent = at.state === 'done' && at.unconfirmed && !back ? say('unconfirmed') : at.state === 'copying' || at.state === 'checking' ? say(back ? 'backLineCopying' : 'lineCopying', {percent: at.story?.percent || 0}) : at.state === 'stopped' ? word('lineStopped') : told;
     place.replaceChildren(...(at.state === 'done' ? [] : [press]));
-    popup.draw({...at, back, refused: notice === 'refusedMove'});
+    popup.draw({...at, back, local, refused: notice === 'refusedMove'});
   };
   const begin = async () => {
     if (again) {
@@ -179,12 +186,12 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
   const drop = async () => {
     if (!(await pilot.moveDataCancel().catch(() => null))?.ok) return show({...at, failed: true});
     show({state: 'start'});
-    popup.draw({state: 'cancelled', back});
+    popup.draw({state: 'cancelled', back, local});
     if (!(await pilot.moveData().catch(() => null))?.offered) place.replaceChildren();   // no longer offered here: no button that only leads to "stopped"
   };
   const popup = moveWindow({start: begin, drop});
   heard.progress = next => {
-    if (next.confirmed) { popup.draw({state: 'done', back, story: at.story, endedAt: at.endedAt}); heard.redraw(); }   // asked again since, and our server has answered
+    if (next.confirmed) { popup.draw({state: 'done', back, local, story: at.story, endedAt: at.endedAt}); heard.redraw(); }   // asked again since, and our server has answered
     else if (['copying', 'checking'].includes(at.state)) show({...at, ...next});
   };
   show(at);

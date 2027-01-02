@@ -293,3 +293,11 @@ test('a record our servers would not take is named, with its word or its size wh
   assert.match(stopped(long), /Acme · SRE holds more text/);
   assert.match(stopped(unknown), /still on Notion and nothing was lost\. Try again to go on from here.*Acme · SRE/s);
 });
+
+test('from this computer the window never names Notion, and asks for no other place to be stopped', () => {
+  for (const now of [{state: 'start'}, {state: 'stopped', reason: 'differs'}, {state: 'stopped', reason: 'offline', cancel: true}, {state: 'done'}, {state: 'cancelled'}]) {
+    const view = viewOf({...now, local: true});
+    assert.doesNotMatch(words(view), /Notion/, now.state);
+    assert.ok(!view.tick, now.state);
+  }
+});
