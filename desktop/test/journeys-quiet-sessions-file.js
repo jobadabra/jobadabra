@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as terminals from '../lib/terminals.js';
+import {flushPending, timing} from '../lib/private-file.js';
+import {writeSessions} from '../lib/sessions-file.js';
 
 test('a form waits for the person and the app saves again: sessions.json stays byte for byte; a real change is written', () => {
   terminals._reset();
@@ -23,4 +25,32 @@ test('a form waits for the person and the app saves again: sessions.json stays b
   terminals.saveNow();
   assert.notEqual(fs.readFileSync(file, 'utf8'), first);
   terminals._reset();
+});
+
+const record = (id, more) => ({id, status: 'done', savedAt: new Date().toISOString(), ...more});
+const tempFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-quiet-save-')), 'sessions.json');
+const later = () => { const until = Date.now() + 5; while (Date.now() < until); };
+
+test('while a session runs the saved time stays fresh: a restart reads it as when the session stopped', () => {
+  const file = tempFile();
+  writeSessions(file, [record('running', {status: 'running'})]);
+  const first = fs.readFileSync(file, 'utf8');
+  later();
+  writeSessions(file, [record('running', {status: 'running'})]);
+  assert.notEqual(fs.readFileSync(file, 'utf8'), first);
+});
+
+test('a save still waiting for a held file is replaced by a newer one that matches the disk, so it never brings a removed session back', context => {
+  const file = tempFile(), platform = process.platform, rename = fs.renameSync, tries = timing.briefTries;
+  writeSessions(file, []);
+  Object.defineProperty(process, 'platform', {value: 'win32'});
+  timing.briefTries = 1;
+  context.after(() => { Object.defineProperty(process, 'platform', {value: platform}); timing.briefTries = tries; });
+  const held = context.mock.method(fs, 'renameSync', () => { throw Object.assign(new Error('held'), {code: 'EPERM'}); });
+  writeSessions(file, [record('removed')]);   // waits: the file is held
+  writeSessions(file, []);                    // removed again, and the disk already says so
+  held.mock.restore();
+  assert.equal(fs.renameSync, rename);
+  flushPending();
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), []);
 });

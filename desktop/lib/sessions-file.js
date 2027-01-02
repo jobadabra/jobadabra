@@ -1,7 +1,7 @@
 // Writing sessions.json (lib/terminals.js): only when something in it changed, and never fewer records without keeping the file as it was.
 import fs from 'node:fs';
 import {log as appLog} from './log.js';
-import {writePrivate} from './private-file.js';
+import {savePending, writePrivate} from './private-file.js';
 
 // A record that leaves this file leaves the app: the list is the app's only copy of a session (its transcript and
 // statistics live elsewhere, but "which sessions do I have" does not). So when a save would write *fewer* records
@@ -18,7 +18,9 @@ function keepPrevious(file, next) {
   } catch { /* no file, or not ours: nothing to keep */ }
 }
 // Why (2 Jan 2027, the owner's move): `savedAt` is new at every save, so the file changed with nothing changed, about every 30 s, and a move's comparison of it never came out equal.
+// Not so while a session runs (a restart reads `savedAt` as when it stopped), nor while a save waits for a held file (it would write older records over these).
 function unchanged(file, next) {
+  if (savePending(file) || next.some(record => record.status === 'running')) return false;
   const bare = records => JSON.stringify(records.map(({savedAt, ...record}) => record));
   try { return bare(JSON.parse(fs.readFileSync(file, 'utf8'))) === bare(next); } catch { return false; }
 }
