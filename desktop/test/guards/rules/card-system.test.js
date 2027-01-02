@@ -19,6 +19,7 @@ const NOT_A_CARD = {
   'gallery.js': 'the component gallery shows every button kind',
   'claude-offer.js': 'Cancel a pending Claude offer, a row of the session page',
   'pages/actions-board.js': 'Cancel a queued task on the Actions board',
+  'pages/welcome-sign-in.js': 'the Welcome sign-in dialog: Cancel closes it, nothing on this computer is saved by it',
   'pages/linkedin-import.js': 'the Import from LinkedIn dialog: Cancel ends the sign-in wait, Add is its own step (nothing is saved before it)',
   'pages/employers-paste.js': 'the Add employers dialog',
   'pages/phone-connect.js': 'the dialog that connects an iPhone: Cancel stops showing the code (nothing is saved before Allow)',

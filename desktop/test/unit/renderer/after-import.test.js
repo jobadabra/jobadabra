@@ -1,7 +1,8 @@
 // Focus → "Your data is back": only what the person used and is still missing is listed (renderer/after-import-model.js), and every row has its words in each language.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {leftToReconnect} from '../../../renderer/after-import-model.js';
+import {ADOPT} from '../../../renderer/adopt-switch.js';
+import {leftToReconnect, opensAi} from '../../../renderer/after-import-model.js';
 import {messages} from '../../../i18n/catalogs/pages/after-import.js';
 
 const settings = {afterImport: {mode: true, times: true}, lastMailOkAt: '2026-12-20T08:00:00Z', telegramChatId: '1'};
@@ -39,4 +40,18 @@ test('every row has its line in all seven languages, and a title unless it is a 
     for (const id of ['ai', 'notion', 'cv', 'gmail', 'telegram', 'always', 'mode', 'times']) assert.ok(words[`${id}Text`], `${locale} ${id}`);
     for (const id of ['cv', 'always', 'mode', 'times']) assert.ok(words[`${id}Title`], `${locale} ${id}`);
   }
+});
+test('a moved account\'s backup on a computer that is not signed in says so first, until it signs in', () => {
+  const moved = {store: 'server', afterImport: {mode: false, times: false}}, known = {hasCv: true, aiWorks: true};
+  assert.deepEqual(leftToReconnect({settings: moved, ...known}), [], 'switched off: Settings would show no sign-in to point at');
+  ADOPT.on = true;
+  assert.deepEqual(leftToReconnect({settings: moved, ...known}), ['account']);
+  assert.deepEqual(leftToReconnect({settings: moved, secrets: {JOBADABRA_DEVICE_TOKEN: true}, ...known}), []);
+  ADOPT.on = false;
+});
+
+test('the AI setting opens by itself only right after a new computer took the data, and only with no working AI', () => {
+  assert.equal(opensAi({afterImport: {aiStep: true}}, ['ai', 'cv']), true);
+  assert.equal(opensAi({afterImport: {aiStep: true}}, ['cv']), false);
+  assert.equal(opensAi({afterImport: {servers: true}}, ['ai']), false);
 });

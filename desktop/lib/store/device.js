@@ -35,6 +35,9 @@ export async function offered(storage, {fetcher = fetch, key = installKey} = {})
   return !!proof && (await ask(fetcher, '/api/device', {method: 'GET', headers: siteHeaders(storage, proof)})).offered === true;
 }
 
+/** Whether the site offers sign-in to a computer it does not know (Welcome, before setup). Asked with no key, so looking at Welcome registers nothing; no answer is no. */
+export const offeredToAnyone = async ({fetcher = fetch} = {}) => !siteOffForUser() && (await ask(fetcher, '/api/device', {method: 'GET'})).offered === true;
+
 /** Asks for a code to be mailed to `email`. -> {ok, minutes, ask}; `ask` goes back with the code. */
 export const start = (email, {fetcher = fetch, language} = {}) => ask(fetcher, '/api/device/start', {body: {email: email.trim(), ...(language && {language})}});
 
