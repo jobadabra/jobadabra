@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
+import {ADOPT} from '../../../lib/adopt-moved.js';
 import {registerAccountDevices} from '../../../lib/account-devices-handlers.js';
 
 const DEVICES = [{id: 'here', this: true}, {id: 'there', this: false}];
@@ -94,4 +95,14 @@ test('signing this computer out drops a half move first, while still signed in',
   const one = setup({half: true});
   await one.sign('here');
   assert.deepEqual(one.did.slice(0, 3), ['half move dropped, signed in: true', 'drop', 'signOut']);
+});
+
+test('with new computers switched on, another device is asked about too, and Cancel keeps it', async () => {
+  ADOPT.on = true;
+  try {
+    const one = setup({response: 1});
+    assert.deepEqual(await one.sign('there'), {ok: false, cancelled: true});
+    assert.equal(one.did.length, 0);
+    assert.match(one.asked[0].detail, /Forms it queued on our servers are stopped/);
+  } finally { ADOPT.on = false; }
 });

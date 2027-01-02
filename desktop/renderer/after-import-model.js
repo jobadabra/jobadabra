@@ -27,3 +27,6 @@ export function leftToReconnect({settings = {}, secrets = {}, hasCv = false, aiW
 
 /** Whether to open the AI setting by itself: once, on a computer that has just taken the account's data (lib/adopt-moved.js sets `aiStep`) and has no working AI. */
 export const opensAi = (settings, ids) => !!settings?.afterImport?.aiStep && ids.includes('ai');
+
+/** The words under a row: after a sign-in (lib/adopt-moved.js) no backup was involved, so the CV line says where it is not. */
+export const rowText = (id, settings) => (id === 'cv' && settings?.afterImport?.signedIn ? 'cvAccountText' : `${id}Text`);

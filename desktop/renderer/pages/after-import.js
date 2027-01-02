@@ -5,7 +5,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
 import {icon} from '../icons.js';
-import {leftToReconnect, opensAi} from '../after-import-model.js';
+import {leftToReconnect, opensAi, rowText} from '../after-import-model.js';
 import {usingFree} from '../ai-engine-view.js';
 import {inNotion, storeName} from '../store-words.js';
 import {shared} from './shared.js';
@@ -46,7 +46,7 @@ export function reconnectCard(ids, hide) {
     const row = ROWS[id], item = el('li', `focus-item tone-${row.off ? 'neutral' : 'info'}`), body = el('div', 'focus-body'), top = el('div', 'focus-top'), actions = el('div', 'focus-actions'), name = row.name || (id === 'notion' ? storeName() : word(`${id}Title`));
     item.dataset.row = id;
     top.append(el('span', 'focus-headline', name), ...(row.off ? [pill(t('pagesCommon.off'), 'neutral', {dot: true})] : []));
-    body.append(top, el('div', 'focus-meta muted small', word(`${id}Text`)));
+    body.append(top, el('div', 'focus-meta muted small', word(rowText(id, shared.state?.settings))));
     const go = Object.assign(el('button', id === ids[0] && !row.off ? 'primary' : 'secondary', row.go()), {type: 'button'});
     go.setAttribute('aria-label', `${row.go()}: ${name}`);
     go.addEventListener('click', row.run);

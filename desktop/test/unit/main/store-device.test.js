@@ -22,7 +22,7 @@ const TOKEN = `DT1.dev_${'a'.repeat(32)}.${'b'.repeat(64)}`;
 test('a code signs this computer in; the token and the account id are only in the secrets', async () => {
   const one = storage(), {calls, fetcher} = site({body: {ok: true, minutes: 10, ask: 'q'}}, {body: {ok: true, token: TOKEN, device: 'dev_x', account: 'acc_made_up'}});
   const asked = await device.start(' A@b.c ', {fetcher});
-  assert.deepEqual(await device.verify(one, {email: ' A@b.c ', code: ' 123456 ', ask: asked.ask}, {fetcher, name: 'Demo Mac'}), {ok: true});
+  assert.deepEqual(await device.verify(one, {email: ' A@b.c ', code: ' 123456 ', ask: asked.ask}, {fetcher, name: 'Demo Mac', key: async () => ''}), {ok: true});
   assert.deepEqual(calls[1].body, {email: 'A@b.c', code: '123456', ask: 'q', kind: device.KIND, name: 'Demo Mac'});
   assert.ok(calls.every(call => call.url.startsWith('https://www.jobadabra.top/api/device/') && call.redirect === 'error'));
   assert.deepEqual(device.signedIn(one), {token: TOKEN, account: 'acc_made_up'});
@@ -31,7 +31,7 @@ test('a code signs this computer in; the token and the account id are only in th
 
 test('a refused code, an unreachable site and an odd answer sign nothing in', async () => {
   for (const answer of [{status: 400, body: {ok: false, error: 'wrong'}}, new Error('offline'), {body: {ok: true}}, {body: {ok: true, token: TOKEN}}]) {
-    const one = storage(), got = await device.verify(one, {email: 'a@b.c', code: '1', ask: 'q'}, {fetcher: site(answer).fetcher});
+    const one = storage(), got = await device.verify(one, {email: 'a@b.c', code: '1', ask: 'q'}, {fetcher: site(answer).fetcher, key: async () => ''});
     assert.equal(got.ok, false);
     assert.equal(device.signedIn(one).token, '');
   }
@@ -67,4 +67,12 @@ test('signing out tells the site and removes the token, also when the site canno
     assert.equal(device.signedIn(one).token, '');
     assert.ok(device.signedIn(one).account, 'the account id stays: it names the cache with the unsent changes');
   }
+});
+
+test('signing in carries this computer\'s proof, so that it can be switched off if it is lost', async () => {
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-proof-')), {encrypt: v => v, decrypt: v => v});
+  let sent;
+  const fetcher = async (url, init) => { sent = init.headers; return new Response(JSON.stringify({ok: true, token: 'DT1.a.b', account: 'acc'})); };
+  await device.verify(storage, {email: 'a@example.com', code: '123456', ask: 'x'}, {fetcher, key: async () => 'JPF1.made.up'});
+  assert.equal(sent['x-api-key'], 'JPF1.made.up');
 });
