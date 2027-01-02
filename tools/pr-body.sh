@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The description of a PR that tools/ship.sh opens (owner, 12 Oct 2026: "I have 2-5 seconds to look at it; not an essay"). Guard (image URLs load): tests/tooling/ci/test_pr_images.py.
 #   tools/pr-body.sh <base> [--body=<file>]   prints the body for the commits <base>..HEAD
-# Top: the session's 5-second summary (--body=<file>, template tools/pr-body-template.md: an emoji verdict line, **Why**, **Unblocks**, the coloured impact table, a few short bullets, a Before/After table, images when a screen changed: refused without them, and only in a | What changed | Before | After | row), else the first subject.
+# Top: the session's 5-second summary (--body=<file>, template tools/pr-body-template.md: an emoji verdict line, **Why**, **Unblocks**, How we got here, the coloured impact table, a few short bullets, a Before/After table, images when a screen changed: refused without them, and only in a | What changed | Before | After | row), else the first subject.
 # Then a table of the trailers' facts (pool row, rung, fixture, ...). The commit messages are folded in a <details>, never above it.
 set -euo pipefail
 base="${1:?usage: tools/pr-body.sh <base> [--body=<file>]}"; summary=""
@@ -11,6 +11,9 @@ for arg in "${@:2}"; do case "$arg" in --body=*) summary="${arg#--body=}" ;; esa
 if [ -n "$summary" ] && [ -s "$summary" ]; then
   grep -qiE '\*\*why\b' "$summary" || { echo 'pr-body: the summary has no "**Why:**" line: say how we decided this is needed (the incident, measurement or owner request behind it)' >&2; exit 2; }
   grep -qiE '^\|.*\bBefore\b.*\|.*\bAfter\b' "$summary" || { echo 'pr-body: the summary has no Before/After table: | | Before | After | with the measured or seen difference' >&2; exit 2; }
+  # How we got here (owner, 3 Jan 2027: "every PR is explained how we got to create it? How did we find that issue? ... At least 2-3 chains of a chain of events"). CI does not ask for it, so open PRs stay green.
+  links="$(awk '/^(#+ [^ ]* |#+ |\*\*)How we got here/{on=1;next} on && /^[0-9]+\. +[^< ]/{n++;next} on && NF && !/^[ <]/{exit} END{print n+0}' "$summary")"
+  [ "$links" -ge 3 ] || { printf '%s\n' "pr-body: the summary needs a \"### 🧭 How we got here\" list of at least 3 links (found $links), one short sentence each, real events only:" '  1. what happened first and who or what noticed it (date, link)' '  2. what we found when we looked' '  3. why that led to this PR' >&2; exit 2; }
   # Impact, in colour, per area (owner, 15 Oct 2026: "drop the chart, hard to read; more visual presence, colours and emoji; the impact, how it helps,
   # what it unblocks, which category it improves"). Template: tools/pr-body-template.md. Required: a verdict line starting with an emoji, an "**Unblocks:**" line,
   # and the impact table: one row per area, rated 🟢 High · 🟡 Medium · ⚪ Low · — None, with how. Missing a part: refused, naming it.

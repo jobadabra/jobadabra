@@ -97,6 +97,11 @@ export function prBody(rows, notes) {
 
 **Unblocks:** nothing waits on it.
 
+### 🧭 How we got here
+1. Reviews left low notes on pull requests that were merged without waiting for them.
+2. The review-notes job read them and checked each against today's code.
+3. So this PR carries the ones it could fix, listed below.
+
 ---
 
 ### 📊 Impact

@@ -17,6 +17,11 @@ SUMMARY = '''🟢 The thing works for you
 **Why:** the owner asked.
 **Unblocks:** the next step.
 
+### 🧭 How we got here
+1. The owner saw it.
+2. We found why.
+3. So this fixes it.
+
 | Area | Impact | How |
 |---|---|---|
 | 👤 Real users | 🟡 Medium | they get it |
@@ -53,6 +58,19 @@ old body
 </details>
 
 ''' + FOOT + '\n'
+
+
+class HowWeGotHere(unittest.TestCase):
+    def test_too_few_links_are_refused_and_three_accepted(self):
+        two = SUMMARY.replace('3. So this fixes it.\n', '')
+        for text, code in ((two, 2), (SUMMARY, 0)):
+            with tempfile.NamedTemporaryFile('w', suffix='.md', delete=False) as summary:
+                summary.write(text)
+            run = subprocess.run(['bash', str(ROOT / 'tools/pr-body.sh'), 'HEAD~1', f'--body={summary.name}'], cwd=ROOT, capture_output=True, text=True, encoding='utf-8')
+            os.unlink(summary.name)
+            self.assertEqual(run.returncode, code, run.stderr)
+        self.assertIn('### 🧭 How we got here', run.stdout)
+        self.assertIn('### 📊 Impact', run.stdout)
 
 
 def load(name, file):

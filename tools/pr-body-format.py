@@ -81,9 +81,12 @@ def drop_generated_tail(lines):
     return kept
 
 
+HOW = re.compile(r'^(#{2,4} (🧭 )?|\*\*)How we got here')
+
+
 def lay_out(text, repo=''):
     lines = style_before_after(drop_generated_tail(text.rstrip('\n').split('\n')))
-    if any(line.startswith('### ') or line.startswith('## ') for line in lines[1:]):
+    if any((line.startswith('### ') or line.startswith('## ')) and not HOW.match(line) for line in lines[1:]):   # the story's own heading is part of the shape
         return '\n'.join(link_runs(line, repo) for line in lines) + '\n'   # the author laid it out already: links only
     out, used, note, first = [], set(), [], True
     for line in lines:
@@ -100,6 +103,9 @@ def lay_out(text, repo=''):
         if note:   # the Why/Unblocks/Root cause/Design lines end: one callout each
             out += panels(note) + ['']
             note = []
+        if HOW.match(line):
+            out += ['---', '', '### 🧭 How we got here', '']
+            continue
         if line.startswith(('No screenshots:', 'No visual:', 'No visible change:')):
             out.append('<sub>📷 ' + line + '</sub>')
             continue
