@@ -52,6 +52,19 @@ export function gapsOf({trace, debug} = {}) {
 const rowsOf = ({trace} = {}) => (Array.isArray(trace) ? trace : []).slice(0, 200).map(row => ({label: words(row?.label, 300), source: words(row?.source, 60), outcome: words(row?.outcome, 10), reason: words(row?.reason, 200), low: words(row?.low, 200), category: words(row?.category, 30), ...(Array.isArray(row?.options) && !row.multiple && {options: row.options.slice(0, 300).map(option => words(option, 150)).filter(Boolean)}), fact: words(row?.fact, 30)}));
 const HEARD = ['/extension/event', '/extension/review'];   // read for what they report; nothing to answer
 
+const plain = text => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/** The row of `rows` that asks `label`'s question: the same words, or (a long one cut short) the same words from the start. */
+export const told = (rows, label) => { const words = plain(label); return rows.find(row => plain(row.label) === words) || rows.find(row => words.length > 30 && plain(row.label).length > 30 && words.startsWith(plain(row.label))); };
+
+// A private answer the person typed on their phone (`job.private`: [{label, value}]) is typed into its own field by this server and never asked of the AI: the field leaves the ask, the value joins the reply.
+function split(body, own) {
+  const mine = own.length ? (body?.fields || []).map(field => [field, told(own, field.label)]).filter(([, one]) => one) : [];
+  if (!mine.length) return {rest: body, theirs: []};
+  const ids = new Set(mine.map(([field]) => field.field)), others = rows => (Array.isArray(rows) ? rows.filter(row => !ids.has(row.field) && !told(own, row.label)) : rows);
+  return {rest: {...body, fields: others(body.fields), ...(body.filled && {filled: others(body.filled)}), ...(body.kit_drafts && {kit_drafts: others(body.kit_drafts)})},
+    theirs: mine.map(([field, one]) => ({field: field.field, value: one.value, category: 'demographic', use: 'fill', confidence: 'high'}))};
+}
+
 /**
  * Start the night's stand-in for the desktop app. -> {port, close, outcome(url), asked, …}; `answer`, `pageKind`, `pickChoice`, `dismissPopup`, `cookieButtons`: the night's AI (night-answering.mjs); `log`: the run's log.
  * A route nothing answers gets {} and is logged; `batch` comes from the site and is all the data served.
@@ -85,9 +98,10 @@ export async function createStandIn(batch, {answer = null, background = null, pa
     '/extension/run': () => ({ok: true, id: 'night-run'}),
     '/extension/answer': async (port, url, body) => {
       answered++;
-      const done = answer ? await open('answers', () => answer(body)) : {answers: [], usd: 0};
-      if (body?.url && Array.isArray(done?.answers)) keepSaid(body, done.answers);
-      return done;
+      const {rest, theirs} = split(body, (jobOf(body?.url) || ledJob(body?.url))?.private || []);
+      const done = answer ? await open('answers', () => answer(rest)) : {answers: [], usd: 0};
+      if (rest?.url && Array.isArray(done?.answers)) keepSaid(rest, done.answers);   // the person's private ones are never kept
+      return theirs.length ? {...done, answers: [...(done?.answers || []), ...theirs]} : done;
     },   // the night's AI (night-ai.mjs) when the batch has facts; otherwise the questions the kit and the rules do not cover stay open
     '/extension/me': (port, url) => {
       const job = jobs.get(key(url)) || ledJob(url);
