@@ -42,8 +42,10 @@ export const offeredToAnyone = async ({fetcher = fetch} = {}) => !siteOffForUser
 export const start = (email, {fetcher = fetch, language} = {}) => ask(fetcher, '/api/device/start', {body: {email: email.trim(), ...(language && {language})}});
 
 /** Gives the code. On success this computer is signed in: its token is kept. -> {ok} or {ok: false, status, error} ('expired', 'wrong', 'locked', 'devices'…). */
-export async function verify(storage, {email, code, ask: asked}, {fetcher = fetch, name = os.hostname()} = {}) {
-  const got = await ask(fetcher, '/api/device/verify', {body: {email: email.trim(), code: String(code).trim(), ask: asked, kind: KIND, name: name.slice(0, 60) || 'Computer'}});
+export async function verify(storage, {email, code, ask: asked}, {fetcher = fetch, name = os.hostname(), key = installKey} = {}) {
+  // This computer's proof goes along, so that signing it out later, if it is lost, also stops what runs on our servers under it. No proof, and the sign-in goes on.
+  const proof = await key(storage, fetcher).catch(() => '');
+  const got = await ask(fetcher, '/api/device/verify', {...(proof && {headers: siteHeaders(storage, proof)}), body: {email: email.trim(), code: String(code).trim(), ask: asked, kind: KIND, name: name.slice(0, 60) || 'Computer'}});
   if (!got.ok) return got;
   if (typeof got.token !== 'string' || !got.token.startsWith('DT1.') || typeof got.account !== 'string' || !got.account) return {ok: false, status: 200, error: ''};
   storage.setSecret(TOKEN, got.token);
