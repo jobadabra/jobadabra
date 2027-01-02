@@ -22,7 +22,7 @@ function laterTurn() {   // the task waits until go() is called: another task ho
   return {lines, work, go: () => go(), finished};
 }
 
-test('a page that comes back before the pass gets its turn is kept, and the pass ends as soon as its turn comes', async t => {
+test('a page that comes back before the pass gets its turn is kept, and the pass ends as soon as its turn comes', {timeout: 60000}, async t => {   // the limit is only a backstop for a hang
   t.mock.timers.enable({apis: ['setTimeout']});   // no time passes: only its turn can end the pass
   const storage = storageWith({}), lane = laterTurn();
   await queue(storage, {run, work: lane.work});
@@ -33,7 +33,7 @@ test('a page that comes back before the pass gets its turn is kept, and the pass
   assert.ok(lane.lines.includes('  ▸ stopped · Coop · no jobs found'), lane.lines.join('|'));
 });
 
-test('a site the browser never answers for ends the pass with its reason, in seconds', async t => {
+test('a site the browser never answers for ends the pass with its reason, in seconds', {timeout: 60000}, async t => {
   t.mock.timers.enable({apis: ['setTimeout']});
   const storage = storageWith({}), lane = laterTurn();
   await queue(storage, {run, work: lane.work, siteMs: 30});
