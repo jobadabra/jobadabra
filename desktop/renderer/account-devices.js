@@ -24,6 +24,23 @@ function row(device, sign) {
   return node;
 }
 
+// An iPhone allowed to use the data (a computer signed it in to nothing, so there is nothing to sign out): Manage opens Connections → iPhone's own window.
+function phoneRow(phone, manage) {
+  const node = el('div', 'aon-row');
+  node.dataset.phone = '';
+  const text = el('div', 'aon-text'), head = el('div', 'aon-title');
+  head.append(el('b', '', phone.name));
+  text.append(head, el('p', 'muted small', t('accountDevices.allowed', {date: date(phone.allowed, {dateStyle: 'medium'})})));
+  const actions = el('div', 'aon-actions'), button = el('button', 'secondary', t('pagesCommon.manage'));
+  button.type = 'button';
+  button.addEventListener('click', manage);
+  actions.append(button);
+  node.append(tile('smartphone', 'neutral'), text, actions);
+  return node;
+}
+
+const openPhone = () => import('./pages/phone-connect.js').then(page => page.openPhones());
+
 const link = (words, press) => {
   const node = el('a', 'link', words);
   node.href = '#';
@@ -115,7 +132,7 @@ export function signInForm(signIn, done, known = '') {
 }
 
 /** The card for what `accountDevices` answered, or null when there is nothing to show. `sign(id, button)` signs one out. */
-export function devicesBlock(state, sign, note = '', form = null) {
+export function devicesBlock(state, sign, note = '', form = null, manage = openPhone) {
   const offered = !state?.signedIn && state?.offered && form;
   if (!state?.signedIn && !offered && !note) return null;
   const block = el('div', 'aon-devices');
@@ -123,7 +140,7 @@ export function devicesBlock(state, sign, note = '', form = null) {
   if (state?.signedIn) {
     const card = el('div', 'setting panel');
     card.id = 'setting-account';
-    card.append(...head('laptop', t('accountDevices.title'), state.ok ? t('accountDevices.lead') : t('accountDevices.loadFailed')), ...state.devices.map(device => row(device, sign)));
+    card.append(...head('laptop', t('accountDevices.title'), state.ok ? t('accountDevices.lead') : t('accountDevices.loadFailed')), ...state.devices.map(device => row(device, sign)), ...(state.phones || []).map(phone => phoneRow(phone, manage)));
     block.append(card);
   }
   if (note) block.append(el('p', 'small', plainError(note)));
