@@ -8,6 +8,7 @@ import path from 'node:path';
 import {createStorage} from '../../../lib/storage.js';
 import {FOLDER} from '../../../lib/home-move.js';
 import {holds} from '../../../lib/notion-sent-look.js';
+import {moveBackToThisComputer} from '../../../lib/server-move-back.js';
 import {moveToOurServers, offered, standing} from '../../../lib/server-move.js';
 import {WHOLE_WORDS} from '../../../lib/store-consent.js';
 import {cacheFolder} from '../../../lib/store/server.js';
@@ -56,4 +57,19 @@ test('refused at the commit: the data is on this computer again, not Notion', as
   const done = await moveToOurServers(storage, options);
   assert.deepEqual([done.ok, storage.settings().store, standing(storage).from], [false, 'sqlite', 'sqlite']);
   assert.deepEqual(localUntouched(storage), ['the local data', 'the local profile']);
+});
+
+test('moved back: the account\'s data is this computer\'s home, the copy from before the move is set aside whole, and it can move again', async () => {
+  const storage = home(), there = world(storage);
+  assert.equal((await moveToOurServers(storage, there.options)).ok, true);
+  const run = async () => {
+    fs.mkdirSync(path.join(storage.path(FOLDER), 'texts'), {recursive: true});
+    fs.writeFileSync(path.join(storage.path(FOLDER), 'tracker.sqlite'), 'from the account');
+    fs.writeFileSync(path.join(storage.path(FOLDER), 'texts', 'profile.md'), 'the profile from the account');
+    return {code: 0, stdout: JSON.stringify(DONE)};
+  };
+  const done = await moveBackToThisComputer(storage, {...there.options, run, level: async () => ({failed: []})});
+  assert.deepEqual([done.ok, storage.settings().store, localUntouched(storage)], [true, 'sqlite', ['from the account', 'the profile from the account']]);
+  assert.deepEqual(['data/tracker.sqlite', 'profile.md'].map(name => fs.readFileSync(path.join(done.backup, name), 'utf8')), ['the local data', 'the local profile']);
+  assert.equal(offered(storage), true);
 });
