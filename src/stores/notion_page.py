@@ -73,10 +73,10 @@ def files_seen(tracker):
     return tracker.__dict__.setdefault('_files_seen', {})
 
 
-# The skip below, off with False (every page is then read). It rests on one thing Notion's documentation does not say: that adding or editing a block moves its
+# The skip below. OFF until the page test is done (the Coordinator, 2 Jan 2027): with False every page is read. It rests on one thing Notion's documentation does not say: that adding or editing a block moves its
 # PAGE's last_edited_time and last_edited_by. https://developers.notion.com/reference/page only says "Date and time when this page was updated" (read 2 Jan 2027),
 # and the block's own times are defined apart (https://developers.notion.com/reference/block). To be settled on one made-up page of a real workspace.
-SKIP_UNTOUCHED = True
+SKIP_UNTOUCHED = False
 
 
 def untouched(tracker):

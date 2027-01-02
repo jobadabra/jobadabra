@@ -106,6 +106,7 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertEqual(self.mac.texts.get('profile'), 'About me\n\n[https://example.com/me](https://example.com/me)')
         self.assertEqual((done['ok'], done['left']), (True, []))
 
+    @mock.patch.object(notion_page, 'SKIP_UNTOUCHED', True)
     def test_a_found_job_nobody_touched_is_not_asked_for_and_one_typed_on_is(self):
         untouched, typed = (self.notion.matches.upsert({'url': f'{URL}/{n}', 'title': 'SRE', 'company': 'Acme'})['id'] for n in (1, 2))
         self.write(typed, {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': 'Ask about on-call'}}]}})
