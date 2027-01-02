@@ -4,7 +4,7 @@ import '../i18n/account-devices.js';
 import '../i18n/screens-helpers.js';
 import {getLocale, t} from '../i18n/index.js';
 import {log as appLog} from './log.js';
-import {adoptMoved} from './adopt-moved.js';
+import {ADOPT, adoptMoved} from './adopt-moved.js';
 import {dropStoppedMove} from './drop-stopped-move.js';
 import {registerAccountSync} from './account-sync-handlers.js';
 import * as device from './store/device.js';
@@ -58,6 +58,8 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
       buttons: [t('accountDevices.adoptYes'), t('accountDevices.adoptNo')], defaultId: 0, cancelId: 1})).response === 0;
     try { if (await adopt(storage, {ask}) === 'adopted') getWindow()?.reload(); } catch (error) { appLog('account', 'the data on our servers was not taken', {error: String(error?.code || error?.name || 'error')}); }
   };
+  // Welcome's "Sign in" (renderer/pages/welcome-sign-in.js): only while taking the account's data is switched on and the site offers it to an unknown computer.
+  ipcMain.handle('welcomeSignIn', async () => !DEMO && ADOPT.on && !calls.signedIn(storage).token && calls.offeredToAnyone());
   ipcMain.handle('accountSignIn', async (_, step, body = {}) => {
     if (DEMO) return {ok: false, message: t('accountDevices.offline')};
     const email = String(body.email || '').slice(0, 200), code = String(body.code || '').slice(0, 12), asked = String(body.ask || '').slice(0, 64);

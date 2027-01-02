@@ -49,6 +49,7 @@ import {init as focus} from './pages/focus.js';
 import {askStoredWith} from './cloud-consent-ask.js';
 import {askStored, init as restorePage} from './pages/restore.js';
 import {init as restoreNotice} from './pages/restore-notice.js';
+import {init as welcomeSignIn} from './pages/welcome-sign-in.js';
 import {init as afterImport} from './pages/after-import.js';   // what to reconnect after a backup was imported
 import {init as feedback} from './pages/feedback.js';
 import {init as logs} from './pages/logs.js';
@@ -182,7 +183,7 @@ reports();
 await focus();
 afterImport();
 restorePage(); askStoredWith(askStored);
-restoreNotice();
+restoreNotice(); welcomeSignIn();
 await feedback();
 await logs();
 await happened();

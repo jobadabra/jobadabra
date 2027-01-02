@@ -24,6 +24,7 @@ const take = (storage, more = {}) => {
 test('asked, then the account is this computer\'s home as after a move', async () => {
   const storage = fresh();
   assert.deepEqual(await take(storage), {answer: 'adopted', asked: 1, store: 'server'});
+  assert.equal(storage.settings().setupDone, true, 'a new computer is not sent through setup over the account\'s data');
   assert.deepEqual(storage.settings().serverMove, {id: 'move-0001', account: 'acc_one', to: 'server', state: 'done'});
 });
 test('a no, the switch off, and an account that is not surely moved change nothing', async () => {
