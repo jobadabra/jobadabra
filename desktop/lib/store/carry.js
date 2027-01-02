@@ -23,6 +23,18 @@ const json = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** -> {files: name -> sha256, unread: names (a file, or a folder) that are there but would not be read: a lock, antivirus, a bad disk}. Only "not there" means removed. */
+/** The search row: config/search.json, and the daily applications target from config/preferences.json. The site reads and writes it there (its Focus and the phone's goal button).
+ * Why (3 Jan 2027): only search.json went up, so the phone counted toward 5 while the Mac said 20, and a goal set on the phone never reached the Mac. */
+function searchRow(storage) {
+  const file = name => path.join(storage.dir, 'config', name), write = (name, value) => storage.writeText(path.join('config', name), `${JSON.stringify(value, null, 2)}\n`);
+  const search = json(file('search.json')), target = json(file('preferences.json'))?.daily_applications_target;
+  return {data: search && target ? {...search, preferences: {daily_applications_target: target}} : search, apply: ({preferences: theirs, ...rest}) => {
+    write('search.json', rest);
+    const held = json(file('preferences.json'));   // a lost file is left for the account's whole one to come back (lost-settings.js)
+    if (held && theirs?.daily_applications_target) write('preferences.json', {...held, daily_applications_target: theirs.daily_applications_target});
+  }};
+}
+
 /** The rows as this Mac says them now: id -> {data, apply(theirs), join(theirs), empty(data): nothing to say on a first look}. `boards`: the added boards, or undefined. */
 function rows(storage, boards) {
   const settings = storage.settings(), verdicts = settings.questionVerdicts || {};
@@ -35,7 +47,7 @@ function rows(storage, boards) {
     .map(each => ({question: each.question, said: String(each.whole ?? each.after)}));
   const union = (a, b) => [...new Map([...a, ...b].map(each => [JSON.stringify(each), each])).values()];
   return {
-    search: {data: json(path.join(storage.dir, 'config', 'search.json')), apply: theirs => storage.writeText(path.join('config', 'search.json'), `${JSON.stringify(theirs, null, 2)}\n`)},
+    search: searchRow(storage),
     // What would let this computer send more (apply, accountAutomation, "not eligible" too) is never switched on from the account: that takes this computer's own yes.
     fill_switches: {data: {acceptConsents: fill.acceptConsents, clickDropdowns: fill.clickDropdowns, allowIneligible: applyOf(settings).allowIneligible},
       apply: theirs => storage.saveSettings({acceptConsents: theirs.acceptConsents === true, clickDropdowns: theirs.clickDropdowns === true,
