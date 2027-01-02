@@ -1,4 +1,4 @@
-// Always on on our servers: the Mac stands down from searching and still looks over its applications. Imported by unit/main/journeys.test.js.
+// Always on on our servers: the Mac stands down from searching and still looks over its applications. Imported by journeys-linkedin-scheduled.js, so journeys.test.js runs it.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {startSchedule} from '../lib/schedule.js';
