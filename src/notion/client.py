@@ -123,6 +123,7 @@ class Tracker:
     # briefly down: wait (its Retry-After, else 0.5, 1, 2, 4 s) and try again rather than fail the run on a busy moment, when sending
     # it again can't make a second copy (src/notion/retry.py has the table).
     RETRIES = 4
+    on_rows = staticmethod(lambda count: None)   # a long reading tells how many rows arrived so far (src/stores/move.py)
 
     def _paced(self):
         """Real Notion calls take their turn with the app and other runs (src/notion/pace.py); test fakes don't."""
@@ -184,6 +185,7 @@ class Tracker:
         while True:
             result = unknown_option.asked(lambda: self._request('POST', f'databases/{database_id or self.database_id}/query', body), body)
             pages.extend(result['results'])
+            self.on_rows(len(pages))
             if not result.get('has_more'):
                 return pages
             body['start_cursor'] = result['next_cursor']

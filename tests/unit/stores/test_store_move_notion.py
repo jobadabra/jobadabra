@@ -65,6 +65,26 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertEqual([r['report'] for r in self.mac.cron_runs.list()], ['# Report'] * 2)
         self.assertEqual(self.mac.agent_runs.list()[0]['transcript'], 'typed')
 
+    def test_a_part_is_named_when_its_reading_starts_and_counted_while_it_runs(self):
+        """The owner's first real move (2 Jan 2027): "Applications: 213 of 213" stood still for minutes while the next list was read."""
+        fill(self.notion)
+        told = []
+        self.assertTrue(self.move(report=lambda entity, done, total, reading=False, again=False: told.append((entity, done, total, reading, again)))['ok'])
+        first = [step for step in told if not step[4]]
+        order = [*move.ENTITIES[1:], 'texts', 'files']
+        self.assertEqual(list(dict.fromkeys(step[0] for step in first)), order)
+        for entity in order:
+            mine = [step for step in first if step[0] == entity]
+            self.assertEqual(mine[0], (entity, 0, 0, True, False), 'named before the first request')
+            read = [(bool(total), done) for _, done, total, reading, _ in mine if reading]
+            self.assertEqual(read, sorted(set(read)), 'the count never goes back')
+        count = len(self.notion.matches.list())
+        self.assertIn(('matches', count, 0, True, False), first)   # as the rows arrive
+        self.assertIn(('matches', count, count, True, False), first)   # as their own pages are read
+        self.assertIn(('matches', count, count, False, False), first)   # as they are written
+        self.assertEqual({step[0] for step in told if step[4]}, set(order), 'the comparison tells its parts too, marked as again')
+        self.assertNotIn('on_rows', vars(self.notion.applications.tracker))
+
     def write(self, page_id, *blocks):
         self.tracker.append_blocks(page_id, list(blocks))
 
