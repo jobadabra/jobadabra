@@ -1,10 +1,37 @@
-/* The Always on choice card and the one way's card under it, drawn as one card (owner, 4 Nov 2026). Why: the two ways used to be two cards that both said "Always on"; now the picked one joins the choice.
-   .setting.x, not .x: style.css loads later and sets .setting's margin and radius. */
-.setting.aon-chooser { margin-bottom: 0; border-bottom: 0; border-radius: var(--r-md) var(--r-md) 0 0; }
-.aon-data { margin-bottom: var(--sp-4); }
+/* "When your Mac is off" (Settings → Automation; pages/always-on-choice.js, pages/hosted.js): one card. The picked way's rows, then "More", then what removes data, alone. */
+.aon-head { flex-wrap: wrap; }
+.aon-way { display: grid; gap: var(--sp-4); scroll-margin-top: calc(var(--sp-6) * 4); }
+.aon-way[hidden] { display: none; }
+.aon-way > .summary-head, .aon-way > .panel-lead { display: none; }   /* the card's own head says it */
+.aon-way:not(:has(> :not([hidden]))) { display: none; }
+.aon-way > .step-field:not(:has(.message:not(:empty))) { display: none; }   /* no empty row, no double gap */
+.aon-status { display: grid; gap: var(--sp-3); }
+.aon-status .aon-text p { margin: 0; font-size: var(--fs-md); }
+.aon-status .aon-actions:not(:has(> :not([hidden]))) { display: none; }
+#setting-always-on, #setting-focus { gap: var(--sp-4); }
+#setting-always-on .aon-row b, #setting-focus .aon-row b, #setting-account .aon-row b { font-size: var(--fs-base); font-weight: 600; color: var(--ink); }
+#setting-always-on .aon-row p, #setting-focus .aon-row p { font-size: var(--fs-md); max-width: 72ch; }
+#setting-always-on .aon-title { flex-wrap: wrap; row-gap: var(--sp-1); }
+#set-target { width: 80px; }
+.setting .aon-more { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; margin: 0; padding: var(--sp-4) 0 0; }   /* a fold of the card, not a box in it */
+.aon-more > summary { display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; list-style: none; font-size: var(--fs-md); border-radius: var(--r-sm); }
+.aon-more > summary::-webkit-details-marker { display: none; }
+.aon-more > summary svg { width: 16px; height: 16px; color: var(--muted); flex: none; transition: transform .15s; }
+.aon-more[open] > summary svg { transform: rotate(90deg); }
+.aon-more[open] > summary > .muted { display: none; }
+.aon-more > :not(summary) { margin-top: var(--sp-4); }
+.aon-ways { display: grid; gap: var(--sp-3); border-top: 1px solid var(--line); padding-top: var(--sp-4); }
+.aon-ways > p { margin: 0; }
+.aon-ways > p[hidden] { display: none; }
+.aon-apart { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-3); border-top: 1px solid var(--line); padding-top: var(--sp-4); scroll-margin-top: calc(var(--sp-6) * 4); }
+.aon-apart > p { flex: 1 1 18rem; margin: 0; }
+.aon-apart[hidden], .aon-apart > [hidden], .aon-apart:not(:has(> :not([hidden]))) { display: none; }
+@media (max-width: 900px) { #setting-always-on .aon-row > .aon-actions { grid-column: 2 / -1; } }
+
+/* "Your jobs and applications" (Settings → Data & backup): the line, then its buttons. */
 #account-devices:empty, #hosted-move:empty, #hosted-move-line:empty { display: none; }
-.setting.aon-way { border-top: 0; border-radius: 0 0 var(--r-md) var(--r-md); padding-top: 0; }
-.aon-way > .summary-head, .aon-way > .panel-lead { display: none; }
+.store-actions { flex-wrap: wrap; }
+.store-actions:not(:has(> button:not([hidden]), > #hosted-move:not(:empty))) { display: none; }
 
 /* The Test row's checks: one line each, a live dot, the check, its word chip; a failed one carries the engine's sentence under it. */
 .aon-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
@@ -16,13 +43,10 @@
 .aon-test-search { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
 .aon-check:is([data-state="waiting"], [data-state="skipped"], [data-state="cancelled"]) .live-dot { background: var(--muted); }
 
-/* The privacy line and its button (PR 7, 5 Nov 2026): one row, the sentence then the button; the button wraps under it when the card is narrow. */
-.aon-privacy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); }
-.aon-privacy[hidden], #aon-protect-open[hidden] { display: none; }
-.aon-key-step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); }
+#aon-privacy[hidden], #aon-protect-open[hidden] { display: none; }
+.aon-key-step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 .aon-key-step[hidden], #aon-key-retry[hidden] { display: none; }
 .aon-key-step > p { margin: 0; min-height: 0; }
-.aon-privacy > p { flex: 1 1 18rem; margin: 0; }
 
 /* The popup: each measure is a title with its chip on one line and its sentence under it. A tone bar on the left says protection (green), to know (blue) or what it is not (amber). */
 .aon-protect-dialog { width: min(640px, 94vw); }
@@ -54,15 +78,28 @@
 .consent-lines { list-style: none; margin: 0 0 var(--sp-1); padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); max-height: 220px; overflow-y: auto; }
 .consent-lines li { padding: var(--sp-2) var(--sp-4); overflow-wrap: anywhere; }
 .consent-lines li + li { border-top: 1px solid var(--line); }
-/* "Moving your data" (move-data.js): short parts under one another, the bar, and what it works on. */
+/* A question or a window told in named parts (consent-ask.js askPart): an icon, the name, what it says. */
+.dialog-part { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-4) 0; }
+.dialog-part + .dialog-part { border-top: 1px solid var(--line); }
+.consent-body > .dialog-part:first-child { padding-top: 0; }
+.dialog-part b { display: block; font-size: var(--fs-base); }
+.dialog-part p, .dialog-part li { margin: 0; color: var(--ink-2); }
+.dialog-part p { margin-top: var(--sp-1); }
+.dialog-part-lines { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); }
+.consent-body:has(> .dialog-part) { gap: 0; }
+/* The window opens on its title (consent-ask.js): heard by a screen reader, no ring drawn on a text. */
+.consent-ask .dialog-head h2:focus, .move-dialog .dialog-head h2:focus { outline: none; }
+
+/* "Moving your data" (move-data.js): short parts under one another, how far it is, and what it works on. */
 .move-dialog { width: min(600px, 94vw); }
 .move-body { display: grid; gap: var(--sp-4); margin: var(--sp-4) 0 var(--sp-5); }
 .move-body > p { margin: 0; }
-.move-body .aon-measures { margin: 0; gap: var(--sp-4); }
-.move-body .aon-measure-head { justify-content: flex-start; flex-direction: row-reverse; }
-.move-body .aon-measure-head svg { width: 16px; height: 16px; color: var(--tone); flex: none; }
-.move-body .aon-measure-head b { flex: 1; }
+.move-body .dialog-part:first-child { padding-top: 0; }
+.move-body .dialog-part:last-child { padding-bottom: 0; }
+.move-percent { font-size: var(--fs-display); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .move-bar { height: var(--sp-2); border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
 .move-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--info); transition: width .5s; }
 .move-step { min-height: 1.4em; font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { .move-bar > span { transition: none; } }
+.move-body .move-tick { align-items: center; margin: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--r-md); font-weight: 600 !important; }
+.move-tick input { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .move-bar > span, .aon-more > summary svg { transition: none; } }

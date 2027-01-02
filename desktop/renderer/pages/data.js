@@ -1,6 +1,6 @@
 // Your data: where it lives, export, import, backup, reset.
 import {settingsText} from '../../i18n/settings-native.js';
-import {storeLabel} from '../settings-final-words.js';
+import {dataRow} from '../always-on-choice-words.js';
 import {date as displayDate} from '../../i18n/format.js';
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
@@ -40,7 +40,7 @@ function savedLine(id, words, file) {
   line.replaceChildren(`${words} ${file.split(/[\\/]/).pop()} `, link);
 }
 
-// ---------- your data: where it lives (lib/store-handlers.js) ----------
+// ---------- your jobs and applications: where they live (lib/store-handlers.js) ----------
 // The card's one line of news (an error, "kept on this Mac ✓"): shown only when there is one, so an empty line leaves no gap.
 const say = (text, tone) => { message('store-message', text, tone); show($('store-message'), !!text); };
 /** Draws Settings → Your data from the app's own answer (storeState) and settings.store; rejects when the app gives no answer. */
@@ -49,22 +49,20 @@ export async function showStore() {
   const cloud = store.caps.includes('cloud'), links = store.caps.includes('links');
   const unconnected = !store.trying && store.tracking === false;   // Notion chosen, not connected (#410): it asks to connect, as while trying
   const pill = $('store-pill');
-  pill.textContent = store.trying ? t('pagesProfile.notChosen') : unconnected ? t('pagesCommon.notConnected') : storeLabel(store, shared.state.settings.store);
+  pill.textContent = store.trying ? t('pagesProfile.notChosen') : unconnected ? t('pagesCommon.notConnected') : dataRow({store: shared.state.settings.store}).badge;
   pill.className = `ui-pill ${store.trying || unconnected ? 'tone-warn' : 'tone-good'}`;
   $('store-lead').textContent = store.trying
     ? t('pagesDynamicCvData.m119', {"value1": store.choice ? t('pagesDynamicCvData.macOrNotion') : t('pagesDynamicCvData.yourNotion')})   // about Notion
     : unconnected ? t('pagesLettersData.notionStoreConnect')   // about Notion
     : cloud ? t('pagesLettersData.notionStore')
       : t('pagesLettersData.localStore');   // about Notion
-  $('store-where').textContent = store.trying ? t('pagesProfile.notChosenYet') : storeLabel(store, shared.state.settings.store);
-  $('store-cloud').textContent = cloud && !store.trying && !unconnected ? t('pagesProfile.available') : t('pagesProfile.needsNotion');
   show($('store-keep'), store.trying && store.choice);
   show($('store-connect'), store.trying || unconnected);
   show($('store-move'), !store.trying && !cloud);
   // Moved to our servers (lib/server-move.js): Notion is no place to go any more, and a person's own GitHub cannot reach the data.
   const moved = shared.state.settings.store === 'server';
-  if (moved) { pill.textContent = t('pagesServerCopy.title'); show($('store-move'), false); }
-  show($('store-lead'), !moved); show($('store-cloud').parentNode.parentNode, !moved);   // both facts: the badge says where
+  if (moved) show($('store-move'), false);
+  show($('store-lead'), !moved && (store.trying || unconnected || !cloud));   // connected to Notion, or moved: the badge says where
   // The other cards mention Notion only when it holds the data.
   show($('backup-notion-line'), links);
   show($('data-notion-line'), links);

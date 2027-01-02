@@ -31,6 +31,10 @@ export function deviceOnlyBlock({servers = false} = {}) {
 export function mountDeviceOnly(doc = document) {
   for (const id of ['setting-cloud', 'setting-hosted']) {
     const card = doc.getElementById(id);
-    if (card && !card.querySelector('.aon-device-only')) card.append(...deviceOnlyBlock({servers: id === 'setting-hosted'}));
+    const servers = id === 'setting-hosted', home = (servers && doc.getElementById('aon-more')) || card;   // our servers' part keeps it under "More" (pages/always-on-choice.js)
+    if (!card || home.querySelector('.aon-device-only')) continue;
+    const parts = deviceOnlyBlock({servers}), block = parts.pop();
+    card.append(...parts);
+    home.append(block);
   }
 }

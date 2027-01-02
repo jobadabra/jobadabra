@@ -1,5 +1,5 @@
-// Settings: the one Always on card where the person picks a way (owner, 4 Nov 2026). It sits above the GitHub card (connections.js) and the "our servers" card (hosted.js)
-// and shows only the picked way's card under it, so Settings reads as one card. Nothing turns off by itself: the card says what is running and where to turn it off.
+// Settings → Automation → "When your Mac is off": the parts of the one card (owner, 4 Nov 2026; 2 Jan 2027: one topic a card). Our servers' part (hosted.js) or the GitHub part (connections.js) shows, what is rarely needed
+// is under "More", and what removes data stands last. Nothing turns off by itself: the card says what is running and where to turn it off.
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill, tile, choiceCards} from '../components.js';
@@ -11,6 +11,7 @@ import {beforeOpen} from './open-hooks.js';
 import {setWay} from './always-on-test.js';
 import {openProtect} from './always-on-protect.js';
 import {NOTE as PRIVACY, LINK as PRIVACY_LINK} from '../always-on-protect-words.js';
+import {NAME as TEST} from '../always-on-test-words.js';
 import {NAME, LEAD, choices, oursPickable, pill as statePill, runningNow, startWay, notice, unknown, dataRow, ticked, ownBlocked} from '../always-on-choice-words.js';
 
 const CARDS = {ours: 'setting-hosted', own: 'setting-cloud'};
@@ -59,71 +60,80 @@ async function fetchKey() {
   draw();
 }
 
-/** Mount the card once, above the GitHub card. */
+// "More": what is rarely needed, folded. Its line names what is in it.
+function foldOf(...inside) {
+  const fold = el('details', 'aon-more'), top = el('summary'), names = el('span', 'muted');
+  fold.id = 'aon-more'; names.id = 'aon-more-names';
+  top.append(icon('chevron'), el('b', '', t('pagesSettingsPlaces.more')), names);
+  fold.append(top, ...inside);
+  return fold;
+}
+
+/** Mount the parts of "When your Mac is off" once, around the GitHub part (index.html) and our servers' part (hosted.js). The server part comes first: most people use it. */
 export function mountChoice() {
-  if ($('setting-always-on') || !$('setting-cloud')) return;
-  const card = el('div', 'setting panel aon-chooser'); card.id = 'setting-always-on';
-  const head = el('div', 'summary-head'), state = el('span'); state.id = 'aon-choice-pill';
-  head.append(icon('refresh'), el('h3', '', NAME), state);
+  const cloud = $('setting-cloud');
+  if ($('aon-choices') || !cloud) return;
   const group = el('div'); group.id = 'aon-choices';
   const note = el('p', 'muted small'); note.id = 'aon-choice-note';
   const keyRow = el('div', 'aon-key-step'), keyText = el('p', 'message'), retry = el('button', 'secondary', t('pagesCommon.retry'));
   keyRow.id = 'aon-key-step'; keyText.setAttribute('role', 'status'); retry.id = 'aon-key-retry'; retry.type = 'button'; retry.addEventListener('click', () => pick('ours'));
   keyRow.append(keyText, retry);
   // The privacy line shows while "on our servers" is the picked way; its button only while that way is running (owner, 5 Nov 2026: the popup opens "when the user activates this option").
-  const privacy = el('div', 'aon-privacy'), line = el('p', 'muted small', PRIVACY), more = el('button', 'secondary with-icon', icon('shield'));
-  privacy.id = 'aon-privacy'; more.id = 'aon-protect-open'; more.type = 'button'; more.append(PRIVACY_LINK); more.addEventListener('click', openProtect);
-  privacy.append(line, more);
-  // Where the data is, always there. #hosted-move and #hosted-move-line stay empty for the move to our servers (a later button and its progress); empty = not shown.
-  const data = el('div', 'aon-row aon-stack aon-data'), text = el('div', 'aon-text'), title = el('div', 'aon-title'), badge = el('span'), where = el('p', 'muted small');
-  const move = el('div', 'aon-actions'), moveLine = el('p', 'muted small');
-  data.id = 'aon-data'; badge.id = 'aon-data-pill'; where.id = 'aon-data-line'; move.id = 'hosted-move'; moveLine.id = 'hosted-move-line';
-  title.append(el('b', '', t('helperMore.dataTitle')), badge); text.append(title, where, moveLine); data.append(tile('database'), text, move);
-  // #account-devices: for the list that comes next; empty = not shown.
-  const devices = el('div'); devices.id = 'account-devices';
-  card.append(head, el('p', 'muted panel-lead', LEAD), data, devices, group, keyRow, note, privacy);
-  $('setting-cloud').before(card);
+  const privacy = el('div', 'aon-row'), text = el('div', 'aon-text'), actions = el('div', 'aon-actions'), more = el('button', 'secondary', PRIVACY_LINK);
+  privacy.id = 'aon-privacy'; more.id = 'aon-protect-open'; more.type = 'button'; more.addEventListener('click', openProtect);
+  text.append(el('b', '', t('pagesSettingsPlaces.profile')), el('p', 'muted small', PRIVACY)); actions.append(more);
+  privacy.append(tile('shield', 'neutral'), text, actions);
+  const ways = el('div', 'aon-ways'); ways.id = 'aon-ways';
+  ways.append(el('p', 'muted small', LEAD), group, note);
+  const mail = $('hosted-email-row'), apart = $('hosted-apart'), fold = foldOf(ways, ...(mail ? [mail] : []));
+  cloud.before(keyRow);
+  ($('setting-hosted') || cloud).after(privacy, fold, ...(apart ? [apart] : []));
   beforeOpen.cloud = () => pick('own');
-  beforeOpen.hosted = () => pick('ours');
-  beforeOpen['tg-cloud'] = () => pick('own');   // the Telegram buttons row lives inside the GitHub way's card
+  beforeOpen.hosted = beforeOpen['hosted-apart'] = () => pick('ours');
+  beforeOpen['tg-cloud'] = () => pick('own');   // the Telegram buttons row lives inside the GitHub way's part
   draw();
 }
 
 /** Draw the card from the current state (called after the GitHub or hosted state changes). */
 export function draw() {
-  if (!$('setting-always-on')) return;
+  if (!$('aon-choices')) return;
   const now = nowRunning();
   if (!picked || (picked === 'ours' && !oursReachable())) picked = startWay({now, open: siteOpen() && canRun(), store: store()});
   if (now !== lastNow) { if (now && now !== 'both') picked = now; lastNow = now; }   // the view follows what starts running
-  $('aon-choice-pill').replaceChildren(...(unknown(shared) ? [] : [pill(...statePill(now, shared.hosted?.schedule?.state === 'paused'), {dot: true})]));
+  $('aon-choice-pill')?.replaceChildren(...(unknown(shared) ? [] : [pill(...statePill(now, shared.hosted?.schedule?.state === 'paused'), {dot: true})]));
   $('aon-choices').replaceChildren(choiceCards(choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now, store: store()}), {selected: unknown(shared) ? [] : ticked(now), opened: picked, onPick: choose, label: NAME}));
-  const data = dataRow({store: store(), now, paused: shared.hosted?.schedule?.state === 'paused', unsure: unknown(shared)});
-  $('aon-data-pill').replaceChildren(pill(data.badge, 'neutral'));
-  $('aon-data-line').textContent = data.line;
-  $('aon-choice-note').textContent = notice({now, picked});
-  show($('aon-choice-note'), !!notice({now, picked}));
+  // What searches now, on the card that says where the data is (Settings → Data & backup; its badge: data.js).
+  const {line} = dataRow({store: store(), now, paused: shared.hosted?.schedule?.state === 'paused', unsure: unknown(shared)});
+  if ($('aon-data-line')) { $('aon-data-line').textContent = line; show($('aon-data-line'), !!line); }
+  const told = notice({now, picked});
+  if (told && told !== $('aon-choice-note').textContent) $('aon-more').open = true;   // a new sentence about the two ways is never left folded away
+  $('aon-choice-note').textContent = told;
+  show($('aon-choice-note'), !!told);
   show($('aon-key-step'), !!keyStep); show($('aon-key-retry'), !!keyStep?.error);
   const keyText = $('aon-key-step').querySelector('.message');
   keyText.className = keyStep?.error ? 'message error' : 'message';
   keyText.textContent = keyStep ? plainError(keyStep.error) || t('helperMore.gettingKey') : '';
-  show($('aon-privacy'), picked === 'ours');
+  const shown = ownBlocked({now, picked}) ? 'ours' : picked;   // nothing to set up in the own way while our servers run it: what runs stays in view
+  show($('aon-privacy'), shown === 'ours');
+  if ($('hosted-apart')) show($('hosted-apart'), shown === 'ours');
+  if ($('run-mode-text')) show($('run-mode-text'), now !== 'ours');   // our servers' own line says it, with the next search
+  $('aon-more-names').textContent = [...(shown === 'ours' ? [TEST] : []), t('helperMore.onOwnAccounts'), t('pagesPlans.changeEmail'), t('helperMore.deviceOnlyPill')].join(' · ');
   show($('aon-protect-open'), now === 'ours' || now === 'both');   // hostedSearch.on: the way that runs on our servers
   const alt = $('aon-key-alt');
   if (alt) alt.hidden = alt.dataset.need !== '1' || !oursReachable();   // "no key? use our servers" only while our servers can take it
   for (const [way, id] of Object.entries(CARDS)) {
     const node = $(id);
     if (!node) continue;
-    node.classList.add('aon-way');
-    node.hidden = way !== picked || (way === 'own' && ownBlocked({now, picked}));   // nothing to set up while our servers run it
+    node.hidden = way !== shown;
   }
-  placeTest();
+  placeTest(shown);
 }
 
-// The Test row is one node that sits at the end of the picked way's card (owner, 4 Nov 2026: the test button is for "our servers" and for "own accounts"), so it is never twice in the page.
-function placeTest() {
-  const row = $('aon-test'), card = $(CARDS[picked]);
-  if (!row || !card) return;
-  if (picked === 'own') { const before = $('tg-cloud'); if (row.nextElementSibling !== before) before.before(row); }
-  else if (row.parentElement !== card) card.append(row);
-  setWay(picked);
+// The Test row is one node: under "More" for our servers, in the own way's part when that one is picked (owner, 4 Nov 2026: the test button is for "our servers" and for "own accounts"), so it is never twice in the page.
+function placeTest(way) {
+  const row = $('aon-test');
+  if (!row) return;
+  if (way === 'own') { const before = $('tg-cloud'); if (row.nextElementSibling !== before) before.before(row); }
+  else if (row.parentElement !== $('aon-more')) $('aon-ways').before(row);
+  setWay(way);
 }

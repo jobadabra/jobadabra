@@ -77,7 +77,7 @@ test('turned on: Run mode says so at once, and "While app is open" turns nothing
 });
 
 test('a schedule our servers would refuse never promises them, and says why; a run refused at quit is told once its time passed', live, () => {
-  assert.match(seen.free, /while open/);
+  assert.match(seen.free, /This (Mac|PC)/);
   assert.match(seen.free, /only with Pro/);
   assert.match(seen.pro, /Our servers/);
   assert.equal(seen.early, 0);

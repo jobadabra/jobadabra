@@ -19,16 +19,15 @@ globalThis.setInterval = interval;
 const $ = id => document.getElementById(id);
 
 test('Settings: the data card says our servers, and neither it nor the Notion row offers Notion', async () => {
-  for (const id of ['store-pill', 'store-lead', 'store-where', 'store-keep', 'store-connect', 'store-move', 'backup-notion-line', 'data-notion-line', 'set-notion-benefits', 'set-notion-choose', 'set-notion-oauth']) add(id);
-  add('store-cloud', add('github', add('facts')));
+  for (const id of ['store-pill', 'store-lead', 'store-keep', 'store-connect', 'store-move', 'backup-notion-line', 'data-notion-line', 'set-notion-benefits', 'set-notion-choose', 'set-notion-oauth']) add(id);
   add('benefit', $('set-notion-benefits'));   // already drawn
   const offers = async (store, notion) => {
     shared.state = {settings: {store}, notion, store: say};
     await showStore(); showNotionPanel();
-    return ['store-move', 'store-connect', 'store-lead', 'facts', 'set-notion-oauth', 'set-notion-benefits', 'set-notion-choose'].filter(id => !$(id).hidden);
+    return ['store-move', 'store-connect', 'store-lead', 'set-notion-oauth', 'set-notion-benefits', 'set-notion-choose'].filter(id => !$(id).hidden);
   };
   const connected = {NOTION_PROFILE_PAGE_ID: 'made-up'};
   assert.deepEqual([await offers('server', connected), await offers('server', {})], [[], []], 'with the old connection still kept, and without one');
   assert.equal($('store-pill').textContent, 'On our servers');
-  assert.deepEqual(await offers('sqlite', connected), ['store-move', 'store-lead', 'facts', 'set-notion-oauth', 'set-notion-choose'], 'on this computer: as before');
+  assert.deepEqual(await offers('sqlite', connected), ['store-move', 'store-lead', 'set-notion-oauth', 'set-notion-choose'], 'on this computer: as before');
 });

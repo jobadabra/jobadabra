@@ -1099,21 +1099,9 @@
         <div class="settings-page" data-settings-page="automation" hidden>
           <div class="settings-page-head has-action"><div><h2 data-i18n="screenCommon.automation">Automation</h2><p class="muted" data-i18n="screenStaticAutomation.text308">Choose what runs, when, and where.</p></div>
             <p class="muted small save-state" id="automation-state" data-i18n="screenStaticAutomation.text309">Changes save automatically</p></div>
-          <div class="setting panel run-mode" id="setting-automation">
-            <div class="run-mode-main">
-              <h3 data-i18n="screenStaticAutomation.text310">Run mode</h3>
-              <div class="segmented" role="group" aria-label="Run mode" data-i18n-aria-label="screenStaticAutomation.text310">
-                <button data-run-mode="local" data-i18n="screenStaticAutomation.text311">While app is open</button><button data-run-mode="cloud" data-i18n="screenCommon.alwaysOn">Always on</button>
-              </div>
-              <p class="muted" id="run-mode-text"></p>
-              <button class="arrow-link" id="run-mode-more" data-i18n="screenStaticAutomation.text312">Learn about Always on</button>
-              <label class="check-row"><input type="checkbox" id="auto-search"><span><span data-i18n="screenStaticAutomation.text313">Search on the schedule while Jobadabra is open</span></span></label>
-              <label class="check-row"><input type="checkbox" id="open-login"><span><span data-i18n="screenStaticAutomation.text314">Open Jobadabra when I log in to my Mac</span></span></label>
-            </div>
-            <div class="run-mode-side"><span class="muted" data-i18n="screenStaticAutomation.text315">Last refresh</span><b id="last-search" data-i18n="screenStaticAutomation.text316">No refresh yet</b></div>
-          </div>
           <div class="setting panel" id="setting-schedule">
-            <h3 data-i18n="screenStaticAutomation.text317">Schedules</h3>
+            <div class="summary-head"><i data-icon="clock"></i><h3 data-i18n="screenStaticAutomation.text317">Schedules</h3>
+              <span class="muted small head-end"><span data-i18n="screenStaticAutomation.text315">Last refresh</span>: <span id="last-search" data-i18n="screenStaticAutomation.text316">No refresh yet</span></span></div>
             <!-- Why (8 Nov 2026, owner: "We're missing the email notifications switch for each automation" · V1 picked: "E-mail me" column): one column, a plain switch only on a row that has a mail (Find jobs); the other rows leave the cell empty, no new mail kind. Details are tooltips, never lines. -->
             <div class="task-table">
               <div class="task-row is-head"><span data-i18n="screenStaticAutomation.text318">Task</span><span data-i18n="screenStaticAutomation.text319">Frequency</span><span class="mail-cell" data-i18n="screenStaticAutomation.text425">E-mail me</span><span data-i18n="screenCommon.status">Status</span></div>
@@ -1133,107 +1121,120 @@
                 <select data-schedule="apply" aria-label="Apply for me" data-i18n-aria-label="screenStaticAutomation.text337">
                   <option value="1" data-i18n="screenStaticAutomation.applyOnce">Once a day (09:00)</option><option value="2" data-i18n="screenStaticAutomation.applyTwice">Twice a day (09:00, 17:00)</option><option value="0" data-i18n="screenCommon.off">Off</option></select><span class="mail-cell" data-mail-slot="app-applied"></span><span class="task-state" data-schedule-state="apply"></span></div>
             </div>
+            <div class="schedule-options">
+              <label class="check-row"><input type="checkbox" id="auto-search"><span><span data-i18n="screenStaticAutomation.text313">Search on the schedule while Jobadabra is open</span></span></label>
+              <label class="check-row"><input type="checkbox" id="open-login"><span><span data-i18n="screenStaticAutomation.text314">Open Jobadabra when I log in to my Mac</span></span></label>
+            </div>
+          </div>
+          <!-- One card (owner, 2 Jan 2027: "one topic per section"). pages/hosted.js adds our servers' part after #setting-cloud, pages/always-on-choice.js "More"; the run mode is the switch in its head. -->
+          <div class="setting panel" id="setting-always-on" data-keywords="always on run mode servers github cloud e-mail test">
+            <div class="summary-head aon-head"><i data-icon="cloud"></i><h3 data-i18n="pagesSettingsPlaces.off">When your Mac is off</h3><span id="aon-choice-pill"></span>
+              <div class="segmented head-end" role="group" aria-label="Run mode" data-i18n-aria-label="screenStaticAutomation.text310">
+                <button data-run-mode="local" data-i18n="screenStaticAutomation.text311">While app is open</button><button data-run-mode="cloud" data-i18n="screenCommon.alwaysOn">Always on</button>
+              </div></div>
+            <p class="muted panel-lead" id="run-mode-text"></p>
+            <div class="aon-way" id="setting-cloud">
+              <div class="summary-head"><i data-icon="refresh"></i><h3 data-i18n="screenStaticProfile.text233">Always on: your GitHub</h3></div>
+              <p class="muted panel-lead" data-i18n="screenStaticAutomation.text344">Keep Jobadabra working when this Mac is asleep or off.</p>
+              <p class="muted small" id="aon-own-count"></p>
+              <div class="aon-row aon-stack" id="aon-notion">
+                <span class="ui-tile tone-signal"><i data-icon="database"></i></span>
+                <div class="aon-text">
+                  <div class="aon-title" data-about-notion><b>Notion</b><span id="aon-notion-pill"></span></div>
+                  <p class="muted small" id="aon-notion-line"></p>
+                </div>
+                <div class="aon-actions"><button class="secondary" id="aon-notion-go" hidden></button></div>
+              </div>
+              <div class="aon-row aon-stack" id="aon-key">
+                <span class="ui-tile tone-signal"><i data-icon="key"></i></span>
+                <div class="aon-text">
+                  <div class="aon-title"><b id="aon-key-title" data-i18n="screenStaticAutomation.text345">Anthropic API key</b><span id="aon-key-pill"></span></div>
+                  <p class="muted small" id="aon-key-line"></p>
+                </div>
+                <div class="aon-actions"><button class="secondary" id="aon-key-go" hidden></button><button class="secondary" id="aon-key-alt" hidden data-i18n="screenStaticAutomation.text346">Use our servers →</button></div>
+              </div>
+              <div class="aon-row aon-stack" id="cloud-row">
+                <span class="ui-tile tone-signal"><i data-icon="cloud"></i></span>
+                <div class="aon-text">
+                  <div class="aon-title"><b>GitHub</b><span id="cloud-pill"></span></div>
+                  <p class="muted small" id="cloud-status"></p>
+                </div>
+                <div class="aon-actions">
+                  <button class="secondary" id="cloud-connect" data-i18n="screenStaticAutomation.text347">Turn on</button>
+                  <button class="ghost with-icon" id="cloud-open" hidden><i data-icon="link"></i><span data-i18n="screenStaticAutomation.text348" data-i18n-slot>Open repository</span></button>
+                  <span id="cloud-more" hidden></span>
+                  <button id="cloud-off" hidden data-i18n="screenStaticAutomation.text349">Turn off</button>
+                </div>
+                <div class="aon-body">
+                  <p class="message" id="cloud-message"></p>
+                  <div class="aon-sub howto small" id="cloud-steps" hidden>
+                    <p><b data-i18n="screenStaticAutomation.text350">On the GitHub page that opened:</b> <span data-i18n="screenStaticAutomation.text351" data-i18n-slot>choose</span> <b data-i18n="screenStaticExternal.selectRepos">Only select repositories</b> <span data-i18n="screenStaticAutomation.text353" data-i18n-slot>→ pick a</span> <b data-i18n="screenStaticAutomation.text354">private</b> <span data-i18n="screenStaticAutomation.text355" data-i18n-slot>repository in GitHub's list
+                      →</span> <b data-i18n="screenStaticAutomation.text356">Install</b><span data-i18n="screenStaticAutomation.text357" data-i18n-slot>. Jobadabra continues by itself as soon as it's installed.</span></p>
+                    <p class="muted"><span data-i18n="screenStaticAutomation.text358" data-i18n-slot>No repository to pick?</span> <button class="link" id="cloud-create" data-i18n="screenStaticAutomation.text359">Create one</button> <span data-i18n="screenStaticAutomation.text360" data-i18n-slot>(it's prefilled: private, jobadabra-personal-always-on), then</span>
+                      <button class="link" id="cloud-install" data-i18n="screenStaticAutomation.text361">open the install page again</button>.</p>
+                  </div>
+                  <div class="inline" id="cloud-choose" hidden><select id="cloud-repo"></select><button class="secondary" id="cloud-use" data-i18n="screenStaticAutomation.text362">Use this repository</button></div>
+                  <details class="troubleshoot" id="cloud-howto"><summary data-i18n="screenStaticAutomation.text363">How it works</summary>
+                    <p class="muted small"><span data-i18n="screenStaticAutomation.text364" data-i18n-slot>Jobadabra sets up a</span> <b data-i18n="screenStaticAutomation.text354">private</b> <span data-i18n="screenStaticAutomation.text365" data-i18n-slot>repository in your free GitHub account that does its work on the schedule
+                      above (searches, applications, insights, new sources, mail) and tells you by email or Telegram (Settings → Notifications) and keeps results in</span> <span data-about-notion>Notion</span><span data-i18n="screenStaticAutomation.text366" data-i18n-slot>, even when this Mac is asleep or off. Jobadabra gets access to that one repository only, nothing else on your GitHub.
+                      Your keys are stored there as encrypted secrets.</span></p>
+                  </details>
+                </div>
+              </div>
+              <div class="aon-row aon-stack" id="aon-test">
+                <span class="ui-tile tone-signal"><i data-icon="zap"></i></span>
+                <div class="aon-text">
+                  <div class="aon-title"><b id="aon-test-title" data-i18n="screenStaticAutomation.text367">Test Always on</b><span id="aon-test-pill"></span></div>
+                  <p class="muted small" id="aon-test-line"></p>
+                </div>
+                <div class="aon-actions">
+                  <button class="secondary" id="aon-test-go" disabled data-i18n="screenStaticAutomation.text367">Test Always on</button>
+                </div>
+                <div class="aon-body">
+                  <ul class="aon-checks" id="aon-test-steps" hidden></ul>
+                  <p class="small" id="aon-test-result" role="status"></p>
+                  <p class="small muted aon-test-search" id="aon-test-search" role="status"></p>
+                </div>
+              </div>
+              <div class="aon-row" id="tg-cloud" hidden>
+                <span class="ui-tile tone-signal"><i data-icon="send"></i></span>
+                <div class="aon-text">
+                  <div class="aon-title"><b data-i18n="screenStaticAutomation.text368">Telegram buttons</b><span id="tg-cloud-pill"></span></div>
+                  <p class="muted small" id="tg-cloud-status"></p>
+                </div>
+                <div class="aon-actions" id="tg-cloud-actions">
+                  <button class="secondary" id="tg-cloud-setup" data-i18n="screenStaticAutomation.text369">Set up</button>
+                  <span id="tg-cloud-more" hidden></span>
+                  <button id="tg-cloud-off" hidden data-i18n="screenStaticAutomation.text349">Turn off</button>
+                </div>
+                <div class="aon-body">
+                  <div class="aon-sub" id="tg-cloud-form" hidden>
+                    <ol class="howto small" id="tg-cloud-howto">
+                      <li><span data-i18n="screenStaticAutomation.text370" data-i18n-slot>Create a free</span> <a href="#" data-link="https://dash.cloudflare.com/sign-up">Cloudflare</a> <span data-i18n="screenStaticAutomation.text372" data-i18n-slot>account if you don't have one.</span></li>
+                      <li><a href="#" data-link="https://dash.cloudflare.com/profile/api-tokens?name=Jobadabra%20Telegram&amp;permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D" data-i18n="screenStaticAutomation.text373">Create a token</a> <span data-i18n="screenStaticAutomation.text374" data-i18n-slot>(it opens prefilled:</span> <b data-i18n="screenStaticExternal.workersEdit">Workers Scripts: Edit</b>, <b data-i18n="screenStaticExternal.accountRead">Account Settings: Read</b><span data-i18n="screenStaticAutomation.text377" data-i18n-slot>) → Continue → Create → copy it.</span></li>
+                      <li><span data-i18n="screenStaticAutomation.text378" data-i18n-slot>Paste it here and click</span> <b data-i18n="screenStaticAutomation.text347">Turn on</b><span data-i18n="screenStaticAutomation.text379" data-i18n-slot>. Jobadabra puts a small bot helper on your Cloudflare account; your buttons then start runs in your repository.</span></li>
+                    </ol>
+                    <div class="inline"><input type="password" id="tg-cloud-token" placeholder="Cloudflare API token" data-i18n-placeholder="screenStaticAttributes.text78">
+                      <button class="secondary" id="tg-cloud-on" data-i18n="screenStaticAutomation.text347">Turn on</button></div>
+                  </div>
+                  <p class="message" id="tg-cloud-message"></p>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="setting panel" id="setting-focus" data-keywords="focus reminders target interview prep prepare kit automatically">
-            <h3 data-i18n="screenStaticAutomation.text339">Focus &amp; reminders</h3>
-            <div class="focus-settings">
-              <label class="inline-field"><span data-i18n="screenStaticAutomation.text340" data-i18n-slot>Daily application target</span><input type="number" id="set-target" min="1" max="200" step="1"></label>
-              <div class="switch-row"><span class="switch"><input type="checkbox" id="set-remind" aria-label="Focus reminders" data-i18n-aria-label="screenStaticAutomation.text341"><span></span></span>
-                <span><span data-i18n="screenStaticAutomation.text341">Focus reminders</span><span class="muted small" data-i18n="screenStaticAutomation.text342">Remind me when someone waits for an answer or I'm behind the target.</span></span></div>
-              <div><span class="muted small" data-i18n="screenStaticAutomation.text343">Reminder times</span><div class="chips"><span class="time-chip">11:00</span><span class="time-chip">15:00</span><span class="time-chip">19:00</span></div>
-                <span class="muted small" id="tz-note"></span></div>
-            </div>
+            <div class="summary-head"><i data-icon="bell"></i><h3 data-i18n="screenStaticAutomation.text339">Focus &amp; reminders</h3></div>
+            <div class="aon-row"><span class="ui-tile tone-neutral"><i data-icon="target"></i></span>
+              <div class="aon-text"><b data-i18n="screenStaticAutomation.text340">Daily application target</b></div>
+              <input type="number" id="set-target" min="1" max="200" step="1" aria-label="Daily application target" data-i18n-aria-label="screenStaticAutomation.text340"></div>
+            <div class="aon-row"><span class="ui-tile tone-neutral"><i data-icon="bell"></i></span>
+              <div class="aon-text"><b data-i18n="screenStaticAutomation.text341">Focus reminders</b><p class="muted small" data-i18n="screenStaticAutomation.text342">Remind me when someone waits for an answer or I'm behind the target.</p>
+                <p class="muted small"><span data-i18n="screenStaticAutomation.text343">Reminder times</span>: 11:00 · 15:00 · 19:00. <span id="tz-note"></span></p></div>
+              <span class="switch"><input type="checkbox" id="set-remind" aria-label="Focus reminders" data-i18n-aria-label="screenStaticAutomation.text341"><span></span></span></div>
             <!-- Owner, 4 Dec 2026: "always prepare the interview ... able to be disabled from settings" (lib/auto-prep.js; on by default). -->
-            <div class="switch-row focus-autoprep"><span class="switch"><input type="checkbox" id="set-autoprep" aria-label="Prepare interviews automatically" data-i18n-aria-label="screenStaticAutomation.text427"><span></span></span>
-              <span><span data-i18n="screenStaticAutomation.text427">Prepare interviews automatically</span><span class="muted small" data-i18n="screenStaticAutomation.text428">As soon as an interview is on your calendar, build its prep kit: likely questions, stories to tell, what to ask. Uses your AI.</span></span></div>
-          </div>
-          <div class="setting panel" id="setting-cloud">
-            <div class="summary-head"><i data-icon="refresh"></i><h3 data-i18n="screenStaticProfile.text233">Always on: your GitHub</h3></div>
-            <p class="muted panel-lead" data-i18n="screenStaticAutomation.text344">Keep Jobadabra working when this Mac is asleep or off.</p>
-            <p class="muted small" id="aon-own-count"></p>
-            <div class="aon-row aon-stack" id="aon-notion">
-              <span class="ui-tile tone-signal"><i data-icon="database"></i></span>
-              <div class="aon-text">
-                <div class="aon-title" data-about-notion><b>Notion</b><span id="aon-notion-pill"></span></div>
-                <p class="muted small" id="aon-notion-line"></p>
-              </div>
-              <div class="aon-actions"><button class="secondary" id="aon-notion-go" hidden></button></div>
-            </div>
-            <div class="aon-row aon-stack" id="aon-key">
-              <span class="ui-tile tone-signal"><i data-icon="key"></i></span>
-              <div class="aon-text">
-                <div class="aon-title"><b id="aon-key-title" data-i18n="screenStaticAutomation.text345">Anthropic API key</b><span id="aon-key-pill"></span></div>
-                <p class="muted small" id="aon-key-line"></p>
-              </div>
-              <div class="aon-actions"><button class="secondary" id="aon-key-go" hidden></button><button class="secondary" id="aon-key-alt" hidden data-i18n="screenStaticAutomation.text346">Use our servers →</button></div>
-            </div>
-            <div class="aon-row aon-stack" id="cloud-row">
-              <span class="ui-tile tone-signal"><i data-icon="cloud"></i></span>
-              <div class="aon-text">
-                <div class="aon-title"><b>GitHub</b><span id="cloud-pill"></span></div>
-                <p class="muted small" id="cloud-status"></p>
-              </div>
-              <div class="aon-actions">
-                <button class="secondary" id="cloud-connect" data-i18n="screenStaticAutomation.text347">Turn on</button>
-                <button class="ghost with-icon" id="cloud-open" hidden><i data-icon="link"></i><span data-i18n="screenStaticAutomation.text348" data-i18n-slot>Open repository</span></button>
-                <span id="cloud-more" hidden></span>
-                <button id="cloud-off" hidden data-i18n="screenStaticAutomation.text349">Turn off</button>
-              </div>
-              <div class="aon-body">
-                <p class="message" id="cloud-message"></p>
-                <div class="aon-sub howto small" id="cloud-steps" hidden>
-                  <p><b data-i18n="screenStaticAutomation.text350">On the GitHub page that opened:</b> <span data-i18n="screenStaticAutomation.text351" data-i18n-slot>choose</span> <b data-i18n="screenStaticExternal.selectRepos">Only select repositories</b> <span data-i18n="screenStaticAutomation.text353" data-i18n-slot>→ pick a</span> <b data-i18n="screenStaticAutomation.text354">private</b> <span data-i18n="screenStaticAutomation.text355" data-i18n-slot>repository in GitHub's list
-                    →</span> <b data-i18n="screenStaticAutomation.text356">Install</b><span data-i18n="screenStaticAutomation.text357" data-i18n-slot>. Jobadabra continues by itself as soon as it's installed.</span></p>
-                  <p class="muted"><span data-i18n="screenStaticAutomation.text358" data-i18n-slot>No repository to pick?</span> <button class="link" id="cloud-create" data-i18n="screenStaticAutomation.text359">Create one</button> <span data-i18n="screenStaticAutomation.text360" data-i18n-slot>(it's prefilled: private, jobadabra-personal-always-on), then</span>
-                    <button class="link" id="cloud-install" data-i18n="screenStaticAutomation.text361">open the install page again</button>.</p>
-                </div>
-                <div class="inline" id="cloud-choose" hidden><select id="cloud-repo"></select><button class="secondary" id="cloud-use" data-i18n="screenStaticAutomation.text362">Use this repository</button></div>
-                <details class="troubleshoot" id="cloud-howto"><summary data-i18n="screenStaticAutomation.text363">How it works</summary>
-                  <p class="muted small"><span data-i18n="screenStaticAutomation.text364" data-i18n-slot>Jobadabra sets up a</span> <b data-i18n="screenStaticAutomation.text354">private</b> <span data-i18n="screenStaticAutomation.text365" data-i18n-slot>repository in your free GitHub account that does its work on the schedule
-                    above (searches, applications, insights, new sources, mail) and tells you by email or Telegram (Settings → Notifications) and keeps results in</span> <span data-about-notion>Notion</span><span data-i18n="screenStaticAutomation.text366" data-i18n-slot>, even when this Mac is asleep or off. Jobadabra gets access to that one repository only, nothing else on your GitHub.
-                    Your keys are stored there as encrypted secrets.</span></p>
-                </details>
-              </div>
-            </div>
-            <div class="aon-row aon-stack" id="aon-test">
-              <span class="ui-tile tone-signal"><i data-icon="zap"></i></span>
-              <div class="aon-text">
-                <div class="aon-title"><b id="aon-test-title" data-i18n="screenStaticAutomation.text367">Test Always on</b><span id="aon-test-pill"></span></div>
-                <p class="muted small" id="aon-test-line"></p>
-              </div>
-              <div class="aon-actions">
-                <button class="secondary" id="aon-test-go" disabled data-i18n="screenStaticAutomation.text367">Test Always on</button>
-              </div>
-              <div class="aon-body">
-                <ul class="aon-checks" id="aon-test-steps" hidden></ul>
-                <p class="small" id="aon-test-result" role="status"></p>
-                <p class="small muted aon-test-search" id="aon-test-search" role="status"></p>
-              </div>
-            </div>
-            <div class="aon-row" id="tg-cloud" hidden>
-              <span class="ui-tile tone-signal"><i data-icon="send"></i></span>
-              <div class="aon-text">
-                <div class="aon-title"><b data-i18n="screenStaticAutomation.text368">Telegram buttons</b><span id="tg-cloud-pill"></span></div>
-                <p class="muted small" id="tg-cloud-status"></p>
-              </div>
-              <div class="aon-actions" id="tg-cloud-actions">
-                <button class="secondary" id="tg-cloud-setup" data-i18n="screenStaticAutomation.text369">Set up</button>
-                <span id="tg-cloud-more" hidden></span>
-                <button id="tg-cloud-off" hidden data-i18n="screenStaticAutomation.text349">Turn off</button>
-              </div>
-              <div class="aon-body">
-                <div class="aon-sub" id="tg-cloud-form" hidden>
-                  <ol class="howto small" id="tg-cloud-howto">
-                    <li><span data-i18n="screenStaticAutomation.text370" data-i18n-slot>Create a free</span> <a href="#" data-link="https://dash.cloudflare.com/sign-up">Cloudflare</a> <span data-i18n="screenStaticAutomation.text372" data-i18n-slot>account if you don't have one.</span></li>
-                    <li><a href="#" data-link="https://dash.cloudflare.com/profile/api-tokens?name=Jobadabra%20Telegram&amp;permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D" data-i18n="screenStaticAutomation.text373">Create a token</a> <span data-i18n="screenStaticAutomation.text374" data-i18n-slot>(it opens prefilled:</span> <b data-i18n="screenStaticExternal.workersEdit">Workers Scripts: Edit</b>, <b data-i18n="screenStaticExternal.accountRead">Account Settings: Read</b><span data-i18n="screenStaticAutomation.text377" data-i18n-slot>) → Continue → Create → copy it.</span></li>
-                    <li><span data-i18n="screenStaticAutomation.text378" data-i18n-slot>Paste it here and click</span> <b data-i18n="screenStaticAutomation.text347">Turn on</b><span data-i18n="screenStaticAutomation.text379" data-i18n-slot>. Jobadabra puts a small bot helper on your Cloudflare account; your buttons then start runs in your repository.</span></li>
-                  </ol>
-                  <div class="inline"><input type="password" id="tg-cloud-token" placeholder="Cloudflare API token" data-i18n-placeholder="screenStaticAttributes.text78">
-                    <button class="secondary" id="tg-cloud-on" data-i18n="screenStaticAutomation.text347">Turn on</button></div>
-                </div>
-                <p class="message" id="tg-cloud-message"></p>
-              </div>
-            </div>
+            <div class="aon-row"><span class="ui-tile tone-neutral"><i data-icon="calendar"></i></span>
+              <div class="aon-text"><b data-i18n="screenStaticAutomation.text427">Prepare interviews automatically</b><p class="muted small" data-i18n="screenStaticAutomation.text428">As soon as an interview is on your calendar, build its prep kit: likely questions, stories to tell, what to ask. Uses your AI.</p></div>
+              <span class="switch"><input type="checkbox" id="set-autoprep" aria-label="Prepare interviews automatically" data-i18n-aria-label="screenStaticAutomation.text427"><span></span></span></div>
           </div>
         </div>
         <!-- Employers & job boards (owner, 4 Dec 2026: out of the sidebar): where the search looks, beside Automation (when it runs). pages/employers.js draws it. -->
@@ -1581,20 +1582,21 @@
         </div>
         <div class="settings-page" data-settings-page="data" hidden>
           <div class="settings-page-head"><h2 data-i18n="screenStaticProfile.text222">Data &amp; backup</h2><p class="muted" data-i18n="screenStaticConnections.text514">Keep a copy of your work and manage local data.</p></div>
-          <div class="setting panel" id="setting-store">
-            <div class="panel-top">
-              <div class="summary-head"><i data-icon="layers"></i><h3 data-i18n="screenStaticConnections.text515">Your data</h3><span class="ui-pill" id="store-pill"></span></div>
-              <div class="panel-actions">
-                <button class="secondary" id="store-keep" hidden data-i18n="screenStaticConnections.text516">Keep it on this Mac</button>
-                <button class="secondary" id="store-connect" hidden data-i18n="screenStaticConnections.text517">Connect Notion</button>
-                <button class="primary" id="store-move" hidden data-i18n="screenStaticConnections.text518">Move my data to Notion</button>
-              </div>
+          <!-- Where the jobs and applications are, the move to our servers (renderer/move-data.js) and the sign-in (renderer/account-devices.js): one place (owner, 2 Jan 2027). -->
+          <div class="setting panel" id="setting-store" data-keywords="your data notion servers move where kept download">
+            <div class="summary-head"><i data-icon="database"></i><h3 data-i18n="helperMore.dataTitle">Your jobs and applications</h3><span class="ui-pill" id="store-pill"></span></div>
+            <p class="muted panel-lead" id="store-lead" hidden></p>
+            <p class="muted panel-lead" id="aon-data-line" hidden></p>
+            <p class="panel-lead" id="hosted-move-line" role="status"></p>
+            <div class="aon-actions store-actions" id="store-actions">
+              <span class="aon-actions" id="hosted-move"></span>
+              <button class="secondary" id="store-keep" hidden data-i18n="screenStaticConnections.text516">Keep it on this Mac</button>
+              <button class="secondary" id="store-connect" hidden data-i18n="screenStaticConnections.text517">Connect Notion</button>
+              <button class="primary" id="store-move" hidden data-i18n="screenStaticConnections.text518">Move my data to Notion</button>
             </div>
-            <p class="muted panel-lead" id="store-lead"></p>
-            <div class="fact-row"><div><span class="muted" data-i18n="screenStaticConnections.text520">Kept in</span><b id="store-where"></b></div>
-              <div><span class="muted" data-i18n="screenStaticProfile.text233">Always on: your GitHub</span><b id="store-cloud"></b></div></div>
             <p class="message" id="store-message" hidden></p>
           </div>
+          <div id="account-devices"></div>
           <div class="setting panel" id="setting-backup">
             <div class="panel-top">
               <div class="summary-head"><i data-icon="database"></i><h3 data-i18n="screenStaticConnections.text521">Automatic backup</h3><span class="ui-pill tone-good" id="backup-on" data-i18n="screenCommon.on">On</span></div>

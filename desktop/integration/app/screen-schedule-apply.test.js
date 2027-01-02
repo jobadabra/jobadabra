@@ -129,7 +129,7 @@ test('the notice says who presses Submit, and "Turn off" switches Ready to send 
   assert.match(screen.result.notice, /its own tailored CV and cover letter[\s\S]*upload them to the employer's form[\s\S]*You check each form and press Submit/);
   assert.equal(screen.result.untold, null, 'picking a time is not knowing what it does');
   assert.deepEqual(screen.result.off, {ready: 0, told: true, search: 4});
-  assert.match(screen.result.next, /while open · \w+ 09:00/);
+  assert.match(screen.result.next, /This (Mac|PC), (\w+ )?09:00/);
 });
 
 test('without Jobadabra\'s browser both rows say so with its size and a Download, show its progress there, and say On again once it is here', live, () => {
