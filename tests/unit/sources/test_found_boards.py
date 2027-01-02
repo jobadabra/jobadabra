@@ -241,6 +241,20 @@ class FoundBoardsTests(unittest.TestCase):
         jobs, found_state, route = found_boards.read_board(BOARD, SEARCH, fetch=lambda url: page)
         self.assertEqual((found_state, route['kind'], len(jobs)), ('ok', 'state', 3))
 
+    def test_a_board_read_from_its_page_data_is_asked_every_word_also_when_its_route_is_kept(self):
+        asked = []
+
+        def fetch(url):
+            asked.append(url)
+            rows = [{'headline': f'Programador {len(asked)}{i}', 'url': f'/vaga/{len(asked)}{i}/p', 'company': 'Acme', 'city': 'Lisboa'} for i in range(3)]
+            return f'<html><body>{"<p>Vagas de emprego na sua zona.</p>" * 40}<script>var S = {json.dumps({"r": rows})};</script></body></html>'
+        for kept in (None, {'kind': 'state', 'url': 'https://old.example/?q=first-word'}):
+            asked.clear()
+            jobs, _, route = found_boards.read_board(BOARD, {**SEARCH, 'jobs_board_search_queries': ['programador', 'analista']}, fetch=fetch, route=kept)
+            self.assertGreater(len(set(asked)), 1)
+            self.assertNotIn('https://old.example/?q=first-word', asked)
+            self.assertEqual((len(jobs), route['kind']), (3 * len(asked), 'state'))
+
     def _company(self, hiring):
         page = f'<html><script type="application/ld+json">{json.dumps({**JOB, "hiringOrganization": hiring})}</script><body>x</body></html>'
         jobs, _, _ = found_boards.read_board(BOARD, SEARCH, fetch=lambda url: page, early=True)

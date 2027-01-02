@@ -1,4 +1,4 @@
-"""Jobs a board's page ships as JSON state inside the page (a script tag of type application/json, or a `window.NAME = {...}` assignment),
+"""Jobs a board's page ships as JSON state inside the page (a script tag of type application/json, or a `window.NAME = {...}` or `var NAME = {...}` assignment),
 for pages whose cards are drawn by scripts. Found by the shape of the data, never by a site's name: a list of records that each carry a title,
 a link and at least two more fields (employer, place, date ...); a menu or a list of categories has too few fields to count. Plain data in,
 jobs out: no AI, no network (the page is already fetched). Tests: tests/unit/sources/test_board_state.py."""
@@ -12,7 +12,7 @@ MAX_NODES = 60_000     # values walked per blob
 MIN_RECORDS = 3        # a list shorter than this is not a result list
 MIN_FIELDS = 4         # title, link and two more
 MAX_JOBS = 200
-_ASSIGN = re.compile(r'window\s*(?:\.\s*|\[\s*[\'"])[\w$]+(?:[\'"]\s*\])?\s*=\s*(?=[\[{])')
+_ASSIGN = re.compile(r'(?:window\s*(?:\.\s*|\[\s*[\'"])[\w$]+(?:[\'"]\s*\])?|\b(?:var|let|const)\s+[\w$]+)\s*=\s*(?=[\[{])')
 _TAG = re.compile(r'<script\b[^>]*type=["\']application/json["\'][^>]*>(.*?)</script>', re.I | re.S)
 
 
@@ -33,7 +33,7 @@ def _blobs(page):
     return out
 
 
-_KEY = re.compile(r'[\w$-]{1,40}$')
+_KEY = re.compile(r'[\w$/-]{1,40}$')   # a script's module name ("search/result") is a key too
 
 
 def lists(blobs):
@@ -77,10 +77,14 @@ def _flat(record):
     return fields
 
 
+_LINK = re.compile(r'(https?://|/)\S+$')
+
+
 def _pick(fields, *hints, link=False):
+    """The first field a hint names: a link when `link`, else words (a link or a bare number is never an employer, a place or a title)."""
     for hint in hints:
         for key, value in fields.items():
-            if hint in key.lower() and (not link or re.match(r'(https?://|/)\S+$', value)):
+            if hint in key.lower() and bool(_LINK.match(value)) == link and not value.isdigit():
                 return value
     return ''
 
@@ -88,12 +92,15 @@ def _pick(fields, *hints, link=False):
 def _record(fields, base, min_fields=MIN_FIELDS):
     if len(fields) < min_fields:
         return None
-    address = _pick(fields, 'url', 'link', 'href', link=True) or next((v for v in fields.values() if re.match(r'(https?://|/)[^\s/]+/\S+$', v)), '')
-    title = _pick(fields, 'title') or _pick(fields, 'position', 'name')
+    # Why (3 Jan 2027, a Danish board): its `url` carries the search's own number, so one job came as a new address each search; the link the board gives to share is the job's own.
+    site = urllib.parse.urlsplit(base).netloc
+    shared = {k: v for k, v in fields.items() if urllib.parse.urlsplit(urllib.parse.urljoin(base, v)).netloc == site}
+    address = _pick(shared, 'share_url', 'shareurl', 'permalink', 'canonical', link=True) or _pick(fields, 'url', 'link', 'href', link=True) or next((v for v in fields.values() if re.match(r'(https?://|/)[^\s/]+/\S+$', v)), '')
+    title = _pick(fields, 'title', 'headline') or _pick(fields, 'position', 'name')
     url = urllib.parse.urljoin(base, address) if address else ''
     if not title or not url.startswith('http') or title == address or len(title) > 200:
         return None
-    return {'title': title, 'url': url, 'company': _pick(fields, 'company', 'employer', 'organi'), 'location': _pick(fields, 'locat', 'city', 'place'),
+    return {'title': title, 'url': url, 'company': _pick(fields, 'company.name', 'company', 'employer', 'organi'), 'location': _pick(fields, 'locat', 'city', 'area', 'place'),
             'posted': _pick(fields, 'posted', 'date'), 'description': _pick(fields, 'descr', 'summary', 'snippet')}
 
 

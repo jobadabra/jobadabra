@@ -100,7 +100,7 @@ def held(state, route):
         return "the first jobs' read, outside the boards' lane"
     if read_budget.past_cut():
         return 'time is up'
-    if route:
+    if route and route['kind'] != 'state':   # a result page's own data is one word's answer, not the board's list
         return 'its jobs came as one list'
     if state != 'ok':
         return 'its first pages gave no job'

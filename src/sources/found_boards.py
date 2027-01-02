@@ -96,7 +96,7 @@ def _read(board, search, fetch, route, early, show=None, ai=None):  # noqa: C901
     listing = show if board.get('rendered') and show is not None else None   # the list pages after their scripts ran; job pages are fetched as usual
     layout = board_layout.Layout(board)   # Why (13 Nov 2026, owner): a measured board's served layout names its job cards; no AI question per link
     try:
-        if route:
+        if route and not (route['kind'] == 'state' and '{role}' in board['search_url']):   # a result page's own data: each word's page is read below
             jobs = board_routes.follow(route, fetch, board, _terms(search))
             if jobs:
                 return jobs, 'ok', route
@@ -169,7 +169,7 @@ def _read(board, search, fetch, route, early, show=None, ai=None):  # noqa: C901
         new = {job['url'] for job in jobs} - seen
         seen |= new
         idle = 0 if new else idle + 1
-    return jobs, state, None
+    return jobs, state, layout.route
 
 
 def _section(board, page, search, fetch, judge, show=None):

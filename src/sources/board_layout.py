@@ -10,13 +10,13 @@ and the reader takes the first MAX_JOB_PAGES of them in page order. Nothing tell
 are the jobs the usual read found (a Jobeka page: 28 links, 20 jobs, refused; a Madrid page of the same board has 58 links, 40 read, 8 postings). A search's own read never judges a layout.
 Tests: tests/unit/sources/test_board_layouts.py (the replay), test_scout_board_layouts.py (board discovery learns it), test_board_layout_learn.py (the share rule).
 """
-from . import careers, page_recipes
+from . import board_state, careers, page_recipes
 
 class Layout:
     """One board read's layout: `read` gives a listing page's jobs as the usual read does, with no link question while the layout holds."""
 
     def __init__(self, board):
-        recipe = board.get('layout')
+        recipe, self.route = board.get('layout'), None   # route: set when the jobs came from the page's own data (board_state), kept as the board's kind of source
         self.recipe = recipe if page_recipes.valid(recipe) else None
         self.host = board.get('host') or ''
         # board['learn']: board discovery's notes for this board (src/scout_boards.py), never an install's. notes['layout'] is what the read found: a
@@ -26,7 +26,16 @@ class Layout:
         self.notes = notes if isinstance(notes, dict) else None
 
     def read(self, markup, url, fetch, part=None):
-        """The page's jobs: its JSON-LD first, then the layout's job cards, else the usual read (careers.read_page_from)."""
+        """The page's jobs: its JSON-LD first, then the layout's job cards, else the usual read (careers.read_page_from), else the data its scripts draw the cards from.
+        Why (3 Jan 2027): a big Danish board read 0 jobs for every word; its 20 jobs a page are only in such data, and that was tried on the first word's page alone."""
+        cards = self._cards(markup, url, fetch, part)
+        rows = [] if cards else board_state.records(markup, url)
+        self.route = {'kind': 'state', 'url': url} if rows else self.route
+        return cards or [
+            {'id': row['url'], 'title': row['title'], 'url': row['url'], 'employer': row['company'], 'location': row['location'], 'date_posted': row['posted'][:10],
+             'description': row['description']} for row in rows]
+
+    def _cards(self, markup, url, fetch, part):
         declared = careers.jsonld_jobs(markup, url)
         if declared:
             self.why_none('its jobs are JSON-LD, read with no question')
