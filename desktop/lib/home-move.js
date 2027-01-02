@@ -15,7 +15,7 @@ import {TEXT_FILES} from './store/text-files.js';
 export const FOLDER = path.join('data', 'moving-home');   // data/… beside what it replaces: the same disk, so putting it in place is a rename
 const DATABASE = ['tracker.sqlite', 'tracker.sqlite-wal', 'tracker.sqlite-shm', 'files'];
 const TEXTS = ['profile', 'answers', 'knowledge'];   // the engine's (src/stores/base.py TEXTS); the portrait stays where it is
-const STEP = /^moving (\w+) (\d+)\/(\d+)$/;
+const STEP = /^(again )?(moving|reading) (\w+) (\d+)\/(\d+)$/;   // src/stores/move.py _print_step; `reading` with a total of 0: how many there are is not known yet
 const stamp = now => now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13);
 
 /** Why the data cannot move to this computer now, '' when it can. 'cloud': runs away from this computer need Notion (their own GitHub, the Telegram helper); they keep today's way for now. */
@@ -33,7 +33,7 @@ export async function pass(storage, run, onProgress, {from = 'notion', to = 'sql
   const onText = text => {
     const lines = (rest + text).split(/\r?\n/);
     rest = lines.pop();   // a line may come in two pieces
-    for (const line of lines) { const step = STEP.exec(line.trim()); if (step) onProgress({entity: step[1], done: Number(step[2]), total: Number(step[3])}); }
+    for (const line of lines) { const step = STEP.exec(line.trim()); if (step) onProgress({entity: step[3], done: Number(step[4]), total: Number(step[5]), ...(step[2] === 'reading' && {reading: true}), ...(step[1] && {again: true})}); }
   };
   if (!await strays(storage)) return {ok: false, why: 'stopped'};   // what an earlier start left writing would be missed by this reading
   try {

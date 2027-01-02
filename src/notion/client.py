@@ -13,7 +13,7 @@ import time
 import urllib.error
 import urllib.request
 
-from .. import notion_outage, paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
+from .. import notion_outage, paths as _paths, sign_of_life  # noqa: F401 (import side effect: loads .env before getenv below)
 from ..ai import score_evidence
 from ..day import iso_day
 from . import home, kept_table, origin, retry, titles, unknown_option
@@ -123,6 +123,7 @@ class Tracker:
     # briefly down: wait (its Retry-After, else 0.5, 1, 2, 4 s) and try again rather than fail the run on a busy moment, when sending
     # it again can't make a second copy (src/notion/retry.py has the table).
     RETRIES = 4
+    on_rows = staticmethod(lambda count: None)   # a long reading tells how many rows arrived so far (src/stores/move.py)
 
     def _paced(self):
         """Real Notion calls take their turn with the app and other runs (src/notion/pace.py); test fakes don't."""
@@ -144,8 +145,8 @@ class Tracker:
                 with self.opener(request, timeout=20) as response:
                     result = json.load(response)
                     _log_request(method, path, getattr(response, 'status', 200), started, attempt)
-                    # Why (owner, PR #27 brief, 2 Dec 2026): API responses reset outages; failed calls count toward the 24-hour notice.
-                    notion_outage.answered()
+                    # Why (owner, PR #27 brief, 2 Dec 2026): API responses reset outages; failed calls count toward the 24-hour notice, and an answer is a long run's sign of life.
+                    notion_outage.answered(), sign_of_life.answered()
                     return result
             except urllib.error.HTTPError as error:
                 notion_outage.mark(error)
@@ -184,6 +185,7 @@ class Tracker:
         while True:
             result = unknown_option.asked(lambda: self._request('POST', f'databases/{database_id or self.database_id}/query', body), body)
             pages.extend(result['results'])
+            self.on_rows(len(pages))
             if not result.get('has_more'):
                 return pages
             body['start_cursor'] = result['next_cursor']

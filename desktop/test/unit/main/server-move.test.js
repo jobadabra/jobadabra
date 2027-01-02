@@ -121,12 +121,12 @@ test('offered only by hand, signed in and on Notion; the window hears each step,
   const storage = home(), handlers = {}, told = [], site = {whole: false}, given = [];
   const consent = {agreedWhole: each => each.settings().storeConsent?.yes?.version === WHOLE_WORDS, consentState: async () => site, give: async (_storage, {version}) => { given.push(version); return {ok: true}; }};
   assert.equal(offered(storage), true);
-  const start = DEMO => registerMoveData({DEMO, ipcMain: {handle: (name, work) => { handlers[name] = work; }}, storage, toWindow: (...said) => told.push(said), finish: async () => 'none', every: () => null, consent, back: async (_storage, {onStage}) => { onStage('copying'); return {ok: true, way: 'back'}; },
+  const start = DEMO => registerMoveData({DEMO, ipcMain: {handle: (name, work) => { handlers[name] = work; }}, storage, toWindow: (...said) => told.push(said), finish: async () => 'none', every: () => null, clock: () => 5, consent, back: async (_storage, {onStage}) => { onStage('copying'); return {ok: true, way: 'back'}; },
     move: async (_storage, {onStage, onProgress}) => { onStage('copying'); onProgress({entity: 'matches', done: 1, total: 2}); return {ok: true}; }});
   start(false);
   assert.deepEqual(await handlers.moveData(), {offered: true, ask: false, now: {state: 'start'}});
   assert.deepEqual(await handlers.moveDataStart(), {ok: true});
-  assert.deepEqual(told.at(-1), ['moveData', {state: 'copying', step: {entity: 'matches', done: 1, total: 2}}]);
+  assert.deepEqual(told.at(-1), ['moveData', {state: 'copying', since: 5, step: {entity: 'matches', done: 1, total: 2}}]);
   storage.saveSettings({serverMove: {id: 'm', state: 'copying'}});
   assert.equal((await handlers.moveData()).now.state, 'stopped');
   storage.saveSettings({storeConsent: {yes: {version: WHOLE_WORDS - 1}}});

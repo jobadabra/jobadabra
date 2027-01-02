@@ -8,8 +8,8 @@ import {finishMove, moveToOurServers, noticeOf, offered, standing} from './serve
 
 const AGAIN_MS = 10 * 60 * 1000;
 
-/** Registers moveData -> {offered, back, ask, now: {state, step}, notionChanged} (`back`: on our servers, so the move is the way back to this computer; `ask`: they have not agreed yet that everything goes; not offered while our site does not take that yes), moveDataAgree -> {ok} (the yes, kept by our site first) moveDataStart -> the move's answer (`cancel`: it stopped while copying and can be cancelled) and moveDataCancel -> {ok}; tells the window each step as `moveData`. Asks for an unanswered commit at the start and every ten minutes. */
-export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move = moveToOurServers, back = moveBackToThisComputer, finish = finishMove, changes = notionChanges, consent = {agreedWhole, consentState, give}, every = setInterval}) {
+/** Registers moveData -> {offered, back, ask, now: {state, step, since}, notionChanged} (`back`: on our servers, so the move is the way back to this computer; `ask`: they have not agreed yet that everything goes; not offered while our site does not take that yes), moveDataAgree -> {ok} (the yes, kept by our site first) moveDataStart -> the move's answer (`cancel`: it stopped while copying and can be cancelled) and moveDataCancel -> {ok}; tells the window each step as `moveData`. Asks for an unanswered commit at the start and every ten minutes. */
+export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move = moveToOurServers, back = moveBackToThisComputer, finish = finishMove, changes = notionChanges, consent = {agreedWhole, consentState, give}, every = setInterval, clock = Date.now}) {
   pause.movedWhen(() => storage.settings().store === 'server');
   let now = null;   // while it runs
   const tell = more => { now = {...now, ...more}; toWindow('moveData', now); };
@@ -35,7 +35,7 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
   ipcMain.handle('moveDataStart', async () => {
     const home = offeredBack(storage);
     if (DEMO || now || !(home || offered(storage))) return {ok: false, reason: 'not offered'};
-    now = {state: 'copying', ...(home ? {back: true} : {})};
+    now = {state: 'copying', since: clock(), ...(home ? {back: true} : {})};
     try {
       const answer = await (home ? back : move)(storage, {phones, onStage: state => tell({state, step: null}), onProgress: step => tell({step})});
       return !home && !answer.ok && stopped(storage) ? {...answer, cancel: true} : answer;

@@ -38,7 +38,7 @@ test('nothing moves before Start; then the row shows how far it is, and done is 
   press(dialog, 'Start moving');
   seen.tell({state: 'copying', step: {entity: 'applications', done: 120, total: 340}});
   assert.match(dialog.textContent, /Applications: 120 of 340/);
-  assert.equal(line(), 'Moving to our servers: 13%');
+  assert.equal(line(), 'Moving to our servers: 3%');
   seen.tell({state: 'checking', step: {entity: 'files', done: 9, total: 9}});
   assert.doesNotMatch(dialog.textContent, /now keeps your data/);
   assert.equal(seen.starts, 1);
@@ -170,6 +170,10 @@ test('the bar never says 100 before the answer, and an unknown part is 0', () =>
   assert.equal(percentOf({entity: 'files', done: 5, total: 5}), 99);
   assert.equal(percentOf({entity: 'new'}), 0);
   assert.equal(percentOf(), 0);
+  // While a part is read nothing of it is written: the percent stands at its start, also with no total yet, and the texts, read after the runs, do not take it back.
+  assert.deepEqual([{done: 0, total: 0}, {done: 900, total: 0}, {done: 900, total: 900}].map(at => percentOf({entity: 'matches', reading: true, ...at})), [10, 10, 10]);
+  assert.ok(percentOf({entity: 'texts', reading: true, done: 0, total: 0}) >= percentOf({entity: 'cron_runs', done: 5, total: 5}) - 1);
+  assert.doesNotMatch(viewOf({state: 'copying', step: {entity: 'matches', reading: true, done: 900, total: 0}}).body.map(node => node.textContent).join(' '), /900/);
   assert.match(words(viewOf({state: 'stopped'})), /nothing was lost/);
 });
 

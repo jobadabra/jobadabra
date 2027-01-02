@@ -65,6 +65,26 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertEqual([r['report'] for r in self.mac.cron_runs.list()], ['# Report'] * 2)
         self.assertEqual(self.mac.agent_runs.list()[0]['transcript'], 'typed')
 
+    def test_a_part_is_named_when_its_reading_starts_and_counted_while_it_runs(self):
+        """The owner's first real move (2 Jan 2027): "Applications: 213 of 213" stood still for minutes while the next list was read."""
+        fill(self.notion)
+        told = []
+        self.assertTrue(self.move(report=lambda entity, done, total, reading=False, again=False: told.append((entity, done, total, reading, again)))['ok'])
+        first = [step for step in told if not step[4]]
+        order = [*move.ENTITIES[1:], 'texts', 'files']
+        self.assertEqual(list(dict.fromkeys(step[0] for step in first)), order)
+        for entity in order:
+            mine = [step for step in first if step[0] == entity]
+            self.assertEqual(mine[0], (entity, 0, 0, True, False), 'named before the first request')
+            read = [(bool(total), done) for _, done, total, reading, _ in mine if reading]
+            self.assertEqual(read, sorted(set(read)), 'the count never goes back')
+        count = len(self.notion.matches.list())
+        self.assertIn(('matches', count, 0, True, False), first)   # as the rows arrive
+        self.assertIn(('matches', count, count, True, False), first)   # as their own pages are read
+        self.assertIn(('matches', count, count, False, False), first)   # as they are written
+        self.assertEqual({step[0] for step in told if step[4]}, set(order), 'the comparison tells its parts too, marked as again')
+        self.assertNotIn('on_rows', vars(self.notion.applications.tracker))
+
     def write(self, page_id, *blocks):
         self.tracker.append_blocks(page_id, list(blocks))
 
@@ -126,6 +146,20 @@ class MoveFromNotionTests(unittest.TestCase):
         with mock.patch.object(move_known, 'MARGIN_S', -3600):
             self.assertTrue(self.move(begun=True, before=json.loads(json.dumps(kept[-1].now)))['ok'])
         self.assertNotIn(app, self.pages_read)
+
+    def test_a_reading_stopped_half_way_is_not_paid_for_again(self):
+        """2 Jan 2027: the app stopped the owner's move 27 minutes in, and nothing read was kept: only a whole reading was."""
+        app = fill(self.notion)
+        with TemporaryDirectory() as folder, mock.patch.object(move_known, 'PART_EVERY_S', 0), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            kept = Path(folder) / move.READ
+            with mock.patch.object(move, '_files', side_effect=KeyboardInterrupt), mock.patch.object(self.notion.cron_runs, 'list', side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    self.move(part=lambda found: move_known.save(kept, found))
+            before = move_known.load(kept)
+            self.assertIn(app, before)
+            self.assertTrue(self.move(begun=True, before=before)['ok'])
+        self.assertNotIn(app, self.pages_read)
+        self.assertEqual([r['report'] for r in self.mac.cron_runs.list()], ['# Report'] * 2)
 
     def test_the_last_comparison_reads_only_the_pages_changed_since_and_misses_nothing(self):
         kept = []
