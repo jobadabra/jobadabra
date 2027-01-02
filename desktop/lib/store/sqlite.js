@@ -2,6 +2,8 @@
 // the same files the engine's sqlite adapter reads (lib/pipeline-env.js passes their paths). Tracked records (applications, runs…) live
 // in the engine's data/tracker.sqlite and are reached through engine commands, never opened here. Spec:
 // docs/superpowers/specs/2026-10-09-store-adapters.md. Guarded by desktop/test/unit/main/store-contract.test.js.
+import fs from 'node:fs';
+import path from 'node:path';
 import {rowInAppLanguage} from '../../renderer/run-skipped.js';
 import {osText} from '../../i18n/platform.js';
 import * as engine from './engine.js';
@@ -16,6 +18,17 @@ export const LABEL = osText('This Mac', process.platform);   // what the window 
 export const FILES = TEXT_FILES;
 // Recent activity reads two weeks back (the list shows the latest 25).
 const RUN_DAYS = 14;
+// What run-rows.js fromRecord reads of a run: not its report, log or details.
+const RUN_COLUMNS = ['id', 'kind', 'where', 'status', 'started_at', 'finished_at', 'summary', 'result', 'progress', 'trigger', 'mode', 'run_url', 'application', 'stats', 'log_id'];
+const REREAD_MS = 5 * 60_000;   // a read at least this often, should a change ever leave the files' times as they were
+// The store's database files as they stand: this computer's, and each account's cache. '' when there is none to look at (always read then).
+function dataStamp(storage) {
+  const at = file => { try { const s = fs.statSync(file); return `${s.mtimeMs}:${s.size}`; } catch { return ''; } };
+  let folders; try { folders = [storage.path('data')]; } catch { return ''; }
+  try { folders.push(...fs.readdirSync(path.join(folders[0], 'account')).map(id => path.join(folders[0], 'account', id))); } catch { /* no account here */ }
+  const marks = folders.flatMap(folder => [at(path.join(folder, 'tracker.sqlite')), at(path.join(folder, 'tracker.sqlite-wal'))]);
+  return marks.some(Boolean) ? marks.join('|') : '';
+}
 // A run's id from its link (store:cron_runs/<id>, run-rows.js recordLink), or the id itself.
 const runId = link => String(link || '').replace(/^store:cron_runs\//, '');
 const lines = value => (Array.isArray(value) ? value : String(value || '').split('\n')).filter(line => String(line).trim());
@@ -72,11 +85,18 @@ export const profilePage = (read, save, inTurn, {whole = false} = {}) => {
 };
 
 // The run history (src/stores cron_runs), through the engine.
-export function runsThrough(storage, call) {
+export function runsThrough(storage, call, {stamp = () => dataStamp(storage), now = Date.now} = {}) {
+  let last = null;   // {mark, size, at, rows}: the rows as read, mapped anew on each ask so a run goes quiet on time
   const runs = {
+    // Why (3 Jan 2027, the owner's app.log): asked every 15 s, it started the engine and read two weeks of runs with their reports and logs, 925 KB a time
+    // (117 MB in 32 minutes). Now: the newest `size`, only the columns drawn, and no engine run while the database's files stand as they were.
     async list({size = 25} = {}) {
-      const since = new Date(Date.now() - RUN_DAYS * 86400000).toISOString();
-      return (await call(storage, 'cron_runs', 'list', {since})).slice(0, size).map(row => rowInAppLanguage(fromRecord(row)));
+      const mark = stamp();
+      if (!last || !mark || last.mark !== mark || last.size !== size || now() - last.at > REREAD_MS) {
+        const since = new Date(now() - RUN_DAYS * 86400000).toISOString();
+        last = {mark, size, at: now(), rows: await call(storage, 'cron_runs', 'list', {since, newest: size, fields: RUN_COLUMNS})};
+      }
+      return last.rows.map(row => rowInAppLanguage(fromRecord(row, now())));
     },
     async close(link, reason, status = 'Failed') {
       const id = runId(link);

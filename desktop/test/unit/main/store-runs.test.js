@@ -125,3 +125,20 @@ test('an Always on run (matches that arrived while the Mac was off) reads as a r
     finished_at: '2026-10-17T07:00:00+00:00', summary: '3 new jobs while you were away', stats: {new_jobs: 3}}, Date.parse('2026-10-17T08:00:00Z'));
   assert.deepEqual([run.where, run.trigger, run.result, run.ok, run.kind], ['cloud', 'schedule', '3 new jobs while you were away', true, 'search']);
 });
+
+test('the run list asks for the newest rows and only what it draws, and reads again only when the database changed', async () => {
+  const calls = [];
+  let mark = 'a', clock = now;
+  const call = async (storage_, entity, method, kwargs) => { calls.push(kwargs); return [ROWS.r1]; };
+  const runs = sqliteStore.runsThrough(storage, call, {stamp: () => mark, now: () => clock});
+  await runs.list({size: 25});
+  await runs.list({size: 25});
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].newest, 25);
+  assert.ok(!calls[0].fields.includes('log') && !calls[0].fields.includes('report'));
+  mark = 'b';
+  await runs.list({size: 25});
+  clock += 6 * 60_000;
+  await runs.list({size: 25});
+  assert.equal(calls.length, 3);
+});
