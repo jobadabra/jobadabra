@@ -59,8 +59,11 @@ if args[0] == 'api':
             runs = [r for r in runs if r['status'] != 'completed']
         print('\n'.join(r['head_sha'] for r in runs))
         sys.exit(0)
-    if endpoint.endswith('/pulls'):   # no merged PR for this commit
-        print('')
+    if endpoint.endswith('/pulls'):   # the merged PR's head, when pr.json names its verdict; else no merged PR
+        print('prhead' if os.path.exists(os.path.join(state, 'pr.json')) else '')
+        sys.exit(0)
+    if endpoint.endswith('/prhead/status'):
+        print(json.load(open(os.path.join(state, 'pr.json'))))
         sys.exit(0)
     if '/compare/' in endpoint:
         head = endpoint.split('...')[1]
@@ -91,7 +94,7 @@ def code_lines(text):
 
 
 class ReleaseChecks(unittest.TestCase):
-    def run_checks(self, open_counts, done, wait='5', newer=None, compare=None, poll='1', mode=None, soak=None, byid=None):
+    def run_checks(self, open_counts, done, wait='5', newer=None, compare=None, poll='1', mode=None, soak=None, byid=None, pr=None):
         with tempfile.TemporaryDirectory() as tmp:
             bin_dir = Path(tmp) / 'bin'
             bin_dir.mkdir()
@@ -101,6 +104,8 @@ class ReleaseChecks(unittest.TestCase):
             (Path(tmp) / 'open.json').write_text(json.dumps(open_counts))
             (Path(tmp) / 'done.json').write_text(json.dumps(done))
             (Path(tmp) / 'byid.json').write_text(json.dumps(byid))
+            if pr:
+                (Path(tmp) / 'pr.json').write_text(json.dumps(pr))
             (Path(tmp) / 'newer.json').write_text(json.dumps(newer or [[]]))
             (Path(tmp) / 'compare.json').write_text(json.dumps(compare or {}))
             sleep = bin_dir / 'sleep'
@@ -219,6 +224,15 @@ class ReleaseChecks(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn('desktop-v9 stays a pre-release: main is red', out)
         self.assertEqual(self.polls, [])
+
+    def test_known_red_on_an_older_commit_passes_when_this_commit_s_pr_was_green(self):
+        # Owner, 3 Jan 2027 ("yes"): the fix of a red main ships while its own build still runs. The fake run list names no commit, so the red is not this one's; compare says "ahead".
+        code, out = self.run_checks([1], ['failure'], mode='--known-red', pr='success')
+        self.assertEqual(code, 0, out)
+        self.assertIn('the beta goes on', out)
+        code, out = self.run_checks([1], ['failure'], mode='--known-red', pr='pending')
+        self.assertEqual(code, 1, out)
+        self.assertIn('main is red', out)
 
     def test_known_red_stops_when_github_cannot_be_read(self):
         code, out = self.run_checks([1], None, mode='--known-red')   # the fake gh fails on the run list

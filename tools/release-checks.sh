@@ -21,12 +21,19 @@ if [ "$mode" = known-red ]; then
   runs=$(gh run list -R "$repo" --workflow build.yml --branch main --status completed -L 30 --json conclusion,databaseId,headSha) || unread "main's runs"
   read -r verdict sha <<<"$(printf '%s' "$runs" | python3 "$(dirname "${BASH_SOURCE[0]}")/e2e_gate.py" latest-verdict "$repo")"
   case "$verdict" in red|green|none) ;; *) unread "main's verdict" ;; esac
-  if [ "$verdict" = red ]; then echo "$tag stays a pre-release: main is red (build.yml on ${sha:0:7}). If this commit fixes it: tools/beta-release.sh --force \"<why>\"."; exit 1; fi
+  red_main() { echo "$tag stays a pre-release: main is red (build.yml on ${sha:0:7}). If this commit fixes it: tools/beta-release.sh --force \"<why>\"."; exit 1; }
+  if [ "$verdict" = red ] && [ "$sha" = "$ref" ]; then red_main; fi
   # main's own green run of this very commit is newer evidence than its PR's checks
   if [ "$verdict" != green ] || [ "$sha" != "$ref" ]; then
     head=$(gh api "repos/$repo/commits/$ref/pulls" --jq '[.[] | select(.merged_at != null)][0].head.sha // ""') || unread "the commit's PR"
     state=""; [ -z "$head" ] || state=$(gh api "repos/$repo/commits/$head/status" --jq '[.statuses[] | select(.context == "All checks passed")][0].state // ""') || unread "the PR's checks"
     case "$state" in failure|error) echo "$tag stays a pre-release: the PR of ${ref:0:7} was merged with red checks."; exit 1;; esac
+    # Why (3 Jan 2027, owner: "yes" to loosening it): a red on an OLDER commit is passed over when this commit's own PR was green, so the fix of a red main ships without --force.
+    if [ "$verdict" = red ]; then
+      order=$(gh api "repos/$repo/compare/$sha...$ref" --jq .status) || unread "the order of the two commits"
+      [ "$order" = ahead ] && [ "$state" = success ] || red_main
+      echo "main's finished red is on the older ${sha:0:7} and this commit's PR was green."
+    fi
   fi
   echo "No finished red (main's newest verdict: $verdict ${sha:0:7}): the beta goes on."
   exit 0
