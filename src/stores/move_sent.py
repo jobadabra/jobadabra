@@ -47,6 +47,8 @@ def bring(notion, account):
 
 
 def main():
+    # Why (3 Jan 2027, 0.9.131): a moved account's run is the server store's, which asks Notion nothing (notion/home.py), so the read this command exists for was refused for good.
+    os.environ['JOBADABRA_STORE'] = 'notion'   # this process only reads it; writes there stay refused, the data having moved
     notion, account = open_stores({**os.environ, 'JOBADABRA_STORE': 'notion'}), open_stores({**os.environ, 'JOBADABRA_STORE': 'server'})
     try:
         done = bring(notion.applications, account.applications)
