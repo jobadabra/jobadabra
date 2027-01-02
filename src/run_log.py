@@ -145,19 +145,25 @@ def _heartbeat(run):
     # Why (4 Nov 2026, #3025, Gitar on #3171): wall-clock seconds, not time.monotonic(): the app reads started + duration_s as the run's last sign of life (desktop/lib/run-rows.js),
     # and monotonic stands still while the machine sleeps, so a live run looked silent after a sleep and the app's closer wrote Failed on it.
     began = time.time()
+    from .stores import beside
+    here = beside.opener(_open['stores'])   # in the run's thread: on a SQLite store the beating thread needs a connection of its own
 
     def beat():
         stop = threading.Event()
-        while not stop.wait(HEARTBEAT_S):
-            if _open.get('run') is not run:
-                return
-            try:
-                _open['stores'].cron_runs.touch(_open['id'], {'duration_s': round(time.time() - began)})
-            except Exception as error:  # noqa: BLE001 - best effort, like progress
-                if _open['stores'].name == 'notion' and notion_outage.is_unreachable(error):
-                    warning = f'Run history heartbeat skipped: {notion_outage.said(error)}'
-                    if warning not in run.setdefault('warnings', []):
-                        run['warnings'].append(warning)
+        try:
+            with here() as mine:
+                while not stop.wait(HEARTBEAT_S):
+                    if _open.get('run') is not run:
+                        return
+                    try:
+                        mine.cron_runs.touch(_open['id'], {'duration_s': round(time.time() - began)})
+                    except Exception as error:  # noqa: BLE001 - best effort, like progress
+                        if _open['stores'].name == 'notion' and notion_outage.is_unreachable(error):
+                            warning = f'Run history heartbeat skipped: {notion_outage.said(error)}'
+                            if warning not in run.setdefault('warnings', []):
+                                run['warnings'].append(warning)
+        except Exception:  # noqa: BLE001 - no second connection: the run goes on without its heartbeat
+            return
     threading.Thread(target=beat, name='run-row-heartbeat', daemon=True).start()
 
 
