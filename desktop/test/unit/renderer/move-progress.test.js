@@ -34,7 +34,7 @@ test('the steps say done, now and waiting, with what is finished; the time goes 
   const story = {percent: 72, step: 2, part: 'matches', verb: 'reading', done: 0, total: 0, finished: [[['applications', 340], ['other', 782], ['texts', 3]], [['files', 381]]], movedAt: 1000, aliveAt: 1000, dueAt: 0};
   view.draw({story, since: 1000, lead: 'Copying from Notion.'});
   assert.deepEqual([...list.children].map(row => row.className), ['is-done', 'is-done', 'is-now', 'is-waiting']);
-  assert.match(list.textContent, /Read and copy.*Applications: 340 · Interviews and history: 782 · Profile and answers.*Done.*CV, letters and settings: 381.*Compare once more.*Now.*Last check.*Waiting/s);
+  assert.match(list.textContent, /Read and copy.*Applications 340 · Interviews and history 782 · Profile and answers.*Done.*CV, letters and settings 381.*Compare once more.*Now.*Last check.*Waiting/s);
   assert.match(lead.textContent, /^Everything is copied\. Now Jobadabra only fetches what changed meanwhile/);
   now += 187_000; tick();
   assert.match(line.textContent, /Running for 3:07/);

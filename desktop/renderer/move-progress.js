@@ -60,7 +60,7 @@ export function progressView({clock = Date.now, every = setInterval, clear = cle
     track.setAttribute('aria-valuetext', `${now}%, ${what.textContent}`);
     rows.forEach((each, index) => {
       const is = index < at ? 'done' : index === at ? 'now' : 'waiting';
-      each.got.textContent = (told?.finished?.[index] || []).map(([name, count]) => (name === 'texts' ? say(name) : say('got', {part: say(name), count}))).join(' · ');
+      each.got.textContent = (told?.finished?.[index] || []).map(([name, count]) => (name === 'texts' ? say(name) : `${say(name)} ${count}`)).join(' · ');
       if (each.is === is) return;
       each.is = is; each.row.className = `is-${is}`; each.mark.replaceChildren(icon(MARKS[is])); each.word.textContent = say(`part_${is}`);
     });
