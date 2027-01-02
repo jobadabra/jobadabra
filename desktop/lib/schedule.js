@@ -108,6 +108,12 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
     if (!stopped) await search();
     return true;
   };
+  // What this Mac still does itself while our servers run the search: the rules on its applications (lib/covered-upkeep.js), its signed-in LinkedIn read, the day's insight.
+  const whileCovered = async () => {
+    if (!stopped) await upkeep();
+    if (!stopped && linkedinDue(storage.settings())) await linkedin();
+    if (!stopped && insightDue(storage.settings(), clock())) await insight();
+  };
   // -> whether the network answers; without it the search and the Gmail check wait, asked again every minute.
   const connectedNow = async () => {
     const connected = await online();
@@ -137,9 +143,7 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
       const servers = (due(storage.settings()) || insightDue(storage.settings(), clock())) && await covered();
       if (!stopped && due(storage.settings()) && !servers && !await searchNow()) return;
       if (!retrying) await runDueMail();
-      if (!stopped && servers) await upkeep();   // lib/covered-upkeep.js
-      if (!stopped && servers && linkedinDue(storage.settings())) await linkedin();
-      if (!stopped && servers && insightDue(storage.settings(), clock())) await insight();
+      if (servers) await whileCovered();
       const at = Date.parse(storage.settings().insightRetry?.at || '') - clock();   // the try lands at the minute the person was told, not at the next 10-minute check
       if (at > 0 && at < EVERY_MS) setTimeout(check, at);
     } finally {

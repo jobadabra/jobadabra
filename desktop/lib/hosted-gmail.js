@@ -59,6 +59,7 @@ export async function forget(storage, deps) {
 
 /** Apply what the cloud run decided while this Mac was off. -> {ok, applied, left}; `left`: arrived and not applied yet. One at a time: a second caller gets the first's answer. */
 let pulling = null;
+/** Takes the decisions our server holds and applies them here. -> {ok, applied, left}, or the site's refusal; one that fails to apply stays on the server for the next call. */
 export function pull(storage, deps) {
   pulling ||= pullNow(storage, deps).finally(() => { pulling = null; });
   return pulling;

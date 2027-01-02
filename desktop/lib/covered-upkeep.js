@@ -11,6 +11,8 @@ let rows = null;
 /** The window's Applying rows, as it draws them. */
 export const applyingNow = given => { rows = given; };
 
+/** One daily look over this account's applications. -> true when the engine ran and ended well, false when it was not due, the window had said nothing yet, or it failed (tried again a day on).
+ *  Reads the mail kept on our server (`pull`), the window's Applying rows and this computer's settings; `runEngine` writes through the account's own store. */
 export async function coveredUpkeep(storage, {runEngine, pull = hostedGmail.pull, theirs = serversMarkSilence, now = Date.now, log = appLog} = {}) {
   if (!rows || now() - (storage.settings().upkeepAt || 0) < EVERY_MS) return false;
   const mail = await pull(storage, {runEngine}).catch(() => ({ok: false}));
