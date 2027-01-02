@@ -54,8 +54,10 @@ function stateOf({now, was, said, offered}) {
 // A choice question's own answers, for the phone's list: the box's (a menu, radios), else the fill's record of it (a dropdown the page draws itself). Never of a private or unread box, nor where several can be picked.
 function choicesOf(state, now, said) {
   if (['yours', 'unread', 'document'].includes(state)) return [];
-  const offered = now.options?.length ? now.options : said?.options || [];
-  return [...new Set(offered.map(option => String(option ?? '').slice(0, 150)).filter(Boolean))].slice(0, 300);
+  // The fill's record cuts a choice at 120 characters (extension/page/fill-report.js): a cut text is not the form's choice, so such a list is not given at all.
+  const [offered, most] = now.options?.length ? [now.options, 150] : [said?.options || [], 119];
+  const options = [...new Set(offered.map(option => String(option ?? '')).filter(Boolean))];
+  return options.length <= 300 && options.every(option => option.length <= most) ? options : [];
 }
 
 /** Pure. `before`, `after`: readAnswers rows of the page before and after the fill; `trace`: the fill's own record of each field (labels and sources, no values).
