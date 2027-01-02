@@ -3,7 +3,7 @@ import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {CHOICES, cadence, crons} from '../../../lib/cadence.js';
-import {hostedRuns, nextWord, readyNoticeDue, refusedWords, scheduleWith, searchNextAt, whereRuns} from '../../../renderer/schedule-line.js';
+import {hostedRuns, nextWord, readyNoticeDue, refusedWords, scheduleWith, searchNextAt, shortPlace, shortWhen, whereRuns} from '../../../renderer/schedule-line.js';
 
 const read = name => readScreenSource(new URL(`../../../renderer/${name}`, import.meta.url), 'utf8');
 
@@ -126,4 +126,12 @@ test('every dropdown has the arrow 14 px in from the edge through one shared rul
 test('a schedule our servers would refuse says why; an unknown code still says that it does not run there', () => {
   assert.deepEqual(['', 'pro', 'day', 'consent'].map(code => refusedWords(code)),
     ['', 'With the computer off: only with Pro', 'With the computer off: today\'s forms are used up', 'With the computer off: not available now']);
+});
+
+test('the status under "On" is short: the place and the time, and the day only when it is not today (owner, 2 Jan 2027)', () => {
+  const now = new Date(2027, 0, 2, 10, 0), at = (day, hour) => new Date(2027, 0, day, hour, 22);
+  assert.deepEqual([shortWhen(at(2, 13), now), shortWhen(at(3, 7), now), shortWhen(null, now)], ['13:22', 'Tomorrow 07:22', '']);
+  assert.equal(shortPlace(whereRuns('search', {hostedOn: true})), 'Our servers');
+  assert.equal(shortPlace(whereRuns('search', {cloudRepo: 'me/jobs'})), 'GitHub');
+  assert.match(shortPlace(whereRuns('mail', {})), /^This (Mac|PC)$/);
 });

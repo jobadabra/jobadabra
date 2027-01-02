@@ -12,7 +12,7 @@ import {$, message, show} from './core.js';
 import {pill} from '../components.js';
 import {API_OF, CLI_OF, ENGINE} from '../ai-engines.js';
 import {bindModelMenu} from './model-menu.js';
-import {DEFAULT_SCHEDULE, hostedRuns, nextWord, refusedWords, scheduleWith, searchNextAt, whereRuns} from '../schedule-line.js';
+import {DEFAULT_SCHEDULE, hostedRuns, refusedWords, scheduleWith, searchNextAt, shortPlace, shortWhen, whereRuns} from '../schedule-line.js';
 import {allowSchedule, init as initScheduleApply} from './schedule-apply.js';
 import {browserNow} from './browser-progress.js';
 import {browserRow, drawBrowserRow} from './schedule-browser.js';
@@ -42,7 +42,7 @@ import {lastChecks} from '../service-status.js';
 export {showExtensionStatus};
 
 // A connection's way out: a red button beside Connect/Reconnect, not hidden in a ⋯ menu (owner, 9 Oct 2026).
-const wayOut = (label, run) => { const button = document.createElement('button'); button.className = 'danger'; button.textContent = label; button.addEventListener('click', run); return button; };
+const wayOut = (label, run) => { const button = document.createElement('button'); button.className = 'danger-outline'; button.textContent = label; button.addEventListener('click', run); return button; };
 
 
 // ---------- how often each job runs ----------
@@ -59,13 +59,13 @@ export function showScheduleState(next = shared.nextRuns || {}) {
   const searchAt = searchNextAt({hostedOn, hostedAt: shared.hosted?.schedule?.next_run_at, appAt: next.search});
   let gmail = null;   // the mail check reads Gmail with its app password (pages/gmail-imap.js), not the Google sign-in
   gmail = lastChecks()?.gmail?.connected ?? null;
-  const when = at => nextWord(at);
-  const timed = kind => (value(kind) === '0' ? [t('pagesCommon.off')] : [t('pagesCommon.on'), [place(kind), when(next[kind]), refusedWords(shared.formsRefused)].filter(Boolean).join(' · ')]);
+  const runs = (kind, at) => [shortPlace(place(kind)), shortWhen(at)].filter(Boolean).join(', ');
+  const timed = kind => (value(kind) === '0' ? [t('pagesCommon.off')] : [t('pagesCommon.on'), [runs(kind, next[kind]), refusedWords(shared.formsRefused)].filter(Boolean).join(' · ')]);
   const state = {
     ready: timed('ready'),
     apply: value('apply') !== '0' && !autoConfirmed(shared.state?.settings) ? [t('pagesScheduleApply.needsAuto'), '', '', 'warn'] : timed('apply'),
-    search: value('search') === '0' ? [t('pagesCommon.off')] : [t('pagesCommon.on'), [place('search'), when(searchAt)].filter(Boolean).join(' · ')],
-    mail: value('mail') === '0' ? [t('pagesCommon.off')] : gmail === false ? [t('pagesCommon.connectGmail'), '', '', 'warn'] : [t('pagesCommon.on'), [place('mail'), when(next.mail)].filter(Boolean).join(' · ')],
+    search: value('search') === '0' ? [t('pagesCommon.off')] : [t('pagesCommon.on'), runs('search', searchAt)],
+    mail: value('mail') === '0' ? [t('pagesCommon.off')] : gmail === false ? [t('pagesCommon.connectGmail'), '', '', 'warn'] : [t('pagesCommon.on'), runs('mail', next.mail)],
   };
   const missing = browserRow(browserNow());   // Ready to send and Apply for me read and fill forms in Jobadabra's browser: without it they cannot run
   document.querySelectorAll('[data-schedule-state]').forEach(node => {
@@ -74,6 +74,7 @@ export function showScheduleState(next = shared.nextRuns || {}) {
     const [label, where, at, tone] = state[node.dataset.scheduleState] || [t('pagesCommon.off')];
     node.className = `task-state${tone === 'warn' ? ' is-warn' : label === t('pagesCommon.on') ? ' is-on' : ''}`;
     const detail = [where, at].filter(Boolean).join(' · ');
+    node.title = detail && place(kind);   // the whole sentence: whether the computer can be off
     node.replaceChildren(label, ...(detail ? [Object.assign(document.createElement('small'), {textContent: detail})] : []));
   });
 }
@@ -273,7 +274,7 @@ export async function init() {
   // click only scrolled to the Always on card, so the mode could not be switched from here at all (1 Oct 2026).
   document.querySelectorAll('[data-run-mode]').forEach(button => button.addEventListener('click', async () => {
     const does = runModePress(button.dataset.runMode, runningNow(shared));
-    if (does === 'ours') openSetting('hosted');   // the card sets it up, or turns it off
+    if (does === 'ours') openSetting(button.dataset.runMode === 'local' ? 'hosted-apart' : 'hosted');   // the card sets it up, or turns it off at its foot
     if (does !== 'off') return;
     const result = await window.pilot.cloudTurnOffConfirmed().catch(() => null);
     if (!result?.ok) return;
@@ -281,8 +282,6 @@ export async function init() {
     showCloud();
     settingSaved({title: t('pagesConnections.localRuns'), body: t('pagesAuditFirst.a47'), target: AUTOMATION});
   }));
-  // With nothing running it only shows the two ways: a link to read about it picks none of them, and asks for no key.
-  $('run-mode-more').addEventListener('click', () => openSetting({ours: 'hosted', own: 'cloud', both: 'cloud'}[runningNow(shared)] || 'always-on'));
   window.addEventListener(READ, drawAlwaysOn);
   document.querySelectorAll('[data-schedule]').forEach(select => select.addEventListener('change', () => saveSchedule(select)));
   initScheduleApply({changed: showSchedule});

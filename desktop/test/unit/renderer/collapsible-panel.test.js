@@ -29,6 +29,7 @@ const CHEVRON_FILES = {
   'page-parts.js': 'reviewList: the whole detail row and the Reviewed line toggle (a <details> summary)',
   'pages/application-answers.js': 'native <details>: the whole Other saved answers row toggles',
   'pages/desktop-ai-changes.js': 'native <details>: the whole Changes row toggles',
+  'pages/always-on-choice.js': 'native <details>: the whole More row toggles',
   'pages/activity-mail.js': 'the fold is one full-width button',
   'interview-insight.js': 'the bar folds, the arrow bubbles',
   'pages/jobs-fit.js': 'Collapse button, not a fold bar',

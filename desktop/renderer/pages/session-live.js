@@ -34,6 +34,7 @@ import {leftClosed, openHere} from '../application-state.js';
 import {noteDraft} from './drafts-seen.js';
 import {answerInPage, keepAnswers} from './held-answer-press.js';
 import {sentDay} from './session-sent-question.js';
+import {holdNote} from '../send-hold.js';
 import {paintEnding} from './session-ending.js';
 import {paintIconActions} from './icon-actions.js';
 import {pressed} from './press-watch.js';
@@ -361,7 +362,7 @@ function paintMarks(v, card, form) {
 function bandParts(v, item, card, status) {
   const code = v.codeStep, sent = status.kind === 'sent' && sentList(item, {redraw: () => { if (view === v) renderLive(v.item, v.on); }, toast: v.on?.toast});
   const live = code && !streaming(v.state) && !isAway(v.id) ? [] : livePart(v, card);
-  return [statusBand(status, {id: item.id, watch: code ? null : watchButton(v, card)}), code?.root, ...live, sent].filter(Boolean);
+  return [holdNote(item.background), statusBand(status, {id: item.id, watch: code ? null : watchButton(v, card)}), code?.root, ...live, sent].filter(Boolean);
 }
 function drawCard(item, on = view?.on) {
   const form = on?.formState?.(item.id) || item.background, drafts = readyDrafts(item.background, form);

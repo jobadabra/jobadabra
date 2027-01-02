@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {test} from 'node:test';
 import {choiceOf, defaultFactor, factorFor, factorOfChoice, step} from '../../../lib/zoom.js';
 import {createZoom} from '../../../lib/zoom-handlers.js';
-import {MIN_ON_SCREEN_PX, floorTokens} from '../../../renderer/zoom-view.js';
+import {BASE, MIN_ON_SCREEN_PX, floorTokens} from '../../../renderer/zoom-view.js';
 
 test('a 14" MacBook (1512 wide) starts at 80%, a larger display at 100%', () => {
   assert.equal(defaultFactor(1512), 0.8);
@@ -49,12 +49,12 @@ test('the smallest text is never under 10 px on screen at any step', () => {
   }
   assert.deepEqual(floorTokens(1), {});
   const tokens = fs.readFileSync(new URL('../../../renderer/tokens.css', import.meta.url), 'utf8');
-  assert.match(tokens, /--fs-xs: 11px/); assert.match(tokens, /--fs-sm: 12px/);   // the numbers floorTokens starts from
+  for (const [name, size] of Object.entries(BASE)) assert.match(tokens, new RegExp(`${name}: ${size}px;`), `${name} is ${size}px in tokens.css too`);   // the numbers floorTokens starts from
 });
 
 test('a title is never smaller than its description at any step (owner, 2 Jan 2027: Settings had them upside down)', () => {
   const tokens = fs.readFileSync(new URL('../../../renderer/tokens.css', import.meta.url), 'utf8');
-  const order = ['--fs-xs', '--fs-sm', '--fs-md', '--fs-base', '--fs-lg', '--fs-card-title', '--fs-xl', '--fs-2xl'];
+  const order = ['--fs-xs', '--fs-sm', '--fs-md', '--fs-base', '--fs-lg', '--fs-value', '--fs-card-title', '--fs-xl', '--fs-2xl'];
   const base = name => parseFloat(tokens.match(new RegExp(`${name}: (\\d+)px`))[1]);
   for (const factor of [0.5, 0.6, 0.67, 0.7, 0.75, 0.8, 0.9, 1, 1.25, 2]) {
     const floors = floorTokens(factor), sizes = order.map(name => parseFloat(floors[name] ?? base(name)));

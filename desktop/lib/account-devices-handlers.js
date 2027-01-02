@@ -1,4 +1,4 @@
-// The account sign-in's IPC (Settings → Always on, renderer/account-devices.js): sign in with a mailed code, the signed-in devices and Sign out. Signing this
+// The account sign-in's IPC (Settings → Data & backup, renderer/account-devices.js): sign in with a mailed code, the signed-in devices and Sign out. Signing this
 // computer out asks first and says what happens to changes not sent yet; signed out (by anyone), its copy of the account's data goes. Demo mode shows made-up devices and signs nothing out. Guarded by test/unit/main/account-devices.test.js.
 import '../i18n/account-devices.js';
 import '../i18n/screens-helpers.js';
