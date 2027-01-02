@@ -5,13 +5,14 @@
 import {autoConfirmed} from './apply-settings-model.js';
 
 /**
- * -> the ids left, in the order they are needed: 'ai', 'notion', 'cv', 'gmail', 'telegram', 'always' (Always on, which stays with the computer it ran for), 'mode' (Full automation), 'times' (Apply for me). [] without an import, or once all is done.
+ * -> the ids left, in the order they are needed: 'account' (the data is on our servers and this computer is not signed in, so nothing of it shows), 'ai', 'notion', 'cv', 'gmail', 'telegram', 'always' (Always on, which stays with the computer it ran for), 'mode' (Full automation), 'times' (Apply for me). [] without an import, or once all is done.
  * `gmail`: connected, true, false or null (not known yet: not listed). `aiWorks`: the chosen AI can run, the Built-in AI included. `notion`: true, false, or null when the data is not kept there.
  */
 export function leftToReconnect({settings = {}, secrets = {}, hasCv = false, aiWorks = false, notion = null, gmail = null} = {}) {
   const list = settings.afterImport;
   if (!list) return [];
   return [
+    settings.store === 'server' && !secrets.JOBADABRA_DEVICE_TOKEN && 'account',   // Why (2 Jan 2027): a backup of a moved account opened on another computer looked empty, with no word why
     !aiWorks && 'ai',
     notion === false && 'notion',
     !hasCv && notion !== false && 'cv',   // a CV kept in Notion comes back with it

@@ -17,6 +17,7 @@ import {openSetting} from './settings.js';
 
 const word = key => t(`pagesAfterImport.${key}`);
 const ROWS = {   // `name`: a name that is the same in every language, as in Settings (services-list.js)
+  account: {icon: 'cloud', go: () => word('accountGo'), run: () => openSetting('data')},
   ai: {name: 'AI', icon: 'bot', go: () => word('aiGo'), run: () => openSetting('ai')},
   notion: {icon: 'layers', go: () => t('pagesCommon.connect'), run: () => openNotionConnect({reason: 'focus', where: 'view', from: 'after-import', then: () => openView('focus')})},
   cv: {icon: 'file', go: () => t('pagesCommon.add'), run: () => openSetting('cv')},

@@ -40,3 +40,8 @@ test('every row has its line in all seven languages, and a title unless it is a 
     for (const id of ['cv', 'always', 'mode', 'times']) assert.ok(words[`${id}Title`], `${locale} ${id}`);
   }
 });
+test('a moved account\'s backup on a computer that is not signed in says so first, until it signs in', () => {
+  const moved = {store: 'server', afterImport: {mode: false, times: false}}, known = {hasCv: true, aiWorks: true};
+  assert.deepEqual(leftToReconnect({settings: moved, ...known}), ['account']);
+  assert.deepEqual(leftToReconnect({settings: moved, secrets: {JOBADABRA_DEVICE_TOKEN: true}, ...known}), []);
+});
