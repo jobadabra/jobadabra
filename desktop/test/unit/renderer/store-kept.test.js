@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
-const {WORDS, keepCopy, mayGo, follow, rowOf, stateLines, stop} = await import('../../../renderer/pages/store-kept.js');
+const {WORDS, dataThere, keepCopy, mayGo, follow, rowOf, stateLines, stop} = await import('../../../renderer/pages/store-kept.js');
 const AT = '2020-12-28T12:00:00Z';
 
 test('one line with its date; nothing without a yes or while the store is off; an unconfirmed deletion keeps its line and says so', () => {
@@ -144,4 +144,10 @@ test('data kept on our servers: the way back is said, and no question that says 
     for (const words of asked) { assert.match([words.text].flat().join(' '), sentence); assert.doesNotMatch([words.text].flat().join(' '), /on this computer stays/i); assert.equal(words.yes, 'Move back to this computer'); }
   }
   assert.equal(pressed, 4, 'their yes presses the card\'s own button');
+});
+
+test('no card once the data is on our servers, or while it is going there', async () => {
+  const there = (kept, state) => dataThere({serverDataKept: async () => kept, moveData: async () => ({now: {state}})});
+  assert.deepEqual(await Promise.all([there('moved'), there('moving'), there('', 'copying'), there('', 'checking')]), [true, true, true, true]);
+  assert.deepEqual(await Promise.all([there('', 'start'), there('', 'stopped'), dataThere({})]), [false, false, false]);
 });
