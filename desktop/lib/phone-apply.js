@@ -22,7 +22,7 @@ export const APPLY_MS = 3 * 86400_000;
 const NOT_SENT = new Set(['', 'Saved', 'Kit ready', 'Recruiter lead', 'Applying', 'Dismissed', 'Closed']);   // an Applications stage that says nothing left this person (Applying: under way, below)
 const GONE = new Set(['Closed', 'Not seen']);
 
-// Why (3 Jan 2027, seen on 0.9.131): any run ever kept for a job counted as under way, so a press for a job cancelled weeks before was refused. These ends sent nothing.
+// Why (2 Jan 2027, seen on 0.9.131): any run ever kept for a job counted as under way, so a press for a job cancelled weeks before was refused. These ends sent nothing.
 // A run stopped at a robot check is not here: a new start is refused for it (background-apply-store.js queue), so the computer is still where to look.
 const SENT_NOTHING = new Set(['cancelled', 'no_progress', 'not_sent']);   // words-ok: our own hand-off reason ids
 /** -> over(url, text) for underWay: one of those ends, and the queue's own rule says a new start begins afresh (no Submit reserved). */

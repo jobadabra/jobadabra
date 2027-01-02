@@ -162,14 +162,15 @@ test('a job only found by a search has no application until the readiness step m
 });
 // The run kept from an earlier try: one that surely sent nothing starts again; anything else, and a run whose Submit was reserved, does not.
 test('an ended run that sent nothing is filled again; an unsure one or a reserved Submit never is', async () => {
-  const press = async (reason, reserved = [], state = 'needs_user_handoff') => {
-    const filled = [], kept = JSON.stringify({version: 1, session: 's0', mode: 'fill', state, manualOverride: true, reason});
+  const press = async (reason, reserved = [], state = 'needs_user_handoff', more = {}) => {
+    const filled = [], kept = JSON.stringify({version: 1, session: 's0', mode: 'fill', state, manualOverride: true, reason, ...more});
     const apply = phoneApplyFor({}, {call: async (_, entity, method) => (entity === 'applications' ? (method === 'get' ? {id: 'a1', url: JOB.url, stage: 'Kit ready'} : kept) : entity === 'events' ? reserved : {status: 'Open'}),
       sessions: {byUrl: () => null}, night: async () => ({ok: false}), now: () => NOW, owner: {claimStart: async () => '', give: async () => {}}, marks: {has: () => false, add: () => {}},
       with: () => ({ready: () => true, can: async () => 'yes', prepare: async () => ({kit: {ok: true}}), fill: async url => { filled.push(url); return {ok: true}; }})});
     return [await apply(JOB, NOW + 100), filled.length];   // pressed after the Cancel all of the tests above
   };
   assert.deepEqual([await press('cancelled'), await press('no_progress')], [['done', 1], ['done', 1]]);
+  assert.deepEqual(await press('not_sent', [{app_id: 'a1', source_id: 'p1'}], 'needs_user_handoff', {notSentAt: NOW - 60_000, settledPresses: ['p1']}), ['done', 1]);   // their word settles that one press
   assert.deepEqual(await press('incomplete_or_uncertain'), ['other', 0]);
   assert.deepEqual([await press('server_needs_you'), await press('captcha_runtime', [], 'manual_submit_required'), await press('something_new')], [['other', 0], ['other', 0], ['other', 0]]);
   assert.deepEqual(await press('cancelled', [{app_id: 'a1', source_id: 'p1'}]), ['other', 0]);
