@@ -32,7 +32,7 @@ if [ "$mode" = known-red ]; then
     if [ "$verdict" = red ]; then
       order=$(gh api "repos/$repo/compare/$sha...$ref" --jq .status) || unread "the order of the two commits"
       [ "$order" = ahead ] && [ "$state" = success ] || red_main
-      echo "main's finished red is on the older ${sha:0:7} and this commit's PR was green."
+      echo "main was red on ${sha:0:7}; ${ref:0:7}'s own checks are green."
     fi
   fi
   echo "No finished red (main's newest verdict: $verdict ${sha:0:7}): the beta goes on."

@@ -31,7 +31,7 @@ if args[:2] == ['run', 'list']:
             n = int(open(path).read()) if os.path.exists(path) else 0
             open(path, 'w').write(str(n + 1))
             done = done[min(n, len(done) - 1)]
-        print(json.dumps([{'conclusion': c} for c in done]))
+        print(json.dumps([c if isinstance(c, dict) else {'conclusion': c} for c in done]))
     sys.exit(0)
 if args[0] == 'api':
     endpoint = args[1]
@@ -230,6 +230,11 @@ class ReleaseChecks(unittest.TestCase):
         code, out = self.run_checks([1], ['failure'], mode='--known-red', pr='success')
         self.assertEqual(code, 0, out)
         self.assertIn('the beta goes on', out)
+        self.assertIn("own checks are green", out)
+        own = {'conclusion': 'failure', 'headSha': 'b5c13d0c2abf3574fe01a8f2ecff527eaf485965'}   # the red is on the beta's own commit: a green PR does not help
+        code, out = self.run_checks([1], [own], mode='--known-red', pr='success')
+        self.assertEqual(code, 1, out)
+        self.assertIn('main is red', out)
         code, out = self.run_checks([1], ['failure'], mode='--known-red', pr='pending')
         self.assertEqual(code, 1, out)
         self.assertIn('main is red', out)
