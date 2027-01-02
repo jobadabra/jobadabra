@@ -11,6 +11,7 @@ from . import engine
 from ..notion import titles
 from .interviews_stages import CANDIDATE_STAGES
 from .models import BIG_MODEL, MAIN_MODEL
+from .plain_words import clean
 
 
 # Opus for reviews and the insights built on them (owner, 30 Sep 2026): rare, judgment-heavy calls on noisy transcripts.
@@ -132,8 +133,9 @@ def analyse(client, model, profile, apps, caption, transcript):
         f"{i}. {r.get('company') or ''} — {titles.role_of(r.get('title') or '', r.get('company') or '', r.get('via') or '')} "
         f"(stage {r.get('stage') or ''}, applied {r.get('applied_on') or '?'})"
         for i, r in enumerate(apps))
-    return ask(client, model, max_tokens=MAX_TOKENS,
-               system=[{'type': 'text', 'text': SYSTEM + profile}],
-               messages=[{'role': 'user', 'content': f'Applications:\n{listing or "(none)"}\n\nCaption: {caption or "(none)"}\n\n'
-                                                     f'Transcript or notes:\n{transcript}'}],
-               output_config=engine.structured(SCHEMA, model))
+    result, usage, answered = ask(client, model, max_tokens=MAX_TOKENS,
+                                  system=[{'type': 'text', 'text': SYSTEM + profile}],
+                                  messages=[{'role': 'user', 'content': f'Applications:\n{listing or "(none)"}\n\nCaption: {caption or "(none)"}\n\n'
+                                                                        f'Transcript or notes:\n{transcript}'}],
+                                  output_config=engine.structured(SCHEMA, model))
+    return clean(result, profile), usage, answered

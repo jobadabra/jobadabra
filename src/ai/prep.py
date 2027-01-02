@@ -23,6 +23,7 @@ from ..stores import base, open_stores
 from ..stores.notion_blocks import to_markdown
 from . import cost, engine, mail
 from .models import MAIN_MODEL, SMALL_MODEL
+from .plain_words import clean
 from .writing_floors import scrub
 from .writing_rules import RULES as WRITING_RULES
 
@@ -335,7 +336,7 @@ def build(stores, record, client=None, model=DEFAULT_MODEL, stats=None, now=None
     cost.add(stats, model, response.usage)
     if getattr(response, 'stop_reason', None) == 'max_tokens':  # a cut-off answer is no kit: say so, not a JSON error
         raise RuntimeError('The prep kit came back cut off (too long for one answer). Try again; if it repeats, the job text is very long.')
-    kit = json.loads(next(b.text for b in response.content if b.type == 'text'))
+    kit = clean(json.loads(next(b.text for b in response.content if b.type == 'text')), role, profile, *facts)
     kit, _ = scrub(kit, f'{role}\n{profile}\n' + '\n'.join(facts))   # no sentence with a figure the job text and the Profile never state (writing_floors.py)
     usd = cost.usd(model, response.usage)
     write_kit(stores, record['id'], kit_markdown(kit, now, usd), earlier_day=record.get('interview_prep') or '')
