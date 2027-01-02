@@ -95,6 +95,23 @@ export function mountChoice() {
   draw();
 }
 
+// The two ways and the sentence about them. -> whether the person's own accounts can still be picked: once the data is on our servers there is one way, and nothing to pick.
+function drawWays(now) {
+  const ways = choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now, store: store()}), told = notice({now, picked});
+  $('aon-choices').replaceChildren(choiceCards(ways, {selected: unknown(shared) ? [] : ticked(now), opened: picked, onPick: choose, label: NAME}));
+  if (told && told !== $('aon-choice-note').textContent) $('aon-more').open = true;   // a new sentence about the two ways is never left folded away
+  $('aon-choice-note').textContent = told;
+  show($('aon-choice-note'), !!told); show($('aon-ways'), ways.length > 1 || !!told);
+  return ways.some(way => way.id === 'own');
+}
+
+function drawKeyStep() {
+  show($('aon-key-step'), !!keyStep); show($('aon-key-retry'), !!keyStep?.error);
+  const keyText = $('aon-key-step').querySelector('.message');
+  keyText.className = keyStep?.error ? 'message error' : 'message';
+  keyText.textContent = keyStep ? plainError(keyStep.error) || t('helperMore.gettingKey') : '';
+}
+
 /** Draw the card from the current state (called after the GitHub or hosted state changes). */
 export function draw() {
   if (!$('aon-choices')) return;
@@ -102,19 +119,11 @@ export function draw() {
   if (!picked || (picked === 'ours' && !oursReachable())) picked = startWay({now, open: siteOpen() && canRun(), store: store()});
   if (now !== lastNow) { if (now && now !== 'both') picked = now; lastNow = now; }   // the view follows what starts running
   $('aon-choice-pill')?.replaceChildren(...(unknown(shared) ? [] : [pill(...statePill(now, shared.hosted?.schedule?.state === 'paused'), {dot: true})]));
-  const ways = choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now, store: store()}), ownToo = ways.some(way => way.id === 'own');   // once the data is on our servers there is one way, and nothing to pick
-  $('aon-choices').replaceChildren(choiceCards(ways, {selected: unknown(shared) ? [] : ticked(now), opened: picked, onPick: choose, label: NAME}));
+  const ownToo = drawWays(now);
   // What searches now, on the card that says where the data is (Settings → Data & backup; its badge: data.js).
   const {line} = dataRow({store: store(), now, paused: shared.hosted?.schedule?.state === 'paused', unsure: unknown(shared)});
   if ($('aon-data-line')) { $('aon-data-line').textContent = line; show($('aon-data-line'), !!line); }
-  const told = notice({now, picked});
-  if (told && told !== $('aon-choice-note').textContent) $('aon-more').open = true;   // a new sentence about the two ways is never left folded away
-  $('aon-choice-note').textContent = told;
-  show($('aon-choice-note'), !!told); show($('aon-ways'), ways.length > 1 || !!told);
-  show($('aon-key-step'), !!keyStep); show($('aon-key-retry'), !!keyStep?.error);
-  const keyText = $('aon-key-step').querySelector('.message');
-  keyText.className = keyStep?.error ? 'message error' : 'message';
-  keyText.textContent = keyStep ? plainError(keyStep.error) || t('helperMore.gettingKey') : '';
+  drawKeyStep();
   const shown = ownBlocked({now, picked}) ? 'ours' : picked;   // nothing to set up in the own way while our servers run it: what runs stays in view
   show($('aon-privacy'), shown === 'ours'); show($('aon-more-ours'), shown === 'ours');
   if ($('hosted-apart')) show($('hosted-apart'), shown === 'ours');
