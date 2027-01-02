@@ -22,6 +22,7 @@ from . import cost, engine, hints, locations, schema_notes, score_agree, score_b
 from .models import MAIN_MODEL
 from .providers.contract import detail, reason
 from ..press import resume
+from ..stores.notion_blocks import as_in_notion
 
 # Bump when the prompt, the schema or a rule that decides a fit changes: an older stamp is an old score for Re-score (score_old.rescorable). Why (13 Nov 2026, owner: "Re-score scores made before a rule change"): 3 = the licence cap of 7 Nov (#3357); 4 (13 Nov, owner: "We should be realistic"; "Realistic ring, never hidden") = a career change keeps the scorer's own overall, no lift to the search fit; 5 (12 Dec, owner: "I approve") = minus what the CV leaves out (score_evidence.py); tests/guards/data/test_scorer_rules_version.py locks it.
 SCORER_VERSION = 5
@@ -210,7 +211,7 @@ def pending_jobs(db, candidates, profile, limit, full_profile=None, scope='all',
     memo: the run's own {} of each job's closeness, kept between picks (time_budget.best_first); None = worked out again."""
     db.executescript(SCORES_TABLE)
     done = {row['job_id']: row for row in db.execute('SELECT job_id, scorer_version, input_hash, data_json FROM scores')}
-    pending = []
+    pending, in_notion = [], scoring_profile(as_in_notion(full_profile or profile))   # a score made before the Profile moved from Notion is current too
     for job in candidates:
         if not job.get('description'):
             continue
@@ -221,7 +222,7 @@ def pending_jobs(db, candidates, profile, limit, full_profile=None, scope='all',
             pending.append(((0, 0), job))   # a new job: always worth reading (its hash is only compared with a stored one, so it is not made)
             continue
         current = input_hash(job, job.get('ai'), profile)
-        if row['scorer_version'] == SCORER_VERSION and row['input_hash'] == current:
+        if row['scorer_version'] == SCORER_VERSION and row['input_hash'] in (current, input_hash(job, job.get('ai'), in_notion)):
             continue
         if full_profile and row['scorer_version'] == SCORER_VERSION and row['input_hash'] == input_hash(job, job.get('ai'), full_profile):
             # Kept without an AI call, and labelled: scored from the whole Profile (the previous method), not this one.
