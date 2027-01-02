@@ -56,6 +56,13 @@ test('lines that read back otherwise are taken out again: the old ones stay, onc
   assert.deepEqual((await sections.read(home.storage, home.fetcher)).availability, LINES);
 });
 
+test('this computer keeps a line past the Notion cut whole, and saving it again is no failure', async () => {
+  const home = sqlite(), long = [{label: 'Notice period', value: 'soon '.repeat(500).trim()}];
+  await sections.save(home.storage, 'availability', long);
+  await sections.save(home.storage, 'availability', long);
+  assert.deepEqual((await sections.read(home.storage)).availability, long);
+});
+
 const ai = calls => ({client: {messages: {create: async request => {
   const items = JSON.parse(request.messages[0].content);
   calls.push(items.length);

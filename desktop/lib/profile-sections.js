@@ -81,7 +81,8 @@ export async function save(storage, key, items, fetcher) {
     const heading = found?.heading.id || await page.appendHeading(SECTIONS[key]);
     await page.insertAfter(heading, lines);
     const now = (await section())?.lines || [];   // read again: on this computer and our servers a line's id is its number, which the insert moved
-    if (lines.some((line, at) => words(now[at]?.text) !== words(line.slice(0, LIMIT)))) {
+    const back = (line, at) => [line, line.slice(0, LIMIT)].some(written => words(now[at]?.text) === words(written));   // whole, or cut as Notion cuts it
+    if (!lines.every(back)) {
       // What arrived lies under the heading, above the old lines: only as many as the section gained, so an old one never goes.
       for (const line of now.slice(0, Math.max(0, now.length - old.length)).reverse()) await page.remove(line).catch(() => {});
       throw Object.assign(new Error(t('detailNotice.saveFailed')), {notInPlace: true});
