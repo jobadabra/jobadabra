@@ -30,7 +30,7 @@ export function untouched(storage) {
   try {
     const settings = storage.settings();
     if (![undefined, 'notion', 'sqlite'].includes(settings.store) || settings.serverMove) return false;
-    if (storage.keptNotionKey() || settings.notionIds?.NOTION_PROFILE_PAGE_ID || Object.keys(settings.questionVerdicts || {}).length) return false;
+    if (storage.secret('NOTION_TOKEN') || settings.notionIds?.NOTION_PROFILE_PAGE_ID || Object.keys(settings.questionVerdicts || {}).length) return false;
     const {files, unread} = filesThatGo(storage.dir);
     if (files.length || unread.length || Object.values(TEXT_FILES).some(name => storage.readText(name)?.trim())) return false;
     // A cache of any account is a leftover that may hold changes not sent yet.
