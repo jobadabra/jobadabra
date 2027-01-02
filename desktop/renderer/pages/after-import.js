@@ -5,7 +5,7 @@ import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, pill} from '../components.js';
 import {icon} from '../icons.js';
-import {leftToReconnect} from '../after-import-model.js';
+import {leftToReconnect, opensAi} from '../after-import-model.js';
 import {usingFree} from '../ai-engine-view.js';
 import {inNotion, storeName} from '../store-words.js';
 import {shared} from './shared.js';
@@ -58,11 +58,26 @@ export function reconnectCard(ids, hide) {
   return card;
 }
 
+const leftNow = () => {
+  const {settings = {}, secrets, hasCv, aiPlanTrouble} = shared.state || {};
+  return leftToReconnect({settings, secrets, hasCv, gmail: gmailConnected(), aiWorks: usingFree(settings) || (aiReady() && !aiPlanTrouble), notion: inNotion() ? notionConnected() : null});
+};
+
+// The step after a new computer's sign-in: the AI is what nothing works without, so its setting opens once. The row stays on the card.
+function openAiOnce() {
+  const list = shared.state?.settings?.afterImport;
+  if (!list?.aiStep) return;
+  const open = opensAi(shared.state.settings, leftNow());
+  shared.state.settings.afterImport = {...list, aiStep: false};
+  window.pilot.saveSettings({afterImport: shared.state.settings.afterImport}).catch(error => console.error('the AI step was not put away', error));
+  if (open) openSetting('ai');
+}
+
 /** Draws the card from what is known now, or takes it away; with nothing left it is put away for good. */
 export function drawAfterImport() {
-  const {settings = {}, secrets, hasCv, aiPlanTrouble} = shared.state || {}, was = document.querySelector('.after-import'), gmail = gmailConnected();
+  const {settings = {}} = shared.state || {}, was = document.querySelector('.after-import'), gmail = gmailConnected();
   if (!settings.afterImport) { was?.remove(); return; }
-  const ids = leftToReconnect({settings, secrets, hasCv, gmail, aiWorks: usingFree(settings) || (aiReady() && !aiPlanTrouble), notion: inNotion() ? notionConnected() : null});
+  const ids = leftNow();
   if (!ids.length) { if (gmail === null) was?.remove(); else finish(); return; }   // Gmail not asked yet: it may still be missing
   const card = reconnectCard(ids, finish);
   if (was) was.replaceWith(card); else focusView().querySelector('.focus-grid').before(card);
@@ -75,6 +90,7 @@ async function refresh() {
   const [state] = await Promise.all([window.pilot.state(), refreshGmailConnection()]);
   shared.state = state;
   drawAfterImport();
+  openAiOnce();
 }
 /** Binds the card once, at start-up (app.js): drawn now and each time Focus opens. Returns nothing; a state that cannot be read is logged and leaves the card as it was. */
 export function init() {

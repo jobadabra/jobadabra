@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {ADOPT} from '../../../renderer/adopt-switch.js';
-import {leftToReconnect} from '../../../renderer/after-import-model.js';
+import {leftToReconnect, opensAi} from '../../../renderer/after-import-model.js';
 import {messages} from '../../../i18n/catalogs/pages/after-import.js';
 
 const settings = {afterImport: {mode: true, times: true}, lastMailOkAt: '2026-12-20T08:00:00Z', telegramChatId: '1'};
@@ -48,4 +48,10 @@ test('a moved account\'s backup on a computer that is not signed in says so firs
   assert.deepEqual(leftToReconnect({settings: moved, ...known}), ['account']);
   assert.deepEqual(leftToReconnect({settings: moved, secrets: {JOBADABRA_DEVICE_TOKEN: true}, ...known}), []);
   ADOPT.on = false;
+});
+
+test('the AI setting opens by itself only right after a new computer took the data, and only with no working AI', () => {
+  assert.equal(opensAi({afterImport: {aiStep: true}}, ['ai', 'cv']), true);
+  assert.equal(opensAi({afterImport: {aiStep: true}}, ['cv']), false);
+  assert.equal(opensAi({afterImport: {servers: true}}, ['ai']), false);
 });

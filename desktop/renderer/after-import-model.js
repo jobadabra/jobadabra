@@ -24,3 +24,6 @@ export function leftToReconnect({settings = {}, secrets = {}, hasCv = false, aiW
     !!list.times && !(Number(settings.schedule?.apply) > 0) && 'times',
   ].filter(Boolean);
 }
+
+/** Whether to open the AI setting by itself: once, on a computer that has just taken the account's data (lib/adopt-moved.js sets `aiStep`) and has no working AI. */
+export const opensAi = (settings, ids) => !!settings?.afterImport?.aiStep && ids.includes('ai');
