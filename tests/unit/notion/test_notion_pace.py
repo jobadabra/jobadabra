@@ -55,10 +55,10 @@ class SharedPaceTest(unittest.TestCase):
             waits.append(round(seconds, 3))
             now[0] += seconds
             if len(waits) == 1:   # meanwhile another request is answered 429
-                pace.calm_until('t', 1005.0 * 1000)
+                pace.calm_until(self.token, 1005.0 * 1000)
         with mock.patch.object(pace, 'clock', lambda: now[0]), mock.patch.object(pace, 'GAP_MS', 340):
-            pace.claim('t')
-            pace.wait_turn('t', sleep)
+            pace.claim(self.token)   # a token of this run's own: the file of a fixed one keeps the last run's wait
+            pace.wait_turn(self.token, sleep)
         self.assertGreaterEqual(now[0], 1005.0)
         self.assertEqual(len(waits), 2)
 
