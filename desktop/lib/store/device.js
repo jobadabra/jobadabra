@@ -32,7 +32,7 @@ async function installKey(storage, fetcher) {
 /** Whether the site offers signing this computer in: only when it says so (`offered: true`) to this install; anything else, and no answer, is no. */
 export async function offered(storage, {fetcher = fetch, key = installKey} = {}) {
   if (siteOffForUser()) return false;
-  const proof = await key(storage, fetcher).catch(error => { appLog('account', 'signed in without this computer\'s proof', {error: error.name}); return ''; });
+  const proof = await key(storage, fetcher).catch(() => '');
   return !!proof && (await ask(fetcher, '/api/device', {method: 'GET', headers: siteHeaders(storage, proof)})).offered === true;
 }
 
