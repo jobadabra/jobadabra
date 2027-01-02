@@ -31,6 +31,8 @@ class MovedAccountRunTest(unittest.TestCase):
                     redirect_stdout(io.StringIO()) as said, redirect_stderr(io.StringIO()):
                 self.assertEqual(move_sent.main(), 0)
                 read = list(sent)
+                self.assertEqual(os.environ['JOBADABRA_STORE'], 'server', 'put back after the read')
+                os.environ['JOBADABRA_STORE'] = 'notion'   # as during the read: it is the settings that refuse a write
                 with self.assertRaises(home.NotTheHome):
                     client.Tracker('ntn_made_up')._request('PATCH', 'pages/1')
         self.assertEqual(json.loads(said.getvalue().strip().splitlines()[-1]), {'brought': 0})
