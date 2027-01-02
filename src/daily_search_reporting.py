@@ -1,5 +1,6 @@
 # Search reporting phases: scheduled maintenance, digest delivery and saved run summaries.
 import json
+import os
 import sys
 from datetime import timezone
 from . import digest, doctor, features, ledger_store, notify, store, telegram, notification_language, notification_cards as cards
@@ -141,8 +142,9 @@ def after_delivery(args, stores, run, spend, token, chat_id, datetime):
         try:
             run['insight'] = {}
             with store.connect(args.db) as db:
-                print(insights.run(db, stores, send=lambda text, markup: telegram.deliver(text, token, chat_id, markup, **cards.delivery(text, markup)),
-                                   stats=run['insight']))
+                # A run on our server saves it in the account and sends nothing: the app shows it.
+                send = None if os.environ.get('JOBADABRA_TRIGGER') == 'hosted' else (lambda text, markup: telegram.deliver(text, token, chat_id, markup, **cards.delivery(text, markup)))
+                print(insights.run(db, stores, send=send, stats=run['insight']))
         except Exception as error:
             print(f'Warning: insight skipped: {type(error).__name__}: {error}')
             run['warnings'].append(f'insight skipped: {type(error).__name__}')

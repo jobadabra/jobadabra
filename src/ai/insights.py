@@ -264,6 +264,7 @@ def weekly(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, client=
         notify.with_part(None)   # a send that queued nothing leaves no part for another message
         if tried:
             print(f'{try_line.SENT}{tried[1]}')
+    print(f'Weekly report written by {model} ({usd:.3f} USD)')
     return f"Weekly report sent: {report['headline']} ({usd:.3f} USD)"
 
 
@@ -403,4 +404,5 @@ def run(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, force=Fals
         send(cards.with_buttons(message(insight), keyboard(row['id']),
                                 [['insight.useful', 'insight.notUseful', 'insight.act']]), keyboard(row['id']))
         notify.with_part(None)   # a send that queued nothing leaves no part for another message
+    print(f'Insight written by {model} ({usd:.3f} USD)')
     return f"{SENT}{insight['category']} — {insight['headline']} ({usd:.3f} USD)"

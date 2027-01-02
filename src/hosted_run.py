@@ -212,7 +212,8 @@ def run(site, token, folder, search=None):
     if configured:
         try:
             before = read_matches(env)
-            done, reason = (search(env), '') if search else run_reason.watched([sys.executable, '-m', 'src', 'daily', *SEARCH_ARGS, *kit_args], env, max(60, WATCH_S - (time.time() - started)))
+            report = ['--insight'] if rows and rows.reports else []
+            done, reason = (search(env), '') if search else run_reason.watched([sys.executable, '-m', 'src', 'daily', *SEARCH_ARGS, *report, *kit_args], env, max(60, WATCH_S - (time.time() - started)))
             late = run_reason.late(reason)
             if done == 0 or late:   # Why (23 Dec 2026, A228): a search stopped at its limit handed over none of the jobs it had saved
                 after = read_matches(env)

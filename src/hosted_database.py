@@ -4,12 +4,13 @@ A run builds a temporary data/ folder from rows (src/hosted_rows.py; matches, em
 only what changed. Invariants: nothing is written before the search is over; the memory is saved all or nothing (one save id, committed by its last body); the
 matches go first, so a run stopped between the two finds them again and writes the same rows; a person's status is theirs (the site keeps it); a yes taken back
 (403) ends the save at once. Until the first save the old state file is still read, and becomes rows. Tests: tests/unit/engine/test_hosted_rows.py."""
+import hashlib
 import json
 import os
 import sqlite3
 import uuid
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -93,6 +94,30 @@ def read_records(site, token, call=_call):
             raise RuntimeError(f'the database says there is more but its revision did not move past {since}')
 
 
+# What the day's insight and the weekly report read besides the search's own tables (src/ai/insights.py).
+REPORT = ('events', 'interviews', 'insights')
+
+
+def _insight_id(row):
+    """One id per day, per week for the weekly report: a second maker's write lands on the same row and the first one stays."""
+    day = date.fromisoformat(row['day'])
+    if row['category'] == 'Weekly report':
+        year, week, _ = day.isocalendar()
+        return f'insight-week-{year}-{week:02d}'
+    kind = 'process-' + hashlib.sha256(row['title'].encode()).hexdigest()[:10] if row['category'] == 'Process' else 'day'
+    return f'insight-{kind}-{row["day"]}'
+
+
+def _new_insights(folder, records):
+    stores = _open(folder)
+    try:
+        held = records.get('insights', {})
+        return [{'opId': uuid.uuid4().hex, 'table': 'insights', 'id': _insight_id(row), 'base': 0, 'set': {k: v for k, v in row.items() if k != 'id' and v != ''}}
+                for row in stores.insights.list() if row['id'] not in held]
+    finally:
+        stores.matches.db.close()
+
+
 def _local(stores):
     """The store settings of this run's own SQLite files under `stores` (a folder)."""
     return {'matches': {base.url_key(r['url']): r for r in stores.matches.list()},
@@ -119,6 +144,16 @@ def take_records(folder, records):
             if held:
                 stores.applications.delete(held['id'])
             stores.applications.put(data)
+        # Events and interviews name their application by the account's id, so for these three the rows keep the account's ids.
+        for row_id, (_, data) in records.get('applications', {}).items():
+            mine = data.get('url') and stores.applications.get(data['url'])
+            if mine and mine['id'] != row_id:
+                stores.applications.delete(mine['id'])
+                stores.applications._write({**mine, 'id': row_id})
+        for table in REPORT:
+            store = getattr(stores, table)
+            for row_id, (_, data) in records.get(table, {}).items():
+                store._write({**base.record(store.fields, data), 'id': row_id})
         return _local(stores)
     finally:
         stores.matches.db.close()
@@ -172,7 +207,7 @@ def record_ops(folder, before, records, now=None):
             if table == 'matches':
                 op['urlKey'] = key
             ops.append(op)
-    return ops
+    return ops + _new_insights(folder, records)
 
 
 def _sizes(rows):
@@ -190,7 +225,7 @@ class Run:
     def __init__(self, site, token, folder, call=_call):
         """`folder` is the run's own; `call` is swapped by tests."""
         self.site, self.token, self.folder, self.call = site, token, folder, call
-        self.memory, self.records, self.local = {}, {}, {}
+        self.memory, self.records, self.local, self.reports = {}, {}, {}, False
 
     def pull(self):
         """-> True when there was memory in rows. None yet: the caller brings the old state file, and the first save turns it into rows."""
@@ -206,6 +241,7 @@ class Run:
 
         def call(*sent):
             page = self.call(*sent)
+            self.reports = page.get('insights') is True   # the site's switch: this run makes the day's insight
             flags.append((bool(page.get('moving')), page.get('moved') is True))
             return page
 
