@@ -10,7 +10,7 @@ Market findings are facts about postings ("Prometheus is in 45% of your best-fit
 about why applications fail need enough applications in the group (MIN_GROUP); until then the
 model is told to say what the market shows, not what caused a rejection.
 
-On Mondays the weekly report replaces the daily insight: the week's applications and replies, how
+The first due day of a week with no weekly report yet (Monday, as a rule) makes it in place of the daily insight: the week's applications and replies, how
 the market moved, how the week's insights were rated, and up to three changes for the coming week.
 It is kept as a 💡 Insights row (Category "Weekly report") whose page body holds the full report.
 
@@ -56,7 +56,6 @@ MIN_GROUP = data_of.MIN_GROUP
 MAX_TOKENS = 8000
 CATEGORIES = data_of.CATEGORIES   # moved to insights_data (is_finding reads it); kept importable from here
 WEEKLY = 'Weekly report'
-WEEKLY_DAY = 0  # Monday
 INTERVIEW_PATTERNS = 'Interview patterns'  # interview_insights.CATEGORY: one upserted row, not a daily insight
 INTERVIEW_STAGES, RESPONSE_KINDS = data_of.INTERVIEW_STAGES, data_of.RESPONSE_KINDS
 TECH_ALIASES = {'k8s': 'kubernetes', 'amazon web services': 'aws', 'gcp': 'google cloud',
@@ -344,6 +343,12 @@ def category_of(summary):
     return summary[len(SENT):].split(' — ')[0].strip() if (summary or '').startswith(SENT) and ' — ' in summary else ''
 
 
+def _weekly_made(stores, today):
+    """A weekly report (it tells of the week before) was saved since this week's Monday, by the schedule or by hand."""
+    monday = (today - timedelta(days=today.weekday())).isoformat()
+    return any(i['category'] == WEEKLY for i in stores.insights.list(since=monday))
+
+
 def run(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, force=False, client=None, stats=None):
     """Make and send today's insight unless one exists already (or it's before SEND_HOUR_UTC).
     send(text, keyboard) delivers it; returns a one-line summary. The data comes from the active store (stores, else
@@ -352,7 +357,9 @@ def run(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, force=Fals
     stores = stores or open_stores()
     if not force and (now.hour < SEND_HOUR_UTC or data_of.sent_today(stores, now.date())):
         return 'Insight: not due'
-    if not force and now.weekday() == WEEKLY_DAY:
+    # Why (3 Jan 2027, owner's data): the report was made only on a Monday, so a Monday with no run (Mac off 26-28 Dec), a failed AI call or a
+    # hand-made insight that day lost the week. Any due day makes it until this calendar week has one; older weeks are not made up.
+    if not force and not _weekly_made(stores, now.date()):
         return weekly(db, stores, model, send=send, now=now, client=client, stats=stats)
     if not force and _tried(now.date()):
         return 'Insight: not due'
