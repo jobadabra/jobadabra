@@ -8,6 +8,7 @@ import {installId} from '../pool-share.js';
 import {siteOffForUser} from '../recipes.js';
 import {installToken} from '../install-token.js';
 import {isTwin} from '../twin.js';
+import {log as appLog} from '../log.js';
 
 const TOKEN = 'JOBADABRA_DEVICE_TOKEN', ACCOUNT = 'JOBADABRA_DEVICE_ACCOUNT';
 export const KIND = {darwin: 'mac', win32: 'windows'}[process.platform] || 'linux';
@@ -31,7 +32,7 @@ async function installKey(storage, fetcher) {
 /** Whether the site offers signing this computer in: only when it says so (`offered: true`) to this install; anything else, and no answer, is no. */
 export async function offered(storage, {fetcher = fetch, key = installKey} = {}) {
   if (siteOffForUser()) return false;
-  const proof = await key(storage, fetcher).catch(() => '');
+  const proof = await key(storage, fetcher).catch(error => { appLog('account', 'signed in without this computer\'s proof', {error: error.name}); return ''; });
   return !!proof && (await ask(fetcher, '/api/device', {method: 'GET', headers: siteHeaders(storage, proof)})).offered === true;
 }
 
@@ -44,7 +45,7 @@ export const start = (email, {fetcher = fetch, language} = {}) => ask(fetcher, '
 /** Gives the code. On success this computer is signed in: its token is kept. -> {ok} or {ok: false, status, error} ('expired', 'wrong', 'locked', 'devices'…). */
 export async function verify(storage, {email, code, ask: asked}, {fetcher = fetch, name = os.hostname(), key = installKey} = {}) {
   // This computer's proof goes along, so that signing it out later, if it is lost, also stops what runs on our servers under it. No proof, and the sign-in goes on.
-  const proof = await key(storage, fetcher).catch(() => '');
+  const proof = await key(storage, fetcher).catch(error => { appLog('account', 'signed in without this computer\'s proof', {error: error.name}); return ''; });
   const got = await ask(fetcher, '/api/device/verify', {...(proof && {headers: siteHeaders(storage, proof)}), body: {email: email.trim(), code: String(code).trim(), ask: asked, kind: KIND, name: name.slice(0, 60) || 'Computer'}});
   if (!got.ok) return got;
   if (typeof got.token !== 'string' || !got.token.startsWith('DT1.') || typeof got.account !== 'string' || !got.account) return {ok: false, status: 200, error: ''};
