@@ -18,8 +18,9 @@ import {offerStore} from '../store-ask-once.js';
 import {askConsentOnce} from './hosted-email-ask.js';
 import {consentRow, drawConsent, offerConsent, tellRefusedRun, uncheckedLine} from './cloud-consent.js';
 import {mountDeviceOnly} from '../always-on-device-only.js';
-import {mountMove} from '../move-data.js';
-import {mountDevices} from '../account-devices.js';
+import {mountMove, moveRuns} from '../move-data.js';
+import {mountDevices, signInWaits} from '../account-devices.js';
+import {onSettingsPage} from './open-hooks.js';
 import {CHANGED, mayGo, WORDS} from './store-kept.js';
 
 const button = (id, label, cls) => { const node = el('button', cls, label); node.id = id; return node; };
@@ -102,6 +103,18 @@ function paint() {
   drawConsent(!!now.on);
   if ($('hosted-status')) draw(model(now, now.schedule, new Date(), now.shared, shared.hostedMail), hostedAddress(now));
 }
+
+// Why (2 Jan 2027): asked only when the window loaded, the sign-in and the move button stayed away until a reload. Asked again each time the page opens, never while a move runs or a mailed code is waited for.
+let asking = false;
+export async function askAccountAgain() {
+  if (asking || moveRuns() || signInWaits()) return;
+  asking = true;
+  try {
+    await mountDevices();
+    if (!moveRuns()) await mountMove();
+  } finally { asking = false; }
+}
+onSettingsPage.automation = () => { askAccountAgain().catch(error => console.error('Settings · account', error)); };
 
 /** Mount the Always on Settings card and subscribe to its status refreshes. */
 export function init() { mountCard(); mountChoice(); mountDeviceOnly(); mountMove(); mountDevices(); tellRefusedRun(); window.pilot.hostedState().then(async now => { await offerConsent(!!now.on); await offerStore(!!now.on); }).catch(() => {}); }

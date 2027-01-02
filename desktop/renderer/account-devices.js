@@ -44,6 +44,7 @@ export function signInForm(signIn, done) {
     if (!answer.ok) return refused(answer);
     asked = answer.ask;
     code.hidden = check.hidden = false;
+    box.dataset.codeSent = '1';
     said.textContent = t('accountDevices.codeSent', {minutes: answer.minutes || 10});
   });
   check.addEventListener('click', async () => {
@@ -71,6 +72,9 @@ export function devicesBlock(state, sign, note = '', form = null, changes = {}) 
   if (note) block.append(el('p', 'small', plainError(note)));
   return block;
 }
+
+/** Whether the person is between Send code and Sign in: the form then stays as it is. */
+export const signInWaits = (doc = document) => doc.getElementById('account-devices')?.querySelector('.aon-signin')?.dataset.codeSent === '1';
 
 const signedInAt = new WeakMap();   // per page: whether it was signed in when last drawn
 

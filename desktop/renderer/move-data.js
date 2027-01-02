@@ -125,6 +125,9 @@ function listen(pilot, find, question) {
   return heard;
 }
 
+/** Whether a move runs, as this window knows it: then nothing of its row or window is drawn anew. */
+export const moveRuns = (pilot = window.pilot) => { const heard = drawn.get(pilot); return !!(heard?.running || heard?.moving); };
+
 /** Puts the button and the line into the data row when the app offers the move. Before the first move it asks the question above; nothing starts without a yes that our site kept. `pilot`: moveData() -> {offered, ask, now}, moveDataAgree() -> {ok}, moveDataStart() -> the move's answer, onMoveData(now => …). */
 export async function mountMove(pilot = window.pilot, find = id => document.getElementById(id), question = askConsent) {
   const place = find('hosted-move'), line = find('hosted-move-line'), heard = listen(pilot, find, question);
@@ -151,6 +154,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
   const press = button('', 'secondary', open);
   const show = next => {
     at = next;
+    heard.moving = ['copying', 'checking'].includes(at.state);
     press.textContent = at.state === 'start' ? word('button') : say(at.state === 'stopped' ? 'again' : 'open');
     line.textContent = at.state === 'done' && at.unconfirmed && !back ? say('unconfirmed') : at.state === 'copying' || at.state === 'checking' ? say(back ? 'backLineCopying' : 'lineCopying', {percent: percentOf(at.step)}) : at.state === 'stopped' ? word('lineStopped') : told;
     place.replaceChildren(...(at.state === 'done' ? [] : [press]));

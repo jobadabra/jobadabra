@@ -5,7 +5,7 @@ import {install} from '../../tiny-dom.js';
 
 install();
 const {document} = globalThis;
-const {mountMove, percentOf, viewOf} = await import('../../../renderer/move-data.js');
+const {mountMove, moveRuns, percentOf, viewOf} = await import('../../../renderer/move-data.js');
 
 const dialogs = () => [...document.body.children].filter(node => node.className.includes('move-dialog'));
 const words = view => view.body.map(node => node.textContent).join(' ');
@@ -72,6 +72,20 @@ test('a sign-in changed while a move runs draws nothing anew: one window, which 
   seen.end(); await turn(); await turn();
   assert.equal(dialogs().length, 1);
   assert.doesNotMatch(dialogs()[0].textContent, /Checking that everything arrived/);
+});
+
+test('the page asks again when it opens, but not while a move runs: from Start to its answer, and for one already running when the window loads', async () => {
+  const one = app({ok: true});
+  await mountMove(one.pilot);
+  assert.equal(moveRuns(one.pilot), false);
+  press(row(), 'Move from Notion to our servers');
+  press(dialogs()[0], 'Start moving');
+  assert.equal(moveRuns(one.pilot), true);
+  one.end(); await turn(); await turn();
+  assert.equal(moveRuns(one.pilot), false);
+  const running = app({ok: true}, {now: {state: 'copying', step: null}});
+  await mountMove(running.pilot);
+  assert.equal(moveRuns(running.pilot), true);
 });
 
 test('once our server has confirmed, nothing says it is still waited for', async () => {
