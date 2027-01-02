@@ -413,7 +413,11 @@ jobs:
               if ! jq -e --slurpfile v view.json '.title == $v[0].title and .body == $v[0].body' edit.json >/dev/null; then
                 gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$PR" --input edit.json >/dev/null
               fi
-              if [ "$(jq -r .lift settle.json)" = true ]; then gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label search-hold >/dev/null; fi
+              if [ "$(jq -r .lift settle.json)" = true ]; then
+                gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label search-hold >/dev/null
+                # Why (3 Jan 2027, #5688): the review skips a "DONT MERGE" title and only a push starts it, so a PR whose hold came off here waited for a review that never came. With a sha it is the automatic way: one review per head.
+                gh workflow run claude-review.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f prs="$PR" -f sha="$now" || echo "::warning::the Claude review of $now was not started"
+              fi
             fi
           fi
           echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> table.md
