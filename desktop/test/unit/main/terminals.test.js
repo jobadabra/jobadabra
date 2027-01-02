@@ -351,3 +351,22 @@ test('setAccount keeps the account state of a session and says it only when it c
   assert.equal(terminals.list().find(item => item.id === session.id).accountState, 'confirm');
   assert.equal(terminals.setAccount('nothing', 'created'), false);
 });
+
+// Why (2 Jan 2027, the owner's move): every save stamped a new `savedAt` on every record, so sessions.json differed about every 30 s with nothing changed, and the move's
+// comparison of it never came out equal.
+test('a save that would change only when it was saved writes nothing; a real change is written', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-terminals-')), file = path.join(dir, 'sessions.json');
+  terminals.persist(file);
+  terminals.startForm({id: 'kept', url: 'https://jobs.test/kept', title: 'SRE', company: 'Acme'});
+  terminals.saveNow();
+  const first = fs.readFileSync(file, 'utf8');
+  const until = Date.now() + 5;
+  while (Date.now() < until);   // another millisecond, so a new stamp would differ
+  terminals.saveNow();
+  assert.equal(fs.readFileSync(file, 'utf8'), first);
+  terminals.noteReopened('kept');
+  terminals.setAccount('kept', 'created');
+  terminals.saveNow();
+  assert.notEqual(fs.readFileSync(file, 'utf8'), first);
+  terminals.persist(null);
+});

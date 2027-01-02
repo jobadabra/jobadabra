@@ -27,6 +27,7 @@ import {moveCall} from './store/move-calls.js';
 import {cacheFolder} from './store/server.js';
 
 const OWN = path.join(FOLDER, 'own.json');
+const STILL = path.join(FOLDER, 'still');   // each own file as it stood when the pause began (freeze)
 const UNCONFIRMED = 'move-not-confirmed';   // src/stores/server_signout.py: while it lies there nothing empties this computer's copy
 const COMMIT_TRIES = 3, COMMIT_WAIT_MS = 2000, ROUNDS = 3;   // ROUNDS: how often a press on the iPhone during the last comparison starts that again
 
@@ -38,13 +39,29 @@ export const standing = storage => storage.settings().serverMove || null;
 /** Writes where the move stands (`undefined`: no move), with `more` settings in the same save, so the store and the move never disagree. Throws when settings.json cannot be written. */
 export const note = (storage, serverMove, more = {}) => storage.saveSettings({serverMove, ...more});
 
+/**
+ * In the pause: each own file as it stands now, which is what the engine compares against (src/stores/move_own.py `still`). A change made after this is later than what is noted as held (heldNow), so it is carried after the move. A clone where the disk can make one.
+ * Why (2 Jan 2027, the owner's move): the app goes on writing some of its own files while it is paused; one rewritten between being sent and being compared never came out equal.
+ */
+function freeze(storage, names) {
+  const still = storage.path(STILL);
+  for (const name of names) {
+    const copy = path.join(still, name);
+    fs.mkdirSync(path.dirname(copy), {recursive: true, mode: 0o700});
+    try { fs.copyFileSync(storage.path(name), copy, fs.constants.COPYFILE_FICLONE); } catch (error) { if (error.code !== 'ENOENT') throw error; }   // gone since it was listed
+  }
+  return still;
+}
+
 /** What lies only in the app's folder and goes too, as the engine reads it (src/stores/move_own.py). */
 function writeOwn(storage, boards) {
   const {files, unsorted, unread} = filesThatGo(storage.dir);
   if (unread.length) throw new Error(`${unread.length} file(s) or folder(s) could not be read`);   // the move must not call itself whole
   const settings = {...accountRows(storage, boards), preferences: settingsThatGo(storage.settings())};
   fs.mkdirSync(storage.path(FOLDER), {recursive: true});
-  writePrivate(storage.path(OWN), JSON.stringify({root: storage.dir, files: files.map(file => file.name), settings: Object.fromEntries(Object.entries(settings).map(([id, data]) => [id, plain(data)]))}));
+  const names = files.map(file => file.name);
+  fs.rmSync(storage.path(STILL), {recursive: true, force: true});   // an earlier pass's
+  writePrivate(storage.path(OWN), JSON.stringify({root: storage.dir, files: names, ...(pause.moving() && {still: freeze(storage, names)}), settings: Object.fromEntries(Object.entries(settings).map(([id, data]) => [id, plain(data)]))}));
   return unsorted.length;
 }
 
