@@ -5,6 +5,7 @@
 // disagree are never resolved here: both stay where they are, queued for "Which is right?" (settings.profileConflicts). After the move every
 // original value is checked to be on a page still, else it throws with the backup's place. Works on every store (lib/store).
 // Guarded by test/unit/main/profile-move.test.js.
+import {withoutMoveNotes} from '../renderer/notes-aside.js';
 import {t} from '../i18n/detail-notices.js';
 import {withDisplay} from '../i18n/store-errors.js';
 import {createHash} from 'node:crypto';
@@ -65,7 +66,7 @@ function split(text) {
 export function itemsOf(outline, page, {withOpen = false, includeOwned = false} = {}) {
   const out = [];
   let under = '';
-  for (const entry of outline) {
+  for (const entry of withoutMoveNotes(outline)) {
     if (entry.type?.startsWith('heading')) { under = bare(entry.text); continue; }
     const section = Object.keys(sections.SECTIONS).find(key => bare(sections.SECTIONS[key]) === under) || '';
     if (!includeOwned && OURS.has(under) && !section) continue;   // Contact details: its own screen

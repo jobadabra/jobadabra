@@ -1,12 +1,14 @@
 // The page's AI questions go ahead of the app's side work (apply-latency change 1, owner 11 Oct 2026): the CLI slots (lib/ai/cli-base.js
 // slots) serve a waiting 'page' ask first and keep one slot for it, and every AI route the extension asks while a form is open uses that lane.
 import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
-import {slots} from '../../../lib/ai/cli-base.js';
+import {Antigravity} from '../../../lib/ai/antigravity-cli.js';
+import {slots, TIMEOUT_MS} from '../../../lib/ai/cli-base.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const later = () => { let open; const promise = new Promise(resolve => { open = resolve; }); return {promise, open}; };
@@ -63,4 +65,18 @@ test('the lane reaches the CLI queue through the adapter', async () => {
     await new Probe({binary: '/bin/true', spawnFn: fake, run, lane}).messages.create({model: 'claude-haiku-4-5', max_tokens: 10, messages: [{role: 'user', content: 'hi'}]});
   }
   assert.deepEqual(seen, ['page', undefined]);
+});
+
+// A person waited 10 minutes at a dimmed form for an AI that never answered (Sentry JOBADABRA-APP-7R, 2 Jan 2027).
+test('a page ask gives up after 5 minutes; side work keeps its 10', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const silent = () => Object.assign(new EventEmitter(), {stdout: new EventEmitter(), stderr: new EventEmitter(),
+    stdin: Object.assign(new EventEmitter(), {end: () => {}}), kill: () => {}});
+  let said = '';
+  new Antigravity({binary: 'agy', lane: 'page', spawnFn: silent}).call([], 'question', '.').catch(error => { said = error.message; });
+  await tick();
+  t.mock.timers.tick(5 * 60 * 1000);
+  await tick(); await tick();
+  assert.match(said, /did not answer within 300 s/);
+  assert.equal(new Antigravity({binary: 'agy'}).timeout, TIMEOUT_MS);
 });

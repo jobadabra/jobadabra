@@ -255,7 +255,7 @@ export async function finishMove(storage, {call: askSite = moveCall, log = appLo
     if (where === 'unknown') return 'waiting';
     const said = where === 'open' ? await call(storage, 'drop', {moveId: move.id, lost: true}) : {ok: true};   // `lost`: after a new sign-in this is another device to the account, which waits seven days
     if (!said.ok && (said.status !== 409 || await whereIs(call, storage, move.id) !== 'gone')) return 'waiting';
-    note(storage, undefined);
+    note(storage, !move.over && storage.settings().store === 'server' ? move.before : undefined);   // a way back that stopped: still on our servers
     return 'done';
   }
   if (move?.state !== 'commit') return 'none';

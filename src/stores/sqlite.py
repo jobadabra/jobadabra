@@ -14,6 +14,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ..profile_notes import without_notes
 from . import base, matches_sync, sqlite_layout, sqlite_rows
 from .locked import unlocked as _unlocked
 
@@ -470,7 +471,7 @@ class Texts:
         sqlite_rows.write_whole(path, markdown.replace('\n', os.linesep).encode('utf-8'))   # as write_text wrote it
 
     def plain(self, name):
-        return self.get(name)
+        return without_notes(self.get(name)) if name == 'profile' else self.get(name)
 
 
 def root(env):

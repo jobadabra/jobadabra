@@ -33,6 +33,7 @@ import {init as jobs, showJobsIn} from './pages/jobs.js';
 import {init as strategy} from './pages/strategy.js';
 import {init as profile} from './pages/profile.js';
 import {init as connections} from './pages/connections.js';
+import './send-hold.js';
 import {init as actions} from './pages/actions.js';
 import {init as runsTab, showRunsTab} from './pages/runs-tab.js';
 import {init as cvChange} from './pages/cv-change.js';

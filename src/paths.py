@@ -12,6 +12,8 @@ import threading
 import time
 from pathlib import Path
 
+from .profile_notes import without_notes
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -304,7 +306,7 @@ def write_whole(path, text):
 
 
 def local_profile():
-    return local_text('JOBADABRA_PROFILE_FILE')
+    return without_notes(local_text('JOBADABRA_PROFILE_FILE'))
 
 
 def local_answers():

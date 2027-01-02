@@ -40,7 +40,7 @@ def profile_for_scores(tracker=None, stores=None):
     None when it cannot be read (then no job counts as changed)."""
     from .paths import local_profile
     try:
-        return local_profile() or (tracker.page_text() if tracker else (stores.texts.get('profile') if stores and stores.name != 'notion' else None)) or None
+        return local_profile() or (tracker.page_text() if tracker else (stores.texts.plain('profile') if stores and stores.name != 'notion' else None)) or None
     except Exception:  # noqa: BLE001
         return None
 
@@ -226,7 +226,7 @@ def strategy(db, tracker=None, stores=None):
             stage_map = _quietly(lambda: stages_of(stores)) or {}
             for stage in stage_map.values():
                 stages[stage] = stages.get(stage, 0) + 1
-            profile = _quietly(lambda: stores.texts.get('profile')) or None
+            profile = _quietly(lambda: stores.texts.plain('profile')) or None
     if rows:
         insight = {'headline': rows[0]['title'] or '', 'action': (rows[0]['fields'] or {}).get('action') or '',
                    'url': rows[0]['url']}

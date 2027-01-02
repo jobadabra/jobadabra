@@ -507,6 +507,7 @@
           <div><h1 data-i18n="pagesReadyTab.title">Ready to send</h1><p class="muted subtitle" data-i18n="pagesReadyTab.lead">Forms filled and saved for you, waiting for your Submit</p></div>
           <div class="head-actions"><button class="secondary with-icon" id="ready-schedule"><i data-icon="clock"></i><span data-i18n="pagesScheduleApply.changeSchedule">Change schedule</span></button><button class="secondary with-icon" id="ready-check"><i data-icon="zap"></i><span data-i18n="pagesReadyTab.checkJobs">Check jobs</span></button></div>
         </header>
+        <div class="callout tone-warn" id="send-hold-ready" role="alert" hidden></div>
         <div id="ready-groups"></div>
       </div>
       <div id="ss-apps" role="tabpanel" aria-labelledby="ss-tab-filling">
@@ -515,6 +516,7 @@
         <div><h1 data-i18n="pagesApplying.title">Applying</h1><p class="muted subtitle" id="ap-count" data-i18n="pagesApplying.lead">Applications being filled, and ones to confirm</p></div>
         <div class="head-actions"><span class="muted small" id="ss-refreshing" hidden data-i18n="screenStaticMain.text77">Updating…</span><button class="secondary small-button" id="ss-new" title="Start an application from the Jobs list" data-i18n="screenStaticMain.text89" data-i18n-title="screenStaticAttributes.text40">+ New session</button><button class="danger-outline" id="ss-cancel-all" hidden title="Stops applying to every job not finished yet and closes their forms. Nothing is submitted." data-i18n="screenStaticMain.text78" data-i18n-title="screenStaticAttributes.text37">Cancel all applications</button><button class="danger-outline" id="ss-stop" hidden title="Stops everything the Jobadabra extension does, on every tab, until you press Reopen form on an application" data-i18n="screenStaticMain.text79" data-i18n-title="screenStaticAttributes.text38">Stop the extension</button><span id="ss-list-more"></span></div>
       </header>
+      <div class="callout tone-warn" id="send-hold-applying" role="alert" hidden></div>
       <div id="ss-browser" data-browser-progress="quiet" hidden></div>   <!-- Jobadabra's browser for Background automation (pages/browser-progress.js) -->
       <!-- Until the app answers, a spinner: the two-pane shell (message box, session log) used to paint first and
            sat there for seconds before the state was known (1 Oct 2026). -->
@@ -1120,6 +1122,7 @@
               <div class="task-row"><span><b data-i18n="screenStaticAutomation.text337">Apply for me</b><small data-i18n="screenStaticAutomation.text338">Applies on a schedule with a tailored CV and letter, using Full automation</small></span>
                 <select data-schedule="apply" aria-label="Apply for me" data-i18n-aria-label="screenStaticAutomation.text337">
                   <option value="1" data-i18n="screenStaticAutomation.applyOnce">Once a day (09:00)</option><option value="2" data-i18n="screenStaticAutomation.applyTwice">Twice a day (09:00, 17:00)</option><option value="0" data-i18n="screenCommon.off">Off</option></select><span class="mail-cell" data-mail-slot="app-applied"></span><span class="task-state" data-schedule-state="apply"></span></div>
+              <div class="callout tone-warn" id="send-hold-schedule" role="alert" hidden></div>
             </div>
             <div class="schedule-options">
               <label class="check-row"><input type="checkbox" id="auto-search"><span><span data-i18n="screenStaticAutomation.text313">Search on the schedule while Jobadabra is open</span></span></label>

@@ -9,6 +9,7 @@ import {backgroundWaitNow} from './background-apply-clock.js';
 import {AUTO_DEFAULTS} from '../renderer/apply-settings-model.js';
 import {kitAllows, linkedinAddress, proofOk, readableAddress, sendAllowedAt} from './submit-proof.js';   // the page's proof and kit eligibility, one definition with the cloud browser's Submit gate (ready-fill/submit-gate.js)
 import {notePress, sendTurn} from './easy-apply-limits.js';
+import {heldUntil} from './notion-sent-look.js';
 import {log as appLog} from './log.js';
 import {createPressLines} from './press-line.js';
 import {createStoreLane} from './background-apply-lane.js';
@@ -287,7 +288,8 @@ export function createBackgroundApplyStore(storage, {call = engineCall, now = ba
       if (!kitAllows({stage: app.stage, kit, allowIneligible: state.allowIneligible})) return stop('not_eligible');   // Why (2026-11-07, owner): stage proof always applies; only explicit false is overridden by this item's saved opt-in (lib/submit-proof.js).
       const waitMs = Math.max(0, Number(checks.waitMin ?? AUTO_DEFAULTS.waitMin)) * 60000;
       if (!state.readyAt || now() < state.readyAt + waitMs) return {...deny('waiting'), dueAt: state.readyAt + waitMs};
-      if (linkedin.wait) return {...deny('waiting'), dueAt: linkedin.until};   // D2: the 2 min gap or tomorrow's first send; the form stays ready
+      const later = heldUntil(storage, now(), linkedin.until);   // after a move, Notion first (lib/notion-sent-look.js); D2: the 2 min gap or tomorrow's first send; the form stays ready
+      if (later) return {...deny('waiting'), dueAt: later};
       if (await hasReservation(app)) return stop('attempt_already_reserved');
       if (await openPress(app)) return stop(UNKNOWN);   // the person may have sent it themselves: "did it go?", never a second send
       // One Send per application (lib/send-owner.js): with Always on the site gives the permit, last before the press; without one nothing is pressed.
