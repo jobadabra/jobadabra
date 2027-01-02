@@ -6,6 +6,12 @@
 **Design:** <a fix that is the 3rd fix PR on the same files in 7 days, else delete: the states, their one owner, the verdicts that change them>
 Moves: <a PR that changes a search file (src/sources, src/press, first_jobs, daily_search*, place/title triage, slots, time_budget, job_rank), else delete: `Moves: p<n> <number> <before> → <after> (1 run a side, same minute, usual difference <d>)` or `Moves: nothing (<why>)`>
 
+### 🧭 How we got here
+<the chain of events, at least 3 links, one short sentence each, more when there were more. Real events only: if the start is not known, say so, never invent one. This repo is public: no e-mail, no user's name, nothing from anyone's profile>
+1. <what happened first and who or what noticed it (the owner, a tester, an alert, a test, a review), with the date and a link to the issue, PR or run>
+2. <what we found when we looked>
+3. <why that led to this PR>
+
 | Area | Impact | How |
 |---|---|---|
 | 👤 Real users | 🟢 High / 🟡 Medium / ⚪ Low / — None | <what a real user gets> |

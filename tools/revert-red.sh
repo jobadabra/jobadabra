@@ -36,6 +36,11 @@ Restore the backbone by reverting $full for owner review.
 **Why:** The same backbone suite failed in two distinct completed after-merge workflow attempts on this commit. Breaking merge: #$merged.
 **Unblocks:** Review of the restoration and, later, a corrected version of #$merged.
 
+### 🧭 How we got here
+1. PR #$merged was merged to main.
+2. The backbone suite then failed in two separate after-merge runs on $full ($run).
+3. So this PR puts main back to how it was before that merge.
+
 - Revert the merged PR rather than request a fix-forward.
 - The owner merges this PR after its required checks; this script never merges.
 - Evidence: $proof

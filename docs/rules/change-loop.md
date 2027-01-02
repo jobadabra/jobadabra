@@ -3,6 +3,8 @@
 Linked from CLAUDE.md. The tiers and "which test for which question" are in [AGENTS.md](../../AGENTS.md#change-tiers-pick-one-say-it-in-one-line-stop-when-it-is-met-6-oct-2026).
 Why each rule exists: [why.md](why.md#change-loop).
 
+**Every PR body says how we got there** (owner, 3 Jan 2027): under Why/Unblocks, "### 🧭 How we got here", at least 3 one-sentence links (what happened and who noticed, what we found, why that led here), real events only, nothing personal (public repo). `tools/pr-body.sh` refuses fewer; CI does not.
+
 ## The habits that prevented rework
 1. A bug the owner saw: find the root cause and write a failing test before any fix; its test plays the owner's scenario (from his ⚑ capture's recorded case when there is one; it must FAIL on main, "New test pages fail on the old build"). No `Owner-report:` or `Escaped-e2e:` trailer is asked at a push any more (owner, 1 Nov 2026, prune audit 2/4: 21 stops in 30 days, every trailer "none"); a pushed fix for a bug the owner saw is not blocked for lacking a captured case, so the test and the review are the check.
 - **One thorough Codex review before a bigger PR opens** (owner, 21 Dec 2026, asked by the coordinator: "Bigger PRs only (Recommended)"): for a change over about 200 lines, or one that touches sending, money, saved data or servers, commit and run `tools/early-review.sh` (~5 minutes, the owner's ChatGPT plan, read-only), fix what it finds, then ship. A small PR goes straight to GitHub. For those bigger PRs only, this replaces the 11 Nov 2026 "no local `/code-review` before ship".

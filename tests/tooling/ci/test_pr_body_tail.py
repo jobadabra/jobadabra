@@ -17,6 +17,11 @@ SUMMARY = '''🟢 The thing works for you
 **Why:** the owner asked.
 **Unblocks:** the next step.
 
+### 🧭 How we got here
+1. The owner saw it.
+2. We found why.
+3. So this fixes it.
+
 | Area | Impact | How |
 |---|---|---|
 | 👤 Real users | 🟡 Medium | they get it |
@@ -117,6 +122,12 @@ class PrBodyScript(unittest.TestCase):
                 self.assertEqual(again.count('Generated with'), 1, again)
                 self.assertEqual(again.count('### 🧾 Facts'), 1, again)
             self.assertEqual(again, first, 'the same commits, the same body')
+            summary.write_text(SUMMARY.replace('3. So this fixes it.\n', ''))
+            two = subprocess.run(['bash', str(ROOT / 'tools/pr-body.sh'), 'HEAD~1', f'--body={summary}'], cwd=repo, capture_output=True, text=True)
+            self.assertEqual(two.returncode, 2, two.stderr)
+            self.assertIn('at least 3 links (found 2)', two.stderr)
+            self.assertIn('### 🧭 How we got here', first)
+            self.assertIn('### 📊 Impact', first)
 
 
 if __name__ == '__main__':
