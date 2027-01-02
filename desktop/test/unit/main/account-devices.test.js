@@ -47,6 +47,13 @@ test('signed out from elsewhere: the copy goes, then the token; a busy site chan
   assert.deepEqual(one.did, ['drop', 'secret JOBADABRA_DEVICE_TOKEN ']);
 });
 
+test('an allowed iPhone is listed by its name; one with no day, or a site that sends no list, gives no row', async () => {
+  const one = setup();
+  one.account.listed = {ok: true, devices: [], phones: [{model: 'iPhone18,2', allowed: '2027-01-03T12:00:00Z'}, {model: 'iPhone17,3'}, {model: 'iPhone17,3', allowed: 'soon'}, null]};
+  assert.deepEqual((await one.list()).phones, [{name: 'iPhone 17 Pro Max', allowed: '2027-01-03T12:00:00Z'}]);
+  for (const phones of [undefined, 'iPhone']) { one.account.listed = {ok: true, devices: [], phones}; assert.deepEqual((await one.list()).phones, []); }
+});
+
 test('a refused code and a full account are said in the app\'s words', async () => {
   const one = setup();
   one.account.answer = {ok: false, status: 409, error: 'devices', devices: [{name: 'Demo phone', id: 'x'}]};
