@@ -11,6 +11,7 @@ import * as pause from './moving-pause.js';
 import * as pipelineRun from './pipeline-run.js';
 import {commit, finishMove, note, refusedFor, sameAccount, standing, tied} from './server-move.js';
 import {bringFiles} from './store/bring-files.js';
+import {noteMoveBack} from './store-push.js';
 import {carry} from './store/carry.js';
 import {signedIn} from './store/device.js';
 import * as engine from './store/engine.js';
@@ -90,6 +91,7 @@ async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level 
     if (!checked.ok) { await finishMove(storage, {call, log}); return stopped(checked); }
     const backup = putInPlace(storage, now, checked);
     note(storage, {id, account, to: 'mac', state: 'commit', counts: checked.held}, {store: 'sqlite', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
+    noteMoveBack(storage);
     const said = await commit(call, storage, standing(storage), wait);
     if (said.ok) note(storage, {...standing(storage), state: 'done'});
     else if (said.status) log('store', 'the account did not end the way back', {why: refusedFor(said)});   // everything is here whole; it takes no change until it is asked again
