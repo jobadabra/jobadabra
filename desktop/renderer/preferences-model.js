@@ -54,7 +54,7 @@ const ownMode = item => fieldFor(item.label)?.key === 'mode' && !item.open && !!
 export const fieldFor = label => FIELDS.find(field => field.match.test(String(label).trim())) || null;
 
 // A move's notes (notes-aside.js) are the person's to read and delete, so they are the rest of the page: never a preference, never where one is added.
-// -> (block) => true when the block is one of theirs, with its lines put into `rest`.
+// -> (blocks) => the ones that are not, one at a time so that `rest` keeps the page's order; theirs go into `rest` as they are passed.
 function notesInto(rest) {
   let inside = false;
   const add = block => {
@@ -63,10 +63,12 @@ function notesInto(rest) {
     else if (block.text?.trim()) rest.push({id: block.id, kind: 'note', label: '', text: block.text, ...valueOf(block.text)});
     for (const child of block.children || []) add(child);
   };
-  return block => {
-    if (/^heading_[12]$/.test(block.type)) inside = block.type === 'heading_2' && block.text.trim() === NOTES_TITLE;
-    if (inside) add(block);
-    return inside;
+  return function* others(blocks) {
+    for (const block of blocks || []) {
+      if (/^heading_[12]$/.test(block.type)) inside = block.type === 'heading_2' && block.text.trim() === NOTES_TITLE;
+      if (inside) add(block);
+      else yield block;
+    }
   };
 }
 
@@ -76,7 +78,7 @@ function notesInto(rest) {
 export function readProfile(items) {
   const fields = Object.fromEntries(FIELDS.map(field => [field.key, null]));
   const other = [], rest = [], ends = {must: null, rank: null, rules: null};
-  const noted = notesInto(rest);
+  const own = notesInto(rest);
   let known = false, anchor = null, note = null, side = '', rules = false, pay = false;   // pay: under a Compensation heading (About you keeps it from salary-free readers)
   const take = (item, label) => {
     // The one "Original wording" note (preferences-review-model.js) is Other preferences' own, in whichever section it was written.
@@ -87,8 +89,7 @@ export function readProfile(items) {
     return false;
   };
   const walk = (list, top = true) => {
-    for (const block of list || []) {
-      if (noted(block)) continue;
+    for (const block of own(list)) {
       if (/^heading_/.test(block.type)) {
         rules = DEAL_BREAKERS.test(bare(block.text));
         known = !!kindOf(block.text) || rules;
