@@ -16,7 +16,7 @@ export const AHEAD = path.join('data', 'moving-ahead');   // what was read of No
 export const FOLDER = path.join('data', 'moving-home');   // data/… beside what it replaces: the same disk, so putting it in place is a rename
 const DATABASE = ['tracker.sqlite', 'tracker.sqlite-wal', 'tracker.sqlite-shm', 'files'];
 const TEXTS = ['profile', 'answers', 'knowledge'];   // the engine's (src/stores/base.py TEXTS); the portrait stays where it is
-const STEP = /^(again (?:\d+ )?)?(moving|reading|sending) (\w+) (\d+)\/(\d+)$/;   // src/stores/move.py _print_step; `reading` with a total of 0: how many there are is not known yet
+const STEP = /^(again (?:\d+ )?)?(moving|reading|sending) (\w+) (\d+)\/(\d+)$/;   // words-ok: our own engine's progress lines, no page's words. src/stores/move.py _print_step; `reading` with a total of 0: how many there are is not known yet
 const RESULT = /^result (\w+) (\d+) (\d+)$/;   // the check's: how many of a part were compared, and how many differed
 const ALIVE = 'working';   // src/sign_of_life.py: a request was answered, whatever the counts say
 const stamp = now => now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13);
