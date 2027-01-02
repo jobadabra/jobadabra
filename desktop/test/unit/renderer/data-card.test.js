@@ -1,4 +1,4 @@
-// Settings → Move your data: Export options live inside the Export card, the dismissed-jobs checkbox is gone, and every Cancel is a solid secondary button, never bare text.
+// Settings → Export and import: Export options live inside the Export card, the dismissed-jobs checkbox is gone, and every Cancel is a solid secondary button, never bare text.
 import {readScreenSource} from '../../static-screen-source.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
