@@ -14,9 +14,10 @@ export function accountHeld(storage) {
   if (storage.settings?.().store !== 'server') return {};   // a screen test hands a storage of paths only
   try { return JSON.parse(fs.readFileSync(path.join(cacheFolder(storage, storage.secret('JOBADABRA_DEVICE_ACCOUNT')), 'carried.json'), 'utf8')).files || {}; } catch { return {}; }
 }
+const sameLines = text => text.replace(/\r\n/g, '\n');   // the engine writes this system's line ends, \r\n on Windows
 
 /** A saved text ('profile' | 'answers' | 'knowledge') as this computer holds it: the account's copy once the data is on our servers, else the app folder's file; '' when there is none. Not for a Notion store. */
 export function savedText(storage, name) {
-  if (storage.settings().store !== 'server') return storage.readText(TEXT_FILES[name]) || '';
-  try { return fs.readFileSync(path.join(cacheFolder(storage, storage.secret('JOBADABRA_DEVICE_ACCOUNT')), 'texts', `${name}.md`), 'utf8'); } catch (error) { if (error.code === 'ENOENT') return ''; throw error; }
+  if (storage.settings().store !== 'server') return sameLines(storage.readText(TEXT_FILES[name]) || '');
+  try { return sameLines(fs.readFileSync(path.join(cacheFolder(storage, storage.secret('JOBADABRA_DEVICE_ACCOUNT')), 'texts', `${name}.md`), 'utf8')); } catch (error) { if (error.code === 'ENOENT') return ''; throw error; }
 }

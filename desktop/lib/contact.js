@@ -2,8 +2,8 @@
 // Profile in the active store (lib/store: Notion's Profile page, or profile.md on this Mac), the source of truth
 // ("- Email: you@x.com"); edit them there or in Settings → Your details.
 import {answerSaved} from './saved-answers.js';
-import {formatless} from './profile-sections.js';
 import {openStore} from './store/index.js';
+import {formatless} from './store/markdown-page.js';
 
 export const HEADING = '📇 Contact details';
 export const LABELS = {first_name: 'First name', last_name: 'Last name', full_name: 'Full name', email: 'Email', phone: 'Phone',

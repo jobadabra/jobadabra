@@ -5,6 +5,7 @@
 import {t} from '../i18n/detail-notices.js';
 import {answerSaved} from './saved-answers.js';
 import {openStore} from './store/index.js';
+import {formatless} from './store/markdown-page.js';
 import {splitMark, withMark} from '../renderer/question-kind.js';
 import {writeRights} from './work-rights.js';
 
@@ -37,8 +38,6 @@ function grouped(blocks) {
 // "Notice period: 1 month [duration]" -> {label, value, kind}: a line's kind is the mark at its end (renderer/question-kind.js), the same text on every store.
 // A note rides before the mark: "Target: 10000 CHF/month net (note: a target, not a posted field) [salary]". The words the value does not hold stay in the note.
 const NOTE = /^(.*?)\s*\(note: (.*)\)\s*$/s;
-// Bold or code around a label or value is formatting, never part of a fact (a moved Profile keeps it as Markdown).
-export const formatless = text => String(text || '').replace(/\*\*|`/g, '');
 // Why (2 Jan 2027): a mark that was not recognised got a second one behind it ("C1 [language] [language]"); all of them go, the last says the kind.
 function marksOff(line) {
   const marked = splitMark(line);

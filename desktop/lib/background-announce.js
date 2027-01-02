@@ -1,7 +1,7 @@
 // The one notice of a background form handed to the person (moved out of background-apply-controller.js, 23 Dec 2026).
 import {activityHandoff, activityText} from '../i18n/activity-notices.js';
 import {t as serverText} from '../i18n/server-notices.js';
-import {HANDOFF, OWN_STEPS} from './background-apply-words.js';
+import {HANDOFF, NOTICES, OWN_STEPS} from './background-apply-words.js';
 import {goesOnByItself} from './check-resume.js';
 import {codeWaits} from '../renderer/code-asked.js';
 import {employerOf, namedNotice} from './fill-notice.js';
@@ -16,7 +16,7 @@ export function createAnnounce(notify) {
     const target = {view: 'sessions', session: item.id};
     if (codeWaits({...state, codeAsked: item.background?.codeAsked})) notify(serverText('serverNotice.codeTitle', {employer: employerOf(item)}), '', target, 'warn', {step: serverText('serverNotice.stepCode')});
     else if (/^captcha_/.test(reason)) notify(serverText('serverNotice.siteCheckTitle', {employer: employerOf(item)}), '', target, 'warn', {step: serverText('serverNotice.stepSolve')});   // words-ok: our own hand-off reason id
-    else notify(activityText('needsYou'), namedNotice(item, activityHandoff(reason, undefined, {goesOn: goesOnByItself(state), afterSend: !!state.attempt})), target, 'warn');
+    else notify(activityText('needsYou'), namedNotice(item, reason === 'ai_stopped' ? NOTICES.ai_stopped : activityHandoff(reason, undefined, {goesOn: goesOnByItself(state), afterSend: !!state.attempt})), target, 'warn');   // a signed-out AI: never "review and submit", no form may have been reached
     return true;
   }
   // A form with answers left keeps the words its fill notice had (owner, 0.9.93: short): the employer, its state, one link.

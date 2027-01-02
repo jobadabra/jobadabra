@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Application: Support Engineer</title>
+<style>body{font:15px system-ui;margin:24px;max-width:640px} .field{margin:14px 0} label{display:block;font-weight:600} [role=listbox]{position:absolute;border:1px solid #888;background:#fff;width:320px;max-height:240px;overflow:auto} [role=option],._loading_x,._noResults_x{padding:6px;cursor:pointer}</style></head><body>
+<h1>Your application</h1>
+<!-- Ashby's Location, its field markup as served (public page, read only) with fictional words: a search box with no id and no name, a label that points at nothing, an arrow button beside it.
+     Its list is drawn at the end of the page once something is typed: "Loading..." while the places are asked for (after a 300 ms pause), then the places or "No results".
+     Text that was not picked is taken back when the box is left. The popup and its timing are hand-made from the site's own script. -->
+<form id="application" onsubmit="return false">
+<div class="field"><label for="first">First name *</label><input id="first" name="first_name" required></div>
+<div class="field"><label for="mail">Email *</label><input id="mail" name="email" type="email" required></div>
+<div class="_fieldEntry_x ashby-application-form-field-entry field" data-field-path="_systemfield_location"><label class="_required_x ashby-application-form-question-title" for="_systemfield_location">Which country do you intend to work from?</label><div class="ashby-application-form-question-description"><p>Please list your city and country.</p></div><div class="_inputContainer_x"><input class="_input_x ashby-application-form-input-autocomplete" placeholder="Start typing..." aria-autocomplete="list" aria-expanded="false" aria-haspopup="listbox" role="combobox" value=""><button class="_toggleButton_x" type="button">▾</button></div></div>
+<button type="submit">Submit application</button>
+</form>
+<script>(() => {
+  const places = () => window.placesList ?? ['Zürich, Zurich, Switzerland', 'Zurich, Kansas, United States', 'Belgrade, Serbia', 'Belgrade, Montana, United States'];
+  const wait = () => window.placesWait ?? 900;   // the server's answer time
+  const form = document.getElementById('application'), box = document.querySelector('[role=combobox]'), arrow = document.querySelector('[type=button]');
+  const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  let popup = null, turn = 0, timer = 0, results = [];
+  const close = () => { popup?.remove(); popup = null; box.setAttribute('aria-expanded', 'false'); box.removeAttribute('aria-controls'); };
+  const draw = (html) => {
+    if (!popup) {
+      popup = document.createElement('div'); popup.id = 'places-list'; popup.setAttribute('role', 'listbox'); popup.className = '_floatingContainer_x';
+      popup.innerHTML = '<div class="ashby-application-form-input-autocomplete-popup"><div class="_resultContainer_x"></div></div>';
+      popup.addEventListener('mousedown', event => event.preventDefault());
+      document.body.append(popup); box.setAttribute('aria-expanded', 'true'); box.setAttribute('aria-controls', popup.id);
+    }
+    const held = popup.querySelector('._resultContainer_x'); held.innerHTML = html;
+    held.toggleAttribute('data-loading', html.includes('-loading')); held.toggleAttribute('data-empty', html.includes('-empty'));
+  };
+  const show = () => {
+    if (!results.length) return draw('<div class="ashby-application-form-input-autocomplete-popup-empty"><div class="_noResults_x"><p>No results</p></div></div>');
+    draw(results.map(entry => { const [name, value] = entry.split('|'); return `<div class="ashby-application-form-input-autocomplete-popup-result"><div role="option" aria-selected="false" class="_result_x"${value ? ` data-value="${value}"` : ''}>${name}</div></div>`; }).join(''));   // "name|value": a choice with its own value
+    for (const item of popup.querySelectorAll('[role=option]')) item.addEventListener('click', () => { box.value = item.textContent; form.dataset.place = item.textContent; close(); box.focus(); });
+  };
+  box.addEventListener('input', () => {
+    clearTimeout(timer); const mine = ++turn, typed = box.value.trim();
+    if (!typed) delete form.dataset.place;
+    draw('<div class="ashby-application-form-input-autocomplete-popup-loading"><div class="_loading_x">Loading...</div></div>');
+    timer = setTimeout(() => setTimeout(() => { if (mine !== turn || !popup) return; results = typed ? places().filter(place => plain(place).startsWith(plain(typed))) : []; show(); }, wait()), 300);
+  });
+  arrow.addEventListener('click', () => { if (popup) return close(); box.focus(); show(); });
+  box.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
+  box.addEventListener('blur', () => { close(); box.value = form.dataset.place || ''; });
+})();</script>
+</body></html>

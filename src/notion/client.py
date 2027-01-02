@@ -13,9 +13,10 @@ import time
 import urllib.error
 import urllib.request
 
-from .. import notion_outage, paths as _paths, sign_of_life  # noqa: F401 (import side effect: loads .env before getenv below)
+from .. import notion_outage, paths as _paths, profile_notes, sign_of_life  # noqa: F401 (import side effect: loads .env before getenv below)
 from ..ai import score_evidence
 from ..day import iso_day
+from ..stores import notion_blocks
 from . import home, kept_table, origin, retry, titles, unknown_option
 
 
@@ -359,7 +360,7 @@ class Tracker:
         cache = self.__dict__.setdefault('_page_texts', {})
         if page_id not in cache:
             cache[page_id] = self._kept_page_text(page_id) if self._paced() else self._page_text(page_id)
-        return cache[page_id]
+        return profile_notes.without_notes(cache[page_id]) if page_id == PROFILE_PAGE_ID else cache[page_id]
 
     # Kept on disk between runs, like the app keeps pages (desktop/lib/notion.js): read again only when Notion says
     # the page changed (its last_edited_time: 1 request instead of the page and each of its tables), when it was
@@ -395,24 +396,11 @@ class Tracker:
         return text
 
     def _page_text(self, page_id):
-        lines = []
         blocks = self._children(page_id)
         # A table's rows are its own request: read all the page's tables at the same time.
         tables = [block for block in blocks if block['type'] == 'table']
         rows = dict(zip((t['id'] for t in tables), together(*[lambda t=t: self._children(t['id']) for t in tables])))
-        for block in blocks:
-            kind = block['type']
-            body = block.get(kind, {})
-            if kind.startswith('heading_'):
-                lines.append('\n' + '#' * int(kind[-1]) + ' ' + _rich(body.get('rich_text')))
-            elif kind in ('paragraph', 'quote', 'callout'):
-                lines.append(_rich(body.get('rich_text')))
-            elif kind in ('bulleted_list_item', 'numbered_list_item', 'to_do'):
-                lines.append('- ' + _rich(body.get('rich_text')))
-            elif kind == 'table':
-                for row in rows[block['id']]:
-                    lines.append(' | '.join(_rich(cell) for cell in row['table_row']['cells']))
-        return '\n'.join(line for line in lines if line.strip()).strip()
+        return notion_blocks.page_text(blocks, lambda table: rows[table['id']], _rich)
 
     def upsert_match(self, properties, page_id=None, database_id=MATCHES_DATABASE_ID):
         """Create or update one Job Matches row; returns its page id."""

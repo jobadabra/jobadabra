@@ -5,23 +5,28 @@
 // Ids are line numbers (`L<n>`) of the text the block was read from. An edit names the block it read; if that line no longer
 // holds the same text (the file changed in between), the edit throws instead of touching the wrong line.
 
-import {notesSpan} from '../../renderer/notes-aside.js';
-
 const HEADING = /^(#{1,3})\s+(.*)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
 const ROW = /^\s*\|(.*)\|\s*$/;
 const RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 
+// Why (2 Jan 2027, Windows CI): there the engine ends each line with \r\n (src/stores/sqlite.py Texts.set), and `.` does not match \r: no heading and no list item was seen, so a moved Profile had no facts at all.
+const linesOf = text => String(text || '').split(/\r?\n/);
+
 // Why (2 Jan 2027, the first moved account): text moved from Notion is stored by src/stores/notion_blocks.py, which puts a backslash before its special characters
 // ("English: C1 \[language\]") and folds an address Notion linked ("[a@b.c](mailto:a@b.c)"). Read raw, no kind mark was seen: the work-eligibility table was
 // empty and "\[duration\]" was part of an answer. Every reader gets the words as Notion shows them; bold stays, as its readers expect it.
-const ESCAPED = /\\([\\*`[\]#>|+.▸-])/g;
-const LINK = /\[((?:\\.|[^\]\\])*)\]\(([^)\s]*)\)/g;
+const ESCAPED = /\\([\\*`[\]#>|+.)▸-])/g;
+const LINK = /\\.|\[((?:\\.|[^[\]\\])*)\]\(([^)\s]*)\)/g;   // an escaped bracket first: it opens no link
 const address = text => text.replace(/^(?:mailto:|tel:|https?:\/\/)/i, '').replace(/\/$/, '').toLowerCase();
 const unescaped = text => text.replace(ESCAPED, '$1');
 /** A stored line's words: a linked address is the address, a link with a name stays as written. */
-export const asWords = text => unescaped(String(text).replace(LINK, (link, name, url) => (address(unescaped(name)) === address(url) ? name : link)));
+export const asWords = text => unescaped(String(text).replace(LINK, (link, name, url) => (name !== undefined && address(unescaped(name)) === address(url) ? name : link)));
+/** A whole stored text with its words as Notion showed them, its headings, lists and tables kept: what the AI reads. */
+export const textAsWords = text => linesOf(text).map(asWords).join('\n');
+// Bold or code around a label or value is formatting, never part of a fact (a moved Profile keeps it as Markdown).
+export const formatless = text => String(text || '').replace(/\*\*|`/g, '');
 // What the person or the app writes, stored so that it reads back as typed. Ordinary text, a mark included, needs no backslash; bold and code are formatting, as on Notion (notion-write.js).
 const stored = text => text.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((piece, at) => (at % 2 || asWords(piece) === piece ? piece : piece.replace(/[\\*`[\]]/g, '\\$&'))).join('');
 
@@ -44,7 +49,7 @@ function block(line, n) {
 
 // The page in order: text blocks, and tables as {type: 'table', header, rows: [{id, cells}]} (the header row included, flagged).
 export function outline(text) {
-  const lines = String(text || '').split('\n'), items = [];
+  const lines = linesOf(text), items = [];
   for (let n = 0; n < lines.length; n++) {
     if (ROW.test(lines[n]) && !RULE.test(lines[n])) {
       const table = {id: `T${n}`, type: 'table', header: RULE.test(lines[n + 1] || ''), rows: []};
@@ -80,30 +85,30 @@ const one = line => String(line).replace(/\s*\n\s*/g, ' ').trim();
 const bullet = line => `- ${stored(one(line))}`;
 const prefixOf = line => (line.match(HEADING) ? `${line.match(HEADING)[1]} ` : (line.match(/^(\s*([-*+]|\d+[.)])\s+)/) || ['', ''])[1]);
 
+// A paragraph's text that would read as a list, a heading or a table row gets a backslash, as the move writes it (notion_blocks.py _guard).
+const asParagraph = line => (NUMBERED.test(line) ? line.replace(/^(\d+)/, '$1\\') : HEADING.test(line) || BULLET.test(line) || ROW.test(line) ? `\\${line}` : line);
+
 export function setText(text, item, value) {
-  const lines = String(text).split('\n'), n = at(lines, item.id, item.text);
-  lines[n] = prefixOf(lines[n]) + stored(one(value));
+  const lines = linesOf(text), n = at(lines, item.id, item.text);
+  const prefix = prefixOf(lines[n]), words = stored(one(value));
+  lines[n] = prefix + (prefix ? words : asParagraph(words));
   return lines.join('\n');
 }
 
 export function remove(text, item) {
-  const lines = String(text).split('\n');
+  const lines = linesOf(text);
   lines.splice(at(lines, item.id, item.text), 1);
   return lines.join('\n');
 }
 
 export function append(text, values) {
-  const body = String(text || '').replace(/\s+$/, ''), lines = body.split('\n'), notes = notesSpan(lines);
-  if (notes?.[1] === lines.length) {   // a move's notes are last: the line goes above them (renderer/notes-aside.js)
-    const above = lines.slice(0, notes[0]).join('\n').replace(/\s+$/, '');
-    return `${above ? `${above}\n` : ''}${values.map(bullet).join('\n')}\n\n${lines.slice(notes[0]).join('\n')}\n`;
-  }
+  const body = String(text || '').replace(/\s+$/, '');
   return (body ? `${body}\n` : '') + values.map(bullet).join('\n') + '\n';
 }
 
 // After a table (its id `T<n>`): after its last row, never inside it.
 export function insertAfter(text, blockId, values) {
-  const lines = String(text).split('\n');
+  const lines = linesOf(text);
   let n = at(lines, blockId);
   if (String(blockId).startsWith('T')) while (n + 1 < lines.length && ROW.test(lines[n + 1])) n++;
   lines.splice(n + 1, 0, ...values.map(bullet));
@@ -119,7 +124,7 @@ export function appendHeading(text, value) {
 
 // One cell of a table row, the others kept.
 export function setCell(text, row, index, value) {
-  const lines = String(text).split('\n'), n = at(lines, row.id);
+  const lines = linesOf(text), n = at(lines, row.id);
   const cells = rawCellsOf(lines[n]);   // still escaped: written back as they were
   cells[index] = stored(one(value)).replace(/\|/g, '\\|');
   lines[n] = `| ${cells.join(' | ')} |`;

@@ -14,11 +14,13 @@ import * as questions from '../../../lib/questions.js';
 import {refreshRights} from '../../../lib/rights-refresh.js';
 import {createStorage} from '../../../lib/storage.js';
 import {openStore} from '../../../lib/store/index.js';
+import {profileTexts} from '../../../lib/strategy-settings.js';
 import * as md from '../../../lib/store/markdown-page.js';
 import {FILE, rightsOf} from '../../../lib/work-rights.js';
 import {tableOf} from '../../../lib/work-table.js';
 import {detailsLine} from '../../../renderer/strategy-parts.js';
 import {fakeNotion} from '../../fake-notion.js';
+import {textAsWords} from '../../../lib/store/markdown-page.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const python = process.env.JOBADABRA_CHECK_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
@@ -42,7 +44,7 @@ function moved(lines) {
   const run = spawnSync(python, ['-c', 'import json, sys; from src.stores.notion_blocks import to_markdown; sys.stdout.write(to_markdown(json.load(sys.stdin)))'],
     {cwd: root, input: JSON.stringify(blocks), encoding: 'utf8', env: {...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8'}});
   assert.equal(run.status, 0, run.stderr);
-  return `${run.stdout}\n`;
+  return `${run.stdout.replace(/\r\n/g, "\n")}\n`;   // Windows: a text stream's own line ends
 }
 function storageWith(settings, secrets = {}) {
   const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-moved-')), {encrypt: value => value, decrypt: value => value});
@@ -142,4 +144,33 @@ test('a work rights copy written while the marks were not read is right again af
   assert.deepEqual(kept.table.nationality, ['NO']);
   assert.ok(kept.work_rights.includes('EU'));
   assert.equal(await refreshRights(storage), false);   // right already: nothing is written
+});
+
+test('the texts the AI answers from have the words, not the move\'s backslashes or its links', async () => {
+  const {storage} = await onThisMac();
+  const {profile, answers} = await profileTexts(storage);
+  for (const line of PROFILE) assert.ok(profile.includes(line), `${line}\n---\n${profile}`);
+  for (const words of ['Title: ❓ (asked by Acme) [pick one: Mr | Mrs]', 'Why us: I like [brackets] and *stars*', 'Driving licence [yes/no]', 'Yes [weekends]']) assert.ok(answers.includes(words), answers);
+  assert.match(storage.readText('profile.md'), /\\\[duration\\\]/);   // the stored text itself is unchanged
+});
+
+test('a paragraph changed to text that starts like a list, a heading or a table stays a paragraph with those words', () => {
+  for (const value of ['- not a list', '* starred', '1. first', '2) second', '# title', '| a | b |', '> said', 'Plain: words [language]', '**Bold** words']) {
+    const text = md.setText('old', md.outline('old')[0], value);
+    assert.deepEqual(md.outline(text).map(({type, text: words}) => [type, words]), [['paragraph', value]], text);
+  }
+});
+
+test('a Profile the engine wrote on Windows, with that system\'s line ends, has the same facts, and a save keeps them', async () => {
+  const mac = await onThisMac(), windows = await onThisMac();
+  for (const file of ['profile.md', 'answers.md']) windows.storage.writeText(file, windows.storage.readText(file).replace(/\n/g, '\r\n'));   // src/stores/sqlite.py Texts.set: os.linesep
+  assert.match(windows.storage.readText('profile.md'), /\]\r\n/);
+  const all = async ({storage}) => [await sections.read(storage), await contact.read(storage), await workTable(storage), await openStore(storage).page('answers').outline(), await profileTexts(storage)];
+  assert.deepEqual(await all(windows), await all(mac));
+  for (const {storage} of [mac, windows]) await contact.save(storage, {...await contact.read(storage), phone: '000'});
+  assert.deepEqual(await all(windows), await all(mac));
+});
+
+test('a linked address after an escaped bracket on the same line is the address', () => {
+  assert.equal(textAsWords('- C1 \\[language\\], write to [a@b.c](mailto:a@b.c) or see [my work](https://example.org/w)'), '- C1 [language], write to a@b.c or see [my work](https://example.org/w)');
 });

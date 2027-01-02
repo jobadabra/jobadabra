@@ -9,6 +9,7 @@ every search). Guarded by tests/test_score_old.py."""
 from contextlib import contextmanager
 
 from . import score
+from ..stores.notion_blocks import as_in_notion
 
 
 def old_ids(db, candidates, profile):
@@ -16,14 +17,15 @@ def old_ids(db, candidates, profile):
     A candidate without a description, or without a score yet, is never in it (a job without a score is Find jobs' to score)."""
     if not profile:
         return set()
-    scoring = score.scoring_profile(profile)
+    # Why (2 Jan 2027): the move from Notion keeps the Profile's words and changes its spacing and escapes, so every score made before it counted as old and Re-score would have spent AI credit for nothing.
+    scoring, in_notion = score.scoring_profile(profile), score.scoring_profile(as_in_notion(profile))
     rows = {row['job_id']: row for row in db.execute('SELECT job_id, scorer_version, input_hash FROM scores')}
     old = set()
     for job in candidates:
         row = rows.get(job['id'])
         if not row or not job.get('description'):
             continue
-        current = {score.input_hash(job, facts, text) for facts in (job.get('ai'), None) for text in (scoring, profile)}   # profile: scores made before scoring_profile existed
+        current = {score.input_hash(job, facts, text) for facts in (job.get('ai'), None) for text in (scoring, profile, in_notion)}   # profile: scores made before scoring_profile existed
         if row['scorer_version'] != score.SCORER_VERSION or row['input_hash'] not in current:
             old.add(job['id'])
     return old

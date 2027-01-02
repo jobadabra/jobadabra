@@ -6,13 +6,16 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {withoutMoveNotes} from '../../../renderer/notes-aside.js';
-import {append} from '../../../lib/store/markdown-page.js';
 import {profileWith} from '../../../lib/strategy-keep.js';
 import {applyGoal} from '../../../renderer/markdown-edit.js';
 import {readProfile} from '../../../renderer/preferences-model.js';
 import {itemsOf} from '../../../lib/profile-move.js';
 import {profileTexts} from '../../../lib/strategy-settings.js';
 import {config} from '../../../lib/hosted-search.js';
+import {localEnv} from '../../../lib/server-env.js';
+import {pageText} from '../../../lib/notion-read.js';
+import {createStorage} from '../../../lib/storage.js';
+import {openStore} from '../../../lib/store/index.js';
 
 const PAGE = '# Profile\n- City: Basel\n\n## Notes from Notion\n\n**Acme**\n\nSalary anchor: 150k\n\n### Inside\n\ntext\n\n## Languages\n- English: C1';
 const KEPT = '# Profile\n- City: Basel\n\n## Languages\n- English: C1';
@@ -39,10 +42,12 @@ test('what the AI and our servers get of a saved Profile has no notes; the file 
 // A move's block is usually LAST on the page: a line added "at the end" must not fall inside it, where the AI would never read it.
 const LAST = '# Profile\n- City: Basel\n\n## Notes from Notion\n\n**Acme**\n\nMinimum salary: 150k\n';
 
-test('a line added at the end of the page goes above the block', () => {
-  assert.equal(append(LAST, ['Notice: 1 month']), '# Profile\n- City: Basel\n- Notice: 1 month\n\n## Notes from Notion\n\n**Acme**\n\nMinimum salary: 150k\n');
-  assert.equal(withoutMoveNotes(append(LAST, ['Notice: 1 month'])), '# Profile\n- City: Basel\n- Notice: 1 month\n');
-  assert.equal(append('## Notes from Notion\nx\n## After\n- a', ['b']), '## Notes from Notion\nx\n## After\n- a\n- b\n');   // not last: the end is outside it
+test('a line added at the end of the page goes above the block', async () => {
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'notes-end-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
+  storage.writeText('profile.md', LAST);
+  await openStore(storage).page('profile').append(['Notice: 1 month']);
+  assert.equal(storage.readText('profile.md'), '# Profile\n- City: Basel\n- Notice: 1 month\n\n## Notes from Notion\n\n**Acme**\n\nMinimum salary: 150k\n');
 });
 
 test('a goal and a preference are never read from, written into or placed inside the block', () => {
@@ -50,7 +55,8 @@ test('a goal and a preference are never read from, written into or placed inside
   assert.match(goal, /Minimum salary: 150k/);
   assert.match(withoutMoveNotes(goal), /Minimum acceptable: 170k/);
   const read = readProfile([{type: 'heading_2', id: 'h', text: 'Notes from Notion'}, {type: 'paragraph', id: 'n', text: 'Minimum salary: 150k'}]);
-  assert.deepEqual([read.rest, read.anchor, Object.values(read.fields).filter(Boolean)], [[], null, []]);
+  assert.deepEqual([read.anchor, Object.values(read.fields).filter(Boolean), read.other], [null, [], []]);
+  assert.deepEqual(read.rest.map(entry => entry.heading || entry.text), ['Notes from Notion', 'Minimum salary: 150k'], 'shown to the person, to read and delete');
 });
 
 test('rebuilding the strategy keeps the block, last, and takes no contact detail from it', () => {
@@ -60,4 +66,21 @@ test('rebuilding the strategy keeps the block, last, and takes no contact detail
   assert.match(next, /me@example\.com/);
   assert.doesNotMatch(next, /old words/);
   assert.ok(next.trimEnd().endsWith('## Notes from Notion\nEmail: recruiter@example.com\n\n### Inside\nkept'), next);
+});
+
+// Why (2 Jan 2027, Codex on #5651): form filling reads the page as flat text, which has no heading marks, so the block was not found there.
+test('the Profile a form is filled from has no moved notes, on this computer and on Notion', async () => {
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'notes-env-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
+  await openStore(storage).page('profile').write(PAGE);
+  const local = await localEnv(storage).PROFILE_TEXT;
+  assert.match(local, /City: Basel[\s\S]*English: C1/);
+  assert.doesNotMatch(local, /150k|Acme|Notes from Notion/);
+
+  const block = (type, text) => ({id: text, type, [type]: {rich_text: [{plain_text: text}]}});
+  const blocks = [block('paragraph', 'City: Basel'), block('heading_2', 'Notes from Notion'), block('paragraph', 'Salary anchor: 150k'),
+    block('heading_2', 'Languages'), block('paragraph', 'English: C1')];
+  const fetcher = async () => ({ok: true, status: 200, headers: {get: () => null}, json: async () => ({results: blocks, has_more: false})});
+  assert.equal(await pageText('t', 'p', fetcher), 'City: Basel\nLanguages\nEnglish: C1');
+  assert.match(await pageText('t', 'p', fetcher, {keepNotes: true}), /150k/);
 });

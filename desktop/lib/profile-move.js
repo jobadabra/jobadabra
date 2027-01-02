@@ -13,6 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {anthropicApi} from './ai/anthropic-api.js';
 import {openStore} from './store/index.js';
+import {savedText} from './store/text-files.js';
+import {notionInUse} from './notion-gate.js';
 import * as sections from './profile-sections.js';
 import * as backup from './backup.js';
 import {keep} from './set-aside.js';
@@ -191,7 +193,9 @@ export async function saveCopy(storage, {fetcher, now = new Date(), run = backup
   const opened = openStore(storage, {fetcher});
   const dir = path.join(storage.dir, 'before-your-details', now.toISOString().slice(0, 19).replace(/[:T]/g, '-'));
   fs.mkdirSync(dir, {recursive: true});
-  for (const name of ['profile', 'answers']) fs.writeFileSync(path.join(dir, `${name}.md`), await opened.page(name).text());
+  // A copy is the whole page: on this computer or our servers the saved file, a move's notes included (the page layer leaves them out).
+  const whole = name => (name === 'profile' && !notionInUse(storage) ? savedText(storage, name) : '');
+  for (const name of ['profile', 'answers']) fs.writeFileSync(path.join(dir, `${name}.md`), whole(name) || await opened.page(name).text());
   const {file} = await run(storage, {now});
   return {dir, file};
 }
@@ -213,6 +217,9 @@ const texts = async opened => (await Promise.all(['profile', 'answers'].map(name
 // Why (PR B2c, owner 28 Oct 2026: a fact line goes to its home, nothing deleted): the move ran once (17 Oct), so an answer saved later and judged a Your details
 // fact (lib/question-lists.js factsWaiting: those questions' keys) stayed on the answers page, hidden from What we learned. It runs again when that set changes.
 /** settings -> true when the move has not run, or answers judged Your details facts wait that it has not judged yet. */
+// Why (2 Jan 2027): a Profile that came from a move to our servers (the only way onto them) is not rearranged by itself: it would spend the person's AI and change
+// their page with no word and no Undo. The lines stay where they are, and forms read them there.
+export const keptAsMoved = settings => settings.store === 'server';
 export const moveDue = settings => !settings.profileMovedAt || Boolean(settings.factsWaiting && settings.factsWaiting !== settings.factsMovedFor);
 
 export async function move(storage, {fetcher, ai = {}, copy = saveCopy, save = sections.save, now = new Date()} = {}) {

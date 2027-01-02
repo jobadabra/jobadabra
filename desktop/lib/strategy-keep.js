@@ -80,7 +80,7 @@ function cut(markdown) {
   const out = [{title: '', level: 9, lines: []}];
   for (const line of String(markdown || '').split('\n')) {
     const heading = line.match(/^\s*(#+)\s+(.*)/), last = out.at(-1);
-    if (heading && !(isKept(last.title) && heading[1].length > last.level && !isKept(heading[2]))) out.push({title: heading[2].trim(), level: heading[1].length, lines: [line]});
+    if (heading && !(isKept(last.title) && heading[1].length > last.level && (isNotes(last.title) || !isKept(heading[2])))) out.push({title: heading[2].trim(), level: heading[1].length, lines: [line]});
     else last.lines.push(line);
   }
   return out.map(each => ({...each, text: each.lines.join('\n').trim()})).filter(each => each.text);

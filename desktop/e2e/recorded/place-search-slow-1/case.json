@@ -1,0 +1,58 @@
+{
+ "shape": "a place box with no id or name that asks its server for the places, shows \"Loading...\" meanwhile and draws them at the end of the page",
+ "origin": "hand-cut",
+ "why": "2 Jan 2027: reports of \"dropdown clicked, but no option matched\" on Ashby's Location; with places 5 s away the AI was asked to choose \"Loading...\" and the box was left empty",
+ "control": {
+  "guard": "on the build before this change the box is left empty; desktop/integration/extension/place-search-slow.test.mjs fails there too"
+ },
+ "sample": "a hosted application form with a location search box (field markup as served, names and values made up)",
+ "pages": [
+  {
+   "url": "https://jobs.example.com/acme/slow-place-search/application",
+   "file": "form.html"
+  }
+ ],
+ "cv": false,
+ "ai": {
+  "/extension/page-kind": {
+   "ok": true,
+   "kind": "form",
+   "role": "form",
+   "by": "ai",
+   "confidence": 0.99
+  },
+  "/extension/answer": {
+   "ok": true,
+   "eligible": true,
+   "answers": [
+    {
+     "field": "jp-field-1",
+     "question": "Which country do you intend to work from?",
+     "value": "Zurich, Switzerland",
+     "confidence": "high",
+     "note": "",
+     "category": "other",
+     "use": "fill"
+    }
+   ]
+  },
+  "/extension/pick-choice": {
+   "ok": true,
+   "choice": "Zürich, Zurich, Switzerland"
+  }
+ },
+ "expect": {
+  "filled": [
+   "[role=combobox]"
+  ],
+  "present": [
+   "#application[data-place=\"Zürich, Zurich, Switzerland\"]"
+  ],
+  "notTold": [
+   "pressed the submit",
+   "did not keep it"
+  ],
+  "seconds": 60
+ },
+ "start": "panel"
+}

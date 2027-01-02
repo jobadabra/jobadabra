@@ -10,6 +10,7 @@ from unittest import mock
 
 from src import paths
 from src.profile_notes import headings_under, without_notes
+from src.notion.client import Tracker
 from src.stores import sqlite
 
 PAGE = '# Profile\n- City: Basel\n\n## Notes from Notion\n\n**Acme**\n\nSalary anchor 150k\n\n### A page inside\n\ntext\n\n## Languages\n- English: C1'
@@ -40,6 +41,15 @@ class Notes(unittest.TestCase):
             file.write_text(PAGE, encoding='utf-8')
             with mock.patch.dict(os.environ, {'JOBADABRA_PROFILE_FILE': str(file)}):
                 self.assertNotIn('150k', paths.local_profile())
+
+
+    def test_a_notion_page_is_read_for_the_ai_without_it(self):
+        client = Tracker.__new__(Tracker)
+        client._page_text = lambda page_id: PAGE
+        client._paced = lambda: False
+        with mock.patch('src.notion.client.PROFILE_PAGE_ID', 'profile-page'):
+            self.assertNotIn('150k', client.page_text('profile-page'))
+            self.assertIn('150k', client.page_text('another-page'))
 
 
 if __name__ == '__main__':

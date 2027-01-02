@@ -39,13 +39,14 @@ test('applyCombos replaces the page label by what the click observed, for the la
     { label: 'City', outcome: 'left', source: 'Claude (on the page)', reason: OLD_MENU_REASON },
   ];
   applyCombos(trace, [
-    { label: 'Right to work', picked: false, ms: 2100, opened: false },
+    { label: 'Right to work', picked: false, ms: 2100, seen: 0, opened: false },
     { label: 'Country', picked: true, matched: true, ms: 900 },
     { label: 'City', picked: true, matched: false, ms: 900 },
   ]);
   assert.equal(trace[0].reason, 'proposed for you to confirm');
   assert.equal(menuCause(trace[1].reason), 'menu_not_opened');
   assert.deepEqual([trace[2].outcome, trace[3].outcome], ['filled', 'left']);
+  assert.deepEqual([trace[1].waited_ms, trace[1].seen, trace[2].seen], [2100, 0, undefined]);
   for (const row of trace) assert.notEqual(row.reason, OLD_MENU_REASON);
 });
 
