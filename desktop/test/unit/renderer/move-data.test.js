@@ -111,6 +111,10 @@ test('the way there says each stop for what it is, and offers no second try wher
   assert.doesNotMatch(words(viewOf({state: 'checking', back: true})), /You can quit/);
 });
 
+test('the way back refused to a computer signed in under a day ago says when it can be done', () => {
+  assert.match(words(viewOf({state: 'stopped', back: true, reason: 'new device'})), /signed in less than a day ago.*Try again tomorrow/);
+});
+
 test('stopped for the yes: "Try again" puts the question first', async () => {
   const asked = [], seen = app({ok: false, reason: 'consent'});
   await mountMove(seen.pilot, undefined, async () => { asked.push(1); return false; });
