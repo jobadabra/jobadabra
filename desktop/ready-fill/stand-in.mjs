@@ -49,7 +49,7 @@ export function gapsOf({trace, debug} = {}) {
     .map(row => `${WHY.find(([start]) => String(row.reason || '').startsWith(start))?.[1] || 'other'}:${kindOf(String(row.type || read.get(row.label)?.type || ''), read.get(row.label)?.options || [])}`);
 }
 // The fill's own record of each field for the phone's review (review.mjs): words and where an answer came from, never a value.
-const rowsOf = ({trace} = {}) => (Array.isArray(trace) ? trace : []).slice(0, 200).map(row => ({label: words(row?.label, 300), source: words(row?.source, 60), outcome: words(row?.outcome, 10), reason: words(row?.reason, 200), low: words(row?.low, 200), category: words(row?.category, 30), fact: words(row?.fact, 30)}));
+const rowsOf = ({trace} = {}) => (Array.isArray(trace) ? trace : []).slice(0, 200).map(row => ({label: words(row?.label, 300), source: words(row?.source, 60), outcome: words(row?.outcome, 10), reason: words(row?.reason, 200), low: words(row?.low, 200), category: words(row?.category, 30), ...(Array.isArray(row?.options) && !row.multiple && {options: row.options.slice(0, 300).map(option => words(option, 150)).filter(Boolean)}), fact: words(row?.fact, 30)}));
 const HEARD = ['/extension/event', '/extension/review'];   // read for what they report; nothing to answer
 
 /**

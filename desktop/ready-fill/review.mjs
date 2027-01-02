@@ -51,9 +51,19 @@ function stateOf({now, was, said, offered}) {
   return {state: OWN_WORDS.test(said.source) && !said.reason && !said.low ? 'saved' : 'guess', value};
 }
 
+// A choice question's own answers, for the phone's list: the box's (a menu, radios), else the fill's record of it (a dropdown the page draws itself). Never of a private or unread box, nor where several can be picked.
+function choicesOf(state, now, said) {
+  if (['yours', 'unread', 'document'].includes(state)) return [];
+  // The fill's record cuts a choice at 120 characters and a list at 300 (extension/page/fill-report.js): a cut text or list is not the form's, so no list is given at all.
+  const record = said?.options?.length >= 300 ? [] : said?.options || [];
+  const [offered, most] = now.options?.length ? [now.options, 150] : [record, 119];
+  const options = [...new Set(offered.map(option => String(option ?? '')).filter(Boolean))];
+  return options.length <= 300 && options.every(option => option.length <= most) ? options : [];
+}
+
 /** Pure. `before`, `after`: readAnswers rows of the page before and after the fill; `trace`: the fill's own record of each field (labels and sources, no values).
  * `answers`: what the AI gave, with each question.
- * -> [{label, kind, required, value, state: saved | guess | check | proposed | document | page | missing | empty | yours | unread, why}]. */
+ * -> [{label, kind, required, value, state: saved | guess | check | proposed | document | page | missing | empty | yours | unread, why, options?}]. */
 export function reviewOf({before = [], after = [], trace = [], answers = []} = {}) {
   const had = byQuestion(before);
   // A password is never read off the page; the fill's record still says it is there, for the person.
@@ -61,8 +71,8 @@ export function reviewOf({before = [], after = [], trace = [], answers = []} = {
     .map(row => ({label: row.label, kind: 'text', required: true, value: '', state: 'yours', why: ''}));
   const read = [...byQuestion(after)].slice(0, MOST_FIELDS).map(([key, now]) => {
     const said = told(trace, now.label), offered = told(answers, now.label)?.answer?.value;
-    const {state, value} = stateOf({now, was: had.get(key), said, offered: String(offered ?? '')});
-    return {label: now.label.slice(0, 300), kind: now.kind, required: !!now.required, value: value.slice(0, 4000), state, why: ['guess', 'check', 'proposed'].includes(state) ? String(said?.reason || said?.low || '').slice(0, 200) : ''};
+    const {state, value} = stateOf({now, was: had.get(key), said, offered: String(offered ?? '')}), options = choicesOf(state, now, said);
+    return {label: now.label.slice(0, 300), kind: now.kind, required: !!now.required, value: value.slice(0, 4000), state, why: ['guess', 'check', 'proposed'].includes(state) ? String(said?.reason || said?.low || '').slice(0, 200) : '', ...(options.length && {kind: 'choice', options})};
   });
   return [...read, ...passwords.filter((one, at) => passwords.findIndex(each => each.label === one.label) === at)];
 }
