@@ -10,7 +10,7 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {isAppFile, removedStrings, suitesExpecting, report, planPrSuites, stepCalls, stepLists, stepsQuoting, windowsSmoke, windowsCiText, WINDOWS_SMOKE, rehomeQuotes, pointedWithMap, deferredLines} from './lib/pr-suites.mjs';
 import {ownSteps, pickChangedSteps} from './lib/own-steps.mjs';
-import {affectedPlan, prLinux, removedStepNames} from './lib/pr-affected.mjs';
+import {affectedPlan, goneNames, prLinux, removedStepNames} from './lib/pr-affected.mjs';
 import {suitePartsFor, suitesFor} from './lib/plan.mjs';
 import {suitesUsing, watchesWithImports} from './lib/import-graph.mjs';
 import {suitesReading} from './lib/page-reach.mjs';
@@ -69,7 +69,7 @@ function covered(changedFiles, watched = {}, reads = {}) {
 }
 // The after-merge plan of this diff (main-steps.yml; the PR check takes it too, lib/pr-affected.mjs): every pick rule, nothing printed but the coverage table.
 // -> {facts, linux, map, plan, steps, stores, dropped, picked, pointedBy, hits, quoting, own, why, reasons, stepCount, whole, selectedParts}
-async function mergePlan({changedFiles, strings, sources, catches}) {
+async function mergePlan({changedFiles, strings, sources, catches, renamed}) {
   (await import('./lib/ensure-staged.mjs')).ensureStaged(path.resolve(here, '..'));   // the suites imported below need desktop/shared/, which a PR job never staged (test/ensure-staged.test.mjs)
   const {suiteFacts} = await import('./plan-run.mjs');
   const facts = await suiteFacts();
@@ -105,6 +105,10 @@ async function mergePlan({changedFiles, strings, sources, catches}) {
   const plan = planPrSuites({pointed, hits, covering, direct: [...direct], catches, lanes, linux: suite => linux[suite], cadence: facts.cadence, pullRequest});
   // Steps per suite after a merge; a pull request runs each suite whole (lib/pr-suites.mjs stepLists).
   const steps = stepLists({suites: plan.suites, pullRequest, pointedElse, quoting, picked, byLines: stepNamesFor(picked), own});
+  for (const [suite, names] of Object.entries(goneNames(steps, Object.values(sources), renamed))) {
+    console.log(`pr-suites: ${suite} runs whole: no step is named ${names.map(name => `"${name}"`).join(', ')} any more (renamed since the coverage map was recorded)`);
+    delete steps[suite];
+  }
   // The store each suite's picked steps run on: the one they were recorded on (lib/coverage-pick.mjs storeFor; #2156's settings and strategy picked steps that exist
   // only on the Notion stand-in, failed "not found" on SQLite and ran whole again). A step no store of the run has is named and left out.
   const stores = {}, dropped = {};
@@ -153,11 +157,11 @@ try {
   if (process.argv.includes('--changed-steps')) {
     // The PR check (pr-e2e-steps.yml): the steps the after-merge plan of this diff runs, on Linux, at most PR_STEP_CAP (owner, 10 Nov 2026: "Yes, affected steps only (Recommended)"),
     // plus the steps it adds or edits (owner, 2 Nov 2026: "A PR adding a new e2e or modifying the e2e.. should have it as a PR CI check"). lib/pr-affected.mjs
-    const full = await mergePlan({changedFiles, strings, sources, catches}), {facts, map} = full, linux = await prLinux(facts);
+    const renamed = renamedSteps(changedFiles, sources), full = await mergePlan({changedFiles, strings, sources, catches, renamed}), {facts, map} = full, linux = await prLinux(facts);
     const stepDiff = git(['diff', '-U0', `${base}...HEAD`, '--', 'suites/', 'lib/']);
     const changed = await pickChangedSteps({changedFiles, diff: stepDiff, sources, users: suitesUsing(here), facts: {all: facts.all, cadence: facts.cadence, linux: suite => linux[suite]}, map, ownsStepOf: async suite => (await import(`./suites/${suite}.mjs`)).ownsStep});
     const pr = affectedPlan({full: {...full.plan, steps: full.steps, stores: full.stores, reasons: full.reasons, parts: full.selectedParts}, changed, linux: suite => linux[suite], cadence: facts.cadence,
-      stepTotal: suite => stepTotal(map, sources, suite), needsOf: await needsReader([...full.plan.suites, ...changed.suites]), renamed: renamedSteps(changedFiles, sources)});
+      stepTotal: suite => stepTotal(map, sources, suite), needsOf: await needsReader([...full.plan.suites, ...changed.suites]), renamed});
     const summary = `### E2E steps this PR's files reach\n${pr.lines.slice(0, 200).map(line => `- ${line}`).join('\n')}\n`;
     console.log(`\n${summary}`);
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
