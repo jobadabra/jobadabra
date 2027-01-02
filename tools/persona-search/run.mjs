@@ -54,6 +54,7 @@ if (tape && process.argv.includes('--replay') && Number(waitScale) === 0 && proc
   console.error('--wait-scale 0 with JOBADABRA_TAPE_BUDGET=0: the replay\'s own clock would cut each stage at another place every run. Use --wait-scale 1, or drop JOBADABRA_TAPE_BUDGET=0 to replay the recording\'s clock decisions.');
   process.exit(2);
 }
+if (process.argv.includes('--score-queue') && ['--tape', '--first-only'].some(flag => process.argv.includes(flag))) { console.error('--score-queue scores after a whole live search: not with --tape or --first-only'); process.exit(2); }
 if (process.argv.includes('--beside') && process.argv.includes('--replay')) { console.error('--beside reads live boards in a real browser: not with --replay (a replay stays offline)'); process.exit(2); }
 if (process.argv.includes('--speed')) { console.error('--speed is gone (it multiplied the waits, so 20 meant 20x slower): use --wait-scale, 0 = no wait'); process.exit(2); }
 if (tape) {   // read by the engine (desktop/lib/pipeline-env.js passes these three on)
@@ -166,13 +167,19 @@ function hear(heard, line) {
   heard.waits ||= queue.waitsOf(line);
   heard.unusable ||= queue.answersUnusable(line);
 }
-async function scoreQueue(press, {left, waits, unusable}) {
-  const max = queue.queueMax({left, waits, scored: metrics().scored_in_places, stopped: unusable, ai: queue.aiReadyOf(storage)});
-  if (!max) { console.log(`${name}: no scoring queue after press ${press}: nothing waits`); return; }
+// Every score the search made, from the run summary the app reads (lib/pipeline-tasks.js searchSummary); 0 when this search left none.
+function searchScores(started) {
+  try { const run = JSON.parse(storage.readText('data/reports/last-run.json')); return Date.parse(run.started_at) >= started - 60000 ? Number(run.score?.done ?? run.score?.scored) || 0 : 0; } catch { return 0; }
+}
+// -> {max, code}: how many scores it might make (0: it was not started) and how it ended, kept on the press's row. `scored`: every score the search made, as the app counts them.
+async function scoreQueue(press, {left, waits, unusable}, scored) {
+  const ai = queue.aiReadyOf(storage), max = queue.queueMax({left, waits, scored, stopped: unusable, ai});
+  if (!max) { console.log(`${name}: no scoring queue after press ${press}: ${!ai ? 'no AI' : unusable ? 'the AI stopped' : left || waits ? `${scored} scores already made` : 'nothing waits'}`); return {max, code: null}; }
   const log = fs.createWriteStream(path.join(out, `run-${press}-queue.log`)), started = Date.now();
   const {code} = await searchRun(storage, queue.scoreQueueArgs(storage, max), line => log.write(`${line}\n`), queue.triggerEnv('you'));
   log.end();
   console.log(`${name}: scoring queue after press ${press}: exit ${code} in ${Math.round((Date.now() - started) / 1000)} s (up to ${max} scores)`);
+  return {max, code};
 }
 /** 'on' or 'off': whether this run's presses read EURES (src/features.py 'eures': --with-eures or JOBADABRA_EURES=1 turn it on, --without-eures off), written on each press row for gate.py. */
 const euresMode = () => !process.argv.includes('--without-eures') && (process.argv.includes('--with-eures') || process.env.JOBADABRA_EURES === '1') ? 'on' : 'off';
@@ -196,10 +203,11 @@ for (let press = done + 1; press <= presses; press++) {
   const seconds = Math.round((Date.now() - started) / 1000);
   const funnel = metrics('funnel.py', path.join(out, `run-${press}.log`), '--since', new Date(started).toISOString().slice(0, 19));
   const ttfr = press === 1 ? metrics('ttfr.py', path.join(out, 'run-1.log')) : null;   // both are the search's own: read before its queue adds a run and scores
-  if (queue) await scoreQueue(press, heard);
+  const scoring = queue ? await scoreQueue(press, heard, searchScores(started)) : null;
   if (lent) (await import('./test-installs.mjs')).keep(storage.path('data'), lent);
   const crashes = metrics('crashes.py', path.join(out, `run-${press}.log`));   // a Traceback in the log: a step died, its numbers are thin
-  const row = {press, started: new Date(started).toISOString(), code, crashes, eures: euresMode(), ...(process.env.JOBADABRA_PERSONA_CODEX === '1' ? {billing: 'subscription'} : {}), seconds, ...metrics(), funnel,
+  if (scoring?.code) crashes.push({step: 'the scoring queue', error: `exit ${scoring.code}`});   // a dead queue is a failed draw, never a quiet low count
+  const row = {press, started: new Date(started).toISOString(), code, crashes, eures: euresMode(), ...(process.env.JOBADABRA_PERSONA_CODEX === '1' ? {billing: 'subscription'} : {}), seconds, ...metrics(), ...(scoring ? {score_queue: scoring} : {}), funnel,
     search: searchSummary(),
     ...(changed ? {field_changed: changed} : {}),
     ...(beside ? {headless_boards: beside.last()} : {}),
