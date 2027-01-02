@@ -5,6 +5,7 @@
 import {t} from '../i18n/detail-notices.js';
 import {answerSaved} from './saved-answers.js';
 import {openStore} from './store/index.js';
+import {formatless} from './store/markdown-page.js';
 import {splitMark, withMark} from '../renderer/question-kind.js';
 import {writeRights} from './work-rights.js';
 
@@ -37,8 +38,14 @@ function grouped(blocks) {
 // "Notice period: 1 month [duration]" -> {label, value, kind}: a line's kind is the mark at its end (renderer/question-kind.js), the same text on every store.
 // A note rides before the mark: "Target: 10000 CHF/month net (note: a target, not a posted field) [salary]". The words the value does not hold stay in the note.
 const NOTE = /^(.*?)\s*\(note: (.*)\)\s*$/s;
+// Why (2 Jan 2027): a mark that was not recognised got a second one behind it ("C1 [language] [language]"); all of them go, the last says the kind.
+function marksOff(line) {
+  const marked = splitMark(line);
+  for (let inner = splitMark(marked.text); inner.marked; inner = splitMark(inner.text)) marked.text = inner.text;
+  return marked;
+}
 export const parseLine = line => {
-  const marked = splitMark(String(line || '')), text = marked.text, at = text.indexOf(':');
+  const marked = marksOff(formatless(line)), text = marked.text, at = text.indexOf(':');
   const item = at < 0 ? {label: text.trim(), value: ''} : {label: text.slice(0, at).trim(), value: text.slice(at + 1).replace(/^[\s:]+/, '').trim()};   // "Q: : A": the label's own colon
   const noted = item.value.match(NOTE);
   if (noted) { item.value = noted[1].trim(); item.note = noted[2].trim(); }

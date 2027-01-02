@@ -12,6 +12,7 @@ import {remoteChoiceOf} from '../renderer/remote-word.js';
 import {writePrivate} from './private-file.js';
 import {log as appLog} from './log.js';
 import {prepareSearch} from './search-prepared.js';
+import {textAsWords} from './store/markdown-page.js';
 import {savedText, TEXT_FILES} from './store/text-files.js';
 import {dropFragment, editTitles, hasFragment, titlesOf, view as viewRoles, withDerived} from './target-roles.js';
 
@@ -19,7 +20,7 @@ import {dropFragment, editTitles, hasFragment, titlesOf, view as viewRoles, with
 // The Profile and standard answers: the Notion pages once Notion is connected (the only copy). Before that (Trying, see
 // lib/notion-gate.js) this Mac's profile.md / answers.md, which lib/migrate.js moves into Notion at connect.
 export async function profileTexts(storage) {
-  if (!notionGate.notionInUse(storage)) return {profile: savedText(storage, 'profile'), answers: savedText(storage, 'answers')};
+  if (!notionGate.notionInUse(storage)) return {profile: textAsWords(savedText(storage, 'profile')), answers: textAsWords(savedText(storage, 'answers'))};   // the AI's words, never the move's backslashes
   const token = storage.secret('NOTION_TOKEN'), ids = storage.settings().notionIds || {};
   const [profile, answers] = await Promise.all([notion.pageText(token, ids.NOTION_PROFILE_PAGE_ID),
     ids.NOTION_ANSWERS_PAGE_ID ? notion.pageText(token, ids.NOTION_ANSWERS_PAGE_ID) : '']);  // kept pages (lib/notion.js)
