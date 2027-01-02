@@ -46,7 +46,8 @@ function world() {
     return {ok: true};
   };
   Object.assign(w, {presses: [], acts: [], changes: 0, says: 'done'});
-  w.app = createPhoneLink({storage, act: async (what, job) => { w.acts.push([what, job]); return w.says; }, changed: () => { w.changes += 1; }, lists: async () => w.lists, call: storeToo(w, call), now: () => w.now, twin: () => w.twin, hasKey: () => w.key});
+  w.start = () => w.app = createPhoneLink({storage, act: async (what, job) => { w.acts.push([what, job]); return w.says; }, changed: () => { w.changes += 1; }, lists: async () => w.lists, call: storeToo(w, call), now: () => w.now, twin: () => w.twin, hasKey: () => w.key});
+  w.start();
   /** A phone reads the code and asks. */
   w.scans = (text, id = `phone-${w.phones.length + 1}-${w.calls.length}`) => { const secret = text.split('.')[1], agree = createECDH('prime256v1'), signer = generateKeyPairSync('ec', {namedCurve: 'P-256'}), jwk = signer.publicKey.export({format: 'jwk'}), shown = Buffer.concat([agree.generateKeys(), Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url'), randomBytes(32)]);
     const one = {id, model: 'iPhone17,3', secret, agree, signer: signer.privateKey, shown, pledge: hash('jobadabra pledge 1', shown).toString('base64'), hello: null, keys: null, allowed: null}; w.phones.push(one); return one; };
@@ -260,4 +261,12 @@ test('a kept Allow can be taken back before it was ever sent', async () => {
     assert.deepEqual(await w.app.storeAccess(one.id, false), {ok: true});
     assert.deepEqual([w.allowedStore, w.app.view().phones[0].reads], [undefined, false]);
   } finally { delete process.env.JOBADABRA_SERVER_STORE; }
+});
+test('a press left waiting while the data moved is written once by the app that starts next', async () => {
+  const w = world(), one = await w.connects();
+  w.presses = [w.pressOf(one, 'save', 'a')];
+  w.settings = {...w.settings, store: 'server'};   // the move switched, and the app quit before it read the press
+  await w.start().collect();
+  await w.start().collect();
+  assert.deepEqual([w.acts, w.presses], [[['save', 'a']], []]);
 });

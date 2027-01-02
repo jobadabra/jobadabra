@@ -26,6 +26,10 @@ test('asked once a day after the move; a warning stays until a look succeeds and
   assert.deepEqual([await look(DAY * 12 + DAY / 24 + 1), asked, kept()], [0, 3, 0], 'a look that finds nothing ends it');
   answer = {code: 1, stdout: ''};
   assert.deepEqual([await look(DAY * 14), kept()], [0, null], 'no warning before: said as not checked');
+  answer = {code: 0, stdout: '{"changed": null}\n'};   // nothing seen, with a page inside a page: not all could be
+  assert.deepEqual([await look(DAY * 16), kept()], [0, null], 'never said as nothing changed');
+  settings.serverMove.notionChanged = 3;
+  assert.deepEqual([await look(DAY * 18), kept()], [3, 3], 'an earlier warning stays');
   fs.rmSync(path.join(dir, 'data', 'notion-at-the-move.json'));
   delete settings.serverMove.notionChanged;
   await look(DAY * 20);

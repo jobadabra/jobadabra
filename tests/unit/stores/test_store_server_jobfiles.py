@@ -48,6 +48,19 @@ class JobFilesTests(unittest.TestCase):
         self.mac.applications.attach(self.app, 'cv.pdf', b'made up', 'application/pdf')
         self.assertEqual(sent, [])
 
+    def test_a_file_attached_anew_while_the_old_one_is_on_its_way_is_sent_too(self):
+        put = self.site.put_file
+
+        def attached_meanwhile(app, name, data, *rest):
+            put(app, name, data, *rest)
+            if data == b'the first':
+                (self.mac.sync.stores.applications._folder(app) / name).write_bytes(b'the second')   # another engine's attach
+        self.site.put_file = attached_meanwhile
+        self.mac.applications.attach(self.app, 'cv.pdf', b'the first', 'application/pdf')
+        self.mac.sync.refresh()
+        self.assertEqual(self.mac.sync.state()['waiting'], 0)
+        self.assertEqual(self.other().applications.files(self.app)[0][1], b'the second')
+
     def test_an_account_that_is_not_on_the_server_is_said_and_the_change_waits(self):
         def gone(*args):
             raise server.NotHere('not here')

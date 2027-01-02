@@ -22,7 +22,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
  * `openInChrome(jobs)` the Standard batch opener (lib/apply.js), `chromeBlocked()` the extension gate (null when Chrome may open), `match(asked)` the check's one question match (L2b, lib/triage-match.js:
  * [{url, questions}] -> {url: {missing, unjudged, unnamed}}).
  */
-export function createCheckFirst({read, stored = async () => null, match = async () => ({}), settings = () => undefined, enqueue, openInChrome, chromeBlocked = () => null, now = Date.now, uuid = () => randomUUID().slice(0, 8)}) {
+export function createCheckFirst({read, stored = async () => null, match = async () => ({}), settings = () => undefined, enqueue, openInChrome, calledOff = () => {}, chromeBlocked = () => null, now = Date.now, uuid = () => randomUUID().slice(0, 8)}) {
   const plans = new Map();
   const live = id => {
     const plan = plans.get(String(id || ''));
@@ -98,7 +98,15 @@ export function createCheckFirst({read, stored = async () => null, match = async
   }
 
   /** Ends a held batch with nothing queued (Cancel, the dialog closed). -> {ok: true, held}: `held` says a live batch was ended, so its reads in flight may be stopped. */
-  function cancel(id) { const held = !!live(id); plans.delete(String(id || '')); return {ok: true, held}; }
+  function cancel(id) {
+    const held = live(id);
+    if (held) calledOff({urls: held.jobs.map(job => job.url)});
+    plans.delete(String(id || ''));
+    return {ok: true, held: !!held};
+  }
 
-  return {hold, readOne, matchAll, confirm, cancel, splitOf: id => { const plan = live(id); return plan ? splitOf(plan) : null; }};
+  /** Whether a batch waiting for the person's answer holds this job. */
+  const holds = url => [...plans.keys()].some(id => live(id)?.jobs.some(job => job.url === url));
+
+  return {hold, readOne, matchAll, confirm, cancel, holds, splitOf: id => { const plan = live(id); return plan ? splitOf(plan) : null; }};
 }

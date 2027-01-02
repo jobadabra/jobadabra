@@ -7,6 +7,7 @@ import {test} from 'node:test';
 import {registerApplyHandlers} from '../../../lib/apply-handlers.js';
 import {createBackgroundApplyController} from '../../../lib/background-apply-controller.js';
 import {createBackgroundApplyStore} from '../../../lib/background-apply-store.js';
+import {phoneApplyFor} from '../../../lib/phone-apply.js';
 import {HOLD_MS, createCheckFirst} from '../../../lib/apply-check-first.js';
 import {splitBatch} from '../../../renderer/apply-split.js';
 import {guard} from '../../../lib/apply-choice-gate.js';
@@ -237,4 +238,11 @@ test('a held batch older than the hold window is gone: its confirm queues nothin
   time += HOLD_MS + 1;
   assert.equal((await check.confirm(held.plan, [JOBS[0].url])).ok, false);
   assert.deepEqual(queued, []);
+});
+
+test('Stop on a batch with no ticked jobs also ends a phone\'s Apply pressed before it', async () => {
+  const {ipc} = app(), at = Date.now() - 1000;   // clock: relative, a press made just before the Stop
+  await ipc('applyBatchStop');
+  const phone = phoneApplyFor({}, {call: async () => null, sessions: {byUrl: () => null}, started: async () => false, now: () => at + 2000, marks: {has: () => false, add: () => {}}});
+  assert.equal(await phone({code: 'zz', url: 'https://jobs.example/zz'}, at), 'other');
 });

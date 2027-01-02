@@ -327,7 +327,6 @@ export function showRunMode() {
   document.querySelectorAll('[data-run-mode]').forEach(button => button.classList.toggle('is-active', (button.dataset.runMode === 'cloud') === on));
   $('run-mode-text').textContent = repo ? t('pagesDynamicSessionReports.m380', {"repo": repo})
     : on ? `${t('helperFlow.scheduleOurs')}.` : t('pagesSetup.scheduledLocal');
-  $('run-mode-more').textContent = on ? t('pagesSetup.manageAlways') : t('pagesSetup.learnAlways');
   $('tz-note').textContent = t('pagesSetup.timeZone', {zone: Intl.DateTimeFormat().resolvedOptions().timeZone});
 }
 function renderDiagnostics({on, detail, checking, tone}) {

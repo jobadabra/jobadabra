@@ -1,6 +1,7 @@
 // What the extension's requests are answered with: its token, the Applied-session bookkeeping, the Apply-with-Claude tickets, the version
 // check, and localEnv (the environment the shared worker code runs in) with the learning after a fill. Re-exported by server.js.
 // Guarded by desktop/test/unit/extension/local-server.test.js, automation.test.js, app.test.js and cover-letter.test.js.
+import {withoutMoveNotes} from '../renderer/notes-aside.js';
 import {noteUse} from './declaration-uses.js';
 import {noteSent} from './sent-jobs.js';
 import {employerOf} from './fill-notice.js';
@@ -156,7 +157,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
   const ids = notionTexts ? settings.notionIds || {} : {};
   // extension.js calls Notion through the app's paced, retrying call(), and reads the Profile and standard answers
   // from the kept pages (lib/notion.js), or this Mac's files: only when a request needs them (getters), not on every poll.
-  const text = name => openStore(storage).page(name).text();
+  const text = async name => { const saved = await openStore(storage).page(name).text(); return name === 'profile' ? withoutMoveNotes(saved) : saved; };
   const kept = (name, id) => (!notionTexts ? text(name) : id ? notion.pageText(notionToken, id) : Promise.resolve(''));
   // Strategy's minimum as the first salary to state (lib/learnings.js salarySeed): judged once per minimum and places, after a fill. -> learnings added.
   const seedSalary = async () => {
@@ -262,6 +263,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       if (trace.withheld?.length) appLog('privacy', `owner's own value kept out of ${trace.withheld.length} field(s): ${trace.withheld.map(w => `${w.field} (${w.kind})`).join(', ')}`);   // field ids and kinds, never the value
       answerReporter(trace);
     },
+    onAnswerTimeout: ({engine}) => { answerReporter({engine, timedOut: true}); },
     // The drafts' check beside a fill (app-core/src/drafts-beside.js): field ids, code words, time and cost, never a text.
     onDrafts: ({said, ms, usd}) => { appLog('fill', `Checked ${said.length} drafted answer(s) against what is saved`, {drafts: said.slice(0, 20), ms, usd}); },
     onReviewAnswer: call => { appLog('fill', `Reviewed one written answer (${call.chars} characters)`, call); },   // counts and cost only, never the text (app-core/src/written-answer.js)

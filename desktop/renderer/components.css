@@ -322,13 +322,9 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .switch-row { display: flex; align-items: flex-start; gap: var(--sp-3); cursor: pointer; }
 .switch-row > span:last-child { display: flex; flex-direction: column; gap: 2px; }
 
-/* Run mode: segmented choice + text on the left, a fact on the right. */
-.run-mode { display: grid !important; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--sp-5) !important; }
-.run-mode-main { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
-.run-mode-main h3 { margin: 0; }
-.run-mode-main p { margin: 0; }
-.run-mode-side { display: flex; flex-direction: column; justify-content: center; gap: var(--sp-1); padding-left: var(--sp-5); border-left: 1px solid var(--line); }
-.run-mode-side b { font-size: var(--fs-lg); }
+/* What sits at the right end of a card's head: a fact, or its one switch. */
+.summary-head .head-end { margin-left: auto; }
+.summary-head .segmented button { padding: var(--sp-2) var(--sp-4); }
 .segmented { display: inline-flex; border: 1px solid var(--field-line); border-radius: var(--r-md); overflow: hidden; }
 .segmented button { border: 0; background: var(--surface); padding: var(--sp-2) var(--sp-6); font-weight: 600; color: var(--ink); cursor: pointer; border-radius: 0; }
 .segmented button.is-active { background: var(--signal-soft); color: var(--signal-ink); box-shadow: inset 0 0 0 1px var(--signal-edge); }
@@ -349,16 +345,25 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .aon-confirm-dialog .task-row { grid-template-columns: minmax(0, 1fr) max-content; }   /* words, control; the control is as wide as its longest option in each language */
 .aon-confirm-dialog .dialog-lead { margin-bottom: var(--sp-4); }
 .aon-confirm-dialog .task-row .switch { justify-self: end; }
-/* Schedules: the status names where the job runs ("Our servers, your Mac can be off"), so its column is wider than the credentials table's (owner, 5 Nov 2026: "say where"). The "E-mail me" column exists only while a row has a mail switch (`has-mail`, pages/mail-switches.js; owner, 8 Nov 2026: V1). */
-#setting-schedule .task-row { grid-template-columns: minmax(0, 1fr) 220px 330px; }
-#setting-schedule.has-mail .task-row { grid-template-columns: minmax(0, 1fr) calc(40px + 14 * var(--fs-base)) 80px 268px; }   /* Why (8 Nov 2026, review): 236 px (40 for the arrow, 14 text sizes, so it grows when a zoomed-out window raises the text) so the longest option ("Una volta al giorno (07:30)", 7 languages) fits beside the shared select arrow's 40 px; 268 px so Status keeps its place and time on one line; the task column keeps its longest hint (Ready to send) on one line */
+/* Schedules: the status names where the job runs ("Our servers, your Mac can be off"), now short, the sentence is the cell's title (owner, 5 Nov 2026: "say where"). The "E-mail me" column exists only while a row has a mail switch (`has-mail`, pages/mail-switches.js; owner, 8 Nov 2026: V1). */
+#setting-schedule .task-row { grid-template-columns: minmax(0, 1fr) calc(42px + 14 * var(--fs-base)) 200px; }
+#setting-schedule.has-mail .task-row { grid-template-columns: minmax(0, 1fr) calc(42px + 14 * var(--fs-base)) 80px calc(14 * var(--fs-sm)); }   /* Why (8 Nov 2026, review): 238 px at the normal text size (it grows when a zoomed-out window raises the text) so the longest option ("Una volta al giorno (07:30)", 7 languages) fits beside the shared select arrow's 40 px; 168 px so Status keeps its short place and time on one line ("Our servers, 13:22"; owner, 2 Jan 2027); the task column keeps its longest hint (Ready to send) on one line */
 #setting-schedule:not(.has-mail) .mail-cell { display: none; }
 #setting-schedule .mail-cell-label { display: none; }
-@media (max-width: 1240px) { #setting-schedule .task-row, #setting-schedule.has-mail .task-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); } #setting-schedule .task-row.is-head, #setting-schedule .task-row.is-soon > span:empty, #setting-schedule .mail-cell:empty { display: none; } #setting-schedule .mail-cell { display: flex; align-items: center; gap: var(--sp-2); } #setting-schedule .mail-cell-label { display: inline; color: var(--muted); font-size: var(--fs-sm); } }   /* the row needs ~850 px for its three (four with E-mail me) columns (the window is at least 950 wide, its content 569 there): below that the name, choice and status stack; the column heads have no columns to head */
+/* Below 1240 px the four columns no longer fit: a row is then the name with its state under it, and the list and "E-mail me" on the right (owner, 2 Jan 2027: light, like the rows of "When your Mac is off"). The column heads have no columns to head, so the switch says its name. */
+@media (max-width: 1240px) {
+  #setting-schedule .task-row, #setting-schedule.has-mail .task-row { grid-template: "name list mail" auto "state list mail" auto / minmax(0, 1fr) calc(42px + 14 * var(--fs-base)) auto; gap: var(--sp-1) var(--sp-4); }
+  #setting-schedule .task-row > span:first-child { grid-area: name; }
+  #setting-schedule .task-row > select { grid-area: list; }
+  #setting-schedule .task-row > .task-state { grid-area: state; }
+  #setting-schedule .task-state:not(.has-action) small { flex-basis: auto; padding-left: 0; }
+  #setting-schedule .task-row.is-head, #setting-schedule .task-row.is-soon > span:empty, #setting-schedule .mail-cell:empty { display: none; }
+  #setting-schedule .mail-cell { grid-area: mail; display: flex; align-items: center; gap: var(--sp-2); }
+  #setting-schedule .mail-cell-label { display: inline; color: var(--muted); font-size: var(--fs-sm); }
+}
+@media (max-width: 1080px) { #setting-schedule .task-row, #setting-schedule.has-mail .task-row { grid-template: "name name" auto "state state" auto "list mail" auto / calc(42px + 14 * var(--fs-base)) minmax(0, 1fr); row-gap: var(--sp-2); } }   /* the content is under 700 px here: the words keep the whole width, the list and its switch stand under them */
 
 /* Focus & reminders: three columns split by rules; time chips. */
-.focus-settings { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-5); align-items: start; }
-.focus-settings > * + * { padding-left: var(--sp-5); border-left: 1px solid var(--line); }
 .inline-field { display: flex; align-items: center; gap: var(--sp-3); }
 .inline-field input { width: 90px; }
 #setting-notify .inline-field input { width: 22rem; max-width: 100%; }   /* an e-mail address, not a number */
@@ -368,7 +373,6 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .notify-join p { margin: 0; }
 .notify-join .panel-actions { margin-left: 0; gap: var(--sp-3); }
 #setting-notify #notify-code { width: 9rem; }
-.time-chip { border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); }
 
 /* Connections: one service per row — tile, what it is, then its state and the way in on the right. The margin below
    the grid is what the panel a card opens (.setting.conn-panel, right after it) needs: without it they touch. */
@@ -628,6 +632,12 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 .diag-actions { display: flex; flex: none; gap: var(--sp-4); }
 .diag-actions button { white-space: nowrap; }
 #allowance-dialog .inline { margin-top: var(--sp-4); }
+
+/* The two boxes under the table: one rule above them, then plain lines. */
+.schedule-options { display: grid; gap: var(--sp-3); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.schedule-options .switch-line { margin: 0; color: var(--ink); font-size: var(--fs-base); font-weight: 600; cursor: pointer; }
+.schedule-options .switch-line:has(input:disabled) { color: var(--muted); font-weight: 400; cursor: default; }
+.schedule-options .switch:has(input:disabled) { opacity: .5; }   /* only then it looks switched off for good: another computer does the searching */
 
 /* Always on (Settings → Automation): a service row inside a card: tile, name + status pill + detail, actions; a body underneath. */
 .aon-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--sp-4); row-gap: var(--sp-3); align-items: center;

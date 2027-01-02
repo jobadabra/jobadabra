@@ -13,7 +13,8 @@ def bring(table, reading, own):
     if not hasattr(table, 'tailored'):
         return
     have = own.cv_prints() if own else set()
-    for row in reading.jobs:
+    reading.report('cvs', 0, 0, reading=True)   # named before the first request
+    for at_job, row in enumerate(reading.jobs, 1):
         for app_id in reading.made_of[row['id']]:
             files = table.tailored(app_id)
             if not files:
@@ -43,6 +44,7 @@ def bring(table, reading, own):
             if whole:
                 reading.known.keep(app_id, cv=prints, own_cv=mine)
             _name_versions(reading, row, set(prints) - {mine})
+        reading.report('cvs', at_job, len(reading.jobs), reading=True)
 
 
 def _name_versions(reading, row, prints):

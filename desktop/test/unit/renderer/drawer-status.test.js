@@ -156,8 +156,8 @@ test('no answer from our server: Full automation says that the Send waits, the p
 
 test('this computer is signed out: the card says so and where to sign in, for both ways of sending', () => {
   const waits = of({...STATES.waits.background, sendSignedOut: true}), person = of({state: 'ready_for_review', readyToSendAt: AT, sendWaits: true, sendSignedOut: true});
-  assert.deepEqual([waits.kind, waits.title, waits.text], ['waits', 'Send waits', 'This computer is signed out. Sign in under Settings → Always on, and Jobadabra sends it.']);
-  assert.deepEqual([person.kind, person.title, person.text], ['ready', 'Nothing was sent yet', 'This computer is signed out. Sign in under Settings → Always on, then press Send.']);
+  assert.deepEqual([waits.kind, waits.title, waits.text], ['waits', 'Send waits', 'This computer is signed out. Sign in under Settings → Data & backup, and Jobadabra sends it.']);
+  assert.deepEqual([person.kind, person.title, person.text], ['ready', 'Nothing was sent yet', 'This computer is signed out. Sign in under Settings → Data & backup, then press Send.']);
 });
 
 test('an answer nobody could check: the ready form names it, and Send is the person\'s', () => {

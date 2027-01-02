@@ -36,6 +36,7 @@ export function backgroundStatus(item, {ready = false, fields = null, linkOff = 
   // starting; "Queued" is for a job behind the slots that are all taken (lib/background-apply-controller.js waitsForSlot).
   if (state === 'queued' && !item.background.waitsForSlot) return [t('pagesCommon.starting'), 'neutral'];
   if (state === 'waiting_to_submit' && item.background.answerCheck) return [t('pagesHeldForm.answerCheck'), 'warn'];   // nothing is sent while it lasts (lib/answer-check.js)
+  if (state === 'waiting_to_submit' && item.background.sendHold) return [t('helperFlow.heldTitle'), 'info'];   // held after a move: never "Submitting soon"
   if (pressedUnsure(item.background)) return [t('pagesReadyTab.unsureTitle'), 'warn'];
   if (item.background.reason === 'filled_on_server' && HANDED.has(state)) return [t('helperState.readySubmit'), 'good'];   // our server filled it completely (lib/cloud-runs.js)
   if (state === 'ready_for_review' && ready) return [t('helperState.readySubmit'), 'good'];   // the card knows the page has no required field left; the list does not read the page

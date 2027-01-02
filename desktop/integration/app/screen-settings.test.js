@@ -91,7 +91,7 @@ before(() => {
       const wanted = [
         ...[...new Map([...document.querySelectorAll('[data-settings-go]')].reverse().map(go => [go.dataset.settingsGo, name(go)])).values()].map(page => `Settings → ${page}`),
         ...[...document.querySelectorAll('[data-settings-page] .setting[id]')].filter(one => !one.closest('[hidden]:not(.view):not([data-settings-page])')).map(one => name(one.querySelector('h3') || one.querySelector('h4, summary'))).filter(Boolean),
-        'Move your data → Export data', 'Move your data → Import data'];
+        'Export and import → Export data', 'Export and import → Import data'];
       document.querySelector('#palette').close();
       await kit.until(() => !document.querySelector('#palette[open]'), 'the palette to close');
       press({key: 'k', metaKey: true, ctrlKey: true});

@@ -12,6 +12,7 @@ import urllib.request
 import uuid
 
 from .. import sign_of_life
+from . import site_line
 from .server import SignedOut, NotHere, StoreChanged
 
 SITE = 'https://www.jobadabra.top'
@@ -96,15 +97,16 @@ class HttpSite:
         `patient`: a move's run that has no such id yet (the way back reads long before it freezes the account): it waits as a move does."""
         self.token, self.site, self.move = token, _checked(site), {'move': move} if move else {}
         self.patient = bool(move) or patient
-        self.opener = urllib.request.build_opener(_NoRedirect())
+        self.opener = site_line.Line(urllib.request.build_opener(_NoRedirect()))
 
-    def _post(self, path, body, content_type='application/json'):
+    def _post(self, path, body, content_type='application/json', once=False):
         """A move sends much at once: where the site says "too many" it waits as long as the site asks (up to a minute, its own count) and goes on, and one that is away for a moment is asked again
-        after a growing pause. Everything else gives up and asks again later."""
-        waits, pauses = (WAITS, list(AGAIN_S)) if self.patient else (0, [])
+        after a growing pause. Everything else gives up and asks again later.
+        `once`: never asked again (put_file, delete_file with `base`: a first asking that was done, only its answer lost, would make the second look like another computer's change)."""
+        waits, pauses = (WAITS, list(AGAIN_S)) if self.patient and not once else (0, [])
         while True:
             try:
-                return self._posted(path, body, content_type)
+                return self._posted(path, body, content_type, once)
             except TooMany as error:
                 if not waits or not 0 <= error.seconds <= LONGEST_WAIT_S:   # longer: the day's count is used up
                     raise
@@ -117,9 +119,10 @@ class HttpSite:
                 if isinstance(error, Slow):
                     pauses = []
 
-    def _posted(self, path, body, content_type):
+    def _posted(self, path, body, content_type, once=False):
         request = urllib.request.Request(self.site + path, data=body, method='POST', headers={
             'authorization': f'Bearer {self.token}', 'content-type': content_type, 'user-agent': 'Jobadabra'})
+        request.once = once
         try:
             with self.opener.open(request, timeout=FILE_TIMEOUT if path == '/api/store/file' else TIMEOUT) as answer:
                 got = answer.read()
@@ -170,11 +173,11 @@ class HttpSite:
         fields = {'app': app, 'name': name, **({'store': store} if store else {}), **({} if base is None else {'base': base}), **self.move}
         parts = [f'--{boundary}\r\ncontent-disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode('utf-8') for key, value in fields.items()]
         head = f'--{boundary}\r\ncontent-disposition: form-data; name="file"; filename="f"\r\ncontent-type: application/octet-stream\r\n\r\n'.encode()
-        self._post('/api/store/file', b''.join(parts) + head + data + f'\r\n--{boundary}--\r\n'.encode(), f'multipart/form-data; boundary={boundary}')
+        self._post('/api/store/file', b''.join(parts) + head + data + f'\r\n--{boundary}--\r\n'.encode(), f'multipart/form-data; boundary={boundary}', once=base is not None)
 
     def _file(self, action, file_id, store, base=None):
         body = {'action': action, 'id': file_id, **({'store': store} if store else {}), **({} if base is None else {'base': base}), **self.move}
-        return self._post('/api/store/file', json.dumps(body).encode('utf-8'))
+        return self._post('/api/store/file', json.dumps(body).encode('utf-8'), once=base is not None)
 
     def get_file(self, file_id, store):
         return self._file('get', file_id, store)

@@ -40,6 +40,12 @@ test('where one company is not named alike on every job, both lists keep the sto
   assert.deepEqual([...copy.jobs, ...copy.applying].map(row => row.company), ['Ably30', 'Ably30', 'Ably30']);
 });
 
+test('a job of another title without a name takes none away', () => {
+  const other = {...job, code: 'c3', title: 'Designer', url: 'https://example.test/3', company_shown: undefined};
+  const copy = phoneLists({jobs: [job, other], applying: [{id: 'z', url: '', stage: 'sent', title: 'Engineer', company: 'Ably30', location: '', sentAt: NOW_ISO, company_shown: 'Ably (UK)'}], now: NOW});
+  assert.deepEqual([...copy.jobs, ...copy.applying].map(row => row.company).sort(), ['Ably (UK)', 'Ably (UK)', 'Ably30']);
+});
+
 test('sorting by company goes by the name shown', () => {
   const rows = [{company: 'Zed', company_shown: 'Able'}, {company: 'Mid'}];
   assert.deepEqual(sorted(rows, 'company').map(row => row.company), ['Zed', 'Mid']);

@@ -7,6 +7,7 @@ import {whysFor} from './answer-why.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as engine from './store/engine.js';
+import * as cvlib from './cv.js';
 import {addMissingCv} from './cv-catch-up.js';
 import {placesNow as askPlacesNow} from './places-now.js';
 import {posting as crawledPosting} from './pipeline-commands.js';
@@ -69,6 +70,16 @@ export function registerJobPageHandlers({ipcMain, storage, DEMO, here, log, dial
     if (picked.canceled || !picked.filePath) return {ok: false};
     fs.writeFileSync(picked.filePath, bytes);
     log('jobs', 'job file saved', {bytes: bytes.length});
+    return {ok: true};
+  });
+  // Documents → Tailored CV → "Save as…": the same CV on this computer that "Open" shows, under the name a form gets.
+  ipcMain.handle('tailoredCvSave', async (_, code) => {
+    const record = cvlib.load(storage, String(code || ''));
+    if (!record || !dialog || !cvlib.exists(storage, String(code))) return {ok: false};
+    const picked = await dialog.showSaveDialog({defaultPath: cvlib.finalName(storage, record)});
+    if (picked.canceled || !picked.filePath) return {ok: false};
+    fs.copyFileSync(cvlib.pdfPath(storage, String(code)), picked.filePath);
+    log('jobs', 'tailored CV saved', {});
     return {ok: true};
   });
   // The posting the search saved for a job (the crawl's own copy, on every store): the Description tab asks for it when the job's page has

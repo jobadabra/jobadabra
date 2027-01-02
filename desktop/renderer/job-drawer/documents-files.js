@@ -5,6 +5,9 @@ import {t} from '../../i18n/index.js';
 import {el} from '../components.js';
 import {group} from './parts.js';
 
+// Whether a job's file is a CV, by the names we give one: lib/cv-job-name.js jobCvName ("CV · …") and lib/cv.js finalName ("CV_…").
+export const isCvFile = file => /^CV(?![a-z])[^/]*\.(pdf|docx)$/i.test(file?.name || '');
+
 // The job's documents (a tailored CV) as attachment rows: Save asks where and writes the store's copy (IPC jobFileSave); a file too large
 // to read here: its name only. Also under Submitted.
 export function documentsView(documents, title = t('helpers.filesJob')) {
