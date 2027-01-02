@@ -116,7 +116,7 @@ print(json.dumps(focus.build(rows, events, now=now, gmail=True)['items']))
   assert.deepEqual(sent.filter(one => one.kind === 'book').map(one => [one.button, one.link]), [['Open booking link', 'https://book.example/x']]);
 });
 // The same three cases as the account copy's builder (jobadabra-web test/unit/api/store-phone.test.js), so the two cannot drift.
-const SHARES = [{saved: 89, unsaved: 368, gives: [89, 30]}, {saved: 120, unsaved: 50, gives: [100, 30]}, {saved: 0, unsaved: 140, gives: [0, 100]}];
+const SHARES = [{saved: 89, unsaved: 368, gives: [89, 30]}, {saved: 120, unsaved: 50, gives: [120, 30]}, {saved: 0, unsaved: 140, gives: [0, 100]}];
 test('saved jobs never take every place: new matches keep at least 30, the strong ones first, inside the first 100', () => {
   for (const {saved, unsaved, gives} of SHARES) {
     const jobs = [...Array.from({length: saved}, (_, n) => row(`s${n}`, {status: 'saved'})),
@@ -129,6 +129,10 @@ test('saved jobs never take every place: new matches keep at least 30, the stron
   }
 });
 // The account copy's builder reads the same file (jobadabra-web), so both choose the same jobs in the same order. The order the store or the window holds them in does not count.
+test('needs-you question rows carry their count and go fewest first; other rows keep their place', () => {
+  const rows = [['q6', 'answer', 6], ['r', 'restart'], ['q1', 'answer', 1], ['none', 'answer'], ['q2', 'answer', 2]].map(([id, section, count]) => ({...form(id, 'needs'), section, ...(count && {count})}));
+  assert.deepEqual(phoneLists({applying: rows, now: NOW}).applying.map(one => [one.id, one.count]), [['q1', 1], ['r', undefined], ['q2', 2], ['q6', 6], ['none', undefined]]);
+});
 test('the shared list: which jobs go to the phone, and in what order', () => {
   const {cases} = JSON.parse(readFileSync(fileURLToPath(new URL('../../fixtures/phone-jobs-order.json', import.meta.url)), 'utf8'));
   for (const {name, jobs, order} of cases) {

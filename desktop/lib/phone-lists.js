@@ -2,8 +2,9 @@
 // A job also carries what its posting says (1 Jan 2027, "To see all the details of a job").
 // Every field is picked by name here, never copied over with its row, so a new field of a job, a step or an application stays on this computer until somebody adds it here and to FIELDS' test.
 // Never in it: CV, letters, answers, Profile, salary wishes (a posting's own stated pay goes), e-mails and messages, notes, passwords, keys. Pure. Guard: test/unit/main/phone-lists.test.js.
-// `jobs`: saved jobs, and with fewer of them new ones up to this many; `newJobs` places for new ones are kept beyond that (chosenJobs). `copy`: bytes of the whole cut, under lib/phone-link.js MAX_COPY with room for the presses it adds. `about`: the most of one posting (the engine's own cap on a description).
-export const LIMITS = {focus: 20, jobs: 100, newJobs: 30, applying: 100, about: 12_000, line: 300, sentDays: 7, copy: 950_000};
+// `saved`: the most saved jobs, best match first. `jobs`: the first rows, where the new ones stand; also how many saved jobs keep their posting text. `newJobs`: the places new ones have at least (chosenJobs).
+// `copy`: bytes of the whole cut, under lib/phone-link.js MAX_COPY with room for the presses it adds. `about`: the most of one posting (the engine's own cap on a description).
+export const LIMITS = {focus: 20, jobs: 100, saved: 300, newJobs: 30, applying: 100, about: 12_000, line: 300, sentDays: 7, copy: 950_000};
 const AT_LEAST = 50;   // the digest's own default (src/digest.py MIN_DIGEST_SCORE)
 const OPEN = ['unreviewed', 'saved'], STAGES = ['filling', 'needs', 'ready', 'sent'], DAY = 86400_000;
 const text = (value, most = LIMITS.line) => { const said = String(value ?? '').trim(); return said.length > most ? `${said.slice(0, most - 1).trimEnd()}…` : said; };
@@ -24,18 +25,19 @@ const WORDS = ['role', 'company', 'place', 'reason', 'mark', 'title', 'line', 'd
 const step = item => ({kind: text(item.kind, 40), title: text(item.headline), company: text(item.company), line: text(item.job), due: text(item.badge), tone: text(item.tone, 20), button: text(item.link_label, 60), link: web(item.link), job: web(item.job_url)});
 const job = (row, about, match = {}, why = row.fit_detail?.strengths || row.fit_detail?.gaps ? row.fit_detail : match.fit_detail) => ({id: text(row.code, 60), role: text(row.title), company: text(row.company), place: text(row.location), mode: text(row.work_mode, 40), fit: number(row.fit), reason: text(row.reason),
   fits: parts(why?.strengths), check: parts(why?.gaps), found: day(row.first_seen_at), posted: day(row.posted_at), link: web(row.url), about: text(about, LIMITS.about), saved: row.status === 'saved', kit: !!row.kit, ...facts(match)});
-const application = row => ({id: text(row.id, 60), role: text(row.title), company: text(row.company), place: text(row.location), fit: number(row.fit), step: row.stage, section: text(row.section, 20), mark: text(row.line), sent: row.stage === 'sent' ? day(row.sentAt) : '', form: text(row.form, 60)});
+const application = row => ({id: text(row.id, 60), role: text(row.title), company: text(row.company), place: text(row.location), fit: number(row.fit), step: row.stage, section: text(row.section, 20), mark: text(row.line), sent: row.stage === 'sent' ? day(row.sentAt) : '', form: text(row.form, 60), ...(row.count > 0 && {count: row.count})});
 
 /**
- * The jobs that go in: open ones. LIMITS.jobs is the most saved jobs, not the most rows: new ones come too, at least LIMITS.newJobs of them and more when the saved ones leave room (so 130 rows at most),
+ * The jobs that go in: open ones. Saved ones (Kit ready too), best match first, up to LIMITS.saved; and new ones, at least LIMITS.newJobs of them and more when the saved ones leave room,
  * those at AT_LEAST first (a fixed bar: the account copy's builder does not know the person's own minimum). Jobs of one day and score go by their code, so both builders choose alike.
- * The phone keeps the first 100 in order, so the new ones' share comes before the last saved ones. The same rule as the account copy's list (jobadabra-web shared/store/phone-lists.js).
+ * The new ones stand inside the first LIMITS.jobs rows, so an iPhone that keeps only the first ones has the best saved jobs and the new ones. The same rule as the account copy's list (jobadabra-web shared/store/phone-lists.js).
  */
 export function chosenJobs(jobs) {
   const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);   // never by a language's rules: a Danish one puts 'aa' last, and the account copy must order alike
   const newest = (a, b) => day(b.first_seen_at).localeCompare(day(a.first_seen_at)) || (b.fit ?? -1) - (a.fit ?? -1) || byCode(a.code, b.code), strong = row => (row.fit ?? -1) >= AT_LEAST;
+  const best = (a, b) => (b.fit ?? -1) - (a.fit ?? -1) || day(b.first_seen_at).localeCompare(day(a.first_seen_at)) || byCode(a.code, b.code);
   const open = jobs.filter(row => row.code && OPEN.includes(row.status));
-  const saved = open.filter(row => row.status === 'saved').sort(newest).slice(0, LIMITS.jobs);
+  const saved = open.filter(row => row.status === 'saved').sort(best).slice(0, LIMITS.saved);
   const fresh = open.filter(row => row.status !== 'saved').sort((a, b) => strong(b) - strong(a) || newest(a, b)).slice(0, Math.max(LIMITS.newJobs, LIMITS.jobs - saved.length));
   const first = LIMITS.jobs - Math.min(LIMITS.newJobs, fresh.length);
   return [...saved.slice(0, first), ...fresh, ...saved.slice(first)];
@@ -45,6 +47,19 @@ export function chosenJobs(jobs) {
 export const shownSteps = focus => focus.filter(item => item.place === 'up_next' && item.headline).slice(0, LIMITS.focus);
 /** The Applying rows that are shown, in the order they go in. A Sent row with no day is not shown: nothing says it is from this week. */
 export const shownApplying = (applying, now = Date.now()) => applying.filter(row => STAGES.includes(row.stage) && (row.stage !== 'sent' || now - Date.parse(row.sentAt) <= LIMITS.sentDays * DAY)).slice(0, LIMITS.applying);
+
+/** Needs you's question rows, the fewest questions first (then the best match); every other row keeps its place, and one with no count stays after the counted. The same rule as the account copy's. */
+function fewestFirst(rows) {
+  const asks = row => row.stage === 'needs' && row.section === 'answer', count = row => row.count || Infinity, fit = row => row.fit ?? -1;
+  const sorted = rows.filter(asks).sort((a, b) => (count(a) === count(b) ? (count(a) === Infinity ? 0 : fit(b) - fit(a)) : count(a) - count(b)));
+  return rows.map(row => (asks(row) ? sorted.shift() : row));
+}
+
+/** Saved ones after the first LIMITS.jobs carry their lines but no posting text: the copy and the account's answer stay small. */
+function jobsIn(rows, draw) {
+  let saved = 0;
+  return rows.map(row => draw(row, !(row.status === 'saved' && ++saved > LIMITS.jobs)));
+}
 
 const size = lists => Buffer.byteLength(JSON.stringify(lists));
 const over = lists => size(lists) > LIMITS.copy;
@@ -93,6 +108,6 @@ export function phoneLists({jobs = [], focus = [], applying = [], about = {}, ma
   const named = namesOf([...jobs, ...applying]);
   return fit({version: 1, made: new Date(now).toISOString(), language: text(language, 10), atLeast: Number.isFinite(atLeast) ? atLeast : AT_LEAST,
     focus: shownSteps(focus).map(step),
-    jobs: chosenJobs(jobs).map(row => job(named(row), about[row.code], found.get(row.url) || found.get(row.code))),
-    applying: shownApplying(applying, now).map(row => application(named(row)))});
+    jobs: jobsIn(chosenJobs(jobs), (row, posting) => job(named(row), posting ? about[row.code] : '', found.get(row.url) || found.get(row.code))),
+    applying: fewestFirst(shownApplying(applying, now)).map(row => application(named(row)))});
 }
