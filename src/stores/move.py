@@ -49,7 +49,8 @@ def _rows(stores, entity, known=None, seen=lambda done, total: None, read=None):
     found = table.list(active=None) if entity == 'employers' else getattr(table, 'listed', table.list)()
     if hasattr(table, 'whole'):
         whole, asked = [], ((row['id'], known and known.get(row['id'])) for row in found)
-        fetch = lambda page: _whole(table, page[0], page[1], read)
+        once = stores.one_reading() if hasattr(stores, 'one_reading') else contextlib.nullcontext
+        fetch = lambda page: _whole(table, page[0], page[1], read, once)
         for (row_id, was), (row, left) in move_flight.ordered(asked, fetch, getattr(stores, 'at_once', 1)):
             whole.append(row)
             new = {**({} if was else {'row': row}), **({} if left is None else {'left': left})}
@@ -61,12 +62,13 @@ def _rows(stores, entity, known=None, seen=lambda done, total: None, read=None):
     return found[::-1] if entity in NEWEST_FIRST else found
 
 
-def _whole(table, row_id, was, read):
+def _whole(table, row_id, was, read, once):
     """A page to its end, as a worker fetches it: (the row with what is on its page, what else is there or None when `was` or nobody has it)."""
-    row = was['row'] if was else table.whole(row_id)
-    if row is None:
-        raise LookupError(f'{row_id} was listed and cannot be read')   # never taken for deleted: the move stops
-    left = read(_without_page_text(move_fit.exact(row))) if read and 'left' not in (was or {}) else None
+    with once():   # the row and what else is on its page come from one reading of the page
+        row = was['row'] if was else table.whole(row_id)
+        if row is None:
+            raise LookupError(f'{row_id} was listed and cannot be read')   # never taken for deleted: the move stops
+        left = read(_without_page_text(move_fit.exact(row))) if read and 'left' not in (was or {}) else None
     return row, left
 
 

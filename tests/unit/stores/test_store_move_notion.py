@@ -192,6 +192,29 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertEqual([done[key] for key in ('counts', 'left', 'joined')], [again[key] for key in ('counts', 'left', 'joined')])
         self.assertEqual({run: kept[0].now[run] | {'at': 0} for run in runs}, {run: kept[-1].now[run] | {'at': 0} for run in runs})
 
+    def test_each_records_page_is_asked_once_and_the_count_moves_while_it_is(self):
+        """2 Jan 2027, the owner's move: 782 fill runs were read twice, and the window stood at "782 of 782" through the second time."""
+        said = lambda text: {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': text}}]}}
+        records = [self.fill(said(f'Left {n}'), url=f'{URL}?fill={n}') for n in range(3)]
+        cron = self.notion.cron_runs.begin('Daily search', 'this Mac')['id']
+        self.write(cron, said('Two boards did not answer'))
+        talk = self.notion.interviews.save('', {'title': 'Call', 'transcript': 'Hello', 'review': '## Went well\n\nCalm'})['id']
+        records += [cron, talk, self.notion.insights.add({'title': 'Reply rate', 'body': 'Half of them'})['id']]
+        asked, real = [], self.tracker._request
+
+        def request(method, path, *rest, **options):
+            asked.append(path)
+            return real(method, path, *rest, **options)
+        told = []
+        with mock.patch.object(self.tracker, '_request', request), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            done = move.move(self.notion, self.mac, report=lambda entity, now, total, **how: told.append((entity, now, total, len(asked))))
+        self.assertTrue(done['ok'], done)
+        pages = [path for path in asked if path.startswith('blocks/') and path.split('/')[1] in records]
+        self.assertEqual(sorted(pages), sorted(set(pages)))
+        self.assertEqual({path.split('/')[1] for path in pages}, set(records))
+        last = next(at for entity, now, total, at in told if (entity, now, total) == ('agent_runs', 3, 3))   # the part is counted to its end
+        self.assertEqual([path for path in asked[last:] if path.startswith('blocks/') and path.split('/')[1] in records[:3]], [])
+
     def test_the_last_comparison_reads_only_the_pages_changed_since_and_misses_nothing(self):
         kept = []
         app = fill(self.notion)

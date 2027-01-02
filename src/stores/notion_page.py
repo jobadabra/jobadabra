@@ -9,6 +9,7 @@ Nothing is written to Notion. Guard: tests/unit/stores/test_store_move_notion.py
 import contextlib
 import json
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -77,10 +78,40 @@ def beyond(tracker):
     return tracker.__dict__.setdefault('_beyond', set())
 
 
+def one_reading(tracker):
+    """-> a context manager: inside it, what a block holds is asked of Notion once on this thread. A record's contents and what was typed on its page are read from
+    one answer. Why (2 Jan 2027, the owner's move): each run's page was read twice over, ~25 minutes more. Call this on one thread; the managers work on any."""
+    kept = tracker.__dict__.get('_one_reading')
+    if kept is None:
+        kept, real = threading.local(), tracker._children
+
+        def children(block_id):
+            read = getattr(kept, 'blocks', None)
+            if read is None:
+                return real(block_id)
+            if block_id not in read:
+                read[block_id] = real(block_id)
+            return list(read[block_id])
+        tracker._one_reading, tracker._children = kept, children
+
+    @contextlib.contextmanager
+    def reading():
+        kept.blocks = {}
+        try:
+            yield
+        finally:
+            del kept.blocks
+    return reading
+
+
 class Noted:
     """What the move needs of a Notion source, a mixin of NotionStores: what its pages showed while they were read, and how many may be asked for at once."""
 
     at_once = 4   # pages in flight (move_flight.py); the shared pace still holds them to Notion's limit
+
+    def one_reading(self):
+        """While a record's page is read for the move, each of its blocks is asked for once (one_reading above)."""
+        return one_reading(self.applications.tracker)
 
     def files_seen(self):
         """The pictures and files read on pages so far (files_seen above)."""
