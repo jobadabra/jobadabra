@@ -145,7 +145,7 @@ class Tracker:
                 with self.opener(request, timeout=20) as response:
                     result = json.load(response)
                     _log_request(method, path, getattr(response, 'status', 200), started, attempt)
-                    # Why (owner, PR #27 brief, 2 Dec 2026): API responses reset outages; failed calls count toward the 24-hour notice.
+                    # Why (owner, PR #27 brief, 2 Dec 2026): API responses reset outages; failed calls count toward the 24-hour notice, and an answer is a long run's sign of life.
                     notion_outage.answered(), sign_of_life.answered()
                     return result
             except urllib.error.HTTPError as error:
