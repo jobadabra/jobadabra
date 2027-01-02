@@ -197,7 +197,7 @@ class WrittenDuringTheCheckTests(Checked):
 
     def test_pages_edited_just_before_the_reading_are_looked_at_again_though_their_time_stands(self):
         """Notion tells an edit time to the minute: a later change in the same minute leaves it as it was."""
-        just_now = datetime.now(timezone.utc).replace(second=0, microsecond=0).isoformat()
+        just_now = datetime.now(timezone.utc).replace(second=0, microsecond=0).isoformat()   # clock: relative to the moment the move under test runs
         self.assertEqual(self.readings_with_pages_edited(just_now), 2)
 
     def test_pages_edited_long_ago_are_not_read_again(self):

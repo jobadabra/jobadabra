@@ -53,12 +53,12 @@ export async function lookForSent(storage, {phones = noPhones, run, now = Date.n
   if (!move.pressesAt && await collected(phones)) keep(storage, {pressesAt: now()});
   const tried = held => { keep(storage, {lookTriedAt: now()}); return held; };
   if (move.sentLookedAt || move.sentCheckedAt || !storage.keptNotionKey?.()) return tried(!sendHold(storage));
-  const {code, stdout} = await run(storage, ['src.stores.move_sent'], undefined, {...storage.settings().notionIds, NOTION_TOKEN: storage.keptNotionKey()}).catch(() => ({code: 1}));
+  const {code, stdout, error} = await run(storage, ['src.stores.move_sent'], undefined, {...storage.settings().notionIds, NOTION_TOKEN: storage.keptNotionKey()}).catch(error => ({code: 1, error}));
   let said = {};
   try { said = JSON.parse(String(stdout).trim().split('\n').pop()); } catch {}
   if (code !== 0) {
     keep(storage, {notionRefused: !!said.refused});
-    log('store', 'Notion could not be read for what was sent; automatic sending waits', {refused: !!said.refused, ...(said.failed && {failed: said.failed})});
+    log('store', 'Notion could not be read for what was sent; automatic sending waits', {refused: !!said.refused, ...(said.failed && {failed: said.failed}), ...(error && {cause: String(error.message || error).slice(0, 200)})});
     return tried(false);
   }
   keep(storage, {sentLookedAt: now(), notionRefused: false});
