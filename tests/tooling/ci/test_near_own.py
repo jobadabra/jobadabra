@@ -58,6 +58,17 @@ class NearOwnTest(unittest.TestCase):
         self.assertLess(before, lock, 'the own tests run before the line is joined')
         self.assertIn('if early_failed or args.own_only:', main)
 
+    def test_at_the_job_s_limit_what_did_not_run_is_counted_not_failed_and_a_failure_stays(self):
+        near = load_near_tests()
+
+        def job(label, code, files=()):
+            return {'label': label, 'folder': ROOT, 'argv': [sys.executable, '-c', code], 'weight': 1, 'files': list(files), 'required': True, 'area': 'check', 'name': label}
+        now = near.time.monotonic()
+        queue = [job('red', 'raise SystemExit(1)'), job('hangs', 'import time; time.sleep(30)'), job('batch', '', [('python', 'tests/a.py'), ('python', 'tests/b.py')])]
+        with redirect_stdout(io.StringIO()):
+            failed, left, _ = near.run(queue, None, None, 'main', now + 60, now + 60, lambda text: None, {}, {}, 1, now + 1)
+        self.assertEqual((failed, left), (['red'], ['hangs', 'tests/a.py', 'tests/b.py']))
+
 
 if __name__ == '__main__':
     unittest.main()

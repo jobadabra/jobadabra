@@ -161,10 +161,11 @@ def judge(job, text, retry, node, base, say):
     return [label_of(a, n) for a, n in failed_files(job, text)] if job['files'] else [job['label']], [], []
 
 
-def run(queue, env, node, base, deadline, hang, say, seconds, told, width=2):
+def run(queue, env, node, base, deadline, hang, say, seconds, told, width=2, wall=float('inf')):
     """(failing files, files left to CI, files that timed out twice) over jobs()'s list, two workers. A job that is not required does not start or keep running past `deadline`;
     a required one only stops at `hang`. A file that timed out runs once more, alone, after the others. `told` gets the output of each failed single file, by label."""
     queue, again, running, failed, left, undecided = list(queue), [], {}, [], [], []
+    hang = min(hang, wall)
     total, beat = len(queue), time.monotonic() + BEAT
     try:
         while queue or again or running:
@@ -214,12 +215,24 @@ def run(queue, env, node, base, deadline, hang, say, seconds, told, width=2):
                 beat += BEAT
             time.sleep(0.05)
     finally:
+        over = time.monotonic() >= wall   # the CI job's own limit: what has not run is not a failure, the Unit jobs run it
+
+        def unrun(job):
+            return [label_of(a, n) for a, n in job['files']] or [job['label']]
         for process, (job, output, _, retry) in running.items():
-            (undecided if retry else failed if job['required'] else left).append(job['label'])
+            if retry:
+                undecided.append(job['label'])
+            elif job['required'] and not over:
+                failed.append(job['label'])
+            else:
+                left += unrun(job) if over else [job['label']]
             stop(process)
         undecided += [job['label'] for job in again]
-        failed += [job['label'] for job in queue if job['required']]   # past `hang` a rule test that never finished stops the push: it may be the broken one
-        left += [job['label'] for job in queue if not job['required']]
+        for job in queue:
+            if job['required'] and not over:
+                failed.append(job['label'])   # past `hang` a rule test that never finished stops the push: it may be the broken one
+            else:
+                left += unrun(job) if over else [job['label']]
     return failed, left, undecided
 
 
@@ -370,6 +383,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--base', default='origin/main')
     ap.add_argument('--budget', type=int, default=300, help='seconds of running after which what is left goes to CI')
+    # Why (2 Jan 2027): --budget does not count the tests run before the line (~160 s on CI), so the 9-minute job was cancelled and its PR went red with no failed test.
+    ap.add_argument('--wall', type=int, default=0, help='seconds from the start after which everything stops, rule tests too, and what did not run is left to CI (for a CI job with its own time limit)')
     ap.add_argument('--own-only', action='store_true', help="only the change's own quick tests (ship.sh with NEAR_TESTS=0)")
     args = ap.parse_args(argv)
     started = time.monotonic()
@@ -436,12 +451,13 @@ def main(argv=None):
     told, excused = {}, []
     try:
         began = started + waited + early_took   # the time the python batch took before the line is not this run's budget
+        wall = started + args.wall if args.wall else float('inf')
         own = dict(env, TMPDIR=scratch, TEMP=scratch, TMP=scratch)
-        failed, left, undecided = run(jobs([item for item in rules if item[0] != 'python'], others, node, args.base, cycles, first, width), own, node, args.base, began + args.budget, began + HANG, say, seconds, told, width)
+        failed, left, undecided = run(jobs([item for item in rules if item[0] != 'python'], others, node, args.base, cycles, first, width), own, node, args.base, began + args.budget, began + HANG, say, seconds, told, width, wall)
         failed, undecided = early_failed + failed, early_undecided + undecided
         told = {**told_early, **told}
         stop_rules = {label_of(*item) for item in rules} | {CYCLES}
-        failed, excused = excuse(failed, told, set(changed), stop_rules, {label_of(*item): item for item in others}, own, node, args.base, began + args.budget, say)
+        failed, excused = excuse(failed, told, set(changed), stop_rules, {label_of(*item): item for item in others}, own, node, args.base, min(began + args.budget, wall), say)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
         try:
@@ -455,7 +471,7 @@ def main(argv=None):
     say(f'ran {time.monotonic() - started - waited:.0f}s, waited {waited:.0f}s for another run')
     near_own.show(mentioned(args.base, ran_early + [label_of(*item) for item in rules + others if label_of(*item) not in set(left + uninstalled)]))
     if left:
-        print(f'near-tests: {len(left)} of {len(ordered)} files left to CI, not run here (limit {args.budget}s):\n  ' + '\n  '.join(left), flush=True)
+        print(f'near-tests: {len(left)} of {len(ordered)} files left to CI, not run here (limit {args.wall or args.budget}s):\n  ' + '\n  '.join(left), flush=True)
     if undecided:
         print(f'near-tests: {len(undecided)} timed out, not decided, left to CI:\n  ' + '\n  '.join(undecided), flush=True)
     if failed:
