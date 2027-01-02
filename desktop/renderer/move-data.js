@@ -8,7 +8,7 @@ import {askConsent} from './consent-ask.js';
 import {icon} from './icons.js';
 
 const say = (key, values) => t(`pagesMoveData.${key}`, values);
-const PARTS = ['texts', 'applications', 'matches', 'events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs', 'files'];   // the order the engine reports them in (src/stores/move.py ENTITIES, then the files)
+const PARTS = ['applications', 'matches', 'events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs', 'texts', 'files'];   // the order the engine reports them in (src/stores/move.py: ENTITIES with the texts last, then the files)
 const NAMED = ['texts', 'applications', 'matches', 'files'];
 const FACTS = [['elsewhere', 'alert', 'warn'], ['time', 'clock', 'info']], BACK_FACTS = [['backOnly', 'alert', 'warn'], ['backPause', 'clock', 'info']];
 const toward = back => key => say(back ? `back${key[0].toUpperCase()}${key.slice(1)}` : key);   // the same window for the way there and the way back
@@ -16,11 +16,11 @@ const toward = back => key => say(back ? `back${key[0].toUpperCase()}${key.slice
 /** The question before the move: everything goes, private answers and recorded calls too. Words version 4 (lib/store-consent.js WHOLE_WORDS); changed words go back to the owner, a changed meaning is a new version. */
 export const wholeWords = () => ({title: say('askTitle'), lines: [say('askJobs'), say('askPrivate'), say('askCalls')], text: [say('askRead'), say('askDelete')], yes: say('askYes'), no: say('askNo')});
 
-/** How far a step is, 0 to 100: each part counts the same. */
+/** How far a step is, 0 to 100: each part counts the same, and moves on as its records are written: while it is only read (`reading`), it stands at the part's start. */
 export function percentOf(step) {
-  const {entity, done = 0, total = 0} = step || {};   // null: it began, nothing was reported yet
+  const {entity, done = 0, total = 0, reading = false} = step || {};   // null: it began, nothing was reported yet
   const at = PARTS.indexOf(entity);
-  return at < 0 ? 0 : Math.min(99, Math.floor((at + (total ? done / total : 1)) / PARTS.length * 100));   // 100 is said by the answer only
+  return at < 0 ? 0 : Math.min(99, Math.floor((at + (reading ? 0 : total ? done / total : 1)) / PARTS.length * 100));   // 100 is said by the answer only
 }
 
 const button = (words, tone, press) => { const node = el('button', tone, words); node.type = 'button'; node.addEventListener('click', press); return node; };
@@ -39,7 +39,7 @@ function bar(step) {
   return track;
 }
 const named = names => { const list = el('ul', 'consent-lines'); list.append(...names.map(name => el('li', '', name))); return list; };
-const stepWords = step => (step?.entity ? say('steps', {part: say(NAMED.includes(step.entity) ? step.entity : 'other'), done: step.done, total: step.total}) : '');
+const stepWords = step => (step?.entity && step.total ? say('steps', {part: say(NAMED.includes(step.entity) ? step.entity : 'other'), done: step.done, total: step.total}) : '');
 
 // A stop the person can do something about says what; the way there, refused before it began, keeps its own words for the sign-in and the yes.
 const STOPS = {claude: 'claudeOpen', account: 'otherAccount', empty: 'emptyCopy', 'signed out': 'signedOut', consent: 'consentAgain'};

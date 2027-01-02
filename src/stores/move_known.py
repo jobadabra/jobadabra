@@ -10,6 +10,7 @@ import time
 from datetime import datetime
 
 MARGIN_S = 600
+PART_EVERY_S = 30   # how often a running reading is written down
 # Raise it whenever what is remembered about a page, or what is read from one, changes. Why (2 Jan 2027, Server applying): a resumed move crashed on a run
 # remembered without its 'row', and would have kept rows read the old way, without the text the new reading brings.
 VERSION = 3
@@ -29,6 +30,7 @@ class Known:
     def __init__(self, before=None, stamps=None, clock=time.time, files=None):
         self.before, self.stamps, self.now, self.at = before or {}, {}, {}, clock()
         self._ask, self._files = stamps, files
+        self.part, self._parted = None, time.monotonic()   # `part(found)`: keeps what was read so far
 
     def pictures(self, row_id):
         """How many pictures and files are on a row's page, as read now or remembered."""
@@ -53,6 +55,9 @@ class Known:
             if self._files and (seen := self._files().get(row_id)):
                 found['pictures'] = len(seen)
             self.now[row_id] = {**self.now.get(row_id, {}), 'stamp': self.stamps[row_id], 'at': self.at, **found}
+            if self.part and time.monotonic() - self._parted >= PART_EVERY_S:
+                self.part({**self.before, **self.now})   # the earlier reading's pages not reached yet stay: `get` asks their last edit again
+                self._parted = time.monotonic()
 
 
 def load(path):
@@ -65,5 +70,7 @@ def load(path):
 
 
 def save(path, known):
-    """Keeps a whole reading for the next run (the constructor's `before`)."""
-    path.write_text(json.dumps({'version': VERSION, 'rows': known.now}, ensure_ascii=False), encoding='utf-8')
+    """Keeps a reading, whole (a Known) or so far (`part`'s rows), for the next run (the constructor's `before`). Whole or not at all: the engine may be ended mid-write."""
+    part = path.with_name(f'{path.name}.private-tmp')   # the app knows the ending as half written (desktop/lib/data-sorted.js)
+    part.write_text(json.dumps({'version': VERSION, 'rows': getattr(known, 'now', known)}, ensure_ascii=False), encoding='utf-8')
+    part.replace(path)

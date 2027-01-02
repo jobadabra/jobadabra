@@ -147,6 +147,20 @@ class MoveFromNotionTests(unittest.TestCase):
             self.assertTrue(self.move(begun=True, before=json.loads(json.dumps(kept[-1].now)))['ok'])
         self.assertNotIn(app, self.pages_read)
 
+    def test_a_reading_stopped_half_way_is_not_paid_for_again(self):
+        """2 Jan 2027: the app stopped the owner's move 27 minutes in, and nothing read was kept: only a whole reading was."""
+        app = fill(self.notion)
+        with TemporaryDirectory() as folder, mock.patch.object(move_known, 'PART_EVERY_S', 0), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            kept = Path(folder) / move.READ
+            with mock.patch.object(move, '_files', side_effect=KeyboardInterrupt), mock.patch.object(self.notion.cron_runs, 'list', side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    self.move(part=lambda found: move_known.save(kept, found))
+            before = move_known.load(kept)
+            self.assertIn(app, before)
+            self.assertTrue(self.move(begun=True, before=before)['ok'])
+        self.assertNotIn(app, self.pages_read)
+        self.assertEqual([r['report'] for r in self.mac.cron_runs.list()], ['# Report'] * 2)
+
     def test_the_last_comparison_reads_only_the_pages_changed_since_and_misses_nothing(self):
         kept = []
         app = fill(self.notion)

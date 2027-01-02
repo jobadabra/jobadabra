@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
+from .. import sign_of_life
 from .server import SignedOut, NotHere, StoreChanged
 
 SITE = 'https://www.jobadabra.top'
@@ -121,7 +122,9 @@ class HttpSite:
             'authorization': f'Bearer {self.token}', 'content-type': content_type, 'user-agent': 'Jobadabra'})
         try:
             with self.opener.open(request, timeout=FILE_TIMEOUT if path == '/api/store/file' else TIMEOUT) as answer:
-                return answer.read()
+                got = answer.read()
+            sign_of_life.answered()
+            return got
         except urllib.error.HTTPError as error:
             if error.code == 401:
                 raise SignedOut('signed out') from None

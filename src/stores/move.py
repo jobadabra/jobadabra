@@ -19,7 +19,7 @@ import threading
 import urllib.error
 from pathlib import Path
 
-from .. import paths
+from .. import paths, sign_of_life
 from . import base, move_account, move_cvs, move_doubles, move_fit, move_known, move_own, move_since, open_stores, site_http
 from .sqlite_rows import file_name
 
@@ -290,11 +290,11 @@ def is_empty(stores):
     return not any(prints(stores, 'texts')) and not any(_rows(stores, entity) for entity in ENTITIES if entity != 'texts')
 
 
-def move(source, target, begun=False, report=_silent, before=None, keep=lambda known: None, own=None, jobs_db=None):
+def move(source, target, begun=False, report=_silent, before=None, keep=lambda known: None, own=None, jobs_db=None, part=None):
     """-> {ok: True, counts: {entity: n}, joined, left} when a whole comparison found both the same; else {ok: False, why, …}. The source is as it was.
     `before`: what an earlier run's `keep` was given (move_known.py): pages unchanged since are not read again.
     `own`: what lies only in the app's folder (move_own.Own), compared like the rest. `jobs_db`: this computer's job data, for the postings' texts.
-    `report`: see `_silent`.
+    `report`: see `_silent`. `part`: given what was read so far while a reading runs, so a stopped one is not paid again (move_known.py).
     `joined`: jobs that were there more than once. `left`: what could not come, each named."""
     if hasattr(source, 'every_database') and not source.every_database():
         return {'ok': False, 'why': 'notion ids'}
@@ -303,8 +303,8 @@ def move(source, target, begun=False, report=_silent, before=None, keep=lambda k
     try:
         if move_account.is_account(source):
             with move_account.apart(source) as reading:
-                return _rounds(reading, target, report, before, keep, own, jobs_db, live=source)
-        return _rounds(source, target, report, before, keep, own, jobs_db)
+                return _rounds(reading, target, report, before, keep, own, jobs_db, live=source, part=part)
+        return _rounds(source, target, report, before, keep, own, jobs_db, part=part)
     except move_own.TooBig as big:
         return {'ok': False, 'why': 'too big', 'files': big.names}
 
@@ -314,7 +314,7 @@ def _files(target, own, report):
     return (own.copy(target, report) if own else 0) + (move_own.job_files_up(target, report) if move_account.is_account(target) else 0)
 
 
-def _rounds(source, target, report, before, keep, own, jobs_db, live=None):
+def _rounds(source, target, report, before, keep, own, jobs_db, live=None, part=None):
     texts = move_account.postings(jobs_db or paths.jobs_db()) if move_account.is_account(target) else None
     refused = sum(move_account.put_refused_aside(stores) for stores in (live, target) if stores and move_account.is_account(stores))
     sent = set()
@@ -324,6 +324,7 @@ def _rounds(source, target, report, before, keep, own, jobs_db, live=None):
         tell = functools.partial(report, again=True) if _round else report
         _fresh(source, target, live)
         reading = Reading(source, before, texts, tell)
+        reading.known.part = part
         have = {entity: prints(target, entity) for entity in ENTITIES}
         differed = {}
         for entity in (*ENTITIES[1:], 'texts'):
@@ -409,9 +410,11 @@ def main(argv=None):
     if not begun and is_empty(target):
         folder.mkdir(parents=True, exist_ok=True)
         marker.write_text(json.dumps(names))
-    done = _named(lambda: move(source, target, begun, _print_step,
-                move_known.load(folder / READ) if begun else None, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None),
-                  args.to == 'server')   # the window of the way there has words for them; the other moves answer as before
+    with sign_of_life.said():
+        done = _named(lambda: move(source, target, begun, _print_step,
+                    move_known.load(folder / READ) if begun else None, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None,
+                    part=lambda found: move_known.save(folder / READ, found)),
+                      args.to == 'server')   # the window of the way there has words for them; the other moves answer as before
     done = move_account.instead_of_a_home(done, os.environ.get('JOBADABRA_DATA_DIR') or paths.DATA,
                                             os.environ.get('JOBADABRA_HOME_ACCOUNT') or os.environ.get('JOBADABRA_ACCOUNT_ID') or '')
     print(json.dumps(done, ensure_ascii=False), flush=True)
