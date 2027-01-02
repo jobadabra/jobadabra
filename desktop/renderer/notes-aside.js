@@ -1,7 +1,7 @@
 // The Profile's "Notes from Notion" block (a move's leftovers from every Notion page): kept in the saved Profile, left out of what the AI reads or our servers get.
 // Why (2 Jan 2027): read as the Profile, a recruiter's salary figure or an interview remark could answer a form. Nothing here removes it. It usually sits last, so whatever
 // adds at the end of the page goes above it (a line inside it is never read). The engine's side: src/profile_notes.py. Guard: test/unit/main/notes-aside.test.js.
-export const NOTES_TITLE = 'Notes from Notion';
+export const NOTES_TITLE = 'Notes from Notion';   // about Notion: the heading a move writes into the saved page, matched as stored
 
 /** -> [first, after last] of the block's lines in `lines` (Markdown), or null: from its heading to the next of the same or a higher level. */
 export function notesSpan(lines) {
