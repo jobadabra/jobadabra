@@ -24,3 +24,19 @@ export function withoutMoveNotes(page) {
   const lines = String(page ?? '').split('\n'), span = notesSpan(lines);
   return span ? [...lines.slice(0, span[0]), ...lines.slice(span[1])].join('\n') : page;
 }
+
+/**
+ * The saved Markdown as {own, join}: `own` is the page without the block; join(next) is `next` (own, edited) with the block put back unchanged, before
+ * the section that followed it, else at the end. A block that `next` carries itself is dropped: the saved one wins. No block: both pass through.
+ */
+export function splitNotes(saved) {
+  const text = String(saved ?? ''), lines = text.split('\n'), span = notesSpan(lines);
+  if (!span) return {own: text, join: next => next};
+  const block = lines.slice(...span), after = lines.slice(span[1]);
+  return {own: [...lines.slice(0, span[0]), ...after].join('\n'), join: next => {
+    const rest = withoutMoveNotes(String(next)).split('\n'), at = after.length ? rest.lastIndexOf(after[0]) : -1;
+    if (at >= 0) return [...rest.slice(0, at), ...block, ...rest.slice(at)].join('\n');
+    const head = rest.join('\n').replace(/\s+$/, '');
+    return `${head}${head ? '\n\n' : ''}${block.join('\n')}`;
+  }};
+}

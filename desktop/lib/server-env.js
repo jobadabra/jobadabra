@@ -1,8 +1,6 @@
 // What the extension's requests are answered with: its token, the Applied-session bookkeeping, the Apply-with-Claude tickets, the version
 // check, and localEnv (the environment the shared worker code runs in) with the learning after a fill. Re-exported by server.js.
 // Guarded by desktop/test/unit/extension/local-server.test.js, automation.test.js, app.test.js and cover-letter.test.js.
-import {withoutMoveNotes} from '../renderer/notes-aside.js';
-import {flat} from './store/markdown-page.js';
 import {noteUse} from './declaration-uses.js';
 import {noteSent} from './sent-jobs.js';
 import {employerOf} from './fill-notice.js';
@@ -158,8 +156,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
   const ids = notionTexts ? settings.notionIds || {} : {};
   // extension.js calls Notion through the app's paced, retrying call(), and reads the Profile and standard answers
   // from the kept pages (lib/notion.js), or this Mac's files: only when a request needs them (getters), not on every poll.
-  // The moved notes block is found by its heading, so it is left out before the page is flattened (flat text has no heading marks).
-  const text = async name => { const page = openStore(storage).page(name); return name === 'profile' ? flat(withoutMoveNotes(await page.outline())) : page.text(); };
+  const text = name => openStore(storage).page(name).text();
   const kept = (name, id) => (!notionTexts ? text(name) : id ? notion.pageText(notionToken, id) : Promise.resolve(''));
   // Strategy's minimum as the first salary to state (lib/learnings.js salarySeed): judged once per minimum and places, after a fill. -> learnings added.
   const seedSalary = async () => {

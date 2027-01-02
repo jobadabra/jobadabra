@@ -6,7 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {withoutMoveNotes} from '../../../renderer/notes-aside.js';
-import {append} from '../../../lib/store/markdown-page.js';
 import {profileWith} from '../../../lib/strategy-keep.js';
 import {applyGoal} from '../../../renderer/markdown-edit.js';
 import {readProfile} from '../../../renderer/preferences-model.js';
@@ -43,10 +42,12 @@ test('what the AI and our servers get of a saved Profile has no notes; the file 
 // A move's block is usually LAST on the page: a line added "at the end" must not fall inside it, where the AI would never read it.
 const LAST = '# Profile\n- City: Basel\n\n## Notes from Notion\n\n**Acme**\n\nMinimum salary: 150k\n';
 
-test('a line added at the end of the page goes above the block', () => {
-  assert.equal(append(LAST, ['Notice: 1 month']), '# Profile\n- City: Basel\n- Notice: 1 month\n\n## Notes from Notion\n\n**Acme**\n\nMinimum salary: 150k\n');
-  assert.equal(withoutMoveNotes(append(LAST, ['Notice: 1 month'])), '# Profile\n- City: Basel\n- Notice: 1 month\n');
-  assert.equal(append('## Notes from Notion\nx\n## After\n- a', ['b']), '## Notes from Notion\nx\n## After\n- a\n- b\n');   // not last: the end is outside it
+test('a line added at the end of the page goes above the block', async () => {
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'notes-end-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
+  storage.writeText('profile.md', LAST);
+  await openStore(storage).page('profile').append(['Notice: 1 month']);
+  assert.equal(storage.readText('profile.md'), '# Profile\n- City: Basel\n- Notice: 1 month\n\n## Notes from Notion\n\n**Acme**\n\nMinimum salary: 150k\n');
 });
 
 test('a goal and a preference are never read from, written into or placed inside the block', () => {
