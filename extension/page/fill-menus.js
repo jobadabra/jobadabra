@@ -79,6 +79,7 @@
   };
   // A box that searches as you type: the answer typed for real (its first part, then all of it, then a short start when those find nothing), the options awaited,
   // the one that means the answer chosen: the same text, else the AI's pick from the options' own list (a fixed answer: one of them or none).
+  const waitsOn = waited => waited < 3000 || (waited < 8000 && searching());   // a list still asking its server is waited for
   const typeToSearch = async (el, answer) => {
     const full = String(answer).split(' || ')[0].trim(), first = full.split(',')[0].trim();
     const tries = [...new Set([first, full, first.length > 4 ? first.slice(0, 3) : ''].filter(Boolean))];
@@ -86,7 +87,7 @@
     for (const text of tries) {
       if (suggestCtx) { try { el.focus({preventScroll: true}); } catch { /* a box that cannot take focus is typed at where it is */ } }   // a blur (another tab, the app window) took the focus: the keys go to the focused box
       if (!(await need({kind: 'type', text, keys: !!suggestCtx}))) return {option: null, shown};
-      for (let waited = 0; waited < 3000 || (waited < 8000 && searching()); waited += 250) {   // a list still asking its server is waited for
+      for (let waited = 0; waitsOn(waited); waited += 250) {
         await sleep(250); loadMoreOptions();
         if (matchOption(answer)) return {option: matchOption(answer), shown};
         if (waited >= 1500 && optionNodes().length) break;
@@ -131,7 +132,7 @@
       if (!(await need({kind: 'type', text}))) break;
       tried.push(text);
       let found = [];
-      for (let waited = 0; waited < 3000 || (waited < 8000 && searching()); waited += 250) {
+      for (let waited = 0; waitsOn(waited); waited += 250) {
         await sleep(250);
         if (matchOption(answer)) return {option: matchOption(answer), shown: found};
         found = realOptions().map(o => clean(o.textContent)).filter(Boolean).slice(0, 300);

@@ -1,7 +1,7 @@
 // Integration test (extension layer): a place box that asks its server for the places is picked when the answer is slow, and its "Loading..." and "No results" lines are never taken for choices.
 // Why (2 Jan 2027, users' reports "dropdown clicked, but no option matched" on a Location): with places 5 s away the AI was asked to choose "Loading..." and the box was left empty.
 // Real: the page scripts, combo-click.js, a trusted click and real typing in a headless Chromium. Fictional page: fixtures/place-search-slow.html.
-/* global window, document */
+/* global window */
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import fs from 'node:fs';
