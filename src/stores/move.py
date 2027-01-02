@@ -79,14 +79,16 @@ def _copy_changed(reading, target, entity, have, report, kept=frozenset()):
 
 
 def _edited(source, reading):
-    """The tables' edit times, asked once more before the switch -> {entity: {page: time}} when a page was changed, added or removed since `reading` looked, else None.
+    """The tables' edit times, asked once more before the switch -> {entity: {page: time}} when a page was changed, added or removed since `reading` looked, or was
+    edited so shortly before that its time could stand over a later change (that reading asks such a page again, the others are remembered), else None.
     Why (the Coordinator, 2 Jan 2027): with one check, what another computer wrote meanwhile (a job sent) stayed in Notion, and the app could offer that job again."""
     look = getattr(source, 'stamps', None)
     if not look:
         return None
     fresh = {entity: look(entity) for entity in ENTITIES}
     moved = {page: time for table in fresh.values() for page, time in table.items()} != reading.known.stamps
-    return fresh if moved or reading.sent_since() else None
+    recent = any(move_known.recent(time, reading.known.at) for table in fresh.values() for time in table.values())
+    return fresh if moved or recent or reading.sent_since() else None
 
 
 def _fresh(source, target, live, report=_silent):

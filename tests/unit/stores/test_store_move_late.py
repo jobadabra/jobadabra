@@ -3,6 +3,7 @@ written in Notion while the check runs is looked for once more before the switch
 import types
 import unittest
 import urllib.error
+from datetime import datetime, timezone
 from unittest import mock
 
 from src.stores import memory, move, notion_page, server
@@ -167,6 +168,26 @@ class WrittenDuringTheCheckTests(Checked):
                 steps.append(how.get('again', 0))
         self.assertTrue(self.check(report=report)['ok'])
         self.assertTrue([again for again in steps if again], steps)   # the late reading's own, after the first reading's
+
+    def readings_with_pages_edited(self, when):
+        self.stamped()
+        self.home.stamps = lambda entity: {row['id']: when for row in ([] if entity == 'texts' else move._rows(self.home, entity))}
+        readings, real = [], move.Reading.__init__
+
+        def reading(found, *args, **how):
+            readings.append(1)
+            real(found, *args, **how)
+        with mock.patch.object(move.Reading, '__init__', reading):
+            self.assertTrue(self.check()['ok'])
+        return len(readings)
+
+    def test_pages_edited_just_before_the_reading_are_looked_at_again_though_their_time_stands(self):
+        """Notion tells an edit time to the minute: a later change in the same minute leaves it as it was."""
+        just_now = datetime.now(timezone.utc).replace(second=0, microsecond=0).isoformat()
+        self.assertEqual(self.readings_with_pages_edited(just_now), 2)
+
+    def test_pages_edited_long_ago_are_not_read_again(self):
+        self.assertEqual(self.readings_with_pages_edited('2026-12-01T10:00:00.000Z'), 1)
 
     def test_nothing_written_meanwhile_is_one_reading(self):
         self.stamped()

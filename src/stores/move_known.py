@@ -25,6 +25,11 @@ def _seconds(stamp):
         return float('inf')
 
 
+def recent(stamp, reading_began):
+    """Whether a page's time can stand over a change made after that reading saw it (Notion tells it to the minute). A time that cannot be read tells nothing."""
+    return reading_began - MARGIN_S < _seconds(stamp) < float('inf')
+
+
 class Known:
     """`before`: {record id: {stamp, at, left, …}} of an earlier reading. `now`: the same of this one, to be kept."""
 
