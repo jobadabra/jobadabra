@@ -9,6 +9,7 @@ import sys
 from . import digest, levels, remote_scope, target_roles
 from .ai import locations, score, score_old
 from .ai.insights_data import is_finding
+from .ai.plain_words import words
 from .desktop_jobs import blank_profile, stage_status
 
 
@@ -118,10 +119,15 @@ def _details_key(heading):
     return next((key for key, title in DETAILS_SECTIONS if title.lower() == bare), '')
 
 
+def _lines(profile):
+    """The Profile's lines as words: a text moved from Notion keeps a backslash before its marks (src/ai/plain_words.py), and "B2 \\[language\\]" was read as no level at all."""
+    return words(profile or '').splitlines()
+
+
 def _details(profile):
     """Your details' sections as {key: [{label, value}]}: their "Label: value" lines."""
     out, current = {key: [] for key, _ in DETAILS_SECTIONS}, ''
-    for line in (profile or '').splitlines():
+    for line in _lines(profile):
         if line.lstrip().startswith('#'):
             current = _details_key(line)
             continue
@@ -134,7 +140,7 @@ def _details(profile):
 
 def _section(profile, word):
     """The first line under the Profile heading that names `word` (e.g. Compensation), or ''; never a Your details section."""
-    lines, inside = profile.splitlines(), False
+    lines, inside = _lines(profile), False
     for line in lines:
         if line.lstrip().startswith('#'):
             inside = word.lower() in line.lower() and not _details_key(line)
@@ -152,7 +158,7 @@ GOAL_ROWS = (('seniority', r'minimum seniority|seniority'), ('work_mode', r'^wor
 
 def _goals(profile):
     found = {}
-    for line in (profile or '').splitlines():
+    for line in _lines(profile):
         text = line.strip().strip('|').strip()
         cells = [cell.strip().strip('*').strip() for cell in text.split(' | ')] if ' | ' in text else None
         label, value = (cells[0], cells[1]) if cells and len(cells) > 1 else (text.lstrip('-* ').partition(':')[0], text.partition(':')[2])
