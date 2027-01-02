@@ -1,7 +1,9 @@
 // When the account's copy on our servers is brought up to date: soon after a change, a minute after the app starts, after sleep, right after the yes, and every quarter of an hour; only what changed is sent (off).
-// Invariants: without the switch nothing is started, read or asked; without the yes nothing is read or asked; the demo never runs it; one run at a time; a computer the site does not trust yet waits for hours, not minutes.
+// Invariants: without the switch nothing is started, read or asked; without the yes nothing is read or asked; the demo never runs it; one run at a time; a computer the site does not trust yet waits for hours, not minutes;
+// none starts while the data is being moved (Why (2 Jan 2027): our site refuses it then, and each try first read Notion beside the move and counted as a failed reply in our health alert).
 // Today it sends the jobs, applications and the phone's lists (lib/store-push.js). Guard: test/unit/main/store-run.test.js.
 import crypto from 'node:crypto';
+import {running as moveRunning} from './home-move.js';
 import {log as appLog} from './log.js';
 import {changes} from './person-changes.js';
 import {shownApplying, shownSteps} from './phone-lists.js';
@@ -44,7 +46,7 @@ async function noted(storage, readLinks) {
  * -> {run(), changed(name, value), start({powerMonitor}), state() -> {stopped: 'not trusted' | 'taken' | 'restarted' | 'many gone' | null, progress?: {step: 'reading'} | {step: 'sending', sent, total}, failed?: true, copiedAt: ISO time of the last round that ended well | null}} (kept across restarts; nothing without a yes).
  * `lists`: async () -> {copy, focus, applying} or null while they are not known; `parts`: for tests. */
 export function createStoreRun(storage, {lists, demo = false, env = process.env, now = Date.now, told = () => {}, moved = () => {}, ended = () => {}, log = (message, extra) => appLog('store', message, extra), parts = {}} = {}) {
-  const use = {agreed: storeConsent.agreed, copyKept: storeConsent.copyKept, readLinks, readTables, pushStore, ...parts};
+  const use = {agreed: storeConsent.agreed, copyKept: storeConsent.copyKept, readLinks, readTables, pushStore, moving: moveRunning, ...parts};
   let running = null, waitUntil = 0, waitedOn = '', progress = null, failed = false;
   // How far the round under way is, for the card: the first one from its start, a later one only once it has taken SLOW_MS.
   function follow() {
@@ -62,6 +64,7 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
 
   async function once() {
     if (off() || (now() < waitUntil && yes() === waitedOn)) return null;
+    if (use.moving()) { later(); return null; }   // asked again shortly: what asked for this round would else wait for the quarter-hour
     if (!use.agreed(storage)) { failed = false; say({stopped: null, ...(use.copyKept(storage) ? {} : {copiedAt: null})}); return null; }   // a yes to older words: nothing is sent, and the copy is still as old as it was
     const going = follow();
     try { return await round(going); } finally { going.end(); ended(); }   // `ended`: after every round, however it went
@@ -91,15 +94,14 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
 
   const seen = new Map();
   let soon = null;
+  const later = () => { clearTimeout(soon); soon = setTimeout(send, SOON_MS); soon.unref?.(); };
   /** What a screen shows changed (`value`: the new one): one push after a quiet SOON_MS, so a burst is one. The same value again asks for nothing; the quarter-hour stays the safety net. */
   function changed(name, value) {
     if (off() || !use.agreed(storage)) return;
     const mark = crypto.createHash('sha256').update(JSON.stringify(value ?? null)).digest('base64');
     if (seen.get(name) === mark) return;
     seen.set(name, mark);
-    clearTimeout(soon);
-    soon = setTimeout(send, SOON_MS);
-    soon.unref?.();
+    later();
   }
   // A change while a run is under way may have missed it: once that run ends, another goes (never two at once). A long wait after a refusal holds here too (once()).
   const send = () => (running ? running.then(send) : run());
