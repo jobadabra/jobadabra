@@ -5,6 +5,7 @@
 // the merge (#3297, #3300, #3448, #3573, #3630). The PR now runs what the after-merge run (main-steps.yml) would run for its diff, so that red lands on the PR.
 import {STORES, WHY} from './pick-why.mjs';
 import {NIGHT_REPORT} from './plan.mjs';
+import {stepCalls} from './pr-suites.mjs';
 
 /**
  * The most steps one PR's e2e run takes; the rest run after the merge, named in the log. A hang guard on runner time, not a quality bar: no real plan reaches it.
@@ -35,6 +36,22 @@ const MAX_LINES = 150, MAX_LINE = 220;
 export function removedStepNames(before = [], after = []) {
   const now = new Set(after.filter(Boolean));
   return new Set(before.filter(name => name && !now.has(name)));
+}
+
+/**
+ * The picked names no step has any more: a merge renamed the step, and the coverage map keeps the old name until the suite runs whole (a partial run only adds names). Such a
+ * suite runs whole from the start: every step is tried, and its whole run replaces the map's entry. Why (3 Jan 2027, run 53328694126): #3587's fallback serves the first three
+ * picked suites only; wizard was the fifth, so #5675's two renames turned main red though every step had passed.
+ * steps: {suite: [names]}; texts: every suite and lib source (the runner adds steps of its own); renamed: names this diff removes, which affectedPlan handles. -> {suite: [names]}
+ */
+export function goneNames(steps, texts, renamed = new Set()) {
+  const gone = {}, text = texts.join('\n').replace(/\\(['"`])/g, '$1');
+  const starts = texts.flatMap(stepCalls).map(call => call.name || call.prefix).filter(Boolean);   // a name built at run time (`${}`, or + after the first part) is known by its start
+  for (const [suite, names] of Object.entries(steps)) {
+    const lost = names.filter(name => name !== SETUP && !renamed.has(name) && !text.includes(name) && !starts.some(start => name.startsWith(start)));
+    if (lost.length) gone[suite] = lost;
+  }
+  return gone;
 }
 
 /**

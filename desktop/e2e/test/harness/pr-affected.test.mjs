@@ -7,7 +7,7 @@ import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {hunksFromDiff, stepNamesFor, stepsCovering} from '../../lib/coverage-pick.mjs';
 import {LOAD, pythonSteps, SETUP as SETUP_KEY, WHOLE} from '../../lib/coverage.mjs';
-import {PR_STEP_CAP, affectedPlan, prLinux, removedStepNames} from '../../lib/pr-affected.mjs';
+import {PR_STEP_CAP, affectedPlan, goneNames, prLinux, removedStepNames} from '../../lib/pr-affected.mjs';
 import {stepCalls} from '../../lib/pr-suites.mjs';
 import {ensureStaged} from '../../lib/ensure-staged.mjs';
 
@@ -55,6 +55,14 @@ test('a step this PR renames runs by its new name, never the map\'s old one (no 
   const plan = affectedPlan({...base, renamed, full: {suites: ['settings'], steps: {settings: ['old words', 'kept']}}, changed: {suites: ['settings'], steps: {settings: ['new words']}}});
   assert.deepEqual(plan.steps.settings, ['kept', 'new words']);
   assert.ok(plan.lines.some(line => line.includes('"old words" is renamed or removed by this PR')));
+});
+
+// Guard: release — without it a renamed step turns main red for every merge that reaches its old lines, though the suite passes (run 53328694126, after #5675).
+test('a picked name no step has any more makes its suite run whole; a kept, built or just-renamed name does not', () => {
+  const texts = ["await ctx.run('saving opens Jobs', async () => {}); await ctx.run(`part ${n}: saved`, async () => {}); await ctx.run('reads ' + form + ' once', async () => {});", "await ctx.run('the list opens', async () => {});"];
+  const steps = {wizard: ['saving opens Jobs', 'part 2: saved', 'reads Simple form once', 'saving reaches the finish action', '(setup)'], jobs: ['the list opens']};
+  assert.deepEqual(goneNames(steps, texts), {wizard: ['saving reaches the finish action']});
+  assert.deepEqual(goneNames(steps, texts, new Set(['saving reaches the finish action'])), {}, 'a PR runs a step it renames by its new name');
 });
 
 test('apply, the Mac for a release, runs on Linux on a PR: the check asks the OS the PR dispatch uses', async () => {
