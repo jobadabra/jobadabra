@@ -141,9 +141,10 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
   const place = find('hosted-move'), line = find('hosted-move-line'), heard = listen(pilot, find, question);
   if (heard.shown) { place?.replaceChildren(); if (line) line.textContent = ''; heard.progress = () => {}; }   // drawn before: nothing of the other sign-in stays
   heard.shown = true;
-  const {offered = false, back = false, local = false, ask = false, now = {state: 'start'}, notionChanged, notice = ''} = await pilot.moveData?.().catch(() => ({})) || {};
+  const {offered = false, back = false, local = false, ask = false, now = {state: 'start'}, notionChanged, sentSeen = false, notice = ''} = await pilot.moveData?.().catch(() => ({})) || {};
+  // Why (2 Jan 2027, 0.9.131): it said "You can now remove Jobadabra in Notion" while sent jobs were still to be read there (lib/notion-sent-look.js), and removing it takes that read away.
   // After the move: what Notion got since. `notionChanged` undefined: nothing to say; null: the newest check failed, which is never "nothing changed".
-  const since = notionChanged === undefined ? '' : notionChanged === null ? say('notionUnknown') : notionChanged ? say('notionChanged', {count: notionChanged}) : say('notionNone');
+  const since = notionChanged === undefined ? '' : notionChanged === null ? say('notionUnknown') : notionChanged ? say('notionChanged', {count: notionChanged}) : say(sentSeen ? 'notionNone' : 'notionNoneWait');
   const told = notice ? say(notice) : since;
   if (line && told) line.textContent = told;
   if (!place || !line) return null;

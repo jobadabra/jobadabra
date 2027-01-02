@@ -1,4 +1,4 @@
-"""Guard: release — a search PR held for its pending number (tools/ship-search-hold.sh) is let go only by its own pair, and only when no person fell beyond their usual difference.
+"""Guard: release — a search PR held for its pending number (tools/ship-search-hold.sh) is let go only by its own pair, and only when its row is green (tools/persona-search/pair_rule.py).
 Without it an unmeasured or worse search change becomes mergeable (owner via sa, 13 Nov 2026: "anything not a draft is safe to merge"), or a hold a person set is lifted by a tool.
 Plays tools/persona-search/pair.py pending and settle on bodies shaped like a real PR's, and checks the lines it writes pass tools/pr-body-check.py."""
 import importlib.util
@@ -38,7 +38,7 @@ class SearchHoldTest(unittest.TestCase):
             self.assertEqual(pair.pending(finished), [], finished)
 
     def test_no_loss_lifts_ships_hold_and_the_written_body_passes_the_check(self):
-        out = pair.settle(BODY, TITLE, ['search-hold'], done(p1=(0, 9, 2), p4=(20, 35, None)), ['p1', 'p4'], 1)
+        out = pair.settle(BODY, TITLE, ['search-hold'], done(p1=(0, 9, 2), p4=(20, 35, None)), ['p1', 'p4'], 'success')
         self.assertTrue(out['lift'])
         self.assertEqual(out['title'], '[2d] A job board\'s first jobs are judged while the rest is still read')
         self.assertIn('Moves: p1 right jobs 0 → 9 (1 run a side, same minute, usual difference 2)', out['body'])
@@ -47,59 +47,41 @@ class SearchHoldTest(unittest.TestCase):
         self.assertIsNone(check.moves_gap(out['body'], ['src/sources/feeds.py']))
 
     def test_a_loss_beyond_the_usual_difference_keeps_the_hold(self):
-        out = pair.settle(BODY, TITLE, ['search-hold'], done(p1=(20, 6, 2), p4=(20, 20, None)), ['p1', 'p4'], 1)   # a spread of 2 is under the floor of 7: lost 14 is beyond it
+        out = pair.settle(BODY, TITLE, ['search-hold'], done(p1=(20, 6, 2), p4=(20, 20, None)), ['p1', 'p4'], 'failure')
         self.assertFalse(out['lift'])
         self.assertEqual(out['title'], TITLE)
-        self.assertIn('p1 fell 20 → 6 (usual difference 7)', out['verdict'][0])
+        self.assertIn('stays until this check is green', out['verdict'][0])
         self.assertIn('Moves: p1 right jobs 20 → 6', out['body'])   # the number is written either way
 
-    def test_an_unmeasured_difference_allows_seven_jobs(self):   # 13 Nov 2026, sa: 7, not 1 (run 43498213279: the same code gave 8 vs 15)
-        self.assertTrue(pair.settle(BODY, TITLE, ['search-hold'], done(p1=(12, 5, None), p4=(20, 40, None)), ['p1', 'p4'], 1)['lift'])
-        self.assertFalse(pair.settle(BODY, TITLE, ['search-hold'], done(p1=(12, 4, None), p4=(20, 40, None)), ['p1', 'p4'], 1)['lift'])
-
-    def test_a_side_not_valid_runs_once_more_then_reports(self):
-        first = pair.settle(BODY, TITLE, ['search-hold'], done(p1=(0, 9, 2)), ['p1', 'p4'], 1, rerun=['p4'])
+    def test_a_person_not_measured_keeps_the_hold_until_the_second_run_counts(self):
+        first = pair.settle(BODY, TITLE, ['search-hold'], done(p1=(0, 9, 2)), ['p1', 'p4'], '')
         self.assertFalse(first['lift'])
-        self.assertIn('p4 not valid; the pair runs once more', first['verdict'][0])
-        failed = pair.settle(BODY, TITLE, ['search-hold'], done(p1=(0, 9, 2)), ['p1', 'p4'], 1, rerun=[])   # the dispatch failed or the head moved: no promise of a second run (Gitar on #4077)
-        self.assertNotIn('runs once more', failed['verdict'][0])
         self.assertEqual(pair.pending(first['body']), [4])
-        second = pair.settle(first['body'], TITLE, ['search-hold'], {}, ['p4'], 2)
-        self.assertFalse(second['lift'])
-        self.assertIn('not valid twice', second['verdict'][0])
-        third = pair.settle(first['body'], TITLE, ['search-hold'], done(p4=(20, 22, None)), ['p4'], 2)
+        third = pair.settle(first['body'], TITLE, ['search-hold'], done(p4=(20, 22, None)), ['p4'], 'success')
         self.assertTrue(third['lift'])
 
-    def test_a_loss_is_never_run_again(self):
-        out = pair.settle(BODY, TITLE, ['search-hold'], done(p1=(9, 2, 2)), ['p1', 'p4'], 1)
-        self.assertFalse(out['lift'])
-
-    def test_a_person_who_never_searched_is_not_run_again(self):
-        """Gitar on #3967: the turn gave up (no side ran); that is no "not valid" and the workflow must not queue a second long wait itself."""
-        out = pair.settle(BODY, TITLE, ['search-hold'], {}, ['p1', 'p4'], 1, seen=set())
-        self.assertFalse(out['lift'])
-        self.assertIn('never searched', out['verdict'][0])
-        out = pair.settle(BODY, TITLE, ['search-hold'], done(p1=(0, 9, 2)), ['p1', 'p4'], 1, seen={'p1'})
+    def test_the_pair_writes_the_improves_line_and_the_written_body_passes_the_check(self):
+        body = 'Improves: jobs read from board.example 0 → pending (p18)\n'
+        self.assertEqual(pair.pending(body), [18])
+        self.assertIsNone(check.moves_gap(body, ['src/sources/feeds.py']))
+        things = [{'what': 'jobs read from board.example', 'board': 'board.example', 'person': 'p18', 'before': 0, 'after': 40}]
+        out = pair.settle(body, TITLE, ['search-hold'], done(p18=(2, 3, None)), ['p18'], 'success', things=things)
+        self.assertEqual(out['body'], 'Improves: jobs read from board.example 0 → 40 (p18)\n')
+        self.assertTrue(out['lift'])
+        self.assertIsNone(check.moves_gap(out['body'], ['src/sources/feeds.py']))
 
     def test_a_retitled_held_pr_loses_the_label_when_its_numbers_are_in(self):
         """Gitar on #3967: the label is the hold; a title without DONT MERGE still gets it lifted, the title unchanged."""
-        out = pair.settle(BODY, '[2d] Read boards', ['search-hold'], done(p1=(0, 9, 2), p4=(20, 35, None)), ['p1', 'p4'], 1)
+        out = pair.settle(BODY, '[2d] Read boards', ['search-hold'], done(p1=(0, 9, 2), p4=(20, 35, None)), ['p1', 'p4'], 'success')
         self.assertTrue(out['lift'])
         self.assertEqual(out['title'], '[2d] Read boards')
 
-    def test_a_pair_on_a_pr_ship_did_not_hold_never_runs_again(self):
-        """13 Nov 2026, #3946: a by-hand pair with sides not valid queued a third run by itself; only ship's hold runs again, and its verdict says it is not a hold."""
-        out = pair.settle(BODY, TITLE, [], done(p1=(0, 9, 2)), ['p1', 'p4'], 1)
-        self.assertFalse(out['lift'])
-        self.assertTrue(out['verdict'][0].startswith('Not held by ship'), out['verdict'])
-        self.assertIn('fell 12 → 3 (usual difference not measured yet: 7 jobs allowed)', pair.settle(BODY, TITLE, ['search-hold'], done(p1=(12, 3, None)), ['p1'], 1)['verdict'][0])   # 13 Nov 2026, sa: 7, not 1 (pair_row.py)
-
     def test_a_hold_ship_did_not_set_is_never_lifted(self):
-        out = pair.settle(BODY, TITLE, ['Gitar: approved'], done(p1=(0, 9, 2), p4=(20, 35, None)), ['p1', 'p4'], 1)
+        out = pair.settle(BODY, TITLE, ['Gitar: approved'], done(p1=(0, 9, 2), p4=(20, 35, None)), ['p1', 'p4'], 'success')
         self.assertFalse(out['lift'])
         self.assertEqual(out['title'], TITLE)
         self.assertEqual(pair.pending(out['body']), [])
-        self.assertIn('lift it by hand', out['verdict'][0])
+        self.assertIn('remove it by hand', out['verdict'][0])
 
 
 if __name__ == '__main__':

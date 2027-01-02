@@ -236,10 +236,17 @@ test('the move there waits for the tick that Jobadabra is stopped everywhere els
   assert.equal(dialogs().at(-1).querySelector('input'), null);
 });
 
+// Removing Jobadabra in Notion takes away the access the look for what was sent needs, so the words that say "remove it" wait for that look.
+test('until Notion was read for what was sent, nobody is told to remove Jobadabra there', async () => {
+  app({});   // the row's two elements
+  await mountMove({moveData: async () => ({offered: false, notionChanged: 0, sentSeen: false})});
+  assert.equal(line(), 'Nothing in Notion has changed since your move.');
+});
+
 test('after the move: nothing changed, entries newer, or not checked, which is never told as nothing changed', async () => {
   for (const [notionChanged, sentence] of [[0, /Nothing in Notion has changed since your move/], [3, /^3 entries in Notion are newer/], [null, /We couldn’t check Notion/], [undefined, /^$/]]) {
     document.getElementById('hosted-move-line').textContent = '';
-    await mountMove({moveData: async () => ({offered: false, ...(notionChanged !== undefined && {notionChanged})})});
+    await mountMove({moveData: async () => ({offered: false, ...(notionChanged !== undefined && {notionChanged, sentSeen: true})})});
     assert.match(line(), sentence, String(notionChanged));
   }
 });

@@ -375,8 +375,7 @@ jobs:
           CHECK_ID: ${{ needs.setup.outputs.check_id }}
         run: |
           set -euo pipefail
-          python3 tools/persona-search/pair.py table dl "$PR" "$MAIN" "$HEAD" > table.md
-          # The hold (plan 4/4, pair.py settle): the numbers go into the body's pending Moves lines; ship's own hold (label search-hold) comes off only when none fell.
+          # The hold (plan 4/4, pair.py settle): the numbers go into the body's pending Improves and Moves lines; ship's own hold (label search-hold) comes off only when the row is green.
           gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json title,body,labels,headRefOid > view.json
           # The row's end (pair_row.next_row, the table at the top of pair_row.py): success with the numbers, failure (a loss beyond the band), neutral (a newer head), or still open ("a second run is asked", "run it again").
           # Order (Gitar on #4044/#4077): the row moves to "rerunning" BEFORE the second run is dispatched (its start claims that row), a dispatch that fails moves it to "run it again", and all of it happens
@@ -389,21 +388,22 @@ jobs:
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; comment_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$PR"
           ids="$(echo "$PEOPLE" | jq -c '[.[].id]')"
           gh api "repos/$GITHUB_REPOSITORY/check-runs/$CHECK_ID" --jq '{id, external_id, summary: (.output.summary // "")}' > old.json
-          python3 tools/persona-search/pair.py row dl "$ids" "$newer" 0 old.json "$GITHUB_RUN_ID" "$run_url" "$comment_url" table.md > /dev/null --body=view.json
+          python3 tools/persona-search/pair.py row dl "$ids" "$newer" 0 old.json "$GITHUB_RUN_ID" "$run_url" "$comment_url" "$MAIN $HEAD" > /dev/null --body=view.json
           rerun="$(jq -c .rerun row.json)"
           if [ "$(jq -r .noop row.json)" != true ]; then jq .api row.json | gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$CHECK_ID" --input - > /dev/null; fi
           if [ "$rerun" != '[]' ] && ! gh workflow run search-pair.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f pr="$PR" -f people="$rerun" -f tiers="$TIERS" -f attempt=2 -f check_id="$CHECK_ID"; then
-            python3 tools/persona-search/pair.py row dl "$ids" "$newer" 1 old.json "$GITHUB_RUN_ID" "$run_url" "$comment_url" table.md > /dev/null --body=view.json   # the same old row, with the second run marked as not started
+            python3 tools/persona-search/pair.py row dl "$ids" "$newer" 1 old.json "$GITHUB_RUN_ID" "$run_url" "$comment_url" "$MAIN $HEAD" > /dev/null --body=view.json   # the same old row, with the second run marked as not started
             rerun='[]'
             jq .api row.json | gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$CHECK_ID" --input - > /dev/null
           fi
+          python3 tools/persona-search/pair.py table dl "$PR" "$MAIN" "$HEAD" --row=row.json > table.md   # after the row: the comment says the row's own words
           if [ "$STATE" = MERGED ]; then   # Why (13 Nov 2026, Gitar on #4033): a merged PR has no hold to lift and no pending Moves lines; the comment says what was compared
             { echo; echo "This PR is merged: its head is compared with the commit it was forked from (the before side). Nothing is written into its description or labels; the \"Search before/after\" row is on its merge commit."; } >> table.md
           elif [ "$newer" = 1 ]; then
             { echo; echo "The PR has a newer head (\`${now:0:8}\`) than this pair measured (\`${HEAD:0:8}\`), changed in files the search reads: its numbers are not written into the body; the pair for the newer head writes its own."; } >> table.md
           else
             if [ "$moved" = 1 ]; then { echo; echo "Measured \`${HEAD:0:8}\`; the PR head is now \`${now:0:8}\` and no file the search reads changed since, so these numbers stand for it."; } >> table.md; fi
-            python3 tools/persona-search/pair.py settle dl view.json "$ATTEMPT" "$PEOPLE" "$rerun" > verdict.txt
+            python3 tools/persona-search/pair.py settle dl view.json "$PEOPLE" --row=row.json > verdict.txt
             jq -n --slurpfile s settle.json '{title: $s[0].title, body: $s[0].body}' > edit.json
             gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json title,body > now.json   # Why (Gitar on #3967): an edit made while settle ran is never overwritten
             if ! jq -e --slurpfile v view.json '.title == $v[0].title and .body == $v[0].body' now.json >/dev/null; then
@@ -441,6 +441,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             tools/persona-search/pair_row.py
+            tools/persona-search/pair_rule.py
             tools/persona-search/engine_calls.py
           sparse-checkout-cone-mode: false
       - name: "The row, if this run still owns it and it has no numbers (a cancelled or failed run must not leave it running for good)"

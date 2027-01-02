@@ -4,6 +4,7 @@
 **Unblocks:** <exactly what this solves or lets happen next: a PR, a session, a number, a person's step>
 **Root cause:** <a fix only, else delete this line: the cause in one sentence (file:line, log line or measurement); why this is not a symptom patch; what let it through (the rule, test or check that missed it)>
 **Design:** <a fix that is the 3rd fix PR on the same files in 7 days, else delete: the states, their one owner, the verdicts that change them>
+Improves: <a PR that changes a search file and makes something better: `Improves: jobs read from <board> 0 → pending (p<n>)`, or `pages read from <board>`, `right jobs`, `seconds to the first relevant job`; the before/after check measures it, writes the numbers, and is green only when it improved and nobody lost; else delete>
 Moves: <a PR that changes a search file (src/sources, src/press, first_jobs, daily_search*, place/title triage, slots, time_budget, job_rank), else delete: `Moves: p<n> <number> <before> → <after> (1 run a side, same minute, usual difference <d>)` or `Moves: nothing (<why>)`>
 
 ### 🧭 How we got here

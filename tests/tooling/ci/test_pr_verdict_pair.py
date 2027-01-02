@@ -183,7 +183,7 @@ class TheVerdictStartsThePair(unittest.TestCase):
     def test_no_people_named_asks_for_them_and_says_it_once(self):
         gh = Gh()
         self.assertEqual(play(gh, body='A change.\n'), 'needed')
-        self.assertIn("name the people", gh.rows[-1]['output[title]'])
+        self.assertIn("does not say what this PR improves", gh.rows[-1]['output[title]'])
         self.assertEqual(gh.dispatched, [])
         self.assertEqual(play(gh, body='A change.\n', now=NOW + timedelta(minutes=5)), 'needed')
         self.assertEqual(len(gh.rows), 1, 'the same words are not written twice')
@@ -198,7 +198,11 @@ class ALaterHeadKeepsOrRemeasures(unittest.TestCase):
                 rows=[])
         self.assertEqual(play(gh, body='A change, numbers written.\n'), 'carry')
         self.assertEqual((gh.state(), gh.rows[-1]['conclusion'], gh.dispatched), ('carried', 'neutral', []))
-        self.assertIn(OLD[:7], gh.rows[-1]['output[title]'])
+        self.assertIn(OLD[:7], gh.rows[-1]['output[summary]'])
+
+    def test_a_body_that_now_asks_something_new_is_measured_not_carried(self):   # 3 Jan 2027, #5688: a red for nothing named was carried to every later commit
+        gh = Gh(comments=self.META, compare={'status': 'ahead', 'count': 1, 'files': ['docs/a.md']}, rows=[])
+        self.assertEqual(play(gh, body='Improves: jobs read from board.example 0 → pending (p18)\n'), 'start')
 
     def test_a_carried_red_stays_red_and_a_carried_yes_stays_neutral(self):
         """A lost pair must not turn green by a docs-only push: the gate reads this row (found reading #4225, 14 Nov 2026)."""

@@ -59,7 +59,9 @@ PERSON = r'(?:p\d{1,2}|[a-z]\d{2})'
 MOVES = re.compile(r'^\s*[-*]?\s*\**Moves:\**\s*(?:' + PERSON + r'\s+\S.*\d\S*\s*(?:→|->)\s*(?:\S*\d\S*|pending)\s*\([1-9]\d* runs? a side,[^)]*?\b(?:spread|usual difference)\s+(?:[^)\s]*\d|not measured yet)[^)]*\)'
                    r'|' + PERSON + r'\s+\S.*\d\S*\s*(?:→|->)\s*(?:\S*\d\S*|pending)\s*\([1-9]\d* saved runs? before, [1-9]\d* runs? after\b[^)]*\)'
                    r'|nothing\s*\([^)<>]*\w[^)<>]*\))', re.M)
-MOVES_FIX = ('add a line `Moves: p<n> <number> <before> → <after> (1 run a side, same minute, usual difference <d>)` (the person, the number it moves, one search before and one after started in the same minute, and that person\'s usual run-to-run difference: a larger loss holds the PR, a gain needs its mechanism proven by a test), '
+# What a search PR says it improves (owner, 3 Jan 2027: a green check must mean "we want to merge"); the pair measures it and writes the numbers. The same line tools/persona-search/pair_rule.py IMPROVES reads (tests/tooling/ci/test_pair_rule.py holds them together).
+IMPROVES = re.compile(r'^\s*[-*]?\s*\**Improves:\**\s*(?:(?:jobs|pages) read from [\w.-]+\.[a-z]{2,}|right jobs|seconds to the first relevant job)(?:\s+[\d.?]+)?\s*(?:→|->)\s*(?:pending|[\d.]+)\s*\(' + PERSON + r'\)\s*$', re.M)
+MOVES_FIX = ('add a line `Improves: jobs read from <board> 0 → pending (p<n>)` saying what gets better and for whom (or `pages read from <board>`, `right jobs`, `seconds to the first relevant job`; the pair writes the numbers), or `Moves: p<n> <number> <before> → <after> (1 run a side, same minute, usual difference <d>)` (the person, the number it moves, one search before and one after started in the same minute, and that person\'s usual run-to-run difference: a larger loss holds the PR, a gain needs its mechanism proven by a test), '
              '`Moves: p<n> <number> <before> → <after or pending> (<N> saved runs before, <M> run(s) after)` for a measure the owner chose, '
              'or `Moves: nothing (<why>)` for a change no person feels; skill check-job-search-locally step 10, spec docs/superpowers/specs/2026-11-10-find-jobs-finish-line.md')
 
@@ -68,9 +70,9 @@ def moves_gap(body, changed):
     """Find jobs admission line (owner, 10 Nov 2026, finish line, guardrail G4): a PR that changes a search file says which person and number it moves, one search a side (owner, 12 Nov 2026), or that it moves nothing.
     Why (10 Nov 2026, sa): 246 of 647 PRs in 30 days changed the search engine and each was graded by its author on one run (4 claims withdrawn on 10 Nov alone); ±10 jobs of spread per person hides any single run."""
     hit = sorted(f for f in changed if SEARCH_FILES.match(f))
-    if not hit or MOVES.search(body or ''):
+    if not hit or MOVES.search(body or '') or IMPROVES.search(body or ''):
         return None
-    return f'this PR changes search files ({", ".join(hit[:3])}{", ..." if len(hit) > 3 else ""}) but the body has no "Moves:" line: {MOVES_FIX}'
+    return f'this PR changes search files ({", ".join(hit[:3])}{", ..." if len(hit) > 3 else ""}) but the body has no "Improves:" or "Moves:" line: {MOVES_FIX}'
 
 
 def changed_files(base):

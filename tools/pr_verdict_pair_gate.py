@@ -11,7 +11,7 @@ Design: states / one owner / verdicts.
     superseded                                 -> pending (a newer head took the pair; its row is on that head)
     counted, carried, nothing + success/neutral -> unchanged (the row is a yes, or says no pair is needed)
     unnamed: "pair needed"                     -> failure (the PR names nobody: its author's to fix); "pair limit" / "pair not started" -> pending (retried by the starter, or started by hand: not a PR's red)
-    anything else completed (red)              -> failure, with the row's title: the row's red IS the PR's red (a loss, no proven gain, not valid twice)
+    anything else completed (red)              -> failure, with the row's title: the row's red IS the PR's red (a loss, no clear improvement, nothing named: tools/persona-search/pair_rule.py)
 - The row ends in the pair's workflow, which then asks for a new verdict (search-pair.yml `status`); the 10-minute sweep repairs a lost ask.
 - Fail-open on a read error: a row that cannot be read leaves the verdict as it was and says so (display of a check, never a new way to block on a broken API).
 """

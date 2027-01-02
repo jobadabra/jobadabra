@@ -8,7 +8,7 @@ Design: states / one owner / verdicts (14 Nov 2026, sa: four Gitar rounds on thi
   own running ... counted; or `unnamed`, whose title says why: "pair needed" / "pair limit" / "pair not started". `nothing` and `carried` are final.
 - The verdicts for a head H whose files match SEARCH_FILES (tools/pr-body-check.py), in this order:
     row already on H, not `unnamed` / `waiting`                        -> nothing (once per head, whatever the PR number: a reopen keeps H and its row)
-    the earlier measured head M moved to H by no search file          -> CARRY: "ran on <M7>, search files unchanged since: <its title>" (neutral link, no pair)
+    the earlier measured head M moved to H by no search file, and the body has no pending line -> CARRY: "ran on <M7>, search files unchanged since: <its title>" (neutral link, no pair)
     Moves says nothing and no person is named                         -> row "nothing" (green, the why)
     no person named                                                   -> row "pair needed" (no timer: the next check after the body is fixed starts it)
     4 pairs started for this PR in a rolling 24 h                     -> row "pair limit"; it STARTS BY ITSELF at the first check after a place frees (the row says when), or by hand
@@ -70,7 +70,7 @@ def people_of(pair, body, last):
     return pair.pending(body) or [int(p[1:]) if p[0] == 'p' and p[1:].isdigit() else p for p in kept][:pair.MAX_PEOPLE]
 
 
-def decide(*, reach, row, last, delta, nothing, people, starts, failed, head, busy=False):
+def decide(*, reach, row, last, delta, nothing, people, starts, failed, head, busy=False, asks=False):
     """-> (action, why) for head `head`. action: none | carry | nothing | needed | capped | start. Pure: every input is read by publish().
     row: the head's existing "Search before/after" row's state name or None; last: {sha, people} of the last pair comment or None; delta: head_verdict's (moved, newer) for last.sha...head or None;
     busy: JUST's one meaning: the row is `waiting` and a pair of this PR is queued, running or under 3 min old, or the row is one a failed dispatch left, under 3 min old.
@@ -81,7 +81,8 @@ def decide(*, reach, row, last, delta, nothing, people, starts, failed, head, bu
         return 'none', 'its pair is queued or starting, or a start was just tried'
     if row and row not in ('unnamed', 'waiting'):
         return 'none', 'this head has its row'
-    if last and last.get('sha') != head and delta is not None and not delta[1]:
+    # Why (3 Jan 2027, #5688): a red for "not named" or "no clear improvement" was carried to every later commit; a body that now holds a pending line asks something nobody measured, so it is measured.
+    if last and last.get('sha') != head and delta is not None and not delta[1] and not asks:
         return 'carry', f"search files unchanged since {last['sha'][:7]}"
     if not people and nothing:
         return 'nothing', 'Moves says nothing moves'
@@ -181,7 +182,7 @@ def publish(repo, sha, pulls, files, gh, now, dry_run=False):
     failed = failed_starts(gh, repo, sha) if state == 'unnamed' and people else 0   # only a retry has failed rows to count
     done_at = datetime.fromisoformat(old['completed_at'].replace('Z', '+00:00')) if old.get('completed_at') else None   # a completed row (unnamed) knows when; a queued one does not
     busy = bool(active) if state == 'waiting' else done_at is not None and now - done_at < JUST and str(old.get('title', '')).startswith(FAILED)   # a "pair needed" or "pair limit" row is never waited on
-    action, why = decide(reach=reach, row=state, last=last, delta=delta, people=people, starts=starts, failed=failed, nothing=says_nothing(check, body), head=sha, busy=busy)
+    action, why = decide(reach=reach, row=state, last=last, delta=delta, people=people, starts=starts, failed=failed, nothing=says_nothing(check, body), head=sha, busy=busy, asks=bool(pair.pending(body)))
     print(f'search pair for #{number} {sha[:7]}: {action} ({why})')
     if dry_run or action == 'none':
         return action
@@ -190,8 +191,8 @@ def publish(repo, sha, pulls, files, gh, now, dry_run=False):
     events = {'carry': lambda: carried(gh, repo, last, sha),
               'nothing': lambda: {'kind': 'opened', 'verdict': 'nothing', 'people': [], 'title': f'no pair: the body says "{nothing_why(check, body)}"'[:140],
                                   'summary': f'The PR body says `Moves: nothing ({nothing_why(check, body)})` and names no person, so no pair is started for this commit. What the PR claims is judged in its text, not by a pair; the row says only what the author wrote.'},
-              'needed': lambda: {'kind': 'opened', 'verdict': 'unnamed', 'people': [], 'title': "pair needed: name the people in the body's Moves lines",
-                                 'summary': "Add `Moves: p<n> <number> <before> -> pending (1 run a side, same minute, usual difference <d>)` for each person this change reaches (one could-hurt person too); the pair starts by itself on the next check."},
+              'needed': lambda: {'kind': 'opened', 'verdict': 'unnamed', 'people': [], 'title': "pair needed: the description does not say what this PR improves",
+                                 'summary': "Add one line saying what gets better, and for whom: `Improves: jobs read from <board> 0 → pending (p<n>)` (also `pages read from <board>`, `right jobs`, `seconds to the first relevant job`); a person it could hurt goes in a line `Moves: p<n> right jobs <before> → pending (1 run a side, same minute, usual difference <d>)`; the pair starts by itself on the next check."},
               'capped': lambda: {'kind': 'opened', 'verdict': 'unnamed', 'people': [],   # no people: a row with the failed tries' people would read as the same row (pair_row._place)
                                  'title': f'pair limit: {why}; ' + ('starts by itself once a place frees' if starts >= CAP[0] else 'start it by hand'),
                                  'summary': (f'{starts} pairs were started for this PR in the last {CAP[1]} hours (the most is {CAP[0]}; each pair takes 2 AI searches per person from the broker). '
@@ -219,5 +220,5 @@ def carried(gh, repo, last, sha):
     was = row_on(gh, repo, last['sha'])
     title = (was.get('title') or 'its pair ran').strip()
     red = was.get('conclusion') == 'failure'
-    return {'kind': 'carried', 'people': last.get('people', []), 'conclusion': 'failure' if red else 'neutral', 'title': f"ran on {last['sha'][:7]}, search files unchanged since: {title}"[:140],
-            'summary': f"The pair measured {last['sha'][:7]}; no file the search reads changed since, so its {'red stands' if red else 'numbers stand'} for {sha[:7]} (the PR comment holds the table)."}
+    return {'kind': 'carried', 'people': last.get('people', []), 'conclusion': 'failure' if red else 'neutral', 'title': title[:140],
+            'summary': f"Ran on {last['sha'][:7]}. The pair measured {last['sha'][:7]}; no file the search reads changed since, so its {'red stands' if red else 'numbers stand'} for {sha[:7]} (the PR comment holds the table)."}

@@ -38,7 +38,7 @@ import {rowOf as easyApplyRow} from '../easy-apply-words.js';
 import {signinLine} from '../linkedin-words.js';
 import {emailSetupCard} from './setup-email-card.js';
 import {plainError} from '../run-warnings.js';
-import {runningNow} from '../always-on-choice-words.js';
+import {runningNow, overviewRun} from '../always-on-choice-words.js';
 import {beforeOpen, onSettingsPage} from './open-hooks.js';
 
 // ---------- Settings: sub-pages (Overview, Application profile, Automation, Connections, Data & backup, Advanced) ----------
@@ -301,7 +301,7 @@ function renderKnown() {
   $('ov-cv').textContent = shared.state.settings.cvName || t('pagesCommon.noneYet');
   const chosen = kind => document.querySelector(`[data-schedule="${kind}"]`)?.selectedOptions[0]?.textContent || '';
   $('ov-search').textContent = chosen('search') || '—';
-  $('ov-cloud').textContent = shared.state.settings.cloud?.repo ? t('pagesShortSettings.m336', {"repo": shared.state.settings.cloud.repo}) : t('pagesSetup.offOpen');
+  [$('ov-cloud-label').textContent, $('ov-cloud').textContent] = overviewRun(shared);
   if (!$('ov-contact').firstChild) $('ov-contact').replaceChildren(stateLine(false, '', true));
   if (!$('ov-backup').textContent) $('ov-backup').replaceChildren(stateLine(false, '', true));
 }
@@ -328,6 +328,7 @@ export function showRunMode() {
   $('run-mode-text').textContent = repo ? t('pagesDynamicSessionReports.m380', {"repo": repo})
     : on ? `${t('helperFlow.scheduleOurs')}.` : t('pagesSetup.scheduledLocal');
   $('tz-note').textContent = t('pagesSetup.timeZone', {zone: Intl.DateTimeFormat().resolvedOptions().timeZone});
+  [$('ov-cloud-label').textContent, $('ov-cloud').textContent] = overviewRun(shared);   // also after each read of our servers' state
 }
 function renderDiagnostics({on, detail, checking, tone}) {
   const version = document.querySelector('[data-version]')?.textContent?.trim();
