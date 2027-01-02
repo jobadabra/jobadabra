@@ -63,7 +63,8 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
   const off = () => demo || !storeConsent.storeOn(env);
 
   async function once() {
-    if (off() || use.moving() || (now() < waitUntil && yes() === waitedOn)) return null;
+    if (off() || (now() < waitUntil && yes() === waitedOn)) return null;
+    if (use.moving()) { later(); return null; }   // asked again shortly: what asked for this round would else wait for the quarter-hour
     if (!use.agreed(storage)) { failed = false; say({stopped: null, ...(use.copyKept(storage) ? {} : {copiedAt: null})}); return null; }   // a yes to older words: nothing is sent, and the copy is still as old as it was
     const going = follow();
     try { return await round(going); } finally { going.end(); ended(); }   // `ended`: after every round, however it went
@@ -93,15 +94,14 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
 
   const seen = new Map();
   let soon = null;
+  const later = () => { clearTimeout(soon); soon = setTimeout(send, SOON_MS); soon.unref?.(); };
   /** What a screen shows changed (`value`: the new one): one push after a quiet SOON_MS, so a burst is one. The same value again asks for nothing; the quarter-hour stays the safety net. */
   function changed(name, value) {
     if (off() || !use.agreed(storage)) return;
     const mark = crypto.createHash('sha256').update(JSON.stringify(value ?? null)).digest('base64');
     if (seen.get(name) === mark) return;
     seen.set(name, mark);
-    clearTimeout(soon);
-    soon = setTimeout(send, SOON_MS);
-    soon.unref?.();
+    later();
   }
   // A change while a run is under way may have missed it: once that run ends, another goes (never two at once). A long wait after a refusal holds here too (once()).
   const send = () => (running ? running.then(send) : run());

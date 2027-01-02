@@ -48,6 +48,20 @@ test('while the data is being moved nothing is read or sent: our site refuses it
   assert.deepEqual(w.did, ['tables', 'lists', 'push']);
 });
 
+test('a round the move skipped goes soon after it, not at the next quarter-hour', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const w = rig(), tick = async () => { t.mock.timers.tick(SOON_MS); await new Promise(done => setImmediate(done)); };
+  let finish;
+  const move = oneAtATime(() => new Promise(done => { finish = done; }));
+  await w.run.run();
+  await tick();
+  assert.deepEqual(w.did, []);
+  finish();
+  await move;
+  await tick();
+  assert.deepEqual(w.did, ['tables', 'lists', 'push']);
+});
+
 test('a computer the site does not trust yet waits for hours', async () => {
   const w = rig({answer: {ok: false, reason: 'not trusted'}});
   await w.run.run();
