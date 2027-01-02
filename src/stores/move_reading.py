@@ -53,6 +53,11 @@ def _whole(table, row_id, was, read, once):
     return row, left
 
 
+def _sends(rows):
+    """{job id: (stage, date applied)}: what says whether it was sent."""
+    return {row['id']: (row.get('stage') or '', row.get('applied_on') or '') for row in rows}
+
+
 def _data(row):
     """An agent run's `fields.data`, {} when it is not an object."""
     data = (row.get('fields') or {}).get('data')
@@ -152,6 +157,13 @@ class Reading:
             self.unlisted.add(row_id)
         return not self.gone[row_id]
 
+    def sent_since(self):
+        """How many jobs the source now shows with another stage or date applied than this reading saw, new and gone ones too. By value, from the list alone:
+        edit times are told to the minute, so they can stand still over a change."""
+        table = self.stores.applications
+        now = _sends(map(move_fit.exact, getattr(table, 'listed', table.list)()))
+        return sum(now.get(job) != self.sends.get(job) for job in {*now, *self.sends})
+
     def texts(self):
         if 'texts' not in self.had:
             self.had['texts'] = self._texts()
@@ -182,6 +194,8 @@ class Reading:
             read = None if entity == 'applications' else self._reader(entity)   # a job's page is read whole in job()
             rows = _rows(self.stores, entity, self.known, functools.partial(self._seen, entity), read)
         self.listed.update(row['id'] for row in rows)
+        if entity == 'applications':
+            self.sends = _sends(rows)
         self.pages(entity, rows)
         if entity == 'agent_runs':
             self.left += [{'where': entity, 'kind': 'page_text', 'what': f'{_named_row(row)}: its field table could not be read, its words are kept with the record'}

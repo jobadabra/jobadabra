@@ -67,13 +67,12 @@ class NotionSaysGoneTests(unittest.TestCase):
         stores.applications.tracker._request = request
         return stores.gone('p1')
 
-    def test_only_a_missing_or_trashed_page_is_gone(self):
+    def test_only_an_archived_or_trashed_page_is_gone_and_a_404_says_nothing(self):
         refused = lambda code: urllib.error.HTTPError('u', code, 'x', {}, None)
-        self.assertTrue(self.answering(refused(404)))
         self.assertTrue(self.answering({'archived': True}))
         self.assertTrue(self.answering({'in_trash': True}))
         self.assertFalse(self.answering({'archived': False, 'in_trash': False}))
-        for error in (refused(500), refused(401), urllib.error.URLError('down')):
+        for error in (refused(404), refused(500), refused(401), urllib.error.URLError('down')):
             with self.assertRaises(type(error)):
                 self.answering(error)
 
@@ -106,6 +105,46 @@ class WrittenDuringTheCheckTests(Checked):
         self.assertEqual((held.applications.by_id(self.two)['stage'], held.applications.by_id(self.two)['applied_on']), ('Applied', '2027-01-02'))
         self.assertEqual([row['kind'] for row in held.events.list(app_id=self.two)], ['Applied'])
         self.assertEqual(done['counts']['events'], len(held.events.list()))
+
+    def test_a_job_sent_in_the_same_minute_as_its_last_edit_is_still_brought_over(self):
+        self.stamped()   # no write here changes a time: Notion tells them to the minute
+        job, done_once = self.home.applications, []
+        two = job.get('https://jobs.example.com/2')['id']
+
+        def report(entity, now, total, **how):
+            if entity == 'texts' and how.get('result') and not done_once:
+                done_once.append(job.update(two, {'stage': 'Applied', 'applied_on': '2027-01-02'}))
+        done = self.check(report=report)
+        self.assertTrue(done['ok'], done)
+        self.assertEqual(self.held().applications.by_id(two)['stage'], 'Applied')
+
+    def test_a_job_sent_after_the_late_look_stops_the_move(self):
+        self.stamped()
+        readings, written, real_reading, real_files = [], [], move.Reading.__init__, move._files
+        send = self.send_while_checking()
+
+        def reading(found, *args, **how):
+            readings.append(1)
+            real_reading(found, *args, **how)
+
+        def files(*args, **how):
+            if len(readings) == 2 and not written:   # the late reading has read the jobs
+                written.append(self.home.applications.update(self.two, {'stage': 'Interview'}))
+            return real_files(*args, **how)
+        with mock.patch.object(move.Reading, '__init__', reading), mock.patch.object(move, '_files', files):
+            done = self.check(report=send)
+        self.assertEqual((done['ok'], done.get('why'), done.get('differs')), (False, 'differs', {'applications': 1}), done)
+
+    def test_what_the_late_reading_brought_over_is_told_as_brought_over(self):
+        self.stamped()
+        send, told = self.send_while_checking(), {}
+
+        def report(entity, now, total, **how):
+            send(entity, now, total, **how)
+            if how.get('result'):
+                told[entity] = (now, total)
+        self.assertTrue(self.check(report=report)['ok'])
+        self.assertEqual((told['applications'][1], told['events'][1]), (1, 1), told)
 
     def test_nothing_written_meanwhile_is_one_reading(self):
         self.stamped()
