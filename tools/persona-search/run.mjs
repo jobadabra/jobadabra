@@ -15,6 +15,8 @@
 // Each press's row also has its funnel (funnel.py: employers picked, sites and boards read, web searches, jobs listed) for the search robot's alarm.
 // --beside: each press as the app runs it, with the job boards that refuse plain reading read beside it in Jobadabra's own headless Chrome (beside.mjs; Playwright's Chromium as
 //   the runtime); live only, so never with --replay. Each press's row gets headless_boards: {state, read, jobs, fits, of}.
+// --score-queue: after each press, the app's own scoring queue (lib/pipeline-tasks.js queueMax decides, up to 60 scores), before the jobs are counted; its lines go to run-<press>-queue.log and its
+//   time is not the press's. For the nightly random draw only. Why (3 Jan 2027, #5650): the draw counted 37 jobs in the places and 3 scored, where a person's app goes on to score the rest.
 // --first-only: stop after the first-jobs step (boards read, local jobs listed; ~6 min instead of 20-25): the discover, light run and scout steps are skipped (24 Oct 2026, the beyond-Moldova checks).
 // --judge: after each press, how many of the top 10 are right for the persona (judge.py, plan engine only; never on --engine api).
 // Writes <out>/<name>/draft.json, run-<press>.log and presses.jsonl (one JSON line per press: tools/persona-search/metrics.py + time).
@@ -156,6 +158,22 @@ function searchSummary(withCountries = true) {
   return {roles: (search.role_keywords || []).length, places, ...(withCountries ? {countries} : {})};
 }
 const failed = [];
+// The app's own reading of a search's lines and its own decision (lib/pipeline-tasks.js search), so the draw scores what a person's app would.
+const queue = process.argv.includes('--score-queue') ? {...await lib('pipeline-tasks.js'), ...await lib('pipeline-args.js')} : null;
+function hear(heard, line) {
+  if (!queue) return;
+  heard.left = queue.waitingOf(line) ?? heard.left;
+  heard.waits ||= queue.waitsOf(line);
+  heard.unusable ||= queue.answersUnusable(line);
+}
+async function scoreQueue(press, {left, waits, unusable}) {
+  const max = queue.queueMax({left, waits, scored: metrics().scored_in_places, stopped: unusable, ai: queue.aiReadyOf(storage)});
+  if (!max) { console.log(`${name}: no scoring queue after press ${press}: nothing waits`); return; }
+  const log = fs.createWriteStream(path.join(out, `run-${press}-queue.log`)), started = Date.now();
+  const {code} = await searchRun(storage, queue.scoreQueueArgs(storage, max), line => log.write(`${line}\n`), queue.triggerEnv('you'));
+  log.end();
+  console.log(`${name}: scoring queue after press ${press}: exit ${code} in ${Math.round((Date.now() - started) / 1000)} s (up to ${max} scores)`);
+}
 /** 'on' or 'off': whether this run's presses read EURES (src/features.py 'eures': --with-eures or JOBADABRA_EURES=1 turn it on, --without-eures off), written on each press row for gate.py. */
 const euresMode = () => !process.argv.includes('--without-eures') && (process.argv.includes('--with-eures') || process.env.JOBADABRA_EURES === '1') ? 'on' : 'off';
 const done = fs.existsSync(path.join(out, 'presses.jsonl')) ? fs.readFileSync(path.join(out, 'presses.jsonl'), 'utf8').trim().split('\n').filter(Boolean).length : 0;
@@ -170,17 +188,22 @@ for (let press = done + 1; press <= presses; press++) {
   // The paired benchmark switches only its own engine children; pipelineEnv intentionally drops inherited feature switches.
   const exec = (store, args, onLine, extraEnv = {}, options) => (firstOnly && calls++ > 0 ? Promise.resolve({code: 0})
     : searchRun(store, args, onLine, {...extraEnv, ...(process.argv.includes('--with-eures') ? {JOBADABRA_EURES: '1'} : {}), ...(process.argv.includes('--without-eures') ? {JOBADABRA_DISABLE: [extraEnv.JOBADABRA_DISABLE, 'eures'].filter(Boolean).join(',')} : {})}, options));
-  const onLog = line => log.write(`[${Math.round((Date.now() - started) / 1000)}s] ${line}\n`);
+  const heard = {left: 0, waits: false, unusable: false};
+  const onLog = line => { hear(heard, line); log.write(`[${Math.round((Date.now() - started) / 1000)}s] ${line}\n`); };
   const steps = () => searchSteps(storage, onLog, 'run', press === 1 ? 'first' : 'you', exec);
   const {code} = beside ? await beside.press(steps, onLog) : await steps();
   log.end();
+  const seconds = Math.round((Date.now() - started) / 1000);
+  const funnel = metrics('funnel.py', path.join(out, `run-${press}.log`), '--since', new Date(started).toISOString().slice(0, 19));
+  const ttfr = press === 1 ? metrics('ttfr.py', path.join(out, 'run-1.log')) : null;   // both are the search's own: read before its queue adds a run and scores
+  if (queue) await scoreQueue(press, heard);
   if (lent) (await import('./test-installs.mjs')).keep(storage.path('data'), lent);
   const crashes = metrics('crashes.py', path.join(out, `run-${press}.log`));   // a Traceback in the log: a step died, its numbers are thin
-  const row = {press, started: new Date(started).toISOString(), code, crashes, eures: euresMode(), ...(process.env.JOBADABRA_PERSONA_CODEX === '1' ? {billing: 'subscription'} : {}), seconds: Math.round((Date.now() - started) / 1000), ...metrics(), funnel: metrics('funnel.py', path.join(out, `run-${press}.log`), '--since', new Date(started).toISOString().slice(0, 19)),
+  const row = {press, started: new Date(started).toISOString(), code, crashes, eures: euresMode(), ...(process.env.JOBADABRA_PERSONA_CODEX === '1' ? {billing: 'subscription'} : {}), seconds, ...metrics(), funnel,
     search: searchSummary(),
     ...(changed ? {field_changed: changed} : {}),
     ...(beside ? {headless_boards: beside.last()} : {}),
-    ...(press === 1 ? {ttfr: metrics('ttfr.py', path.join(out, 'run-1.log'))} : {})};
+    ...(ttfr ? {ttfr} : {})};
   fs.appendFileSync(path.join(out, 'presses.jsonl'), `${JSON.stringify(row)}\n`);
   const verdict = process.argv.includes('--judge') && !api ? judged() : null;   // its own AI call, off the tape: a replay neither records nor needs it
   if (verdict) fs.writeFileSync(path.join(out, `judge-${press}.json`), JSON.stringify(verdict, null, 2));
