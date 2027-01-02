@@ -34,3 +34,10 @@ test('mail still waiting, or not read: nothing is called silent', async () => {
     assert.deepEqual(w.ran[0].args, ['src.notion.ledger', 'upkeep', '--no-silence']);
   }
 });
+
+test('once our servers mark the silence themselves, this Mac leaves that rule to them and still closes taken-down postings', async () => {
+  const w = world();
+  applyingNow([]);
+  await coveredUpkeep(w.storage, {...w.deps, theirs: () => true});
+  assert.deepEqual(w.ran[0].args, ['src.notion.ledger', 'upkeep', '--no-silence']);
+});

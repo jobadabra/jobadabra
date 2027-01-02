@@ -5,6 +5,9 @@ import * as hosted from './hosted-search.js';
 import {log as appLog} from './log.js';
 
 let last = null;   // the latest answer, so Activity and Runs show the servers' next search without a network call: {next, at}
+/** True when our servers themselves move silent applications to "No response" for this account (`marks_silence` on the schedule's answer; no server says it yet):
+ *  the one check on which this Mac stands down from that rule (lib/covered-upkeep.js), so the same change is not made twice. From the latest answer. */
+export const serversMarkSilence = () => !!last?.marksSilence;
 const FRESH_MS = 30 * 60 * 1000;
 let said = '';   // the slot the log last said this Mac stands down for; '' while it searches itself
 // Why (23 Dec 2026, A222, seen live): the Mac stood down at 08:10 and the log had no line, so a missing search could not be explained. Once per change, not at each 10-minute ask.
@@ -24,7 +27,7 @@ export async function serversRunSearch(storage, {schedule = hosted.schedule, han
   try {
     const got = await Promise.race([schedule(storage), new Promise(resolve => { timer = setTimeout(() => resolve(null), hangMs); })]);
     const covered = got?.state === 'on';   // the site says on, paused or off (Gitar on #5547: "off" counted as running, so nobody searched)
-    last = covered ? {next: got.next_run_at, at: Date.now()} : null;
+    last = covered ? {next: got.next_run_at, at: Date.now(), marksSilence: got.marks_silence === true} : null;
     say(log, covered ? String(got.next_run_at || 'no time given') : '');
     return covered;
   } catch { last = null; say(log, ''); return false; } finally { clearTimeout(timer); }
