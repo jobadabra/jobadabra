@@ -20,7 +20,7 @@ import urllib.error
 from pathlib import Path
 
 from .. import paths, sign_of_life
-from . import base, move_account, move_cvs, move_doubles, move_fit, move_known, move_own, move_since, open_stores, site_http
+from . import base, move_account, move_cvs, move_doubles, move_fit, move_flight, move_known, move_own, move_since, open_stores, site_http
 from .sqlite_rows import file_name
 
 ROWS = ('events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs')
@@ -41,33 +41,33 @@ def _silent(entity, done, total, reading=False, again=False):
     minutes at the finished part while the next one was read."""
 
 
-def _rows(stores, entity, known=None, seen=lambda done, total: None, then=lambda row: None):
+def _rows(stores, entity, known=None, seen=lambda done, total: None, read=None):
     """Every record whole, the oldest first (a store on this Mac lists them in the order they were written). A table whose list leaves something out says so
     with `whole(id)`: Notion's leaves out what is on a record's page. Why (1 Jan 2027, the first try on the stand-in): from the lists, both sides agreed
     that every interview had no transcript, and the move called itself complete."""
     table = getattr(stores, entity)
     found = table.list(active=None) if entity == 'employers' else getattr(table, 'listed', table.list)()
     if hasattr(table, 'whole'):
-        whole = []
-        for row in found:
-            whole.append(_whole(table, row['id'], known))
-            then(whole[-1])
+        whole, asked = [], ((row['id'], known and known.get(row['id'])) for row in found)
+        fetch = lambda page: _whole(table, page[0], page[1], read)
+        for (row_id, was), (row, left) in move_flight.ordered(asked, fetch, getattr(stores, 'at_once', 1)):
+            whole.append(row)
+            new = {**({} if was else {'row': row}), **({} if left is None else {'left': left})}
+            if known and new:   # in one go: a stopped reading never keeps a row without what else is on its page
+                known.keep(row_id, **new)
             seen(len(whole), len(found))
         found = whole
     found = [move_fit.exact(row) for row in found]
     return found[::-1] if entity in NEWEST_FIRST else found
 
 
-def _whole(table, row_id, known=None):
-    was = known and known.get(row_id)
-    if was:
-        return was['row']
-    row = table.whole(row_id)
+def _whole(table, row_id, was, read):
+    """A page to its end, as a worker fetches it: (the row with what is on its page, what else is there or None when `was` or nobody has it)."""
+    row = was['row'] if was else table.whole(row_id)
     if row is None:
         raise LookupError(f'{row_id} was listed and cannot be read')   # never taken for deleted: the move stops
-    if known:
-        known.keep(row_id, row=row)
-    return row
+    left = read(_without_page_text(move_fit.exact(row))) if read and 'left' not in (was or {}) else None
+    return row, left
 
 
 def _data(row):
@@ -144,7 +144,8 @@ class Reading:
         if tracker is None:
             yield
             return
-        tracker.on_rows = lambda count: self._seen(entity, count)
+        mine = threading.get_ident()
+        tracker.on_rows = lambda count: threading.get_ident() == mine and self._seen(entity, count)   # a worker's own lists are not the part's rows
         try:
             yield
         finally:
@@ -167,8 +168,8 @@ class Reading:
         self._start(entity)
         with self._listing(entity):
             self.known.look(entity)
-            # A row's page is read to its end right after its text, so a stopped reading keeps it (move_known.py)
-            rows = _rows(self.stores, entity, self.known, functools.partial(self._seen, entity), functools.partial(self._page_of, entity))
+            read = None if entity == 'applications' else self._reader(entity)   # a job's page is read whole in job()
+            rows = _rows(self.stores, entity, self.known, functools.partial(self._seen, entity), read)
         self.pages(entity, rows)
         if entity == 'agent_runs':
             self.left += [{'where': entity, 'kind': 'page_text', 'what': f'{_named_row(row)}: its field table could not be read, its words are kept with the record'}
@@ -190,26 +191,18 @@ class Reading:
     def _reader(self, entity):
         return getattr(getattr(self.stores, entity), 'left', None) or (self.typed.left if self.typed else None)
 
-    def _page_of(self, entity, row):
-        if entity != 'applications' and (left := self._reader(entity)):   # a job's page is read whole in job()
-            self._left(_without_page_text(move_fit.exact(row)), left)
-
     def pages(self, entity, rows):
         """What is on the rows' own pages and in none of their fields. Every row, a double too: each has a page of its own."""
         left = self._reader(entity)
-        for at, row in enumerate(rows if left and entity != 'applications' else (), 1):   # a job's page is read whole in job()
-            self._leave(' · '.join(filter(None, (row.get('title') or row.get('name') or row.get('kind'), row.get('company'), row.get('at')))) or entity, [*self._left(_without_page_text(row), left), *self.columns.get(row['id'], ())])
+        asked = ((row, self.known.get(row['id']) or self.known.now.get(row['id'], {})) for row in rows if left and entity != 'applications')   # a job's page is read whole in job()
+        fetch = lambda page: page[1]['left'] if 'left' in page[1] else left(_without_page_text(page[0]))
+        for at, ((row, was), found) in enumerate(move_flight.ordered(asked, fetch, getattr(self.stores, 'at_once', 1)), 1):
+            if 'left' not in was:
+                self.known.keep(row['id'], left=found)
+            self._leave(' · '.join(filter(None, (row.get('title') or row.get('name') or row.get('kind'), row.get('company'), row.get('at')))) or entity, [*found, *self.columns.get(row['id'], ())])
             if pictures := self.known.pictures(row['id']):
                 self.left.append({'where': entity, 'kind': 'page_files', 'what': f"{_named_row(row)}: {pictures} pictures or files stay on its page in Notion, https://www.notion.so/{row['id'].replace('-', '')}"})
             self._seen(entity, at, len(rows))
-
-    def _left(self, row, read):
-        was = self.known.get(row['id']) or self.known.now.get(row['id'], {})
-        if 'left' in was:
-            return was['left']
-        left = read(row)
-        self.known.keep(row['id'], left=left)
-        return left
 
     def job(self, row):
         """() -> (sections, files) of a job, its files under names every system can write; and their fingerprint, known or read now."""

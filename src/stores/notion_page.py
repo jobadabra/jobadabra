@@ -78,7 +78,9 @@ def beyond(tracker):
 
 
 class Noted:
-    """What the store's pages showed while they were read, for the move: a mixin of NotionStores."""
+    """What the move needs of a Notion source, a mixin of NotionStores: what its pages showed while they were read, and how many may be asked for at once."""
+
+    at_once = 4   # pages in flight (move_flight.py); the shared pace still holds them to Notion's limit
 
     def files_seen(self):
         """The pictures and files read on pages so far (files_seen above)."""

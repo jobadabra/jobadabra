@@ -16,7 +16,7 @@ def answered():
     global _last
     if _last is not None and time.monotonic() - _last >= float(os.environ.get('JOBADABRA_SIGN_OF_LIFE_S') or EVERY_S):   # the variable: a test's small limits
         _last = time.monotonic()
-        print('working', flush=True)
+        print('working\n', end='', flush=True)   # one write: answers arrive on several threads (move_flight.py)
 
 
 @contextlib.contextmanager

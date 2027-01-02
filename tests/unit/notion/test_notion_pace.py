@@ -48,6 +48,20 @@ class SharedPaceTest(unittest.TestCase):
             pace.calm_until(self.token, 1_002_000)
             self.assertEqual(pace.claim(self.token), 1_002_000)
 
+    def test_a_429_told_while_a_request_waits_for_its_turn_holds_that_request_too(self):
+        now, waits = [1000.0], []
+
+        def sleep(seconds):
+            waits.append(round(seconds, 3))
+            now[0] += seconds
+            if len(waits) == 1:   # meanwhile another request is answered 429
+                pace.calm_until('t', 1005.0 * 1000)
+        with mock.patch.object(pace, 'clock', lambda: now[0]), mock.patch.object(pace, 'GAP_MS', 340):
+            pace.claim('t')
+            pace.wait_turn('t', sleep)
+        self.assertGreaterEqual(now[0], 1005.0)
+        self.assertEqual(len(waits), 2)
+
     def test_same_file_as_the_app(self):
         # desktop/lib/notion-pace.js: <tmp>/jobadabra-notion-<sha256(token)[:12]>.pace
         self.assertRegex(os.path.basename(pace.pace_file('abc')), r'^jobadabra-notion-ba7816bf8f01\.pace$')

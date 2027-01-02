@@ -63,9 +63,7 @@ class Known:
                 found['beyond'] = True
             self.now[row_id] = {**self.now.get(row_id, {}), 'stamp': self.stamps[row_id], 'at': self.at, **found}
             if self.part and time.monotonic() - self._parted >= PART_EVERY_S:
-                # The earlier reading's pages not reached yet stay: `get` asks their last edit again. A row without its `left` is not yet read to the end: what else
-                # is on its page may say it must always be read again.
-                self.part({key: was for key, was in {**self.before, **self.now}.items() if 'row' not in was or 'left' in was})
+                self.part({**self.before, **self.now})   # the earlier reading's pages not reached yet stay: `get` asks their last edit again
                 self._parted = time.monotonic()
 
 

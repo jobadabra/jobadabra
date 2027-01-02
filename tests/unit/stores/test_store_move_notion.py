@@ -1,4 +1,5 @@
 """Moving home from Notion to this Mac (src/stores/move.py), from the Notion stand-in with made-up data: what is on the pages comes too, and Notion is only read."""
+import threading
 import http.client
 import io
 import json
@@ -166,13 +167,30 @@ class MoveFromNotionTests(unittest.TestCase):
         run = self.fill({'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': 'Salary left'}}]}})
         parts = []
         with mock.patch.object(move_known, 'PART_EVERY_S', 0), mock.patch.object(move_known, 'MARGIN_S', -3600):
-            with mock.patch.object(move.Reading, '_left', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            with mock.patch.object(notion_page.TypedByHand, 'left', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
                 self.move(part=lambda found: parts.append(dict(found)))
             self.assertNotIn(run, [row_id for found in parts for row_id in found])
             parts.clear()
             self.assertTrue(self.move(part=lambda found: parts.append(dict(found)))['ok'])
         self.assertTrue(any(run in found for found in parts))
         self.assertEqual([e for found in parts for e in found.values() if 'row' in e and 'left' not in e], [])
+
+    def test_pages_asked_several_at_once_are_kept_as_when_asked_one_by_one(self):
+        said = lambda text: {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': text}}]}}
+        runs = [self.fill(said(f'Left {n}'), url=f'{URL}?fill={n}') for n in range(12)]
+        kept, threads, real = [], set(), notion_page.TypedByHand.left
+
+        def left(typed, row):
+            threads.add(threading.get_ident())
+            return real(typed, row)
+        with mock.patch.object(notion_page.TypedByHand, 'left', left), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            done = self.move(keep=kept.append)
+            self.assertNotIn(threading.get_ident(), threads)
+            with mock.patch.object(type(self.notion), 'at_once', 1):
+                again = self.move(keep=kept.append, begun=True)
+        self.assertTrue(done['ok'] and again['ok'], (done, again))
+        self.assertEqual([done[key] for key in ('counts', 'left', 'joined')], [again[key] for key in ('counts', 'left', 'joined')])
+        self.assertEqual({run: kept[0].now[run] | {'at': 0} for run in runs}, {run: kept[-1].now[run] | {'at': 0} for run in runs})
 
     def test_the_last_comparison_reads_only_the_pages_changed_since_and_misses_nothing(self):
         kept = []
