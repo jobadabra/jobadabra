@@ -30,6 +30,7 @@ class Known:
 
     def __init__(self, before=None, stamps=None, clock=time.time, files=None, beyond=None):
         self.before, self.stamps, self.now, self.at = before or {}, {}, {}, clock()
+        self.first = {}   # {page id: last edit} of pages already read when their table is looked at: the earlier time counts
         self._ask, self._files, self._beyond = stamps, files, beyond
         self.part, self._parted = None, time.monotonic()   # `part(found)`: keeps what was read so far
 
@@ -45,7 +46,8 @@ class Known:
     def look(self, entity):
         """The last edit of every page of a table, asked before its pages are read."""
         if self._ask:
-            self.stamps.update(self._ask(entity))
+            found = self._ask(entity)
+            self.stamps.update(found, **{page: stamp for page, stamp in self.first.items() if page in found})
 
     def get(self, row_id):
         """What was found on this page, or None when it must be read."""

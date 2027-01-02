@@ -278,8 +278,9 @@ def text_page(store, name):
     return markdown, page.left(markdown), page.files()
 
 
-def own_columns(stores):
-    """Columns a person added to one of our tables and filled in: {page id: ["column: value"]}. The store has no place for them: they go to the notes."""
+def own_columns(stores, seen=None):
+    """Columns a person added to one of our tables and filled in: {page id: ["column: value"]}. The store has no place for them: they go to the notes.
+    `seen`: filled with {page id: last edit} as these words were read, so that the look after the move (move_since.py) counts an edit made from here on."""
     found, jobs = {}, {}
     for spec_name, entity in (('NOTION_APPLICATIONS_DB', 'applications'), ('NOTION_EVENTS_DB', 'events'), ('NOTION_MATCHES_DB', 'matches'),
                               ('NOTION_INTERVIEWS_DB', 'interviews'), ('NOTION_EMPLOYERS_DB', 'employers')):
@@ -287,6 +288,8 @@ def own_columns(stores):
         ours = {*spec['columns'], *(spec.get('retired') or ())}
         for page in stores.applications.tracker.query_database(getattr(stores, entity).database_id):
             mine = [f'{column}: {value}' for column, value in values(page) if column not in ours]
+            if seen is not None:
+                seen[page['id']] = page.get('last_edited_time') or ''
             if entity == 'applications':
                 jobs[page['id']] = dict(values(page))
             elif entity == 'events':

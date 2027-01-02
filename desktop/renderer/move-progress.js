@@ -1,4 +1,4 @@
-// What "Moving your data" shows while it runs: how far the whole move is, its four steps with what is finished, the part it works on, and the time (renderer/move-data.js puts it in the window).
+// What "Moving your data" shows while it runs: how far the whole move is, its three steps with what is finished, the part it works on, and the time (renderer/move-data.js puts it in the window).
 // Why (2 Jan 2027, the owner's first real move): "seems stuck or at least not providing enough live updates", then "looks like process started from scratch".
 // Invariant: the line under the bar is never empty. The numbers come from lib/move-story.js. Guard: test/unit/renderer/move-progress.test.js.
 import '../i18n/screens-pages.js';
@@ -7,9 +7,12 @@ import {el} from './components.js';
 import {icon} from './icons.js';
 
 const say = (key, values) => t(`pagesMoveData.${key}`, values);
-const STEPS = ['stepCopy', 'stepFiles', 'stepAgain', 'stepLast'];   // lib/move-story.js STEPS
+const STEPS = ['stepCopy', 'stepFiles', 'stepLast'];   // lib/move-story.js STEPS
 const MARKS = {done: 'check-circle', now: 'refresh', waiting: 'clock'};
 const QUIET_MS = 20_000, SILENT_MS = 60_000;   // no new count for so long: the last answer is told; no answer either: that is told
+
+/** "Step 2 of 3", beside the window's title. */
+export const stepCount = story => say('stepOf', {step: (story?.step || 0) + 1, count: STEPS.length});
 
 /** What it works on, in one line, from the moment a part's reading starts. */
 export function stepWords(story) {
@@ -54,7 +57,7 @@ export function progressView({clock = Date.now, every = setInterval, clear = cle
   const draw = ({story: told = null, since = 0, lead: words = ''}) => {
     const now = told?.percent || 0, at = told?.step || 0;
     story = told;
-    lead.textContent = at === 2 ? say('onlyChanges') : words;   // everything is copied by then: "Copying" would say it began again
+    lead.textContent = words;
     percent.textContent = `${now}%`; track.setAttribute('aria-valuenow', String(now)); fill.style.width = `${now}%`;
     what.textContent = stepWords(told);
     track.setAttribute('aria-valuetext', `${now}%, ${what.textContent}`);

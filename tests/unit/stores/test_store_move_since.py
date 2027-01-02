@@ -2,7 +2,7 @@
 import types
 import unittest
 
-from src.stores import move_since
+from src.stores import move_since, move_known
 
 
 class MoveSinceTests(unittest.TestCase):
@@ -25,6 +25,16 @@ class MoveSinceTests(unittest.TestCase):
         self.assertIsNone(move_since.changed(stores, before))
         pages['applications']['a'] = '11:00'
         self.assertEqual(move_since.changed(stores, before), 1, 'what was seen is still told')
+
+
+class ReadBeforeTheLookTests(unittest.TestCase):
+    def test_an_edit_between_reading_a_persons_own_columns_and_the_look_at_their_table_is_counted_afterwards(self):
+        """The columns a person added are read first; edited before the table's times were asked, the new words were neither copied nor ever told."""
+        known = move_known.Known(stamps=lambda entity: {'p1': '2027-01-02T10:05:00.000Z', 'p2': '2027-01-02T10:00:00.000Z'})
+        known.first['p1'] = '2027-01-02T10:00:00.000Z'   # as own_columns saw it, before the person's edit of 10:05
+        known.first['gone'] = '2027-01-02T09:00:00.000Z'
+        known.look('matches')
+        self.assertEqual(known.stamps, {'p1': '2027-01-02T10:00:00.000Z', 'p2': '2027-01-02T10:00:00.000Z'})
 
 
 if __name__ == '__main__':

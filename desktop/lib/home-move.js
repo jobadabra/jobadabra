@@ -28,8 +28,8 @@ export function cannotMove(storage) {
 }
 
 /** One copy and comparison `from` a store `to` another. `own`: a file that says what of the app's folder goes too; `env`: for this run. `ahead`: the folder of a reading made before the move. `rounds`: how many comparisons at most (0: the engine's own). -> the engine's answer, or {ok: false, why: 'stopped'} when it gave none. */
-export async function pass(storage, run, onProgress, {from = 'notion', to = 'sqlite', own = '', env = {}, ahead = '', rounds = 0, strays = pipelineRun.endStrays} = {}) {
-  const args = ['src.stores.move', '--from', from, '--to', to, '--folder', storage.path(FOLDER), ...(own ? ['--own', own] : []), ...(ahead ? ['--ahead', ahead] : []), ...(rounds ? ['--rounds', String(rounds)] : [])];
+export async function pass(storage, run, onProgress, {from = 'notion', to = 'sqlite', own = '', env = {}, ahead = '', rounds = 0, check = false, strays = pipelineRun.endStrays} = {}) {
+  const args = ['src.stores.move', '--from', from, '--to', to, '--folder', storage.path(FOLDER), ...(own ? ['--own', own] : []), ...(ahead ? ['--ahead', ahead] : []), ...(rounds ? ['--rounds', String(rounds)] : []), ...(check ? ['--check'] : [])];
   // What stays behind and the joined jobs are named in the answer: the person's data, so it goes to no log (privateOutput), and the progress is read from it here.
   let rest = '';
   const onText = text => {

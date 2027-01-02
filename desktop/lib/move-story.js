@@ -6,9 +6,9 @@
 // [the engine's part, its name in the window, its share of one look], in the order the engine goes through them (src/stores/move.py _rounds).
 const PARTS = [['account', 'account', 3], ['applications', 'applications', 12], ['matches', 'matches', 16], ['events', 'other', 5], ['interviews', 'other', 5], ['insights', 'other', 6], ['employers', 'other', 6],
   ['agent_runs', 'other', 20], ['cron_runs', 'other', 6], ['texts', 'texts', 3], ['cvs', 'files', 6], ['files', 'files', 6], ['job_files', 'jobFiles', 6]];
-export const STEPS = ['copy', 'files', 'again', 'last'];
+export const STEPS = ['copy', 'files', 'last'];
 const FILES_FROM = PARTS.findIndex(([entity]) => entity === 'cvs');
-const STRETCH = [[0, 60], [60, 70], [70, 85], [85, 99]];   // of the bar, for each step
+const STRETCH = [[0, 70], [70, 85], [85, 99]];   // of the bar, for each step
 const PACE_MS = 20_000, WINDOW_MS = 60_000, WORTH_MS = 60_000;   // a pace is measured over 20 s to 2 min; less than a minute left is not worth a line
 
 const weigh = (from, to) => PARTS.slice(from, to).reduce((sum, [, , weight]) => sum + weight, 0);
@@ -22,7 +22,7 @@ function shareOf({done, total, reading, sending}) {
 }
 
 /** One move's story. `stage('copying' | 'checking')` and `step(what pass() told)` go in; `now()` is what the window shows:
- * {percent, step: 0-3, part, verb: 'reading' | 'moving' | 'sending' | 'waits' | '', done, total, finished: [[[name, count]] for each of the first two steps], movedAt, aliveAt, dueAt}. */
+ * {percent, step: 0-2, part, verb: 'reading' | 'moving' | 'sending' | 'waits' | '', done, total, finished: [[[name, count]] for each step before the last check], movedAt, aliveAt, dueAt}. */
 export function moveStory({clock = Date.now} = {}) {
   let state = 'copying', at = -1, turn = 0, copied = false, percent = 0, step = 0, shown = {part: '', verb: '', done: 0, total: 0}, movedAt = clock(), aliveAt = movedAt, dueAt = 0, pace = null;
   const counts = new Map();   // the engine's part → how many, from the first look only: the later ones go through the same again
@@ -38,12 +38,13 @@ export function moveStory({clock = Date.now} = {}) {
 
   const place = told => {
     const first = turn === 0 && !told.again && (state === 'copying' || !copied);
-    step = first ? (at >= FILES_FROM ? 1 : 0) : state === 'checking' ? 3 : 2;
+    step = first ? (at >= FILES_FROM ? 1 : 0) : STEPS.length - 1;
     const [from, to] = STRETCH[step], begin = step === 1 ? FILES_FROM : 0, end = step === 0 ? FILES_FROM : PARTS.length;
     const inside = (weigh(begin, at) + PARTS[at][2] * shareOf(told)) / weigh(begin, end);
-    const looks = first ? 0 : Math.max(0, state === 'copying' || !copied ? turn - 1 : turn);   // how many looks there will be is not known: each takes half of what is left of its step
-    const low = to - (to - from) / 2 ** looks, wide = first ? to - from : (to - low) / 2;
-    percent = Math.max(percent, Math.min(99, Math.floor((first ? from : low) + inside * wide)));
+    const looks = first ? 0 : Math.max(0, state === 'copying' || !copied ? turn - 1 : turn);   // the last check is one look; one begun again (a press on the iPhone, the way back) takes
+    const reach = count => to - (to - from) / 4 ** count;   // three quarters of what is left, so the number still moves
+    const low = first ? from : reach(looks), wide = first ? to - from : reach(looks + 1) - low;
+    percent = Math.max(percent, Math.min(99, Math.floor(low + inside * wide)));
     return first;
   };
 
@@ -51,7 +52,7 @@ export function moveStory({clock = Date.now} = {}) {
     stage(next) {
       if (next === 'checking' && state === 'checking') turn++;   // a press on the iPhone began the last check again
       else turn = 0;
-      if (next === 'checking' && state === 'copying') { copied = at >= 0; if (copied) { step = 3; percent = Math.max(percent, STRETCH[3][0]); } }
+      if (next === 'checking' && state === 'copying') { copied = at >= 0; if (copied) { step = STEPS.length - 1; percent = Math.max(percent, STRETCH[step][0]); } }
       [state, at, pace, dueAt, movedAt, aliveAt] = [next, -1, null, 0, clock(), clock()];
       shown = {part: '', verb: '', done: 0, total: 0};
     },

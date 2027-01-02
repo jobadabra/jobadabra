@@ -6,7 +6,7 @@ import {t} from '../i18n/index.js';
 import {el} from './components.js';
 import {askConsent, askPart} from './consent-ask.js';
 import {icon} from './icons.js';
-import {progressView} from './move-progress.js';
+import {progressView, stepCount} from './move-progress.js';
 
 const say = (key, values) => t(`pagesMoveData.${key}`, values);
 const FACTS = [['elsewhere', 'alert'], ['time', 'clock']], BACK_FACTS = [['backOnly', 'alert'], ['backPause', 'clock']];
@@ -46,8 +46,10 @@ export function viewOf({state, story = null, files = [], names = [], back = fals
   const tick = back ? '' : 'elsewhereBox';   // every time a move starts or goes on: another computer may have been started since
   const word = toward(back);
   if (state === 'copying' || state === 'checking') {
-    live.draw({story, since, lead: state === 'copying' ? word('copying') : say('checking')});
-    return {title: word('title'), stays: state === 'checking', runs: true, body: [...live.nodes, ...(state === 'checking' && !back ? [el('p', 'muted small', say('quitSafe'))] : [])],
+    // Comparing again before the switch, as the way back does: everything is copied by then, and "Copying" would say it began again.
+    const copying = story?.step === 2 ? say('onlyChanges') : word('copying');
+    live.draw({story, since, lead: state === 'copying' ? copying : say('checking')});
+    return {title: word('title'), count: stepCount(story), stays: state === 'checking', runs: true, body: [...live.nodes, ...(state === 'checking' && !back ? [el('p', 'muted small', say('quitSafe'))] : [])],
       foot: state === 'checking' ? [] : [['hide', 'secondary', 'close']]};
   }
   const own = back && refused ? say('backRefusedLead') : '';   // a refused move: the copy on our servers goes, so the way back's usual words are not true
@@ -60,11 +62,12 @@ export function viewOf({state, story = null, files = [], names = [], back = fals
 
 /** The window over a move: `start()` begins it and resolves to its answer; `draw(now)` shows where it is. */
 export function moveWindow({start, drop}) {
-  const dialog = el('dialog', 'save-dialog panel-dialog move-dialog'), heading = el('h2'), body = el('div', 'move-body'), foot = el('div', 'dialog-foot'), head = el('div', 'dialog-head'), mark = el('span');
+  const dialog = el('dialog', 'save-dialog panel-dialog move-dialog'), heading = el('h2'), body = el('div', 'move-body'), foot = el('div', 'dialog-foot'), head = el('div', 'dialog-head'), mark = el('span'), count = el('span', 'muted small move-count');
+  count.setAttribute('aria-live', 'polite'); count.setAttribute('aria-atomic', 'true');   // read when the step changes: it is written only then (draw)
   heading.id = 'move-data-title'; heading.setAttribute('tabindex', '-1'); heading.setAttribute('autofocus', ''); dialog.setAttribute('aria-labelledby', heading.id); body.setAttribute('role', 'status');
   const cross = button('', 'icon-button', () => dialog.close());
   cross.title = t('pagesCommon.close'); cross.setAttribute('aria-label', t('pagesCommon.close')); cross.append(icon('close'));
-  head.append(mark, heading, cross); dialog.append(head, body, foot);
+  head.append(mark, heading, count, cross); dialog.append(head, body, foot);
   const live = progressView();
   let running = '', stays = false, ticked = false;   // the move there starts and goes on only after the person's tick (owner, 2 Jan 2027): an older or other computer cannot be stopped from here
   // As busy-dialog.js: Chromium can take a second Escape after the first was stopped, so a close that gets through opens it again.
@@ -79,6 +82,8 @@ export function moveWindow({start, drop}) {
     if (!view.runs) live.stop();
     body.setAttribute('aria-live', view.runs ? 'off' : 'polite');   // a count that changes every second is not read aloud; how it ended is
     ({stays = false} = view);
+    const step = view.count || '';
+    if (count.textContent !== step) count.textContent = step;
     if (same) return;   // only the numbers changed, and they are drawn: the window's nodes stay, so its movement goes on
     if (!view.tick) ticked = false;   // it ran, or ended: the next try asks afresh
     const [glyph, tone] = MARKS[now.state] || MARKS.copying;

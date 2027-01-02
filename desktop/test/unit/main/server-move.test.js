@@ -191,12 +191,12 @@ test('what stayed behind is in the log as counts by table and kind, never a name
     {'applications.cv_not_fetched': 1, 'agent_runs.page_files': 2, 'profile.text': 1, 'other.text': 1});
 });
 
-// Why (2 Jan 2027, the owner's move): the app's own mail checks and searches wrote to Notion all through the copy, so its comparisons kept finding a change.
-test('the copy in the open reads twice at most; the comparison in the pause keeps all its rounds', async () => {
+// Why (2 Jan 2027, the owner): "There should be at most 1 check after the move is done. And that's it."
+test('one copy in the open with no comparing round, then one check in the pause', async () => {
   const storage = home(), {asked, options} = world(storage, {passes: [{ok: false, why: 'differs'}, DONE]});
   assert.equal((await moveToOurServers(storage, options)).ok, true);
   const rounds = args => args.includes('--rounds') ? args[args.indexOf('--rounds') + 1] : undefined;
-  assert.deepEqual(asked.map(each => [each.paused, rounds(each.args)]), [[false, '2'], [true, undefined]]);
+  assert.deepEqual(asked.map(each => [each.paused, rounds(each.args), each.args.includes('--check')]), [[false, '1', false], [true, undefined, true]]);
 });
 
 test('what was read ahead goes to every pass of the move, and is deleted with the half copy once the move is done', async () => {

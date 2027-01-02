@@ -96,6 +96,7 @@
 .move-body > p { margin: 0; }
 .move-body .dialog-part:first-child { padding-top: 0; }
 .move-body .dialog-part:last-child { padding-bottom: 0; }
+.move-count { white-space: nowrap; }
 .move-percent { font-size: var(--fs-display); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .move-bar { position: relative; height: var(--sp-2); border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
 .move-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--info); transition: width .5s; }

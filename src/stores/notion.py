@@ -459,8 +459,8 @@ class NotionStores(notion_page.Noted, base.Stores):
     def typed_by_hand(self):
         return notion_page.TypedByHand(self.applications.tracker)
 
-    def own_columns(self):
-        return notion_page.own_columns(self)
+    def own_columns(self, seen=None):
+        return notion_page.own_columns(self, seen)
 
     def pipeline_page(self, heading, blocks):
         """Notion only, no entity of the interface: the section under `heading` on the 🎯 Pipeline page (src/notion/funnel.py writes its

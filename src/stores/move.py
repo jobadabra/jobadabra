@@ -27,6 +27,7 @@ ROWS = ('events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_run
 ENTITIES = ('texts', 'applications', 'matches', *ROWS)
 JOB_FIELDS = {'events': ('app_id',), 'interviews': ('app_id',), 'cron_runs': ('application',)}   # fields that name a job by its id
 ROUNDS = 4   # the copy, and a few more for what changed meanwhile; a source that never rests is an incomplete move
+CHECK = 3   # the one check: what it found is written, confirmed from the account (what differs sent once more), and confirmed again
 TEXT_VARIABLES = ('JOBADABRA_PROFILE_FILE', 'JOBADABRA_ANSWERS_FILE', 'JOBADABRA_KNOWLEDGE_FILE')
 MARKER = 'moving-home.json'
 CACHE = 'cache'   # --from cache: this computer's copy of the account, as it is (lib/server-move-back.js fromThisCopy)
@@ -118,12 +119,13 @@ class Reading:
 
     def __init__(self, stores, before=None, texts=None, report=_silent):
         self.report, self.told = report, (False, 0)
+        self.had, self.marks, self.parts = {}, {}, {}   # what was read, so that the check's confirmation asks nothing of the source again
         self.stores, self.left, self.joined, self.notes, self.files = stores, [], [], [], []
         self.posting = texts   # move_account.postings when the target is the account, else None
         self.known = move_known.Known(before, getattr(stores, 'stamps', None), files=getattr(stores, 'files_seen', None), beyond=getattr(stores, 'beyond', None))
         self.made_of, self.now, self.jobs = {}, {}, []
         self.typed = stores.typed_by_hand() if hasattr(stores, 'typed_by_hand') else None
-        self.columns = stores.own_columns() if hasattr(stores, 'own_columns') else {}
+        self.columns = stores.own_columns(self.known.first) if hasattr(stores, 'own_columns') else {}
 
     def _leave(self, where, what):
         self.notes.extend(f'**{where}**\n\n{item}' for item in what)
@@ -154,6 +156,16 @@ class Reading:
             del tracker.on_rows
 
     def texts(self):
+        if 'texts' not in self.had:
+            self.had['texts'] = self._texts()
+        return self.had['texts']
+
+    def rows(self, entity):
+        if entity not in self.had:
+            self.had[entity] = self._table(entity)
+        return self.had[entity]
+
+    def _texts(self):
         """Read last: the Profile ends with the notes of every other page."""
         self._start('texts')
         self.known.look('texts')   # only for after the move (move_since.py): the texts themselves are read every time
@@ -166,7 +178,7 @@ class Reading:
         found['profile'] = _noted(found['profile'], self.notes, '## ')
         return {name: move_fit.lines(text) for name, text in found.items()}
 
-    def rows(self, entity):
+    def _table(self, entity):
         self._start(entity)
         with self._listing(entity):
             self.known.look(entity)
@@ -207,7 +219,10 @@ class Reading:
             self._seen(entity, at, len(rows))
 
     def job(self, row):
-        """() -> (sections, files) of a job, its files under names every system can write; and their fingerprint, known or read now."""
+        """() -> (sections, files) of a job, its files under names every system can write; and their fingerprint, known or read now.
+        Asked again (the check's confirmation), only what `wrote` kept is there: a job nothing was written for has no parts here."""
+        if row['id'] in self.marks:
+            return (lambda: self.parts.get(row['id'])), self.marks[row['id']]
         ids = self.made_of[row['id']]
         was = [self.known.get(app_id) for app_id in ids]
         if all(was) and was[0].get('made_of') == ids:
@@ -217,12 +232,16 @@ class Reading:
                 for app_id in ids:
                     self.known.keep(app_id, parts=_parts_print(*parts))
                 return parts
+            self.marks[row['id']] = was[0]['parts']
             return again, was[0]['parts']
         parts = self._job_parts(row)
-        mark = _parts_print(*parts)
+        mark = self.marks[row['id']] = _parts_print(*parts)
         for app_id in ids:
             self.known.keep(app_id, made_of=ids, parts=mark)
         return lambda: parts, mark
+
+    def wrote(self, row_id, parts):
+        self.parts[row_id], self.marks[row_id] = parts, _parts_print(*parts)
 
     def _job_parts(self, row):
         """(sections, files) of its pages, what no section holds in its notes."""
@@ -263,6 +282,8 @@ def _copy_changed(reading, target, entity, have, report, kept=frozenset()):
         if have.get(key) != _print(entity, row, [mark] if read else ()):
             changed += 1
             parts = read() if read else None
+            if parts:
+                reading.wrote(row['id'], parts)
             table.place(row)
             if parts and key in have:   # never dropped and made anew: the account deletes no job it holds a send record of, and would keep its own older values (Scout feed coverage, 1 Jan 2027)
                 table.only(key, parts[0], [name for name, _, _ in parts[1]])
@@ -309,11 +330,12 @@ def is_empty(stores):
     return not any(prints(stores, 'texts')) and not any(_rows(stores, entity) for entity in ENTITIES if entity != 'texts')
 
 
-def move(source, target, begun=False, report=_silent, before=None, keep=lambda known: None, own=None, jobs_db=None, part=None, rounds=ROUNDS):
+def move(source, target, begun=False, report=_silent, before=None, keep=lambda known: None, own=None, jobs_db=None, part=None, rounds=ROUNDS, check=False):
     """-> {ok: True, counts: {entity: n}, joined, left} when a whole comparison found both the same; else {ok: False, why, …}. The source is as it was.
     `before`: what an earlier run's `keep` was given (move_known.py): pages unchanged since are not read again.
     `own`: what lies only in the app's folder (move_own.Own), compared like the rest. `jobs_db`: this computer's job data, for the postings' texts.
-    `report`: see `_silent`. `rounds`: how many comparisons at most. `part`: given what was read so far while a reading runs, so a stopped one is not paid again (move_known.py).
+    `report`: see `_silent`. `rounds`: how many comparisons at most.
+    `check`: the source is read once; what that brings over is confirmed from the target alone, and never read from the source a second time. `part`: given what was read so far while a reading runs, so a stopped one is not paid again (move_known.py).
     `joined`: jobs that were there more than once. `left`: what could not come, each named."""
     if hasattr(source, 'every_database') and not source.every_database():
         return {'ok': False, 'why': 'notion ids'}
@@ -322,8 +344,8 @@ def move(source, target, begun=False, report=_silent, before=None, keep=lambda k
     try:
         if move_account.is_account(source):
             with move_account.apart(source) as reading:
-                return _rounds(reading, target, report, before, keep, own, jobs_db, live=source, part=part, rounds=rounds)
-        return _rounds(source, target, report, before, keep, own, jobs_db, part=part, rounds=rounds)
+                return _rounds(reading, target, report, before, keep, own, jobs_db, live=source, part=part, rounds=rounds, check=check)
+        return _rounds(source, target, report, before, keep, own, jobs_db, part=part, rounds=rounds, check=check)
     except move_own.TooBig as big:
         return {'ok': False, 'why': 'too big', 'files': big.names}
 
@@ -333,31 +355,34 @@ def _files(target, own, report):
     return (own.copy(target, report) if own else 0) + (move_own.job_files_up(target, report) if move_account.is_account(target) else 0)
 
 
-def _rounds(source, target, report, before, keep, own, jobs_db, live=None, part=None, rounds=ROUNDS):
+def _rounds(source, target, report, before, keep, own, jobs_db, live=None, part=None, rounds=ROUNDS, check=False):
     texts = move_account.postings(jobs_db or paths.jobs_db()) if move_account.is_account(target) else None
     refused = sum(move_account.put_refused_aside(stores) for stores in (live, target) if stores and move_account.is_account(stores))
-    sent = set()
-    for _round in range(rounds):
+    sent, reading = set(), None
+    for _round in range(CHECK if check else rounds):
         if move_account.is_account(target):
             sent.update(move_account.sent_ones(target))
-        tell = functools.partial(report, again=_round + 1) if _round else report
+        confirming = reading is not None   # the check's own: the target alone, and the person sees no second check
+        tell = _silent if confirming else functools.partial(report, again=_round + 1) if _round else report
         if live or move_account.is_account(target):
             tell('account', 0, 0, reading=True)
         _fresh(source, target, live)
-        reading = Reading(source, before, texts, tell)
-        reading.known.part = part
+        if not confirming:
+            reading = Reading(source, before, texts, tell)
+            reading.known.part = part
         have = {entity: prints(target, entity) for entity in ENTITIES}
         differed = {}
         for entity in (*ENTITIES[1:], 'texts'):
             with _together(target, entity, tell):
                 differed[entity] = _copy_changed(reading, target, entity, have[entity], tell, sent if entity == 'applications' else frozenset())
-        if own:
-            own.add(reading.files)
-        else:
-            reading.left += [{'where': 'profile', 'what': name} for name, _, _ in reading.files]
-        move_cvs.bring(source.applications, reading, own)
-        tell('files', 0, 0, reading=True)
-        keep(reading.known)   # a whole reading, whatever the target lacked: that is told by comparing. Before the files: a file too big stops there, and the next try reads only what changed
+        if not confirming:
+            if own:
+                own.add(reading.files)
+            else:
+                reading.left += [{'where': 'profile', 'what': name} for name, _, _ in reading.files]
+            move_cvs.bring(source.applications, reading, own)
+            tell('files', 0, 0, reading=True)
+            keep(reading.known)   # a whole reading, whatever the target lacked: that is told by comparing. Before the files: a file too big stops there, and the next try reads only what changed
         differed['own'] = _files(target, own, tell)
         before = reading.known.now   # the next round reads again only what changed since, as a later run does
         if not any(differed.values()):
@@ -367,6 +392,8 @@ def _rounds(source, target, report, before, keep, own, jobs_db, live=None, part=
             account = next((stores for stores in (source, target) if move_account.is_account(stores)), None)
             held = {'held': move_account.counts(account)} if account else {}
             return {'ok': True, **held, 'counts': {entity: len(have[entity]) for entity in ENTITIES}, 'joined': reading.joined, 'left': reading.left}
+        if not check:
+            reading = None
     return {'ok': False, 'why': 'differs', 'differs': {entity: count for entity, count in differed.items() if count}}
 
 
@@ -421,6 +448,7 @@ def main(argv=None):
     parser.add_argument('--folder', required=True, help='the data folder being filled; for a store elsewhere, where the move keeps its marker')
     parser.add_argument('--own', help='a JSON file {root, files, settings}: what of the app\'s folder goes too (move_own.py)')
     parser.add_argument('--rounds', type=int, default=ROUNDS, help='how many comparisons at most (the app gives the copy in the open fewer than the one in the pause)')
+    parser.add_argument('--check', action='store_true', help='the one check before the switch: see move()')
     parser.add_argument('--ahead', help='the folder of a reading made before the move (move_ahead.py)')
     args = parser.parse_args(argv)
     if os.environ.get('JOBADABRA_ENDS_WITH_APP'):
@@ -439,7 +467,7 @@ def main(argv=None):
     with sign_of_life.said():
         done = _named(lambda: move(source, target, begun, _print_step,
                     {**ahead, **(move_known.load(folder / READ) if begun else {})}, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None,
-                    part=lambda found: move_known.save(folder / READ, found), rounds=args.rounds),
+                    part=lambda found: move_known.save(folder / READ, found), rounds=args.rounds, check=args.check),
                       args.to == 'server')   # the window of the way there has words for them; the other moves answer as before
     done = move_account.instead_of_a_home(done, os.environ.get('JOBADABRA_DATA_DIR') or paths.DATA,
                                             os.environ.get('JOBADABRA_HOME_ACCOUNT') or os.environ.get('JOBADABRA_ACCOUNT_ID') or '')

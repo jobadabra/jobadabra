@@ -33,9 +33,10 @@ test('the steps say done, now and waiting, with what is finished; the time goes 
   const [lead, , , line, , list] = view.nodes;
   const story = {percent: 72, step: 2, part: 'matches', verb: 'reading', done: 0, total: 0, finished: [[['applications', 340], ['other', 782], ['texts', 3]], [['files', 381]]], movedAt: 1000, aliveAt: 1000, dueAt: 0};
   view.draw({story, since: 1000, lead: 'Copying from Notion.'});
-  assert.deepEqual([...list.children].map(row => row.className), ['is-done', 'is-done', 'is-now', 'is-waiting']);
-  assert.match(list.textContent, /Read and copy.*Applications 340 · Interviews and history 782 · Profile and answers.*Done.*CV, letters and settings 381.*Compare once more.*Now.*Last check.*Waiting/s);
-  assert.match(lead.textContent, /^Everything is copied\. Now Jobadabra only fetches what changed meanwhile/);
+  assert.deepEqual([...list.children].map(row => row.className), ['is-done', 'is-done', 'is-now']);
+  assert.match(list.textContent, /Read and copy.*Applications 340 · Interviews and history 782 · Profile and answers.*Done.*CV, letters and settings 381.*Last check.*Now/s);
+  assert.doesNotMatch(list.textContent, /Compare once more/);
+  assert.equal(lead.textContent, 'Copying from Notion.');
   now += 187_000; tick();
   assert.match(line.textContent, /Running for 3:07/);
   view.stop();
@@ -53,4 +54,17 @@ test('a new number keeps the window\'s nodes, so its movement is not begun anew'
   draw({state: 'checking', story: null});
   assert.equal(foot().children.length, 0);
   assert.match(body().textContent, /Checking that everything arrived/);
+});
+
+// Why (2 Jan 2027, the owner): "Step 2 of 3" beside the title, said to a screen reader when the step changes and not with every second's numbers.
+test('the count beside the title names the step of the list, and is written only when the step changes', () => {
+  const {dialog, draw} = moveWindow({start() {}, drop() {}}), head = [...dialog.children][0], count = [...head.children].find(node => node.className.includes('move-count'));
+  assert.equal(count.getAttribute('aria-live'), 'polite');
+  const writes = [];
+  let text = '';
+  Object.defineProperty(count, 'textContent', {get: () => text, set: value => { text = value; writes.push(value); }});
+  const story = (step, done) => ({percent: 9, step, part: 'matches', verb: 'moving', done, total: 9, finished: [[], []], movedAt: 0, aliveAt: 0, dueAt: 0});
+  for (const [state, step, done] of [['copying', 0, 1], ['copying', 0, 2], ['copying', 1, 1], ['copying', 1, 2], ['checking', 2, 1], ['checking', 2, 2]]) draw({state, story: story(step, done)});
+  draw({state: 'done'});
+  assert.deepEqual(writes, ['Step 1 of 3', 'Step 2 of 3', 'Step 3 of 3', '']);
 });

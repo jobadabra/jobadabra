@@ -18,8 +18,8 @@ test('the owner\'s move of 2 Jan 2027: after the files the second look goes on f
   const seen = play(['stage', 'copying'], ['step', look({}, old)], ['step', look({again: true}, old)], ['stage', 'checking'], ['step', look({}, old)]);
   const numbers = seen.map(each => each.percent), again = seen.findIndex(each => each.step === 2);
   assert.deepEqual(numbers, [...numbers].sort((a, b) => a - b));
-  assert.ok(numbers[again - 1] < 75 && numbers[again] >= 70, 'the files of the first look are not the end of the move');
-  assert.deepEqual([...new Set(seen.map(each => each.step))], [0, 1, 2, 3]);
+  assert.ok(numbers[again - 1] <= 85 && numbers[again] >= 85, 'the files of the first look are not the end of the move');
+  assert.deepEqual([...new Set(seen.map(each => each.step))], [0, 1, 2]);
 });
 
 test('four rounds, then a last check begun again by the iPhone: always forward, never 100, and each look still moves it', () => {
@@ -52,7 +52,7 @@ test('a way back that only checks does not call steps done that it has not made'
   story.step({entity: 'applications', done: 1, total: 2});
   assert.equal(story.now().step, 0);
   story.step({entity: 'files', done: 1, total: 2}); story.step({entity: 'applications', done: 1, total: 2, again: true});
-  assert.equal(story.now().step, 3);
+  assert.equal(story.now().step, 2);
 });
 
 test('a sign of life is not a count, an unknown part changes nothing, and waiting for a search is said', () => {
@@ -78,4 +78,11 @@ test('the minutes left come from the pace of this part: none before 20 seconds, 
   now = 170_000; read(720);
   now = 190_000; assert.equal(read(724), 190_000 + 276 * 20_000 / 4);
   assert.equal(read(0, 0, 'cron_runs'), 0);
+});
+
+test('the owner\'s one copy and one check: three steps, and the check has the rest of the bar to itself', () => {
+  const seen = play(['stage', 'copying'], ['step', look()], ['stage', 'checking'], ['step', look()]);
+  assert.deepEqual([...new Set(seen.map(each => each.step))], [0, 1, 2]);
+  const check = seen.filter(each => each.step === 2).map(each => each.percent);
+  assert.ok(check[0] <= 86 && check.at(-1) >= 95 && check.at(-1) < 100, `${check[0]}..${check.at(-1)}`);
 });
