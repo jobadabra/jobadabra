@@ -159,7 +159,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     if (owed && await question(wholeWords()) !== true) return;
     popup.open({...at, back, local, refused: notice === 'refusedMove'});
   };
-  const press = button('', back ? 'secondary' : 'primary', open);
+  const press = button('', back || local ? 'secondary' : 'primary', open);   // from this computer the row has its own main button
   const show = next => {
     at = next;
     heard.moving = ['copying', 'checking'].includes(at.state);
