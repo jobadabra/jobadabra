@@ -1,6 +1,7 @@
 // Hosted Always on, the app's side (private spec jobadabra-lab:docs/specs/2026-10-16-hosted-always-on.md §2, §4b): "Search for me every day" runs on our servers while the Mac is off.
 // The app sets the schedule (with the e-mail), pushes the profile and search settings, pulls the matches that arrived (the inbox) into this Mac's own store, and exports or deletes
 // what we hold. The install's own key (the one Free AI uses) is the only credential. Settings: settings.hostedSearch. Guard: test/unit/main/hosted-search.test.js.
+import {withoutMoveNotes} from './notes-aside.js';
 import {backThere, flying, leftThere, nothingLeft, settle, unsure} from './account-move.js';
 import {refuseDelete} from './kept-there.js';
 import fs from 'node:fs';
@@ -112,7 +113,7 @@ export async function config(storage, {fetcher} = {}) {
   const read = name => { try { return fs.readFileSync(storage.path(name), 'utf8'); } catch { return ''; } };
   let search = {};
   try { search = JSON.parse(read('config/search.json')); } catch { /* none yet: the wizard saves it before this step */ }
-  const profile = notionInUse(storage) ? await pageText(storage.secret('NOTION_TOKEN'), storage.settings().notionIds.NOTION_PROFILE_PAGE_ID, fetcher) : storage.settings().store === 'server' ? savedText(storage, 'profile') : read('profile.md');
+  const profile = notionInUse(storage) ? await pageText(storage.secret('NOTION_TOKEN'), storage.settings().notionIds.NOTION_PROFILE_PAGE_ID, fetcher) : withoutMoveNotes(storage.settings().store === 'server' ? savedText(storage, 'profile') : read('profile.md'));
   return {search, profile, cv: ''};
 }
 // The job boards the person added go with the search while Always on is on, and are deleted with the rest (owner, 15 Dec 2026; src/hosted_run.py _boards).

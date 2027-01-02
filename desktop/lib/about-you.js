@@ -1,6 +1,7 @@
 // About you, everywhere (spec docs/superpowers/specs/2026-10-28-about-you-everywhere-design.md, owner 28 Oct 2026): what every AI step knows about the person
 // comes through here, by named parts, each read from its one source; a reader takes only its parts, minus its fixed exclusions. Built on this Mac (the
 // sketch's option a); an engine step it starts gets the bundle, a cloud run without one names the parts it lacked. Guarded by test/unit/main/about-you.test.js.
+import {withoutMoveNotes} from './notes-aside.js';
 import {keyOf} from '../renderer/question-filter.js';
 import {FIELDS, readProfile} from '../renderer/preferences-model.js';
 import {learningsOf} from './learnings.js';
@@ -131,7 +132,7 @@ async function voiceOf(storage, {example}) {
 
 // Strategy: the Profile's search fields, then its deal-breakers and other preferences (a rule under Compensation is a pay line).
 function strategyOf(profile) {
-  const {fields, other} = readProfile(profile);
+  const {fields, other} = readProfile(withoutMoveNotes(profile));
   const set = item => item && !item.open && String(item.value || '').trim();
   return [...FIELDS.filter(field => set(fields[field.key])).map(field => ({label: field.label, value: fields[field.key].value, group: field.group})),
     ...other.filter(set).map(item => ({label: item.label || (item.side === 'must' ? 'Deal-breaker' : 'Preference'), value: item.value,

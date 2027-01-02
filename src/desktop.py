@@ -270,7 +270,7 @@ def _profile_blank(notion, stores):
         found = stores or open_stores()
         if found.name == 'notion':
             return False
-        return blank_profile(found.texts.get('profile') or None)
+        return blank_profile(found.texts.plain('profile') or None)
     except Exception:  # noqa: BLE001 — an unread Profile is not "empty"
         return False
 
