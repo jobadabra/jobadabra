@@ -6,7 +6,7 @@ import {carryPrepare} from '../../../lib/store/carry-prepare.js';
 test('the facts reach the account only with the yes to preparing', async () => {
   const rows = new Map();
   const call = async (storage, entity, method, args) => (method === 'get' ? rows.get(args.id) ?? null : void rows.set(args.id, args.data));
-  const build = async () => ({version: 1, madeAt: new Date().toISOString(), contact: {name: 'Ada Example'}});   // clock: only has to differ between two builds
+  const build = async () => ({version: 1, madeAt: new Date().toISOString(), contact: {name: 'Ada Example'}});   // clock: relative to this run: it only has to differ between two builds
   for (const answer of [{ok: false, status: 404}, {ok: true, version: 1, agreed: false}]) {
     assert.equal(await carryPrepare({}, {call, build, ask: async () => answer}), false);
   }
