@@ -1,5 +1,6 @@
 // "Moving your data" (renderer/move-data.js): what the window asks. Offered only where lib/server-move.js offered() says so; the demo never offers it. Guard: test/unit/main/server-move.test.js.
 import {dropStoppedMove, stopped} from './drop-stopped-move.js';
+import {moveStory} from './move-story.js';
 import * as pause from './moving-pause.js';
 import {notionChanges} from './notion-after-move.js';
 import {WHOLE_WORDS, agreedWhole, consentState, give} from './store-consent.js';
@@ -8,7 +9,7 @@ import {finishMove, moveToOurServers, noticeOf, offered, standing} from './serve
 
 const AGAIN_MS = 10 * 60 * 1000;
 
-/** Registers moveData -> {offered, back, ask, now: {state, step, since}, notionChanged} (`back`: on our servers, so the move is the way back to this computer; `ask`: they have not agreed yet that everything goes; not offered while our site does not take that yes), moveDataAgree -> {ok} (the yes, kept by our site first) moveDataStart -> the move's answer (`cancel`: it stopped while copying and can be cancelled) and moveDataCancel -> {ok}; tells the window each step as `moveData`. Asks for an unanswered commit at the start and every ten minutes. */
+/** Registers moveData -> {offered, back, ask, now: {state, since, story}, notionChanged} (`back`: on our servers, so the move is the way back to this computer; `ask`: they have not agreed yet that everything goes; not offered while our site does not take that yes), moveDataAgree -> {ok} (the yes, kept by our site first) moveDataStart -> the move's answer (`cancel`: it stopped while copying and can be cancelled) and moveDataCancel -> {ok}; tells the window each step as `moveData`. Asks for an unanswered commit at the start and every ten minutes. */
 export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move = moveToOurServers, back = moveBackToThisComputer, finish = finishMove, changes = notionChanges, consent = {agreedWhole, consentState, give}, every = setInterval, clock = Date.now}) {
   pause.movedWhen(() => storage.settings().store === 'server');
   let now = null;   // while it runs
@@ -35,9 +36,10 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
   ipcMain.handle('moveDataStart', async () => {
     const home = offeredBack(storage);
     if (DEMO || now || !(home || offered(storage))) return {ok: false, reason: 'not offered'};
-    now = {state: 'copying', since: clock(), ...(home ? {back: true} : {})};
+    const story = moveStory({clock}), heard = more => tell({...more, story: story.now()});
+    now = {state: 'copying', since: clock(), story: story.now(), ...(home ? {back: true} : {})};
     try {
-      const answer = await (home ? back : move)(storage, {phones, onStage: state => tell({state, step: null}), onProgress: step => tell({step})});
+      const answer = await (home ? back : move)(storage, {phones, onStage: state => { story.stage(state); heard({state}); }, onProgress: step => { story.step(step); heard(); }});
       return !home && !answer.ok && stopped(storage) ? {...answer, cancel: true} : answer;
     } finally { now = null; }
   });

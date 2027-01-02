@@ -1,0 +1,82 @@
+// Turns what the move's engine prints (lib/home-move.js pass) into what "Moving your data" shows: one number for the whole move, its four steps, what is finished and when something last happened.
+// Why (2 Jan 2027, the owner's first move): the bar stood at 99, then began again at 1 for the second comparison. "Looks like process started from scratch."
+// Invariants: the number never goes back, whatever order the lines come in, and never says 100 (the answer does); an unknown part changes nothing; a remaining time is given only from
+// a pace measured in this part. Kept beside the move, not in the window, so a window opened again shows the same. Guard: test/unit/main/move-story.test.js.
+
+// [the engine's part, its name in the window, its share of one look], in the order the engine goes through them (src/stores/move.py _rounds).
+const PARTS = [['account', 'account', 3], ['applications', 'applications', 12], ['matches', 'matches', 16], ['events', 'other', 5], ['interviews', 'other', 5], ['insights', 'other', 6], ['employers', 'other', 6],
+  ['agent_runs', 'other', 20], ['cron_runs', 'other', 6], ['texts', 'texts', 3], ['cvs', 'files', 6], ['files', 'files', 6], ['job_files', 'jobFiles', 6]];
+export const STEPS = ['copy', 'files', 'again', 'last'];
+const FILES_FROM = PARTS.findIndex(([entity]) => entity === 'cvs');
+const STRETCH = [[0, 60], [60, 70], [70, 85], [85, 99]];   // of the bar, for each step
+const PACE_MS = 20_000, WINDOW_MS = 60_000, WORTH_MS = 60_000;   // a pace is measured over 20 s to 2 min; less than a minute left is not worth a line
+
+const weigh = (from, to) => PARTS.slice(from, to).reduce((sum, [, , weight]) => sum + weight, 0);
+
+/** How much of one part is behind: reading is most of it, as Notion is the slow side. While its length is not known, the rows seen so far still move it a little. */
+function shareOf({done, total, reading, sending}) {
+  const part = total ? Math.min(1, done / total) : 0;
+  if (sending) return .85 + .15 * part;
+  if (!reading) return .7 + .15 * (total ? part : 1);
+  return total ? .1 + .6 * part : .1 * done / (done + 500);
+}
+
+/** One move's story. `stage('copying' | 'checking')` and `step(what pass() told)` go in; `now()` is what the window shows:
+ * {percent, step: 0-3, part, verb: 'reading' | 'moving' | 'sending' | 'waits' | '', done, total, finished: [[[name, count]] for each of the first two steps], movedAt, aliveAt, dueAt}. */
+export function moveStory({clock = Date.now} = {}) {
+  let state = 'copying', at = -1, turn = 0, copied = false, percent = 0, step = 0, shown = {part: '', verb: '', done: 0, total: 0}, movedAt = clock(), aliveAt = movedAt, dueAt = 0, pace = null;
+  const counts = new Map();   // the engine's part → how many, from the first look only: the later ones go through the same again
+
+  const measure = (key, done, total) => {
+    const now = clock();
+    if (pace?.key !== key || done < pace.done) pace = {key, at: now, done, before: null};
+    else if (now - pace.at >= WINDOW_MS) pace = {key, at: now, done, before: pace};
+    const from = pace.before && now - pace.at < PACE_MS ? pace.before : pace, took = now - from.at, got = done - from.done;
+    const left = total && took >= PACE_MS && got > 0 ? (total - done) * took / got : 0;
+    dueAt = left >= WORTH_MS ? now + left : 0;
+  };
+
+  const place = told => {
+    const first = turn === 0 && !told.again && (state === 'copying' || !copied);
+    step = first ? (at >= FILES_FROM ? 1 : 0) : state === 'checking' ? 3 : 2;
+    const [from, to] = STRETCH[step], begin = step === 1 ? FILES_FROM : 0, end = step === 0 ? FILES_FROM : PARTS.length;
+    const inside = (weigh(begin, at) + PARTS[at][2] * shareOf(told)) / weigh(begin, end);
+    const looks = first ? 0 : Math.max(0, state === 'copying' || !copied ? turn - 1 : turn);   // how many looks there will be is not known: each takes half of what is left of its step
+    const low = to - (to - from) / 2 ** looks, wide = first ? to - from : (to - low) / 2;
+    percent = Math.max(percent, Math.min(99, Math.floor((first ? from : low) + inside * wide)));
+    return first;
+  };
+
+  return {
+    stage(next) {
+      if (next === 'checking' && state === 'checking') turn++;   // a press on the iPhone began the last check again
+      else turn = 0;
+      if (next === 'checking' && state === 'copying') { copied = at >= 0; if (copied) { step = 3; percent = Math.max(percent, STRETCH[3][0]); } }
+      [state, at, pace, dueAt, movedAt, aliveAt] = [next, -1, null, 0, clock(), clock()];
+      shown = {part: '', verb: '', done: 0, total: 0};
+    },
+    step(told) {
+      aliveAt = clock();
+      if (told.alive) return;
+      if (told.waits) { shown = {part: '', verb: 'waits', done: 0, total: 0}; [dueAt, pace, movedAt] = [0, null, aliveAt]; return; }
+      const index = PARTS.findIndex(([entity]) => entity === told.entity);
+      if (index < 0) return;
+      if (index < at) turn++;
+      at = index;
+      const verb = told.sending ? 'sending' : told.reading ? 'reading' : 'moving', {done = 0, total = 0} = told, first = place(told);
+      if (first && total && !told.sending && told.entity !== 'cvs') counts.set(told.entity, total);
+      movedAt = aliveAt;
+      measure(`${turn} ${told.entity} ${verb} ${total}`, done, total);
+      shown = {part: PARTS[at][1], verb, done, total};
+    },
+    now() {
+      const finished = [[], []];
+      for (const name of new Set(PARTS.map(([, each]) => each))) {
+        const its = PARTS.filter(([, each]) => each === name).map(([entity]) => entity), last = PARTS.findLastIndex(([, each]) => each === name);
+        const count = its.reduce((sum, entity) => sum + (counts.get(entity) || 0), 0), over = step > 1 || (step === (last >= FILES_FROM ? 1 : 0) && last < at) || (step === 1 && last < FILES_FROM);
+        if (count && over) finished[last >= FILES_FROM ? 1 : 0].push([name, count]);
+      }
+      return {percent, step, ...shown, finished, movedAt, aliveAt, dueAt};
+    },
+  };
+}

@@ -15,7 +15,8 @@ import {TEXT_FILES} from './store/text-files.js';
 export const FOLDER = path.join('data', 'moving-home');   // data/… beside what it replaces: the same disk, so putting it in place is a rename
 const DATABASE = ['tracker.sqlite', 'tracker.sqlite-wal', 'tracker.sqlite-shm', 'files'];
 const TEXTS = ['profile', 'answers', 'knowledge'];   // the engine's (src/stores/base.py TEXTS); the portrait stays where it is
-const STEP = /^(again )?(moving|reading) (\w+) (\d+)\/(\d+)$/;   // src/stores/move.py _print_step; `reading` with a total of 0: how many there are is not known yet
+const STEP = /^(again (?:\d+ )?)?(moving|reading|sending) (\w+) (\d+)\/(\d+)$/;   // src/stores/move.py _print_step; `reading` with a total of 0: how many there are is not known yet
+const ALIVE = 'working';   // src/sign_of_life.py: a request was answered, whatever the counts say
 const stamp = now => now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13);
 
 /** Why the data cannot move to this computer now, '' when it can. 'cloud': runs away from this computer need Notion (their own GitHub, the Telegram helper); they keep today's way for now. */
@@ -33,7 +34,11 @@ export async function pass(storage, run, onProgress, {from = 'notion', to = 'sql
   const onText = text => {
     const lines = (rest + text).split(/\r?\n/);
     rest = lines.pop();   // a line may come in two pieces
-    for (const line of lines) { const step = STEP.exec(line.trim()); if (step) onProgress({entity: step[3], done: Number(step[4]), total: Number(step[5]), ...(step[2] === 'reading' && {reading: true}), ...(step[1] && {again: true})}); }
+    for (const line of lines) {
+      const step = STEP.exec(line.trim());
+      if (step) onProgress({entity: step[3], done: Number(step[4]), total: Number(step[5]), ...(step[2] !== 'moving' && {[step[2]]: true}), ...(step[1] && {again: true})});
+      else if (line.trim() === ALIVE) onProgress({alive: true});
+    }
   };
   if (!await strays(storage)) return {ok: false, why: 'stopped'};   // what an earlier start left writing would be missed by this reading
   try {
@@ -89,6 +94,7 @@ async function moveOnce(storage, {run = pipelineRun.run, onProgress = () => {}, 
   onStage('copying');
   const copied = await pass(storage, run, onProgress);
   if (!copied.ok && copied.why !== 'differs') return stopped(copied);   // 'differs': something kept changing; the pass below runs while nothing does
+  onProgress({waits: true});
   await settled();   // a search may take a while: it ends before the pause begins
   const end = pause.begin();
   try {

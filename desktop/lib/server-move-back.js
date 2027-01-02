@@ -40,6 +40,7 @@ export const moveBackToThisComputer = (...given) => oneAtATime(() => backOnce(..
  */
 async function fromThisCopy(storage, {run, call, onProgress, onStage, settled, log, now}) {
   onStage('copying');
+  onProgress({waits: true});
   await settled();
   const end = pause.begin();
   try {
@@ -75,6 +76,7 @@ async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level 
   const copied = await copy();   // the account still takes changes: the long part, while the person works
   if (!copied.ok && copied.why !== 'differs') return stopped(copied);
 
+  onProgress({waits: true});
   await settled();
   const end = pause.begin();
   try {

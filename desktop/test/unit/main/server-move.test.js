@@ -126,7 +126,8 @@ test('offered only by hand, signed in and on Notion; the window hears each step,
   start(false);
   assert.deepEqual(await handlers.moveData(), {offered: true, ask: false, now: {state: 'start'}});
   assert.deepEqual(await handlers.moveDataStart(), {ok: true});
-  assert.deepEqual(told.at(-1), ['moveData', {state: 'copying', since: 5, step: {entity: 'matches', done: 1, total: 2}}]);
+  const [, {story, ...rest}] = told.at(-1);
+  assert.deepEqual([rest, story.part, story.done, story.total, story.step], [{state: 'copying', since: 5}, 'matches', 1, 2, 0]);
   storage.saveSettings({serverMove: {id: 'm', state: 'copying'}});
   assert.equal((await handlers.moveData()).now.state, 'stopped');
   storage.saveSettings({storeConsent: {yes: {version: WHOLE_WORDS - 1}}});

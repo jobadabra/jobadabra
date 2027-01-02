@@ -206,6 +206,7 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
   let end = () => {}, checked, held, waiting = 'some';
   try {
     for (let round = 0; waiting === 'some'; round++) {
+      onProgress({waits: true});   // a running search ends first: said, or the window stands still
       if (round === ROUNDS || !(await collected(phones))) return stopped({why: 'presses'});
       await settled();
       end = pause.begin();

@@ -1,37 +1,41 @@
-// Guard: data. What "Moving your data" says while it runs (renderer/move-progress.js): the part from the moment its reading starts, a running count, the time since the start, and never a 100 or a step back.
+// Guard: data. What "Moving your data" says while it runs (renderer/move-progress.js): never an empty line, its four steps, what is finished, the time, and the last answer when no count moves.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
-const {lasted, percentOf, progressView, stepWords} = await import('../../../renderer/move-progress.js');
+const {lasted, noteWords, progressView, stepWords} = await import('../../../renderer/move-progress.js');
 const {moveWindow} = await import('../../../renderer/move-data.js');
 
-const ORDER = ['applications', 'matches', 'events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs', 'texts', 'files'];   // src/stores/move.py _rounds
-
-test('a part is named before its first record arrives, then counted (owner, 2 Jan 2027: "seems stuck")', () => {
-  assert.equal(stepWords({entity: 'matches', done: 0, total: 0, reading: true}), 'Jobs found: reading');
-  assert.equal(stepWords({entity: 'matches', done: 300, total: 0, reading: true}), 'Jobs found: reading, 300 so far');
-  assert.equal(stepWords({entity: 'matches', done: 12, total: 412, reading: true}), 'Jobs found: reading 12 of 412');
-  assert.equal(stepWords({entity: 'matches', done: 12, total: 412}), 'Jobs found: 12 of 412');
-  assert.equal(stepWords({entity: 'employers', done: 1, total: 2}), 'Interviews and history: 1 of 2');
-  assert.deepEqual([stepWords(null), stepWords({entity: 'new', done: 1, total: 2})], ['', '']);
+test('the line is never empty, and a part is named before its first record arrives (owner, 2 Jan 2027: "seems stuck")', () => {
+  assert.equal(stepWords({part: 'matches', verb: 'reading', done: 0, total: 0}), 'Jobs found: reading');
+  assert.equal(stepWords({part: 'matches', verb: 'reading', done: 300, total: 0}), 'Jobs found: reading, 300 so far');
+  assert.equal(stepWords({part: 'matches', verb: 'reading', done: 12, total: 412}), 'Jobs found: reading 12 of 412');
+  assert.equal(stepWords({part: 'matches', verb: 'moving', done: 12, total: 412}), 'Jobs found: 12 of 412');
+  assert.equal(stepWords({part: 'matches', verb: 'sending', done: 0, total: 0}), 'Jobs found: sending');
+  assert.equal(stepWords({part: 'jobFiles', verb: 'sending', done: 2, total: 9}), 'Files of your applications: sending 2 of 9');
+  assert.equal(stepWords({part: '', verb: 'waits'}), 'Waiting for a running search or task to finish');
+  assert.deepEqual([stepWords(null), stepWords({part: '', verb: ''})], ['Getting ready', 'Getting ready']);
 });
 
-test('through a whole move the number only grows, and never says 100', () => {
-  const look = more => ORDER.flatMap(entity => [[0, 0, true], [200, 0, true], [100, 412, true], [412, 412, true], [1, 412], [412, 412]].map(([done, total, reading = false]) => ({entity, done, total, reading, ...more})));
-  const seen = [...look({}).map(step => percentOf(step)), ...look({again: true}).map(step => percentOf(step)), ...look({}).map(step => percentOf(step, 'checking'))];
-  assert.deepEqual(seen, [...seen].sort((a, b) => a - b));
-  assert.deepEqual([seen[0], seen.at(-1)], [0, 99]);
+test('the small line: minutes left from the pace, else the last answer once nothing has moved for 20 seconds, else that none comes', () => {
+  const at = more => ({verb: 'moving', movedAt: 0, aliveAt: 0, dueAt: 0, ...more});
+  assert.equal(noteWords(at(), 5000), '');
+  assert.equal(noteWords(at({dueAt: 245_000}), 5000), 'About 4 min left for this part');
+  assert.equal(noteWords(at({dueAt: 245_000, aliveAt: 31_000}), 35_000), 'Still working. Last answer 0:04 ago.');
+  assert.equal(noteWords(at(), 130_000), 'No answer for 2:10. Nothing is lost.');
+  assert.equal(noteWords(null, 1), '');
 });
 
-test('the list says done, now and waiting; the time goes on by itself, and ends with the move', () => {
+test('the steps say done, now and waiting, with what is finished; the time goes on by itself, and ends with the move', () => {
   let now = 1000, tick = null, cleared = 0;
   const view = progressView({clock: () => now, every: work => { tick = work; return 1; }, clear: () => { cleared++; }});
-  const [, , line, , list] = view.nodes;
-  view.draw({state: 'copying', since: 1000, step: {entity: 'matches', done: 0, total: 0, reading: true}});
-  assert.deepEqual([...list.children].map(row => row.className), ['is-done', 'is-now', 'is-waiting', 'is-waiting', 'is-waiting']);
-  assert.match(list.textContent, /Applications.*Done.*Jobs found.*Now.*Waiting/s);
+  const [lead, , , line, , list] = view.nodes;
+  const story = {percent: 72, step: 2, part: 'matches', verb: 'reading', done: 0, total: 0, finished: [[['applications', 340], ['other', 782], ['texts', 3]], [['files', 381]]], movedAt: 1000, aliveAt: 1000, dueAt: 0};
+  view.draw({story, since: 1000, lead: 'Copying from Notion.'});
+  assert.deepEqual([...list.children].map(row => row.className), ['is-done', 'is-done', 'is-now', 'is-waiting']);
+  assert.match(list.textContent, /Read and copy.*Applications: 340 · Interviews and history: 782 · Profile and answers.*Done.*CV, letters and settings: 381.*Compare once more.*Now.*Last check.*Waiting/s);
+  assert.match(lead.textContent, /^Everything is copied\. Now Jobadabra only fetches what changed meanwhile/);
   now += 187_000; tick();
   assert.match(line.textContent, /Running for 3:07/);
   view.stop();
@@ -40,13 +44,13 @@ test('the list says done, now and waiting; the time goes on by itself, and ends 
 });
 
 test('a new number keeps the window\'s nodes, so its movement is not begun anew', () => {
-  const {dialog, draw} = moveWindow({start() {}, drop() {}}), body = () => [...dialog.children][1];
-  draw({state: 'copying', step: null});
-  const [lead] = body().children;
-  draw({state: 'copying', step: {entity: 'matches', done: 5, total: 9}});
-  assert.equal(body().children[0], lead);
-  assert.match(body().textContent, /Jobs found: 5 of 9/);
-  draw({state: 'checking', step: null});
-  assert.notEqual(body().children[0], lead);
+  const {dialog, draw} = moveWindow({start() {}, drop() {}}), body = () => [...dialog.children][1], foot = () => [...dialog.children][2];
+  draw({state: 'copying', story: null});
+  const [button] = foot().children;
+  draw({state: 'copying', story: {percent: 9, step: 0, part: 'matches', verb: 'moving', done: 5, total: 9}});
+  assert.equal(foot().children[0], button);
+  assert.match(body().textContent, /Copying from Notion.*Jobs found: 5 of 9/s);
+  draw({state: 'checking', story: null});
+  assert.equal(foot().children.length, 0);
   assert.match(body().textContent, /Checking that everything arrived/);
 });

@@ -6,7 +6,7 @@ import {t} from '../i18n/index.js';
 import {el} from './components.js';
 import {askConsent, askPart} from './consent-ask.js';
 import {icon} from './icons.js';
-import {percentOf, progressView} from './move-progress.js';
+import {progressView} from './move-progress.js';
 
 const say = (key, values) => t(`pagesMoveData.${key}`, values);
 const FACTS = [['elsewhere', 'alert'], ['time', 'clock']], BACK_FACTS = [['backOnly', 'alert'], ['backPause', 'clock']];
@@ -41,13 +41,13 @@ function stoppedView({files, names, back, reason, records = [], cancel, failed, 
   return {title: say('stoppedTitle'), body: [el('p', '', refusedWords(records) || stoppedWords(reason, back)), ...(records.length ? [named(records.map(each => each.record))] : []), ...(cancels && failed ? [el('p', '', say('cancelFailed'))] : []), ...(names.length ? [named(names)] : []), ...(files.length ? [el('p', '', say('big')), named(files)] : [])], tick: only ? '' : tick, foot: [['closeWindow', 'secondary', 'close'], ...(cancels ? [['cancelMove', 'secondary', 'drop']] : []), ...(only || (!back && FINAL.includes(reason)) ? [] : [['retry', 'primary', 'start']])]};
 }
 
-/** What the window shows for `now`: {state: 'start' | 'copying' | 'checking' | 'done' | 'stopped', step, files, back}. -> {title, body: [nodes], foot: [[word key, tone, what it does]], stays} */
-export function viewOf({state, step = null, files = [], names = [], back = false, reason = '', records = [], refused = false, cancel = false, failed = false, only = false, unconfirmed = false, since = 0}, live = progressView()) {
+/** What the window shows for `now`: {state: 'start' | 'copying' | 'checking' | 'done' | 'stopped', story, files, back}. -> {title, body: [nodes], foot: [[word key, tone, what it does]], stays} */
+export function viewOf({state, story = null, files = [], names = [], back = false, reason = '', records = [], refused = false, cancel = false, failed = false, only = false, unconfirmed = false, since = 0}, live = progressView()) {
   const tick = back ? '' : 'elsewhereBox';   // every time a move starts or goes on: another computer may have been started since
   const word = toward(back);
   if (state === 'copying' || state === 'checking') {
-    live.draw({step, state, since});
-    return {title: word('title'), stays: state === 'checking', runs: true, body: [el('p', '', state === 'copying' ? word('copying') : say('checking')), ...live.nodes, ...(state === 'checking' && !back ? [el('p', 'muted small', say('quitSafe'))] : [])],
+    live.draw({story, since, lead: state === 'copying' ? word('copying') : say('checking')});
+    return {title: word('title'), stays: state === 'checking', runs: true, body: [...live.nodes, ...(state === 'checking' && !back ? [el('p', 'muted small', say('quitSafe'))] : [])],
       foot: state === 'checking' ? [] : [['hide', 'secondary', 'close']]};
   }
   const own = back && refused ? say('backRefusedLead') : '';   // a refused move: the copy on our servers goes, so the way back's usual words are not true
@@ -145,7 +145,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     at = next;
     heard.moving = ['copying', 'checking'].includes(at.state);
     press.textContent = at.state === 'start' ? word('button') : say(at.state === 'stopped' ? 'again' : 'open');
-    line.textContent = at.state === 'done' && at.unconfirmed && !back ? say('unconfirmed') : at.state === 'copying' || at.state === 'checking' ? say(back ? 'backLineCopying' : 'lineCopying', {percent: percentOf(at.step, at.state)}) : at.state === 'stopped' ? word('lineStopped') : told;
+    line.textContent = at.state === 'done' && at.unconfirmed && !back ? say('unconfirmed') : at.state === 'copying' || at.state === 'checking' ? say(back ? 'backLineCopying' : 'lineCopying', {percent: at.story?.percent || 0}) : at.state === 'stopped' ? word('lineStopped') : told;
     place.replaceChildren(...(at.state === 'done' ? [] : [press]));
     popup.draw({...at, back, refused: notice === 'refusedMove'});
   };

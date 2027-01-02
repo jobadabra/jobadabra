@@ -6,7 +6,6 @@ import {install} from '../../tiny-dom.js';
 install();
 const {document} = globalThis;
 const {mountMove, moveRuns, viewOf} = await import('../../../renderer/move-data.js');
-const {percentOf} = await import('../../../renderer/move-progress.js');
 
 const dialogs = () => [...document.body.children].filter(node => node.className.includes('move-dialog'));
 const words = view => view.body.map(node => node.textContent).join(' ');
@@ -37,10 +36,10 @@ test('nothing moves before Start; then the row shows how far it is, and done is 
   const [dialog] = dialogs();
   assert.match(dialog.textContent, /All your data moves to our servers.*recorded calls.*Stop Jobadabra everywhere else first/s);
   press(dialog, 'Start moving');
-  seen.tell({state: 'copying', step: {entity: 'applications', done: 120, total: 340}});
+  seen.tell({state: 'copying', story: {percent: 8, step: 0, part: 'applications', verb: 'moving', done: 120, total: 340}});
   assert.match(dialog.textContent, /Applications: 120 of 340/);
   assert.equal(line(), 'Moving to our servers: 8%');
-  seen.tell({state: 'checking', step: {entity: 'files', done: 9, total: 9}});
+  seen.tell({state: 'checking', story: {percent: 99, step: 3, part: 'files', verb: 'moving', done: 9, total: 9}});
   assert.doesNotMatch(dialog.textContent, /now keeps your data/);
   assert.equal(seen.starts, 1);
   seen.end(); await turn();
@@ -148,7 +147,7 @@ test('the way back: the same window in its own words, and a stop says the data i
   const [dialog] = dialogs();
   assert.match(dialog.textContent, /comes back to this computer.*only on this computer.*keep a backup/s);
   press(dialog, 'Start moving');
-  seen.tell({state: 'copying', step: {entity: 'applications', done: 1, total: 2}});
+  seen.tell({state: 'copying', story: {percent: 1, step: 0, part: 'applications', verb: 'moving', done: 1, total: 2}});
   assert.match(dialog.textContent, /Copying from our servers/);
   assert.match(line(), /^Moving back to this computer: \d+%$/);
   seen.end(); await turn();
@@ -179,16 +178,6 @@ test('the check shows itself when the window was closed, and can\'t be closed wh
   assert.equal(viewOf({state: 'checking'}).foot.length, 0);
   dialog.close();
   assert.equal(dialog.open, true, 'a close that gets through opens it again');
-});
-
-test('the bar never says 100 before the answer, and an unknown part is 0', () => {
-  assert.equal(percentOf({entity: 'files', done: 5, total: 5}, 'checking'), 99);
-  assert.equal(percentOf({entity: 'new'}), 0);
-  assert.equal(percentOf(), 0);
-  // Reading is a part's first half: the bar stands while the total is not known, moves on with it, and the texts, read after the runs, do not take it back.
-  assert.deepEqual([{done: 0, total: 0}, {done: 900, total: 0}, {done: 900, total: 900}].map(at => percentOf({entity: 'matches', reading: true, ...at})), [12, 12, 18]);
-  assert.ok(percentOf({entity: 'texts', reading: true, done: 0, total: 0}) >= percentOf({entity: 'cron_runs', done: 5, total: 5}) - 1);
-  assert.match(words(viewOf({state: 'stopped'})), /nothing was lost/);
 });
 
 test('a half-done move says what to do, in the line; a refused one has its own words in the window', async () => {

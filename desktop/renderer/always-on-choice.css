@@ -107,6 +107,9 @@
 .move-parts li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; }
 .move-parts .is-waiting { color: var(--muted); }
 .move-parts .is-now { font-weight: 600; }
+.move-got { display: block; font-weight: 400; }
+.move-got:empty { display: none; }
+.move-note { min-height: 1.4em; }   /* it comes and goes: the list under it stays where it is */
 .move-mark { display: grid; color: var(--muted); }
 .move-mark svg { width: var(--sp-4); height: var(--sp-4); }
 .is-done .move-mark { color: var(--good); }
