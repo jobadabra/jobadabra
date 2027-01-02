@@ -42,7 +42,7 @@ const digitsOf = text => String(text || '').replace(/\D/g, '').slice(0, LENGTH);
 /** The six boxes of the code. They are drawn under ONE real field, so pasting the whole code, the system's "code from Mail" and a screen reader all work as in any field. `filled()`: Enter. -> {node, value(), clear(), focus()} */
 function codeField(filled) {
   const node = el('div', 'code-boxes'), input = el('input'), boxes = Array.from({length: LENGTH}, () => el('span'));
-  Object.assign(input, {type: 'text', autocomplete: 'one-time-code', inputMode: 'numeric', value: ''});
+  Object.assign(input, {autocomplete: 'one-time-code', inputMode: 'numeric', value: ''});
   input.setAttribute('aria-label', t('pagesPlans.sixDigit'));
   const draw = () => {
     input.value = digitsOf(input.value);   // a pasted "123 456" keeps its digits
