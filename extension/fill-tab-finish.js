@@ -223,7 +223,7 @@ async function fillExtraAnswers(run, ai, extra, unanswered = []) {
   if (more?.held) return {held: true, layer: await layerOnTop(tab.id), note: HELD, usd: 0};   // the same, in the later pass
   // Why (3 Jan 2027, the owner's Mac): the first pass ran while the answers were on their way, so its "no answer for this control" was reported for Yes/No questions this pass then filled.
   // What had no answer is this pass's word; its other results stay out, as before.
-  if (more?.operated) summary.operated = [...(summary.operated || []).filter(item => item.why !== 'no_answer'), ...more.operated.filter(item => item.why === 'no_answer')];
+  if (more?.operated) summary.operated = [...(summary.operated || []).filter(item => item.why !== 'no_answer'), ...(more?.operated || []).filter(item => item.why === 'no_answer')];
   const reach = more?.reach; if (reach) decide('fill', 'answers reached rows', reach).catch(() => {});   // counts only: asked, matched an id, matched by question, none (a page that re-created its controls)
   let clickError = '';
   const combos = config.clickDropdowns !== false ? await clickCombos(tab.id).catch(error => { clickError = plainWhy(error); return []; }) : [];
