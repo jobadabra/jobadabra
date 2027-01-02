@@ -64,7 +64,7 @@ async function fetchKey() {
 function foldOf(...inside) {
   const fold = el('details', 'aon-more'), top = el('summary'), names = el('span', 'muted');
   fold.id = 'aon-more'; names.id = 'aon-more-names';
-  top.append(icon('chevron'), el('b', '', t('pagesSettingsPlaces.more')), names);
+  top.append(icon('chevron'), el('b', '', t('pagesSettingsPlaces.more')), ' ', names);   // the space is for a screen reader
   fold.append(top, ...inside);
   return fold;
 }

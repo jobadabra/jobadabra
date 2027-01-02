@@ -42,7 +42,7 @@ import {lastChecks} from '../service-status.js';
 export {showExtensionStatus};
 
 // A connection's way out: a red button beside Connect/Reconnect, not hidden in a ⋯ menu (owner, 9 Oct 2026).
-const wayOut = (label, run) => { const button = document.createElement('button'); button.className = 'danger'; button.textContent = label; button.addEventListener('click', run); return button; };
+const wayOut = (label, run) => { const button = document.createElement('button'); button.className = 'danger-outline'; button.textContent = label; button.addEventListener('click', run); return button; };
 
 
 // ---------- how often each job runs ----------
