@@ -24,13 +24,26 @@ def changed(stores, before):
     return seen or (None if before.get(BELOW) else 0)
 
 
+def removed(error, stores, page):
+    """Whether `error` says the person took our access away. A 404 also answers for one deleted page or table, so it counts only when the main page (`page`) is gone
+    to us too; removing the connection in Notion, as the app tells the person to, answers 404 rather than 401."""
+    if error.code != 404 or not page:
+        return error.code in (401, 403)
+    try:
+        stores.applications.tracker._request('GET', f'pages/{page}')
+    except urllib.error.HTTPError as again:
+        return again.code in (401, 403, 404)
+    return False
+
+
 def main(argv=None):
     path = (sys.argv[1:] if argv is None else argv)[0]
     before = json.loads(Path(path).read_text(encoding='utf-8'))
+    stores = open_stores({**os.environ, 'JOBADABRA_STORE': 'notion'})
     try:
-        found = changed(open_stores({**os.environ, 'JOBADABRA_STORE': 'notion'}), before)
+        found = changed(stores, before)
     except urllib.error.HTTPError as error:
-        if error.code not in (401, 403, 404):
+        if not removed(error, stores, os.environ.get('NOTION_PROFILE_PAGE_ID', '')):
             raise
         print(json.dumps({'refused': True}), flush=True)
         return 3
