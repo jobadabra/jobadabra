@@ -12,7 +12,7 @@ if [ -n "$summary" ] && [ -s "$summary" ]; then
   grep -qiE '\*\*why\b' "$summary" || { echo 'pr-body: the summary has no "**Why:**" line: say how we decided this is needed (the incident, measurement or owner request behind it)' >&2; exit 2; }
   grep -qiE '^\|.*\bBefore\b.*\|.*\bAfter\b' "$summary" || { echo 'pr-body: the summary has no Before/After table: | | Before | After | with the measured or seen difference' >&2; exit 2; }
   # How we got here (owner, 3 Jan 2027: "every PR is explained how we got to create it? How did we find that issue? ... At least 2-3 chains of a chain of events"). CI does not ask for it, so open PRs stay green.
-  links="$(awk '/^(#+ [^ ]* |#+ |\*\*)How we got here/{on=1;next} on && /^[0-9]+\. +[^< ]/{n++;next} on && NF && !/^[ <]/{exit} END{print n+0}' "$summary")"
+  links="$(python3 "$(dirname "$0")/pr-body-format.py" --count-how-links < "$summary")"
   [ "$links" -ge 3 ] || { printf '%s\n' "pr-body: the summary needs a \"### 🧭 How we got here\" list of at least 3 links (found $links), one short sentence each, real events only:" '  1. what happened first and who or what noticed it (date, link)' '  2. what we found when we looked' '  3. why that led to this PR' >&2; exit 2; }
   # Impact, in colour, per area (owner, 15 Oct 2026: "drop the chart, hard to read; more visual presence, colours and emoji; the impact, how it helps,
   # what it unblocks, which category it improves"). Template: tools/pr-body-template.md. Required: a verdict line starting with an emoji, an "**Unblocks:**" line,

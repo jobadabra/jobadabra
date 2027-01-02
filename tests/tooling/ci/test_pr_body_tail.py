@@ -60,19 +60,6 @@ old body
 ''' + FOOT + '\n'
 
 
-class HowWeGotHere(unittest.TestCase):
-    def test_too_few_links_are_refused_and_three_accepted(self):
-        two = SUMMARY.replace('3. So this fixes it.\n', '')
-        for text, code in ((two, 2), (SUMMARY, 0)):
-            with tempfile.NamedTemporaryFile('w', suffix='.md', delete=False) as summary:
-                summary.write(text)
-            run = subprocess.run(['bash', str(ROOT / 'tools/pr-body.sh'), 'HEAD~1', f'--body={summary.name}'], cwd=ROOT, capture_output=True, text=True, encoding='utf-8')
-            os.unlink(summary.name)
-            self.assertEqual(run.returncode, code, run.stderr)
-        self.assertIn('### 🧭 How we got here', run.stdout)
-        self.assertIn('### 📊 Impact', run.stdout)
-
-
 def load(name, file):
     spec = importlib.util.spec_from_file_location(name, ROOT / file)
     module = importlib.util.module_from_spec(spec)
@@ -135,6 +122,12 @@ class PrBodyScript(unittest.TestCase):
                 self.assertEqual(again.count('Generated with'), 1, again)
                 self.assertEqual(again.count('### 🧾 Facts'), 1, again)
             self.assertEqual(again, first, 'the same commits, the same body')
+            summary.write_text(SUMMARY.replace('3. So this fixes it.\n', ''))
+            two = subprocess.run(['bash', str(ROOT / 'tools/pr-body.sh'), 'HEAD~1', f'--body={summary}'], cwd=repo, capture_output=True, text=True)
+            self.assertEqual(two.returncode, 2, two.stderr)
+            self.assertIn('at least 3 links (found 2)', two.stderr)
+            self.assertIn('### 🧭 How we got here', first)
+            self.assertIn('### 📊 Impact', first)
 
 
 if __name__ == '__main__':

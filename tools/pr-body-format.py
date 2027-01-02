@@ -84,6 +84,19 @@ def drop_generated_tail(lines):
 HOW = re.compile(r'^(#{2,4} (🧭 )?|\*\*)How we got here')
 
 
+def how_links(text):
+    """How many numbered links the "How we got here" list has; a template placeholder ("1. <...>") is not one. tools/pr-body.sh asks for 3."""
+    on, links = False, 0
+    for line in text.split('\n'):
+        if HOW.match(line):
+            on = True
+        elif on and re.match(r'\d+\. +[^< ]', line):
+            links += 1
+        elif on and line.strip() and not line.startswith((' ', '<')):
+            break
+    return links
+
+
 def lay_out(text, repo=''):
     lines = style_before_after(drop_generated_tail(text.rstrip('\n').split('\n')))
     if any((line.startswith('### ') or line.startswith('## ')) and not HOW.match(line) for line in lines[1:]):   # the story's own heading is part of the shape
@@ -129,4 +142,7 @@ def lay_out(text, repo=''):
 
 
 if __name__ == '__main__':
-    sys.stdout.write(lay_out(sys.stdin.read(), sys.argv[1] if len(sys.argv) > 1 else ''))
+    if sys.argv[1:] == ['--count-how-links']:
+        print(how_links(sys.stdin.read()))
+    else:
+        sys.stdout.write(lay_out(sys.stdin.read(), sys.argv[1] if len(sys.argv) > 1 else ''))
