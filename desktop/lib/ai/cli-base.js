@@ -15,6 +15,8 @@ import {noteAiLimiter} from '../ext-http-timing.js';
 import {planHeard} from './refusals.js';
 
 export const TIMEOUT_MS = 10 * 60 * 1000;
+// A form ask has a person waiting at a dimmed page: it gives up sooner, and the fill goes on without it (Sentry JOBADABRA-APP-7R, 2 Jan 2027: 10 minutes).
+export const PAGE_TIMEOUT_MS = 5 * 60 * 1000;
 const ANSWERED_CLOSE_MS = 30000;   // a process that answered and has not closed down by then is killed
 const EVERY_FIELD = 'Give every field listed under "required", also when the text does not say it (use the value the schema offers for unknown).';   // the same words as src/ai/providers/cli_base.py
 const TIMEOUTS_BEFORE_STOP = 2;  // in a row: the CLI is not answering at all, so nothing waits again in this run
@@ -124,7 +126,7 @@ export class CliAdapter extends Adapter {
   static folder = '';    // the call folders' name: jobadabra-<folder>-…
   static missingText = '';
 
-  constructor({binary = '', timeout = TIMEOUT_MS, spawnFn = spawn, lane, ...options} = {}) {
+  constructor({binary = '', lane, timeout = lane === 'page' ? PAGE_TIMEOUT_MS : TIMEOUT_MS, spawnFn = spawn, ...options} = {}) {
     super(options);
     Object.assign(this, {binary, timeout, spawnFn, lane, timeouts: 0});   // lane: 'page' for the extension's questions (slots)
   }
