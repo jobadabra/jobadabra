@@ -33,23 +33,23 @@ import {backgroundApplyFor} from './background-apply-controller.js';   // its fi
 import {codesOf, isRowName} from '../renderer/work-eligibility.js';
 import {splitPermit} from '../renderer/question-values.js';
 
-// A moved page can reach us with its marks still escaped ("\[per country\]", src/stores/notion_blocks.py): the row then reads as free text and the table silently loses it (2 Jan 2027).
+// A moved page's line can reach us with its marks still escaped ("\[per country\]", src/stores/notion_blocks.py): the row then reads as free text and the table silently loses it (2 Jan 2027).
 const ESCAPED = /\\[[\]]/;
+const escaped = lines => lines.some(({label, value}) => ESCAPED.test(`${label} ${value}`));   // saved lines only: free text may hold a backslash the person typed
 const lostRows = (lines, table) => lines.some(({label, value}) => { const {status} = splitPermit(value);
   return status && isRowName(label) && !table?.rows.some(row => row.status === status && codesOf(label).every(code => row.codes.includes(code))); });
 
 // What the AI may answer a form from: the same texts the normal Apply gives it (Profile, standard answers, search settings, the CV's facts).
-// Throws with no Profile to read, with escaped marks or with a saved permit row missing from the table: never sent like that (lib/ready-batch.js then holds the jobs).
+// Throws with no Profile to read, with a saved line still escaped or a saved permit row missing from the table: never sent like that (lib/ready-batch.js then holds the jobs).
 export async function facts(storage) {
   const [{profile = '', answers = ''} = {}, {configForPrompt}, {cvFactsOf}] = await Promise.all([
     import('./strategy.js').then(strategy => strategy.profileTexts(storage)), import('./config-text.js'), import('./server-env.js')]);
   if (!profile.trim()) throw new Error('no Profile to answer from');
   const {workTable} = await import('./base-facts.js'), table = await workTable(storage);   // the same table the Mac's own fill reads (the site keeps it as JSON)
-  const {read} = await import('./profile-sections.js'), lines = (await read(storage)).eligibility;
-  if (lostRows(lines, table)) throw new Error('a work eligibility row is missing from the table');
-  const given = {profile: withoutPlaceless(storage, markUnconfirmed(storage, profile)), standard: withoutPlaceless(storage, answers), search: await configForPrompt(storage, 'search.json'), cvFacts: cvFactsOf(storage), knowledge: '', work: table ? JSON.stringify(table) : ''};
-  if (Object.values(given).some(text => ESCAPED.test(text))) throw new Error('escaped marks in the facts');
-  return given;
+  const {read} = await import('./profile-sections.js'), sections = await read(storage);
+  if (escaped(Object.values(sections).flat())) throw new Error('escaped marks in a saved line');
+  if (lostRows(sections.eligibility, table)) throw new Error('a work eligibility row is missing from the table');
+  return {profile: withoutPlaceless(storage, markUnconfirmed(storage, profile)), standard: withoutPlaceless(storage, answers), search: await configForPrompt(storage, 'search.json'), cvFacts: cvFactsOf(storage), knowledge: '', work: table ? JSON.stringify(table) : ''};
 }
 
 /** POST /extension/ready-handoff {url}: the kept hand-off of the job this tab's session is for, once; null for a tab of another job or of none (#4905). */
