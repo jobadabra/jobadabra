@@ -52,7 +52,7 @@ def _copy_changed(reading, target, entity, have, report, kept=frozenset()):
     if entity == 'texts':
         return _copy_texts(reading, target, have)
     table, rows, seen, changed = getattr(target, entity), reading.rows(entity), set(), 0
-    for done, row in enumerate(rows, 1):
+    for done, row in enumerate(reading.ahead(rows) if entity == 'applications' else rows, 1):
         key, (read, mark) = _key(entity, row), reading.job(row) if entity == 'applications' else (None, None)
         seen.add(key)
         if have.get(key) != _print(entity, row, [mark] if read else ()):

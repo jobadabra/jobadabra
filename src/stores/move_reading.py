@@ -106,6 +106,7 @@ class Reading:
         """`stamps`: the tables' edit times where they were just asked (move.py's look before the switch), so they are not asked again."""
         self.report, self.told = report, (False, 0)
         self.had, self.marks, self.parts = {}, {}, {}   # what was read, so that the check's confirmation asks nothing of the source again
+        self.fetched = {}   # {job id: its pages' parts}, asked for ahead of `job` (`ahead`)
         self.stores, self.left, self.joined, self.notes, self.files = stores, [], [], [], []
         self.posting = texts   # move_account.postings when the target is the account, else None
         self.listed, self.gone, self.unlisted = set(), {}, set()   # page ids a list returned; what Notion said of one none returned; those kept
@@ -241,23 +242,43 @@ class Reading:
                 self.left.append({'where': entity, 'kind': 'page_files', 'what': f"{_named_row(row)}: {pictures} pictures or files stay on its page in Notion, https://www.notion.so/{row['id'].replace('-', '')}"})
             self._seen(entity, at, len(rows))
 
+    def _remembered(self, row_id):
+        """The job's fingerprint from an earlier reading, None when its pages must be read."""
+        ids = self.made_of[row_id]
+        was = [self.known.get(app_id) for app_id in ids]
+        return was[0]['parts'] if all(was) and was[0].get('made_of') == ids else None
+
+    def ahead(self, rows):
+        """`rows`, each handed on with its pages already asked for, several jobs at a time (move_flight.py). Why (2 Jan 2027): jobs' pages were read one after
+        another, 1.2 requests a second where Notion allows about 3. A worker only fetches; `job` records, on this thread, in the list's order."""
+        once = self.stores.one_reading() if hasattr(self.stores, 'one_reading') else contextlib.nullcontext
+        asked = ((row, row['id'] not in self.marks and self._remembered(row['id']) is None) for row in rows)
+
+        def fetch(job):
+            with once():
+                return self._job_parts(job[0]) if job[1] else None
+        for (row, _), parts in move_flight.ordered(asked, fetch, getattr(self.stores, 'at_once', 1)):
+            if parts is not None:
+                self.fetched[row['id']] = parts
+            yield row
+            self.fetched.pop(row['id'], None)
+
     def job(self, row):
         """() -> (sections, files) of a job, its files under names every system can write; and their fingerprint, known or read now.
         Asked again (the check's confirmation), only what `wrote` kept is there: a job nothing was written for has no parts here."""
         if row['id'] in self.marks:
             return (lambda: self.parts.get(row['id'])), self.marks[row['id']]
-        ids = self.made_of[row['id']]
-        was = [self.known.get(app_id) for app_id in ids]
-        if all(was) and was[0].get('made_of') == ids:
+        ids, remembered = self.made_of[row['id']], self._remembered(row['id'])
+        if remembered is not None:
 
             def again():   # read because the target differs from what is remembered: remember what is there now, or it differs for good
                 parts = self._job_parts(row)
                 for app_id in ids:
                     self.known.keep(app_id, parts=_parts_print(*parts))
                 return parts
-            self.marks[row['id']] = was[0]['parts']
-            return again, was[0]['parts']
-        parts = self._job_parts(row)
+            self.marks[row['id']] = remembered
+            return again, remembered
+        parts = self.fetched.pop(row['id'], None) or self._job_parts(row)
         mark = self.marks[row['id']] = _parts_print(*parts)
         for app_id in ids:
             self.known.keep(app_id, made_of=ids, parts=mark)
