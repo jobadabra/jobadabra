@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 BAND_FLOOR = 7   # right jobs a person may lose before a pair is red, whatever their own spread is (the same-minute noise floor, see band)
 PERSON = r'(?:p\d{1,2}|[a-z]\d{2})'
 IMPROVES = re.compile(r'^(?P<lead>[ \t]*[-*]?[ \t]*)\**Improves:\**[ \t]*(?P<what>(?:jobs|pages) read from (?P<board>[\w.-]+\.[a-z]{2,})|right jobs|seconds to the first relevant job)'
-                      r'(?:[ \t]+(?P<before>[\d.?]+))?[ \t]*(?:→|->)[ \t]*(?P<after>pending|[\d.]+)[ \t]*\((?P<person>' + PERSON + r')\)[ \t]*$', re.M)
+                      r'(?:[ \t]+(?P<before>[\d.?]+))?[ \t]*(?:→|->)[ \t]*(?P<after>pending|[\d.]+)[ \t]*\((?P<person>' + PERSON + r')\)[ \t]*(?=\r?$)', re.M)   # a body edited on GitHub's website ends its lines with \r\n
 # what -> (is it an improvement, the words for how much is needed)
 MEASURES = {
     'jobs': (lambda before, after: after >= 2 * before and after - before >= 10, 'twice as many, and at least 10 more'),
@@ -80,8 +80,10 @@ def boards(run_log):
 
 
 def _measure(claim, sides):
-    """(before, after) of one named thing for its person, or (None, None) when this run cannot tell. sides: {'main': [side rows], 'pr': [side rows]}, all valid."""
+    """(before, after) of one named thing for its person, or (None, None) when this run cannot tell. sides: {'main': [side rows], 'pr': [side rows]}; one that is not valid gives no number (pair.measured's rule)."""
     mine, theirs = sides['main'], sides['pr']
+    if not all(r.get('valid') for r in mine + theirs):
+        return None, None
     if claim['what'].startswith('seconds'):
         get = lambda rows: [float(r['first_s']) for r in rows if re.fullmatch(r'\d+(\.\d+)?', str(r.get('first_s')))]   # noqa: E731
         a, b = get(mine), get(theirs)

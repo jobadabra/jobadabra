@@ -71,6 +71,20 @@ class TheRule(unittest.TestCase):
         self.assertEqual(go((5, 4), attempt=2, kept=kept)['conclusion'], 'success')
         self.assertEqual(go((2, 0), attempt=1)['conclusion'], 'success', 'one or two jobs come and go between two searches')
 
+    def test_a_side_that_does_not_count_gives_no_number_and_the_first_runs_number_stays(self):   # Gitar on #5692
+        rows = lambda jobs, valid: {'p18': {side: [{'valid': valid, 'boards': pair_rule.boards(log(('a', n)))}] for side, n in (('main', 0), ('pr', jobs))}}   # noqa: E731
+        claims = pair_rule.named(LINE)
+        people = {'p18': {'before': 5, 'after': 0}}
+        self.assertIsNone(pair_rule.improvements(claims, people, rows(40, False), {})[0]['before'])
+        first = pair_rule.improvements(claims, people, rows(20, True), {})
+        self.assertEqual(pair_rule.improvements(claims, people, rows(0, False), {}, first)[0]['after'], 20)
+
+    def test_a_body_edited_on_the_website_has_windows_line_ends_and_still_names_its_gain(self):   # Claude review on #5692
+        body = 'A search\r\n\r\n' + LINE + '\r\nMore\r\n'
+        self.assertEqual(pair.pending(body), [18])
+        thing = {'what': 'jobs read from board.example', 'board': 'board.example', 'person': 'p18', 'before': 0, 'after': 40}
+        self.assertEqual(pair_rule.filled(body, [thing]), body.replace('pending', '40'))
+
     def test_the_table_is_narrow_and_the_override_is_gone(self):
         text = run([('a', 0)], [('a', 20)])['summary']
         self.assertTrue(all(line.count('|') == 5 for line in text.splitlines() if line.startswith('|')))
