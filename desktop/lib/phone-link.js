@@ -266,6 +266,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
       if (!done.ok) return {ok: false};
       const there = done.phones.filter(phone => phone.allowed).map(phone => phone.id), here = read().phones.map(phone => phone.id);
       const left = here.filter(id => !there.includes(id)), strange = there.filter(id => !here.includes(id));
+      for (const id of left) if (storeAsk.waiting(storage).includes(id) || storeAsk.leaving(storage).includes(id)) storeAsk.setReads(storage, id, false);   // it disconnected itself: the site has it no more, so nothing is owed for it
       if (left.length || strange.length) { save(drop(read(), [...left, ...strange])); await pay(); if (left.length && read().phones.length) await send().catch(() => {}); }
       const seen = new Map(done.phones.map(phone => [phone.id, phone.seen || null])), kept = read();
       if (kept.phones.some(phone => (phone.seen || null) !== (seen.get(phone.id) ?? null))) save({...kept, phones: kept.phones.map(phone => ({...phone, seen: seen.get(phone.id) ?? null}))});

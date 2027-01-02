@@ -5,6 +5,7 @@ same SHA-256, so a second run sends what differs and nothing twice. Nothing here
 The target: `files` list/get/put/delete by (app, name), app '' for the person's own; `settings` get/set by id.
 Guard: tests/unit/stores/test_store_move_own.py.
 """
+import functools
 import hashlib
 import json
 import mimetypes
@@ -45,10 +46,24 @@ def whole(names):
     return {name: parts for (name, count), parts in found.items() if len(parts) == count}
 
 
+def _from_still(copy):
+    """While the files are sent and compared, a name is read from the copy made when the app paused (Own `still`). All else reads and writes the app's folder."""
+    @functools.wraps(copy)
+    def reading(own, *args):
+        own.comparing = True
+        try:
+            return copy(own, *args)
+        finally:
+            own.comparing = False
+    return reading
+
+
 class Own:
-    """`root`: the app's folder. `files`: paths under it. `settings`: {id: what it holds}."""
-    def __init__(self, root, files=(), settings=None):
+    """`root`: the app's folder. `files`: paths under it. `settings`: {id: what it holds}. `still`: a folder with the files as they stood when the app paused
+    (desktop/lib/server-move.js freeze): what is there is sent and compared instead of the file the app may be rewriting. What the move writes goes to `root`."""
+    def __init__(self, root, files=(), settings=None, still=None):
         self.root, self.files, self.settings = Path(root).resolve(), list(files), dict(settings or {})
+        self.still, self.comparing = Path(still).resolve() if still else None, False
 
     @classmethod
     def read(cls, path):
@@ -58,7 +73,8 @@ class Own:
         path = (self.root / name).resolve()
         if not path.is_relative_to(self.root):
             raise ValueError('a file outside the app\'s folder')
-        return path
+        kept = self.still / name if self.comparing and self.still else None   # the name was checked above
+        return kept if kept and kept.is_file() else path
 
     def cv_print(self, row):
         """The SHA-256 of the job's own CV: the PDF under its code, with its record; '' when it has none."""
@@ -106,6 +122,7 @@ class Own:
                 sqlite_rows.write_whole(self._path(place), body)   # whole or not at all: a part would be kept beside the whole at the next try
                 self.files.append(place)
 
+    @_from_still
     def copy(self, target, report=lambda entity, done, total: None):
         """Sends what the account lacks or has otherwise, drops what is gone here. -> how many differed: 0 says the account holds exactly this."""
         held, sent, differed = {each['name']: each['sha256'] for each in target.files.list('')}, set(), 0
