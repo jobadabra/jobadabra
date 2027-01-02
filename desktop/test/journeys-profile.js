@@ -38,3 +38,26 @@ test('scenario: saved writing rules organize automatically, survive restart, and
   assert.equal(await openStore(restarted).page('answers').text(), answers);
   assert.equal(calls, 1, 'repeated reads do not multiply or rejudge unchanged sources');
 });
+
+// A move from Notion left other pages' words in the Profile, and reading the questions list sorts saved lines by itself.
+test('scenario: after a move, sorting saved lines neither sends the moved notes to the AI nor moves them', async () => {
+  const {openStore} = await import('../lib/store/index.js');
+  const {judgeNew} = await import('../lib/details-review.js');
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-notes-journey-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false, profileMovedAt: '2026-10-27', profileUnsureAt: '2026-10-27'});
+  const opened = openStore(storage);
+  await opened.page('profile').write('## Imported notes\n- Tone: direct\n\n## Notes from Notion\n\n**Acme**\n\n- Salary anchor: 150k\n');
+  storage.saveSettings({profileUnsure: [{page: 'profile', label: 'Tone', value: 'direct'}, {page: 'profile', label: 'Salary anchor', value: '150k'}]});
+  const sent = [];
+  const ai = {client: {messages: {create: async request => {
+    sent.push(request.messages[0].content);
+    const {items} = JSON.parse(request.messages[0].content);
+    return {content: [{type: 'text', text: JSON.stringify({items: items.map(({id}) => ({id, home: 'writing', topic: 'writing rule', clarity: 'clear'}))})}]};
+  }}}};
+  await judgeNew(storage, {ai, copy: async () => ({})});
+  assert.ok(sent.length, 'the real line is judged');
+  assert.doesNotMatch(sent.join('\n'), /150k|Acme/);
+  assert.match(await opened.page('profile').text(), /Notes from Notion[\s\S]*Salary anchor: 150k/);
+  assert.doesNotMatch(sent.join('\n'), /Notes from Notion/, 'nor is the block offered as a place to put a line');
+  assert.doesNotMatch(await opened.page('answers').text(), /150k/);
+});
