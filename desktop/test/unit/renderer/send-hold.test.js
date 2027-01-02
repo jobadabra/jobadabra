@@ -1,0 +1,31 @@
+// The notice after a move that nothing is sent automatically (renderer/send-hold.js): shown with its reason, the button only where saying "I checked" ends the wait.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {drawSendHold} from '../../../renderer/send-hold.js';
+import {sendHolds} from '../../../lib/background-apply-batch.js';
+
+function page() {
+  const make = () => ({children: [], listeners: {}, addEventListener(name, run) { this.listeners[name] = run; }});
+  const host = {hidden: true, children: [], ownerDocument: {createElement: make}, replaceChildren(...given) { this.children = given; }};
+  return {host, find: id => (id === 'send-hold-applying' ? host : null)};
+}
+
+test('each reason is said; the button is there only for Notion, and pressing it takes the notice away', async () => {
+  let reason = 'notion';
+  const {host, find} = page(), pilot = {sendHold: async () => ({reason}), sendHoldChecked: async () => { reason = ''; }};
+  await drawSendHold(pilot, find);
+  assert.deepEqual([host.hidden, host.children.length, host.children[1].textContent], [false, 2, 'I checked Notion']);
+  reason = 'presses';
+  await drawSendHold(pilot, find);
+  assert.deepEqual([host.hidden, host.children.length], [false, 1]);
+  reason = 'notion';
+  await drawSendHold(pilot, find);
+  host.children[1].listeners.click();
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual([host.hidden, host.children.length], [true, 0]);
+});
+
+test('a held job is not shown as about to be submitted', () => {
+  assert.equal(sendHolds({state: 'waiting_to_submit'}, 'notion').sendHold, 'notion');
+  assert.deepEqual(sendHolds({state: 'ready_for_review'}, 'notion'), {});
+});

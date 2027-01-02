@@ -5,7 +5,7 @@ import {moveStory} from './move-story.js';
 import * as pause from './moving-pause.js';
 import {AHEAD} from './home-move.js';
 import {notionChanges} from './notion-after-move.js';
-import {lookForSent} from './notion-sent-look.js';
+import {checkedByHand, lookForSent, sendHold} from './notion-sent-look.js';
 import {WHOLE_WORDS, agreedWhole, consentState, give} from './store-consent.js';
 import {moveBackToThisComputer, offeredBack} from './server-move-back.js';
 import {finishMove, moveToOurServers, noticeOf, offered, standing} from './server-move.js';
@@ -18,6 +18,8 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
   let now = null;   // while it runs
   const tell = more => { now = {...now, ...more}; toWindow('moveData', now); };
   const at = () => now || (standing(storage)?.state === 'copying' ? {state: 'stopped', cancel: !!stopped(storage)} : {state: 'start'});   // begun before and not running: it stopped
+  ipcMain.handle('sendHold', () => ({reason: DEMO ? '' : sendHold(storage)}));
+  ipcMain.handle('sendHoldChecked', () => { if (!DEMO) checkedByHand(storage); return {ok: true}; });
   ipcMain.handle('moveData', async () => {
     if (!DEMO && !now && standing(storage)?.waiting) await finish(storage).catch(() => {});   // signed in again since: ask now, not in ten minutes
     const moved = standing(storage), after = !DEMO && moved?.state === 'done' && moved.to === 'server';   // notionChanged absent: not after a move, or no check tried yet; null: the newest check failed

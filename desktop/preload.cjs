@@ -69,6 +69,7 @@ contextBridge.exposeInMainWorld('pilot', {
   notionConnect: call('notionConnect'), telegramConnect: call('telegramConnect'), telegramDisconnect: call('telegramDisconnect'), setAutomation: call('setAutomation'), setTheme: call('setTheme'),
   onExperienceStep: callback => ipcRenderer.on('experienceStep', (_, step) => callback(step)),
   onAllowanceChanged: callback => ipcRenderer.on('allowanceChanged', () => callback()),
+  sendHold: call('sendHold'), sendHoldChecked: call('sendHoldChecked'),
   moveData: call('moveData'), moveDataStart: call('moveDataStart'), moveDataAgree: call('moveDataAgree'), moveDataCancel: call('moveDataCancel'), onMoveData: callback => ipcRenderer.on('moveData', (_, now) => callback(now)),
   onCloudStep: callback => ipcRenderer.on('cloudStep', (_, step) => callback(step)), onReadinessStored: callback => ipcRenderer.on('readinessStored', (_, stored) => callback(stored)), onTriageStep: callback => ipcRenderer.on('triageStep', (_, step) => callback(step)), onAutoCheck: callback => ipcRenderer.on('autoCheck', (_, state) => callback(state)),
   officeState: call('officeState'), officeStart: call('officeStart'), officeCancel: call('officeCancel'), onOfficeProgress: callback => ipcRenderer.on('officeProgress', (_, step) => callback(step)),

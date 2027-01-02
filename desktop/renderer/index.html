@@ -501,6 +501,7 @@
         <span class="pl-arrow" aria-hidden="true"><i data-icon="chevron"></i></span>
         <button class="tab" role="tab" aria-selected="false" id="ss-tab-sent" aria-controls="ss-apps" data-applying-tab="sent"><i data-icon="check-circle"></i><span data-i18n="pagesPipeline.sent">Sent</span> <span class="ui-pill tone-good tab-count" id="pl-sent-count" hidden></span></button>
       </div>
+      <div class="callout tone-warn" id="send-hold-applying" role="alert" hidden></div>
       <div class="apply-progress-cards" id="ap-progress" hidden></div>
       <div id="ss-ready" role="tabpanel" aria-labelledby="ss-tab-ready" hidden>
         <header class="view-head">
@@ -1120,6 +1121,7 @@
               <div class="task-row"><span><b data-i18n="screenStaticAutomation.text337">Apply for me</b><small data-i18n="screenStaticAutomation.text338">Applies on a schedule with a tailored CV and letter, using Full automation</small></span>
                 <select data-schedule="apply" aria-label="Apply for me" data-i18n-aria-label="screenStaticAutomation.text337">
                   <option value="1" data-i18n="screenStaticAutomation.applyOnce">Once a day (09:00)</option><option value="2" data-i18n="screenStaticAutomation.applyTwice">Twice a day (09:00, 17:00)</option><option value="0" data-i18n="screenCommon.off">Off</option></select><span class="mail-cell" data-mail-slot="app-applied"></span><span class="task-state" data-schedule-state="apply"></span></div>
+              <div class="callout tone-warn" id="send-hold-schedule" role="alert" hidden></div>
             </div>
             <div class="schedule-options">
               <label class="check-row"><input type="checkbox" id="auto-search"><span><span data-i18n="screenStaticAutomation.text313">Search on the schedule while Jobadabra is open</span></span></label>
