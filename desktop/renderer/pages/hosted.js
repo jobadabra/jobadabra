@@ -31,6 +31,7 @@ const working = (id, work) => { keepPress(id, $(id)); return pressWhile(id, '', 
 const asked = (id, title, yes, work) => working(id, async () => (await mayGo(title, yes) ? work() : null));
 
 // A moved account: "Turn off" stops what runs by itself and keeps the data (lib/hosted-search.js stopRuns), so the button says no "delete" and asks nothing.
+let movedAccount = false;   // read with the card, so the press answers at once; the main process decides again what Turn off does
 const turnOffKept = refresh => working('hosted-turn-off', async () => {
   const done = await window.pilot.hostedOff();
   settingDone({...done, error: done.error || t('pagesPlans.turnOffFailed')}, {done: t('pagesMoveData.offKept'), target: {card: 'hosted'}});
@@ -76,7 +77,7 @@ export function mountCard() {
   // `done.kept`: something agreed to after the press stayed on our servers, so "Deleted" is never said; the card, read again, says what is there.
   const whose = done => done.left ? t('pagesServerCopy.removedThere') : done.stored && t('pagesServerCopy.leftThere');   // taken off the account, or moved to another: nothing there was deleted (lib/account-move.js)
   $('hosted-turn-off').addEventListener('click', async () => {
-    if (await window.pilot.serverDataKept?.()) return turnOffKept(refresh);   // nothing is deleted, so nothing is asked
+    if (movedAccount) return turnOffKept(refresh);   // nothing is deleted, so nothing is asked
     const done = await asked('hosted-turn-off', WORDS.offAsk, t('pagesPlans.turnOffDelete'), () => window.pilot.hostedOff()); if (!done) return; if (!done.kept) settingDone({...done, error: done.error || whose(done) || t('pagesPlans.turnOffFailed')}, {done: t('pagesPlans.alwaysOffDeleted'), body: uncheckedLine(done), target: {card: 'hosted'}}); refresh(); window.dispatchEvent(new Event(CHANGED)); });
   $('hosted-delete').addEventListener('click', async () => {
     const done = await asked('hosted-delete', WORDS.allAsk, t('pagesPlans.deleteServerData'), () => window.pilot.hostedDelete());
@@ -100,7 +101,7 @@ export function draw(view, email = '') {
   show($('hosted-get-pro'), view.button === 'pro');
   show($('hosted-change-email'), !!email && view.button !== 'email' && view.state !== 'unsure');
   show($('hosted-turn-off'), view.off); show($('hosted-download'), view.download);
-  void window.pilot.serverDataKept?.().then(kept => { const press = $('hosted-turn-off'); if (press) press.textContent = t(kept ? 'helperMore.turnOff' : 'pagesPlans.turnOffDelete'); }); show($('hosted-delete'), !!view.erase);
+  void window.pilot.serverDataKept?.().then(kept => { movedAccount = !!kept; const press = $('hosted-turn-off'); if (press) press.textContent = t(kept ? 'helperMore.turnOff' : 'pagesPlans.turnOffDelete'); }); show($('hosted-delete'), !!view.erase);
   $('hosted-held').textContent = view.held || ''; show($('hosted-held'), !!view.held);
 }
 const hostedAddress = now => now.email || now.shared || '';

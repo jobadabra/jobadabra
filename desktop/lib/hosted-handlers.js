@@ -45,7 +45,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   const moments = createMoments(storage, {available: () => !hosted.state(storage).ask && (hosted.canRun(storage) || hosted.canGetKey(storage)), busy: () => !!pipeline.running() || pipeline.queued().length > 0});
   if (!DEMO && !isTwin()) {   // a twin runs no schedule (lib/twin.js), so its due time is always in the past
     moments.note();
-    powerMonitor?.on('resume', () => { moments.note(); if (moments.next()) toWindow('hostedMoment'); });
+    powerMonitor?.on('resume', () => { moments.note(); finishOff(); if (moments.next()) toWindow('hostedMoment'); });
     onSearchDone(info => { moments.searched(info); if (moments.next()?.moment === 'first') toWindow('hostedMoment', info.trigger === 'first'); });
   }
   const elsewhere = async () => { await hosted.settleAccount(storage, {}, {atOnce: true}); return movedUnseen(storage); };   // the press was for the account it left (lib/account-move.js)

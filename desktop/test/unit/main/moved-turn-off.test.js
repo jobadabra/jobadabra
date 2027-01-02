@@ -11,11 +11,11 @@ const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-moved-off-'));
 
-function computer() {
+function computer(powerMonitor = null) {
   const mine = {aiEngine: 'api', poolInstallId: 'install-0001', store: 'server', serverMove: {id: 'm', account: 'acc-1', to: 'server', state: 'done'}, hostedSearch: {on: true, hoursHeld: 8, deleteOwed: true}, cloudConsent: {at: 1}};
   const secrets = {ANTHROPIC_API_KEY: 'JPF1.install-0001.made-up', JOBADABRA_DEVICE_TOKEN: 'JPD1.device.made-up', JOBADABRA_DEVICE_ACCOUNT: 'acc-1'}, handlers = {};
   const storage = {settings: () => mine, saveSettings: patch => Object.assign(mine, patch), secret: name => secrets[name] || '', setSecret: () => {}, path: name => path.join(folder, name), readText: () => '', secretsPresent: () => ({}), dir: folder};
-  registerHostedHandlers({DEMO: false, dialog: {}, getWindow: () => null, ipcMain: {handle: (name, run) => { handlers[name] = run; }}, powerMonitor: null, storage, toWindow: () => {}});
+  registerHostedHandlers({DEMO: false, dialog: {}, getWindow: () => null, ipcMain: {handle: (name, run) => { handlers[name] = run; }}, powerMonitor, storage, toWindow: () => {}});
   handlers.storage = storage;
   return {mine, handlers};
 }
@@ -81,4 +81,15 @@ test('a computer that learns of the move from the refusal turns the runs off, an
   assert.deepEqual(await handlers.hostedOff(), {ok: true, stays: true});
   assert.ok(asked.includes('PUT /api/hosted/schedule'));
   assert.deepEqual([mine.hostedSearch.on, !!mine.hostedSearch.deleteOwed], [false, false]);
+});
+
+test('a Turn off our site did not take is asked again when the Mac wakes', async () => {
+  globalThis.fetch = site({answer: {status: 503, body: {ok: false, code: 'later'}}}).fetch;
+  let wake;
+  const {mine, handlers} = computer({on: (name, run) => { if (name === 'resume') wake = run; }});
+  await handlers.hostedOff();
+  globalThis.fetch = site().fetch;
+  wake();
+  for (let turn = 0; turn < 100 && mine.hostedSearch.offOwed; turn++) await new Promise(done => setTimeout(done, 10));
+  assert.deepEqual([mine.hostedSearch.on, !!mine.hostedSearch.offOwed], [false, false]);
 });
