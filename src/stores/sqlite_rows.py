@@ -1,9 +1,11 @@
 """What the SQLite store does beside sqlite.py, which is at its 500-line cap: removing a row by its name (the person's "Remove this board", desktop/lib/job-boards-handlers.js),
 keeping a job's files under names every system can write, and placing a record as it is (src/stores/move.py)."""
+import contextlib
 import os
 import re
 import stat
 import time
+import unicodedata
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,14 +32,25 @@ def read_whole(path):
 def write_whole(path, data):
     """Writes `data` (bytes) to `path` whole or not at all: a reader sees the old content or the new, never a part. Keeps the file's mode; a link stays a link.
     Why (2 Jan 2027): a flush read a Profile another process was still writing, and would have queued half of it, or nothing, as the person's change.
+    Flushed to disk before the swap and its folder after, so a power cut leaves the old content or the new, never an empty file.
     Throws what the write or the rename throws; `path` then keeps its old content."""
     path = Path(os.path.realpath(path))
     temp = path.with_name(f'.{uuid.uuid4().hex}.private-tmp')   # short whatever the file's name; the ending is never carried or exported (desktop/lib/data-sorted.js)
     try:
-        temp.write_bytes(data)
+        with open(temp, 'wb') as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
         if path.exists():
             os.chmod(temp, stat.S_IMODE(path.stat().st_mode))
         _held(lambda: os.replace(temp, path))
+        if os.name != 'nt':   # Windows opens no folder
+            with contextlib.suppress(OSError):
+                folder = os.open(path.parent, os.O_RDONLY)
+                try:
+                    os.fsync(folder)
+                finally:
+                    os.close(folder)
     finally:
         temp.unlink(missing_ok=True)
 
@@ -103,6 +116,20 @@ def file_name(name, limit=120):
     return clean or 'file'
 
 
+def same_place(name):
+    """What a disk takes for one file: macOS and Windows compare names without case, and macOS reads an accented letter written either way as one."""
+    return unicodedata.normalize('NFC', name).casefold()
+
+
+def numbered(clean, number, limit=120):
+    """"name (2).ext". The stem makes room for the number: cut with the whole name instead, a long one lost the number again and was never free."""
+    stem, dot, ending = clean.rpartition('.')
+    if not (stem and len(ending) <= 8):
+        stem, dot, ending = clean, '', ''
+    tail = f' ({number}){dot}{ending}'
+    return file_name(stem[:limit - len(tail)].rstrip() + tail, limit)
+
+
 def new_or_held(table, values):
     """A new row of `table`, unless `values` name its id (the upkeep's own, ledger_store.upkeep_event_id): then the row already under it, archived or not, or a new one under it."""
     if not values.get('id'):
@@ -115,19 +142,18 @@ def new_or_held(table, values):
 
 def kept_name(original, data, folder, rows):
     """The name a job's file is written under: its own cleaned one, or "name (2).ext" where another original already has that name with other bytes (#5558).
-    `rows`: the job's (name, original) rows; a row from before originals were remembered ('') counts as its own name. Names are compared without case, as macOS and Windows do."""
+    `rows`: the job's (name, original) rows; a row from before originals were remembered ('') counts as its own name. Names are compared as a disk does (same_place)."""
     for row in rows:
         if (row['original'] or row['name']) == original:
             return row['name']
     clean = file_name(original)
-    stem, dot, ending = clean.rpartition('.')
-    taken = {row['name'].casefold(): row['name'] for row in rows}
+    taken = {same_place(row['name']): row['name'] for row in rows}
     name, number = clean, 1
-    while (other := taken.get(name.casefold())) is not None:
+    while (other := taken.get(same_place(name))) is not None:
         if other == name and (folder / other).is_file() and (folder / other).read_bytes() == data:
             break
         number += 1
-        name = file_name(f'{stem or clean} ({number}){dot if stem else ""}{ending if stem else ""}')
+        name = numbered(clean, number)
     return name
 
 

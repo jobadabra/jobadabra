@@ -66,6 +66,19 @@ class MoveOwnTests(unittest.TestCase):
         self.assertEqual(move_own.Own(self.root, ['cv.pdf'], self.own.settings).copy(self.account), 2)
         self.assertEqual(self.account.held, {('', 'cv.pdf'): b'%PDF two', ('app1', 'sent.pdf'): b'of an application'})
 
+    def test_a_file_gone_since_it_was_listed_does_not_keep_the_move_from_finishing(self):
+        own = move_own.Own(self.root, [*self.own.files, 'waiting-answers.json'], self.own.settings)   # listed, then set aside by the app
+        done = move.move(memory.open_store({}), joined(self.account), own=own)
+        self.assertTrue(done['ok'], done)
+
+    def test_a_file_missing_for_a_moment_is_sent_when_it_is_back_and_one_gone_for_good_is_dropped(self):
+        own = move_own.Own(self.root, ['cv.pdf', 'later.json'], self.own.settings)
+        own.copy(self.account)   # later.json is listed and not there yet
+        (self.root / 'later.json').write_text('{}')
+        self.assertEqual((own.copy(self.account), self.account.held[('', 'later.json')]), (1, b'{}'))
+        (self.root / 'later.json').unlink()
+        self.assertEqual((own.copy(self.account), ('', 'later.json') in self.account.held, own.copy(self.account)), (1, False, 0))
+
     def test_an_upload_cut_short_is_never_complete(self):
         put = self.account.put
         self.account.put = lambda app, name, body: put(app, name, body[:-1])

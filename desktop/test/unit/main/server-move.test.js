@@ -8,7 +8,7 @@ import {FOLDER} from '../../../lib/home-move.js';
 import {WHOLE_WORDS} from '../../../lib/store-consent.js';
 import {registerMoveData} from '../../../lib/move-data-handlers.js';
 import * as pause from '../../../lib/moving-pause.js';
-import {finishMove, moveToOurServers, offered, standing} from '../../../lib/server-move.js';
+import {finishMove, moveToOurServers, noticeOf, offered, standing} from '../../../lib/server-move.js';
 import {createStorage} from '../../../lib/storage.js';
 import {moveCall} from '../../../lib/store/move-calls.js';
 import {changedHere} from '../../../lib/store/carry.js';
@@ -71,9 +71,18 @@ test('stopped anywhere before the commit: still on Notion, not paused, and the n
   }
 });
 
+test('a stop over differences says in the log how many in which table, and nothing else the engine sent', async () => {
+  const differs = {applications: 2, own: 1, matches: 'SRE at Acme', 'job-1234': 5, events: 1.5};
+  const storage = home(), {options} = world(storage, {passes: [DONE, {ok: false, why: 'differs', differs}]}), lines = [];
+  const stopped = await moveToOurServers(storage, {...options, log: (_area, message, data) => lines.push([message, data])});
+  assert.deepEqual([stopped, storage.settings().store], [{ok: false, reason: 'differs'}, 'notion']);
+  assert.deepEqual(lines.filter(([message]) => message === 'move to the account stopped').map(([, data]) => data), [{why: 'differs', differs: {applications: 2, own: 1}}]);
+});
+
 test('a commit nobody answered: this computer is on the account and asks again until it is answered, never on Notion beside it', async () => {
   const storage = home(), {calls, options} = world(storage, {answers: {commit: [GONE]}});
-  assert.equal((await moveToOurServers(storage, options)).ok, true);
+  const moved = await moveToOurServers(storage, options);
+  assert.deepEqual([moved.ok, moved.unconfirmed, noticeOf(storage)], [true, true, 'unconfirmed']);
   assert.deepEqual([storage.settings().store, standing(storage).state, calls.filter(each => each.act === 'commit').length], ['server', 'commit', 3]);
   assert.ok(calls.filter(each => each.act === 'commit').every(each => each.store === 'server'), 'switched before it asks: cut off here it does not go back to Notion');
   const later = world(storage, {answers: {commit: [GONE, OK]}});
@@ -81,6 +90,23 @@ test('a commit nobody answered: this computer is on the account and asks again u
   assert.equal(await finishMove(storage, {call: later.call}), 'done');
   assert.deepEqual(later.calls[1].body, {moveId: calls[0].body.moveId, counts: HELD});
   assert.equal(await finishMove(storage, {call: later.call}), 'none');
+});
+
+test('refused at the commit: what was put in the account\'s folder is gone again and what lay there is back', async () => {
+  for (const before of [null, 'an older copy']) {
+    const storage = home(), folder = cacheFolder(storage, 'acc_one');
+    if (before) { fs.mkdirSync(folder, {recursive: true}); fs.writeFileSync(path.join(folder, 'tracker.sqlite'), before); }
+    const {options} = world(storage, {answers: {commit: [{ok: false, status: 409, why: 'counts'}]}});
+    assert.equal((await moveToOurServers(storage, options)).ok, false);
+    assert.equal(cached(storage) ? fs.readFileSync(path.join(folder, 'tracker.sqlite'), 'utf8') : null, before);
+  }
+});
+
+test('once this computer is on the account the move never answers "stopped", whatever fails afterwards', async () => {
+  const storage = home(), {options} = world(storage), save = storage.saveSettings.bind(storage);
+  storage.saveSettings = change => { if (change.serverMove?.state === 'done') throw Object.assign(new Error('disk full'), {code: 'ENOSPC'}); return save(change); };
+  const done = await moveToOurServers(storage, options);
+  assert.deepEqual([done.ok, storage.settings().store, pause.moving()], [true, 'server', false]);
 });
 
 test('an older yes says private answers stay here: with it, or with none, nothing is asked of the account or sent', async () => {
@@ -153,4 +179,13 @@ test('no move while an Apply with Claude session runs, and one started during th
   const second = world(storage), run = async (...given) => { const said = await second.run(...given); if (second.asked.length === 2) open = ['Acme']; return said; };
   const done = await moveToOurServers(storage, {...second.options, run, claude: () => open});
   assert.deepEqual([done.reason, second.calls.map(each => each.act), storage.settings().store, pause.moving()], ['claude', ['begin'], 'notion', false]);
+});
+
+test('what stayed behind is in the log as counts by table and kind, never a name', async () => {
+  const left = [{where: 'applications', kind: 'cv_not_fetched', what: 'Acme · SRE: its tailored CV'}, {where: 'agent_runs', kind: 'page_files', what: 'Acme'},
+    {where: 'agent_runs', kind: 'page_files', what: 'Beta'}, {where: 'profile', what: 'scan.pdf'}, {where: 'Acme', kind: 'Beta', what: ''}];
+  const storage = home(), {options} = world(storage, {passes: [DONE, {...DONE, left}]}), lines = [];
+  assert.equal((await moveToOurServers(storage, {...options, log: (_area, message, data) => lines.push([message, data])})).ok, true);
+  assert.deepEqual(lines.find(([message]) => message === 'moved to the account')[1].kinds,
+    {'applications.cv_not_fetched': 1, 'agent_runs.page_files': 2, 'profile.text': 1, 'other.text': 1});
 });

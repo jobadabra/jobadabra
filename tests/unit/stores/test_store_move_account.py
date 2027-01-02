@@ -74,6 +74,39 @@ class MoveAccountTests(unittest.TestCase):
         self.assertTrue(move.move(self.account(folder(self)), back)['ok'])
         self.assertIn(('offer.pdf', b'made-up offer', 'application/pdf'), back.applications.files(self.app))
 
+    def test_files_whose_names_differ_only_as_a_disk_cannot_tell_all_arrive_and_keep_their_names(self):
+        long = 'x' * 130
+        held = [(name, body, 'application/pdf') for name, body in (('Resume.pdf', b'one'), ('resume.pdf', b'two'), ('caf\u00e9.pdf', b'three'),
+                                                                   ('cafe\u0301.pdf', b'four'), (f'{long}a.pdf', b'five'), (f'{long}b.pdf', b'six'))]
+        with mock.patch.object(self.home.applications, 'files', lambda app_id: held if app_id == self.app else []):
+            self.assertEqual(self.move(self.account()).get('differs'), None)
+            names = sorted(name for name, _, _ in self.account().applications.files(self.app))
+            self.assertTrue(self.move(self.account(), begun=True)['ok'])   # a second reading gives the same names
+        self.assertEqual(sorted(name for name, _, _ in self.account().applications.files(self.app)), names)
+        back = sqlite.open_store(folder(self))
+        self.assertTrue(move.move(self.account(), back)['ok'])
+        self.assertEqual(sorted((name, body) for name, body, _ in back.applications.files(self.app)), sorted((name, body) for name, body, _ in self.account().applications.files(self.app)))
+        self.assertEqual(sorted(body for _, body, _ in back.applications.files(self.app)), sorted(body for _, body, _ in held))
+
+    def test_a_heading_with_nothing_under_it_moves_and_reaches_another_computer(self):
+        self.home.applications.set_section(self.app, 'Empty', '')
+        self.assertTrue(self.move(self.account())['ok'])
+        other = self.account(folder(self))
+        other.sync.reload()
+        self.assertEqual(other.applications.sections(self.app)['Empty'], '')
+        back = sqlite.open_store(folder(self))
+        self.assertTrue(move.move(other, back)['ok'])
+        self.assertEqual(back.applications.sections(self.app)['Empty'], '')
+    def test_a_job_deleted_after_the_move_stops_no_way_back_though_the_account_still_holds_its_file(self):
+        self.home.applications.attach(self.app, 'offer.pdf', b'made-up offer', 'application/pdf')
+        account = self.account()
+        self.assertTrue(self.move(account)['ok'])
+        account.applications.delete(self.app)
+        self.assertEqual(account.sync.flush(), 0)
+        back = sqlite.open_store(folder(self))
+        self.assertTrue(move.move(self.account(folder(self)), back)['ok'])
+        self.assertNotIn(self.app, [row['id'] for row in back.applications.list()])
+
     def test_a_change_the_account_refused_stops_no_way_back_and_is_kept_in_a_file(self):
         account = self.account()
         self.assertTrue(self.move(account)['ok'])

@@ -10,6 +10,7 @@ import {aiStop} from '../renderer/ai-stop.js';
 import {log as appLog} from './log.js';
 import * as inFlight from './engine-runs-in-flight.js';
 import * as movingPause from './moving-pause.js';
+import * as strays from './engine-strays.js';
 import {readResult} from './run-result.js';
 import {spawn} from 'node:child_process';
 import {killTree} from './kill-tree.js';
@@ -39,6 +40,8 @@ const children = new Set();
 const unanswered = (errorKind, stdout, asksAgain) => ({willAskAgain: !!errorKind && asksAgain.includes(errorKind), silent: errorKind === 'NoAnswer' && /NoAnswer: Notion did not answer/.test(stdout) ? 'Notion' : ''});   // about Notion
 
 export const hasChildren = () => children.size > 0;
+/** Ends the engine runs an earlier start of the app left behind (lib/engine-strays.js). */
+export const endStrays = storage => strays.end(storage, new Set([...children].map(child => child.pid)));
 const stopping = new WeakMap();   // child → its one stop: a reaper that calls stopRunning() again and again adds no listener and no timer
 /**
  * Ends every engine child and what it started, and resolves when each child has exited. SIGTERM to its group first (the engine closes its Notion row); a child that ignores it gets
@@ -135,9 +138,10 @@ function runNow(storage, args, onLine = () => {}, extraEnv = {}, {stopAfterMs = 
     const child = spawn(python(), ['-m', ...args], {cwd: REPO, detached: process.platform !== 'win32', env: {...pipelineEnv(storage), ...extraEnv,
       JOBADABRA_RUN_ID: runId, JOBADABRA_RESULT_FILE: resultFile, JOBADABRA_TIME_UP_FILE: path.join(os.tmpdir(), `jp-timeup-${runId}`), ...(aboutFile ? {JOBADABRA_ABOUT_YOU_FILE: aboutFile} : {}), ...(originsFile ? {JOBADABRA_KIT_ORIGINS_FILE: originsFile} : {})}});
     children.add(child);
+    if (child.pid) strays.note(storage, child.pid, args[0]);
     onChild?.(child);   // a caller that must end this one command by itself (Cancel sign-in), by the child's own handle
     owner?.children.add(child);
-    child.on('exit', () => { children.delete(child); owner?.children.delete(child); });
+    child.on('exit', () => { children.delete(child); owner?.children.delete(child); strays.forget(storage, child.pid); });
     child.on('error', () => { children.delete(child); owner?.children.delete(child); });   // a spawn that failed (no python) has no exit: it must not stay a child for the rest of the session
     let endedByTime = false, hardKill = null;
     const timeUpFile = path.join(os.tmpdir(), `jp-timeup-${runId}`);   // the engine reads it in its SIGTERM handler (src/notion/cron_runs.py stop_reason): a time-up, not a Stop press

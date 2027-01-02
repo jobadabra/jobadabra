@@ -31,6 +31,27 @@ COMPUTED = {'age_days': 'Age (days)', 'fresh': 'Fresh', 'fill_time': 'Fill time'
             'job_stage': 'Job stage'}
 
 
+PAGE_TEXT_MAX = 100_000   # a record may be 1 MB on the account
+
+
+def _talk(block):
+    return block['type'] == 'toggle' and rows.plain_text(block['toggle'].get('rich_text')).startswith(conversation.HEADING)
+
+
+def _words(blocks, children):
+    """The text of the blocks and of what they hold, a line each; code blocks aside."""
+    lines = []
+    for block in blocks:
+        body = block.get(block['type']) or {}
+        if block['type'] == 'code':
+            continue
+        cells = ' · '.join(filter(None, (rows.plain_text(cell) for cell in body.get('cells') or [])))
+        lines.append(cells or rows.plain_text(body.get('rich_text')))
+        if block.get('has_children'):
+            lines.append(_words(children(block['id']), children))
+    return '\n'.join(filter(None, lines))
+
+
 def _computed(prop):
     """A formula's or a rollup's value, plain."""
     prop = prop or {}
@@ -63,6 +84,7 @@ class NotionAgentRuns:
 
     def __init__(self, tracker, database_id):
         self.tracker, self.database_id = tracker, database_id
+        self._listed = {}   # id -> the page listed() last saw, so that whole() does not ask for it again
 
     def _record(self, page, transcript=None):
         props = page.get('properties') or {}
@@ -77,10 +99,10 @@ class NotionAgentRuns:
         return next((block for block in self.tracker._children(run_id) if block['type'] == 'toggle'
                      and rows.plain_text(block['toggle'].get('rich_text')).startswith(conversation.HEADING)), None)
 
-    def _transcript(self, run_id):
+    def _transcript(self, run_id, blocks=None):
         """The conversation (JSON, as the app keeps it on this Mac) from the row's 💬 Conversation toggle; text that is
-        not a conversation comes back as it was written."""
-        toggle = self._toggle(run_id)
+        not a conversation comes back as it was written. `blocks`: the page's own, when they were read already."""
+        toggle = self._toggle(run_id) if blocks is None else next((block for block in blocks if _talk(block)), None)
         children = self.tracker._children(toggle['id']) if toggle and toggle.get('has_children') else []
         talk = conversation.load(children)
         if talk:
@@ -159,6 +181,37 @@ class NotionAgentRuns:
                 record['fields'] = {**(record['fields'] or {}), 'data': found}
         return record
 
+    def listed(self):
+        """Every run from its row alone, newest first: what the move lists before it reads each whole (src/stores/move.py)."""
+        return self.list(transcript=False)
+
+    def whole(self, run_id):
+        """One run with everything its page holds, for the move: the conversation, and for a row without Data the field table that fills wrote only on the page
+        (before A186), from one reading of the page. A page with more than a conversation and no table that can be read keeps its words in
+        `fields.data.page_text`, never nothing. Code blocks (a fill's debug record) are not words and are left out."""
+        page = self._listed.pop(run_id, None) or self._page(run_id)
+        if page is None:
+            return None
+        read = {}
+
+        def children(block_id):
+            if block_id not in read:
+                read[block_id] = self._children(block_id)
+            return read[block_id]
+        blocks = children(run_id)
+        record = self._record(page, self._transcript(run_id, blocks))
+        if (record['fields'] or {}).get('data'):
+            return record
+        own = [block for block in blocks if not _talk(block)]
+        found = read_data(own, children) or {}
+        if own and not found.get('fields'):
+            words = _words(own, children)
+            if words or any(block['type'] == 'code' for block in own):
+                found['page_text'] = words[:PAGE_TEXT_MAX]
+        if found:
+            record['fields'] = {**(record['fields'] or {}), 'data': found}
+        return record
+
     def _children(self, block_id):
         return [block for block in self.tracker._children(block_id) if not block.get('archived')]
 
@@ -179,4 +232,5 @@ class NotionAgentRuns:
         pages = [page for page in self.tracker.query_database(self.database_id, filter_) if not page.get('archived')]
         pages.sort(key=lambda page: ((rows.read(page['properties'].get('Created'), 'created') or page.get('created_time', ''))[:19],
                                      page.get('created_time', '')), reverse=True)  # same second: Notion's own time in ms
+        self._listed = {page['id']: page for page in pages}
         return [self._record(page, None if transcript else '') for page in pages[:limit] if page]

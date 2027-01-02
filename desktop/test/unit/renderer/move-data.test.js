@@ -49,6 +49,65 @@ test('nothing moves before Start; then the row shows how far it is, and done is 
   assert.match(dialog.textContent, /now keeps your data/);
 });
 
+test('a move our server has not confirmed is not called done: the window and the row say what is waited for', async () => {
+  const seen = app({ok: true, unconfirmed: true});
+  await mountMove(seen.pilot);
+  press(row(), 'Move from Notion to our servers');
+  const [dialog] = dialogs();
+  press(dialog, 'Start moving');
+  seen.end(); await turn();
+  assert.match(dialog.textContent, /Waiting for our servers.*have not confirmed the move yet/s);
+  assert.doesNotMatch(dialog.textContent, /Your data is on our servers/);
+  assert.match(line(), /have not confirmed the move yet/);
+});
+
+test('a sign-in changed while a move runs draws nothing anew: one window, which the answer reaches', async () => {
+  const seen = app({ok: true});
+  await mountMove(seen.pilot);
+  press(row(), 'Move from Notion to our servers');
+  press(dialogs()[0], 'Start moving');
+  seen.pilot.moveData = async () => ({offered: true, now: {state: 'copying'}});   // as the app answers while it runs
+  document.dispatchEvent(new Event('signin-changed')); await turn();
+  seen.tell({state: 'checking'});   // the check begins after the change
+  seen.end(); await turn(); await turn();
+  assert.equal(dialogs().length, 1);
+  assert.doesNotMatch(dialogs()[0].textContent, /Checking that everything arrived/);
+});
+
+test('once our server has confirmed, nothing says it is still waited for', async () => {
+  const seen = app({ok: true, unconfirmed: true});
+  await mountMove(seen.pilot);
+  press(row(), 'Move from Notion to our servers');
+  press(dialogs()[0], 'Start moving');
+  seen.end(); await turn();
+  seen.pilot.moveData = async () => ({offered: false});
+  seen.tell({confirmed: true}); await turn(); await turn();
+  assert.match(dialogs()[0].textContent, /now keeps your data on our servers/);
+  assert.equal(line(), '');
+});
+
+test('the way there says each stop for what it is, and offers no second try where one cannot help', () => {
+  const said = reason => viewOf({state: 'stopped', reason});
+  for (const [reason, expected, retry] of [['offline', /no internet connection/, true], ['busy', /too many requests/, true], ['differs', /kept changing/, true], ['consent', /your yes again/, true],
+    ['signed out', /is signed out/, true], ['other', /another computer of yours is moving/, false], ['moved', /already moved your data/, false], ['notion ids', /Notion setup is missing/, false], ['stopped', /still on Notion and nothing was lost/, true]]) {
+    assert.match(words(said(reason)), expected, reason);
+    assert.equal(said(reason).foot.some(([key]) => key === 'retry'), retry, reason);
+  }
+  assert.match(words(viewOf({state: 'checking'})), /You can quit Jobadabra if you need to/);
+  assert.doesNotMatch(words(viewOf({state: 'checking', back: true})), /You can quit/);
+});
+
+test('stopped for the yes: "Try again" puts the question first', async () => {
+  const asked = [], seen = app({ok: false, reason: 'consent'});
+  await mountMove(seen.pilot, undefined, async () => { asked.push(1); return false; });
+  press(row(), 'Move from Notion to our servers'); await turn();
+  const [dialog] = dialogs();
+  tick(dialog); press(dialog, 'Start moving'); await turn();
+  seen.end(); await turn();
+  press(dialog, 'Try again'); await turn();
+  assert.deepEqual([asked.length, seen.starts], [1, 1]);
+});
+
 test('without a yes to everything the question comes first; "Not now" opens nothing, and a yes our site did not keep starts nothing', async () => {
   let said = false, kept = false;
   const asked = [], seen = app({ok: true}, {ask: true, agree: async () => ({ok: kept})});
@@ -214,4 +273,12 @@ test('no cancel unless the app says this stopped move can be cancelled, nor on t
   assert.ok(!keys(viewOf({state: 'stopped'})).includes('cancelMove'));
   assert.ok(!keys(viewOf({state: 'stopped', back: true, cancel: true})).includes('cancelMove'));
   assert.ok(!keys(viewOf({state: 'copying', cancel: true})).includes('cancelMove'));
+});
+
+test('a record our servers would not take is named, with its word or its size when that is the reason', () => {
+  const stopped = (first) => words(viewOf({state: 'stopped', reason: 'refused', records: [first]}));
+  const word = {record: 'Acme · SRE', field: 'stage', word: 'Call (2nd)', long: false}, long = {record: 'Acme · SRE', word: '', long: true}, unknown = {record: 'Acme · SRE', word: '', long: false};
+  assert.match(stopped(word), /the word “Call \(2nd\)” for Acme · SRE/);
+  assert.match(stopped(long), /Acme · SRE holds more text/);
+  assert.match(stopped(unknown), /still on Notion and nothing was lost\. Try again to go on from here.*Acme · SRE/s);
 });

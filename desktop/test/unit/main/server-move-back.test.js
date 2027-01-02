@@ -77,3 +77,14 @@ test('the way back as the window calls it: its own first step gets the app\'s st
   const done = await moveBackToThisComputer(storage, {...asShipped, run});
   assert.deepEqual([done.ok, done.reason, seen.includes('files.list')], [true, undefined, true], seen.join(' '));
 });
+
+// Why (2 Jan 2027, a full-size rehearsal): one "too many" stopped the way back, which reads thousands of rows before it has a move id.
+test('the site\'s "later" is waited out: every reading run is marked to wait, and a begin answered 429 is asked again, a few times and no more', async () => {
+  const LATER = {ok: false, status: 429}, marks = [];
+  const storage = home(), {calls, options} = world(storage, {answers: {begin: [LATER, LATER, OK]}});
+  assert.equal((await moveBackToThisComputer(storage, {...options, run: async (given, args, line, env) => { marks.push(env.JOBADABRA_PATIENT); return options.run(given, args, line, env); }})).ok, true);
+  assert.deepEqual([marks, calls.filter(each => each[0] === 'begin').length], [['1', '1'], 3]);
+  const never = home(), longer = world(never, {answers: {begin: [LATER]}});
+  assert.deepEqual(await moveBackToThisComputer(never, longer.options), {ok: false, reason: 'busy'});
+  assert.deepEqual([longer.calls.filter(each => each[0] === 'begin').length, never.settings().store], [4, 'server']);
+});

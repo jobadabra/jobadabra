@@ -10,6 +10,9 @@ import time
 from datetime import datetime
 
 MARGIN_S = 600
+# Raise it whenever what is remembered about a page, or what is read from one, changes. Why (2 Jan 2027, Server applying): a resumed move crashed on a run
+# remembered without its 'row', and would have kept rows read the old way, without the text the new reading brings.
+VERSION = 3
 
 
 def _seconds(stamp):
@@ -23,9 +26,14 @@ def _seconds(stamp):
 class Known:
     """`before`: {record id: {stamp, at, left, …}} of an earlier reading. `now`: the same of this one, to be kept."""
 
-    def __init__(self, before=None, stamps=None, clock=time.time):
+    def __init__(self, before=None, stamps=None, clock=time.time, files=None):
         self.before, self.stamps, self.now, self.at = before or {}, {}, {}, clock()
-        self._ask = stamps
+        self._ask, self._files = stamps, files
+
+    def pictures(self, row_id):
+        """How many pictures and files are on a row's page, as read now or remembered."""
+        seen = self._files().get(row_id) if self._files else None
+        return len(seen) if seen else self.now.get(row_id, {}).get('pictures', 0)
 
     def look(self, entity):
         """The last edit of every page of a table, asked before its pages are read."""
@@ -42,17 +50,20 @@ class Known:
 
     def keep(self, row_id, **found):
         if self.stamps.get(row_id):
+            if self._files and (seen := self._files().get(row_id)):
+                found['pictures'] = len(seen)
             self.now[row_id] = {**self.now.get(row_id, {}), 'stamp': self.stamps[row_id], 'at': self.at, **found}
 
 
 def load(path):
-    """What `save` kept of an earlier reading; {} when the file is missing or broken, and then every page is read again."""
+    """What `save` kept of an earlier reading; {} when the file is missing, broken or another version's, and then every page is read again."""
     try:
-        return json.loads(path.read_text(encoding='utf-8'))
+        found = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
+    return found.get('rows', {}) if isinstance(found, dict) and found.get('version') == VERSION else {}
 
 
 def save(path, known):
     """Keeps a whole reading for the next run (the constructor's `before`)."""
-    path.write_text(json.dumps(known.now, ensure_ascii=False), encoding='utf-8')
+    path.write_text(json.dumps({'version': VERSION, 'rows': known.now}, ensure_ascii=False), encoding='utf-8')

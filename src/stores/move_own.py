@@ -9,8 +9,10 @@ import hashlib
 import json
 import mimetypes
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
+from ..notion.client import job_code
 from . import sqlite
 from .notion_page import named
 
@@ -58,6 +60,39 @@ class Own:
             raise ValueError('a file outside the app\'s folder')
         return path
 
+    def cv_print(self, row):
+        """The SHA-256 of the job's own CV: the PDF under its code, with its record; '' when it has none."""
+        url = (row.get('url') or '').strip()
+        if not url:
+            return ''
+        pdf, record = (self._path(f'cv/tailored/{job_code(url)}.{end}') for end in ('pdf', 'json'))
+        return _sha(pdf.read_bytes()) if pdf.is_file() and record.is_file() else ''
+
+    def cv_prints(self):
+        """The SHA-256 of the CVs the folder holds, as a job's own or brought from Notion beside them. A PDF without its record is neither: the app
+        cannot find it (a move cut off between the two writes)."""
+        return {_sha(self._path(name).read_bytes()) for name in self.files
+                if (name.startswith('cv/tailored/') and self._path(name).is_file() and self._path(name).with_suffix('.json').is_file())
+                or (name.startswith(f'{FROM_NOTION}/') and self._path(name).is_file())}
+
+    def tailored(self, row, name, body):
+        """A job's CV that only Notion held. -> True when it is now the job's own, False when it is kept beside the CV's other versions."""
+        url = (row.get('url') or '').strip()
+        code = job_code(url) if url else ''
+        pdf, record = f'cv/tailored/{code}.pdf', f'cv/tailored/{code}.json'
+        there = self._path(pdf)
+        if not code or not body.startswith(b'%PDF') or (there.exists() and there.read_bytes() != body):
+            self.add([(name, body, '')])
+            return False
+        there.parent.mkdir(parents=True, exist_ok=True)
+        _put(there, body)
+        if not self._path(record).exists():
+            job = {'code': code, 'url': url, 'company': row.get('company') or '', 'title': row.get('title') or ''}
+            _put(self._path(record), json.dumps({'job': job, 'fromNotion': True, 'changes': [], 'warnings': [], 'model': '',
+                                                 'createdAt': datetime.now(timezone.utc).isoformat()}, ensure_ascii=False).encode())
+        self.files += [each for each in (pdf, record) if each not in self.files]
+        return True
+
     def add(self, files):
         """Files the person put on a text's page in Notion [(name, bytes, type)]: kept with the CV's other versions, unless the app has the same file already."""
         have = {_sha(self._path(name).read_bytes()) for name in self.files if self._path(name).is_file()} if files else set()
@@ -74,11 +109,10 @@ class Own:
     def copy(self, target, report=lambda entity, done, total: None):
         """Sends what the account lacks or has otherwise, drops what is gone here. -> how many differed: 0 says the account holds exactly this."""
         held, sent, differed = {each['name']: each['sha256'] for each in target.files.list('')}, set(), 0
-        for at, name in enumerate(self.files, 1):
+        for at, name in enumerate(list(self.files), 1):
             try:
                 body = self._path(name).read_bytes()
-            except FileNotFoundError:   # gone since the app listed it: the next list says so
-                differed += 1
+            except FileNotFoundError:   # gone since the app listed it. Not counted here, or every round would; what the account holds of it is dropped below
                 continue
             for piece, part in pieces(name, body):
                 sent.add(piece)
@@ -96,6 +130,13 @@ class Own:
         return differed
 
 
+def _put(path, body):
+    """Whole or not at all: the engine may be ended mid-write, and half a PDF would go on a form."""
+    part = path.with_name(f'{path.name}.private-tmp')   # the app knows the ending as half written (desktop/lib/data-sorted.js): never carried
+    part.write_bytes(body)
+    part.replace(path)
+
+
 def _sha(body):
     return hashlib.sha256(body).hexdigest()
 
@@ -108,8 +149,10 @@ def files_here(stores, app_id):
 def job_files_up(stores, report=lambda entity, done, total: None):
     """The jobs' files in the account's cache, as the account itself lists them: sends what it lacks, drops what no job has. -> how many differed."""
     held = {key: sha for key, sha in stores.files.every().items() if key[0]}
-    here = {(app['id'], name): body for app in stores.applications.list() for name, body, _ in files_here(stores, app['id'])}
-    if big := [name for (_, name), body in here.items() if len(body) > LARGEST]:
+    apps = stores.applications.list()
+    here = {(app['id'], name): body for app in apps for name, body, _ in files_here(stores, app['id'])}
+    names = {app['id']: ' · '.join(filter(None, (app.get('company'), app.get('title')))) for app in apps}
+    if big := [': '.join(filter(None, (names[app_id], name))) for (app_id, name), body in here.items() if len(body) > LARGEST]:
         raise TooBig(big)
     due = [key for key, body in here.items() if held.get(key) != _sha(body)]
     for at, key in enumerate(due, 1):
@@ -124,8 +167,9 @@ def job_files_up(stores, report=lambda entity, done, total: None):
 def job_files_down(stores):
     """Before the account is read as the source: a file another computer added is fetched into this cache, or the move would leave it behind unseen."""
     here = {(app['id'], name): _sha(body) for app in stores.applications.list() for name, body, _ in files_here(stores, app['id'])}
+    jobs = {app['id'] for app in stores.applications.list()}
     for (app, name), sha in stores.files.every().items():
-        if app and here.get((app, name)) != sha:
+        if app in jobs and here.get((app, name)) != sha:   # a deleted job's files stay on the account and belong to nothing
             body = stores.files.get(app, name)
             if body is None or _sha(body) != sha:
                 raise OSError('a file of a job could not be read whole')

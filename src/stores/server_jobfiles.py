@@ -57,7 +57,7 @@ class Waiting:
     def _send_files(self):
         """Sends the waiting files. -> how many still wait. One the site will never take is set aside with the refused changes."""
         from . import server   # its exceptions; it imports this module
-        for row in self.db.execute('SELECT app_id, name FROM sync_files_waiting').fetchall():
+        for row in self.db.execute('SELECT app_id, name FROM sync_files_waiting').fetchall() if self.home() else ():
             path = self.stores.applications._folder(row['app_id']) / row['name']
             try:
                 if path.is_file():

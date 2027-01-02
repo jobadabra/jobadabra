@@ -57,7 +57,8 @@ export function noticeOf(storage) {
   if (!signedIn(storage).token) return 'signedOut';
   if (!sameAccount(storage)) return 'otherAccount';
   if (move.waiting) return move.waiting === 'consent' ? 'consentAgain' : 'signedOut';
-  return move.refused ? 'refusedMove' : '';
+  if (move.refused) return 'refusedMove';
+  return move.state === 'commit' && move.to === 'server' ? 'unconfirmed' : '';
 }
 /** `call`, for the account of the standing move only.
  * Why (Scout feed coverage, 1 Jan 2027): signed in with another account during an unconfirmed move, this computer asked that one, heard "no such move", and the way back put its empty data in place of the person's. */
@@ -70,7 +71,10 @@ function envFor(storage, moveId) {
 }
 
 /** Why the account did not let the move begin. */
-export const refusedFor = ({status, why, error}) => (status === 0 ? 'stopped' : status === 401 ? 'signed out' : status === 403 ? 'consent' : why || error || 'stopped');
+export const refusedFor = ({status, why, error}) => {
+  if (status === 0) return ['offline', 'account'].includes(why) ? why : 'stopped';
+  return {401: 'signed out', 403: 'consent', 429: 'busy'}[status] || why || error || 'stopped';
+};
 
 /** No answer, or "later" (429): neither a yes nor a no. */
 const open = said => !said.ok && (!said.status || said.status === 429);
@@ -116,7 +120,15 @@ function idOfThisTry(storage) {
 }
 
 const tellUnsorted = (log, count) => { if (count) log('store', 'files nobody sorted stay here', {count}); };
-const stoppedWith = log => answer => { log('store', 'move to the account stopped', {why: answer.why}); return {ok: false, reason: answer.why, ...(answer.files && {files: answer.files})}; };
+// The engine's tables (src/stores/move.py ENTITIES, and 'own'). Why (2 Jan 2027): a run stopped with 'differs' and nothing said where. Only these names and whole numbers reach the log.
+const COMPARED = ['texts', 'applications', 'matches', 'events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs', 'own'];
+const differing = differs => Object.fromEntries(COMPARED.filter(name => Number.isInteger(differs[name])).map(name => [name, differs[name]]));
+// What stayed behind, as counts by table and kind, never names. Why (2 Jan 2027): the window shows none of it, so the log is where it can be told from.
+const leftCounts = left => left.reduce((counts, {where, kind}) => {
+  const key = `${[...COMPARED, 'profile', 'account'].includes(where) ? where : 'other'}.${['page_text', 'page_files', 'cv_version', 'cv_not_fetched'].includes(kind) ? kind : 'text'}`;
+  return {...counts, [key]: (counts[key] || 0) + 1};
+}, {});
+const stoppedWith = log => answer => { log('store', 'move to the account stopped', {why: answer.why, ...(answer.differs && {differs: differing(answer.differs)})}); return {ok: false, reason: answer.why, ...(answer.files && {files: answer.files}), ...(answer.records && {records: answer.records})}; };
 
 /** One reading of Notion and what this computer alone holds, sent to the account. -> pass()'s answer, or {ok: false, why: 'account'}: signed in elsewhere since. */
 async function copyOnce(storage, {id, boards, run, onProgress, log}) {
@@ -124,6 +136,28 @@ async function copyOnce(storage, {id, boards, run, onProgress, log}) {
   const env = envFor(storage, id);
   tellUnsorted(log, writeOwn(storage, boards));
   return pass(storage, run, onProgress, {to: 'server', own: storage.path(OWN), env});
+}
+
+/**
+ * After the switch this computer is on the account: nothing that fails may answer "stopped", which the window words as "still on Notion". Only the account's clear no goes back.   // about Notion
+ * -> {refused: why} or {confirmed: whether the account has answered that it took the move}.
+ */
+async function settle(storage, {call, wait, log, id, account, place, backup}) {
+  const failed = what => error => log('store', `moved to the account, ${what} failed`, {error: error.code || error.name});
+  let said = {ok: false, status: 0};
+  try { said = await commit(call, storage, standing(storage), wait); } catch (error) { failed('asking for the commit')(error); }
+  if (!said.ok && said.status) {   // the account says no: back on Notion at once; the pause still held every write
+    note(storage, {id, account, to: 'server', state: 'copying'}, {store: 'notion', storeMovedAt: undefined, storeArchive: undefined});
+    fs.rmSync(storage.path(place), {recursive: true, force: true});   // the copy never became the account's home: what lay there before comes back
+    if (backup) fs.renameSync(path.join(backup, place), storage.path(place));
+    return {refused: refusedFor(said)};
+  }
+  try {
+    if (said.ok) confirmed(storage);
+    rememberNotion(storage, storage.path(FOLDER));
+    fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
+  } catch (error) { failed('tidying up')(error); }   // asked again at the next start (finishMove)
+  return {confirmed: said.ok};
 }
 
 /** The copy is whole: make it this computer's home and have the account take over. -> the move's answer. The caller holds the pause. */
@@ -136,16 +170,10 @@ async function switchAndCommit(storage, {id, account, checked, held, now, call, 
   const backup = putInPlace(storage, now, checked, [[filled, place]]);
   bookAfterMove(storage, cacheFolder(storage, account), held);   // before the home is switched: cut off from here on, the next look still knows what both held (a stopped move's book is never read: the carry works only on our servers)
   note(storage, {id, account, to: 'server', state: 'commit', counts: checked.held}, {store: 'server', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
-  const said = await commit(call, storage, standing(storage), wait);
-  if (!said.ok && said.status) {   // the account says no: back on Notion at once; the pause still held every write
-    note(storage, {id, account, to: 'server', state: 'copying'}, {store: 'notion', storeMovedAt: undefined, storeArchive: undefined});
-    return stopped({why: refusedFor(said)});
-  }
-  if (said.ok) confirmed(storage);
-  rememberNotion(storage, storage.path(FOLDER));
-  fs.rmSync(storage.path(FOLDER), {recursive: true, force: true});
-  log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, answered: said.ok});
-  return {ok: true, counts: checked.counts, joined: checked.joined, left: checked.left};
+  const said = await settle(storage, {call, wait, log, id, account, place, backup});
+  if (said.refused) return stopped({why: said.refused});
+  log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, ...(checked.left.length && {kinds: leftCounts(checked.left)}), answered: said.confirmed});
+  return {ok: true, counts: checked.counts, joined: checked.joined, left: checked.left, ...(!said.confirmed && {unconfirmed: true})};
 }
 
 /** Notion → our servers. See moveOnce. */

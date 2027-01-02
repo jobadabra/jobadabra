@@ -14,10 +14,12 @@ import hashlib
 import json
 import os
 import sys
+import threading
+import urllib.error
 from pathlib import Path
 
 from .. import paths
-from . import base, move_account, move_doubles, move_known, move_own, move_since, open_stores
+from . import base, move_account, move_cvs, move_doubles, move_fit, move_known, move_own, move_since, open_stores, site_http
 from .sqlite_rows import file_name
 
 ROWS = ('events', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs')
@@ -37,9 +39,10 @@ def _rows(stores, entity, known=None):
     with `whole(id)`: Notion's leaves out what is on a record's page. Why (1 Jan 2027, the first try on the stand-in): from the lists, both sides agreed
     that every interview had no transcript, and the move called itself complete."""
     table = getattr(stores, entity)
-    found = table.list(active=None) if entity == 'employers' else table.list()
+    found = table.list(active=None) if entity == 'employers' else getattr(table, 'listed', table.list)()
     if hasattr(table, 'whole'):
         found = [_whole(table, row['id'], known) for row in found]
+    found = [move_fit.exact(row) for row in found]
     return found[::-1] if entity in NEWEST_FIRST else found
 
 
@@ -53,6 +56,25 @@ def _whole(table, row_id, known=None):
     if known:
         known.keep(row_id, row=row)
     return row
+
+
+def _data(row):
+    """An agent run's `fields.data`, {} when it is not an object."""
+    data = (row.get('fields') or {}).get('data')
+    return data if isinstance(data, dict) else {}
+
+
+def _without_page_text(row):
+    """`row` for the search for what the person typed: the words kept with the record still go to the notes, where they show."""
+    data = _data(row)
+    if 'page_text' not in data:
+        return row
+    return {**row, 'fields': {**row['fields'], 'data': {name: value for name, value in data.items() if name != 'page_text'}}}
+
+
+def _named_row(row):
+    said = row.get('fields') if isinstance(row.get('fields'), dict) else {}
+    return ' · '.join(filter(None, (row.get('title') or row.get('name') or row.get('kind'), row.get('company') or said.get('company'), row.get('at') or row.get('url')))) or row['id']
 
 
 def _key(entity, row):
@@ -83,8 +105,8 @@ class Reading:
     def __init__(self, stores, before=None, texts=None):
         self.stores, self.left, self.joined, self.notes, self.files = stores, [], [], [], []
         self.posting = texts   # move_account.postings when the target is the account, else None
-        self.known = move_known.Known(before, getattr(stores, 'stamps', None))
-        self.made_of, self.now = {}, {}
+        self.known = move_known.Known(before, getattr(stores, 'stamps', None), files=getattr(stores, 'files_seen', None))
+        self.made_of, self.now, self.jobs = {}, {}, []
         self.typed = stores.typed_by_hand() if hasattr(stores, 'typed_by_hand') else None
         self.columns = stores.own_columns() if hasattr(stores, 'own_columns') else {}
 
@@ -100,19 +122,25 @@ class Reading:
             self._leave(name, left)
             self.files += files
         found['profile'] = _noted(found['profile'], self.notes, '## ')
-        return found
+        return {name: move_fit.lines(text) for name, text in found.items()}
 
     def rows(self, entity):
         self.known.look(entity)
         rows = _rows(self.stores, entity, self.known)
         self.pages(entity, rows)
+        if entity == 'agent_runs':
+            self.left += [{'where': entity, 'kind': 'page_text', 'what': f'{_named_row(row)}: its field table could not be read, its words are kept with the record'}
+                          for row in rows if 'page_text' in _data(row)]
         if entity == 'applications':
             rows, self.made_of, self.joined = move_doubles.jobs(rows)
+            self.jobs = rows
             self.now = {old: kept for kept, olds in self.made_of.items() for old in olds}
         elif entity in ('matches', 'employers'):
             rows = getattr(move_doubles, entity)(rows)
         if entity == 'matches':
             rows = [move_account.match(row, self.posting) for row in rows]
+        if self.posting is not None:   # into the account
+            rows = [move_fit.fitted(entity, row, self._leave) for row in rows]
         for field in JOB_FIELDS.get(entity, ()):   # what pointed at a joined row points at the one that stayed
             rows = [{**row, field: self.now.get(row[field], row[field])} for row in rows]
         return rows
@@ -121,7 +149,9 @@ class Reading:
         """What is on the rows' own pages and in none of their fields. Every row, a double too: each has a page of its own."""
         left = getattr(getattr(self.stores, entity), 'left', None) or (self.typed.left if self.typed else None)
         for row in rows if left and entity != 'applications' else ():   # a job's page is read whole in job()
-            self._leave(' · '.join(filter(None, (row.get('title') or row.get('name') or row.get('kind'), row.get('company'), row.get('at')))) or entity, [*self._left(row, left), *self.columns.get(row['id'], ())])
+            self._leave(' · '.join(filter(None, (row.get('title') or row.get('name') or row.get('kind'), row.get('company'), row.get('at')))) or entity, [*self._left(_without_page_text(row), left), *self.columns.get(row['id'], ())])
+            if pictures := self.known.pictures(row['id']):
+                self.left.append({'where': entity, 'kind': 'page_files', 'what': f"{_named_row(row)}: {pictures} pictures or files stay on its page in Notion, https://www.notion.so/{row['id'].replace('-', '')}"})
 
     def _left(self, row, read):
         was = self.known.get(row['id']) or self.known.now.get(row['id'], {})
@@ -202,7 +232,11 @@ def _fresh(source, target, live):
     if live:
         move_account.level(live, source)
     if move_account.is_account(target):
-        target.sync.reload()
+        try:
+            target.sync.reload()
+        except RuntimeError as error:   # server.NotSettled: what the account would not take is still set aside here: the stop names it
+            error.records = move_fit.refused(target)
+            raise
 
 
 def _together(stores):
@@ -220,6 +254,8 @@ def move(source, target, begun=False, report=lambda entity, done, total: None, b
     `before`: what an earlier run's `keep` was given (move_known.py): pages unchanged since are not read again.
     `own`: what lies only in the app's folder (move_own.Own), compared like the rest. `jobs_db`: this computer's job data, for the postings' texts.
     `joined`: jobs that were there more than once. `left`: what could not come, each named."""
+    if hasattr(source, 'every_database') and not source.every_database():
+        return {'ok': False, 'why': 'notion ids'}
     if not begun and not is_empty(target):
         return {'ok': False, 'why': 'not empty'}
     try:
@@ -254,8 +290,9 @@ def _rounds(source, target, report, before, keep, own, jobs_db, live=None):
             own.add(reading.files)
         else:
             reading.left += [{'where': 'profile', 'what': name} for name, _, _ in reading.files]
+        move_cvs.bring(source.applications, reading, own)
+        keep(reading.known)   # a whole reading, whatever the target lacked: that is told by comparing. Before the files: a file too big stops there, and the next try reads only what changed
         differed['own'] = _files(target, own, report)
-        keep(reading.known)   # a whole reading, whatever the target lacked: that is told by comparing
         before = reading.known.now   # the next round reads again only what changed since, as a later run does
         if not any(differed.values()):
             if refused and live:   # into the account, the comparison has sent them again
@@ -280,6 +317,30 @@ def _keep(folder, known):
     (folder / move_since.STAMPS).write_text(json.dumps(known.stamps), encoding='utf-8')
 
 
+def _named(run, named=True):
+    """`run()`'s answer; a stop the window has its own words for ('offline', 'busy') is answered as one, every other failure raises as before."""
+    try:
+        return run()
+    except Exception as error:  # noqa: BLE001 — anything not named below raises as it was
+        if records := getattr(error, 'records', None):
+            return {'ok': False, 'why': 'refused', 'records': records}
+        if not isinstance(error, (site_http.NoLine, site_http.TooMany, urllib.error.URLError)):
+            raise
+        why = 'busy' if isinstance(error, site_http.TooMany) or getattr(error, 'code', None) == 429 else None if isinstance(error, urllib.error.HTTPError) else 'offline'
+        if not why or not named:
+            raise
+        print(f'the move stopped: {type(error).__name__}', file=sys.stderr)
+        return {'ok': False, 'why': why}
+
+
+def _end_with_app():
+    """The app holds this engine's input open and writes nothing: its end means the app is gone, however it went. Ends at once, with no `finally`, so nothing queued is sent by an
+    engine nobody watches. Why (2 Jan 2027): one outlived its app by 87 s and kept writing. The move starts no process of its own, which on Windows could stall on the same input."""
+    while os.read(0, 4096):
+        pass
+    os._exit(1)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Move the person\'s data to another store and compare it.')
     parser.add_argument('--from', dest='source', required=True)
@@ -287,6 +348,8 @@ def main(argv=None):
     parser.add_argument('--folder', required=True, help='the data folder being filled; for a store elsewhere, where the move keeps its marker')
     parser.add_argument('--own', help='a JSON file {root, files, settings}: what of the app\'s folder goes too (move_own.py)')
     args = parser.parse_args(argv)
+    if os.environ.get('JOBADABRA_ENDS_WITH_APP'):
+        threading.Thread(target=_end_with_app, daemon=True).start()
     if args.source == args.to:
         parser.error('--from and --to are the same store')
     folder = Path(args.folder)
@@ -297,8 +360,9 @@ def main(argv=None):
     if not begun and is_empty(target):
         folder.mkdir(parents=True, exist_ok=True)
         marker.write_text(json.dumps(names))
-    done = move(source, target, begun, lambda entity, now, total: print(f'moving {entity} {now}/{total}', flush=True),
-                move_known.load(folder / READ) if begun else None, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None)
+    done = _named(lambda: move(source, target, begun, lambda entity, now, total: print(f'moving {entity} {now}/{total}', flush=True),
+                move_known.load(folder / READ) if begun else None, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None),
+                  args.to == 'server')   # the window of the way there has words for them; the other moves answer as before
     done = move_account.instead_of_a_home(done, os.environ.get('JOBADABRA_DATA_DIR') or paths.DATA,
                                             os.environ.get('JOBADABRA_HOME_ACCOUNT') or os.environ.get('JOBADABRA_ACCOUNT_ID') or '')
     print(json.dumps(done, ensure_ascii=False), flush=True)

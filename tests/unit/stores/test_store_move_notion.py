@@ -1,11 +1,15 @@
 """Moving home from Notion to this Mac (src/stores/move.py), from the Notion stand-in with made-up data: what is on the pages comes too, and Notion is only read."""
+import http.client
+import io
 import json
 import shutil
 import unittest
+import urllib.request
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from src.stores import base, move, move_known, notion_page, sqlite
+from src.stores import base, move, move_known, move_own, notion_page, sqlite
 from tests import notion_stand_in
 from tests.unit.stores import test_store_notion   # the module: its tests are its own
 from tests.unit.stores.test_store_move import URL, fill
@@ -113,6 +117,16 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertEqual(len(self.mac.employers.list()), 1)
         self.assertEqual(len([a for a in self.mac.applications.list() if a['title'] == 'By hand' and not a['url']]), 2)
 
+    def test_a_file_too_big_stops_it_and_the_next_try_reads_only_what_changed(self):
+        kept = []
+        app = fill(self.notion)
+        with mock.patch.object(move, '_files', side_effect=move_own.TooBig(['huge.pdf'])):
+            self.assertEqual(self.move(keep=kept.append), {'ok': False, 'why': 'too big', 'files': ['huge.pdf']})
+        self.assertIn(app, self.pages_read)
+        with mock.patch.object(move_known, 'MARGIN_S', -3600):
+            self.assertTrue(self.move(begun=True, before=json.loads(json.dumps(kept[-1].now)))['ok'])
+        self.assertNotIn(app, self.pages_read)
+
     def test_the_last_comparison_reads_only_the_pages_changed_since_and_misses_nothing(self):
         kept = []
         app = fill(self.notion)
@@ -148,6 +162,121 @@ class MoveFromNotionTests(unittest.TestCase):
                          {name: len(move._rows(self.notion, name)) for name in move.ENTITIES if name != 'texts'})
         self.assertLessEqual({app, event}, self.pages_read)
 
+    def fill(self, *blocks, **values):
+        """A form fill as one before the Data column was: its row, and its record on its page only."""
+        run = self.notion.agent_runs.add({'url': URL, 'ats': 'Greenhouse', 'outcome': 'Ready', **values})
+        self.write(run['id'], *blocks)
+        return run['id']
+
+    def test_a_fill_kept_only_on_its_page_comes_with_its_field_table(self):
+        said = lambda text: [{'type': 'text', 'text': {'content': text}}]
+        head = lambda text: {'type': 'heading_3', 'heading_3': {'rich_text': said(text)}}
+        cells = lambda *values: {'type': 'table_row', 'table_row': {'cells': [said(value) for value in values]}}
+        table = {'type': 'table', 'table': {'table_width': 5, 'has_column_header': True, 'children': [
+            cells('Field', 'Required', 'Answer from', 'Result', 'Why / note'), cells('Notice period', 'yes', 'Your details', '✅ filled', '')]}}
+        left = {'type': 'bulleted_list_item', 'bulleted_list_item': {'rich_text': said('Attach the certificate')}}
+        run = self.fill(head('Field by field'), table, head('Left for you'), left)
+        words = self.fill({'type': 'paragraph', 'paragraph': {'rich_text': said('Filled it all but the salary')}},
+                          {'type': 'image', 'image': {'type': 'external', 'external': {'url': 'https://example.com/shot.png'}}}, url=URL + '?2')
+        done = self.move()
+        self.assertTrue(done['ok'], done)
+        data = self.mac.agent_runs.get(run)['fields']['data']
+        self.assertEqual(([(f['label'], f['outcome']) for f in data['fields']], data['left_for_you']), ([('Notice period', 'filled')], ['Attach the certificate']))
+        self.assertEqual(self.mac.agent_runs.get(words)['fields']['data']['page_text'], 'Filled it all but the salary')
+        named = [each['what'] for each in done['left'] if each['where'] == 'agent_runs']
+        self.assertTrue(any('could not be read' in what for what in named), named)
+        self.assertTrue(any('1 pictures or files stay' in what for what in named), named)
+
+    def test_a_tailored_cv_that_only_notion_holds_comes_to_the_job_and_none_is_passed_over(self):
+        from src.notion.client import job_code
+        jobs = [self.notion.applications.create({'url': f'{URL}?cv={n}', 'company': f'Acme{n}', 'title': 'SRE'}, 'Applied')['id'] for n in range(4)]
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        here, there, broken, twin = (job_code(f'{URL}?cv={n}') for n in range(4))
+        (root / 'cv/tailored').mkdir(parents=True)
+        (root / f'cv/tailored/{here}.pdf').write_bytes(b'%PDF both')
+        (root / f'cv/tailored/{here}.json').write_text('{}')
+        column = {jobs[0]: [('CV.pdf', 'https://files/both')], jobs[1]: [('CV.pdf', 'https://files/only')], jobs[2]: [('CV.pdf', 'https://files/broken')],
+                  jobs[3]: [('CV.pdf', 'https://files/both')]}   # the same file as the job that already has it here
+        bodies = {'https://files/both': b'%PDF both', 'https://files/only': b'%PDF only in Notion'}
+
+        real, fetched = urllib.request.urlopen, []
+
+        def open_(url, *rest, **options):
+            if not str(url).startswith('https://files/'):
+                return real(url, *rest, **options)
+            fetched.append(url)
+            if url == 'https://files/broken':
+                raise http.client.IncompleteRead(b'%PDF ha')   # cut short: no OSError
+            if url not in bodies:
+                raise OSError('404')
+            return io.BytesIO(bodies[url])
+        own = move_own.Own(root, [f'cv/tailored/{here}.pdf'])
+        with mock.patch.object(type(self.notion.applications), 'tailored', lambda table, app_id, fresh=False: column.get(app_id, [])), \
+                mock.patch('urllib.request.urlopen', open_), mock.patch.object(move_own.Own, 'copy', lambda *a: 0), \
+                mock.patch('src.stores.move_known.MARGIN_S', float('-inf')):   # these pages are seconds old: else each is read again anyway
+            done = self.move(own=own)
+        self.assertTrue(done['ok'], done)
+        self.assertEqual((root / f'cv/tailored/{there}.pdf').read_bytes(), b'%PDF only in Notion')
+        self.assertEqual(json.loads((root / f'cv/tailored/{there}.json').read_text())['job']['company'], 'Acme1')
+        self.assertIn(f'cv/tailored/{there}.pdf', own.files)
+        self.assertEqual((root / f'cv/tailored/{twin}.pdf').read_bytes(), b'%PDF both')
+        self.assertEqual((fetched.count('https://files/only'), fetched.count('https://files/both')), (1, 2))   # the round inside the pause fetched nothing again
+        move_own._put(root / 'x.pdf', b'whole')
+        self.assertEqual(list(root.rglob('*.private-tmp')), [])
+        self.assertEqual(sorted(p.name for p in (root / 'cv/tailored').iterdir()), sorted([f'{here}.pdf', f'{here}.json', f'{there}.pdf', f'{there}.json', f'{twin}.pdf', f'{twin}.json']))
+        self.assertEqual([(e['kind'], e['what'].split(' · ')[0]) for e in done['left'] if e['where'] == 'applications'], [('cv_not_fetched', 'Acme2')])
+
+    def test_what_stayed_behind_is_still_named_when_the_last_round_has_everything_from_memory(self):
+        from src.notion.client import job_code
+        job = self.notion.applications.create({'url': URL + '?two', 'company': 'Acme', 'title': 'SRE'}, 'Applied')['id']
+        run = self.notion.agent_runs.add({'url': URL, 'ats': 'Greenhouse', 'outcome': 'Ready'})['id']
+        self.write(run, {'type': 'image', 'image': {'type': 'external', 'external': {'url': 'https://example.com/shot.png'}}},
+                   {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': 'Salary left'}}]}})
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root, code = Path(folder.name), job_code(URL + '?two')
+        (root / 'cv/tailored').mkdir(parents=True)
+        for ext, body in (('pdf', b'%PDF here'), ('json', b'{}')):
+            (root / f'cv/tailored/{code}.{ext}').write_bytes(body)
+        column = {job: [('CV.pdf', 'https://files/other'), ('no.pdf', 'file:///etc/hosts')]}
+        real = urllib.request.urlopen
+
+        def open_(url, *rest, **options):
+            if str(url).startswith('file:'):
+                raise AssertionError('a file on this computer was opened')
+            return io.BytesIO(b'%PDF from the other computer') if url == 'https://files/other' else real(url, *rest, **options)
+        table, kept = type(self.notion.applications), {}
+        with mock.patch.object(table, 'tailored', lambda _, app_id, fresh=False: column.get(app_id, [])), mock.patch('urllib.request.urlopen', open_), \
+                mock.patch.object(move_own.Own, 'copy', lambda *a: 0), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            own = move_own.Own(root, [f'cv/tailored/{code}.pdf', f'cv/tailored/{code}.json'])
+            first = self.move(own=own, keep=lambda known: kept.update(known.now))
+            check = self.move(own=move_own.Own(root, own.files), before=kept, begun=True)
+        for done in (first, check):
+            self.assertTrue(done['ok'], done)
+            self.assertEqual(sorted(e['kind'] for e in done['left'] if 'kind' in e), ['cv_not_fetched', 'cv_version', 'page_files', 'page_text'], done['left'])
+
+    def test_a_reading_remembered_by_another_build_is_read_again(self):
+        said = lambda text: {'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': text}}]}}
+        run = self.fill(said('Salary left'))
+        cron = self.notion.cron_runs.begin('Daily search', 'this Mac')['id']
+        self.write(cron, said('Two boards did not answer'))
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        file, kept = Path(folder.name) / 'read.json', []
+        with mock.patch.object(move_known, 'MARGIN_S', -3600):
+            self.assertTrue(self.move(keep=kept.append)['ok'])
+            move_known.save(file, kept[-1])
+            self.assertIn(run, move_known.load(file))
+            # as an earlier build left it: no version, a fill with no 'row', a search run's report without its paragraphs
+            old = kept[-1].now[cron]
+            file.write_text(json.dumps({run: {k: v for k, v in kept[-1].now[run].items() if k != 'row'}, cron: {**old, 'row': {**old['row'], 'report': ''}}}))
+            done = self.move(before=move_known.load(file), begun=True)
+        self.assertTrue(done['ok'], done)
+        self.assertEqual(self.mac.agent_runs.get(run)['fields']['data']['page_text'], 'Salary left')
+        self.assertEqual(self.mac.cron_runs.get(cron)['report'], 'Two boards did not answer')
+
     def test_a_job_without_a_link_stays_the_same_row_when_the_link_comes(self):
         made = self.notion.applications.put({'title': 'By hand', 'stage': 'Saved'})
         self.assertTrue(self.move()['ok'])
@@ -172,6 +301,23 @@ class MoveFromNotionTests(unittest.TestCase):
             else:
                 self.assertIn(f'Mine on {said}', told)
         self.assertNotIn('Robot', told)
+
+    def test_an_event_title_the_person_wrote_comes_as_a_note_and_one_the_app_built_does_not(self):
+        fill(self.notion)
+        events = self.tracker.query_database(self.notion.events.database_id)
+        self.tracker._request('PATCH', f'pages/{events[0]["id"]}', {'properties': {'Event': {'title': [{'type': 'text', 'text': {'content': 'Applied, called Ana first'}}]}}})
+        built = ''.join(part['plain_text'] for part in events[1]['properties']['Event']['title']) if len(events) > 1 else None
+        self.assertTrue(self.move()['ok'])
+        profile = self.mac.texts.get('profile')
+        self.assertIn('Event: Applied, called Ana first', profile)
+        if built:
+            self.assertNotIn(built, profile)
+
+    def test_a_move_with_a_notion_database_missing_or_twice_stops_before_anything_is_read(self):
+        fill(self.notion)
+        for wrong in ('', self.notion.applications.database_id):
+            with mock.patch.object(self.notion.events, 'database_id', wrong):
+                self.assertEqual(self.move(), {'ok': False, 'why': 'notion ids'})
 
     def test_a_column_the_person_added_comes_as_a_note(self):
         self.tracker._request('PATCH', f"databases/{self.env['NOTION_APPLICATIONS_DB']}", {'properties': {'My mood': {'rich_text': {}}}})

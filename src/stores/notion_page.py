@@ -67,11 +67,17 @@ def words(text):
     return set(re.findall(r'\w+', bare)) | set(re.findall(r'\w+', re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', bare)))
 
 
+def files_seen(tracker):
+    """{page id: the ids of the picture and file blocks read on it, or on a page inside it}."""
+    return tracker.__dict__.setdefault('_files_seen', {})
+
+
 class Page:
     """One page's blocks, each level asked of Notion once."""
 
     def __init__(self, tracker, page_id):
         self.tracker, self.page_id, self.read = tracker, page_id, {}
+        self.root = page_id   # a page inside this one keeps it
 
     def under(self, block_id):
         if block_id not in self.read:
@@ -107,6 +113,8 @@ class Page:
     def everything(self, blocks=None):
         """Every block of the page, whatever it lies in; not the pages inside it."""
         for block in self.under(self.page_id) if blocks is None else blocks:
+            if block['type'] in FILES:
+                files_seen(self.tracker).setdefault(self.root, set()).add(block['id'])
             yield block
             if block['type'] not in PAGES:
                 yield from self.everything(self.kids(block))
@@ -138,11 +146,13 @@ class Page:
         try:
             if block['type'] == 'child_page':
                 inner = Page(tracker, block['id'])
+                inner.root = self.root
                 said = [text := inner.markdown(inner.under(block['id'])), *inner.left(text)]
             else:
                 said = []
                 for row in tracker.query_database(block['id']):
                     inner = Page(tracker, row['id'])
+                    inner.root = self.root
                     said += ['- ' + ' · '.join(f'{name}: {value}' for name, value in values(row)), text := inner.markdown(inner.under(row['id'])), *inner.left(text)]
         except urllib.error.HTTPError as error:
             if error.code not in (400, 403, 404):
@@ -218,15 +228,29 @@ def text_page(store, name):
 
 def own_columns(stores):
     """Columns a person added to one of our tables and filled in: {page id: ["column: value"]}. The store has no place for them: they go to the notes."""
-    found = {}
+    found, jobs = {}, {}
     for spec_name, entity in (('NOTION_APPLICATIONS_DB', 'applications'), ('NOTION_EVENTS_DB', 'events'), ('NOTION_MATCHES_DB', 'matches'),
                               ('NOTION_INTERVIEWS_DB', 'interviews'), ('NOTION_EMPLOYERS_DB', 'employers')):
         spec = json.loads(SCHEMA.read_text(encoding='utf-8'))['databases'][spec_name]
         ours = {*spec['columns'], *(spec.get('retired') or ())}
         for page in stores.applications.tracker.query_database(getattr(stores, entity).database_id):
-            if mine := [f'{column}: {value}' for column, value in values(page) if column not in ours]:
+            mine = [f'{column}: {value}' for column, value in values(page) if column not in ours]
+            if entity == 'applications':
+                jobs[page['id']] = dict(values(page))
+            elif entity == 'events':
+                mine += _own_title(dict(values(page)), page, jobs)
+            if mine:
                 found[page['id']] = mine
     return found
+
+
+def _own_title(said, page, jobs):
+    """["Event: …"] when an event's title is not the one the app builds from its fields (Notion's Events._title): the person wrote it, and no other store has a title."""
+    title, kind = said.get('Event', ''), said.get('Kind', '')
+    linked = (page['properties'].get('Application') or {}).get('relation') or [{}]
+    job = jobs.get(linked[0].get('id'), {})
+    built = {f'{kind} · {name}'[:200] for name in (job.get('Company'), job.get('Job'), 'application') if name}
+    return [] if not title or title in built or title.startswith('Which job? · ') else [f'Event: {title}']
 
 
 def _said(value):

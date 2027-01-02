@@ -3,6 +3,7 @@
 Contract: ~/Documents/jobadabra/ONE-DATABASE-API.md. The token goes only to https (or this computer, for a local test), and never along a redirect.
 Guarded by tests/unit/stores/test_store_site_http.py.
 """
+import http.client
 import json
 import time
 import urllib.error
@@ -15,6 +16,7 @@ from .server import SignedOut, NotHere, StoreChanged
 SITE = 'https://www.jobadabra.top'
 BODY_MAX = 3 * 1024 * 1024   # the site refuses 4 MB; ops go in as many calls as it takes to stay under this
 TIMEOUT = 30
+FILE_TIMEOUT = 180   # a 10 MB piece on a slow line
 
 
 class NoConsent(OSError):
@@ -38,6 +40,25 @@ class TooMany(OSError):
     def __init__(self, seconds):
         super().__init__('the account answered 429')
         self.seconds = seconds
+
+
+class Away(OSError):
+    """No answer, or one that says "not just now": a dropped line, or our site being put up anew."""
+
+
+class Slow(Away):
+    """It hung until the time was up. Asked once more only: the app is paused while a move checks, and each try is minutes."""
+
+
+class NoLine(Away):
+    """No connection at all."""
+
+
+AGAIN_S = (2, 5, 15, 30)   # a move's pauses before it asks again; every step has its id, so one asked twice is done once
+
+
+class Gone(OSError):
+    """404: the account holds no such thing."""
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -69,26 +90,37 @@ class HttpSite:
     """`token`: this device's credential (DT1.…). Every method raises SignedOut on 401, StoreChanged on 409 "store changed", NoConsent on 403,
     and OSError for the rest (offline, 429, 503, an answer that is not ours): the caller keeps its queue and asks again later."""
 
-    def __init__(self, token, site=SITE, move=''):
-        """`move`: the id of the move this run belongs to; while one fills or empties the account, the site takes nothing without it."""
+    def __init__(self, token, site=SITE, move='', patient=False):
+        """`move`: the id of the move this run belongs to; while one fills or empties the account, the site takes nothing without it.
+        `patient`: a move's run that has no such id yet (the way back reads long before it freezes the account): it waits as a move does."""
         self.token, self.site, self.move = token, _checked(site), {'move': move} if move else {}
+        self.patient = bool(move) or patient
         self.opener = urllib.request.build_opener(_NoRedirect())
 
     def _post(self, path, body, content_type='application/json'):
-        """A move sends much at once: where the site says "too many" it waits as long as the site asks (up to a minute, its own count) and goes on. Everything else gives up and asks again later."""
-        for tries_left in range(WAITS if self.move else 0, -1, -1):
+        """A move sends much at once: where the site says "too many" it waits as long as the site asks (up to a minute, its own count) and goes on, and one that is away for a moment is asked again
+        after a growing pause. Everything else gives up and asks again later."""
+        waits, pauses = (WAITS, list(AGAIN_S)) if self.patient else (0, [])
+        while True:
             try:
                 return self._posted(path, body, content_type)
             except TooMany as error:
-                if not tries_left or not 0 <= error.seconds <= LONGEST_WAIT_S:   # longer: the day's count is used up
+                if not waits or not 0 <= error.seconds <= LONGEST_WAIT_S:   # longer: the day's count is used up
                     raise
+                waits -= 1
                 time.sleep(error.seconds + 1)
+            except Away as error:
+                if not pauses:
+                    raise
+                time.sleep(pauses.pop(0))
+                if isinstance(error, Slow):
+                    pauses = []
 
     def _posted(self, path, body, content_type):
         request = urllib.request.Request(self.site + path, data=body, method='POST', headers={
             'authorization': f'Bearer {self.token}', 'content-type': content_type, 'user-agent': 'Jobadabra'})
         try:
-            with self.opener.open(request, timeout=TIMEOUT) as answer:
+            with self.opener.open(request, timeout=FILE_TIMEOUT if path == '/api/store/file' else TIMEOUT) as answer:
                 return answer.read()
         except urllib.error.HTTPError as error:
             if error.code == 401:
@@ -108,7 +140,12 @@ class HttpSite:
                     raise StoreChanged('store changed') from None
                 if said == 'not here':
                     raise NotHere('not here') from None
-            raise OSError(f'the account answered {error.code}') from None
+            if error.code == 404:
+                raise Gone('the account answered 404') from None
+            raise (Away if error.code >= 500 else OSError)(f'the account answered {error.code}') from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as error:
+            slow = isinstance(getattr(error, 'reason', error), TimeoutError)
+            raise (Slow if slow else NoLine)(f'the account did not answer ({type(error).__name__})') from None
 
     def sync(self, ops, since, store):
         """-> {store, results, changes, rev, more}. Many ops may take several calls; the results are all of theirs, the changes the last call's."""
@@ -140,7 +177,10 @@ class HttpSite:
         return self._file('get', file_id, store)
 
     def delete_file(self, file_id, store, base=None):
-        self._file('delete', file_id, store, base)
+        try:
+            self._file('delete', file_id, store, base)
+        except Gone:   # a delete whose first answer was lost, asked again
+            pass
 
 
 def _error_of(error):

@@ -243,7 +243,7 @@ test('signed out, or asked for the yes again, an unconfirmed move waits and says
 test('what a half-done move says: sign in, another account, or that our servers did not take it', async () => {
   const w = world({refuse: {commit: NOTHING}});
   await w.there();
-  assert.equal(noticeOf(w.storage), '');
+  assert.equal(noticeOf(w.storage), 'unconfirmed');   // the commit got no answer: this computer is on the account, and "moved" is not to be said until the site has
   w.storage.setSecret('JOBADABRA_DEVICE_TOKEN', '');
   assert.equal(noticeOf(w.storage), 'signedOut');
   w.storage.setSecret('JOBADABRA_DEVICE_TOKEN', 'DT1.a.b');

@@ -17,6 +17,11 @@ import * as engine from './store/engine.js';
 import {moveCall} from './store/move-calls.js';
 import {cacheFolder} from './store/server.js';
 
+// Why (2 Jan 2027, a full-size rehearsal): the way back reads long before it has a move id, so the engine gave up at the first "too many" of the site's per-minute limit.
+const PATIENT = {JOBADABRA_PATIENT: '1'}, BEGIN_TRIES = 3, BEGIN_WAIT_MS = 30_000;
+/** `run` with each engine run marked to wait out the site's limit (src/stores/site_http.py). */
+const patient = run => (storage, args, line, env, options) => run(storage, args, line, {...env, ...PATIENT}, options);
+
 /** Whether the window may offer the way back: signed in, and on our servers. */
 export const offeredBack = storage => storage.settings().store === 'server' && !!signedIn(storage).token;
 
@@ -53,7 +58,7 @@ async function fromThisCopy(storage, {run, call, onProgress, onStage, settled, l
 }
 
 /** `onStage`, `onProgress`: as home-move.js. `level`: brings the CV, letters, calls and search settings of the account here first. -> {ok: true, counts, left, backup} or {ok: false, reason}. */
-async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level = given => levelWithAccount(given, {call: (s, entity, method, args) => engine.call(s, entity, method, args, {run})}), onProgress = () => {}, onStage = () => {}, settled = inFlight.settled, log = appLog, now = new Date(),
+async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level = given => levelWithAccount(given, {call: (s, entity, method, args) => engine.call(s, entity, method, args, {run: patient(run)})}), onProgress = () => {}, onStage = () => {}, settled = inFlight.settled, log = appLog, now = new Date(),
   wait = ms => new Promise(done => setTimeout(done, ms))} = {}) {
   if (storage.settings().store !== 'server') return {ok: false, reason: 'not on our servers'};
   const {account} = signedIn(storage);
@@ -63,7 +68,7 @@ async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level 
     if (over === 'refused') return fromThisCopy(storage, {run, call, onProgress, onStage, settled, log, now});
     if (over !== 'done') return {ok: false, reason: standing(storage).waiting || 'stopped'};
   }
-  const id = randomUUID(), copy = async (env = {}) => (sameAccount(storage, account) ? pass(storage, run, onProgress, {from: 'server', to: 'sqlite', env: {JOBADABRA_HOME_ACCOUNT: account, ...env}}) : {ok: false, why: 'account'});
+  const id = randomUUID(), copy = async (env = {}) => (sameAccount(storage, account) ? pass(storage, run, onProgress, {from: 'server', to: 'sqlite', env: {...PATIENT, JOBADABRA_HOME_ACCOUNT: account, ...env}}) : {ok: false, why: 'account'});
   const stopped = answer => { log('store', 'the way back stopped', {why: answer.why}); return {ok: false, reason: answer.why}; };
   onStage('copying');
   if ((await level(storage)).failed.length) return stopped({why: 'files'});   // one of them may be on the account alone
@@ -77,7 +82,9 @@ async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level 
     await settled();
     if (!sameAccount(storage, account)) return stopped({why: 'account'});
     note(storage, {id, account, to: 'mac', state: 'drop'});   // first: cut off from here on, the next start opens the account again
-    const began = await tied(call)(storage, 'begin', {moveId: id, to: 'mac'});
+    let began = await tied(call)(storage, 'begin', {moveId: id, to: 'mac'});
+    // The reading just done may have used up this minute's requests: the site's "later" is waited out, a few times, not taken for a no.
+    for (let n = 0; n < BEGIN_TRIES && began.status === 429; n++) { await wait(BEGIN_WAIT_MS); began = await tied(call)(storage, 'begin', {moveId: id, to: 'mac'}); }
     let checked = began.ok ? await copy({JOBADABRA_MOVE: id}) : {ok: false, why: refusedFor(began)};
     if (!sameAccount(storage)) checked = {ok: false, why: 'account'};
     if (!checked.ok) { await finishMove(storage, {call, log}); return stopped(checked); }

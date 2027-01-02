@@ -1,8 +1,9 @@
 """Moving home to the account's database (src/stores/move.py into src/stores/server.py) on a made-up site: complete only by what the account itself answers."""
 import unittest
+import urllib.error
 from unittest import mock
 
-from src.stores import memory, move, server
+from src.stores import memory, move, server, site_http
 from tests.unit.stores.test_store_move import URL, fill
 from tests.unit.stores.test_store_server import Site, folder, own_jobs_db
 
@@ -71,6 +72,22 @@ class MoveToTheAccountTests(unittest.TestCase):
             self.assertTrue(move.move(self.home, target)['ok'])
         self.assertTrue(lost)
         self.assertNotEqual(self.site.data('events', lost[0])['note'], 'cut')
+
+
+class NamedStopTests(unittest.TestCase):
+    def test_no_line_and_too_many_requests_are_said_and_anything_else_raises(self):
+        def raising(error):
+            def run():
+                raise error
+            return run
+        limited = urllib.error.HTTPError('u', 429, 'slow down', {}, None)
+        for error, why in ((site_http.NoLine('x'), 'offline'), (urllib.error.URLError('x'), 'offline'), (site_http.TooMany(5), 'busy'), (limited, 'busy')):
+            self.assertEqual(move._named(raising(error)), {'ok': False, 'why': why}, type(error).__name__)
+        with self.assertRaises(site_http.NoLine):   # a move to this computer answers as before
+            move._named(raising(site_http.NoLine('x')), False)
+        for error in (urllib.error.HTTPError('u', 500, 'x', {}, None), site_http.Away('503'), ValueError()):
+            with self.assertRaises(type(error)):
+                move._named(raising(error))
 
 
 if __name__ == '__main__':
