@@ -13,6 +13,7 @@ from .server_aside import JOINED
 KEYS = {'applications': 'id', 'events': 'id', 'matches': 'url_key', 'interviews': 'id', 'insights': 'id', 'employers': 'id',
         'agent_runs': 'id', 'cron_runs': 'id', 'settings': 'id'}
 ARCHIVABLE = ('events', 'interviews')
+NAMED = tuple(table for table, column in KEYS.items() if column == 'id' and table != 'settings')   # records known by an id of their own
 
 
 class Cache:
@@ -87,11 +88,21 @@ class Cache:
             return data['app_id'] + JOINED + data['name']
         return base.row_key({**data, 'id': change['id']}) if table == 'matches' else change['id']
 
-    def _whole(self, table, data):
-        """The site keeps no empty field of a new row, so its row may lack some of ours. A section with nothing under its heading arrives without its text."""
+    def _whole(self, table, data, record_id):
+        """The site keeps no empty field of a new row, so its row may lack some of ours. A section with nothing under its heading arrives without its text. A record our
+        server made (a phone's Save) has its id beside it, not in it."""
+        if table in NAMED:
+            data = {**data, 'id': record_id}
         if table == 'sections':
             data = {'markdown': '', **data}
         return {**dict.fromkeys(getattr(getattr(self.stores, table, None), 'fields', ()), ''), **data}
+
+    def _drop_nameless(self):
+        """Removes rows this copy filed without an id and marks the account to be read again from the start, which brings them back under their own.
+        Why (2 Jan 2027, the owner's Mac): a job Saved on the iPhone was filed under '', where the next one replaced it and no change of it was taken by the site."""
+        with self.db, self._unnoted():
+            if sum(self.db.execute(f"DELETE FROM {table} WHERE id = ''").rowcount for table in NAMED):
+                self._set_mark('upto', 0)
 
     def _apply(self, table, key, data):
         if table == 'texts':

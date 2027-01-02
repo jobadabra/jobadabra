@@ -88,6 +88,25 @@ class ServerStoreTests(unittest.TestCase):
     def other(self):
         return server.open_store(folder(self), site=self.site)
 
+    # Why (2 Jan 2027, the owner's Mac): a record our server made (a phone's Save) has its id beside it, not in it, and the Mac filed it under ''. A second one replaced the first.
+    def test_a_record_our_server_made_is_filed_under_its_id_and_one_filed_without_is_read_again(self):
+        ids = ['server-id-1', 'server-id-2']
+        for record in ids:
+            self.site.put('applications', record, {'url': f'https://example.com/{record}', 'stage': 'Saved'})
+            self.site.put('events', f'event-{record}', {'app_id': record, 'kind': 'Saved'})
+        self.mac.sync.refresh()
+        named = lambda: sorted(row['id'] for row in self.mac.applications.list())
+        self.assertEqual(named(), ids)
+        self.assertEqual(sorted(row['id'] for row in self.mac.events.list()), ['event-server-id-1', 'event-server-id-2'])
+        with self.mac.sync.db, self.mac.sync._unnoted():   # as 0.9.130 left it
+            self.mac.sync.db.execute("UPDATE applications SET id = '', data = json_set(data, '$.id', '') WHERE id = 'server-id-1'")
+        self.mac.sync.refresh()
+        self.assertEqual(named(), ids)
+        self.assertEqual(self.site.heard, [], 'nothing is sent, least of all a deletion')
+        self.mac.applications.update('server-id-1', {'stage': 'Kit ready'})
+        self.mac.sync.flush()
+        self.assertEqual(self.site.data('applications', 'server-id-1')['stage'], 'Kit ready')
+
     def test_a_write_reaches_the_account_at_once(self):
         row = self.mac.applications.create(JOB, 'Saved')
         self.assertEqual(self.site.data('applications', row['id'])['stage'], 'Saved')
