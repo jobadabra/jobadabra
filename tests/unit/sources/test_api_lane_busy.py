@@ -35,11 +35,11 @@ class BusyLateReadTest(unittest.TestCase):
 
         def busy(search):
             go.wait(5)
-            raise host_pace.Busy('https://api.example.test/jobs', time.time() + 600)
+            raise host_pace.Busy('https://api.example.test/jobs', time.time() + 600)   # clock: relative — only the error's own words carry it
         lane = api_lane.start(self.db, SEARCH, readers=[('Slow', busy)])
         self.addCleanup(lane.close)
         go.set()
         with mock.patch('sys.stdout', new_callable=io.StringIO) as said:
-            self.assertEqual(aggregators.keep_late(self.db, SEARCH, lane, lambda jobs: None, time.monotonic() + 5), [])
+            self.assertEqual(aggregators.keep_late(self.db, SEARCH, lane, lambda jobs: None, time.monotonic() + 5), [])   # clock: relative — how long to wait for the thread
         self.assertNotIn('Warning', said.getvalue())
         self.assertIsNone(aggregators.read_lately(self.db, 'Slow', search=SEARCH), 'not marked read: the next search asks it')
