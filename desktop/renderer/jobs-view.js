@@ -238,7 +238,7 @@ export const jobOfApplication = (jobs, pageId) => (!pageId ? undefined : (jobs |
 // links: the store has pages to open (Notion). Without, a linked job not in the list is said plainly and has no page link.
 export function interviewJob(row, job, {links = true, linked = t('helperFlow.linkedNotion'), elsewhere = t('helperFlow.linkedJob')} = {}) {   // about Notion
   const page = row.application?.[0] || '';
-  if (job) return {kind: 'job', name: job.company || job.title, role: job.company ? job.title : '', notion: job.notion_url || (links ? notionPageUrl(page) : '')};
+  if (job) return {kind: 'job', name: job.company || job.title, role: job.company ? job.title : job.via && !String(job.title).includes(job.via) ? t('pagesShortJobs.m200', {via: job.via}) : '', notion: job.notion_url || (links ? notionPageUrl(page) : '')};
   if (page) return {kind: links ? 'notion' : 'none', name: links ? linked : elsewhere, role: '', notion: links ? notionPageUrl(page) : ''};
   return {kind: 'none', name: t('helperFlow.noLinkedJob'), role: '', notion: ''};
 }

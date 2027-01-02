@@ -9,11 +9,21 @@ import {afterWrite} from './shared-read.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as storeEngine from './store/engine.js';
+import {wholeFiles} from './store/carried-files.js';
 import {byStore} from './store/words.js';
 import {demoPath} from './demo.js';
 import {prefetchForRun} from './e2e-host.js';
 import {featureUsed} from './feature-steps.js';
 import {REVIEW_WINDOW_MS, mayStart} from './interview-review-window.js';
+
+/** The drafts with `inAccount` on those whose own file the account holds whole (every piece), asked of the account store per file. Any other store, or no answer: unchanged. */
+export async function placed(storage, drafts, call = storeEngine.call) {
+  if (storage.settings?.().store !== 'server' || !drafts.length) return drafts;
+  const held = await call(storage, 'files', 'held').catch(() => null);
+  if (!held) return drafts;
+  const whole = wholeFiles(held.map(file => file.name));
+  return drafts.map(draft => (draft.file && whole.get(`interviews/${draft.id}/${draft.file}`) ? {...draft, inAccount: true} : draft));
+}
 
 export function registerInterviewHandlers(ctx) {
   const writeHandle = (channel, fn) => ipcMain.handle(channel, afterWrite(fn));   // a finished write closes the running reads' join (shared-read.js)
@@ -23,10 +33,10 @@ export function registerInterviewHandlers(ctx) {
   const demoInterviews = () => JSON.parse(fs.readFileSync(demoPath(here, 'interviews.json'), 'utf8'));
   // Recordings made in the app are matched to the job whose Next interview time is close to when they began (a suggestion only:
   // the job is confirmed by saving). Imported files have no real start time, so they get none.
-  ipcMain.handle('ivDrafts', () => {
+  ipcMain.handle('ivDrafts', async () => {
     if (DEMO) return [demoInterviews().draft];
     const jobs = viewCache.recall(storage, 'jobs')?.result?.jobs || [];
-    return interviews.drafts(storage).map(draft => {
+    return (await placed(storage, interviews.drafts(storage))).map(draft => {
       if (draft.jobUrl || draft.file !== 'recording.webm') return draft;
       const found = reminders.match(jobs, Date.parse(draft.createdAt));
       return found ? {...draft, suggestedJobUrl: found.url, suggestedJob: `${found.company} — ${found.title}`} : draft;

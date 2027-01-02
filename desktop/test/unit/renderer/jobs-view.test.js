@@ -306,3 +306,7 @@ test('a job still Applying stays in All matches; a sent one does not', async () 
   const jobs = [{url: 'stuck', status: 'applied', stage: 'Applying', fit: 80}, {url: 'sent', status: 'applied', stage: 'Applied', fit: 80}];
   assert.deepEqual(openMatches(jobs).map(job => job.url), ['stuck']);
 });
+
+test('a linked job with no company says who it came through', () => {
+  assert.equal(interviewJob({application: ['a-1']}, {title: 'Principal SRE', via: 'Huxley'}).role, 'via Huxley');
+});
