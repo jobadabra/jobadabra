@@ -72,7 +72,9 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
     }
     if (DEMO) return {ok: true, self: found.this};
     if (found.this) {
-      await dropHalf(storage).catch(() => {});   // while still signed in: after a new sign-in this computer is another device to the account
+      // While still signed in: after a new sign-in this computer is another device to the account. The sign-out goes on either way, and says so in the log.
+      const dropped = await dropHalf(storage).catch(error => ({ok: false, error: error.name}));
+      if (dropped?.ok === false) appLog('account', 'the half move was not dropped at sign-out', {error: String(dropped.error || dropped.keptThere || 'refused')});
       try { await drop(storage); } catch { return {ok: false, message: t('accountDevices.signOutFailed')}; }
       let told = false;
       try { ({told} = await calls.signOut(storage)); } catch (error) { appLog('account', 'the sign-out was not sent', {error: error.name}); }

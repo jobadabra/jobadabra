@@ -103,7 +103,10 @@ test('the window: another computer of the account has Always on, so the press as
   registerHostedHandlers({DEMO: false, dialog: {}, getWindow: () => null, ipcMain: {handle: (name, run) => { handlers[name] = run; }}, powerMonitor: null, storage: st, toWindow: () => {}});
   assert.deepEqual(await handlers.hostedOn(null, {email: 'alex@example.com'}), {ok: false, stored: true, restore: true});
   assert.deepEqual([writes, state(st).on], [[], false]);
+  st.saveSettings({alwaysOnGmail: {on: false}});   // a switch set to off is told at once too; no Keychain item is read under a test
   assert.equal((await handlers.hostedOn(null, {email: 'alex@example.com', replace: true})).stored, undefined);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(writes.includes('DELETE /api/hosted/gmail'), 'Gmail is handed over (or taken back) at once, not at the next hourly sync');
 });
 
 test('the window: when the site does not say whether a copy is there, nothing is sent and the press says why', async () => {

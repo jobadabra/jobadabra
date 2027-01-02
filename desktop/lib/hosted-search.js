@@ -151,10 +151,11 @@ const heldBy = (freqHours, answer) => (freqHours > 0 ? freqHours : answer.freqHo
 // Sends the chosen hours to the site's schedule and remembers which hours it took. -> {ok, skipped?, error?}. Nothing to send while Always on is off; unchanged hours send nothing.
 export async function pushSchedule(storage, options = {}) {
   const wanted = hoursOf(storage);
-  if (await settleAccount(storage, options) === 'unsure' || !state(storage).on) return {ok: true, skipped: true};
+  if (await settleAccount(storage, options) === 'unsure' || !state(storage).on || state(storage).offOwed) return {ok: true, skipped: true};
   if (state(storage).hoursHeld === (wanted.freqHours || 'off')) return {ok: true, skipped: true};
   const done = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, ...wanted}, ...options});
-  if (done.ok) save(storage, {hoursHeld: heldBy(wanted.freqHours, done)});
+  // A moved account turned off on another computer stays off: only a person's press turns it on (turnOn).
+  if (done.ok) save(storage, done.state === 'off' ? OFF : {hoursHeld: heldBy(wanted.freqHours, done)});
   return done;
 }
 
@@ -164,9 +165,9 @@ export async function turnOn(storage, {email}, options = {}) {
   if (!EMAIL.test(address)) return {ok: false, error: 'Enter an email address like you@example.com.'};
   const ready = options.key ? {ok: true} : await ensureKey(storage, options);
   if (!ready.ok) return ready;
-  const set = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, email: address, ...hoursOf(storage)}, ...options});
+  const set = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: true, turnOn: true, email: address, ...hoursOf(storage)}, ...options});
   if (!set.ok) return set;
-  save(storage, {on: true, skipped: false, deleteOwed: false, ask: undefined, email: address, after: state(storage).after || 0, hoursHeld: heldBy(hoursOf(storage).freqHours, set)});
+  save(storage, {on: true, skipped: false, deleteOwed: false, offOwed: false, ask: undefined, email: address, after: state(storage).after || 0, hoursHeld: heldBy(hoursOf(storage).freqHours, set)});
   nothingLeft(storage);   // on again for this account by the person's own press: an older delete left undone here is over
   const pushed = await pushConfig(storage, options);
   return pushed.ok ? {ok: true} : {ok: true, warning: 'On, but your profile was not sent yet; it is sent again at the next start.'};
@@ -177,6 +178,22 @@ export async function turnOff(storage, options = {}) {
   if (!state(storage).on && !state(storage).ask) { save(storage, {skipped: true}); return {ok: true, receipt: null, nothing: true}; }   // never turned on here (Skip in the wizard): nothing to delete, no call to the site
   return erase(storage, options);
 }
+
+// On a moved account "Turn off" only stops what runs by itself: the data on our servers is the only copy (owner, 2 Jan 2027: "Always on is off. Your data stays on our servers."). Our site takes back
+// what was posted and refuses every start; it is "off" only when it says so. Until then it is owed (`offOwed`) and tried again at the next start. The Gmail hand-off goes too, as with its switch off;
+// the yes stays. `collect`: reads back what the server did, while this computer still counts as on. -> {ok, stays} | {ok: false, error?}
+export async function stopRuns(storage, {collect = async () => {}, ...options} = {}) {
+  save(storage, {offOwed: true});
+  const off = await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: false}, ...options});
+  if (!off.ok) return off.code === 'later' ? {ok: false} : off;   // no `error`: the window says it could not turn it off, as for any account
+  if (off.state !== 'off') return {ok: false};
+  const gone = await call(storage, '/api/hosted/gmail', {method: 'DELETE', ...options});
+  if (!gone.ok) return gone;
+  await collect();
+  save(storage, {...OFF, offOwed: false});
+  return {ok: true, stays: true};
+}
+const OFF = {on: false, skipped: true, ask: undefined, after: 0, hoursHeld: 0};
 
 // Delete my data, at any time, also while Always on is off (owner, 27 Oct 2026: "give at any time this option. But also when the user disabled the
 // 'Always on'"): our servers are asked even when this Mac thinks nothing is there (an earlier install, a delete that failed).
@@ -239,7 +256,7 @@ async function erase(storage, {again = false, ...options}) {
     return again ? {ok: true, nothing: true, unreachable: true, left: true} : {ok: false, partly: true, unreachable: true, left: true};
   }
   // Refused because the account's data has moved to our servers (or is moving): nothing is owed, or the delete would run by itself once the data is back.
-  if (gone.status === 409) { save(storage, {deleteOwed: false, deleteAskedAt: 0}); return {ok: false, error: gone.error}; }
+  if (gone.status === 409) { save(storage, {deleteOwed: false, deleteAskedAt: 0}); return {ok: false, error: gone.error, moved: true}; }
   if (!gone.ok) { owe(); return gone; }
   if (!kept.includes('alwaysOn')) await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: false}, ...options});
   off({copiedAt: '', ...(gone.everything === true ? {deletedAt: new Date().toISOString()} : {})});

@@ -20,6 +20,7 @@ import * as phoneTelegram from './phone-telegram.js';
 import {MOMENTS, createMoments} from './always-on-moments.js';
 import {onSearchDone} from './search-report.js';
 import {isTwin} from './twin.js';
+import {cloudAutoOf} from './cloud-auto.js';
 import {cloudRunsOf} from './cloud-runs.js';
 import {eraseKeepingResults} from './cloud-runs-wire.js';
 import * as consent from './cloud-consent-site.js';
@@ -52,6 +53,12 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     if (await elsewhere()) return {ok: false, stored: true};   // before anything else asks the site
     await hosted.pullInbox(storage, engine).catch(() => {}); const done = await eraseKeepingResults(storage, cloudRunsOf(storage), work); if ((done.ok && !done.kept?.includes('alwaysOn')) || done.partly) await phoneTelegram.turnOff(storage).catch(() => {}); return done; };   // what our servers found is fetched first, and what they sent is collected before and after their copies go
   const everything = async work => { const refused = await dropStoppedMove(storage) || refuseDelete(storage); if (refused) return refused; const done = await erased(work); storeConsent.erasedHere(storage, done); return done; };   // the account's copy goes with it
+  // Why (2 Jan 2027): what ran before the stop is read back first: once this computer counts as off, nothing asks for the cloud's outcomes.
+  const collect = async () => { await cloudAutoOf(storage)?.takeBack(); await cloudRunsOf(storage)?.back({all: true}); };
+  const stop = async () => { refuseDelete(storage);   // a delete owed from before the move must never run
+    if (await elsewhere()) return {ok: false, stored: true}; const done = await hosted.stopRuns(storage, {collect}); if (done.ok) await phoneTelegram.turnOff(storage).catch(() => {}); return done; };
+  // A Turn off our site has not confirmed (lib/hosted-search.js stopRuns) is asked again at the start and on waking.
+  const finishOff = () => { if (!DEMO && hosted.state(storage).offOwed && keptThere(storage)) stop().catch(() => {}); };
   // A "Delete server data" our site has not finished yet, asked again at the start, with how long ago it was asked: what was chosen since stays (lib/hosted-search.js erase). Turning Always on on waits for it,
   // or a delete on its way would take what was just sent.
   let finishing = null;
@@ -64,6 +71,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   // What the start does for Always on, once it is known whether it is on.
   const begin = () => {
     finishDelete();
+    finishOff();
     if (!DEMO && hosted.state(storage).on && !hosted.state(storage).deleteOwed) { hosted.pushConfig(storage).catch(() => {}); hosted.pushSchedule(storage).then(done => { if (done.ok && !done.skipped) toWindow('hostedArrived', {added: 0}); }).catch(() => {}); }   // the profile, search settings and How-often hours as they are now (they may have changed since)
   };
   // An import brought this number back: our site is asked first, every minute until it answers (lib/hosted-search.js askAfterImport). -> whether it is known.
@@ -106,6 +114,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     const done = await turnOnShared(storage, given || {});   // the Notifications address (#1711); one typed in the setup step becomes it
     if (done.ok && asks) { const kept = await consent.answer(storage, true, {copy: copy && given.agreedCopy === true}); if (!kept.ok) appLog('cloud', 'the yes was not kept: asked again at the next start', {status: kept.status || 0}); }
     if (done.ok && was !== 'always') mail.alwaysOnTurnedOn(storage).catch(() => {});   // every mail switch turns on (lib/mail-choices.js); never holds the setup up
+    if (done.ok) hostedGmail.sync(storage, gmailDeps).catch(error => appLog('hosted', 'Gmail not handed over yet', {error: error.message}));   // Why (2 Jan 2027): after Turn off took it back, it waited up to an hour
     if (done.ok) hosted.pullInbox(storage, engine).then(pulled => { if (pulled.added) toWindow('hostedArrived', pulled); }).catch(() => {});
     return done.error ? {...done, error: displayText(done, done.error)} : done;
   });
@@ -128,7 +137,9 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   ipcMain.handle('storeConsentHeld', async () => (DEMO ? demoHeld() : storeConsent.held(storage)));
   ipcMain.handle('serverDataKept', () => keptThere(storage));
   ipcMain.handle('storeConsentWithdraw', async () => { if (DEMO) return {ok: true}; await dropStoppedMove(storage); return storeConsent.withdraw(storage); });   // counts here at once even when the half move cannot be dropped yet: then it stays owed
-  ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : everything(() => hosted.turnOff(storage))));
+  // A computer that only learns of the move from our site's refusal turns the runs off instead.
+  const off = async () => { const done = await everything(() => hosted.turnOff(storage)); return done.moved ? stop() : done; };
+  ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : keptThere(storage) ? stop() : off()));
   ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; const refused = await dropStoppedMove(storage) || refuseDelete(storage); if (refused) return refused; if (await elsewhere()) return {ok: false, stored: true}; await forgetPhones().catch(() => {}); return everything(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
   ipcMain.handle('hostedPush', async () => (DEMO || !hosted.state(storage).on ? {ok: true} : hosted.pushConfig(storage)));
   // The Test row on our servers' card (renderer/pages/always-on-test.js): one real run, then its steps. The demo ticks through the same steps without touching the site.
