@@ -18,7 +18,7 @@ export async function showMovedNotes() {
   if (!card) return;
   const page = await window.pilot.textOutline('profile', {whole: true}).catch(() => null);
   const all = page?.items || [], own = new Set(withoutMoveNotes(all));
-  const notes = all.filter(entry => !own.has(entry) && !(entry.type === 'heading_2' && entry.text.trim() === 'Notes from Notion'));   // words-ok: the heading a move stored
+  const notes = all.filter(entry => !own.has(entry) && !(entry.type === 'heading_2' && entry.text.trim() === 'Notes from Notion'));   // words-ok: the heading a move stored // about Notion
   showOnTab(card, notes.length > 0);
   if (!notes.length) return;
   const body = $('moved-notes-body');
@@ -28,7 +28,7 @@ export async function showMovedNotes() {
   card.querySelector('h3').textContent = word('title');
   card.querySelector('.card-words p').textContent = word('lead');
   remove.addEventListener('click', async () => {
-    if (!await confirmPopup(word('question'), word('confirm'), {danger: true})) return;
+    if (!await confirmPopup(word('question'), word('confirm'), {danger: true, popup: 'delete-moved-notes'})) return;
     const result = await window.pilot.deleteMoveNotes().catch(error => ({ok: false, error: error.message}));
     settingDone(result.ok ? {ok: true} : {ok: false, error: `${word('failed')} ${result.error || ''}`.trim()}, target);
     showMovedNotes();
