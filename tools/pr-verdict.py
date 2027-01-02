@@ -4,8 +4,7 @@ Usage: tools/pr-verdict.py --repo <owner/repo> (--sha <head> [--revalidate-head]
 Why (30 Oct 2026, owner, "One writer"): ~21 job writers x ~24 calls spent the token's 5,000 REST calls/hour; reads failed and green PRs stayed pending (#2609/#2605/#2598/#2593).
 Why (28 Oct 2026, owner, "a PR is red only when its diff broke it"): proven main/health
 failures are grey; new failure evidence stays red. AI score values remain informational.
-Budget (owner's yes, 26 Oct 2026): CI-changing PRs whose checks ran over 10 min need CI-budget.
-Why (27 Oct 2026, owner, "Count running time only"): union job spans count overlaps once, exclude runner queues; #2215's 12.4 min wall time included only 7.x min running.
+Time alone never turns the verdict red (owner, 2 Jan 2027: "increase the PR time limit or remove it completely"); the green text still tells the minutes.
 Design: counted runs: the newest per workflow; for E2E for PR runs, per workflow + title.
 The planner filters live/empty counted heads; each started writer revalidates the open head and writes.
 """
@@ -23,7 +22,6 @@ from datetime import datetime, timezone
 
 CONTEXT = 'All checks passed'
 E2E_PR_TITLE = 'E2E for PR · '   # e2e.yml run-name for a run pr-e2e-steps.yml started
-BUDGET_MIN = 10
 TWIN_S = 10   # #3594's dropped twin ended 1 s after it was created; its green twin ran 40 s
 STEP = "Write the PR's verdict"   # the old per-job writer, gone 30 Oct 2026 (one writer); a branch not yet rebased still has it: job_state reads it as ending
 # TODO(AI): drop STEP, job_state's 'finishing' and verdict()'s me/my_status once no open PR predates the one-writer change (30 Oct 2026)
@@ -38,21 +36,6 @@ GREY_WORDS.update({'ai-credit': ('grey', 'AI cap or credit'), 'runner': ('grey',
                    'install': ('grey', 'install download unavailable'), 'qualityai': ('report', 'AI number produced; score informational'),
                    # Why (31 Oct 2026, owner: "Grey: not known yet"): budget refusal is not a quality judgment.
                    'ai-budget': ('qualityai', 'AI budget refused, not judged')})
-CI_FILES = re.compile(r'^(\.github/|tools/pr-|desktop/e2e/(lib/plan|lib/pr-suites|lib/coverage|pr-suites\.mjs|plan-run\.mjs))')
-# The workflows a pull request can start: a pull_request trigger, or started by one of them (a PR starts an e2e run only for the steps its files reach: pr-e2e-steps.yml, owner, 2 and 10 Nov 2026;
-# the other journeys run after each merge, main-steps.yml). A workflow outside it (the users' Always On daily/scout/mail.yml,
-# the nightly, a release) never runs on a PR, so editing it does not slow a PR: #2137 went red at 11.4 min, every check green, for daily/scout/mail.yml.
-# Guard: tests/tooling/ci/test_pr_verdict.py recomputes it from .github/workflows (a new PR workflow fails there until listed).
-PR_WORKFLOWS = {'beta-approve.yml', 'claude-review-shared.yml', 'claude-review.yml', 'clock-moved.yml', 'coverage-report.yml', 'e2e-windows.yml', 'e2e.yml', 'extension-store-publish.yml', 'feedback-ai-closed.yml', 'pr-labels.yml', 'pr-verdict.yml', 'harness.yml',
-                'integration.yml', 'key-org-proof.yml', 'office-addon.yml', 'page-cases.yml', 'pr-closed-cancel.yml', 'pr-e2e-steps.yml', 'pr-gate.yml', 'prompt-cases-night.yml', 
-                'smoke.yml', 'tests-desktop-windows.yml', 'tests-desktop.yml', 'tests-near.yml', 'tests-python.yml', 'tests-worker.yml', 'keychain-mac.yml'}
-
-
-def ci_change(files):
-    workflow = re.compile(r'^\.github/workflows/([^/]+)$')
-    return any(CI_FILES.match(file) and (not workflow.match(file) or workflow.match(file).group(1) in PR_WORKFLOWS) for file in files)
-
-
 def _at(text):
     return datetime.fromisoformat(str(text).replace('Z', '+00:00'))
 
@@ -120,25 +103,9 @@ def label(r, running_jobs=()):
     return r['workflowName'].replace('CI · ', '')
 
 
-def running_minutes(spans, now=None):
-    """[(started_at, completed_at or None)] of every job that started -> minutes while at least one ran (overlaps count once). None: no span to read."""
-    now = now or datetime.now(timezone.utc)
-    parts = sorted((_at(start), _at(end) if end else now) for start, end in spans if start)
-    if not parts:
-        return None
-    total, (lo, hi) = 0.0, parts[0]
-    for start, end in parts[1:]:
-        if start > hi:
-            total += (hi - lo).total_seconds(); lo, hi = start, end
-        else:
-            hi = max(hi, end)
-    return (total + (hi - lo).total_seconds()) / 60
-
-
-def verdict(runs, files=(), messages=(), jobs=None, me=None, my_status='', now=None, spans=None, greys=(), reports=()):
+def verdict(runs, jobs=None, me=None, my_status='', now=None, greys=(), reports=()):
     """-> (state or None, description, the runs counted, the ids of other jobs finishing now, the run to link). None: no run of a pull request on this commit.
     jobs: {run id: [job]} for the runs read job by job (not ended, or red); me: the id of the job this runs in, my_status its status so far.
-    spans: [(started_at, completed_at)] of every job of the counted runs (a CI change only, job_spans): the budget counts their running time, else the wall time.
     greys: red jobs shown, never red: a set of ids (main's own red) or {id: reason in GREY_WORDS} (main, lane or health evidence).
     reports: BASE's exempt pr:number suites; failed qualityai needs a produced number to qualify."""
     live, quality = counted(runs), getattr(reports, 'qualityai', {})
@@ -176,19 +143,9 @@ def verdict(runs, files=(), messages=(), jobs=None, me=None, my_status='', now=N
         first = next((r for r, _ in running if str(r.get('displayTitle', '')).startswith(E2E_PR_TITLE)), running[0][0])
         return 'pending', f'{short(label(r, names) for r, names in running)} running since {since}'[:140], live, [], first.get('databaseId')
     minutes = (max(_at(r['updatedAt']) if r.get('status') == 'completed' else now for r in live) - min(_at(r['createdAt']) for r in live)).total_seconds() / 60 if live else 0.0
-    ran = running_minutes(spans, now) if spans else None
-    took = f'{minutes:.1f} min' if ran is None else f'{ran:.1f} min running + {max(0.0, minutes - ran):.1f} min waiting for runners'
-    if (minutes if ran is None else ran) > BUDGET_MIN and ci_change(files) and not any(re.search(r'(?m)^CI-budget: \S', m or '') for m in messages):
-        return 'failure', f'checks ran {took}, over the {BUDGET_MIN}-min budget for a CI change (or "CI-budget: <why>")'[:140], live, finishing, None
     # Why (31 Oct 2026, owner: "Grey: not known yet"): name a refusal separately from a measured AI score.
     told = ''.join((f'{word}: {said}; ' if reason == 'ai-budget' else f'{word}: {short(name for name, why in grey if why == reason)} ({said}); ') for reason, (word, said) in GREY_WORDS.items() if any(why == reason for _, why in grey))
-    return 'success', f'{told}{len(live)} workflow(s) green in {took}'[:140], live, finishing, None
-
-
-def job_spans(repo, runs, reports=()):
-    """[(started_at, completed_at)] of the counted runs' jobs that the budget times (tools/pr_verdict_runs.py): no report job."""
-    return main_state_module(repo, os.environ.get('GITHUB_SHA') or 'main', 'pr_verdict_runs').job_spans(repo, runs, gh, counted,
-                                                                                                        lambda name: name not in REPORT_JOBS and suite_of(name) not in reports)
+    return 'success', f'{told}{len(live)} workflow(s) green in {minutes:.1f} min'[:140], live, finishing, None
 
 
 RETRY_AFTER = (2, 6)   # waits before a GitHub 5xx's 2nd and 3rd try
@@ -219,12 +176,12 @@ def quota_line(run=None):
 
 
 PR_META = """query($owner: String!, $name: String!, $oid: GitObjectID!) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit {
-  associatedPullRequests(first: 5) { nodes { number state mergedAt headRefOid isCrossRepository body files(first: 100) { pageInfo { hasNextPage } nodes { path } } commits(last: 100) { nodes { commit { message } } } } } } } } }"""
+  associatedPullRequests(first: 5) { nodes { number state mergedAt headRefOid isCrossRepository body files(first: 100) { pageInfo { hasNextPage } nodes { path } } } } } } } }"""
 
 
 def pr_meta(repo, sha, run=None):
-    """-> (pulls for open_pr, the open PR's file names, its commit messages) in ONE GraphQL call. files is None when the open PR has over 100 files (the caller reads
-    them over REST: a cut list would hide a CI change). Why (29 Oct 2026, api-quota): these were 3 REST calls per verdict run, ~218 runs an hour at peak, on Actions'
+    """-> (pulls for open_pr, the open PR's file names) in ONE GraphQL call. files is None when the open PR has over 100 files (the caller reads
+    them over REST: a cut list would hide a file from the search pair). Why (29 Oct 2026, api-quota): these were 3 REST calls per verdict run, ~218 runs an hour at peak, on Actions'
     1,000-an-hour GITHUB_TOKEN quota shared by every workflow; GraphQL is its own bucket."""
     owner, name = repo.split('/')
     answer = json.loads((run or gh)('api', 'graphql', '-f', f'query={PR_META}', '-f', f'owner={owner}', '-f', f'name={name}', '-f', f'oid={sha}'))
@@ -233,9 +190,9 @@ def pr_meta(repo, sha, run=None):
     number, _ = open_pr(pulls)
     mine = next((n for n in nodes if str(n['number']) == number), None)
     if not mine:
-        return pulls, [], []
+        return pulls, []
     files = None if mine['files']['pageInfo']['hasNextPage'] else [f['path'] for f in mine['files']['nodes']]
-    return pulls, files, [c['commit']['message'] for c in mine['commits']['nodes']]
+    return pulls, files
 
 
 def open_pr(pulls):
@@ -440,7 +397,7 @@ def main():
         print(quota_line() or 'quota: not readable'); return 0
     my_run = os.environ.get('GITHUB_RUN_ID', '')
     server = os.environ.get('GITHUB_SERVER_URL', 'https://github.com')
-    pulls, files, messages = pr_meta(a.repo, a.sha)
+    pulls, files = pr_meta(a.repo, a.sha)
     number, write = open_pr(pulls)
     if a.revalidate_head and not any(p.get('state') == 'open' and not p.get('merged_at') and p.get('head_sha') == a.sha for p in pulls):
         companion(a.repo, os.environ.get('GITHUB_SHA') or a.sha, 'pr_verdict_rows', lambda old: old.retire(a.repo, a.sha, gh, a.dry_run), 'old rows')
@@ -458,8 +415,7 @@ def main():
             reports, ai_line = main_state_module(a.repo, ref, 'pr_ai_number').prepare(a.repo, counted(runs), jobs, gh, lambda name='main_e2e_state': main_state_module(a.repo, ref, name), base_branch(), my_run, '', os.environ.get('RUNNER_NAME', ''), suite_of=suite_of)
         except Exception as error:
             print(f'AI number unavailable ({type(error).__name__}): required verdict unchanged')
-    spans = job_spans(a.repo, runs, reports) if ci_change(files) and (reports or not any(r.get('status') != 'completed' for r in counted(runs))) else None
-    judge = lambda greys: verdict(runs, files, messages, jobs, spans=spans, greys=greys, reports=reports)
+    judge = lambda greys: verdict(runs, jobs, greys=greys, reports=reports)
     state, why, live, _, target = judge(())
     if state == 'failure':   # main's reds are read only for a red: a green PR costs no extra call
         greys = {**{job_id: 'main' for job_id in main_red_greys(a.repo, runs, jobs, ref=ref)}, **lane_greys(a.repo, runs, jobs),

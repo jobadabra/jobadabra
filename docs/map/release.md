@@ -12,7 +12,7 @@ updated: 2026-11-03
 - A beta by hand is `tools/beta-release.sh`. No beta starts while main's e2e is red; the fix of the latest red beta starts first.
 - Only proven steps block a beta. A red on code unchanged since its last green is called flaky, opens an issue and does not hold the beta.
 - No AI calls and no AI review in the beta pipeline: the screenshot review runs separately, nightly, report only.
-- While a beta is red, no move or rename PR merges (folders, env vars, domains, repos). A workflow change shipped during a beta puts `CI-budget: <why>` in its commit, because runner queues alone push it over the 10-minute budget.
+- While a beta is red, no move or rename PR merges (folders, env vars, domains, repos).
 - Stable is promoted by hand: Actions "Release · Promote to stable", or `tools/release-stable.sh`. Release files are named `Jobadabra-*` only.
 - A stable build also tells the reporters whose fix it carries (`tools/feedback-released.mjs`). A bad release has a rollback path in RELEASE.md section 5.
 - Large optional parts (LibreOffice, transcription, Chromium) download on first use with progress and Cancel, never in the installer.
