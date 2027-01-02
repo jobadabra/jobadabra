@@ -23,6 +23,7 @@ import {registerPhoneHandlers} from './phone-handlers.js';
 import {openOutside} from './open-outside.js';
 import {createStoreRun} from './store-run.js';
 import * as storeAsk from './store-ask.js';
+import {startPhoneApply} from './phone-apply-account.js';
 import {onViewChange} from './view-cache.js';
 
 export function registerCloudHandlers(ctx) {
@@ -32,6 +33,7 @@ export function registerCloudHandlers(ctx) {
   const storeRun = createStoreRun(storage, {demo: DEMO, lists: phoneCopy.forStore, moved: () => toWindow('storeCopied'), told: () => toWindow('storeCopied'), ended: () => { phones.sendWaiting().catch(() => {}); }});   // the account's copy on our servers (off; lib/store-run.js)
   storeRun.start({powerMonitor});
   onViewChange((name, result) => { if (name === 'jobs' || name === 'focus') storeRun.changed(name, result); });
+  startPhoneApply(storage, {DEMO});   // an Apply pressed on the iPhone of a moved account (lib/phone-apply-account.js)
   ipcMain.handle('storeCopyState', () => storeRun.state());
   registerHostedHandlers({DEMO, dialog, forgetPhones: phones.forgetAll, phones, getWindow, ipcMain, powerMonitor, storage, toWindow, storeRun});   // hosted Always on: daily searches on our servers (lib/hosted-handlers.js)
   ipcMain.handle('storeAskDue', async () => (DEMO ? null : storeAsk.due(storage, phones.view().phones)));

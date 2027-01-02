@@ -55,6 +55,7 @@ import {atCheck} from '../renderer/at-check.js';
 import {sendOwnerFor} from './send-owner.js';
 import {asComing, startComing} from './background-continue.js';
 import {QUESTION_MAX} from './same-question.js';
+import {calledOff} from './phone-apply.js';
 
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };   // a job's site, '' for no address
 
@@ -143,6 +144,7 @@ export function registerSessionHandlers({ipcMain, appLog, storage, getWindow, di
     if (!open.length) return {ok: true, count: 0};
     const batch = DEMO ? null : background().queueing?.();   // the batch still being queued at the press
     if (!await ask(quitDialog.cancelAll(open), 'cancel-all-applications')) return {ok: false, cancelled: true};
+    calledOff({all: true});   // also an Apply pressed on the iPhone that has not started yet (lib/phone-apply.js)
     // Why (21 Dec 2026, A57): a batch's rows appear one by one while it queues, and those that came after the press started although the person had said Cancel all.
     batch?.stop();
     for (const url of batch?.urls() || []) skipCancelled(storage, url);   // a job ended before it had a row is cancelled all the same: no schedule sends it by itself

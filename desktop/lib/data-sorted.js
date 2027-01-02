@@ -82,7 +82,7 @@ export const SETTINGS = {
     'lastSearchAt', 'lastSearchOk', 'lastSearchStartedAt', 'linkedinScheduledAt', 'lastStartedVersion', 'leaveAsked', 'mailAfterSend', 'mailAutomationOnAt', 'mailNote', 'mailPressesWritten', 'mailPush', 'mailRowsAppOff', 'mailRowsPressed', 'mailRowsSettled', 'mailSkippedAt', 'mailWasConnected',
     'missingFactsOffered', 'nextStep', 'notificationsHintAt', 'notifyEmailAt', 'notifyJoin', 'notifyOffer', 'onboarding', 'originFilled', 'owedSends', 'plan', 'planWarned', 'proWaitlist', 'profileMovedAt', 'profileUnsureAt', 'reachedViaFilled', 'ready', 'readySizeRefusals', 'readyToldAt',
     'refusedCheckWaiting', 'refusedIncognitoWaiting', 'refusedNeedsAllow', 'refusedNeedsIncognito', 'refusedOffer', 'refusedOpenSwitch', 'refusedShowCheck', 'reminded', 'reportForm', 'reportedFailures', 'reportsSent', 'restoresSeen', 'runsSyncedTo', 'scheduledApply', 'scheduledReport',
-    'scoutDefaultPinned', 'searchChangedAt', 'searchReport', 'searchRetries', 'sendWords', 'setupDone', 'setupFurthest', 'setupLeft', 'shareEmployersChosen', 'siteTokenWait', 'surveyMovedAt', 'surveyTidy', 'surveyTries', 'tailorOffer', 'telegramOffset', 'telemetryHealthAt', 'telemetryId',
+    'scoutDefaultPinned', 'searchChangedAt', 'phoneStarts', 'searchReport', 'searchRetries', 'sendWords', 'setupDone', 'setupFurthest', 'setupLeft', 'shareEmployersChosen', 'siteTokenWait', 'surveyMovedAt', 'surveyTidy', 'surveyTries', 'tailorOffer', 'telegramOffset', 'telemetryHealthAt', 'telemetryId',
     'telemetryLooks', 'telemetryRuns', 'unsureMessageAt', 'updateCheckFailedAt', 'updateFoundSent', 'updateRecovery', 'updateTold', 'updateTried', 'waitingMessageAt', 'windowBackAt', 'windowSeenAt', 'wizardStep', 'workRightsMovedAt', 'workspaceReady',
   ],
 };
