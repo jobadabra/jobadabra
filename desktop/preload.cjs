@@ -70,7 +70,7 @@ contextBridge.exposeInMainWorld('pilot', {
   onExperienceStep: callback => ipcRenderer.on('experienceStep', (_, step) => callback(step)),
   onAllowanceChanged: callback => ipcRenderer.on('allowanceChanged', () => callback()),
   sendHold: call('sendHold'), sendHoldChecked: call('sendHoldChecked'),
-  moveData: call('moveData'), moveDataStart: call('moveDataStart'), moveDataAgree: call('moveDataAgree'), moveDataCancel: call('moveDataCancel'), onMoveData: callback => ipcRenderer.on('moveData', (_, now) => callback(now)),
+  moveData: call('moveData'), moveDataRunning: call('moveDataRunning'), moveDataStart: call('moveDataStart'), moveDataAgree: call('moveDataAgree'), moveDataCancel: call('moveDataCancel'), onMoveData: callback => ipcRenderer.on('moveData', (_, now) => callback(now)),
   onCloudStep: callback => ipcRenderer.on('cloudStep', (_, step) => callback(step)), onReadinessStored: callback => ipcRenderer.on('readinessStored', (_, stored) => callback(stored)), onTriageStep: callback => ipcRenderer.on('triageStep', (_, step) => callback(step)), onAutoCheck: callback => ipcRenderer.on('autoCheck', (_, state) => callback(state)),
   officeState: call('officeState'), officeStart: call('officeStart'), officeCancel: call('officeCancel'), onOfficeProgress: callback => ipcRenderer.on('officeProgress', (_, step) => callback(step)),
   livePage: call('livePage'), liveOpen: call('liveOpen'), liveInput: call('liveInput'), liveClose: call('liveClose'), liveTrace: call('liveTrace'), liveQuiet: call('liveQuiet'), liveSubmit: call('liveSubmit'), liveShowSend: call('liveShowSend'), liveStop: call('liveStop'), onLiveEvent: callback => ipcRenderer.on('liveEvent', (_, event) => callback(event)),

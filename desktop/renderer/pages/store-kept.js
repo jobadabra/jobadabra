@@ -99,11 +99,22 @@ function bar({step, sent = 0, total = 0}) {
   track.append(fill);
   return track;
 }
-/** Reads what is held and draws the card again. */
+/** Whether the data is on our servers, or going there: then the card is not shown. Why (2 Jan 2027, the owner's Mac): after the move it still said the profile and CV "are not copied yet", beside "Stop and delete". */
+export async function dataThere(pilot) {
+  try { return !!await pilot.serverDataKept?.() || !!await pilot.moveDataRunning?.(); }   // both read this computer only: being offline changes nothing
+  catch { return true; }   // not known: better no card than "Stop and delete" over data that may be only there
+}
+
+const cardTurn = turns();
+/** Reads what is held and draws the card again. A read that a newer one overtook draws nothing: a move may have started since. */
 export async function refresh() {
+  const latest = cardTurn(), there = await dataThere(window.pilot);
+  if (!latest()) return;
+  if (there) { card.hidden = true; return; }
   const held = shown = await window.pilot.storeConsentHeld().catch(() => null), nothing = !!held && !held.at && !held.owed;
   const open = nothing && await window.pilot.storeConsentOpen().catch(() => false);
   const row = rowOf(held, open, open && await window.pilot.restoreOffered().then(offered => offered === true, () => false));
+  if (!latest()) return;
   card.hidden = !row;
   if (!row) return;
   const still = lineTurn(), state = await window.pilot.storeCopyState().catch(() => ({}));
@@ -125,6 +136,7 @@ export function init() {
   card.append(el('div', 'summary-head', el('h3', '', WORDS.title)), lead, row);
   document.getElementById('setting-store').after(card);
   window.addEventListener(CHANGED, refresh);
+  window.pilot.onMoveData?.(() => refresh());   // a move made while Settings is open
   follow(window.pilot, () => shown, drawLines);
   document.addEventListener('page-opened', event => { if (event.detail === 'settings') refresh(); });   // copied again since
   refresh();
