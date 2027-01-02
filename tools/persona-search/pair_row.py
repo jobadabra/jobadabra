@@ -1,9 +1,9 @@
 """The "Search before/after" row of a search PR's checks list: one verdict per pair, from the same numbers the PR comment shows (tools/persona-search/pair.py).
 Why (13 Nov 2026, owner via sa: "Can we add the before/after as a CI check on the PR ?" · "instead of having \"DONT MERGE\"... we'll just have red check"): a pair's result lived only
 in a comment and the search-hold label. A check run, not a commit status, because only a check run can be grey (neutral) and red; a status can only be green or hold the PR open.
-The row's meaning (4/5, 14 Nov 2026, owner: "The PR CI check (search pair) should tell us"): GREEN = a valid pair, nobody lost beyond their usual difference (floor 7), and the gain the PR's Moves lines claim is beyond it
-(one named person is enough; the others guard); RED = a loss, no proven gain for the people the Moves lines name, or not valid in the one re-run ("not valid twice: <reason>"); PENDING = not counted yet, with the next step.
-A pair for people no Moves line names claims nothing: only a loss turns it red. 5/5 makes "All checks passed" read the row (tools/pr-verdict.py).
+The row's meaning is pair_rule.py's, the one rule (owner, 3 Jan 2027: "If it's red, we never want to merge. If it's green, then that's because we want to merge"): RED = a loss, no clear improvement, or nothing named;
+GREEN = the named thing improved and nobody lost; PENDING = this run could not measure it: once more by itself, then it waits for a new run (never red for a run that failed: that is not the PR's fault).
+"All checks passed" reads the row (tools/pr_verdict_pair_gate.py), so a red row cannot be merged.
 Tests: tests/tooling/ci/test_pair_row.py."""
 import json
 import re
@@ -11,19 +11,11 @@ import sys
 from pathlib import Path
 
 from engine_calls import HUNG_SHORT_MS  # beside this file; the one line (45 s) of a hung short call
+import pair_rule  # beside this file: what makes the row green or red
+from pair_rule import BAND_FLOOR, band  # noqa: F401 (pair.py and the tests read them here)
 
-BAND_FLOOR = 7   # right jobs a person may lose before a pair is red, whatever their own spread is (the same-minute noise floor, see band)
-# Why (13 Nov 2026, sa): run 43498213279 (c04 + c10, the same code both sides, the same boards) gave 8 vs 15 right jobs for c04; a 1-job band would red honest PRs and the red would mean
-# nothing. The band is the spread of the person's last 3 searches on main (the Trello middle-of-3 data) once that is stored; until then 7, or the night person's own kept spread.
-# TODO(AI): the band from the last 3 main searches of a profile, when the Trello re-measure stores them (2026-11-13)
 EXPECT_MIN = 11   # a pair's usual length (setup, draft, searches, judge): run 43498213279 took 10 min
-OVERRIDE = 'A red row is not a dead end: the owner may merge by hand with the ruleset override.'
-
-
-def band(spread):
-    """The right jobs one person may lose before the row is red: their own spread when it is above BAND_FLOOR, else BAND_FLOOR.
-    Why (13 Nov 2026, Gitar on #4114; sa's run 43498213279 gave 8 vs 15 for the same code, tr's c04 15 / 17 / 36 in three same-minute rounds): the night's spread is across days (1-2 jobs for a steady person), not main-vs-PR noise of one minute."""
-    return max(spread, BAND_FLOOR) if spread is not None else BAND_FLOOR
+# TODO(AI): the band from the last 3 main searches of a profile, when the Trello re-measure stores them (2026-11-13)
 
 
 def ends(started_hm, minutes=EXPECT_MIN):
@@ -66,77 +58,53 @@ def why_not_counted(rows):
     return '; '.join(reasons) or 'a side failed before its search'
 
 
-def short(line):
-    """A counted line as the row's title shows it ("c04 15 → 14 (within ±7, not a proven gain)"): the checks list shows only the title, 140 characters, so the long wording stays in the summary (Gitar on #4077)."""
-    hit = re.match(r'(?P<head>\S+ \S+ → \S+) right jobs .*?(?P<kind>gain beyond|within) the usual difference of (?P<band>[\d.]+)', line)
-    if not hit:
-        return line[:60]
-    return f"{hit['head']} ({'gain beyond' if hit['kind'] == 'gain beyond' else 'within'} ±{hit['band']}{'' if hit['kind'] == 'gain beyond' else ', not a proven gain'})"
+RUN_AGAIN = 'gh workflow run search-pair.yml -f pr=<n> -f people=<them>'
+KEPT = re.compile(r'<!-- pair-kept (\{.*?\}) -->')   # the first run's numbers, in the row's own text, for the second run that repeats only some people
 
 
-def no_proven_gain(done, spreads, claims):
-    """The people a PR's Moves lines name (`claims`) when none of them gained beyond their usual difference, else []. A named person who only guards (the change could hurt them) may stay
-    level: the PR claims a gain once, by at least one of the people it names. Why (owner, 14 Nov 2026: "The PR CI check (search pair) should tell us" · a PR is "decided by its search pair"): a pair
-    that shows no loss but no gain beyond the band proved nothing for the PR's claim, so the row says so instead of reading green. People measured but not named in a Moves line (a pair started by hand) claim nothing."""
-    named = [person for person in sorted(done) if person in claims]
-    if not named or any(done[person]['after'] - done[person]['before'] > band(spreads.get(person)) for person in named):
-        return []
-    return named
+def kept_of(summary):
+    """{people, things} the first run left in its row's text, or {}."""
+    hit = KEPT.search(summary or '')
+    return json.loads(hit.group(1)) if hit else {}
 
 
-RERUN_NOT_STARTED = 'If the second run does not start, run the pair by hand (gh workflow run search-pair.yml -f pr=<n> -f people=<them>): it takes this row.'
-
-
-def decide(done, ran, seen, spreads, attempt, rows, newer_head=False, earlier=(), claims=(), second_ran=True):
-    """{conclusion, title, summary, rerun} of a pair. done: pair.measured() ({person: {before, after, d, line}}); ran: the people dispatched; seen: those with any side;
-    spreads: {person: spread or None}; rows: pair.sides() (for the reason); earlier: the first run's counted lines (its row's text), kept in front when the re-run takes the row over (Gitar on #4059).
-    claims: the people the PR's Moves lines name; second_ran: False when the second run was asked but never started (the row then stays pending, it is not "not valid twice").
-    conclusion: success (no loss, and the PR's gain proven when it claims one), failure (a loss beyond the band, no proven gain, or not valid in both runs), neutral (superseded), pending (not counted: the row stays running)."""
+def decide(done, ran, seen, spreads, attempt, rows, newer_head=False, kept=None, claims=(), named=(), nothing=False, second_ran=True):
+    """{conclusion, title, summary, rerun} of a pair, by pair_rule.judge. done: pair.measured() ({person: {before, after, d, line}}); ran: the people dispatched; seen: those with any side;
+    spreads: {person: spread or None}; rows: pair.sides(); kept: the first run's numbers (kept_of) when this is the run again; claims: the people the PR's Moves lines name; named: its Improves lines (pair_rule.named);
+    nothing: it says `Moves: nothing`; second_ran: False when the second run was asked but never started.
+    conclusion: success (green), failure (red), neutral (a newer head), pending (not measured: the row stays open)."""
     if newer_head:
         return {'conclusion': 'neutral', 'title': 'superseded: the PR has a newer head, its pair runs on that', 'summary': '', 'rerun': []}
-    lines, fell = list(earlier), []
-    for person, m in sorted(done.items()):
-        allowed = band(spreads.get(person))
-        runs = len(rows.get(person, {}).get('pr', [])) or 1
-        gain = m['after'] - m['before']
-        line = f"{person} {m['before']:g} → {m['after']:g} right jobs ({'one run' if runs == 1 else f'{runs} runs'} a side"
-        if m['before'] - m['after'] > allowed:
-            fell.append(f"{line}, lost more than the usual difference of {allowed:g})")
-        elif gain > allowed:
-            lines.append(f'{line}, gain beyond the usual difference of {allowed:g})')
+    kept = kept or {}
+    people = {**kept.get('people', {}), **done}
+    spreads = {**{person: m.get('d') for person, m in kept.get('people', {}).items()}, **spreads}
+    measured = {str(person) for person in (*ran, *people)}
+    claims = [person for person in sorted(map(str, claims)) if person in measured] or sorted(map(str, claims))   # a person an earlier pair measured is not asked of this one
+    asked = list(named) or [{'what': 'right jobs', 'board': None, 'person': person} for person in claims]
+    things = pair_rule.improvements(asked, people, rows, spreads, kept.get('things', ()))
+    gone_first = [person for person, m in kept.get('people', {}).items() if person in done and pair_rule.emptied(m)]   # measured again in this run: none twice is a loss
+    verdict = pair_rule.judge(people, spreads, things, nothing, gone_first)
+    lost = any(m['before'] - m['after'] > band(spreads.get(person)) or (person in gone_first and pair_rule.emptied(m)) for person, m in people.items())
+    doubt = [person for person, m in people.items() if pair_rule.emptied(m)]
+    memory = '<!-- pair-kept ' + json.dumps({'people': {person: {k: m.get(k) for k in ('before', 'after', 'd')} for person, m in people.items()}, 'things': things}) + ' -->'
+    missing = [person for person in ran if person not in people]
+    if (missing or verdict['colour'] == 'open') and not lost and (asked or nothing):
+        # Why (3 Jan 2027, owner through the Coordinator session; replaces 14 Nov's red "not valid twice"): a run that could not measure says nothing about the PR, so it is never its red; it is not green either.
+        # Why (Gitar on #4065, and on #3967: "the turn found no room, the workflow must not queue a second long wait"): only a person who HAD a side is run again.
+        if missing:
+            why = f"{', '.join(pair_rule.who(str(p)) for p in missing)}: {why_not_counted({p: rows[p] for p in missing if p in rows})}"
+            again = [person for person in [*missing, *doubt] if person in seen]
         else:
-            lines.append(f'{line}, within the usual difference of {allowed:g}: not a proven gain)')
-    missing = [p for p in ran if p not in done]
-    if fell:
-        title = 'fell: ' + '; '.join(fell)
-        return {'conclusion': 'failure', 'title': title[:140], 'summary': '\n'.join(fell + lines + [OVERRIDE]), 'rerun': []}
-    if missing:
-        why = why_not_counted({p: rows[p] for p in missing if p in rows})
-        title = f"not counted: {', '.join(str(p) for p in missing)} ({why})"
-        # Why (13 Nov 2026, sa after 1/3: "a stalled call is not a loss"; the day's false 40 → 22 was one 63 s call): a pair that did not count is never red; it runs once more by itself,
-        #   then the row stays PENDING (running, so the PR is not mergeable on an unproven pair) with the next step in its text. Red stays the loss beyond the band.
-        # Why (Gitar on #4065, and on #3967: "the turn found no room, the workflow must not queue a second long wait"): only a person who HAD a side is run again; one whose search never started goes straight to "run it again".
-        again = [person for person in missing if person in seen]
-        if attempt >= 2 and second_ran and again:
-            # Design (14 Nov 2026, owner: "not valid or a swing → one re-run, then decide"): a pair not valid in the one re-run is red, never green and no longer open forever; the reason is in the title.
-            red = f"not valid twice: {', '.join(str(p) for p in again)} ({why})"
-            return {'conclusion': 'failure', 'title': red[:140], 'summary': '\n'.join(lines + [red, 'Run the pair again by hand when the cause is gone (gh workflow run search-pair.yml -f pr=<n> -f people=<them>), or close the PR. ' + OVERRIDE]), 'rerun': []}
-        if attempt < 2 and again:
-            # Why (#4103, Gitar): the row has no owner until the second run claims it, so a second run that never starts (cancelled in its queue, refused) leaves it open; the row says so and
-            #   how to close it (a pair by hand takes an unowned rerunning row), instead of promising "running once more".
-            return {'conclusion': 'pending', 'title': (title + '; a second run is asked')[:140], 'summary': '\n'.join(lines + [RERUN_NOT_STARTED]), 'rerun': again}
-        return {'conclusion': 'pending', 'title': (title + '; run it again')[:140], 'summary': '\n'.join(lines + [title, 'Next step: run the pair again by hand (gh workflow run search-pair.yml -f pr=<n> -f people=<them>); a stalled call is not a loss.']), 'rerun': []}
-    named = set(map(str, claims))
-    flat = no_proven_gain(done, spreads, named)
-    if any(line.split(' ', 1)[0] in named and 'gain beyond' in line for line in earlier):   # the first run (its row's text) already proved the claimed gain; this run only repeated others
-        flat = []
-    if flat:
-        # Design (14 Nov 2026): the row's meaning is "valid, nobody worse, and the claimed gain beyond the usual difference"; a valid pair with no loss and no such gain is red, not green.
-        red = 'no proven gain: ' + ' · '.join(short(line) for line in lines if line.split(' ', 1)[0] in flat)
-        return {'conclusion': 'failure', 'title': red[:140], 'summary': '\n'.join(lines + ['The PR names ' + ', '.join(flat) + ' in its Moves lines but none moved beyond the usual difference: close the PR, or name the gain by hand and merge with the ruleset override. ' + OVERRIDE]), 'rerun': []}
-    carried = [person for person in sorted(done) if person in named and done[person]['after'] - done[person]['before'] > band(spreads.get(person))] or [line.split(' ', 1)[0] for line in earlier if line.split(' ', 1)[0] in named and 'gain beyond' in line]
-    said = f"gain proven by {', '.join(carried)}: " if carried else ''   # sa, 14 Nov 2026: the row says which person carried the yes
-    return {'conclusion': 'success', 'title': (said + ' · '.join(short(line) for line in lines))[:140], 'summary': '\n'.join(([f'The yes is carried by {", ".join(carried)}.'] if carried else []) + lines), 'rerun': []}
+            why = verdict['title'].split(': ', 1)[1].rstrip('.')
+            again = sorted({t['person'] for t in things if t['before'] is None and t['person'] in seen} | {p for p in doubt if p in seen})
+        retry = attempt < 2 and bool(again)
+        twice = attempt >= 2 and second_ran and bool(again)
+        title = f"Not decided yet{' after two runs' if twice else ''}: {why}"
+        then = ('It runs once more by itself. If that run does not start, start it by hand: ' if retry else 'This is not the PR\'s fault. Start it again later: ') + f'`{RUN_AGAIN}`'
+        text = pair_rule.page({**verdict, 'why': f'Neither green nor red, because this run could not measure everything. {then}'})
+        end = '; it runs once more' if retry else '; run it again'
+        return {'conclusion': 'pending', 'title': pair_rule.clip(title, 140 - len(end)) + end, 'summary': f'{text}\n\n{memory}', 'rerun': again if retry else []}
+    return {'conclusion': {'green': 'success', 'red': 'failure'}[verdict['colour']], 'title': pair_rule.clip(verdict['title']), 'summary': f'{pair_rule.page(verdict)}\n\n{memory}', 'rerun': []}
 
 
 def safe(text):
@@ -240,11 +208,11 @@ def _next_row(old, event):
             return _out('superseded', people_was, 'completed', f"superseded: this run ended ({event['ended']}) and a newer head took over", 'A newer head took over.' + where, conclusion='neutral')
         title = f"not counted: the pair ended ({event['ended']}) with no numbers; run it again (gh workflow run search-pair.yml)"
         return _out('unproven', people_was, 'in_progress', title, (summary_was + '\n\n' if summary_was else '') + title + where)
-    earlier = [line for line in summary_was.splitlines() if ' right jobs ' in line] if state == 'rerunning' else []
+    kept = kept_of(summary_was) if state == 'rerunning' else {}
     attempt = 2 if state == 'rerunning' or event.get('rerun_failed') else 1
-    d = decide(event['done'], event['ran'], event['seen'], event['spreads'], attempt, event['rows'], newer_head=event['newer'], earlier=earlier,
-               claims=event.get('claims') or (), second_ran=not (event.get('rerun_failed') and state != 'rerunning'))
-    text = (d['summary'] or 'No numbers.') + f"\n\nThe table: the pair comment on {event['comment_url']}" + where
+    d = decide(event['done'], event['ran'], event['seen'], event['spreads'], attempt, event['rows'], newer_head=event['newer'], kept=kept,
+               claims=event.get('claims') or (), named=event.get('named') or (), nothing=bool(event.get('nothing')), second_ran=not (event.get('rerun_failed') and state != 'rerunning'))
+    text = d['summary'] or 'No numbers.'
     title = d['title'] + (' (the second run did not start)' if event.get('rerun_failed') and d['conclusion'] == 'pending' else '')
     if d['conclusion'] == 'pending':
         return _out('rerunning' if d['rerun'] else 'unproven', people_was, 'in_progress', title, text, rerun=d['rerun'])

@@ -145,6 +145,7 @@ jobs:
             tools/pr-body-check.py
             tools/persona-search/pair.py
             tools/persona-search/pair_row.py
+            tools/persona-search/pair_rule.py
             tools/persona-search/engine_calls.py
             tools/pr_verdict_greys.py
             tools/main_e2e_state.py

@@ -20,4 +20,4 @@ A second run is asked by moving the row to `rerunning` first, then dispatching; 
 ## Decisions (sa, 13 Nov 2026)
 - In reach = `SEARCH_FILES` of `tools/pr-body-check.py`, no second list (`paths.py` went with the replay in #3939; `src/ai/board_*.py` joins in 2/3).
 - Band = the spread of the person's last 3 searches on main (the Trello middle-of-3 data); 7 jobs when fewer than 3, run 43498213279 (the same code gave 8 vs 15).
-- A red row says the owner may merge by hand with the ruleset override; no other bypass.
+- A red row is never merged (owner, 3 Jan 2027: "If it's red, we never want to merge"); the rule is `tools/persona-search/pair_rule.py`.

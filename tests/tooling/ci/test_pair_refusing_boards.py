@@ -37,10 +37,7 @@ class RefusingBoards(unittest.TestCase):
                 with redirect_stdout(io.StringIO()):
                     pair.side(Path(folder, name), name.split('--')[1].split('-')[0])
             text = pair.table(folder, '7', 'b' * 40, 'a' * 40, spread=lambda person: 2)
-        self.assertIn("Refusing boards' jobs, second they came (main · PR)", text)
-        self.assertIn('| TRANS.BG 41 s read, JOBS.BG 52 s read · TRANS.BG 47 s reused, JOBS.BG 55 s reused |', text)
-        header, rule = [line for line in text.splitlines() if line.startswith('| Person') or line.startswith('|---')]
-        self.assertEqual(header.count('|'), rule.count('|'), 'one rule cell per column')
+        self.assertIn('- Boards that refuse our plain reader: TRANS.BG 41 s read, JOBS.BG 52 s read → TRANS.BG 47 s reused, JOBS.BG 55 s reused', text)
 
     def test_the_pair_reads_refusing_boards_only_when_both_sides_wait_for_their_own_pairs_read(self):
         step = (ROOT / '.github' / 'workflows' / 'search-pair.yml').read_text().split('for k in $(seq 1 "$RUNS"); do', 1)

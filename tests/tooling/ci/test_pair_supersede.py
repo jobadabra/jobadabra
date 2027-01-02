@@ -74,8 +74,8 @@ class AMovedHeadKeepsTheNumbersOnlyWhenTheSearchFilesDidNotChange(unittest.TestC
         self.assertIn('pair.py head "$STATE" "$HEAD" "$now" compare.json', WORKFLOW)
         self.assertIn('elif [ "$newer" = 1 ]; then', WORKFLOW)
 
-    def test_the_comment_names_the_commit_it_measured_in_its_first_heading(self):
-        self.assertRegex(pair.table(str(ROOT / 'tests'), '9', 'a' * 40, 'b' * 40).splitlines()[1], r'#9 `bbbbbbbb`')
+    def test_the_comment_names_the_commit_it_measured(self):
+        self.assertIn('the PR `bbbbbbbb`', pair.table(str(ROOT / 'tests'), '9', 'a' * 40, 'b' * 40))
 
 
 if __name__ == '__main__':
