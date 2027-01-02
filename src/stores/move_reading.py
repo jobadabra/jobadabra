@@ -142,11 +142,18 @@ class Reading:
         finally:
             del tracker.on_rows
 
-    def keeps(self, row_id):
+    def keeps(self, row_id, key=None):
         """Whether an account record this reading lacks stays there. A list that shifts while it is read can skip a row, so Notion is asked for the page itself: it goes
         only when Notion says it is gone or in the trash. A page a list did return was joined with another or changed its link, and goes."""
         ask = getattr(self.stores, 'gone', None)
-        if not ask or row_id in self.listed:
+        if not ask:
+            return False
+        if key is not None:   # a found job: Notion is asked for the page a reading saw it on, never by the account's own id
+            row_id = next((page for seen in (self.known.now, self.known.before) for page, found in seen.items() if found.get('key') == key), None)
+            if row_id is None:
+                self.unlisted.add(key)
+                return True
+        if row_id in self.listed:
             return False
         if row_id not in self.gone:
             try:
@@ -197,6 +204,10 @@ class Reading:
         if entity == 'applications':
             self.sends = _sends(rows)
         self.pages(entity, rows)
+        if entity == 'matches':   # the account's id of a found job is made from its link: which page it is on is kept for `keeps`
+            for row in rows:
+                if row['id'] in self.known.now:
+                    self.known.now[row['id']]['key'] = base.row_key(row)
         if entity == 'agent_runs':
             self.left += [{'where': entity, 'kind': 'page_text', 'what': f'{_named_row(row)}: its field table could not be read, its words are kept with the record'}
                           for row in rows if 'page_text' in _data(row)]

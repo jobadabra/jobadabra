@@ -71,7 +71,7 @@ def _copy_changed(reading, target, entity, have, report, kept=frozenset()):
     extra = set(have) - seen - kept
     ids = {_key(entity, row): row['id'] for row in _rows(target, entity)} if extra else {}
     for key in extra:
-        if reading.keeps(ids[key]):
+        if reading.keeps(ids[key], key if entity == 'matches' else None):
             continue
         changed += 1
         table.drop(key)
@@ -156,6 +156,27 @@ def _files(target, own, report, checking=False):
     return mine + jobs
 
 
+def _counted(brought, loud, tell, entity, done, total, **how):
+    """What is told of a part: its result counts what an earlier reading of this check brought over too (`brought`), so the late one never reads as all the same."""
+    if how.get('result'):
+        brought[entity] = total = brought.get(entity, 0) + total
+        return loud(entity, done, total, **how)
+    return tell(entity, done, total, **how)
+
+
+def _whole_answer(source, target, reading, have, sent, refused, late):
+    """What `move` answers when the last comparison found no difference. `refused`: changes the account had refused, sent again by it. `late`: a second reading was made."""
+    if late and (unseen := reading.sent_since()):   # sent while the late reading was brought over: never switched to an account that offers it again
+        return {'ok': False, 'why': 'differs', 'differs': {'applications': unseen}}
+    if refused:   # into the account, the comparison has sent them again
+        reading.left.append({'where': 'account', 'what': f'changes it had refused: {refused}'})
+    reading.left += [{'where': 'account', 'what': f"a sent job the source no longer has: {target.applications.by_id(key)['title']}"} for key in sent if key in have['applications']]
+    account = next((stores for stores in (source, target) if move_account.is_account(stores)), None)
+    held = {'held': move_account.counts(account)} if account else {}
+    unlisted = {'unlisted': len(reading.unlisted)} if reading.unlisted else {}
+    return {'ok': True, **held, **unlisted, 'counts': {entity: len(have[entity]) for entity in ENTITIES}, 'joined': reading.joined, 'left': reading.left}
+
+
 def _rounds(source, target, report, before, keep, own, jobs_db, live=None, part=None, rounds=ROUNDS, check=False):
     texts = move_account.postings(jobs_db or paths.jobs_db()) if move_account.is_account(target) else None
     refused = sum(move_account.put_refused_aside(stores) for stores in (live, target) if stores and move_account.is_account(stores))
@@ -168,11 +189,7 @@ def _rounds(source, target, report, before, keep, own, jobs_db, live=None, part=
         loud = functools.partial(report, again=_round + 1) if _round else report
         tell = _silent if confirming or late else loud
 
-        def told(entity, done, total, loud=loud, tell=tell, **how):   # a part's result counts what the late reading brought over too
-            if how.get('result'):
-                brought[entity] = total = brought.get(entity, 0) + total
-                return loud(entity, done, total, **how)
-            return tell(entity, done, total, **how)
+        told = functools.partial(_counted, brought, loud, tell)
         if live or move_account.is_account(target):
             loud('account', 0, 0, reading=True)   # also while confirming: the read of the account is what runs
         _fresh(source, target, live, loud)
@@ -200,15 +217,7 @@ def _rounds(source, target, report, before, keep, own, jobs_db, live=None, part=
             if check and not late and (late := _edited(source, reading)):   # once: what changes after this, the look after the move tells
                 reading, last = None, _round + 1 + CHECK
                 continue
-            if late and (unseen := reading.sent_since()):   # sent while the late reading was brought over: never switched to an account that offers it again
-                return {'ok': False, 'why': 'differs', 'differs': {'applications': unseen}}
-            if refused and live:   # into the account, the comparison has sent them again
-                reading.left.append({'where': 'account', 'what': f'changes it had refused: {refused}'})
-            reading.left += [{'where': 'account', 'what': f"a sent job the source no longer has: {target.applications.by_id(key)['title']}"} for key in sent if key in have['applications']]
-            account = next((stores for stores in (source, target) if move_account.is_account(stores)), None)
-            held = {'held': move_account.counts(account)} if account else {}
-            unlisted = {'unlisted': len(reading.unlisted)} if reading.unlisted else {}
-            return {'ok': True, **held, **unlisted, 'counts': {entity: len(have[entity]) for entity in ENTITIES}, 'joined': reading.joined, 'left': reading.left}
+            return _whole_answer(source, target, reading, have, sent, refused if live else 0, late)
         if not check:
             reading = None
     return {'ok': False, 'why': 'differs', 'differs': {entity: count for entity, count in differed.items() if count}}
