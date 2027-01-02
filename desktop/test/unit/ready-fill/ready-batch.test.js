@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildBatch, nightOf, pickToSend} from '../../../lib/ready-batch.js';
+import {facts} from '../../../lib/ready-handlers.js';
 
 const job = (code, fit, extra = {}) => ({code, url: `https://boards.example.com/${code}`, title: `Role ${code}`, company: 'Acme', fit, status: 'unreviewed', kit: true, tailored: true, letter: true, ...extra});
 
@@ -32,4 +33,16 @@ test('the batch carries the kit, CV, letter and facts; a job without a kit or a 
   const none = await buildBatch([job('b', 80)], deps);
   assert.deepEqual(none.batch.facts, {});   // nothing to send: your facts are not even read
   assert.equal(asked, 1);
+});
+
+test('a profile that cannot be read holds every job: nothing is sent with an empty one', async () => {
+  const deps = {store: {findJob: async url => ({id: url}), kit: async () => ({answers: [], cover_letter: 'Dear Acme'})}, me: async () => ({contact: {}, resume: {data: 'CV'}}), facts: async () => { throw new Error('not read'); }};
+  const {batch, skipped} = await buildBatch([job('a', 90), job('b', 80)], deps);
+  assert.deepEqual(batch.jobs, []);
+  assert.deepEqual(skipped.map(s => [s.code, s.why]), [['a', 'your profile could not be read'], ['b', 'your profile could not be read']]);
+});
+
+test('facts() refuses an empty profile instead of giving one', async () => {
+  const storage = {settings: () => ({store: 'sqlite'}), readText: () => '', secret: () => '', path: name => `/nowhere/${name}`};
+  await assert.rejects(facts(storage), /no Profile/);
 });
