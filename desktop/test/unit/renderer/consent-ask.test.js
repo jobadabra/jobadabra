@@ -22,7 +22,7 @@ test('the same words told in named parts: each under its name, none twice; the w
   const [head, body] = consentParts({...WORDS, parts});
   assert.deepEqual([...body.querySelectorAll('.dialog-part')].map(node => node.textContent), ['Keptab', 'GoneOne.']);
   assert.doesNotMatch(body.textContent, /treasurer|Two/);
-  assert.equal(head.querySelector('h2').getAttribute('autofocus'), '');
+  assert.equal(head.all().find(node => node.tagName === 'H2').getAttribute('autofocus'), '');
 });
 
 test('true for yes, false for no, null when it is closed; another open window means nothing was asked', async () => {

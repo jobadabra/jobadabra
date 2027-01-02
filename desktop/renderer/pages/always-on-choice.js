@@ -102,14 +102,15 @@ export function draw() {
   if (!picked || (picked === 'ours' && !oursReachable())) picked = startWay({now, open: siteOpen() && canRun(), store: store()});
   if (now !== lastNow) { if (now && now !== 'both') picked = now; lastNow = now; }   // the view follows what starts running
   $('aon-choice-pill')?.replaceChildren(...(unknown(shared) ? [] : [pill(...statePill(now, shared.hosted?.schedule?.state === 'paused'), {dot: true})]));
-  $('aon-choices').replaceChildren(choiceCards(choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now, store: store()}), {selected: unknown(shared) ? [] : ticked(now), opened: picked, onPick: choose, label: NAME}));
+  const ways = choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now, store: store()}), ownToo = ways.some(way => way.id === 'own');   // once the data is on our servers there is one way, and nothing to pick
+  $('aon-choices').replaceChildren(choiceCards(ways, {selected: unknown(shared) ? [] : ticked(now), opened: picked, onPick: choose, label: NAME}));
   // What searches now, on the card that says where the data is (Settings → Data & backup; its badge: data.js).
   const {line} = dataRow({store: store(), now, paused: shared.hosted?.schedule?.state === 'paused', unsure: unknown(shared)});
   if ($('aon-data-line')) { $('aon-data-line').textContent = line; show($('aon-data-line'), !!line); }
   const told = notice({now, picked});
   if (told && told !== $('aon-choice-note').textContent) $('aon-more').open = true;   // a new sentence about the two ways is never left folded away
   $('aon-choice-note').textContent = told;
-  show($('aon-choice-note'), !!told);
+  show($('aon-choice-note'), !!told); show($('aon-ways'), ways.length > 1 || !!told);
   show($('aon-key-step'), !!keyStep); show($('aon-key-retry'), !!keyStep?.error);
   const keyText = $('aon-key-step').querySelector('.message');
   keyText.className = keyStep?.error ? 'message error' : 'message';
@@ -118,7 +119,7 @@ export function draw() {
   show($('aon-privacy'), shown === 'ours'); show($('aon-more-ours'), shown === 'ours');
   if ($('hosted-apart')) show($('hosted-apart'), shown === 'ours');
   if ($('run-mode-text')) show($('run-mode-text'), now !== 'ours');   // our servers' own line says it, with the next search
-  $('aon-more-names').textContent = (shown === 'ours' ? [TEST, t('helperMore.onOwnAccounts'), t('pagesPlans.changeEmail'), t('helperMore.deviceOnlyPill')] : [t('helperMore.onOurServers')]).join(' · ');
+  $('aon-more-names').textContent = (shown === 'ours' ? [TEST, ...(ownToo ? [t('helperMore.onOwnAccounts')] : []), t('pagesPlans.changeEmail'), t('helperMore.deviceOnlyPill')] : [t('helperMore.onOurServers')]).join(' · ');
   show($('aon-protect-open'), now === 'ours' || now === 'both');   // hostedSearch.on: the way that runs on our servers
   const alt = $('aon-key-alt');
   if (alt) alt.hidden = alt.dataset.need !== '1' || !oursReachable();   // "no key? use our servers" only while our servers can take it

@@ -17,6 +17,7 @@ globalThis.Node = FakeNode;
 globalThis.window = {addEventListener() {}};
 globalThis.document = {createElement: tag => new FakeNode(tag), createElementNS: (_, tag) => new FakeNode(tag), body: new FakeNode('body'), addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => []};
 const {devicesBlock, signInForm} = await import('../../../renderer/account-devices.js');   // its parts read `document` as they load
+const {syncLines} = await import('../../../renderer/account-sync.js');
 const DEVICE = {id: 'd1', kind: 'mac', name: 'Demo computer', added: '2026-12-02T09:00:00Z', seen: '2027-01-01T08:00:00Z', this: true};
 
 test('a computer that is not signed in gets no list', () => {
@@ -32,11 +33,15 @@ test('the sign-in form shows only when our servers offer it', () => {
 });
 
 test('what waits is said, and an account that is not on the server says that instead', () => {
-  const said = sync => String(words(devicesBlock({signedIn: true, ok: true, devices: [], sync}, () => {})));
+  const said = sync => syncLines(sync).map(words).join(' ');
   assert.match(said({waiting: 3, refused: 0, notHere: false}), /waiting to be sent: 3\./);
   assert.match(said({waiting: 3, refused: 1, notHere: true}), /no longer on our servers/);
   assert.doesNotMatch(said({waiting: 3, refused: 1, notHere: true}), /waiting to be sent/);
   assert.doesNotMatch(said({waiting: 0, refused: 0, notHere: false}), /waiting|accept/);
+});
+
+test('the devices\' card says nothing of the changes: they are about the data, in the card above (2 Jan 2027)', () => {
+  assert.doesNotMatch(String(words(devicesBlock({signedIn: true, ok: true, devices: [], sync: {waiting: 3, refused: 1}}, () => {}))), /waiting|accept/);
 });
 
 test('a refused change is named by job and by what was changed', async () => {

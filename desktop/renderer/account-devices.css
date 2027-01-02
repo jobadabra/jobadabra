@@ -1,4 +1,4 @@
-/* The account's card in Settings → Data & backup (renderer/account-devices.js): the sign-in in two steps, or the signed-in devices with what still waits. */
+/* The account's card in Settings → Data & backup (renderer/account-devices.js): the sign-in in two steps, or the signed-in devices; what still waits is in the card above it (#account-sync). */
 .aon-devices { display: grid; }
 .aon-devices > p { margin: 0 0 var(--sp-4); }
 #setting-account { gap: var(--sp-3); }
@@ -20,5 +20,8 @@
 .aon-refused-list { display: grid; gap: var(--sp-3); }
 .aon-refused-list[hidden] { display: none; }
 .aon-refused-list .aon-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+#account-sync:empty { display: none; }
+#account-sync { margin-top: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+#account-sync > p { margin: var(--sp-3) 0 0; }
 .aon-sync { display: grid; gap: var(--sp-3); }
 .aon-sync > p { margin: 0; }

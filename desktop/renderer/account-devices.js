@@ -31,7 +31,7 @@ const link = (words, press) => {
   return node;
 };
 const head = (glyph, title, lead) => {
-  const top = el('div', 'summary-head'), words = lead instanceof Node ? lead : el('span', '', lead), under = el('p', 'muted panel-lead');
+  const top = el('div', 'summary-head'), words = typeof lead === 'string' ? el('span', '', lead) : lead, under = el('p', 'muted panel-lead');
   top.append(icon(glyph), el('h3', '', title));
   under.append(words);
   return [top, under];
@@ -115,7 +115,7 @@ export function signInForm(signIn, done, known = '') {
 }
 
 /** The card for what `accountDevices` answered, or null when there is nothing to show. `sign(id, button)` signs one out. */
-export function devicesBlock(state, sign, note = '', form = null, changes = {}) {
+export function devicesBlock(state, sign, note = '', form = null) {
   const offered = !state?.signedIn && state?.offered && form;
   if (!state?.signedIn && !offered && !note) return null;
   const block = el('div', 'aon-devices');
@@ -123,7 +123,7 @@ export function devicesBlock(state, sign, note = '', form = null, changes = {}) 
   if (state?.signedIn) {
     const card = el('div', 'setting panel');
     card.id = 'setting-account';
-    card.append(...head('laptop', t('accountDevices.title'), state.ok ? t('accountDevices.lead') : t('accountDevices.loadFailed')), ...syncLines(state.sync, changes), ...state.devices.map(device => row(device, sign)));
+    card.append(...head('laptop', t('accountDevices.title'), state.ok ? t('accountDevices.lead') : t('accountDevices.loadFailed')), ...state.devices.map(device => row(device, sign)));
     block.append(card);
   }
   if (note) block.append(el('p', 'small', plainError(note)));
@@ -139,9 +139,10 @@ export const bindAddress = read => { addressKnown = read; };
 
 const signedInAt = new WeakMap();   // per page: whether it was signed in when last drawn
 
-/** Draws the list into its spot and draws it again after each sign-out. Without the spot, or signed out, nothing shows. */
-export async function mountDevices(doc = document, pilot = globalThis.window?.pilot, note = '', known = addressKnown) {
-  const spot = doc.getElementById('account-devices');
+/** Draws the list into its spot and draws it again after each sign-out. Without the spot, or signed out, nothing shows. What waits or was refused is about the data, so it stands in the card that says where the data is (`#account-sync`;
+ * owner's Coordinator, 2 Jan 2027: it sat between the devices), with the answer to Try again and Drop (`syncNote`). */
+export async function mountDevices(doc = document, pilot = globalThis.window?.pilot, note = '', known = addressKnown, syncNote = '') {
+  const spot = doc.getElementById('account-devices'), waits = doc.getElementById('account-sync');
   if (!spot) return;
   const sign = async (id, button) => {
     button.disabled = true;
@@ -154,11 +155,12 @@ export async function mountDevices(doc = document, pilot = globalThis.window?.pi
     button.disabled = true;
     const answer = await pilot.accountRefusedAct(id, what).catch(() => ({ok: false, message: t('accountDevices.offline')}));
     if (answer.cancelled) { button.disabled = false; return; }
-    await mountDevices(doc, pilot, answer.message || '');
+    await mountDevices(doc, pilot, '', known, answer.message || '');
   }};
   const state = await pilot?.accountDevices?.().catch(() => null);
-  const block = devicesBlock(state, sign, note, form, changes);
+  const block = devicesBlock(state, sign, note, form);
   spot.replaceChildren(...(block ? [block] : []));
+  waits?.replaceChildren(...(state?.signedIn ? syncLines(state.sync, changes) : []), ...(syncNote ? [el('p', 'small', plainError(syncNote))] : []));
   if (!state) return;
   const was = signedInAt.get(doc);
   signedInAt.set(doc, state.signedIn);

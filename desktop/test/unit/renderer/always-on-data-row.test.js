@@ -72,6 +72,8 @@ test('applications with the computer off: "On" only when our servers would take 
 test('once the data is on our servers, the own way, which reads Notion, is offered only while it still runs', () => {
   show({store: 'server'}, {on: true});
   assert.deepEqual([!!way('ours'), !!way('own'), dataRow({store: 'server'}).badge, $('aon-data-line').hidden], [true, false, 'On our servers', true]);
+  assert.equal($('aon-ways').hidden, true, 'one way is no choice');
+  assert.doesNotMatch($('aon-more-names').textContent, /own accounts/, '"More" names only what is in it');
   card.pick('own');
   assert.equal($('setting-cloud').hidden, true, 'a link to its card opens our servers\' card');
   show({store: 'server'}, {on: false, open: false, canRun: false});

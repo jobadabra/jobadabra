@@ -8,6 +8,7 @@ import {counted as countedLabel} from './page-counts.js';
 import {$, message, show} from './core.js';
 import {openNotionConnect} from './notion-connect.js';
 import {shared} from './shared.js';
+import {showStoreParts} from './store-parts.js';
 import {MOVE_WORDS, movedText} from '../store-move-text.js';
 import {toastMessage} from './startup.js';
 import {drawBackupPlace} from '../backup-place.js';
@@ -72,6 +73,8 @@ export async function showStore() {
 export async function init() {
   startProgress();
   showStore();
+  // Why (2 Jan 2027): after a move the badge said "In your Notion", and the sentences about Notion stayed, until the app was started again.
+  document.addEventListener('data-moved', async () => { shared.state = await window.pilot.state(); showStoreParts(); await showStore(); });
   $('store-keep').addEventListener('click', async () => {
     $('store-keep').disabled = true;
     const result = await window.pilot.keepOnThisMac();

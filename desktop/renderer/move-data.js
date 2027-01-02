@@ -170,6 +170,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     const answer = owed ? null : await pilot.moveDataStart().catch(() => null);
     show(answer?.ok ? {state: 'done', unconfirmed: answer.unconfirmed} : {state: 'stopped', files: answer?.files || [], names: answer?.names || [], reason: answer?.reason, records: answer?.records || [], cancel: answer?.cancel === true});
     again = answer?.reason === 'consent' && !back;
+    if (answer?.ok) document.dispatchEvent(new Event('data-moved'));   // the card's badge and every sentence about Notion say where the data is (pages/data.js)
     heard.running = false;
     if (heard.stale) { heard.stale = false; heard.redraw(); }
   };

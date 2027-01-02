@@ -31,3 +31,19 @@ test('Settings: the data card says our servers, and neither it nor the Notion ro
   assert.equal($('store-pill').textContent, 'On our servers');
   assert.deepEqual(await offers('sqlite', connected), ['store-move', 'store-lead', 'set-notion-oauth', 'set-notion-choose'], 'on this computer: as before');
 });
+
+test('a move that ends in this window changes the badge at once, not at the next start', async () => {
+  const data = await import('../../../renderer/pages/data.js');
+  for (const id of ['store-message', 'backup-last', 'backup-where', 'backup-on', 'backup-place', 'data-message', 'export-data', 'clear-jobs', 'clear-jobs-confirm', 'clear-jobs-cancel', 'clear-jobs-go', 'backup-now', 'backup-show', 'reset-go', 'reset-hint', 'reset-confirm', 'reset-export', 'reset-skip-export']) if (!$(id)) add(id);
+  $('reset-confirm').value = '';
+  let store = 'notion';
+  Object.assign(window.pilot, {state: async () => ({settings: {store}, notion: {}, store: say}), backupStatus: async () => ({place: 'Documents'}), lastReset: async () => null, onStoreMoveProgress() {}});
+  shared.state = await window.pilot.state();
+  await data.init();
+  await showStore();
+  assert.equal($('store-pill').textContent, 'In your Notion');
+  store = 'server';
+  document.dispatchEvent(new Event('data-moved'));
+  for (let turn = 0; turn < 3; turn++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal($('store-pill').textContent, 'On our servers');
+});
