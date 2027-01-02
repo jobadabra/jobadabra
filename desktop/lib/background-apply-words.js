@@ -1,6 +1,7 @@
 // The words and small tables of a background application: what each hand-over reason and state says, and what an Apply batch says about the jobs it did not start.
 // Moved out of background-apply-controller.js (13 Dec 2026, its 500 lines were full); no state, no I/O.
 import {codeWaits} from '../renderer/code-asked.js';
+import {AI_STOPPED} from './application-journey.js';
 import {LINKEDIN_NOTICES, LINKEDIN_SEND_NOTICES, LINKEDIN_SIGNED_OUT_NOTICE} from './easy-apply-batch.js';
 
 /** The states of a run that was handed to the person. */
@@ -24,7 +25,7 @@ export const OWN_STEPS = new Set(['review_requested', 'opened_in_browser', 'open
 const STOPPED = 'Background application stopped. Review and submit this form yourself.';
 const SEND_CHECK = 'The site has a check for you. Solve it, and your application goes on from there.';   // a check opened after the Send (A148)
 const SEND_CODE = 'Enter the code from your email.';   // the site e-mailed a code after the Send (lib/code-step.js)
-export const NOTICES = {captcha_preflight: 'This application needs a CAPTCHA check. Open it, solve the check and press Submit yourself.', captcha_runtime: 'This application stopped at a CAPTCHA. The same form is open for you. Solve the check and press Submit yourself.', stopped: STOPPED, no_progress: STOPPED,   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
+export const NOTICES = {captcha_preflight: 'This application needs a CAPTCHA check. Open it, solve the check and press Submit yourself.', captcha_runtime: 'This application stopped at a CAPTCHA. The same form is open for you. Solve the check and press Submit yourself.', stopped: STOPPED, no_progress: STOPPED, ai_stopped: AI_STOPPED,   // words-ok: our own hand-off reason id / user-facing word, not page knowledge
   submission_outcome_unknown: 'No confirmation of this application came back. Check whether it went through, and do not send it again until you know.',
   app_closed: 'The app was closed while it held this application, so nothing was sent. Open it, check the form and submit it yourself.',
   app_updated: 'Jobadabra updated and restarted while it held this application, so nothing was sent. Open it again to continue.',

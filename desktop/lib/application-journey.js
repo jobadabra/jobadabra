@@ -28,7 +28,7 @@ export const STEPS = ['posting', 'account', 'confirm', 'form', 'ended'];
 const POSTING_NEEDS = {email: needs => `Send your application to ${needs}`, other: () => 'Jobadabra could not tell how to apply: open the page',
   told: needs => `The page says: ${needs}`, site_broken: needs => needs || BROKEN, 'no-form': () => 'The extension can\'t reach the form'};
 const AI_STEP = {form: 'form', account: 'account'};   // an AI stop keeps the step the session was at (Claude review of #4808)
-const AI_STOPPED = 'The AI cannot answer: fix it in Settings → Connections → AI, then press Fill again';
+export const AI_STOPPED = 'The AI cannot answer: fix it in Settings → Connections → AI, then press Fill again';
 const BROKEN = 'The site did not answer: try again later';   // site_broken with no sentence from the extension (an older one)
 // Why (#3408, 12 Nov 2026): a Chrome form's "What happened" is derived, so what clear-stuck wipes (the Stop) and a Reopen form press were gone from it; they are kept here as `earlier`, newest last.
 const EARLIER_KEEP = 6;
