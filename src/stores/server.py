@@ -324,6 +324,7 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
         self.flush()
         if not self.home():
             return False
+        self._drop_nameless()
         held_back = None
         since, read = self._mark('upto', 0), 0
         while True:
@@ -359,7 +360,7 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
                     if (change['table'], key) in waiting:
                         held_back = change['rev'] - 1 if held_back is None else min(held_back, change['rev'] - 1)
                     elif key:
-                        data = None if change['deleted'] else self._whole(change['table'], change['data'])
+                        data = None if change['deleted'] else self._whole(change['table'], change['data'], change['id'])
                         self._apply(change['table'], key, data)
                         with self.db:
                             self._remember(change['table'], key, change['id'], change['rev'], data)
