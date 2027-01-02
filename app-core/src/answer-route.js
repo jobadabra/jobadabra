@@ -87,6 +87,7 @@ export async function answerRoute(env, body, { answerForm, answerContext, json: 
     const by = { ...done.by, ...answersFrom(settled.answers, context) };
     return json(night ? { ...done, ...beside, by, answers: [...night.answers, ...back, ...settled.answers], night: true, kept_fields: [...keptFields, ...settled.answers.filter((a) => night.held.some((h) => h.field === a.field && h.value === a.value)).map((a) => a.field)] } : { ...done, ...beside, by });
   } catch (error) {
+    if (error.kind === 'timeout') await env.onAnswerTimeout?.({ engine: aiClient.engine || 'api' });   // counted, so the wait's limit is chosen from numbers
     const only = withoutNew(night, fields, still?.anew), given = only && [...only.answers, ...back];
     if (only) return json({ ...only, answers: given, kept_fields: given.map((a) => a.field) });   // a failed check of restored answers leaves the restore as it was
     return failed(...failure(error));

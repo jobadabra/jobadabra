@@ -262,6 +262,7 @@ export function localEnv(storage, submitted = sessionSubmitted, {find: injected,
       if (trace.withheld?.length) appLog('privacy', `owner's own value kept out of ${trace.withheld.length} field(s): ${trace.withheld.map(w => `${w.field} (${w.kind})`).join(', ')}`);   // field ids and kinds, never the value
       answerReporter(trace);
     },
+    onAnswerTimeout: ({engine}) => { answerReporter({engine, timedOut: true}); },
     // The drafts' check beside a fill (app-core/src/drafts-beside.js): field ids, code words, time and cost, never a text.
     onDrafts: ({said, ms, usd}) => { appLog('fill', `Checked ${said.length} drafted answer(s) against what is saved`, {drafts: said.slice(0, 20), ms, usd}); },
     onReviewAnswer: call => { appLog('fill', `Reviewed one written answer (${call.chars} characters)`, call); },   // counts and cost only, never the text (app-core/src/written-answer.js)
