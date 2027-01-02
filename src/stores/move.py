@@ -68,10 +68,24 @@ def _copy_changed(reading, target, entity, have, report, kept=frozenset()):
             for name, data, kind in (parts[1] if parts else ()):
                 table.attach(key, name, data, kind)
         report(entity, done, len(rows))
-    for key in set(have) - seen - kept:
+    extra = set(have) - seen - kept
+    ids = {_key(entity, row): row['id'] for row in _rows(target, entity)} if extra else {}
+    for key in extra:
+        if reading.keeps(ids[key]):
+            continue
         changed += 1
         table.drop(key)
     return changed
+
+
+def _edited(source, reading):
+    """The tables' edit times, asked once more before the switch -> {entity: {page: time}} when a page was changed, added or removed since `reading` looked, else None.
+    Why (the Coordinator, 2 Jan 2027): with one check, what another computer wrote meanwhile (a job sent) stayed in Notion, and the app could offer that job again."""
+    look = getattr(source, 'stamps', None)
+    if not look:
+        return None
+    fresh = {entity: look(entity) for entity in ENTITIES}
+    return fresh if {page: time for table in fresh.values() for page, time in table.items()} != reading.known.stamps else None
 
 
 def _fresh(source, target, live, report=_silent):
@@ -144,25 +158,26 @@ def _files(target, own, report, checking=False):
 def _rounds(source, target, report, before, keep, own, jobs_db, live=None, part=None, rounds=ROUNDS, check=False):
     texts = move_account.postings(jobs_db or paths.jobs_db()) if move_account.is_account(target) else None
     refused = sum(move_account.put_refused_aside(stores) for stores in (live, target) if stores and move_account.is_account(stores))
-    sent, reading = set(), None
-    for _round in range(CHECK if check else rounds):
+    sent, reading, late, _round = set(), None, None, -1
+    last = CHECK if check else rounds
+    while (_round := _round + 1) < last:
         if move_account.is_account(target):
             sent.update(move_account.sent_ones(target))
         confirming = reading is not None   # the check's own: the target alone, and the person sees no second check
         loud = functools.partial(report, again=_round + 1) if _round else report
-        tell = _silent if confirming else loud
+        tell = _silent if confirming or late else loud
         if live or move_account.is_account(target):
             loud('account', 0, 0, reading=True)   # also while confirming: the read of the account is what runs
         _fresh(source, target, live, loud)
         if not confirming:
-            reading = Reading(source, before, texts, tell)
+            reading = Reading(source, before, texts, tell, late)
             reading.known.part = part
         have = {entity: prints(target, entity) for entity in ENTITIES}
         differed = {}
         for entity in (*ENTITIES[1:], 'texts'):
             with _together(target, entity, tell):
                 differed[entity] = _copy_changed(reading, target, entity, have[entity], tell, sent if entity == 'applications' else frozenset())
-            if check and not confirming:   # compared with the account just read, and what differed is on it
+            if check and not confirming and not late:   # compared with the account just read, and what differed is on it
                 tell(entity, len(reading.texts() if entity == 'texts' else reading.rows(entity)), differed[entity], result=True)
         if not confirming:
             if own:
@@ -172,15 +187,19 @@ def _rounds(source, target, report, before, keep, own, jobs_db, live=None, part=
             move_cvs.bring(source.applications, reading, own)
             tell('files', 0, 0, reading=True)
             keep(reading.known)   # a whole reading, whatever the target lacked: that is told by comparing. Before the files: a file too big stops there, and the next try reads only what changed
-        differed['own'] = _files(target, own, tell, check and not confirming)
+        differed['own'] = _files(target, own, tell, check and not confirming and not late)
         before = reading.known.now   # the next round reads again only what changed since, as a later run does
         if not any(differed.values()):
+            if check and not late and (late := _edited(source, reading)):   # once: what changes after this, the look after the move tells
+                reading, last = None, _round + 1 + CHECK
+                continue
             if refused and live:   # into the account, the comparison has sent them again
                 reading.left.append({'where': 'account', 'what': f'changes it had refused: {refused}'})
             reading.left += [{'where': 'account', 'what': f"a sent job the source no longer has: {target.applications.by_id(key)['title']}"} for key in sent if key in have['applications']]
             account = next((stores for stores in (source, target) if move_account.is_account(stores)), None)
             held = {'held': move_account.counts(account)} if account else {}
-            return {'ok': True, **held, 'counts': {entity: len(have[entity]) for entity in ENTITIES}, 'joined': reading.joined, 'left': reading.left}
+            unlisted = {'unlisted': len(reading.unlisted)} if reading.unlisted else {}
+            return {'ok': True, **held, **unlisted, 'counts': {entity: len(have[entity]) for entity in ENTITIES}, 'joined': reading.joined, 'left': reading.left}
         if not check:
             reading = None
     return {'ok': False, 'why': 'differs', 'differs': {entity: count for entity, count in differed.items() if count}}

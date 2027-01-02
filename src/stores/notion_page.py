@@ -109,6 +109,16 @@ class Noted:
 
     at_once = 4   # pages in flight (move_flight.py); the shared pace still holds them to Notion's limit
 
+    def gone(self, page_id):
+        """Whether Notion itself says a page is gone or in the trash. Any other trouble raises: it says nothing about the page."""
+        try:
+            page = self.applications.tracker._request('GET', f'pages/{page_id}')
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                return True
+            raise
+        return bool(page.get('archived') or page.get('in_trash'))
+
     def one_reading(self):
         """While a record's page is read for the move, each of its blocks is asked for once (one_reading above)."""
         return one_reading(self.applications.tracker)

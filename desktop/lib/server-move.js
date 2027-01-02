@@ -173,7 +173,7 @@ async function switchAndCommit(storage, {id, account, checked, held, now, call, 
   note(storage, {id, account, to: 'server', state: 'commit', counts: checked.held}, {store: 'server', storeMovedAt: now.toISOString(), storeArchive: backup || undefined});
   const said = await settle(storage, {call, wait, log, id, account, place, backup});
   if (said.refused) return stopped({why: said.refused});
-  log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, ...(checked.left.length && {kinds: leftCounts(checked.left)}), answered: said.confirmed});
+  log('store', 'moved to the account', {...checked.counts, joined: checked.joined.length, left: checked.left.length, ...(checked.left.length && {kinds: leftCounts(checked.left)}), ...(checked.unlisted && {unlisted: checked.unlisted}), answered: said.confirmed});
   return {ok: true, counts: checked.counts, joined: checked.joined, left: checked.left, ...(!said.confirmed && {unconfirmed: true})};
 }
 

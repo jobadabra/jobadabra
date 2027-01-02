@@ -97,12 +97,14 @@ class Reading:
     """The source read once from its start to its end, each thing once (move_doubles.py), with what the person wrote where no store here has a place for it: on a job it goes to
     the job's notes, all else to the Profile's (`notes`), so nothing stays only in Notion."""
 
-    def __init__(self, stores, before=None, texts=None, report=_silent):
+    def __init__(self, stores, before=None, texts=None, report=_silent, stamps=None):
+        """`stamps`: the tables' edit times where they were just asked (move.py's look before the switch), so they are not asked again."""
         self.report, self.told = report, (False, 0)
         self.had, self.marks, self.parts = {}, {}, {}   # what was read, so that the check's confirmation asks nothing of the source again
         self.stores, self.left, self.joined, self.notes, self.files = stores, [], [], [], []
         self.posting = texts   # move_account.postings when the target is the account, else None
-        self.known = move_known.Known(before, getattr(stores, 'stamps', None), files=getattr(stores, 'files_seen', None), beyond=getattr(stores, 'beyond', None))
+        self.listed, self.gone, self.unlisted = set(), {}, set()   # page ids a list returned; what Notion said of one none returned; those kept
+        self.known = move_known.Known(before, stamps.__getitem__ if stamps else getattr(stores, 'stamps', None), files=getattr(stores, 'files_seen', None), beyond=getattr(stores, 'beyond', None))
         self.made_of, self.now, self.jobs = {}, {}, []
         self.typed = stores.typed_by_hand() if hasattr(stores, 'typed_by_hand') else None
         self.columns = stores.own_columns(self.known.first) if hasattr(stores, 'own_columns') else {}
@@ -135,6 +137,21 @@ class Reading:
         finally:
             del tracker.on_rows
 
+    def keeps(self, row_id):
+        """Whether an account record this reading lacks stays there. A list that shifts while it is read can skip a row, so Notion is asked for the page itself: it goes
+        only when Notion says it is gone or in the trash. A page a list did return was joined with another or changed its link, and goes."""
+        ask = getattr(self.stores, 'gone', None)
+        if not ask or row_id in self.listed:
+            return False
+        if row_id not in self.gone:
+            try:
+                self.gone[row_id] = ask(row_id)
+            except Exception:  # noqa: BLE001 — anything but Notion saying so keeps the record
+                self.gone[row_id] = False
+        if not self.gone[row_id]:
+            self.unlisted.add(row_id)
+        return not self.gone[row_id]
+
     def texts(self):
         if 'texts' not in self.had:
             self.had['texts'] = self._texts()
@@ -164,6 +181,7 @@ class Reading:
             self.known.look(entity)
             read = None if entity == 'applications' else self._reader(entity)   # a job's page is read whole in job()
             rows = _rows(self.stores, entity, self.known, functools.partial(self._seen, entity), read)
+        self.listed.update(row['id'] for row in rows)
         self.pages(entity, rows)
         if entity == 'agent_runs':
             self.left += [{'where': entity, 'kind': 'page_text', 'what': f'{_named_row(row)}: its field table could not be read, its words are kept with the record'}
