@@ -66,17 +66,16 @@ before(() => {
     $('import-url').value = 'not a link';
     $('import-go').click();
     const said = await kit.until(() => $('import-message').textContent.trim(), 'the dialog to say what is wrong');
-    // Where a real press lands (seen with real mouse input, 14 Dec 2026): on the page's root through the hole cut for the button, on the dialog anywhere else on its backdrop.
+    // Where a real press lands: on the dialog, everywhere on its backdrop, the button's place too.
     const pressAt = (target, {x, y}) => { for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) target.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: y})); };
     const box = $('nav-feedback').getBoundingClientRect();
-    const hole = dialog => getComputedStyle(dialog, '::backdrop').clipPath.startsWith('path(');
-    const bright = hole(add);
-    pressAt(document.documentElement, {x: box.left + box.width / 2, y: box.top + box.height / 2});
+    const dims = getComputedStyle(add, '::backdrop').clipPath === 'none';
+    pressAt(add, {x: box.left + box.width / 2, y: box.top + box.height / 2});
     const at = {add: add.open};
     await opened('Add a job');
     const logs = $('app-feedback-logs').textContent;
     escape();
-    out.add = {during: at.add, after: add.open, kept: $('import-message').textContent.trim() === said, sent: logs.includes('== The dialog on screen ==') && logs.includes(`says: ${said}`), typed: logs.includes('not a link'), bright, ownDims: !hole(dialog)};
+    out.add = {during: at.add, after: add.open, kept: $('import-message').textContent.trim() === said, sent: logs.includes('== The dialog on screen ==') && logs.includes(`says: ${said}`), typed: logs.includes('not a link'), dims};
     pressAt(add, {x: box.left + box.width / 2, y: 2});
     out.addOutside = add.open;
     return out;
@@ -89,7 +88,7 @@ for (const [name, what] of [['run', 'the run panel'], ['notices', 'the notificat
 }
 test('the search button of the menu keeps the run panel too; a press on the page still closes it', live, () => assert.deepEqual([seen.palette, seen.outside], [true, true]));
 test('Send feedback opens over Add a job with its error, carries what the dialog says but not what was typed, and comes back to it; a press elsewhere outside still closes it', live, () => {
-  assert.deepEqual(seen.add, {during: true, after: true, kept: true, sent: true, typed: false, bright: true, ownDims: true});
+  assert.deepEqual(seen.add, {during: true, after: true, kept: true, sent: true, typed: false, dims: true});
   assert.equal(seen.addOutside, false);
 });
 test('feedback from the run panel carries that run, with its log and no key; without the panel it carries none', live, () => {
