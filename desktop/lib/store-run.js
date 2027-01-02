@@ -1,4 +1,4 @@
-// When the account's copy on our servers is brought up to date: soon after a change, a minute after the app starts, after sleep, right after the yes, and every quarter of an hour; only what changed is sent (off).
+// When the account's copy on our servers is brought up to date: soon after a change (an application's new step at once), a minute after the app starts, after sleep, right after the yes, and every quarter of an hour; only what changed is sent (off).
 // Invariants: without the switch nothing is started, read or asked; without the yes nothing is read or asked; the demo never runs it; one run at a time; a computer the site does not trust yet waits for hours, not minutes;
 // none starts while the data is being moved (Why (2 Jan 2027): our site refuses it then, and each try first read Notion beside the move and counted as a failed reply in our health alert).
 // Today it sends the jobs, applications and the phone's lists (lib/store-push.js). Guard: test/unit/main/store-run.test.js.
@@ -12,10 +12,13 @@ import * as storeConsent from './store-consent.js';
 import {pushStore} from './store-push.js';
 import {readLinks, readTables} from './store-push-read.js';
 
-export const SLOW_MS = 3000, FIRST_MS = 60_000, AWAKE_MS = 30_000, EVERY_MS = 15 * 60_000, SOON_MS = 45_000, UNTRUSTED_MS = 6 * 60 * 60_000;
+export const SLOW_MS = 3000, FIRST_MS = 60_000, AWAKE_MS = 30_000, EVERY_MS = 15 * 60_000, SOON_MS = 45_000, STEP_MS = 2000, UNTRUSTED_MS = 6 * 60 * 60_000;
 
 /** A Focus step's id on the server: from what it is about, so it stays while the step stays and its words change. */
 export const stepId = item => crypto.createHash('sha256').update([item.kind, item.page_id || item.job_url || item.title].join('|')).digest('hex').slice(0, 16);
+
+// Where each application stands, whatever the order of the rows: what the phone must not be late with.
+const stepsOf = rows => JSON.stringify((rows || []).map(row => [row.id, row.stage, row.section].join('|')).sort());
 
 /** The phone's lists as the copy takes them: the locked copy's own rows, each Focus step with its id, each Applying row with its job's link. `copy`: lib/phone-lists.js phoneLists' answer; `focus`, `applying`: the reads it was cut from. */
 export function storeLists(copy, focus = [], applying = []) {
@@ -93,15 +96,25 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
   }
 
   const seen = new Map();
-  let soon = null;
-  const later = () => { clearTimeout(soon); soon = setTimeout(send, SOON_MS); soon.unref?.(); };
+  let soon = null, quick = false, steps = null;
+  // A send already due soon is never put off by a change that can wait: it takes that change along.
+  const later = (wait = SOON_MS) => {
+    if (quick && wait === SOON_MS) return;
+    clearTimeout(soon);
+    quick = wait < SOON_MS;
+    soon = setTimeout(() => { quick = false; send(); }, wait);
+    soon.unref?.();
+  };
   /** What a screen shows changed (`value`: the new one): one push after a quiet SOON_MS, so a burst is one. The same value again asks for nothing; the quarter-hour stays the safety net. */
   function changed(name, value) {
     if (off() || !use.agreed(storage)) return;
     const mark = crypto.createHash('sha256').update(JSON.stringify(value ?? null)).digest('base64');
     if (seen.get(name) === mark) return;
     seen.set(name, mark);
-    later();
+    // Why (2 Jan 2027, seen live): a fill had ended and the iPhone still said "Filling the form" a minute later, held by the 45 quiet seconds. A new step goes at once.
+    const now = name === 'applying' ? stepsOf(value) : steps, moved = steps !== null && now !== steps;
+    steps = now;
+    later(moved ? STEP_MS : SOON_MS);
   }
   // A change while a run is under way may have missed it: once that run ends, another goes (never two at once). A long wait after a refusal holds here too (once()).
   const send = () => (running ? running.then(send) : run());
