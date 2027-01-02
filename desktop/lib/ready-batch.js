@@ -48,7 +48,7 @@ export async function buildBatch(jobs, deps, {now = new Date(), readyBy = '07:30
   if (settings) contact = {...contact, acceptConsents: settings.acceptConsents !== false};
   // A profile that cannot be read holds every job here: our server would answer each form from nothing (2 Jan 2027).
   const facts = sent.length ? await Promise.resolve().then(() => deps.facts()).catch(() => null) : {};
-  if (!facts) skipped.push(...sent.splice(0).map(job => ({code: job.id, why: 'your profile could not be read'})));
+  if (!facts) skipped.push(...sent.splice(0).map(job => ({code: job.id, why: 'your profile is missing or could not be read'})));
   return {batch: {night, fillAt, readyBy, contact, facts: facts || {}, jobs: sent}, skipped};
 }
 

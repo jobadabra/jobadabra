@@ -39,7 +39,7 @@ test('a profile that cannot be read holds every job: nothing is sent with an emp
   const deps = {store: {findJob: async url => ({id: url}), kit: async () => ({answers: [], cover_letter: 'Dear Acme'})}, me: async () => ({contact: {}, resume: {data: 'CV'}}), facts: async () => { throw new Error('not read'); }};
   const {batch, skipped} = await buildBatch([job('a', 90), job('b', 80)], deps);
   assert.deepEqual(batch.jobs, []);
-  assert.deepEqual(skipped.map(s => [s.code, s.why]), [['a', 'your profile could not be read'], ['b', 'your profile could not be read']]);
+  assert.deepEqual(skipped.map(s => [s.code, s.why]), [['a', 'your profile is missing or could not be read'], ['b', 'your profile is missing or could not be read']]);
 });
 
 test('facts() refuses an empty profile instead of giving one', async () => {
