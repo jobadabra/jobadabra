@@ -61,7 +61,7 @@ export async function adoptMoved(storage, {ask, on = ADOPT.on, call = moveCall, 
   if (!await ask()) return 'declined';
   const said = await moved();   // the question may have stood for a long time
   if (!said || !free()) return 'changed';
-  storage.saveSettings({store: 'server', setupDone: true, afterImport: {mode: false, times: false, servers: true, aiStep: true}, storeMovedAt: now().toISOString(), serverMove: {id: said.moveId, account, to: 'server', state: 'done'}});
+  storage.saveSettings({store: 'server', setupDone: true, afterImport: {mode: false, times: false, servers: true, aiStep: true, signedIn: true}, storeMovedAt: now().toISOString(), serverMove: {id: said.moveId, account, to: 'server', state: 'done'}});
   log('store', 'this computer took the data on our servers');
   await Promise.resolve(consent(storage)).catch(() => {});   // the yes stands at the account; without it here, nothing of this computer's would go up
   await Promise.resolve().then(() => read(storage)).catch(error => log('store', 'the data is read at the next look', {error: String(error?.code || error?.name || 'error')}));

@@ -68,18 +68,22 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
     if (got.ok) return step === 'start' ? {ok: true, ask: got.ask, minutes: got.minutes} : {ok: true};
     return {ok: false, message: refusal(got), ...(got.devices && {devices: got.devices.map(each => ({name: String(each.name || ''), seen: each.seen}))})};
   });
+  // Signing this computer out is always asked about. So is another one with new computers on: it also stops what that one runs on our servers (the site's api/device.js).
+  const sure = async found => {
+    if (!found.this && !ADOPT.on) return true;
+    const win = getWindow(), words = found.this ? {message: t('accountDevices.confirmTitle'), detail: t('accountDevices.confirmBody')}
+      : {message: t('accountDevices.otherTitle', {name: found.name || ''}), detail: t('accountDevices.otherBody')};
+    const {response} = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {popup: 'sign-out-computer', type: 'question', ...words,
+      buttons: [t('accountDevices.signOut'), t('accountDevices.cancel')], defaultId: 1, cancelId: 1});
+    return response === 0;
+  };
   ipcMain.handle('accountDevices', current);
   ipcMain.handle('accountDeviceSignOut', async (_, id) => {
     // This computer is known by its own token, so it can be signed out with no answer from the site.
     const own = !DEMO && calls.signedIn(storage).token.split('.')[1];
     const found = own && id === own ? {id, this: true} : (await current()).devices?.find(each => each.id === id);
     if (!found) return {ok: false, message: t('accountDevices.signOutFailed')};
-    if (found.this) {
-      const win = getWindow();
-      const {response} = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {popup: 'sign-out-computer', type: 'question', message: t('accountDevices.confirmTitle'),
-        detail: t('accountDevices.confirmBody'), buttons: [t('accountDevices.signOut'), t('accountDevices.cancel')], defaultId: 1, cancelId: 1});
-      if (response !== 0) return {ok: false, cancelled: true};
-    }
+    if (!await sure(found)) return {ok: false, cancelled: true};
     if (DEMO) return {ok: true, self: found.this};
     if (found.this) {
       // While still signed in: after a new sign-in this computer is another device to the account. The sign-out goes on either way, and says so in the log.
