@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {test} from 'node:test';
 import {deviceSecret, siteHeaders} from '../../../lib/device-secret.js';
-import {registerDevice} from '../../../lib/device-proof.js';
+import {prove, registerDevice} from '../../../lib/device-proof.js';
 import * as github from '../../../lib/github.js';
 import {call} from '../../../lib/hosted-search.js';
 import {SECRET_NAMES} from '../../../lib/storage.js';
@@ -12,7 +12,7 @@ import {strictSetSecret} from '../../strict-set-secret.js';
 const KEY = 'JPF1.install-1.tok', LIB = new URL('../../../lib/', import.meta.url);
 function rig({secrets = {JOBADABRA_TRIAL_KEY: KEY}, unreadable = [], answers = [200], settings = {telemetryId: 'install-1'}} = {}) {
   const kept = {...secrets}, sent = [], lines = [];
-  const storage = {settings: () => settings, saveSettings: patch => Object.assign(settings, patch), secret: name => (unreadable.includes(name) ? '' : kept[name] || ''), setSecret: strictSetSecret((name, value) => { kept[name] = value; }), unreadableSecrets: () => unreadable, readText: () => ''};
+  const storage = {settings: () => settings, saveSettings: patch => Object.assign(settings, patch), secret: name => (unreadable.includes(name) ? '' : kept[name] || ''), setSecret: strictSetSecret((name, value) => { kept[name] = value; }), unreadableSecrets: () => unreadable, readText: () => '', keepUnopened: () => {}, path: name => `/nowhere/${name}`, writeText: () => {}, seal: text => text, sealIsReal: () => true};
   const fetcher = async (url, options = {}) => { sent.push({url: String(url), ...options}); const status = answers.length > 1 ? answers.shift() : answers[0]; if (!status) throw new Error('offline'); return new Response(JSON.stringify(status === 403 ? {ok: false, code: 'register', error: 'x'} : {ok: status === 200}), {status}); };
   let at = Date.parse('2026-12-24T10:00:00Z');
   return {storage, kept, sent, lines, settings, later: ms => { at += ms; }, answers, fetcher, go: () => registerDevice(storage, {fetcher, now: () => at, log: (...line) => lines.push(line)})};
@@ -80,4 +80,25 @@ test('the class: every request to our site takes its headers from siteHeaders', 
   assert.deepEqual(by, []);
   const users = fs.readdirSync(LIB).filter(name => name.endsWith('.js') && /DEVICE_SECRET|deviceSecret\(/.test(fs.readFileSync(new URL(name, LIB), 'utf8')));
   assert.deepEqual(users.sort(), ['device-proof.js', 'device-secret.js', 'own-install.js', 'storage.js'], 'no other file reads the secret');
+});
+
+test('refused, this computer takes its own number and key, says so, and registers that; a moved account is left alone; no key, nothing is touched', async () => {
+  const copy = (settings = {}) => rig({secrets: {JOBADABRA_TRIAL_KEY: KEY, ANTHROPIC_API_KEY: KEY}, settings: {telemetryId: 'install-1', notifyEmail: 'a@example.com', ...settings}});
+  const site = w => { const seen = []; return {seen, fetcher: async (url, options = {}) => { const path = new URL(url).pathname, key = options.headers?.['x-api-key'] || ''; seen.push(path);
+    if (path !== '/api/install-proof') return Response.json({ok: true, token: 'fresh'});
+    return Response.json({ok: !key.includes('install-1')}, {status: key.includes('install-1') ? 409 : 200}); }}; };
+  const w = copy(), s = site(w);
+  await prove(w.storage, {fetcher: s.fetcher, log: () => {}});
+  assert.notEqual(w.settings.telemetryId, 'install-1');
+  assert.deepEqual([w.settings.ownNumber, w.settings.notifyEmail, w.settings.deviceProof.state], [true, undefined, 'registered']);
+  assert.equal(w.kept.JOBADABRA_TRIAL_KEY, `JPF1.${w.settings.telemetryId}.fresh`);
+  assert.equal(w.kept.ANTHROPIC_API_KEY, w.kept.JOBADABRA_TRIAL_KEY, 'Built-in AI goes on working');
+  for (const settings of [{store: 'server'}, {serverMove: {state: 'moving'}}]) {
+    const moved = copy(settings);
+    await prove(moved.storage, {fetcher: site(moved).fetcher, log: () => {}});
+    assert.deepEqual([moved.settings.telemetryId, moved.kept.JOBADABRA_TRIAL_KEY], ['install-1', KEY]);
+  }
+  const offline = copy();
+  await prove(offline.storage, {fetcher: async url => (new URL(url).pathname === '/api/install-proof' ? Response.json({ok: false}, {status: 409}) : Response.json({ok: false}, {status: 429})), log: () => {}});
+  assert.deepEqual([offline.settings.telemetryId, offline.settings.notifyEmail, offline.kept.JOBADABRA_TRIAL_KEY], ['install-1', 'a@example.com', KEY]);
 });

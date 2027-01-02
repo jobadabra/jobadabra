@@ -23,6 +23,10 @@ export function whereRuns(kind, {hostedOn = false, cloudRepo = '', formsToo = fa
   if (cloudRepo) return t('helperFlow.scheduleGithub');
   return t('helperFlow.scheduleMac');
 }
+/** The short place beside a schedule, "Our servers" · "This Mac" · "GitHub", for the sentence `where` (whereRuns): the row names it with the time; the sentence is its tooltip (owner, 2 Jan 2027: short status texts). */
+export const shortPlace = where => (where === t('helperFlow.scheduleOurs') ? t('pagesSettingsPlaces.ours') : where === t('helperFlow.scheduleGithub') ? 'GitHub' : t('pagesSettingsPlaces.here'));
+/** "13:22" for a run still to come today, else "Tomorrow 07:00" / "Mon 07:00". */
+export const shortWhen = (at, now = new Date()) => { const word = nextWord(at, now), today = word && new Date(at).toDateString() === now.toDateString(); return today ? word.split(' ').at(-1) : word; };
 const REFUSED = {'': '', pro: 'refusedPro', credit: 'refusedCredit', day: 'refusedDay', all: 'refusedAll'};
 /** Why our servers would not take (or did not take) a run of the two Apply schedules, from the site's own code (lib/cloud-consent-site.js `refused`); '' when they would. Pure. */
 export const refusedWords = (code = '') => (code === '' ? '' : t(`pagesCloudConsent.${REFUSED[code] || 'refusedOther'}`));

@@ -363,6 +363,22 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
   }
   /** This computer starts to fill the job: our server does not start it meanwhile. No answer is fine here: only the Send waits for one. */
   const hold = async url => { const job = jobCode(url); if (asks(job)) await take(job); };
+  /**
+   * Asked before a start that did not come from this computer's own screens (the iPhone, which may have waited while this computer was off): takes the job and reads what the site knows.
+   * -> '' (ours to fill, nothing sent) | 'sent' (it may have gone out already) | 'wait' (our server has it, or the site did not answer).
+   */
+  async function claimStart(url) {
+    const job = jobCode(url);
+    if (!asks(job)) return '';
+    await flush(true);
+    if (owed().some(each => each.job === job)) return 'wait';   // how its last Send ended is not heard yet
+    const got = await say({do: 'take', job});
+    if (!got.ok) { turns.delete(job); return 'wait'; }
+    turns.set(job, got.turn);
+    if (!got.sent || NOT_OUT.has(got.sent.ended) || got.sent.state === 'not_submitted') return '';
+    await give(url);
+    return 'sent';
+  }
   /** This computer is done with it, or hands it to our server. */
   async function give(url) {
     const job = jobCode(url), turn = turns.get(job);
@@ -384,7 +400,7 @@ export function createSendOwner(storage, {site = lock, letGo = (from, job) => he
     tell(url, state.siteAttempt, endWord(state));
     if (state.state === 'receipt_confirmed' || (state.state === 'needs_user_handoff' && ENDS_HERE.has(state.reason))) give(url);
   }
-  return {ask, linkKey, tell, saidNo, lateConfirmed, chromePressed, chromeEnded, hold, give, renew, saved};
+  return {ask, linkKey, tell, saidNo, lateConfirmed, chromePressed, chromeEnded, hold, claimStart, give, renew, saved};
 }
 
 const owners = new WeakMap();

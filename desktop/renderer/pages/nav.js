@@ -361,7 +361,7 @@ export function paletteCommands() {
   const shown = node => !hiddenAt(node);
   // A Profile section is hidden only because its tab is closed: still listed, and its entry opens that tab first (17 Oct 2026: CV and Your details split).
   const openTab = () => document.querySelector('[data-profile-tab].is-active')?.dataset.profileTab;
-  const onClosedTab = section => !!section.dataset.profilePanel && section.dataset.profilePanel !== openTab() && hiddenAt(section) === section
+  const onClosedTab = section => !!section.dataset.profilePanel && section.dataset.profilePanel !== openTab() && hiddenAt(section) === section && section.dataset.wanted !== '0'
     && !hiddenAt(section.parentElement);
   // A connection's card (Settings → Connections → Manage: Chrome extension, Telegram, ...) is hidden until chosen: listed too, its entry opens it (settings.js openSetting).
   // A parked feature's card (data-parked, src/features.py PARKED) is never listed: it stays hidden until the feature is back; nor is a service nothing needs (settings.js serviceListed).

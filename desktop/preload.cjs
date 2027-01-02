@@ -54,7 +54,7 @@ contextBridge.exposeInMainWorld('pilot', {
   portrait: call('portrait'), portraitRefresh: call('portraitRefresh'),
   coverLetter: call('coverLetter'), coverLetterDraft: call('coverLetterDraft'), coverLetterSave: call('coverLetterSave'), coverLetterApprove: call('coverLetterApprove'), coverLetterOpen: call('coverLetterOpen'), letterStyle: call('letterStyle'), letterStyleSave: call('letterStyleSave'), jobLetter: call('jobLetter'), jobLetterOpen: call('jobLetterOpen'), jobLetterSave: call('jobLetterSave'), jobLetterAgain: call('jobLetterAgain'),
   ivRecord: call('ivRecord'),
-  jobPage: call('jobPage'), jobPageCore: call('jobPageCore'), jobPageRest: call('jobPageRest'), jobPageFiles: call('jobPageFiles'), answerWhys: call('answerWhys'), jobPosting: call('jobPosting'), jobFileSave: call('jobFileSave'), textOutline: call('textOutline'), textEdit: call('textEdit'), reportsInsights: call('reportsInsights'), insightFeedback: call('insightFeedback'), suggestionAnswer: call('suggestionAnswer'),
+  deleteMoveNotes: call('deleteMoveNotes'), jobPage: call('jobPage'), jobPageCore: call('jobPageCore'), jobPageRest: call('jobPageRest'), jobPageFiles: call('jobPageFiles'), tailoredCvSave: call('tailoredCvSave'), answerWhys: call('answerWhys'), jobPosting: call('jobPosting'), jobFileSave: call('jobFileSave'), textOutline: call('textOutline'), textEdit: call('textEdit'), reportsInsights: call('reportsInsights'), insightFeedback: call('insightFeedback'), suggestionAnswer: call('suggestionAnswer'),
   employers: call('employers'),
   employerActive: call('employerActive'),
   employersFromPage: call('employersFromPage'),
@@ -69,6 +69,7 @@ contextBridge.exposeInMainWorld('pilot', {
   notionConnect: call('notionConnect'), telegramConnect: call('telegramConnect'), telegramDisconnect: call('telegramDisconnect'), setAutomation: call('setAutomation'), setTheme: call('setTheme'),
   onExperienceStep: callback => ipcRenderer.on('experienceStep', (_, step) => callback(step)),
   onAllowanceChanged: callback => ipcRenderer.on('allowanceChanged', () => callback()),
+  sendHold: call('sendHold'), sendHoldChecked: call('sendHoldChecked'),
   moveData: call('moveData'), moveDataStart: call('moveDataStart'), moveDataAgree: call('moveDataAgree'), moveDataCancel: call('moveDataCancel'), onMoveData: callback => ipcRenderer.on('moveData', (_, now) => callback(now)),
   onCloudStep: callback => ipcRenderer.on('cloudStep', (_, step) => callback(step)), onReadinessStored: callback => ipcRenderer.on('readinessStored', (_, stored) => callback(stored)), onTriageStep: callback => ipcRenderer.on('triageStep', (_, step) => callback(step)), onAutoCheck: callback => ipcRenderer.on('autoCheck', (_, state) => callback(state)),
   officeState: call('officeState'), officeStart: call('officeStart'), officeCancel: call('officeCancel'), onOfficeProgress: callback => ipcRenderer.on('officeProgress', (_, step) => callback(step)),
@@ -144,7 +145,7 @@ contextBridge.exposeInMainWorld('pilot', {
   onLinkedinImportStep: callback => ipcRenderer.on('linkedinImportStep', (_, step) => callback(step)),
   linkedinJobsState: call('linkedinJobsState'), linkedinJobsAsked: call('linkedinJobsAsked'), linkedinJobsAnswer: call('linkedinJobsAnswer'), linkedinJobsConnect: call('linkedinJobsConnect'), linkedinJobsSignIn: call('linkedinJobsSignIn'), linkedinJobsOn: call('linkedinJobsOn'), linkedinJobsOff: call('linkedinJobsOff'),
   alwaysOnGmailState: call('alwaysOnGmailState'), alwaysOnGmailSet: call('alwaysOnGmailSet'),   // Gmail on Always on (lib/hosted-gmail.js)
-  accountDevices: call('accountDevices'), accountDeviceSignOut: call('accountDeviceSignOut'), accountSignIn: call('accountSignIn'), accountRefused: call('accountRefused'), accountRefusedAct: call('accountRefusedAct'),   // the account's signed-in devices (lib/account-devices-handlers.js)
+  accountDevices: call('accountDevices'), accountDeviceSignOut: call('accountDeviceSignOut'), accountSignIn: call('accountSignIn'), welcomeSignIn: call('welcomeSignIn'), accountRefused: call('accountRefused'), accountRefusedAct: call('accountRefusedAct'),   // the account's signed-in devices (lib/account-devices-handlers.js)
   linkedinMessagesState: call('linkedinMessagesState'), linkedinMessagesSet: call('linkedinMessagesSet'), linkedinMessagesReadNow: call('linkedinMessagesReadNow'),   // LinkedIn messages, read directly (lib/linkedin-messages.js)
   extensionUpdate: call('extensionUpdate'),
   easyApplyState: call('easyApplyState'), easyApplyOn: call('easyApplyOn'), easyApplyOff: call('easyApplyOff'),

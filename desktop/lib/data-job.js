@@ -1,4 +1,4 @@
-// One export, import or backup at a time (Settings → Move your data): tells the window how far it is ('dataProgress' {kind, done, total, state}) and lets it cancel.
+// One export, import or backup at a time (Settings → Export and import): tells the window how far it is ('dataProgress' {kind, done, total, state}) and lets it cancel.
 // The work itself runs beside the app (lib/archive.js); this only holds the one-at-a-time rule, the cancel signal and the event. Guard: desktop/test/data-job.test.js.
 import {CANCELLED, killAllTars} from './archive.js';
 import * as critical from './critical.js';

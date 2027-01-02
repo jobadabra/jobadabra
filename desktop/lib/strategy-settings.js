@@ -14,6 +14,7 @@ import {log as appLog} from './log.js';
 import {prepareSearch} from './search-prepared.js';
 import {textAsWords} from './store/markdown-page.js';
 import {savedText, TEXT_FILES} from './store/text-files.js';
+import {bringLostSettings} from './store/lost-settings.js';
 import {splitNotes, withoutMoveNotes} from '../renderer/notes-aside.js';
 import {dropFragment, editTitles, hasFragment, titlesOf, view as viewRoles, withDerived} from './target-roles.js';
 
@@ -51,7 +52,8 @@ export function keepLocally(storage, draft, parts = null) {
   return saveLocal(storage, draftTexts(storage, draft, parts), {backup: !!storage.settings().setupDone});
 }
 /** The same with the data on our servers: the search settings here, the texts into the account's store (`store`: lib/store/index.js openStore), what they replace copied to the backup folder first. */
-export async function keepInAccount(storage, draft, parts, store) {
+export async function keepInAccount(storage, draft, parts, store, {call} = {}) {
+  await bringLostSettings(storage, {call});   // an accepted part is merged onto the saved one
   const texts = Object.entries(draftTexts(storage, draft, parts)).filter(([, text]) => text != null), there = texts.filter(([name]) => savedText(storage, name));
   const folder = there.length ? storage.path(`backup/strategy-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13)}`) : null;
   for (const [name] of there) { fs.mkdirSync(folder, {recursive: true}); writePrivate(path.join(folder, TEXT_FILES[name]), savedText(storage, name)); }
@@ -165,8 +167,10 @@ export function dailyTarget(storage) {
   try { return clampTarget(JSON.parse(storage.readText('config/preferences.json') || '{}').daily_applications_target); }
   catch { return DEFAULT_TARGET; }
 }
-export async function setDailyTarget(storage, value, {run, ensurePage, writePage}) {
+/** Saves the daily applications target (clamped) into the search settings, after a lost settings file is brought back. -> the target saved; a refused save throws and leaves the copy as it was. */
+export async function setDailyTarget(storage, value, {run, ensurePage, writePage, call}) {
   const target = clampTarget(value);
+  await bringLostSettings(storage, {call});
   await run(storage, ['src.notion.search_settings', 'sync']);
   const preferences = JSON.parse(storage.readText('config/preferences.json') || '{}');
   await saveSettings(storage, {preferences: {...preferences, daily_applications_target: target}}, {run, ensurePage, writePage});   // refused: the copy is untouched
@@ -197,8 +201,9 @@ export function addPlaces(storage, offered, deps) {
 }
 
 // The shared shape of both: sync the page, change the cached file, publish the page, check the change survived (a search can put the old file back).
-async function widen(storage, wanted, list, change, {run, ensurePage, writePage, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
+async function widen(storage, wanted, list, change, {run, ensurePage, writePage, call, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
   if (!wanted.length) return {added: []};
+  await bringLostSettings(storage, {call});
   // A search (Focus refresh, the daily run) syncs the page into the cache first; right after our write Notion can still list the old blocks, so
   // that sync puts the old settings back. The page is right a moment later: read it again and redo the change, a few times, before giving up.
   let lost = [], first = null;
@@ -224,10 +229,11 @@ export const ADD_ROLES_ATTEMPTS = 3;
 // The other way to more jobs (owner, 6 Oct 2026: "his strategy may be what stops the app finding jobs"): drop an excluded title word or a
 // language that rules jobs out, after the app said how many jobs it costs (src/coverage.py). Same care as widen: the page is read first,
 // both settings are saved (saveSettings: Notion first, then the copy), the change is checked; Notion refusing changes neither.
-export async function loosen(storage, {excludes = [], languages = []}, {run, ensurePage, writePage, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
+export async function loosen(storage, {excludes = [], languages = []}, {run, ensurePage, writePage, call, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
   const lower = list => new Set(list.map(item => String(item).toLowerCase()));
   const dropWords = lower(excludes), dropLanguages = lower(languages);
   if (!dropWords.size && !dropLanguages.size) return {removed: []};
+  await bringLostSettings(storage, {call});
   for (let attempt = 0; attempt < ADD_ROLES_ATTEMPTS; attempt++) {
     if (attempt) await wait(2000 * attempt);
     await run(storage, ['src.notion.search_settings', 'sync']);
@@ -267,8 +273,10 @@ export const chooseOffered = (fresh, ids) => {
   const wanted = new Set(Array.isArray(ids) ? ids.map(String) : []);
   return {chosen: (fresh || []).filter(item => wanted.has(item.id)), asked: wanted.size};
 };
-export async function retune(storage, chosen, {run, ensurePage, writePage, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
+/** Applies the chosen tune-ups to the search settings, after a lost settings file is brought back, and tries again while the saved copy does not show them. -> {changed: their labels}. */
+export async function retune(storage, chosen, {run, ensurePage, writePage, call, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
   if (!chosen.length) return {changed: []};
+  await bringLostSettings(storage, {call});
   for (let attempt = 0; attempt < ADD_ROLES_ATTEMPTS; attempt++) {
     if (attempt) await wait(2000 * attempt);
     await run(storage, ['src.notion.search_settings', 'sync']);

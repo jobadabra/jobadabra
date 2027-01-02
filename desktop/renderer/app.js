@@ -33,6 +33,7 @@ import {init as jobs, showJobsIn} from './pages/jobs.js';
 import {init as strategy} from './pages/strategy.js';
 import {init as profile} from './pages/profile.js';
 import {init as connections} from './pages/connections.js';
+import {startSendHold} from './send-hold.js';
 import {init as actions} from './pages/actions.js';
 import {init as runsTab, showRunsTab} from './pages/runs-tab.js';
 import {init as cvChange} from './pages/cv-change.js';
@@ -49,6 +50,7 @@ import {init as focus} from './pages/focus.js';
 import {askStoredWith} from './cloud-consent-ask.js';
 import {askStored, init as restorePage} from './pages/restore.js';
 import {init as restoreNotice} from './pages/restore-notice.js';
+import {init as welcomeSignIn} from './pages/welcome-sign-in.js';
 import {init as afterImport} from './pages/after-import.js';   // what to reconnect after a backup was imported
 import {init as feedback} from './pages/feedback.js';
 import {init as logs} from './pages/logs.js';
@@ -126,6 +128,7 @@ initBatchDock();   // the Apply batch's card while it prepares (owner, 16 Dec 20
 initDiscoveryPopup();   // one feature a day to turn on, after an hour of use (pages/discovery-popup.js; owner, 15 Dec 2026)
 confirmEmail();
 saveProgress();   // Search settings saves say how far they are (save-progress.js)
+startSendHold();   // after a move: why nothing is sent automatically yet (send-hold.js)
 await wizard();
 cvBuild();   // Build a CV with the AI: its dialog and buttons (pages/cv-build.js)
 linkedinImport({onCvBuilt: cvSaved});   // Import from LinkedIn: Profile → CV button, the setup's CV step and the dialog (pages/linkedin-import.js); cvSaved is what Build with AI ends with too
@@ -182,7 +185,7 @@ reports();
 await focus();
 afterImport();
 restorePage(); askStoredWith(askStored);
-restoreNotice();
+restoreNotice(); welcomeSignIn();
 await feedback();
 await logs();
 await happened();

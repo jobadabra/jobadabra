@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {FOLDER} from '../../../lib/home-move.js';
+import {AHEAD, FOLDER} from '../../../lib/home-move.js';
 import {WHOLE_WORDS} from '../../../lib/store-consent.js';
 import {registerMoveData} from '../../../lib/move-data-handlers.js';
 import * as pause from '../../../lib/moving-pause.js';
@@ -167,7 +167,8 @@ test('offered only by hand, signed in and on Notion; the window hears each step,
   start(false);
   assert.deepEqual(await handlers.moveData(), {offered: true, ask: false, now: {state: 'start'}});
   assert.deepEqual(await handlers.moveDataStart(), {ok: true});
-  assert.deepEqual(told.at(-1), ['moveData', {state: 'copying', since: 5, step: {entity: 'matches', done: 1, total: 2}}]);
+  const [, {story, ...rest}] = told.at(-1);
+  assert.deepEqual([rest, story.part, story.done, story.total, story.step], [{state: 'copying', since: 5}, 'matches', 1, 2, 0]);
   storage.saveSettings({serverMove: {id: 'm', state: 'copying'}});
   assert.equal((await handlers.moveData()).now.state, 'stopped');
   storage.saveSettings({storeConsent: {yes: {version: WHOLE_WORDS - 1}}});
@@ -229,4 +230,23 @@ test('what stayed behind is in the log as counts by table and kind, never a name
   assert.equal((await moveToOurServers(storage, {...options, log: (_area, message, data) => lines.push([message, data])})).ok, true);
   assert.deepEqual(lines.find(([message]) => message === 'moved to the account')[1].kinds,
     {'applications.cv_not_fetched': 1, 'agent_runs.page_files': 2, 'profile.text': 1, 'other.text': 1});
+});
+
+// Why (2 Jan 2027, the owner): "There should be at most 1 check after the move is done. And that's it."
+test('one copy in the open with no comparing round, then one check in the pause', async () => {
+  const storage = home(), {asked, options} = world(storage, {passes: [{ok: false, why: 'differs'}, DONE]});
+  assert.equal((await moveToOurServers(storage, options)).ok, true);
+  const rounds = args => args.includes('--rounds') ? args[args.indexOf('--rounds') + 1] : undefined;
+  assert.deepEqual(asked.map(each => [each.paused, rounds(each.args), each.args.includes('--check')]), [[false, '1', false], [true, undefined, true]]);
+});
+
+test('what was read ahead goes to every pass of the move, and is deleted with the half copy once the move is done', async () => {
+  const storage = home(), {asked, options} = world(storage);
+  fs.mkdirSync(storage.path(AHEAD), {recursive: true});
+  assert.equal((await moveToOurServers(storage, options)).ok, true);
+  assert.deepEqual(asked.map(each => each.args[each.args.indexOf('--ahead') + 1]), [storage.path(AHEAD), storage.path(AHEAD)]);   // the copy in the open and the one in the pause
+  assert.ok(!fs.existsSync(storage.path(AHEAD)));
+  const without = home(), next = world(without);
+  await moveToOurServers(without, next.options);
+  assert.ok(!next.asked[0].args.includes('--ahead'));
 });

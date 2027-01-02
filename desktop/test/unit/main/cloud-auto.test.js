@@ -5,10 +5,10 @@ import {test} from 'node:test';
 import {createCloudAuto} from '../../../lib/cloud-auto.js';
 
 const T0 = Date.parse('2026-11-10T21:00:00Z');   // clock: fixed fixture time; the test hands every clock to the module
-function rig({sites = {}, skipCode: firstSkip = '', eligible = true, takeFails = 0, attachments = {}} = {}) {
+function rig({sites = {}, skipCode: firstSkip = '', eligible = true, takeFails = 0, attachments = {}, move} = {}) {
   let failing = takeFails, skipCode = firstSkip, beforeBuild = () => {};
   const gone = new Set();   // sessions the store no longer holds as cloud items: the real side.take answers null for them
-  let settings = {}, time = T0;
+  let settings = move ? {serverMove: move} : {}, time = T0;
   const marks = [], calls = [], taken = [], applied = [], logs = [];
   const storage = {settings: () => settings, saveSettings: patch => { settings = {...settings, ...patch}; }};
   const entries = ['a', 'b'].map(name => ({session: `s-${name}`, url: `https://jobs.example.test/${name}`, title: `Job ${name}`, company: 'Fictional', state: {state: 'filling', mode: 'auto', chosenAt: '2026-11-10T09:00:00Z', autoConfirmedAt: '2026-11-10T09:00:01Z', queuedAt: T0 - 60000, allowIneligible: false}}));
@@ -25,7 +25,7 @@ function rig({sites = {}, skipCode: firstSkip = '', eligible = true, takeFails =
     autoRun: answer('run', {ok: true}), runsRead: async () => (typeof sites.runs === 'function' ? sites.runs() : sites.runs || {ok: true, runs: [], attempts: ['a', 'b'].map(name => ({job: `code-${name}`, state: 'unknown', ended: ''}))}), autoStop: answer('stop-night', {ok: true}), stop: async (_, job) => { calls.push(['stop', job]); return sites.stop || {ok: true}; }, readTake: answer('take', {ok: true, reads: [], submits: [], pendingSubmits: 0})};
   const jobs = entries.map(entry => ({code: `code-${entry.url.slice(-1)}`, url: entry.url, title: entry.title, company: entry.company}));
   const build = async list => { beforeBuild(); return {batch: {night: '2026-11-11', fillAt: 'x', contact: {name: 'Ada'}, facts: {}, jobs: list.filter(job => ![skipCode].flat().includes(job.code)).map(job => ({id: job.code, urlKey: `key-${job.code}`, url: job.url, title: job.title, company: job.company, fit: 90, kit: {answers: []}, letter: '', cv: attachments[job.code] || 'pdf', letterPdf: ''}))}, skipped: []}; };
-  const auto = createCloudAuto({storage, eligible: () => eligible, allowed: () => true, side, jobs: () => jobs, build, kitInfo: async () => ({stage: 'Kit ready', eligible: true}), waitMin: () => 7, site, markApplied: async url => { applied.push(url); return {ok: true}; },
+  const auto = createCloudAuto({storage, eligible: () => eligible && !storage.off, reading: () => eligible, allowed: () => !storage.off, side, jobs: () => jobs, build, kitInfo: async () => ({stage: 'Kit ready', eligible: true}), waitMin: () => 7, site, markApplied: async url => { applied.push(url); return {ok: true}; },
     now: () => new Date(time), log: (message, extra) => logs.push([message, extra]), });
   return {auto, storage, marks, calls, taken, gone, applied, closed, logs, onBuild: fn => { beforeBuild = fn; }, skip: code => { skipCode = code; }, advance: ms => { time += ms; }, entries};
 }
@@ -102,6 +102,16 @@ test('an outcome is kept before it is written, written once, and a receipt marks
   assert.deepEqual(r.storage.settings().cloudAuto.sent, {}, 'both items are done');
   assert.deepEqual(r.storage.settings().cloudAuto.inbox, [], 'nothing waits to be written');
   assert.ok(r.logs.some(([message]) => /for no item of this Mac/.test(message)));
+});
+
+test('Always on turned off: what was already out is still read back, and nothing more is sent', async () => {
+  const r = rig();
+  await r.auto.handOver('the app quits');
+  r.storage.off = true;
+  const posted = r.calls.filter(call => call[0] === 'post').length;
+  assert.equal(await r.auto.takeBack(), true, 'still out: still asked');
+  assert.deepEqual(await r.auto.handOver('the app quits'), {skipped: 'not Always on'});
+  assert.equal(r.calls.filter(call => call[0] === 'post').length, posted);
 });
 
 // Why (#3815): side.take never throws; it answers {ok: false, retry: true} when the store write failed and null when the item is gone. The old fake threw, which the real side never does, so the bug passed.
@@ -283,4 +293,17 @@ test('a retry checks that sessions are still held after reading the attachments'
   await r.auto.takeBack();
   assert.deepEqual(r.calls.filter(call => call[0] === 'post').at(-1)[1].jobs.map(job => job.id), ['code-b']);
   assert.deepEqual(r.calls.filter(call => call[0] === 'stop'), [['stop', 'code-a']]);
+});
+
+test('after a move, nothing is handed to the cloud until the hold ends, the retry of an unanswered send included', async () => {
+  const held = rig({move: {state: 'commit', to: 'server'}});
+  assert.deepEqual(await held.auto.handOver('screen locked'), {skipped: 'held after the move'});
+  assert.deepEqual(held.marks, []);
+  const answers = [{ok: false, error: 'offline'}], r = rig({sites: {post: () => answers.shift() || {ok: true, queued: 2}}});
+  await r.auto.handOver('the Mac sleeps');
+  r.storage.saveSettings({serverMove: {state: 'done', to: 'server'}});
+  r.marks.length = 0;
+  await r.auto.takeBack();
+  assert.ok(!r.marks.includes('post'), 'not posted again while held');
+  assert.ok(r.marks.includes('take'), 'its outcomes are still asked for');
 });

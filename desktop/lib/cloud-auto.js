@@ -5,6 +5,7 @@
 // reserved attempt); an outcome written back never overwrites a receipt; a night that already started today takes no more items (they stay with the Mac, a quit hands them over as before); no page text, answer or
 // address is logged. an outcome the store could not write is kept with its item until it is written (#3815). Guards: test/unit/main/cloud-auto.test.js, test/guards/safety/cloud-auto-consent.test.js.
 
+import {sendHold} from './notion-sent-look.js';
 import {fitBatch, sizeRefusal, withOwnAi} from './ready-batch.js';
 import {cloudRunsOf} from './cloud-runs.js';
 
@@ -24,7 +25,7 @@ const startedEntries = entries => Object.fromEntries(Object.entries(entries).map
  * waitMin() -> the Apply wait in minutes, site (lib/ready-site.js), ownKey() -> the person's own Claude key or '', markApplied(url, why), now() -> Date, log(message, extra)}.
  * -> {handOver(why), takeBack(), heard(got), stopFor(session), stopForUrl(url), open()}; none throws.
  */
-export function createCloudAuto({storage, eligible, allowed = () => false, side, jobs, build, kitInfo, waitMin, site, ownKey = () => '', markApplied, now = () => new Date(), log = () => {}}) {
+export function createCloudAuto({storage, eligible, reading = eligible, allowed = () => false, side, jobs, build, kitInfo, waitMin, site, ownKey = () => '', markApplied, now = () => new Date(), log = () => {}}) {
   const mine = () => storage.settings().cloudAuto || {};
   const save = patch => storage.saveSettings({cloudAuto: {...mine(), ...patch}});
   let running = Promise.resolve(), declinedAt = 0;
@@ -114,6 +115,7 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
   async function sendAll(why) {
     if (!eligible()) return {skipped: 'not Always on'};
     if (!allowed()) return {skipped: 'no yes to sending applications'};
+    if (sendHold(storage)) return {skipped: 'held after the move'};   // the retry of an unanswered send too (lib/notion-sent-look.js)
     const at = now(), today = day(at), state = mine();
     if (state.night === today && state.started) return {skipped: 'today\'s cloud night already started'};
     const byUrl = new Map(jobs().map(job => [job.url, job]));
@@ -201,9 +203,11 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
   /** Asks the site for the outcomes (while any item is out, and once at start for the ones that waited). -> true while some are still out. */
   async function takeBack() {
     const out = () => Object.keys(mine().sent || {}).length;
-    if (!eligible() || (!out() && !(mine().inbox || []).length)) return false;
+    // `reading`: outcomes of what is already out are read also after Always on went off; nothing is sent then (`allowed` is false).
+    if (!(eligible() || (reading() && out())) || (!out() && !(mine().inbox || []).length)) return false;
     if (out() && !mine().started && !allowed()) { await serial(dropUnanswered); return out() > 0; }
-    if (out() && !mine().started) { await serial(() => sendAll('retrying')); return true; }   // a send the site did not answer: the same night again (409 says it has it)
+    if (out() && !mine().started && !sendHold(storage)) { await serial(() => sendAll('retrying')); return true; }   // a send the site did not answer: the same night again (409 says it has it)
+    // Held (lib/notion-sent-look.js): not posted again, but its outcomes are still collected below.
     const got = await site.readTake(storage).catch(() => ({ok: false}));
     if (!got.ok) return out() > 0;
     await heard({submits: []});   // the listener may have taken them already; this writes anything the inbox still holds

@@ -67,7 +67,7 @@ export function pageOver(read, save, inTurn = work => work()) {
  */
 export const profilePage = (read, save, inTurn, {whole = false} = {}) => {
   const gated = pageOver(() => splitNotes(read()).own, next => save(splitNotes(read()).join(next)), inTurn);
-  // `whole` is the screen that shows the person their own page, block included, to read and delete; a line it adds at the end still goes above the block.
+  // `whole` is the screen that shows the person their own page, block included, to read and delete (renderer/pages/moved-notes.js); a line it adds at the end still goes above the block.
   return whole ? {...pageOver(read, save, inTurn), append: gated.append} : gated;
 };
 

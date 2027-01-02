@@ -227,9 +227,9 @@ function liveCheckWords(background) {
 // form for them (a hand-off), never discards it. While their cursor is still in a field they typed in there is no clock to show: the card says what it waits for.
 function countdownCard(background, now, cancelling) {
   const left = countdownLabel(background.dueAt, now() + (background.waitClockOffset || 0));
-  const title = background.typing ? t('helperFlow.typingTitle') : left ? t('helperFlow.submittingIn', {left}) : t('helperFlow.submittingNow');
+  const title = background.sendHold ? t('helperFlow.heldTitle') : background.typing ? t('helperFlow.typingTitle') : left ? t('helperFlow.submittingIn', {left}) : t('helperFlow.submittingNow');
   return {kind: 'countdown', live: true, title, meta: t('helperFlow.everyCheckPassed'), pill: pillOf(background, cancelling), tone: 'info', frame: '', stop: true,
-    note: t(background.typing ? 'helperFlow.typingNote' : 'helperFlow.submitTimerNote'), input: false, filling: '', submit: null, marks: false};
+    note: t(background.sendHold === 'moving' ? 'helperFlow.heldCardMoving' : background.sendHold ? 'helperFlow.heldCard' : background.typing ? 'helperFlow.typingNote' : 'helperFlow.submitTimerNote'), input: false, filling: '', submit: null, marks: false};
 }
 
 // The check card's line: when the form was filled before the page asked, or only that it asked.

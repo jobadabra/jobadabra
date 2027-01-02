@@ -1,14 +1,27 @@
-/* The account sign-in in the Always on card (renderer/account-devices.js): the same space above and below each row's line. */
-.aon-devices { display: grid; gap: var(--sp-4); margin-top: var(--sp-4); }
-.aon-devices > p, .aon-devices > b, .aon-signin > p, .aon-signin > b { margin: 0; }
-.aon-devices > b + p { margin-top: calc(var(--sp-1) - var(--sp-4)); }
-.aon-signin { display: grid; gap: var(--sp-3); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
-.aon-signin-fields { display: grid; grid-template-columns: minmax(0, 36ch) auto; justify-content: start; align-items: center; gap: var(--sp-2); }
-.aon-signin-fields input { width: 100%; }
-.aon-signin-fields button { justify-self: start; }
+/* The account's card in Settings → Data & backup (renderer/account-devices.js): the sign-in in two steps, or the signed-in devices; what still waits is in the card above it (#account-sync). */
+.aon-devices { display: grid; }
+.aon-devices > p { margin: 0 0 var(--sp-4); }
+#setting-account { gap: var(--sp-3); }
+#setting-account .aon-row { margin-top: var(--sp-1); }
+.aon-signin > p { margin: 0; }
+.aon-signin-said:empty { display: none; }
+.aon-signin-label { display: grid; gap: var(--sp-1); flex: 1 1 22ch; max-width: 36ch; margin: 0; font-weight: 600; font-size: var(--fs-md); }
+.aon-signin-label input { width: 100%; font-weight: 400; }
+.aon-signin-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); }
+.aon-signin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); font-size: var(--fs-md); }
+/* One real field lies over six drawn boxes, its own text and caret unseen: the boxes show both. */
+.code-boxes { position: relative; display: grid; grid-template-columns: repeat(6, 44px); gap: var(--sp-2); width: max-content; max-width: 100%; }
+.code-boxes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: none; color: transparent; caret-color: transparent; outline: none; box-shadow: none; }
+.code-boxes input::selection { background: transparent; }
+.code-boxes span { height: 52px; display: grid; place-items: center; border: 1px solid var(--field-line); border-radius: var(--r-md); background: var(--field); font-size: var(--fs-2xl); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
+.code-boxes input:focus ~ .is-next { border-color: var(--signal-edge); box-shadow: 0 0 0 1px var(--signal-edge); }
 .aon-refused { display: flex; align-items: center; gap: var(--sp-3); }
 .aon-refused p, .aon-refused-list p { margin: 0; }
 .aon-refused-list { display: grid; gap: var(--sp-3); }
 .aon-refused-list[hidden] { display: none; }
 .aon-refused-list .aon-row { grid-template-columns: minmax(0, 1fr) auto auto; }
-.aon-sync { display: grid; gap: var(--sp-4); margin-bottom: var(--sp-5); }
+#account-sync:empty { display: none; }
+#account-sync { margin-top: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+#account-sync > p { margin: var(--sp-3) 0 0; }
+.aon-sync { display: grid; gap: var(--sp-3); }
+.aon-sync > p { margin: 0; }

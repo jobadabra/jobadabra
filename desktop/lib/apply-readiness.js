@@ -46,7 +46,10 @@ const restsOnSaved = match => !!(match?.missing?.length || match?.bySaved);
 const sameMatch = (a, b) => JSON.stringify(matchContent(a)) === JSON.stringify(matchContent(b));
 
 // Whether an Applications record already holds a drafted kit: the rule of src/desktop_jobs.py has_kit (its stage, or the Next step a draft writes, src/ai/kit.py next_step).
-const kitIn = record => record?.stage === 'Kit ready' || /^(?:📝 Kit ready|⛔ Not eligible: )/u.test(record?.next_step || '');
+/** Whether the record's kit says this person is not eligible (src/ai/kit.py next_step). */
+export const notEligible = record => /^⛔ Not eligible:/u.test(record?.next_step || '');
+/** Whether the record already holds a drafted kit. */
+export const kitIn = record => record?.stage === 'Kit ready' || /^(?:📝 Kit ready|⛔ Not eligible: )/u.test(record?.next_step || '');
 
 // After a sleep the computer is not enough: the network can stay away for many minutes more (31 Dec 2026: 14 minutes).
 const backOnline = async stop => { await awakeAgain(stop); await networkAgain(stop); };

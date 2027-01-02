@@ -17,6 +17,14 @@ test('the lines stand in a list of their own as plain text, each block of words 
   assert.equal(consentParts({...WORDS, text: 'One.', lines: []})[1].querySelectorAll('ul').length, 0);
 });
 
+test('the same words told in named parts: each under its name, none twice; the window opens on its question, not on a button', () => {
+  const parts = [{glyph: 'database', name: 'Kept', lines: ['a', 'b']}, {glyph: 'trash', name: 'Gone', text: 'One.'}];
+  const [head, body] = consentParts({...WORDS, parts});
+  assert.deepEqual([...body.querySelectorAll('.dialog-part')].map(node => node.textContent), ['Keptab', 'GoneOne.']);
+  assert.doesNotMatch(body.textContent, /treasurer|Two/);
+  assert.equal(head.all().find(node => node.tagName === 'H2').getAttribute('autofocus'), '');
+});
+
 test('true for yes, false for no, null when it is closed; another open window means nothing was asked', async () => {
   const proto = Object.getPrototypeOf(globalThis.document.createElement('dialog'));
   let shown; proto.showModal = function showModal() { shown = this; };

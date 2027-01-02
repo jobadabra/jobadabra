@@ -12,6 +12,7 @@ export function buttonEntry(node, entry) {
 
 // Bring a button into view: its card scrolls to the middle, the button takes focus, the card pulses once (.palette-flash in components.css).
 export function reveal(node) {
+  for (let up = node.parentElement; up; up = up.parentElement) if (up.tagName === 'DETAILS') up.open = true;   // a button folded under "More" is shown, not only scrolled to
   const card = node.closest('.task-card, .service-card, .setting, .card') || node;
   card.scrollIntoView({block: 'center'});
   node.focus({preventScroll: true});

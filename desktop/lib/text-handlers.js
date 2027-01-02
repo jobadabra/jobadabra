@@ -3,7 +3,8 @@
 // textarea (owner, 16 Oct 2026: "I don't want to see plain textarea anymore"). Guarded by test/unit/main/text-outline.test.js.
 import * as store from './store/index.js';
 import {registerTextOutlineHandlers} from './text-outline-handlers.js';
+import {saveCopy} from './profile-move.js';
 
 export function registerTextHandlers({ipcMain, storage, DEMO, log, open = store.openStore}) {
-  registerTextOutlineHandlers({ipcMain, storage, DEMO, log, open});
+  registerTextOutlineHandlers({ipcMain, storage, DEMO, log, open, copy: saveCopy});
 }

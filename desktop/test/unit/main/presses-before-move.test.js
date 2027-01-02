@@ -24,7 +24,7 @@ async function moved(phones, during = () => {}) {
     return {code: 0, stdout: JSON.stringify({ok: true, counts: {}, held: {}, joined: [], left: []})};
   };
   const done = await moveToOurServers(storage, {run, phones, call: async (_, act) => { calls.push(act); return {ok: true}; }, log: () => {}, wait: async () => {}, boardsOf: async () => undefined});
-  return {done, copies, calls, home: storage.settings().store, paused: pause.moving()};
+  return {done, copies, calls, storage, home: storage.settings().store, paused: pause.moving()};
 }
 /** An iPhone's presses at our site, and what was written here, each with whether the pause held. */
 function iPhone(waiting = [], more = {}) {
@@ -38,9 +38,11 @@ test('the presses waiting at our site are written first, outside the pause, and 
   assert.deepEqual([done.ok, copies, home, phone.written], [true, 2, 'server', [['save', false], ['dismiss', false]]]);
 });
 
-test('one that comes during the last comparison is written too, and the comparison is made again', async () => {
-  const phone = iPhone(), {done, copies, paused} = await moved(phone, copy => { if (copy === 2) phone.waiting.push('save'); });
-  assert.deepEqual([done.ok, copies, paused, phone.written], [true, 3, false, [['save', false]]]);
+test('one that comes during the check is left for after the switch: one check, and it is written once, on our servers', async () => {
+  const phone = iPhone(), {done, copies, home, paused} = await moved(phone, copy => { if (copy === 2) phone.waiting.push('save'); });
+  assert.deepEqual([done.ok, copies, home, paused, phone.written, phone.waiting], [true, 2, 'server', false, [], ['save']]);
+  await phone.collect(); await phone.collect();   // the next look, also of an app started again
+  assert.deepEqual([phone.written, phone.waiting], [[['save', false]], []]);
 });
 
 test('no commit while a press waits, cannot be opened, or our site does not say: still on Notion, not paused', async () => {
@@ -50,6 +52,6 @@ test('no commit while a press waits, cannot be opened, or our site does not say:
     const {done, calls, home, paused} = await moved(phone);
     assert.deepEqual([done.ok, done.reason, calls, home, paused], [false, 'presses', ['begin'], 'notion', false], why);
   }
-  const busy = iPhone(), always = await moved(busy, copy => { if (copy > 1) busy.waiting.push('save'); });
-  assert.deepEqual([always.done.reason, always.calls, always.paused], ['presses', ['begin'], false], 'one in every round');
+  const late = iPhone(), stopped = await moved(late, copy => { if (copy === 2) { late.waiting.push('?'); late.unread = 1; } });
+  assert.deepEqual([stopped.done.reason, stopped.calls, stopped.home, stopped.paused], ['presses', ['begin'], 'notion', false], 'one that cannot be opened comes during the check');
 });

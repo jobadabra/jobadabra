@@ -1,7 +1,7 @@
 // Puts Full automation in the cloud on this Mac (lib/cloud-auto.js, cloud browser runner cs 4/4): which install may send, where its jobs, batch and settings come from, and the outcome take-back that runs
 // every minute while an item is out (and once after the start). Registered once from lib/ready-handlers.js, which owns the departure hooks (lock, sleep, shutdown, quit). Nothing here presses Submit.
 // Not for the twin, the demo, tests, CI or smoke runs (they never reach the site), and only with Always on. Sending also needs the person's stored yes; collecting what went out before does not. Guards: test/unit/main/cloud-auto.test.js, test/guards/safety/cloud-auto-consent.test.js.
-import {cloudOn, maySendApplications} from './cloud-on.js';
+import {cloudOn, maySendApplications, realInstall} from './cloud-on.js';
 import {extensionStore} from './store/extension-store.js';
 import {backgroundApplyFor} from './background-apply-controller.js';
 import {createCloudAuto, keepCloudAuto} from './cloud-auto.js';
@@ -27,7 +27,7 @@ export const TAKE_EVERY_MS = 60 * 1000;
  */
 export function wireCloudAuto({storage, app = null, build, jobs, log = () => {}, background = () => backgroundApplyFor(storage), site: given = site}) {
   const store = extensionStore(storage);
-  const auto = createCloudAuto({storage, eligible: () => cloudOn(storage), allowed: () => maySendApplications(storage), side: {...lazy(() => background().cloud), candidates: async () => (await background().cloud.candidates()).filter(entry => !cloudRunsOf(storage)?.holds(entry.session))}, jobs, build, site: given, log,
+  const auto = createCloudAuto({storage, eligible: () => cloudOn(storage), reading: realInstall, allowed: () => maySendApplications(storage), side: {...lazy(() => background().cloud), candidates: async () => (await background().cloud.candidates()).filter(entry => !cloudRunsOf(storage)?.holds(entry.session))}, jobs, build, site: given, log,
     kitInfo: url => kitInfoOf(store, url, storage),
     waitMin: () => applyOf(storage.settings()).auto?.waitMin ?? AUTO_DEFAULTS.waitMin,
     ownKey: () => ownKeyFor(storage.settings(), keysOf(storage)),

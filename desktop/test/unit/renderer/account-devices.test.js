@@ -1,4 +1,4 @@
-// The signed-in devices list (Settings → Always on): shown only when signed in, one row per device, words in all 7 languages that never say "Mac".
+// The signed-in devices list (Settings → Data & backup): shown only when signed in, one row per device, words in all 7 languages that never say "Mac".
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import '../../../i18n/account-devices.js';
@@ -7,6 +7,7 @@ import {t} from '../../../i18n/index.js';
 class FakeNode {
   constructor(tag) { Object.assign(this, {tag, children: [], dataset: {}, className: '', textContent: '', innerHTML: ''}); }
   append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = nodes; }
   addEventListener() {}
   setAttribute() {}
   get classList() { return {add: name => { this.className = `${this.className} ${name}`.trim(); }}; }
@@ -16,6 +17,7 @@ globalThis.Node = FakeNode;
 globalThis.window = {addEventListener() {}};
 globalThis.document = {createElement: tag => new FakeNode(tag), createElementNS: (_, tag) => new FakeNode(tag), body: new FakeNode('body'), addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => []};
 const {devicesBlock, signInForm} = await import('../../../renderer/account-devices.js');   // its parts read `document` as they load
+const {syncLines} = await import('../../../renderer/account-sync.js');
 const DEVICE = {id: 'd1', kind: 'mac', name: 'Demo computer', added: '2026-12-02T09:00:00Z', seen: '2027-01-01T08:00:00Z', this: true};
 
 test('a computer that is not signed in gets no list', () => {
@@ -31,11 +33,15 @@ test('the sign-in form shows only when our servers offer it', () => {
 });
 
 test('what waits is said, and an account that is not on the server says that instead', () => {
-  const said = sync => String(words(devicesBlock({signedIn: true, ok: true, devices: [], sync}, () => {})));
+  const said = sync => syncLines(sync).map(words).join(' ');
   assert.match(said({waiting: 3, refused: 0, notHere: false}), /waiting to be sent: 3\./);
   assert.match(said({waiting: 3, refused: 1, notHere: true}), /no longer on our servers/);
   assert.doesNotMatch(said({waiting: 3, refused: 1, notHere: true}), /waiting to be sent/);
   assert.doesNotMatch(said({waiting: 0, refused: 0, notHere: false}), /waiting|accept/);
+});
+
+test('the devices\' card says nothing of the changes: they are about the data, in the card above (2 Jan 2027)', () => {
+  assert.doesNotMatch(String(words(devicesBlock({signedIn: true, ok: true, devices: [], sync: {waiting: 3, refused: 1}}, () => {}))), /waiting|accept/);
 });
 
 test('a refused change is named by job and by what was changed', async () => {
@@ -58,7 +64,7 @@ test('a list that could not be loaded says so, and a sign-out the site did not h
 
 test('every word exists in all 7 languages and none names a Mac', async () => {
   const {setLocale} = await import('../../../i18n/index.js');
-  const keys = ['title', 'lead', 'thisComputer', 'added', 'seen', 'signOut', 'confirmTitle', 'confirmBody', 'cancel', 'loadFailed', 'signOutFailed', 'notTold', 'formTitle', 'formLead', 'email', 'signIn', 'codeSent', 'wrongCode', 'badAddress', 'offline', 'full', 'waiting', 'refused', 'notHere', 'show', 'again', 'drop', 'dropTitle', 'dropBody', 'whySent', 'whyBig', 'whyUnread', 'ok', 'copy'];
+  const keys = ['title', 'lead', 'thisComputer', 'added', 'seen', 'signOut', 'confirmTitle', 'confirmBody', 'cancel', 'loadFailed', 'signOutFailed', 'notTold', 'formTitle', 'formLead', 'email', 'signIn', 'codeTo', 'codeValid', 'sendAgain', 'otherAddress', 'wrongCode', 'badAddress', 'offline', 'full', 'waiting', 'refused', 'notHere', 'show', 'again', 'drop', 'dropTitle', 'dropBody', 'whySent', 'whyBig', 'whyUnread', 'ok', 'copy'];
   const english = keys.map(key => t(`accountDevices.${key}`, {date: 'x'}));
   for (const lang of ['de', 'fr', 'it', 'es', 'ro', 'ru']) {
     setLocale(lang);
