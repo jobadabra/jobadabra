@@ -110,7 +110,7 @@ function paint() {
 
 // Why (2 Jan 2027): asked only when the window loaded, the sign-in and the move button stayed away until a reload. Asked again each time the page opens, never while a move runs or a mailed code is waited for.
 let asking = false;
-/** Asks for the sign-in and the move button again, each time the page opens. Returns at once while one is being asked, a move runs or a mailed code is waited for. */
+/** Reads the sign-in row and the move row from the main process again and draws them. Does nothing while a move runs, a mailed code is waited for or a read is under way. Rejects when a read fails; the rows then stay as they were. */
 export async function askAccountAgain() {
   if (asking || moveRuns() || signInWaits()) return;
   asking = true;

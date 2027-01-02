@@ -350,7 +350,18 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 #setting-schedule.has-mail .task-row { grid-template-columns: minmax(0, 1fr) calc(42px + 14 * var(--fs-base)) 80px calc(14 * var(--fs-sm)); }   /* Why (8 Nov 2026, review): 238 px at the normal text size (it grows when a zoomed-out window raises the text) so the longest option ("Una volta al giorno (07:30)", 7 languages) fits beside the shared select arrow's 40 px; 168 px so Status keeps its short place and time on one line ("Our servers, 13:22"; owner, 2 Jan 2027); the task column keeps its longest hint (Ready to send) on one line */
 #setting-schedule:not(.has-mail) .mail-cell { display: none; }
 #setting-schedule .mail-cell-label { display: none; }
-@media (max-width: 1240px) { #setting-schedule .task-row, #setting-schedule.has-mail .task-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); } #setting-schedule .task-row.is-head, #setting-schedule .task-row.is-soon > span:empty, #setting-schedule .mail-cell:empty { display: none; } #setting-schedule .mail-cell { display: flex; align-items: center; gap: var(--sp-2); } #setting-schedule .mail-cell-label { display: inline; color: var(--muted); font-size: var(--fs-sm); } }   /* the row needs ~850 px for its three (four with E-mail me) columns (the window is at least 950 wide, its content 569 there): below that the name, choice and status stack; the column heads have no columns to head */
+/* Below 1240 px the four columns no longer fit: a row is then the name with its state under it, and the list and "E-mail me" on the right (owner, 2 Jan 2027: light, like the rows of "When your Mac is off"). The column heads have no columns to head, so the switch says its name. */
+@media (max-width: 1240px) {
+  #setting-schedule .task-row, #setting-schedule.has-mail .task-row { grid-template: "name list mail" auto "state list mail" auto / minmax(0, 1fr) calc(42px + 14 * var(--fs-base)) auto; gap: var(--sp-1) var(--sp-4); }
+  #setting-schedule .task-row > span:first-child { grid-area: name; }
+  #setting-schedule .task-row > select { grid-area: list; }
+  #setting-schedule .task-row > .task-state { grid-area: state; }
+  #setting-schedule .task-state:not(.has-action) small { flex-basis: auto; padding-left: 0; }
+  #setting-schedule .task-row.is-head, #setting-schedule .task-row.is-soon > span:empty, #setting-schedule .mail-cell:empty { display: none; }
+  #setting-schedule .mail-cell { grid-area: mail; display: flex; align-items: center; gap: var(--sp-2); }
+  #setting-schedule .mail-cell-label { display: inline; color: var(--muted); font-size: var(--fs-sm); }
+}
+@media (max-width: 1080px) { #setting-schedule .task-row, #setting-schedule.has-mail .task-row { grid-template: "name name" auto "state state" auto "list mail" auto / calc(42px + 14 * var(--fs-base)) minmax(0, 1fr); row-gap: var(--sp-2); } }   /* the content is under 700 px here: the words keep the whole width, the list and its switch stand under them */
 
 /* Focus & reminders: three columns split by rules; time chips. */
 .inline-field { display: flex; align-items: center; gap: var(--sp-3); }
@@ -624,7 +635,9 @@ button.secondary.is-signal { color: var(--signal-ink); border-color: var(--signa
 
 /* The two boxes under the table: one rule above them, then plain lines. */
 .schedule-options { display: grid; gap: var(--sp-3); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
-.schedule-options .check-row { margin: 0; padding: 0; min-height: 0; }
+.schedule-options .switch-line { margin: 0; color: var(--ink); font-size: var(--fs-base); font-weight: 600; cursor: pointer; }
+.schedule-options .switch-line:has(input:disabled) { color: var(--muted); font-weight: 400; cursor: default; }
+.schedule-options .switch:has(input:disabled) { opacity: .5; }   /* only then it looks switched off for good: another computer does the searching */
 
 /* Always on (Settings → Automation): a service row inside a card: tile, name + status pill + detail, actions; a body underneath. */
 .aon-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--sp-4); row-gap: var(--sp-3); align-items: center;
