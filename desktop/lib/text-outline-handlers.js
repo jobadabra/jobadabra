@@ -73,24 +73,25 @@ const known = name => store.TEXTS.includes(String(name));
 export function registerTextOutlineHandlers({ipcMain, storage, DEMO, log, open = store.openStore}) {
   // Demo (look-around, screenshots): the demo folder's own files, through this Mac's adapter, whatever store the demo says it uses.
   const opened = () => (DEMO ? sqliteStore.open(storage) : open(storage));
-  const shape = async (it, name) => ({ok: true, items: await it.page(name).outline(), store: it.label, link: it.textLink?.(name) || null});
-  ipcMain.handle('textOutline', async (_, name) => {
+  const shape = async (it, name, view) => ({ok: true, items: await it.page(name, view).outline(), store: it.label, link: it.textLink?.(name) || null});
+  // view {whole: true}: the screen that shows the person their own lines, a move's notes included (lib/store/sqlite.js profilePage); facts are read without.
+  ipcMain.handle('textOutline', async (_, name, view) => {
     if (!known(name)) return {ok: false, error: `No text called ${name}`};
-    try { return await shape(opened(), name); } catch (error) {
+    try { return await shape(opened(), name, view); } catch (error) {
       log('store', 'text outline not read', {name: String(name), error: error.message});
       return {ok: false, error: error.message};
     }
   });
-  ipcMain.handle('textEdit', async (_, name, changes) => {
+  ipcMain.handle('textEdit', async (_, name, changes, view) => {
     if (!known(name)) return {ok: false, error: `No text called ${name}`};
     if (!Array.isArray(changes) || !changes.length || changes.length > MAX_CHANGES) return {ok: false, error: editNotice('nothingSave')};
     try {
-      const it = opened(), page = it.page(name);
+      const it = opened(), page = it.page(name, view);
       const {saved, missing} = await applyEdits(page, await page.outline(), changes);
       log('store', 'text edited', {name: String(name), saved, missing: missing.length});   // how many, never what
       if (!missing.length && !DEMO && name === 'answers') forgetWords(storage, changes);
-      if (missing.length) return {...await shape(it, name), ok: false, error: editNotice('outlineChanged', {count: saved})};
-      return {...await shape(it, name), saved};
+      if (missing.length) return {...await shape(it, name, view), ok: false, error: editNotice('outlineChanged', {count: saved})};
+      return {...await shape(it, name, view), saved};
     } catch (error) {
       log('store', 'text not edited', {name: String(name), error: error.message});
       return {ok: false, error: editNotice('notSaved', {error: error.message})};

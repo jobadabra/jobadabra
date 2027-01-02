@@ -2,6 +2,7 @@
 import {SECTIONS} from './profile-sections.js';
 import {PARTS, splitNote} from '../renderer/experience-profile-model.js';
 import {STYLE_HEADING, isStyle} from '../renderer/writing-preferences-model.js';
+import {withoutMoveNotes} from '../renderer/notes-aside.js';
 
 const bare = text => String(text || '').replace(/^[^\p{L}\p{N}]+/u, '').trim().toLowerCase();
 /** Outline IDs to section paths, including table rows; paths survive Markdown line-number changes. */
@@ -29,7 +30,7 @@ export function destinations(outlines) {
   const result = [];
   for (const [page, outline] of Object.entries(outlines)) {
     const paths = contexts(outline);
-    for (const entry of outline.filter(each => each.type?.startsWith('heading_'))) {
+    for (const entry of withoutMoveNotes(outline).filter(each => each.type?.startsWith('heading_'))) {   // never a place inside the moved notes: a line there is not read
       const own = canonical.find(each => each.page === page && each.matches(entry.text));
       if (own && result.some(each => each.id === own.id)) continue;   // the same heading the existing editor owns
       result.push({id: own?.id || `section:${page}:${entry.id}`, page, heading: entry.text, path: paths.get(entry.id), canonical: Boolean(own)});

@@ -5,6 +5,7 @@
 // disagree are never resolved here: both stay where they are, queued for "Which is right?" (settings.profileConflicts). After the move every
 // original value is checked to be on a page still, else it throws with the backup's place. Works on every store (lib/store).
 // Guarded by test/unit/main/profile-move.test.js.
+import {withoutMoveNotes} from '../renderer/notes-aside.js';
 import {t} from '../i18n/detail-notices.js';
 import {withDisplay} from '../i18n/store-errors.js';
 import {createHash} from 'node:crypto';
@@ -12,6 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {anthropicApi} from './ai/anthropic-api.js';
 import {openStore} from './store/index.js';
+import {savedText} from './store/text-files.js';
+import {notionInUse} from './notion-gate.js';
 import * as sections from './profile-sections.js';
 import * as backup from './backup.js';
 import {keep} from './set-aside.js';
@@ -65,7 +68,7 @@ function split(text) {
 export function itemsOf(outline, page, {withOpen = false, includeOwned = false} = {}) {
   const out = [];
   let under = '';
-  for (const entry of outline) {
+  for (const entry of withoutMoveNotes(outline)) {
     if (entry.type?.startsWith('heading')) { under = bare(entry.text); continue; }
     const section = Object.keys(sections.SECTIONS).find(key => bare(sections.SECTIONS[key]) === under) || '';
     if (!includeOwned && OURS.has(under) && !section) continue;   // Contact details: its own screen
@@ -190,7 +193,9 @@ export async function saveCopy(storage, {fetcher, now = new Date(), run = backup
   const opened = openStore(storage, {fetcher});
   const dir = path.join(storage.dir, 'before-your-details', now.toISOString().slice(0, 19).replace(/[:T]/g, '-'));
   fs.mkdirSync(dir, {recursive: true});
-  for (const name of ['profile', 'answers']) fs.writeFileSync(path.join(dir, `${name}.md`), await opened.page(name).text());
+  // A copy is the whole page: on this computer or our servers the saved file, a move's notes included (the page layer leaves them out).
+  const whole = name => (name === 'profile' && !notionInUse(storage) ? savedText(storage, name) : '');
+  for (const name of ['profile', 'answers']) fs.writeFileSync(path.join(dir, `${name}.md`), whole(name) || await opened.page(name).text());
   const {file} = await run(storage, {now});
   return {dir, file};
 }

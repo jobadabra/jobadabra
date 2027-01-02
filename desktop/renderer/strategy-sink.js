@@ -27,9 +27,9 @@ export const sink = {
     return key === 'seniority' ? editDraftLists({level: {set: searchLevel(value)}}) : {ok: true};
   },
   // A Profile text as blocks and its edits (lib/text-outline-handlers.js): the draft's own text for the Profile while drafting.
-  textOutline: name => (draft && name === 'profile' ? window.pilot.draftTextOutline(draft.get().profile_markdown).catch(failed) : window.pilot.textOutline(name)),
+  textOutline: name => (draft && name === 'profile' ? window.pilot.draftTextOutline(draft.get().profile_markdown).catch(failed) : window.pilot.textOutline(name, {whole: true})),
   async textEdit(name, changes) {
-    if (!draft || name !== 'profile') return window.pilot.textEdit(name, changes);
+    if (!draft || name !== 'profile') return window.pilot.textEdit(name, changes, {whole: true});
     const out = await window.pilot.draftTextEdit(draft.get().profile_markdown, changes).catch(failed);
     if (typeof out.markdown === 'string') draft.set({profile_markdown: out.markdown});
     return out;
