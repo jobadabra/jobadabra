@@ -258,21 +258,11 @@ class Gate(unittest.TestCase):
             with self.subTest(steps=steps):
                 self.assertEqual(gate.backbone_check([*done, {**late, 'steps': steps}], {})[0], 1)
 
-    def test_a_red_unit_leg_holds_both_betas_even_when_every_e2e_job_passed(self):
-        # Owner, 31 Oct 2026 ("D: unit red still runs e2e"): the unit tests do not stop the e2e, so the release is where one unit red refuses both platforms.
-        # Owner, 1 Nov 2026: they are a leg of the Test matrix, a job named "Unit tests · <lane>", which the gate finds by name in the run's jobs.
-        gate = self.gate()
-        e2e = [{'id': 21, 'name': 'E2E · Mac + Linux · apply', 'conclusion': 'success'}, {'id': 22, 'name': 'E2E · Windows · apply', 'conclusion': 'success'}]
-        unit = lambda mac, windows: [{'name': 'Unit tests · Mac', 'conclusion': mac}, {'name': 'Unit tests · Windows', 'conclusion': windows}]
-        self.assertEqual(gate.backbone_check(e2e + unit('success', 'success'), {}), (0, []), 'the control: all green, units green')
-        self.assertEqual(gate.backbone_check(e2e + unit('failure', 'success'), {}), (1, ['Not released: red: Unit tests · Mac']))
-        self.assertEqual(gate.backbone_check(e2e + unit('failure', 'failure'), {}), (1, ['Not released: red: Unit tests · Mac, Unit tests · Windows']))
-        red = [{**e2e[0], 'conclusion': 'failure'}, e2e[1]]
-        self.assertEqual(gate.backbone_check(red + unit('success', 'failure'), {}), (1, ['Not released: red: Mac + Linux: apply, Unit tests · Windows']), 'both reds in one line')
-        # Gitar on #2858: a unit leg that never passed is red, however it ended; the e2e jobs do not show it.
-        for unfinished in ('skipped', 'cancelled', 'timed_out', None):
-            self.assertEqual(gate.backbone_check(e2e + unit(unfinished, 'success'), {}), (1, ['Not released: red: Unit tests · Mac']), f'a unit leg that ended {unfinished!r} did not pass')
-        self.assertEqual(gate.backbone_check(e2e + unit('success', 'success')[:1], {}), (1, ['Not released: red: Unit tests · Windows']), 'a missing unit leg did not pass')
+    def test_a_unit_leg_red_or_left_out_holds_no_beta(self):
+        # Owner, 3 Jan 2027: a beta has no unit leg (main ran them), and the nightly's Mac leg alerts and holds nothing.
+        e2e = [{'name': 'E2E · Mac + Linux · apply', 'conclusion': 'success'}, {'name': 'E2E · Windows · apply', 'conclusion': 'success'}]
+        self.assertEqual(self.gate().backbone_check(e2e, {}), (0, []))
+        self.assertEqual(self.gate().backbone_check(e2e + [{'name': 'Unit tests · Mac', 'conclusion': 'failure'}], {}), (0, []))
 
     def test_rate_only_standalone_import_needs_no_annotation_companion(self):
         # The PR verdict downloads each companion separately, before main_e2e_state may be loaded.

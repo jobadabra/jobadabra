@@ -31,7 +31,7 @@ if args[:2] == ['run', 'list']:
             n = int(open(path).read()) if os.path.exists(path) else 0
             open(path, 'w').write(str(n + 1))
             done = done[min(n, len(done) - 1)]
-        print(json.dumps([{'conclusion': c} for c in done]))
+        print(json.dumps([c if isinstance(c, dict) else {'conclusion': c} for c in done]))
     sys.exit(0)
 if args[0] == 'api':
     endpoint = args[1]
@@ -58,6 +58,12 @@ if args[0] == 'api':
             assert args[args.index('--jq') + 1] == '.workflow_runs[] | select(.status != "completed") | .head_sha'
             runs = [r for r in runs if r['status'] != 'completed']
         print('\n'.join(r['head_sha'] for r in runs))
+        sys.exit(0)
+    if endpoint.endswith('/pulls'):   # the merged PR's head, when pr.json names its verdict; else no merged PR
+        print('prhead' if os.path.exists(os.path.join(state, 'pr.json')) else '')
+        sys.exit(0)
+    if endpoint.endswith('/prhead/status'):
+        print(json.load(open(os.path.join(state, 'pr.json'))))
         sys.exit(0)
     if '/compare/' in endpoint:
         head = endpoint.split('...')[1]
@@ -88,7 +94,7 @@ def code_lines(text):
 
 
 class ReleaseChecks(unittest.TestCase):
-    def run_checks(self, open_counts, done, wait='5', newer=None, compare=None, poll='1', mode=None, soak=None, byid=None):
+    def run_checks(self, open_counts, done, wait='5', newer=None, compare=None, poll='1', mode=None, soak=None, byid=None, pr=None):
         with tempfile.TemporaryDirectory() as tmp:
             bin_dir = Path(tmp) / 'bin'
             bin_dir.mkdir()
@@ -98,6 +104,8 @@ class ReleaseChecks(unittest.TestCase):
             (Path(tmp) / 'open.json').write_text(json.dumps(open_counts))
             (Path(tmp) / 'done.json').write_text(json.dumps(done))
             (Path(tmp) / 'byid.json').write_text(json.dumps(byid))
+            if pr:
+                (Path(tmp) / 'pr.json').write_text(json.dumps(pr))
             (Path(tmp) / 'newer.json').write_text(json.dumps(newer or [[]]))
             (Path(tmp) / 'compare.json').write_text(json.dumps(compare or {}))
             sleep = bin_dir / 'sleep'
@@ -206,21 +214,35 @@ class ReleaseChecks(unittest.TestCase):
         self.assertEqual(out.count("waiting for the newer commit 19220ef's build.yml"), 2)
         self.assertIn('is still running after 120 s', out)
 
-    # Owner, 1 Nov 2026 ("the blocking of the main's CI"): the wait for main's build.yml is its own job (--wait-ci); the Release jobs only run the rest (--after-ci).
-    def test_wait_ci_decides_on_main_s_build_and_never_reads_the_schema(self):
-        code, out = self.run_checks([1, 0], ['success'], mode='--wait-ci', soak='on')   # the fake gh fails any schema call: reaching it would exit 1
+    # Owner, 3 Jan 2027 ("about 15m from beta start to release"): the beta's start reads finished results only.
+    def test_known_red_never_waits_and_refuses_only_a_finished_red(self):
+        code, out = self.run_checks([1], ['cancelled', 'success'], mode='--known-red', soak='on')   # a run is still going: not waited for; the fake gh fails any schema call
         self.assertEqual(code, 0, out)
-        self.assertIn('build.yml on b5c13d0: green', out)
-        self.assertNotIn('Schema', out)
+        self.assertIn('the beta goes on', out)
+        self.assertEqual(self.polls, [])
+        code, out = self.run_checks([1], ['cancelled', 'failure'], mode='--known-red')
+        self.assertEqual(code, 1, out)
+        self.assertIn('desktop-v9 stays a pre-release: main is red', out)
+        self.assertEqual(self.polls, [])
 
-    def test_wait_ci_refuses_a_red_or_a_still_running_build_with_the_same_words(self):
-        code, out = self.run_checks([1, 0], ['failure'], mode='--wait-ci')
+    def test_known_red_on_an_older_commit_passes_when_this_commit_s_pr_was_green(self):
+        # Owner, 3 Jan 2027 ("yes"): the fix of a red main ships while its own build still runs. The fake run list names no commit, so the red is not this one's; compare says "ahead".
+        code, out = self.run_checks([1], ['failure'], mode='--known-red', pr='success')
+        self.assertEqual(code, 0, out)
+        self.assertIn('the beta goes on', out)
+        self.assertIn("own checks are green", out)
+        own = {'conclusion': 'failure', 'headSha': 'b5c13d0c2abf3574fe01a8f2ecff527eaf485965'}   # the red is on the beta's own commit: a green PR does not help
+        code, out = self.run_checks([1], [own], mode='--known-red', pr='success')
         self.assertEqual(code, 1, out)
-        self.assertIn('desktop-v9 stays a pre-release: build.yml is not green on its commit.', out)
-        code, out = self.run_checks([1], [], wait='2', mode='--wait-ci')
+        self.assertIn('main is red', out)
+        code, out = self.run_checks([1], ['failure'], mode='--known-red', pr='pending')
         self.assertEqual(code, 1, out)
-        self.assertIn('is still running after 2 s: not waiting any longer', out)
-        self.assertIn('desktop-v9 stays a pre-release: build.yml is not green on its commit.', out)
+        self.assertIn('main is red', out)
+
+    def test_known_red_stops_when_github_cannot_be_read(self):
+        code, out = self.run_checks([1], None, mode='--known-red')   # the fake gh fails on the run list
+        self.assertEqual(code, 1, out)
+        self.assertIn("main's runs could not be read", out)
 
     def test_after_ci_neither_waits_for_nor_reads_the_build(self):
         code, out = self.run_checks([1], ['failure'], mode='--after-ci')   # the build is red and running; this part must not look
@@ -237,7 +259,7 @@ class ReleaseChecks(unittest.TestCase):
         # The jobs that approve a beta (Mac, Windows/Linux in desktop.yml, beta-approve.yml) read build.yml's result only through tools/release-checks.sh.
         # desktop.yml: the Main's CI job waits for it once (--wait-ci); the two Release jobs run the rest (--after-ci) and read that job's result.
         desktop = code_lines((ROOT / '.github' / 'workflows' / 'desktop.yml').read_text())
-        self.assertEqual(desktop.count('tools/release-checks.sh --wait-ci "$TAG" "$REF"'), 1)
+        self.assertEqual(desktop.count('tools/release-checks.sh --known-red "$TAG" "$REF"'), 1)
         self.assertEqual(desktop.count('tools/release-checks.sh --after-ci "$TAG" "$REF"'), 4, 'the two Release jobs and the two lanes of a hot beta')
         self.assertEqual(len(re.findall(r'tools/release-checks\.sh', desktop)), 5)
         self.assertIn('tools/release-checks.sh "$TAG" "$REF"', (ROOT / '.github' / 'workflows' / 'beta-approve.yml').read_text())
@@ -255,11 +277,11 @@ class ReleaseChecks(unittest.TestCase):
             text = (ROOT / '.github' / 'workflows' / name).read_text()
             for job in re.split(r'\n  (?=[\w-]+:\n)', text):
                 code = code_lines(job)
-                if re.search(r'tools/release-checks\.sh(?! --after-ci)', code):
+                if re.search(r'tools/release-checks\.sh(?! --after-ci| --known-red)', code):
                     waiting.append((name, job))
                 elif 'tools/release-checks.sh --after-ci' in code:
                     (hot if job.startswith('hot-') else after).append((name, job))   # a hot lane has no review and no suite: the schema check and one line
-        self.assertEqual(len(waiting), 2, "desktop.yml's Main's CI job and beta-approve.yml")
+        self.assertEqual(len(waiting), 1, "beta-approve.yml; desktop.yml's Main's CI job waits for nothing")
         self.assertEqual(len(after), 2, 'the Mac and the Windows Release jobs')
         self.assertEqual(len(hot), 2, 'the Mac and the Windows lane of a hot beta')
         for name, job in waiting:

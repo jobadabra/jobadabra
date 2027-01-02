@@ -118,7 +118,9 @@ export const reviewNeeded = ({files, waiting, known}) => !known || waiting > 0 |
 // `macos = 'release'` (apply, applyflows: the real extension opened through `open`): the Mac for a release, a gate, the night and a run by hand, so the Mac path is
 // proved before every release; Linux for a pull request's run and the same steps after its merge (`pr`): no wait for a macOS slot (#2119's apply waited 17 min;
 // owner, 26 Oct 2026: "Both, PRs on Linux (Recommended)"). Guard: test/pr-linux.test.mjs.
-export const runnerOf = (module, {pr = false} = {}) => ((module.macos === true || (module.macos === 'release' && !pr)) ? 'macos-latest' : 'ubuntu-24.04');
+// `macos = 'nightly'` (apply, 3 Jan 2027, owner: about 15 minutes a beta): GitHub runs 5 macOS jobs at once and apply's 8 slices queued behind them, so a beta runs it on Linux,
+// as a PR does; applyflows keeps the Mac path in every beta.
+export const runnerOf = (module, {pr = false, beta = false} = {}) => ((module.macos === true || (module.macos === 'release' && !pr) || (module.macos === 'nightly' && !pr && !beta)) ? 'macos-latest' : 'ubuntu-24.04');
 
 // What Windows runs, outside a run by hand that names its suites: apply (the fill, where Windows' own product reds came from: #2074's night fill) and the settings
 // smoke (the app launches and draws). The e2e audit (owner's yes, 26 Oct 2026): Windows was 38% of e2e runner-minutes, ~14,200 a month, and its other reds were CI

@@ -115,6 +115,14 @@ def ci_verdict(runs, repo=None):
     return 'green' if all(run.get('conclusion') == 'success' for run in runs) else 'superseded'   # cancelled only: a newer push to main replaced it (15 Oct 2026)
 
 
+def latest_verdict(runs, repo=None):
+    """(verdict, commit) of the newest FINISHED run that says something: a cancelled or skipped one is passed over, never waited for. ('none', '') when there is none."""
+    for run in runs:
+        if run.get('conclusion') not in ('cancelled', 'skipped'):
+            return ci_verdict([run], repo), run.get('headSha', '')
+    return 'none', ''
+
+
 def run_verdict(repo, ids):
     """The verdict of build.yml runs read one by one by id: 'pending' while any is not completed (or cannot be read), else ci_verdict of their conclusions.
     Why (1 Nov 2026, a8; mac-07 on beta 9): a run the wait saw open has an id; its verdict comes from reading that run, never from a list that can lag behind it."""
@@ -184,6 +192,8 @@ if __name__ == '__main__':
         print(beta_verdict(sys.stdin.read(), sys.argv[2] if len(sys.argv) > 2 else ''))
     elif sys.argv[1] == 'ci':   # gh run list --workflow build.yml --commit <sha> --status completed --json conclusion,databaseId | python3 tools/e2e_gate.py ci [<repo>]
         print(ci_verdict(json.load(sys.stdin), sys.argv[2] if len(sys.argv) > 2 else None))
+    elif sys.argv[1] == 'latest-verdict':   # gh run list --workflow build.yml --branch main --status completed --json conclusion,databaseId,headSha | python3 tools/e2e_gate.py latest-verdict <repo>
+        print(*latest_verdict(json.load(sys.stdin), sys.argv[2]))
     elif sys.argv[1] == 'run-verdict':   # python3 tools/e2e_gate.py run-verdict <repo> <run id>...: pending, or green/red/superseded/none
         print(run_verdict(sys.argv[2], sys.argv[3:]))
     elif sys.argv[1] == 'newer-green':   # python3 tools/e2e_gate.py newer-green <repo> <sha>: prints a newer green commit of main, or nothing
