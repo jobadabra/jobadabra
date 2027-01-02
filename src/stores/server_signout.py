@@ -21,6 +21,7 @@ def drop_copy(sync, tables):
     if sync._mark('out', False) or unconfirmed(sync):
         return
     sync.collect()
+    sync.read_whole = None
     with sync.db, sync._unnoted():
         for table in tables:
             sync.db.execute(f'DELETE FROM {table}')

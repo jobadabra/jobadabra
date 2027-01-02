@@ -271,12 +271,20 @@ class Applications(_Database):
             self.tracker._request('PATCH', f"blocks/{old[0]['id']}", {'paragraph': blocks[0]['paragraph']})
             records.found(app_id, name, heading, old)
             return
-        for block in old:
-            self.tracker._request('DELETE', f"blocks/{block['id']}")
+        # A person's text goes in before the old goes: a write cut short (a stop, a left engine ended) leaves both, never neither. A record is read as one text, so two would be none.
+        record = name in base.RECORD_SECTIONS
+        if record:
+            self._delete(old)
         if body is None:
             self._append(heading['id'], blocks)
         else:
-            self._append(app_id, blocks, after=heading['id'])
+            self._append(app_id, blocks, after=(old[-1] if old else heading)['id'])   # after the old: a kit is read from the last fence
+        if not record:
+            self._delete(old)
+
+    def _delete(self, blocks):
+        for block in blocks:
+            self.tracker._request('DELETE', f"blocks/{block['id']}")
 
     def _append(self, parent_id, blocks, after=None):
         for start in range(0, len(blocks), 100):  # Notion takes 100 blocks a request
@@ -430,22 +438,20 @@ class _NotYet:
 PENDING = ()
 
 
-class NotionStores(base.Stores):
+class NotionStores(notion_page.Noted, base.Stores):
     pipeline_page_id = ''   # NOTION_PIPELINE_PAGE of the workspace (open_store)
 
     def link(self, record_id):
         return f"https://www.notion.so/{str(record_id).replace('-', '')}" if record_id else None
-
-    def files_seen(self):
-        """The pictures and files read on pages so far (notion_page.files_seen)."""
-        return notion_page.files_seen(self.applications.tracker)
 
     def stamps(self, entity):
         """{page id: when Notion last changed it} of a table, or of the Profile, answers and form knowledge pages ('texts') (src/stores/move_known.py)."""
         if entity == 'texts':
             pages = [page_id for page_id in map(self.texts._page, base.TEXTS) if page_id]
             return {page_id: self.texts.tracker._request('GET', f'pages/{page_id}').get('last_edited_time') or '' for page_id in pages}
-        return {page['id']: page.get('last_edited_time') or '' for page in self.applications.tracker.query_database(getattr(self, entity).database_id)}
+        pages = self.applications.tracker.query_database(getattr(self, entity).database_id)
+        notion_page.note_untouched(self.applications.tracker, entity, pages)
+        return {page['id']: page.get('last_edited_time') or '' for page in pages}
 
     def every_database(self):
         """Whether every table has an id of its own: an empty or repeated one reads another table's rows as its own."""
@@ -455,8 +461,8 @@ class NotionStores(base.Stores):
     def typed_by_hand(self):
         return notion_page.TypedByHand(self.applications.tracker)
 
-    def own_columns(self):
-        return notion_page.own_columns(self)
+    def own_columns(self, seen=None):
+        return notion_page.own_columns(self, seen)
 
     def pipeline_page(self, heading, blocks):
         """Notion only, no entity of the interface: the section under `heading` on the 🎯 Pipeline page (src/notion/funnel.py writes its

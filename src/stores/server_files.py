@@ -7,9 +7,10 @@ Guarded by tests/unit/stores/test_store_server_files.py.
 import hashlib
 import json
 
-from . import base, sqlite
+from . import base, move_flight, sqlite
 
 POSTING_MAX = 12000   # base.ACCOUNT_MATCH_FIELDS; the sources' DESCRIPTION_LIMIT
+AT_ONCE = 4   # files on the way together; the site takes them in one by one (600 requests a minute a device)
 
 
 class Matches(sqlite.Matches):
@@ -33,23 +34,34 @@ class Files:
     TooLarge or Full (src/stores/site_http.py)."""
 
     def __init__(self, sync):
-        self.sync = sync
+        self.sync, self._read = sync, None
 
     def _rows(self):
-        """-> {(app, name): (id, data)} of every file the account holds now."""
+        """-> {(app, name): (id, data)} of every file the account holds now, as the account says it: never from what was sent from here.
+
+        Why (2 Jan 2027): each call read the whole account, three times in every comparing round of a move. Where this run has read the account whole into the
+        cache (sync.reload), and for each later call, only what changed since is asked. A file known from the cache has no `size`."""
+        mark = self.sync.read_whole
         held, since = {}, 0
+        if mark and self._read and self._read[0] is mark:
+            held, since = dict(self._read[1]), self._read[2]
+        elif mark:
+            held = {(row['app_id'], row['name']): (row['id'], {'sha256': row['sha256']}) for row in self.sync.db.execute('SELECT * FROM sync_files_there')}
+            since = self.sync._mark('upto', 0)
         while True:
             got = self.sync.site.sync([], since, self.sync.known_store())
             for change in got['changes']:
                 if change['table'] != 'files':
                     continue
-                if change['deleted']:
-                    held = {key: row for key, row in held.items() if row[0] != change['id']}
-                else:
+                held = {key: row for key, row in held.items() if row[0] != change['id']}
+                if not change['deleted']:
                     held[(change['data'].get('app_id', ''), change['data']['name'])] = (change['id'], change['data'])
             since = got['rev']
             if not got['more']:
-                return held
+                break
+        if mark:
+            self._read = (mark, held, since)
+        return held
 
     def _id(self, app, name):
         """Why (2 Jan 2027): reading the whole account to find one id is some 55 requests per file for a large one, past the day's allowance; only a file the cache
@@ -84,6 +96,14 @@ class Files:
     def put(self, app, name, data, base=None):
         """`base`: only over the version the caller decided on (0: none there), so that a newer one from another computer is not written over; the site refuses."""
         self.sync.site.put_file(app, name, bytes(data), self.sync.known_store(), **({} if base is None else {'base': base}))
+
+    def put_all(self, items):
+        """`items`: (app, name, bytes), taken as places come free. Several are on the way at once; yields each once stored, in the order given. The first that
+        is not stored raises, and nothing after it is started."""
+        store = self.sync.known_store()   # the cache's database is this thread's alone
+        send = lambda item: self.sync.site.put_file(item[0], item[1], bytes(item[2]), store)
+        for item, _ in move_flight.ordered(items, send, AT_ONCE):
+            yield item
 
     def delete(self, app, name, base=None):
         file_id = self._id(app, name)

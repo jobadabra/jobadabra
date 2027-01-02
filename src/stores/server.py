@@ -16,6 +16,7 @@ import time
 import uuid
 
 from . import base, server_aside, server_cache, server_files, server_jobfiles, server_signout, sqlite
+from .locked import writing
 from .server_cache import ARCHIVABLE, KEYS
 
 NEEDS_URL_KEY = ('applications', 'matches')
@@ -297,11 +298,15 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
                 self.collecting = False
                 self.flush()
 
+    on_sent = None   # `on_sent(done, total)` after each batch of a flush: a move tells how far its sending is (move.py)
+    on_read = None   # `on_read(entries)` after each answer of a read, with how many came so far: a move tells how far it is (move.py)
+
     def flush(self):
         """Sends what is queued, oldest first. -> how many still wait (the site not reached, busy or full). Inside together(): later, at its end."""
         self.collect()
         if self.collecting:
             return 0
+        queued = self.db.execute('SELECT COUNT(*) FROM sync_queue').fetchone()[0] if self.on_sent else 0
         while True:
             rows, ops = self._batch()
             if not rows:
@@ -309,6 +314,8 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
             got = self._call(ops)
             if got is None or not self._answered(rows, ops, got['results']):
                 break
+            if self.on_sent:
+                self.on_sent(max(0, queued - self.db.execute('SELECT COUNT(*) FROM sync_queue').fetchone()[0]), queued)
         waiting = self.db.execute('SELECT COUNT(*) FROM sync_queue').fetchone()[0]
         return waiting or self._send_files()   # a file goes after the records it belongs to
 
@@ -318,7 +325,7 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
         if not self.home():
             return False
         held_back = None
-        since = self._mark('upto', 0)
+        since, read = self._mark('upto', 0), 0
         while True:
             try:
                 got = self.site.sync([], since, self._mark('store', None))
@@ -337,6 +344,9 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
             except OSError:
                 return False
             self.signed_out = self.not_here = False
+            read += len(got['changes'])
+            if self.on_read:
+                self.on_read(read)
             waiting = {(row['tbl'], row['key']) for row in self.db.execute('SELECT tbl, key FROM sync_queue')}
             with self._unnoted():
                 for change in got['changes']:
@@ -373,6 +383,9 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
         self._empty()
         if not self.refresh():
             raise NotSettled('the account could not be read')
+        self.read_whole = object()   # this run has the whole account in its cache (server_files.py)
+
+    read_whole = None
 
 class Texts(sqlite.Texts):
     """The account's texts in its cache. Emptying one is noted beside the queue, before the file is written: an empty file without that note is damage, not an edit."""
@@ -383,11 +396,13 @@ class Texts(sqlite.Texts):
 
     def set(self, name, markdown):
         self.path(name)   # no note under a name that is no text
-        with self.db:
+        # The note and the file change under the lock collect() holds, so no other engine reads between them and writes the old words back over these. Inside a caller's
+        # transaction that one holds the lock from the first statement here, and committing is left to it.
+        with contextlib.nullcontext() if self.db.in_transaction else writing(self.db):
             self.db.execute('DELETE FROM sync_mark WHERE name = ?', (f'emptied:{name}',))
             if not markdown:
                 self.db.execute('INSERT INTO sync_mark (name, value) VALUES (?, ?)', (f'emptied:{name}', 'true'))
-        super().set(name, markdown)
+            super().set(name, markdown)
 
 
 class _Sent:
