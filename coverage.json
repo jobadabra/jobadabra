@@ -1,11 +1,5 @@
 [
  {
-  "seed": 20261207,
-  "pairs": [
-   "start → Actions: Actions: More · 2"
-  ]
- },
- {
   "seed": 20261208,
   "pairs": []
  },
@@ -33,5 +27,11 @@
  {
   "seed": 20270101,
   "pairs": []
+ },
+ {
+  "seed": 20270102,
+  "pairs": [
+   "start → Settings: Overview"
+  ]
  }
 ]

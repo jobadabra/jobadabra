@@ -1,10 +1,6 @@
 [
  {
   "group": "Settings",
-  "label": "Overview"
- },
- {
-  "group": "Settings",
   "label": "Change app language"
  },
  {
@@ -18,5 +14,9 @@
  {
   "group": "Jobs",
   "label": "Show jobs as a list"
+ },
+ {
+  "group": "Profile",
+  "label": "Build a CV with the AI"
  }
 ]
