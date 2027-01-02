@@ -13,13 +13,14 @@ import {writePrivate} from './private-file.js';
 import {log as appLog} from './log.js';
 import {prepareSearch} from './search-prepared.js';
 import {savedText, TEXT_FILES} from './store/text-files.js';
+import {withoutMoveNotes} from './notes-aside.js';
 import {dropFragment, editTitles, hasFragment, titlesOf, view as viewRoles, withDerived} from './target-roles.js';
 
 // Accepting a draft writes the Profile, answers and the pipeline's settings into the user's folder.
 // The Profile and standard answers: the Notion pages once Notion is connected (the only copy). Before that (Trying, see
 // lib/notion-gate.js) this Mac's profile.md / answers.md, which lib/migrate.js moves into Notion at connect.
 export async function profileTexts(storage) {
-  if (!notionGate.notionInUse(storage)) return {profile: savedText(storage, 'profile'), answers: savedText(storage, 'answers')};
+  if (!notionGate.notionInUse(storage)) return {profile: withoutMoveNotes(savedText(storage, 'profile')), answers: savedText(storage, 'answers')};
   const token = storage.secret('NOTION_TOKEN'), ids = storage.settings().notionIds || {};
   const [profile, answers] = await Promise.all([notion.pageText(token, ids.NOTION_PROFILE_PAGE_ID),
     ids.NOTION_ANSWERS_PAGE_ID ? notion.pageText(token, ids.NOTION_ANSWERS_PAGE_ID) : '']);  // kept pages (lib/notion.js)
