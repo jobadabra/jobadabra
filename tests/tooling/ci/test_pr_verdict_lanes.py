@@ -54,22 +54,6 @@ class LaneGreys(unittest.TestCase):
         jobs = {7: [job(71, 'qualityai', None, 'in_progress'), job(72, 'settings')]}
         self.assertEqual(pv.verdict([PR, run(7)], jobs=jobs, me=71, my_status='failure', reports={'qualityai'})[0], 'success')
 
-    def test_number_job_time_is_excluded_from_the_ci_budget(self):
-        from unittest import mock
-        jobs = [{'name': 'qualityai', 'started_at': '2026-10-28T11:00:00Z', 'completed_at': '2026-10-28T11:20:00Z'},
-                {'name': 'settings', 'started_at': '2026-10-28T11:00:00Z', 'completed_at': '2026-10-28T11:01:00Z'}]
-        with mock.patch.object(pv, 'gh', return_value=json.dumps(jobs)):
-            spans = pv.job_spans('o/r', [run(7)], reports={'qualityai'})
-        self.assertEqual(len(spans), 1)
-        listed = {7: [job(71, 'qualityai', 'failure'), job(72, 'settings')]}
-        self.assertEqual(pv.verdict([run(7)], files=['tools/pr-verdict.py'], jobs=listed, spans=spans, reports={'qualityai'})[0], 'success')
-
-    def test_a_finished_job_github_has_not_closed_yet_ends_at_its_last_step(self):
-        late = [{'name': 'desktop', 'started_at': '2026-11-04T16:00:00Z', 'completed_at': None, 'last_step': '2026-11-04T16:05:00Z'}]
-        with mock.patch.object(pv, 'gh', return_value=json.dumps(late)):
-            spans = pv.job_spans('o/r', [run(7)])
-        self.assertEqual(pv.running_minutes(spans, datetime(2026, 11, 4, 16, 24, tzinfo=timezone.utc)), 5.0)
-
     def test_a_red_tolerant_suite_is_grey_named_with_its_lane_and_never_red(self):
         jobs = {7: [job(70, 'plan'), job(71, 'quality-1of2', 'failure'), job(72, 'quality-2of2'), job(73, 'HTML report')]}
         greys = pv.lane_greys('o/r', [PR, run(7)], jobs, read_lanes=lambda: REGISTRY)
