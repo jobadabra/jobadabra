@@ -31,6 +31,8 @@ export const SCREENS = [
   ['strategy', 'Strategy: targeting rows with chips, score bars, Avoid; side glance card', `${open('strategy')} ${ready('strategy-synced', /^Synced/)}`],
   ['strategy-loading', 'Strategy loading: each card in its final shape, greyed; "Loading strategy…" pill', `${open('strategy')} ${wait(900)}`,
     {JOBADABRA_DEMO_STRATEGY_DELAY: '60000'}],
+  ['profile-notes', 'Profile → Your details: the notes a move from Notion kept, open, to read and delete',
+    `(async () => { document.querySelector('.nav[data-settings=profile]').click(); await ${wait(1500)}; document.querySelector('[data-profile-tab=details]').click(); await ${wait(2000)}; document.querySelector('#setting-moved-notes .panel-top').click(); await ${wait(600)}; document.querySelector('#setting-moved-notes').scrollIntoView({block: 'end'}); await ${wait(600)}; })()`],
 ];
 
 // npm run ui-shots [-- name …]: every screen, or only the named ones; several at once (each its own demo folder).

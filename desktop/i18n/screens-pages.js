@@ -43,6 +43,7 @@ import {messages as strategyMore} from './catalogs/pages/strategy-more.js';
 import {messages as sessionStates} from './catalogs/pages/session-states.js';
 import {messages as sessionSimple} from './catalogs/pages/session-simple.js';
 import {messages as applyingPage} from './catalogs/pages/applying-page.js';
+import {messages as movedNotes} from './catalogs/pages/moved-notes.js';
 import {messages as pipelinePage} from './catalogs/pages/pipeline.js';
 import {messages as nextStepPage} from './catalogs/pages/next-step.js';
 import {messages as runPanel} from './catalogs/pages/run-panel.js';
@@ -141,6 +142,7 @@ for (const [locale, messages] of Object.entries(strategyMore)) registerMessages(
 for (const [locale, messages] of Object.entries(sessionStates)) registerMessages(locale, 'pagesSessionStates', messages);
 for (const [locale, messages] of Object.entries(sessionSimple)) registerMessages(locale, 'pagesSessionSimple', messages);
 for (const [locale, messages] of Object.entries(applyingPage)) registerMessages(locale, 'pagesApplying', messages);
+for (const [locale, messages] of Object.entries(movedNotes)) registerMessages(locale, 'pagesMovedNotes', messages);
 for (const [locale, messages] of Object.entries(pipelinePage)) registerMessages(locale, 'pagesPipeline', messages);
 for (const [locale, messages] of Object.entries(nextStepPage)) registerMessages(locale, 'pagesNextStep', messages);
 for (const [locale, messages] of Object.entries(runPanel)) registerMessages(locale, 'pagesRunPanel', messages);

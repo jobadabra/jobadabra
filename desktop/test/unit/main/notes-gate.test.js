@@ -77,7 +77,8 @@ test('only the listed files read the whole Profile', () => {
     .filter(name => call.test(fs.readFileSync(path.join(root, folder, name), 'utf8'))).map(name => `${folder}/${name.replaceAll('\\', '/')}`).sort();
   assert.deepEqual(found('desktop/lib', '.js', /savedText\(storage, (name|'profile')\)|(readText|read)\('profile\.md'\)|\['profile\.md', 'answers\.md'\]\.map/), [
     'desktop/lib/goals.js', 'desktop/lib/hosted-search.js', 'desktop/lib/migrate.js', 'desktop/lib/owner-values.js', 'desktop/lib/profile-move.js', 'desktop/lib/reset.js', 'desktop/lib/store-handlers.js',
-    'desktop/lib/store/text-files.js', 'desktop/lib/strategy-settings.js']);
+    'desktop/lib/store/text-files.js', 'desktop/lib/strategy-settings.js',
+    'desktop/lib/text-outline-handlers.js']);   // the person's own Delete of the block: it saves the page without it (pages/moved-notes.js)
   assert.deepEqual(found('src', '.py', /texts\.get\(('profile'|name)\)/), ['src/doctor.py', 'src/stores/copy.py', 'src/stores/move.py']);
 });
 
@@ -95,7 +96,7 @@ test('two blocks, with a section between or side by side: neither is read, and a
   }
 });
 
-// The screen that shows the person their own page ({whole: true}, Job preferences "The rest of your Profile"): they can read and delete their words.
+// The screen that shows the person their own page ({whole: true}, Profile → Your details "Notes from Notion"): they can read and delete their words.
 test('the person reads and deletes the moved notes on their own screen; a line added there is not lost inside them', async () => {
   const {storage, page, file} = await made(PAGE);
   const own = openStore(storage).page('profile', {whole: true});
