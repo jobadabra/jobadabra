@@ -53,13 +53,31 @@ const bare = text => String(text || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
 const ownMode = item => fieldFor(item.label)?.key === 'mode' && !item.open && !!item.value && !workModeText(item.value).plain;
 export const fieldFor = label => FIELDS.find(field => field.match.test(String(label).trim())) || null;
 
+// A move's notes (notes-aside.js) are the person's to read and delete, so they are the rest of the page: never a preference, never where one is added.
+// -> (block) => true when the block is one of theirs, with its lines put into `rest`.
+function notesInto(rest) {
+  let inside = false;
+  const add = block => {
+    if (/^heading_/.test(block.type)) rest.push({heading: block.text, known: false});
+    else if (block.type === 'table') for (const row of block.rows || []) rest.push({id: row.id, kind: 'cell', label: row.cells[0] || '', was: row.cells[1] || '', ...valueOf(row.cells[1] || '')});
+    else if (block.text?.trim()) rest.push({id: block.id, kind: 'note', label: '', text: block.text, ...valueOf(block.text)});
+    for (const child of block.children || []) add(child);
+  };
+  return block => {
+    if (/^heading_[12]$/.test(block.type)) inside = block.type === 'heading_2' && block.text.trim() === NOTES_TITLE;
+    if (inside) add(block);
+    return inside;
+  };
+}
+
 // outline → {fields: {key: item | null}, other: [item + side + pay], rest: [{heading} | item], anchor: id after which a missing field is added,
 // ends: {must, rank, rules}: the last block of each side's sections and of Deal-breakers (where an added rule goes)}
 // item: {id, kind: 'cell' | 'line' | 'note', label, value, open, hint, was/head/text} (answers-model.js changeFor writes it back).
 export function readProfile(items) {
   const fields = Object.fromEntries(FIELDS.map(field => [field.key, null]));
   const other = [], rest = [], ends = {must: null, rank: null, rules: null};
-  let notes = false, known = false, anchor = null, note = null, side = '', rules = false, pay = false;   // pay: under a Compensation heading (About you keeps it from salary-free readers)
+  const noted = notesInto(rest);
+  let known = false, anchor = null, note = null, side = '', rules = false, pay = false;   // pay: under a Compensation heading (About you keeps it from salary-free readers)
   const take = (item, label) => {
     // The one "Original wording" note (preferences-review-model.js) is Other preferences' own, in whichever section it was written.
     if (/^original wording$/i.test(String(label).trim())) { note ||= {...item, label: 'Original wording'}; return true; }
@@ -70,15 +88,7 @@ export function readProfile(items) {
   };
   const walk = (list, top = true) => {
     for (const block of list || []) {
-      // A move's notes (notes-aside.js) are the person's to read and delete, so they are the rest of the page: never a preference, never where one is added.
-      if (/^heading_[12]$/.test(block.type)) notes = block.type === 'heading_2' && block.text.trim() === NOTES_TITLE;
-      if (notes) {
-        if (/^heading_/.test(block.type)) rest.push({heading: block.text, known: false});
-        else if (block.type === 'table') for (const row of block.rows || []) rest.push({id: row.id, kind: 'cell', label: row.cells[0] || '', was: row.cells[1] || '', ...valueOf(row.cells[1] || '')});
-        else if (block.text?.trim()) rest.push({id: block.id, kind: 'note', label: '', text: block.text, ...valueOf(block.text)});
-        if (block.children) walk(block.children, false);
-        continue;
-      }
+      if (noted(block)) continue;
       if (/^heading_/.test(block.type)) {
         rules = DEAL_BREAKERS.test(bare(block.text));
         known = !!kindOf(block.text) || rules;
