@@ -287,7 +287,7 @@ class Artifacts(unittest.TestCase):
             return github(*args, **kwargs)
         with mock.patch.object(sys, 'argv', ['pr-verdict.py', '--repo', 'o/r', '--sha', 'head']), \
              mock.patch.object(sys, 'stdout'), mock.patch.object(pv, 'read', return_value=(runs, jobs)), \
-             mock.patch.object(pv, 'pr_meta', return_value=([{'number': 1, 'state': 'open'}], [], [])), \
+             mock.patch.object(pv, 'pr_meta', return_value=([{'number': 1, 'state': 'open'}], [])), \
              mock.patch.object(pv, 'gh', side_effect=gh), mock.patch.object(pv, 'quota_line', return_value=''), \
              mock.patch.object(pv, 'main_red_greys', return_value={71}), \
              mock.patch.object(pv, 'lane_greys', return_value={71: 'tolerant'}), \
