@@ -28,10 +28,12 @@ export const namelessError = (error, kind = '') => (OURS.test(String(error)) || 
 // The engine's sentences for something only the person can change (their key, plan, credit, sign-in or connection): the app tells them; it is no error of ours, so Sentry is not told (APP-53, 59, 5W, 5X).
 // Our own telemetry still counts it.
 const THEIRS = /^(?:not checked: |AI limit reached\b|\d+ job\(s\) not (?:scored|read by AI)\b.*(?:key was refused|limit was reached|signed out))/i;
+// Also theirs (2 Jan 2027, Sentry 7S, 7A, 72): a plan signed out or no AI set up, told by a fill or a stopped run, and Telegram out of reach. "Not installed" stays ours: 7D was our own bug (#5476).
+const THEIRS_TOO = /^(?:(?:The AI did not answer: |AI stopped: )(?:AI answer failed: )?(?:(?:Claude Code|Codex|Antigravity) is not signed in\b|AI is not set up on this Worker\b)|Telegram could not be reached, so\b)/;
 /** Whether a report ({warning} of the engine's run) is about the person's own key, plan, credit, sign-in or connection: true = Sentry is not told. False for any other kind or words. */
-export const personsOwn = (kind, fields = {}) => kind === 'run_warning' && THEIRS.test(String(fields.warning || ''));
+export const personsOwn = (kind, fields = {}) => kind === 'run_warning' && [THEIRS, THEIRS_TOO].some(theirs => theirs.test(String(fields.warning || '')));
 // A pause the app keeps as planned: a site asked us to slow down and is left alone for now (src/sources/linkedin_guest.py SAID, desktop/lib/linkedin-headless.js). Why (D17, Sentry 6X): it was told as a "New error".
-const PLANNED = /\basked us to slow down: left alone for now\b/i;
+const PLANNED = /\basked us to slow down: left alone for now\b|^\d+ job\(s\) waiting, none scored yet: they are scored next$/i;   // the second: the scoring queue starts after this search (lib/pipeline-tasks.js scoredNext, Sentry 76)
 /**
  * Whether a report is counted in our own telemetry only, never sent to Sentry (so never a "New error" to the owner): the person's own (personsOwn), a planned pause (PLANNED), or a failure that crossed the computer's
  * sleep (`aroundSleep`, lib/awake.js crossedSleep, aroundWake), or a short dropout of the store (`dropout`, lib/notion-dropout.js). Why (D21, 20 Dec 2026, Sentry 6Y, 6Z): a Notion read and the AI call broke while the Mac slept.

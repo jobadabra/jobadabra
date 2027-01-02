@@ -1,6 +1,7 @@
 """The free job APIs' lane (src/sources/api_lane.py, lanes 3/5, #3754): every due API is asked at once from the press's start, a read still
 running at the cut is left for the next search, a read that raises is that source failing, and the stage takes the lane's reads instead of
 asking again. Tests: this file, tests/unit/press/test_lanes.py (the whole search)."""
+import io
 import os
 import sqlite3
 import threading
@@ -9,7 +10,7 @@ import unittest
 from unittest import mock
 
 from src.press import stage
-from src.sources import aggregators, api_lane, boards_ahead, careers
+from src.sources import aggregators, api_lane, boards_ahead, careers, host_pace
 
 _READER = careers.READER
 
@@ -141,6 +142,22 @@ class ScanTakesTheLaneTest(unittest.TestCase):
         self.assertEqual([j['id'] for j in shown], ['1'], 'shown in the list now')
         self.assertIsNotNone(aggregators.read_lately(self.db, 'Slow', search=SEARCH), 'kept: it rests now')
         self.assertEqual(aggregators.keep_late(self.db, SEARCH, lane, shown.extend, time.monotonic() + 5), [], 'a read is kept once')
+
+    def test_a_late_read_the_site_asked_to_wait_for_is_left_for_the_next_search_with_no_warning(self):
+        """Sentry JOBADABRA-APP-6V: "free job API Arbeitnow: its late read failed: Busy" told a planned wait as a failure."""
+        go = threading.Event()
+        self.addCleanup(go.set)
+
+        def busy(search):
+            go.wait(5)
+            raise host_pace.Busy('https://api.example.test/jobs', time.time() + 600)
+        lane = api_lane.start(self.db, SEARCH, readers=[('Slow', busy)])
+        self.addCleanup(lane.close)
+        go.set()
+        with mock.patch('sys.stdout', new_callable=io.StringIO) as said:
+            self.assertEqual(aggregators.keep_late(self.db, SEARCH, lane, lambda jobs: None, time.monotonic() + 5), [])
+        self.assertNotIn('Warning', said.getvalue())
+        self.assertIsNone(aggregators.read_lately(self.db, 'Slow', search=SEARCH), 'not marked read: the next search asks it')
 
     def test_a_lane_read_that_raises_fails_alone_and_the_next_lane_read_is_kept(self):
         def broken(search):
