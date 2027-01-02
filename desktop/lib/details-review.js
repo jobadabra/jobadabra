@@ -7,7 +7,7 @@
 import {t} from '../i18n/detail-notices.js';
 import {openStore} from './store/index.js';
 import * as sections from './profile-sections.js';
-import {itemsOf, openConflicts, resolve, unsureKey} from './profile-move.js';
+import {itemsOf, openConflicts, resolve, unsureKey, keptAsMoved} from './profile-move.js';
 import * as formats from './question-formats.js';
 import {choose, openChoices} from './fact-choice.js';
 import {HOME_NAMES, saveHome, writeHome} from './answer-home.js';
@@ -317,7 +317,7 @@ async function answerUnclear(storage, ref, text, {fetcher, save}) {
 // AI stay keeps a correctly placed line, unknown decisions keep originals for quiet retry. No AI: originals stay intact.
 // -> {judged, queued, unclear}.
 export async function judgeNew(storage, {fetcher, ai = {}, now = new Date(), copy} = {}) {
-  if (!(ai.client || ai.apiKey)) return {judged: 0, queued: 0, unclear: 0};
+  if (!(ai.client || ai.apiKey) || keptAsMoved(storage.settings())) return {judged: 0, queued: 0, unclear: 0};
   const opened = openStore(storage, {fetcher});
   const profile = await opened.page('profile').outline(), owned = ownedElsewhere(profile);
   const lines = [...itemsOf(profile, 'profile').filter(each => !owned.has(each.id.slice('profile:'.length))), ...itemsOf(await opened.page('answers').outline(), 'answers')];

@@ -2,7 +2,7 @@ import '../i18n/screens-helpers.js';
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 // Apply triage's pure parts (spec 2026-10-30-apply-triage, PR B): which jobs the popup picks (the best N not checked before), and the chip each read shows. No window, no I/O.
-import {awaitsMatch, modeOfRead} from './apply-triage-mode.js';
+import {answerableHere, awaitsMatch, modeOfRead} from './apply-triage-mode.js';
 import {postingGone, startable} from './open-to-apply.js';
 import {jobOutcome} from './outcome-tag.js';
 
@@ -54,9 +54,11 @@ export function chipOf(read) {
   const {mode, reason} = modeOfRead(read);
   // Your details to fill, else (only questions no saved answer covers) an answer to give: the words never send the person to Your details for a question that is not one of its facts.
   if (reason === 'needs your details') {
-    const details = read.match.missing.some(item => item.kind === 'detail'), count = new Set(read.match.missing.map(item => item.label)).size;
-    // Why (17 Dec 2026, owner: "bad UI… this breaks the look and feel"): the row showed the three questions inline and squeezed "Simple form" to a letter a line; the row says how many, the tooltip names them.
-    return {...CHIPS.fill, short: t(details ? 'helperTail.triageDetailsCount' : 'helperTail.triageAnswersCount', {count}),
+    // The number is Applying's: what can be answered here. The tooltip still names everything the form asks for.
+    const here = read.match.missing.filter(answerableHere);
+    const details = here.some(item => item.kind === 'detail'), count = new Set(here.map(item => item.label)).size;
+    // Why (17 Dec 2026, owner: "bad UI… this breaks the look and feel"): the row showed the three questions inline and squeezed "Simple form" to a letter a line; the row says how many can be answered here, the tooltip names them all.
+    return {...CHIPS.fill, short: count ? t(details ? 'helperTail.triageDetailsCount' : 'helperTail.triageAnswersCount', {count}) : '',
       detail: t(details ? 'helperTail.triageNeedsDetails' : 'helperTail.triageNeedsAnswer', {names: namesOf(read.match.missing)})};
   }
   if (reason === 'answers not checked') return {...CHIPS.fill, detail: t(awaitsMatch(read) ? 'pagesCheckBrowser.answersSoon' : 'helperTail.triageUnchecked')};
@@ -74,7 +76,7 @@ export function rowChipOf(read, job = null) {
   if (!read || notTried(read)) return null;
   const chip = chipOf(read), tag = read.unreadable === true || postingGone(read) ? null : jobOutcome(read, job);
   if (!tag) return chip;
-  return {label: tag.text, tone: tag.tone, short: tag.why || (tag.mode === 'can' ? '' : chip.short || chip.detail), detail: [tag.help, chip.detail].filter(Boolean).join(' ')};
+  return {label: tag.text, tone: tag.tone, short: tag.why || (tag.mode === 'can' ? '' : chip.short ?? chip.detail), detail: [tag.help, chip.detail].filter(Boolean).join(' ')};
 }
 
 // Why (30 Oct 2026, owner's "go" on the measured read): one real form-judge call on the Claude plan took 49 s wall; a first check has no timings yet, so the guess is a minute a job and says so.

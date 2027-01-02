@@ -9,8 +9,10 @@ export const TEXT_FILES = {profile: 'profile.md', answers: 'answers.md', knowled
 /** The account's cache, as src/stores/server.py cache_env: data/account/<first 16 of SHA-256 of the account>. */
 export const cacheFolder = (storage, account = '') => path.join(storage.path('data'), 'account', createHash('sha256').update(account).digest('hex').slice(0, 16));
 
+const sameLines = text => text.replace(/\r\n/g, '\n');   // the engine writes this system's line ends, \r\n on Windows
+
 /** A saved text ('profile' | 'answers' | 'knowledge') as this computer holds it: the account's copy once the data is on our servers, else the app folder's file; '' when there is none. Not for a Notion store. */
 export function savedText(storage, name) {
-  if (storage.settings().store !== 'server') return storage.readText(TEXT_FILES[name]) || '';
-  try { return fs.readFileSync(path.join(cacheFolder(storage, storage.secret('JOBADABRA_DEVICE_ACCOUNT')), 'texts', `${name}.md`), 'utf8'); } catch (error) { if (error.code === 'ENOENT') return ''; throw error; }
+  if (storage.settings().store !== 'server') return sameLines(storage.readText(TEXT_FILES[name]) || '');
+  try { return sameLines(fs.readFileSync(path.join(cacheFolder(storage, storage.secret('JOBADABRA_DEVICE_ACCOUNT')), 'texts', `${name}.md`), 'utf8')); } catch (error) { if (error.code === 'ENOENT') return ''; throw error; }
 }

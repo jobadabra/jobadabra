@@ -38,6 +38,7 @@ from ..stores.notion_interviews import COLUMNS as INTERVIEW_COLUMNS
 from ..stores.notion_rows import APPLICATION_COLUMNS, EVENT_COLUMNS
 from . import cost
 from .models import MAIN_MODEL
+from .plain_words import clean
 from .writing_floors import scrub
 from .writing_rules import RULES as WRITING_RULES
 
@@ -149,7 +150,7 @@ def analyse(client, model, profile, text, stats=None):
         output_config={'format': {'type': 'json_schema', 'schema': SCHEMA}},
     )
     cost.add(stats, model, response.usage)
-    result, _ = scrub(json.loads(next(b.text for b in response.content if b.type == 'text')), f'{profile or ""}\n{text}')   # no sentence with a figure the material never states (writing_floors.py)
+    result, _ = scrub(clean(json.loads(next(b.text for b in response.content if b.type == 'text')), profile, text), f'{profile or ""}\n{text}')   # no sentence with a figure the material never states (writing_floors.py)
     return result, response.usage
 
 

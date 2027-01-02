@@ -31,6 +31,7 @@ from ..notion.ledger import REPLY
 from . import cost, engine, enrich, insight_guard, score
 from . import insights_data as data_of
 from . import learning, quality, try_line
+from .plain_words import clean
 from .writing_rules import RULES as WRITING_RULES
 from .insights_text import (  # noqa: F401 — moved; kept importable from here
     HONEST, WEEKLY_SCHEMA, WEEKLY_SYSTEM, weekly_message, weekly_blocks, plural, week_part, action_of, insight_part,
@@ -217,7 +218,7 @@ def generate(client, model, profile, stats, subjects=None):
     )
     if response.stop_reason != 'end_turn':
         raise RuntimeError(f'stopped with {response.stop_reason}')
-    return json.loads(next(block.text for block in response.content if block.type == 'text')), response.usage
+    return clean(json.loads(next(block.text for block in response.content if block.type == 'text')), profile), response.usage
 
 
 def weekly(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, client=None, stats=None):
@@ -241,7 +242,7 @@ def weekly(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, client=
     )
     if response.stop_reason != 'end_turn':
         raise RuntimeError(f'stopped with {response.stop_reason}')
-    report = json.loads(next(block.text for block in response.content if block.type == 'text'))
+    report = clean(json.loads(next(block.text for block in response.content if block.type == 'text')), profile)
     report['issues'] = learning.validate(report.get('issues') or [], data['learning'])
     _log_quality('weekly report', report['headline'], report.get('focus'))
     cost.add(stats, model, response.usage)

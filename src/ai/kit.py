@@ -24,6 +24,7 @@ from . import cost, engine, kit_origins, kit_private
 from ..stores import base, rules
 from ..stores.notion_blocks import to_markdown
 from .models import MAIN_MODEL
+from .plain_words import clean
 from .writing_floors import kit_floors
 from .writing_rules import RULES as WRITING_RULES
 from ..press import resume
@@ -261,7 +262,7 @@ def draft(client, model, job, profile, answers, questions, cv=''):
     response = client.messages.create(**params)
     if response.stop_reason != 'end_turn':
         raise RuntimeError(f'stopped with {response.stop_reason}')
-    kit = json.loads(next(block.text for block in response.content if block.type == 'text'))
+    kit = clean(json.loads(next(block.text for block in response.content if block.type == 'text')), profile, answers)   # first: kit_origins and the floors keep these very answers
     options = {q['field']: q['options'] for q in questions}
     kit_private.blank(kit)   # on our servers: before anything reads or saves an answer
     origins = kit_origins.take(kit)   # before anything else reads the kit
