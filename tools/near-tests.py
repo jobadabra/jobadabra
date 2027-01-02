@@ -425,7 +425,7 @@ def main(argv=None):
         env = {name: value for name, value in env.items() if not name.startswith('SHIP_')}
         # The python rule batch reads files only: it runs before this run waits in line, at most two on this computer at once (near_queue.python_slot).
         # Why (24 Dec 2026, coordinator 27, then the owner: "The tests that belong to a change always run on the Mac before the push, without waiting in the line"): four sessions waited in one line while
-        #   that batch (~73 s) held the lock, and #5392 went red on CI on one own test of 64 s. So the batch, then the change's own tests (near_own), run before the line; a failure stops the push before any wait.
+        #   that batch (~73 s) held the lock, and #5392 went red on CI on one own test of 64 s. So the batch, then the change's own tests (near_own), run before the line; a failure stops the push before any wait. With --wall, that batch and those tests stop at it too (2 Jan 2027).
         early_failed, early_undecided, early_took, others, ran_early = before_line(rules, others, first, env, node, args.base, say, seconds, told_early := {}, args.own_only, wall)
         if early_failed or args.own_only:
             return near_own.stop_early(early_failed, early_undecided, mentioned(args.base, ran_early))
