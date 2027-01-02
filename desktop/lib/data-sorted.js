@@ -61,7 +61,7 @@ export const SETTINGS = {
     'keptTypos', 'mailRows', 'minFit', 'notifyBy', 'notifyCadence', 'notifyEmail', 'poolShareOptOut', 'questionnaire', 'salarySeed', 'schedule', 'sentJobs', 'shareEmployers', 'theme', 'zoom',
     // Quote an answer or name a question.
     'answeredBefore', 'answeredLines', 'answeredQuestions', 'asks', 'checkFacts', 'contact', 'contactAsks', 'declarationUses', 'dismissedQuestions', 'factHistory', 'factWording', 'factsWaiting', 'heldCopy', 'hiddenQuestions', 'missingFacts', 'openQuestions', 'profileConflicts',
-    'profileUnsure', 'questionFormats', 'questionVerdicts', 'questionWords', 'questionWordsRun', 'pendingMatches', 'locationsConflicts', 'setAside'],
+    'profileStuck', 'profileUnsure', 'questionFormats', 'questionVerdicts', 'questionWords', 'questionWordsRun', 'pendingMatches', 'locationsConflicts', 'setAside'],
   [SECRET]: ['license', 'siteTokens', 'recipesToken', 'telegramBot', 'telegramChatId', 'answeredKey', 'deviceProof', 'siteAccounts'],
   [COMPUTER]: [
     // Yes given on this computer, and what it is connected to.
