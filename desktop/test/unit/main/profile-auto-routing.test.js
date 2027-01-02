@@ -256,3 +256,29 @@ for (const adapter of ['sqlite', 'notion']) {
     assert.ok(!both.includes('Règle Z: rester sobre'), 'stale AI answer cannot restore the previous value');
   });
 }
+
+// Why (2 Jan 2027, rehearsal of the first start after the update): a move whose copy did not read back left the copy behind and made another, with an AI call, at every Jobs load.
+test('a line that does not read back where it goes is put nowhere, and asked again only when it or the place changes', async () => {
+  const env = await setup('sqlite', {profile: ['## Imported notes', 'Evidence: maintained a fictional service'], answers: ['## Imported answers']});
+  const page = () => openStore(env.storage).page('profile'), text = async () => (await texts(env))[0], raw = () => env.storage.readText('profile.md');
+  // A table label with its own colon reads back as another line ("Salary" / "floor: 80000").
+  await page().write(markdown(['## Imported notes', 'Evidence: maintained a fictional service']) + '\n\n| Field | Value |\n|---|---|\n| Salary: floor | 80000 |\n');
+  env.storage.saveSettings({profileUnsure: [], answerClarity: {}});
+  const ai = fakeAi({choose: line => (line.startsWith('Salary') ? 'availability' : says.get(line))});
+  let day = 2;
+  const load = () => review.judgeNew(env.storage, {...env, ai, now: new Date(`2027-01-0${day}T10:00:00Z`)});
+  for (let n = 0; n < 3; n++) await load();
+  assert.equal((await text()).split('80000').length - 1, 1, 'only the original: no copy is left behind');
+  assert.equal((await env.read()).filter(line => line.label === 'Evidence').length, 1, 'the other line moved once');
+  assert.equal(ai.requests.length, 1, 'no AI call at the next loads');
+  await page().write(raw().replace('80000', '90000'));
+  await load();
+  assert.equal(ai.requests.length, 2, 'the changed line is asked again');
+  assert.equal((await text()).split('90000').length - 1, 1);
+  const moved = raw().replace('## 💶 Availability', '## 💶 My availability');
+  assert.notEqual(moved, raw(), 'the heading it goes under was renamed');
+  await page().write(moved);
+  day = 4;   // past the one-day wait a pending line has anyway
+  await load();
+  assert.equal(ai.requests.length, 3, 'the place changed: asked again');
+});
