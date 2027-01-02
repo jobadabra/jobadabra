@@ -8,6 +8,8 @@ import * as terminals from './terminals.js';
 import * as engine from './store/engine.js';
 import {isTwin} from './twin.js';
 import {underWay} from './under-way.js';
+import {createBackgroundApplyStore} from './background-apply-store.js';
+import * as readySite from './ready-site.js';
 import {kitIn, notEligible} from './apply-readiness.js';
 import {kitThroughStep} from '../renderer/apply-readiness-read.js';
 import {sendOwnerFor} from './send-owner.js';
@@ -19,6 +21,16 @@ export const REFUSALS = ['sent', 'closed', 'dismissed', 'eligible', 'setup', 'ol
 export const APPLY_MS = 3 * 86400_000;
 const NOT_SENT = new Set(['', 'Saved', 'Kit ready', 'Recruiter lead', 'Applying', 'Dismissed', 'Closed']);   // an Applications stage that says nothing left this person (Applying: under way, below)
 const GONE = new Set(['Closed', 'Not seen']);
+
+// Why (2 Jan 2027, seen on 0.9.131): any run ever kept for a job counted as under way, so a press for a job cancelled weeks before was refused. These ends sent nothing.
+// A run stopped at a robot check is not here: a new start is refused for it (background-apply-store.js queue), so the computer is still where to look.
+const SENT_NOTHING = new Set(['cancelled', 'no_progress', 'not_sent']);   // words-ok: our own hand-off reason ids
+/** -> over(url, text) for underWay: one of those ends, and the queue's own rule says a new start begins afresh (no Submit reserved). */
+const overFor = (storage, call) => async (url, text) => {
+  let state;
+  try { state = JSON.parse(text); } catch { return false; }
+  return SENT_NOTHING.has(state?.reason) && createBackgroundApplyStore(storage, {call}).ended(url);
+};
 
 let filler = null;   // set once the Apply handlers are up: how to start, and whether this app can fill at all
 /** Takes what phoneFiller() made, once the Apply handlers are up; until then no press starts anything. */
@@ -128,7 +140,7 @@ const startsKept = (storage, now) => ({
  * -> apply(job, at, claim): 'done' | 'later' (nothing was started: asked again at the next look) | 'elsewhere' (another computer took it) | one of REFUSALS.
  * `job`: the row of Jobs with the press's code, or undefined. `claim()` -> true (this computer's), false (another's), anything else (can't tell: nothing starts).
  */
-export function phoneApplyFor(storage, {call = engine.call, sessions = terminals, started = job => underWay(storage, job), with: given = () => filler, now = Date.now, owner = sendOwnerFor(storage), marks = startsKept(storage, now)} = {}) {
+export function phoneApplyFor(storage, {call = engine.call, sessions = terminals, night = readySite.status, started = job => underWay(storage, job, {sessions, call, night, over: overFor(storage, call)}), with: given = () => filler, now = Date.now, owner = sendOwnerFor(storage), marks = startsKept(storage, now)} = {}) {
   /** What is known about every copy of the posting -> {stages, statuses, under}. */
   const known = async job => {
     const urls = job.copies?.length ? job.copies : [job.url];
