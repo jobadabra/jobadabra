@@ -349,6 +349,7 @@ export const messages = {
   "submitTimerNote": "Nothing is sent until the timer ends. Stop keeps the filled form here for you to review and submit yourself.",
   "heldTitle": "Not sending yet",
   "heldCard": "Nothing is sent automatically yet since your move. The note above says why.",
+  "heldCardMoving": "Your data is moving. Nothing is sent automatically until it is done.",
   "heldNotion": "Jobadabra hasn't checked Notion since your move, so nothing is sent automatically yet. It tries again by itself.",
   "heldNotionAccess": "Notion no longer lets Jobadabra in, so it can't check what you sent since your move. Nothing is sent automatically until you say you checked.",
   "heldPresses": "Jobadabra can't fetch what you pressed on your iPhone yet, so nothing is sent automatically. It tries again by itself.",

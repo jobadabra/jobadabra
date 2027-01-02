@@ -343,6 +343,7 @@ export const messages = {
   "submitTimerNote": "Nada se envía hasta que termine el temporizador. Detener conserva aquí el formulario para que lo revises y envíes tú mismo.",
   "heldTitle": "Aún no se envía",
   "heldCard": "Desde la mudanza aún no se envía nada automáticamente. La nota de arriba explica por qué.",
+  "heldCardMoving": "Tus datos se están mudando. No se envía nada automáticamente hasta que termine.",
   "heldNotion": "Jobadabra no ha revisado Notion desde la mudanza, así que aún no envía nada automáticamente. Lo vuelve a intentar solo.",
   "heldNotionAccess": "Notion ya no deja entrar a Jobadabra, que no puede revisar lo que enviaste desde la mudanza. No se envía nada automáticamente hasta que confirmes que lo revisaste.",
   "heldPresses": "Jobadabra aún no puede recoger lo que pulsaste en tu iPhone, así que no envía nada automáticamente. Lo vuelve a intentar solo.",

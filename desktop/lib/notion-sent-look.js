@@ -35,23 +35,33 @@ export const sendHold = storage => holds(storage)[0] || '';
 export const heldUntil = (storage, now, otherwise = 0) => (sendHold(storage) ? now + AGAIN_MS : otherwise);
 
 /** The person's "I checked …" for `what` ('presses', else Notion): that one is no longer waited for. */
-export const checkedByHand = (storage, what, now = Date.now) => keep(storage, {[what === 'presses' ? 'pressesCheckedAt' : 'sentCheckedAt']: now()});
+// Why (2 Jan 2027): ⌘K can be run at any time; said while nothing waits (an unconfirmed move, or no move at all) it would end a hold that had not begun.
+export function checkedByHand(storage, what, now = Date.now) {
+  const open = holds(storage);
+  if (what === 'presses' ? !open.includes('presses') : !open.some(reason => reason.startsWith('notion'))) return false;
+  keep(storage, {[what === 'presses' ? 'pressesCheckedAt' : 'sentCheckedAt']: now()});
+  return true;
+}
+
+/** What the window says: nothing to press before the first look has been tried. */
+export const shownHolds = storage => (theMove(storage.settings().serverMove)?.lookTriedAt ? holds(storage) : []);
 
 /** Writes the iPhone's presses, then reads Notion once for what was sent; each is done once. -> true when nothing is held afterwards. */
 export async function lookForSent(storage, {phones = noPhones, run = pipelineRun.run, now = Date.now, log = appLog} = {}) {
   const move = storage.settings().serverMove;
   if (move?.state !== 'done' || move.to !== 'server') return !sendHold(storage);
   if (!move.pressesAt && await collected(phones)) keep(storage, {pressesAt: now()});
-  if (move.sentLookedAt || move.sentCheckedAt || !storage.keptNotionKey?.()) return !sendHold(storage);
+  const tried = held => { keep(storage, {lookTriedAt: now()}); return held; };
+  if (move.sentLookedAt || move.sentCheckedAt || !storage.keptNotionKey?.()) return tried(!sendHold(storage));
   const {code, stdout} = await run(storage, ['src.stores.move_sent'], undefined, {...storage.settings().notionIds, NOTION_TOKEN: storage.keptNotionKey()}).catch(() => ({code: 1}));
   let said = {};
   try { said = JSON.parse(String(stdout).trim().split('\n').pop()); } catch {}
   if (code !== 0) {
     keep(storage, {notionRefused: !!said.refused});
     log('store', 'Notion could not be read for what was sent; automatic sending waits', {refused: !!said.refused, ...(said.failed && {failed: said.failed})});
-    return false;
+    return tried(false);
   }
   keep(storage, {sentLookedAt: now(), notionRefused: false});
   log('store', 'Notion read for what was sent', {brought: said.brought});
-  return !sendHold(storage);
+  return tried(!sendHold(storage));
 }

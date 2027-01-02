@@ -343,6 +343,7 @@ export const messages = {
   "submitTimerNote": "Nulla viene inviato prima della fine del timer. Interrompi mantiene qui il modulo compilato per controllarlo e inviarlo tu stesso.",
   "heldTitle": "Invio non ancora attivo",
   "heldCard": "Dopo il trasferimento non viene ancora inviato nulla automaticamente. La nota qui sopra spiega perché.",
+  "heldCardMoving": "I tuoi dati si stanno trasferendo. Finché non è finito non viene inviato nulla automaticamente.",
   "heldNotion": "Jobadabra non ha ancora controllato Notion dopo il trasferimento, quindi non invia nulla automaticamente. Riprova da solo.",
   "heldNotionAccess": "Notion non fa più entrare Jobadabra, che quindi non può controllare cosa hai inviato dopo il trasferimento. Non viene inviato nulla automaticamente finché non confermi di aver controllato.",
   "heldPresses": "Jobadabra non riesce ancora a recuperare ciò che hai toccato sull’iPhone, quindi non invia nulla automaticamente. Riprova da solo.",

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as pause from '../../../lib/moving-pause.js';
-import {checkedByHand, holds, lookForSent, sendHold} from '../../../lib/notion-sent-look.js';
+import {checkedByHand, holds, lookForSent, sendHold, shownHolds} from '../../../lib/notion-sent-look.js';
 
 function home(move = {}, key = 'ntn_test') {
   let saved = {serverMove: move && {state: 'done', to: 'server', id: 'm1', ...move}, notionIds: {NOTION_APPLICATIONS_DB: 'db'}};
@@ -61,4 +61,15 @@ test('a way back that has not finished keeps what held before it', () => {
   const storage = home({to: 'mac', state: 'drop', before});
   checkedByHand(storage, 'notion', () => 9);
   assert.deepEqual([sendHold(storage), storage.settings().serverMove.before.sentCheckedAt], ['', 9]);   // kept on the record that is read, so it survives the restore
+});
+
+test('"I checked" counts only while that wait is open, and nothing is offered before the first look was tried', async () => {
+  const unconfirmed = home({state: 'commit'}), never = home(null);
+  for (const storage of [unconfirmed, never]) assert.deepEqual([checkedByHand(storage, 'notion'), checkedByHand(storage, 'presses')], [false, false]);
+  assert.deepEqual([unconfirmed.settings().serverMove.sentCheckedAt, never.settings().serverMove], [undefined, null]);
+  const storage = home();
+  assert.deepEqual(shownHolds(storage), []);
+  await lookForSent(storage, {run: engine(1).run, log: quiet});
+  assert.deepEqual(shownHolds(storage), ['notion']);
+  assert.equal(checkedByHand(storage, 'presses'), false);
 });

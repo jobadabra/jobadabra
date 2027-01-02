@@ -16,6 +16,9 @@ test('one notice says each thing open with its own button, and it goes when all 
   const press = async at => { host.children[at].listeners.click(); await new Promise(done => setImmediate(done)); };
   await drawSendHold(pilot, find);
   assert.deepEqual([host.hidden, host.children.length, host.children[1].textContent, host.children[3].textContent], [false, 4, 'I checked my iPhone', 'I checked Notion']);
+  const first = host.children[1];
+  await drawSendHold(pilot, find);
+  assert.equal(host.children[1], first, 'nothing changed: the same button, so focus stays');
   await press(1);
   assert.deepEqual([host.hidden, reasons, host.children.length], [false, ['notion'], 2]);
   await press(1);

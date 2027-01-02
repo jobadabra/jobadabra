@@ -343,6 +343,7 @@ export const messages = {
   "submitTimerNote": "Rien n’est envoyé avant la fin du compte à rebours. Arrêter garde le formulaire rempli ici pour votre vérification et envoi.",
   "heldTitle": "Pas encore d’envoi",
   "heldCard": "Rien n’est encore envoyé automatiquement depuis votre déménagement. La note ci-dessus explique pourquoi.",
+  "heldCardMoving": "Vos données déménagent. Rien n’est envoyé automatiquement avant la fin.",
   "heldNotion": "Jobadabra n’a pas encore vérifié Notion depuis votre déménagement, donc rien n’est envoyé automatiquement. Il réessaie tout seul.",
   "heldNotionAccess": "Notion ne laisse plus entrer Jobadabra, qui ne peut donc pas vérifier ce que vous avez envoyé depuis le déménagement. Rien n’est envoyé automatiquement tant que vous n’avez pas confirmé avoir vérifié.",
   "heldPresses": "Jobadabra ne peut pas encore récupérer ce que vous avez touché sur votre iPhone, donc rien n’est envoyé automatiquement. Il réessaie tout seul.",

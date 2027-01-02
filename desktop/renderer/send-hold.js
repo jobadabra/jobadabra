@@ -2,7 +2,8 @@
 import {t} from '../i18n/index.js';
 import {addCommand} from './palette.js';
 
-const HOSTS = ['send-hold-applying', 'send-hold-schedule'], EVERY_MS = 30_000;
+const HOSTS = ['send-hold-applying', 'send-hold-schedule'], EVERY_MS = 5000;
+const drawn = new WeakMap();   // what each place shows: drawn again only on a change, so a focused button stays and the alert is said once
 const SAID = {presses: 'helperFlow.heldPresses', notion: 'helperFlow.heldNotion', notion_access: 'helperFlow.heldNotionAccess'};   // 'moving': the move's own window says it
 const BUTTON = {presses: 'helperFlow.heldCheckedPhone', notion: 'helperFlow.heldChecked', notion_access: 'helperFlow.heldChecked'};
 
@@ -11,7 +12,8 @@ export async function drawSendHold(pilot = window.pilot, find = id => document.g
   const {reasons = []} = await pilot.sendHold?.().catch(() => ({})) || {}, open = reasons.filter(reason => SAID[reason]);
   for (const id of HOSTS) {
     const host = find(id);
-    if (!host) continue;
+    if (!host || drawn.get(host) === open.join()) continue;
+    drawn.set(host, open.join());
     host.hidden = !open.length;
     const parts = open.flatMap(reason => {
       const words = Object.assign(host.ownerDocument.createElement('p'), {textContent: t(SAID[reason])});

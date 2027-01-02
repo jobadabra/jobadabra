@@ -346,6 +346,7 @@ export const messages = {
   "submitTimerNote": "Vor Ablauf des Timers wird nichts gesendet. Stoppen behält das ausgefüllte Formular hier zum Prüfen und eigenen Absenden.",
   "heldTitle": "Noch wird nicht gesendet",
   "heldCard": "Seit Ihrem Umzug wird noch nichts automatisch gesendet. Der Hinweis oben sagt, warum.",
+  "heldCardMoving": "Ihre Daten ziehen um. Bis das fertig ist, wird nichts automatisch gesendet.",
   "heldNotion": "Jobadabra hat Notion seit Ihrem Umzug noch nicht geprüft, deshalb wird noch nichts automatisch gesendet. Es versucht es von selbst erneut.",
   "heldNotionAccess": "Notion lässt Jobadabra nicht mehr hinein, deshalb kann nicht geprüft werden, was Sie seit dem Umzug gesendet haben. Automatisch wird erst gesendet, wenn Sie bestätigen, dass Sie es geprüft haben.",
   "heldPresses": "Jobadabra kann noch nicht abrufen, was Sie auf Ihrem iPhone angetippt haben, deshalb wird nichts automatisch gesendet. Es versucht es von selbst erneut.",

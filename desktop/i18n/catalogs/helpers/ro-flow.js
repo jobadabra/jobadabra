@@ -347,6 +347,7 @@ export const messages = {
   "submitTimerNote": "Nimic nu se trimite până expiră temporizatorul. Oprește păstrează formularul completat aici pentru verificare și trimitere personală.",
   "heldTitle": "Încă nu se trimite",
   "heldCard": "De la mutare încă nu se trimite nimic automat. Nota de mai sus spune de ce.",
+  "heldCardMoving": "Datele tale se mută. Nu se trimite nimic automat până nu se termină.",
   "heldNotion": "Jobadabra nu a verificat Notion de la mutare, așa că încă nu trimite nimic automat. Încearcă din nou singură.",
   "heldNotionAccess": "Notion nu mai lasă Jobadabra să intre, așa că nu poate verifica ce ai trimis de la mutare. Nu se trimite nimic automat până nu confirmi că ai verificat.",
   "heldPresses": "Jobadabra încă nu poate prelua ce ai apăsat pe iPhone, așa că nu trimite nimic automat. Încearcă din nou singură.",
