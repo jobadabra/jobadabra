@@ -76,6 +76,13 @@ class FilesAndSettingsTests(unittest.TestCase):
         self.stores.settings.set('search', {'roles': ['a']})
         self.assertEqual(self.site.ops[-1]['set'], {'place': None})
 
+    def test_the_preparing_facts_go_whole_every_time(self):
+        self.stores.settings.set('prepare_inputs', {'version': 1, 'work': 'a', 'search': 'b'})
+        self.stores.settings.set('prepare_inputs', {'version': 1, 'work': 'c', 'search': 'b'})
+        self.assertEqual(self.site.ops[-1]['set'], {'version': 1, 'work': 'c', 'search': 'b'})
+        self.stores.settings.set('prepare_inputs', {'version': 1, 'work': 'c'})
+        self.assertEqual(self.site.ops[-1]['set'], {'version': 1, 'work': 'c', 'search': None})
+
     def test_a_postings_text_is_capped_goes_both_ways_and_can_be_emptied(self):
         url = 'https://example.com/jobs/2'
         self.stores.matches.upsert({'url': url, 'posting_text': 'x' * 13000})
