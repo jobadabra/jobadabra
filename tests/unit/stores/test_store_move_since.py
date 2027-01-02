@@ -1,6 +1,7 @@
 """What still changes in Notion after a move is counted, and what the move had read is not (src/stores/move_since.py)."""
 import types
 import unittest
+import urllib.error
 
 from src.stores import move_since, move_known
 
@@ -25,6 +26,26 @@ class MoveSinceTests(unittest.TestCase):
         self.assertIsNone(move_since.changed(stores, before))
         pages['applications']['a'] = '11:00'
         self.assertEqual(move_since.changed(stores, before), 1, 'what was seen is still told')
+
+
+def _says(code):
+    return urllib.error.HTTPError('u', code, 'no', {}, None)
+
+
+class RemovedTests(unittest.TestCase):
+    def test_one_missing_page_is_not_access_removed(self):
+        """A 404 counts only when the main page is gone to us too: else one deleted page would silence the look."""
+        def stores(answer):
+            def request(method, path):
+                if answer:
+                    raise _says(answer)
+                return {}
+            return types.SimpleNamespace(applications=types.SimpleNamespace(tracker=types.SimpleNamespace(_request=request)))
+        self.assertFalse(move_since.removed(_says(404), stores(None), 'main'))
+        self.assertTrue(move_since.removed(_says(404), stores(404), 'main'))
+        self.assertTrue(move_since.removed(_says(401), stores(None), 'main'))
+        self.assertFalse(move_since.removed(_says(404), stores(404), ''))
+        self.assertFalse(move_since.removed(_says(500), stores(404), 'main'))
 
 
 class ReadBeforeTheLookTests(unittest.TestCase):
