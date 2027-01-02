@@ -75,6 +75,7 @@ jobs:
         id: latest
         if: github.event_name == 'workflow_dispatch' && inputs.force_tag == '' && inputs.promote_latest_beta
         env:
+          BY_HAND_LATEST: '1'   # tools/release-stable.sh then asks for a green build.yml on the beta's own commit
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}   # Why (Gitar on #3003): "Only print the decision" (on by default) holds here too; release-stable.sh stops before promoting
           CI_ALERTS_TELEGRAM_BOT_TOKEN: ${{ secrets.CI_ALERTS_TELEGRAM_BOT_TOKEN }}   # the stable alert and a refused store start (tools/release-stable.sh)
           CI_ALERTS_TELEGRAM_CHAT_ID: ${{ secrets.CI_ALERTS_TELEGRAM_CHAT_ID }}

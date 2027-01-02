@@ -38,6 +38,9 @@ FAKE_GH = textwrap.dedent('''\
       exit 0
     fi
     if [ "$1" = run ] && [ "$2" = watch ]; then echo "watched $3" >> "$FAKE_LOG"; exit 0; fi
+    if [ "$1" = run ] && [ "$2" = list ] && [[ "$*" == *build.yml* ]]; then
+      if [ -n "${FAKE_CI:-}" ]; then printf '[{"conclusion":"%s","databaseId":1}]' "$FAKE_CI"; else echo '[]'; fi; exit 0
+    fi
     if [ "$1" = run ] && [ "$2" = list ]; then
       now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
       case "$*" in
@@ -61,7 +64,7 @@ FAKE_GH = textwrap.dedent('''\
 
 # The script's own switches: one left in the environment by whoever runs the suite (a hotfix's SKIP_E2E=1, a canary job's E2E_NO_START=1)
 # would change what each test checks. They are set per test only.
-OWN_SWITCHES = {'DRY_RUN', 'SKIP_E2E'}
+OWN_SWITCHES = {'DRY_RUN', 'SKIP_E2E', 'BY_HAND_LATEST'}
 
 
 def run_alone(command, env, timeout=60):
@@ -117,6 +120,13 @@ class PromoteGuardTests(unittest.TestCase):
             summary = Path(folder) / 'summary.md'
             self.summary = summary.read_text() if summary.exists() else ''
             return done
+
+    def test_by_hand_the_latest_beta_needs_green_unit_tests_on_its_own_commit(self):
+        # A beta no longer waits for build.yml (#5695): red, cancelled or missing all stop the by-hand promotion.
+        for verdict, said in (('success', 'green on commit'), ('failure', 'is red'), ('cancelled', 'was cancelled'), ('', 'no finished run')):
+            done = self.promote([(OWN, 100), (GENERIC, 100)], extra={'BY_HAND_LATEST': '1', 'FAKE_CI': verdict})
+            self.assertEqual(done.returncode == 0, verdict == 'success', done.stdout + done.stderr)
+            self.assertIn(said, done.stdout + done.stderr)
 
     def test_its_own_installer_at_the_same_size_promotes(self):
         done = self.promote([(OWN, 191850045), (GENERIC, 191850045)])

@@ -1539,10 +1539,10 @@ jobs:
           echo "Outside-world health: see the notion-real job notice and Mac HTML report (tolerant; does not block beta)."
           if [ "$SOAK" = on ]; then
             tools/beta-approve.sh "$TAG"
-            echo "Beta-approved: $TAG (unit suites and required end-to-end suites passed on its commit). It becomes stable through canary-promote.yml: more end-to-end runs, no blocking finding, then healthy beta use."
+            echo "Beta-approved: $TAG (required end-to-end suites passed on its commit). It becomes stable through canary-promote.yml: more end-to-end runs, no blocking finding, then healthy beta use."
           else
             tools/release-stable.sh "$TAG"
-            echo "Stable: $TAG (all required suites passed on its commit)"
+            echo "Stable: $TAG (all required end-to-end suites passed on its commit)"
           fi
       - if: always() && hashFiles('.github/actions/gh-ledger/action.yml') != ''
         uses: ./.github/actions/gh-ledger
