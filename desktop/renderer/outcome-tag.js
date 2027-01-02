@@ -20,14 +20,15 @@ const whyOfReason = reason => (String(reason || '').startsWith('captcha_') ? 'ou
 
 /**
  * A Jobs row's tag from its last form check: {mode, text, help, why, tone, glyph}, or null when the job was not checked or its check gives no way to apply (the row's own chip says those).
+ * `picked` is the mode the row's Apply runs in now (apply-settings-model.js rowMode): in Standard the form opens in the person's Chrome, so the tag says that, as the button does.
  * `job` carries its automation limit (`maxAutomation`): a job kept at Background waits for the person even when this check looks clean.
  */
-export function jobOutcome(read, job = null) {
+export function jobOutcome(read, job = null, picked = '') {
   if (!read) return null;
   const {mode: allowed} = modeOfRead(read);
   if (!TAGS[allowed]) return null;
   const mode = allowed === 'check' && maxOfRead(read) === BACKGROUND ? 'fill' : lowerMode(allowed, maxOf({job, read}));
-  return tagOf(mode === 'auto' ? 'can' : mode, whyOfRead(read));
+  return tagOf(mode === 'auto' ? 'can' : mode === 'fill' && picked === 'check' ? 'check' : mode, whyOfRead(read));
 }
 
 // The states in which a run was handed to the person: it never sends itself any more, whatever mode it was queued with.

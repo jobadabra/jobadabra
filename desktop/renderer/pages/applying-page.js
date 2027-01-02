@@ -7,6 +7,7 @@ import {date as displayDate} from '../../i18n/format.js';
 import {el, pill} from '../components.js';
 import {emptyState, reviewList} from '../page-parts.js';
 import {pressedMoved, pressedUnsure, runOf} from '../ready-groups.js';
+import {companyOf} from '../job-row-model.js';
 import {isSent} from '../jobs-view.js';
 import {jobKeyOf} from '../same-job.js';
 import {stageTone} from '../jobs-board-rules.js';
@@ -60,12 +61,12 @@ function paintSent(jobs, moved, pending, words) {
     return {key: item.id, open: () => deps.open(item), title: words.titleOf?.(item) || '', why: [words.companyOf?.(item), when ? word('pressedAt', {date: day(when), time: new Date(when).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}) : ''].filter(Boolean).join(' · '),
       status: {text: word('notConfirmedYet'), tone: 'warn'}, actions: [{label: word('itWasNotSent'), kind: 'secondary', run: () => deps.notSent?.(item)}]};
   });
-  const receipts = pending.map(item => ({key: item.url, open: () => deps.open(item), title: item.title || '', why: item.company || '',
+  const receipts = pending.map(item => ({key: item.url, open: () => deps.open(item), title: item.title || '', why: words.companyOf?.(item) || item.company || '',
     status: {text: word(item.background.receiptWriteFailed ? 'receiptSaveFailed' : 'receiptSaving'), tone: 'neutral'}, actions: []}));
   const rows = receipts.concat(unconfirmed, jobs.map(job => {
     const waiting = (job.stage || 'Applied') === 'Applied';   // a recorded confirmation is named like any stage, as in the job's drawer (A183)
     // A160: a sent job's Submitted page never opens beside a session's drawer, so the drawer closes first (a press on the backdrop reaches this row too).
-    return {key: job.url, open: () => { closeDrawer(); deps.sentJob(job); }, title: job.title || '', why: word('sentLine', {company: job.company || '', date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
+    return {key: job.url, open: () => { closeDrawer(); deps.sentJob(job); }, title: job.title || '', why: word('sentLine', {company: companyOf(job), date: day(Date.parse(String(job.applied_on).slice(0, 10)))}).replace(/^\s*·\s*/, ''),   // no company known: the date alone
       status: waiting ? {text: word('waitingReply'), tone: 'neutral'} : {text: stageName(job.stage), tone: stageTone(job.stage)}, actions: []};
   }));
   const link = el('button', 'secondary small-btn ap-see-all', word('seeApplied'));

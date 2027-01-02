@@ -41,7 +41,7 @@ before(() => {
     hand = {rows: handRows, events: handEvents};
     if (needsElectron.skip) return;
     hand.read = probeWindow({use: [focusKit], settings: {store: 'sqlite'}, files: {'focus.json': handPayload}, script: readScript});
-    fresh = {read: probeWindow({use: [focusKit], settings: {store: 'sqlite'}, files: {'focus.json': freshPayload}, script: readScript})};
+    fresh = {read: probeWindow({use: [focusKit], settings: {store: 'sqlite'}, files: {'focus.json': freshPayload, 'sessions.json': []}, script: readScript})};
   } finally { handStore.remove(); freshStore.remove(); }
 });
 after(() => {});

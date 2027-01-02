@@ -15,12 +15,23 @@ export const NA = 'N/A';
 // Only a candidate has an apply read ("Not checked") and a fit it waits for ("Not scored"); the others have what happened to them.
 const isCandidate = job => !isInbound(job) && !SENT.has(job.stage) && job.status !== 'applied' && job.status !== 'dismissed' && job.stage !== 'Dismissed' && job.stage !== 'Closed';
 
+const NOT_APPLIED = new Set(['', 'Saved', 'Kit ready', 'Dismissed']);
+/**
+ * Whether a job's page offers Save and Dismiss: only a job not applied to yet, by the list's row AND by the application the page read from the store (`app`, null when it has none).
+ * A dismissed job's stage may also be Closed (it was being applied to): its page keeps Save, the way back.
+ * Why (3 Jan 2027, the Coordinator on a picture): a rejected job whose row still said New offered both.
+ */
+export const canKeep = (job, app = null) => !isInbound(job) && job.status !== 'applied' && !job.applied_on && !app?.applied_on && [job.stage, app?.stage].every(stage => NOT_APPLIED.has(stage || '') || (stage === 'Closed' && job.status === 'dismissed'));
+
 /** Whether a job's own Re-score is offered (the ring's mark, the ⋯ menu, the drawer, ⌘K): the engine takes only a job you may still apply to, with a score to replace (src/ai/score_old.py one_job). */
 export const canRescore = job => isCandidate(job) && job.fit != null && !!job.code;
 
 // The rejection review's verdict in words that stand alone (src/ai/rejection.py VERDICTS); "Unclear" alone says nothing.
 /** Label an original rejection verdict without rewriting its content. */
 export const rejectionWords = verdict => (verdict === 'Unclear' ? t('helperTail.rejectionUnclear') : t('helperTail.whyRejected', {verdict}));
+
+/** The employer's name as every screen writes it: the clean one (src/employer_shown.py) where there is one, else the stored one. */
+export const companyOf = job => (job?.company_shown || job?.company || '').trim();
 
 /**
  * The row's parts for one job. Every row has the same slots (an inbound reply is built like a job match: owner, 2 Nov 2026, "there should not be much
@@ -32,6 +43,6 @@ export const rejectionWords = verdict => (verdict === 'Unclear' ? t('helperTail.
  */
 export function rowModel(job) {
   const candidate = isCandidate(job);
-  const name = (job.company_shown || job.company || (isInbound(job) ? job.via : '') || '').trim();
+  const name = companyOf(job) || (isInbound(job) ? job.via || '' : '').trim();
   return {candidate, triage: candidate, fit: candidate || job.fit != null, who: {name: name || NA, blank: !name}, rejection: job.rejection ? rejectionWords(job.rejection) : ''};
 }

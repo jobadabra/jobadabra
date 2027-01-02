@@ -4,6 +4,7 @@
 import '../../i18n/screens-pages.js';
 import {t} from '../../i18n/index.js';
 import {el, moreButton, pill} from '../components.js';
+import {badgeLabel} from '../badge-label.js';
 import {icon} from '../icons.js';
 import {isInbound} from '../origin.js';
 import {theirTurn, turnOf, waitingOnThem} from '../jobs-view.js';
@@ -50,6 +51,23 @@ function waitingRow(job, mixed, turn) {
   return li;
 }
 
+/** Your move is empty while applications wait in Applying: one row with the sidebar's number that opens Needs you there. `on`: nothing else is listed. Returns whether it is shown. */
+function drawNeeds(on) {
+  const count = on ? shared.needsYou || 0 : 0, box = $('focus-needs');
+  show(box, count > 0);
+  if (!count) { box.replaceChildren(); return false; }
+  const li = Object.assign(el('li', 'focus-item tone-warn'), {tabIndex: 0, role: 'button'}), round = el('span', 'focus-round'), body = el('div', 'focus-body');
+  round.append(icon('send'));
+  body.append(el('span', 'focus-headline', t('pagesPipeline.footNeeds', {count, shown: badgeLabel(count)})), el('div', 'focus-meta muted small', t('screenCommon.applying')));
+  li.append(round, body);
+  const open = () => document.dispatchEvent(new CustomEvent('open-applying-stage', {detail: 'needs'}));
+  li.addEventListener('click', open);
+  li.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
+  box.replaceChildren(li);
+  return true;
+}
+document.addEventListener('needs-you-changed', () => { if (upNextItems) renderWaiting(); });
+
 /** Draw both tabs' counts and the shown tab. `items`: Up next's items (the Your move list) when Focus was read; leave it out to redraw on a jobs change.
  * `stillAsked`: the old messages Suggestions asks "Still interested?" about; they are in neither tab and no count (owner, 12 Dec 2026). */
 export function renderWaiting(items, whoWroteLast, stillAsked = []) {
@@ -71,7 +89,8 @@ export function renderWaiting(items, whoWroteLast, stillAsked = []) {
   document.body.dataset.focusTab = onWaiting ? 'waiting' : 'move';   // style.css hides the Your move list, its empty line and count while Waiting shows
   show($('focus-waiting'), onWaiting);
   show($('focus-their-turn'), known && !onWaiting && !historyOn() && yours.length > 0);
-  if (known && !historyOn()) show($('focus-empty'), !moveCount && !yours.length && !blocked);   // their-turn chats are Your move's list too: no "Nothing waits for you" above them (Gitar on #4553)
+  const needs = drawNeeds(known && !onWaiting && !historyOn() && !moveCount && !yours.length && !blocked);   // never "Nothing waits for you" beside the sidebar's "46 need you"
+  if (known && !historyOn()) show($('focus-empty'), !moveCount && !yours.length && !blocked && !needs);   // their-turn chats are Your move's list too: no "Nothing waits for you" above them (Gitar on #4553)
   show($('focus-waiting-empty'), onWaiting && !waiting.length);
 }
 

@@ -87,6 +87,18 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(refused['ok'])
         self.assertIn('already in process', refused['error'])
 
+    def test_save_brings_back_a_job_dismissed_while_it_was_being_applied_to(self):
+        # It answered ok and left the stage Closed, so the job was dismissed again at the next read. One that was sent keeps its history.
+        for sent, kept in (('', 'Saved'), ('2026-09-25', 'Closed')):
+            stores = memory.open_store()
+            row = stores.applications.create({'url': 'https://x.test/1', 'title': 'Site Reliability Engineer'}, 'Applying')
+            desktop.set_status(self.db, 'https://x.test/1', 'dismissed', stores)
+            stores.applications.update((row[0] if isinstance(row, tuple) else row)['id'], {'applied_on': sent})
+            self.assertEqual(stores.applications.get('https://x.test/1')['stage'], 'Closed')
+            self.assertEqual(desktop.set_status(self.db, 'https://x.test/1', 'saved', stores)['stage'], kept)
+            self.assertEqual(stores.applications.get('https://x.test/1')['stage'], kept)
+            self.assertEqual(desktop.jobs(self.db)['jobs'][0]['status'], 'saved' if kept == 'Saved' else 'dismissed')
+
     def test_undo_brings_a_dismissed_job_back_to_the_stage_it_had(self):
         # Owner, 21 Dec 2026, on Dismiss job: "Yes, add Undo (Recommended)"
         url = 'https://x.test/1'
