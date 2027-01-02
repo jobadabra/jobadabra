@@ -1,6 +1,6 @@
 // Gathers what lib/phone-lists.js cuts for the iPhone's copy: the last good Jobs and Focus reads, Applying's rows as the window drew them, and the start of each job's posting from the engine. Reads only.
 import {notificationLanguage} from './notification-language.js';
-import {chosenJobs, phoneLists} from './phone-lists.js';
+import {chosenJobs, MATCH_COLUMNS, phoneLists} from './phone-lists.js';
 import * as pipeline from './pipeline.js';
 import {call as engineCall} from './store/engine.js';
 import {readPreferences} from './phone-preferences.js';
@@ -8,7 +8,7 @@ import {recall} from './view-cache.js';
 
 const lastLine = stdout => JSON.parse(stdout.trim().split('\n').pop());
 /** -> {lists, applying}. `lists()` answers null until the jobs were read and the window has said what Applying holds since the app started: an empty list would wipe the phone's. */
-export function phoneListsFrom(storage, {run = args => pipeline.run(storage, args), read = name => recall(storage, name)?.result, matches = () => engineCall(storage, 'matches', 'list', {}), preferences = () => readPreferences(storage)} = {}) {
+export function phoneListsFrom(storage, {run = args => pipeline.run(storage, args), read = name => recall(storage, name)?.result, matches = () => engineCall(storage, 'matches', 'list', {fields: MATCH_COLUMNS}), preferences = () => readPreferences(storage)} = {}) {
   let rows = null, about = {}, found = [], asked = '';
   const facts = async () => {   // the store's match rows, read with each copy so a changed one reaches the phone; a failed read keeps the last good ones
     try { const got = await matches(); if (Array.isArray(got)) found = got; } catch { /* asked again with the next copy */ }

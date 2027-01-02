@@ -55,10 +55,17 @@ def attach_file(stores, kwargs, env=None):
                                       str(kwargs.get('content_type') or 'application/octet-stream'))
 
 
-def server_copy(stores):
-    """{'applications': [...], 'matches': [...]}: every record with its `url_key` (base.url_key, the one normalised link), for the copy on our servers
+def only(rows, fields):
+    """`rows` with only `fields` (None: as they are). Why (3 Jan 2027): posting_text alone was 25 MB of the 30 MB of match rows that the app read and threw away."""
+    return rows if fields is None else [{name: row[name] for name in fields if name in row} for row in rows]
+
+
+def server_copy(stores, fields=None):
+    """`fields`: of each record only these, beside its id, url and url_key (None: all of it).
+    {'applications': [...], 'matches': [...]}: every record with its `url_key` (base.url_key, the one normalised link), for the copy on our servers
     (desktop/lib/store-push.js picks what leaves). Raises when a table cannot be read, so it is never taken for empty."""
-    read = {name: [{**row, 'url_key': base.url_key(row.get('url'))} for row in getattr(stores, name).list()]
+    wanted = None if fields is None else ['id', 'url', 'url_key', *fields]
+    read = {name: only([{**row, 'url_key': base.url_key(row.get('url'))} for row in getattr(stores, name).list()], wanted)
             for name in ('applications', 'matches')}
     # Which store this was read from (its kind, and the database ids where it has them): the upload never deletes there what another store simply does not hold.
     local = [sqlite_id.database_id(stores.applications.db)] if stores.name == 'sqlite' else []
@@ -131,8 +138,8 @@ def account_call(stores, entity, method, kwargs):
 def call(stores, entity, method, kwargs):
     if entity in ('files', 'settings', 'sync') and stores.name == 'server':
         return account_call(stores, entity, method, kwargs)
-    if (entity, method) == ('server_copy', 'read') and not kwargs:
-        return server_copy(stores)
+    if (entity, method) == ('server_copy', 'read') and set(kwargs) <= {'fields'}:
+        return server_copy(stores, **kwargs)
     if (entity, method) == ('server_copy', 'keys') and set(kwargs) == {'urls'}:   # the same key for the phone's rows, whose link may be spelled another way
         return {url: base.url_key(url) for url in kwargs['urls']}
     if (entity, method) == ('applications', 'attach') and 'path' in kwargs and set(kwargs) <= {'app_id', 'name', 'content_type', 'path'}:
@@ -144,7 +151,12 @@ def call(stores, entity, method, kwargs):
     protocol = getattr(base, ''.join(part.title() for part in entity.split('_')))
     if not hasattr(protocol, method):
         raise PermissionError(f'not callable: {entity}.{method}')
-    result = getattr(getattr(stores, entity), method)(**kwargs)
+    # The app's big lists ask for what they draw: `fields` of each row, and of the runs the `newest` that many (the store's list is newest first).
+    trim = dict(kwargs) if method == 'list' and entity in ('matches', 'cron_runs') else {}
+    fields, newest = trim.pop('fields', None), trim.pop('newest', None)
+    result = getattr(getattr(stores, entity), method)(**(trim if method == 'list' and entity in ('matches', 'cron_runs') else kwargs))
+    if fields is not None or newest is not None:
+        return only(list(result)[:newest], fields)
     if (entity, method) == ('applications', 'files'):
         return encoded_files(result)
     return list(result) if isinstance(result, tuple) else result

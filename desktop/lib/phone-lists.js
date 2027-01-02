@@ -19,6 +19,8 @@ const joined = value => text((Array.isArray(value) ? value.join(', ') : String(v
 const facts = match => ({salary: text(match.salary), contract: text(match.contract, 60), workload: text(match.workload, 60), seniority: text(match.seniority, 60), languages: joined(match.languages), technologies: joined(match.technologies),
   does: lines(match.responsibilities), remote: text(match.remote_scope), visa: text(match.visa), onCall: text(match.on_call), deadline: day(match.deadline)});
 
+/** The Job Matches columns this file reads (`facts`, `job`): the read asks for these only (lib/phone-lists-read.js). */
+export const MATCH_COLUMNS = ['url', 'code', 'salary', 'contract', 'workload', 'seniority', 'languages', 'technologies', 'responsibilities', 'remote_scope', 'visa', 'on_call', 'deadline', 'fit_detail'];
 const LISTS = ['does', 'fits', 'check'], FACT_WORDS = Object.keys(facts({})).filter(name => name !== 'does');
 const WORDS = ['role', 'company', 'place', 'reason', 'mark', 'title', 'line', 'due'];
 /** The lines under a Focus step's title. A recruiter's own words (`detail`), what they pay and who wrote are left out: `meta` alone mixes them, so only the job and the day are taken. */
