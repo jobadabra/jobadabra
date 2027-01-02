@@ -74,8 +74,8 @@ export function oneAtATime(work, kind = 'move') {
   doing = kind;
   return (under = work().finally(() => { under = null; }));
 }
-/** Whether a move of the data, either way, is running in this app right now. */
-export const moveRunning = () => !!under && doing === 'move';
+/** Whether a move is running, in either direction, from its press to its answer: the copying too, not only the pause. */
+export const running = () => !!under;
 /** Notion → this computer. See moveOnce. */
 export const moveToThisComputer = (...call) => oneAtATime(() => moveOnce(...call));
 

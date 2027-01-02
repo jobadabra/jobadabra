@@ -57,6 +57,47 @@ test('copied, compared in the pause, switched, committed: and no secret or Mac-o
   assert.ok(!fs.existsSync(storage.path(FOLDER)));
 });
 
+// Why (2 Jan 2027, the owner's move): the app rewrites some of its own files while it is paused; each was compared with what had been sent a moment before, and never came out equal.
+test('in the pause the engine is given each own file as it stood then, whatever the app writes meanwhile; a later change is still the computer\'s to carry', async () => {
+  const storage = home(), seen = [];
+  fs.mkdirSync(storage.path('apply-runs'));
+  fs.writeFileSync(storage.path('apply-runs/a.json'), 'then');
+  const {options, run} = world(storage);
+  const rewriting = async (...given) => {
+    const result = await run(...given), args = given[1], own = JSON.parse(fs.readFileSync(args[args.indexOf('--own') + 1], 'utf8'));
+    if (!pause.moving()) seen.push(own.still ?? 'live');
+    else {
+      fs.writeFileSync(storage.path('apply-runs/a.json'), 'written in the pause');
+      seen.push(fs.readFileSync(path.join(own.still, 'apply-runs/a.json'), 'utf8'), fs.readFileSync(path.join(own.still, 'cv.pdf'), 'utf8'));
+    }
+    return result;
+  };
+  assert.equal((await moveToOurServers(storage, {...options, run: rewriting})).ok, true);
+  assert.deepEqual(seen, ['live', 'then', 'made up']);
+  assert.equal(fs.readFileSync(storage.path('apply-runs/a.json'), 'utf8'), 'written in the pause', 'the app\'s own file is untouched');
+  assert.ok(changedHere(storage, cacheFolder(storage, 'acc_one')), 'and what changed since is carried later');
+  assert.ok(!fs.existsSync(storage.path(FOLDER)), 'the copy is gone with the rest');
+});
+
+test('a move that stops in the pause leaves no second copy of the person\'s files behind', async () => {
+  for (const passes of [[DONE, {ok: false, why: 'differs'}], [DONE, new Error('closed')]]) {
+    const storage = home(), {options} = world(storage, {passes});
+    assert.equal((await moveToOurServers(storage, options)).ok, false);
+    assert.ok(fs.existsSync(storage.path(path.join(FOLDER, 'own.json'))));
+    assert.ok(!fs.existsSync(storage.path(path.join(FOLDER, 'still'))));
+  }
+});
+
+test('a copy that cannot be deleted just then (an open file on Windows) never leaves the app paused or changes the move\'s answer', async test => {
+  const storage = home(), {options} = world(storage, {passes: [DONE, {ok: false, why: 'differs'}]}), remove = fs.rmSync;
+  test.mock.method(fs, 'rmSync', (target, how) => {
+    if (target === storage.path(path.join(FOLDER, 'still')) && fs.existsSync(target)) throw Object.assign(new Error('busy'), {code: 'EBUSY'});
+    return remove(target, how);
+  });
+  const stopped = await moveToOurServers(storage, options);
+  assert.deepEqual([stopped.ok, stopped.reason, pause.moving()], [false, 'differs', false]);
+});
+
 test('stopped anywhere before the commit: still on Notion, not paused, and the next try goes on with the same move', async () => {
   const cases = [[{answers: {begin: [GONE]}}, 'stopped'], [{answers: {begin: [{ok: false, status: 403}]}}, 'consent'], [{answers: {begin: [{ok: false, status: 409, why: 'other'}]}}, 'other'],
     [{passes: [new Error('offline')]}, 'stopped'], [{passes: [DONE, new Error('closed')]}, 'stopped'], [{passes: [DONE, {ok: false, why: 'differs'}]}, 'differs'],

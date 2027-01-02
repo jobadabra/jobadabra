@@ -117,6 +117,7 @@ test('a section that did not save stops the move before any original is removed'
   try {
     for (const locale of SUPPORTED_LOCALES) {
       setLocale(locale);
+      storage.saveSettings({factsMoveFailed: undefined});   // the same lines are tried once; here, once per language
       await assert.rejects(() => move(storage, {ai: ai(), copy: async () => ({dir: raw}), save: async () => []}), error => {
         assert.match(error.message, /^Your details move: .* did not save; nothing was removed/);
         const shown = displayText(error, error.message);

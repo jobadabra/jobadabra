@@ -3,7 +3,7 @@
 // none starts while the data is being moved (Why (2 Jan 2027): our site refuses it then, and each try first read Notion beside the move and counted as a failed reply in our health alert).
 // Today it sends the jobs, applications and the phone's lists (lib/store-push.js). Guard: test/unit/main/store-run.test.js.
 import crypto from 'node:crypto';
-import {moveRunning} from './home-move.js';
+import {running as moveRunning} from './home-move.js';
 import {log as appLog} from './log.js';
 import {changes} from './person-changes.js';
 import {shownApplying, shownSteps} from './phone-lists.js';
