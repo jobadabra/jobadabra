@@ -66,7 +66,7 @@ export const SETTINGS = {
   [COMPUTER]: [
     // Yes given on this computer, and what it is connected to.
     'alwaysOnGmail', 'applyAll', 'backupFolder', 'betaChannel', 'claudeAuto', 'claudeConsent', 'cloud', 'cloudConsent', 'desktopAi', 'emailConsent', 'hostedSearch', 'linkedin', 'linkedinImport', 'linkedinJobs', 'linkedinMessages', 'openAtLogin', 'phoneTelegram',
-    'sendKeys', 'sessionsInApp', 'store', 'serverMove', 'storeAsked', 'storeConsent', 'storeCopiedAt', 'storeId', 'storePhonesMoved', 'storeStopped', 'storeTextsWin', 'telegramCloud', 'telemetry', 'testerLogs', 'accountLeft', 'accountMoved',
+    'sendKeys', 'sessionsInApp', 'store', 'serverMove', 'storeAsked', 'storeConsent', 'storeCopiedAt', 'storeId', 'storePhonesMoved', 'storeStopped', 'storeTextsWin', 'telegramCloud', 'telemetry', 'testerLogs', 'accountLeft', 'accountMoved', 'ownNumber',
     'notionIds', 'notionKeptFolder', 'notionMoveIn', 'notionPage', 'importedNotion', 'cvInNotion', 'letterInNotion', 'profileId',
     // Which AI, and how it does.
     'aiEngine', 'aiEngineOffered', 'aiFallback', 'aiFree', 'aiKeyRejected', 'aiOwed', 'aiPaused', 'aiPrevious', 'aiTrial', 'antigravity', 'claudeCode', 'codex', 'desktopAiChanges', 'openrouterModel', 'ownKeyHintSeen', 'trialServer',
