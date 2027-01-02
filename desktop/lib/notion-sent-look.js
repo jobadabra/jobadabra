@@ -4,7 +4,6 @@
 // what was sent; for each, the person saying they checked it ends the wait too. Asked by every automatic send: guard test/guards/safety/after-move-send-hold.test.js. Tests: test/unit/main/notion-sent-look.test.js.
 import {log as appLog} from './log.js';
 import {moving} from './moving-pause.js';
-import * as pipelineRun from './pipeline-run.js';
 import {collected, noPhones} from './presses-before-move.js';
 
 const AGAIN_MS = 10 * 60 * 1000;   // how often the look is tried (lib/move-data-handlers.js)
@@ -46,8 +45,9 @@ export function checkedByHand(storage, what, now = Date.now) {
 /** What the window says: nothing to press before the first look has been tried. */
 export const shownHolds = storage => (theMove(storage.settings().serverMove)?.lookTriedAt ? holds(storage) : []);
 
+// `run` is the engine (lib/pipeline-run.js), handed in: every automatic send imports this file, and importing the engine here closed an import cycle.
 /** Writes the iPhone's presses, then reads Notion once for what was sent; each is done once. -> true when nothing is held afterwards. */
-export async function lookForSent(storage, {phones = noPhones, run = pipelineRun.run, now = Date.now, log = appLog} = {}) {
+export async function lookForSent(storage, {phones = noPhones, run, now = Date.now, log = appLog} = {}) {
   const move = storage.settings().serverMove;
   if (move?.state !== 'done' || move.to !== 'server') return !sendHold(storage);
   if (!move.pressesAt && await collected(phones)) keep(storage, {pressesAt: now()});

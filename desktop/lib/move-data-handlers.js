@@ -6,6 +6,7 @@ import * as pause from './moving-pause.js';
 import {AHEAD} from './home-move.js';
 import {notionChanges} from './notion-after-move.js';
 import {checkedByHand, lookForSent, shownHolds} from './notion-sent-look.js';
+import * as pipelineRun from './pipeline-run.js';
 import {WHOLE_WORDS, agreedWhole, consentState, give} from './store-consent.js';
 import {moveBackToThisComputer, offeredBack} from './server-move-back.js';
 import {finishMove, moveToOurServers, noticeOf, offered, standing} from './server-move.js';
@@ -13,7 +14,7 @@ import {finishMove, moveToOurServers, noticeOf, offered, standing} from './serve
 const AGAIN_MS = 10 * 60 * 1000;
 
 /** Registers moveData -> {offered, back, ask, now: {state, since, story}, notionChanged} (`back`: on our servers, so the move is the way back to this computer; `ask`: they have not agreed yet that everything goes; not offered while our site does not take that yes), moveDataAgree -> {ok} (the yes, kept by our site first) moveDataStart -> the move's answer (`cancel`: it stopped while copying and can be cancelled) and moveDataCancel -> {ok}; tells the window each step as `moveData`. Asks for an unanswered commit at the start and every ten minutes. */
-export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move = moveToOurServers, back = moveBackToThisComputer, finish = finishMove, changes = notionChanges, sent = lookForSent, consent = {agreedWhole, consentState, give}, every = setInterval, clock = Date.now}) {
+export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move = moveToOurServers, back = moveBackToThisComputer, finish = finishMove, changes = notionChanges, sent = (storage, more) => lookForSent(storage, {run: pipelineRun.run, ...more}), consent = {agreedWhole, consentState, give}, every = setInterval, clock = Date.now}) {
   pause.movedWhen(() => storage.settings().store === 'server');
   let now = null;   // while it runs
   const tell = more => { now = {...now, ...more}; toWindow('moveData', now); };
