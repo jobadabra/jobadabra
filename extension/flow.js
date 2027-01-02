@@ -119,7 +119,7 @@ function menuRow(tabId, spot, outcome, started) {
   const matched = tookAsked(picked, last);
   // What was observed for this menu (fill card reasons: opened, found, selectedAfter, trusted), never assumed.
   if (!picked && last && last.found === false) decide('fill', 'a menu showed no choice that matched', {tab: tabId, field: spot.label.slice(0, 60), choices: last.choices || [], peek: last.peek || ''}).catch(() => {});   // the form's wording, not the answer
-  return {label: spot.label, picked, matched, ...pickedAs(picked, last), ms: Date.now() - started, opened: last?.opened ?? null, found: last?.found ?? null, selectedAfter: last?.selectedAfter ?? null, trusted: last?.trusted ?? null};
+  return {label: spot.label, picked, matched, ...pickedAs(picked, last), ms: Date.now() - started, seen: last?.seen ?? null, opened: last?.opened ?? null, found: last?.found ?? null, selectedAfter: last?.selectedAfter ?? null, trusted: last?.trusted ?? null};
 }
 async function clickCombosNow(tabId) {
   const clock = {last: null, steps: 0};

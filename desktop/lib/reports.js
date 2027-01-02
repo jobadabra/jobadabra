@@ -26,6 +26,8 @@ export const MECHANICAL = ['dropdown not clicked', 'dropdown clicked, but its me
 // What a control is, as the fill describes one that did not keep its answer (extension/page/fill-report.js controlShape): fixed words only, the log boundary's own check
 // (app-core/src/extension-log.js fieldRows); anything else is dropped, never sent.
 const controlOf = f => (typeof f.control === 'string' && /^[a-z/:0-9-]{1,60}$/.test(f.control) ? {control: f.control} : {});
+// How long a menu's pick took and how many choices it saw: whole numbers only, never a choice's words. Why (2 Jan 2027): three "no option matched" reports on a place box could not be told apart.
+const countsOf = f => Object.fromEntries(['waited_ms', 'seen'].filter(name => Number.isInteger(f[name]) && f[name] >= 0).map(name => [name, f[name]]));
 const SNAPPED = '#snapshot';  // reportedFailures entry "<label key> #snapshot": reported with its snapshot
 const AT = '@';               // reportedFailures entry "<label key> @<build>": reported from that extension build
 
@@ -63,7 +65,7 @@ export function build(run, reported = {}, {latest = ''} = {}) {
   const fields = (run.trace || []).filter(f => MECHANICAL.some(reason => reasonOf(f).startsWith(reason)) && (newBuild(f.label) || (!done.has(`${key(f.label)} ${SNAPPED}`) &&
     !(done.has(key(f.label)) && !snapshotOf(f.label))))).map(f => ({
     label: f.label, type: f.type || byLabel.get(key(f.label))?.type || '', required: !!f.required, reason: reasonOf(f),
-    options: (byLabel.get(key(f.label))?.options || []).slice(0, 30), ...controlOf(f), ...(snapshotOf(f.label) ? {snapshot: snapshotOf(f.label)} : {})}));
+    options: (byLabel.get(key(f.label))?.options || []).slice(0, 30), ...controlOf(f), ...countsOf(f), ...(snapshotOf(f.label) ? {snapshot: snapshotOf(f.label)} : {})}));
   return fields.length ? {site, version, fields} : null;
 }
 

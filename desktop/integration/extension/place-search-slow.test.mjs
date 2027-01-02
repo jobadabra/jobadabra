@@ -20,10 +20,10 @@ before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
 // The fill and its real clicks, as flow.js does them; the AI's pick stands in (the Swiss one of what it is shown).
-async function pick(answer, placesWait) {
+async function pick(answer, placesWait = 100, {places = null, ai = true} = {}) {
   const page = await browser.newPage(), asked = [];
   await page.setContent(FORM);
-  await page.evaluate(ms => { window.placesWait = ms; }, placesWait);
+  await page.evaluate(([ms, list]) => { window.placesWait = ms; window.placesList = list; }, [placesWait, places]);
   for (const file of PAGE_FILES) await page.addScriptTag({path: path.join(EXTENSION_DIR, file)});
   const fill = answers => page.evaluate(list => window.__jobadabraExtensionFill(list, {}, null, '', false), answers);
   await fill([]);   // the reader names the box, which has no id of its own
@@ -31,7 +31,7 @@ async function pick(answer, placesWait) {
   const inPage = (func, args = []) => page.evaluate(({f, a}) => new Function(`return (${f})`)()(...a), {f: func.toString(), a: args});
   const out = await clickCombo({page: inPage, click: (x, y) => page.mouse.click(x, y), spot: await inPage(n => window.__jobadabraNextCombo(n), [0]),
     type: async text => { await page.locator('[role=combobox]').fill(''); await page.locator('[role=combobox]').pressSequentially(text); },
-    choose: async need => { asked.push(...need.choices); return need.choices.find(one => one.includes('Switzerland')) || ''; }});
+    choose: async need => { asked.push(...need.choices); return ai ? need.choices.find(one => one.includes('Switzerland')) || '' : ''; }});
   const value = await page.locator('[role=combobox]').inputValue();
   await page.close();
   return {picked: out.picked, value, asked};
@@ -43,4 +43,18 @@ test('places that arrive after 5 s are still picked, and "Loading..." is never o
 
 test('a search that finds nothing offers no choice and leaves the box empty', clocked(90000, async () => {
   assert.deepEqual(await pick('Atlantis', 100), {picked: false, value: '', asked: []});
+}));
+
+// No AI (not signed in: 2 Jan 2027's report): a saved place written otherwise than the list writes it is picked only when one place fits; several, or another language, stay with the person.
+const ZURICH = 'Zürich, Zurich, Switzerland';
+for (const [saved, places, want] of [
+  ['Zürich, Switzerland', null, ZURICH],
+  ['Zurich (Switzerland)', null, ZURICH],
+  ['Zurich Switzerland', null, ZURICH],
+  ['Zurich', null, ''],
+  ['Belgrade', null, ''],
+  ['Zurich, Switzerland', ['Zürich Flughafen, Zurich, Switzerland', ZURICH.replace('Zürich,', 'Zürich Altstadt,')], ''],
+  ['Genève, Suisse', ['Geneva, Switzerland', 'Geneva, Illinois, United States'], ''],
+]) test(`without the AI, "${saved}" ${want ? 'is picked' : 'stays with the person'}`, clocked(90000, async () => {
+  assert.equal((await pick(saved, 100, {places, ai: false})).value, want);
 }));

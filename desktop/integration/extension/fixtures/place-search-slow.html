@@ -11,7 +11,7 @@
 <button type="submit">Submit application</button>
 </form>
 <script>(() => {
-  const places = ['Zürich, Zurich, Switzerland', 'Zurich, Kansas, United States', 'Belgrade, Serbia', 'Belgrade, Montana, United States'];
+  const places = () => window.placesList ?? ['Zürich, Zurich, Switzerland', 'Zurich, Kansas, United States', 'Belgrade, Serbia', 'Belgrade, Montana, United States'];
   const wait = () => window.placesWait ?? 900;   // the server's answer time
   const form = document.getElementById('application'), box = document.querySelector('[role=combobox]'), arrow = document.querySelector('[type=button]');
   const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -36,7 +36,7 @@
     clearTimeout(timer); const mine = ++turn, typed = box.value.trim();
     if (!typed) delete form.dataset.place;
     draw('<div class="ashby-application-form-input-autocomplete-popup-loading"><div class="_loading_x">Loading...</div></div>');
-    timer = setTimeout(() => setTimeout(() => { if (mine !== turn || !popup) return; results = typed ? places.filter(place => plain(place).startsWith(plain(typed))) : []; show(); }, wait()), 300);
+    timer = setTimeout(() => setTimeout(() => { if (mine !== turn || !popup) return; results = typed ? places().filter(place => plain(place).startsWith(plain(typed))) : []; show(); }, wait()), 300);
   });
   arrow.addEventListener('click', () => { if (popup) return close(); box.focus(); show(); });
   box.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
