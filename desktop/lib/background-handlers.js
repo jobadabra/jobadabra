@@ -25,7 +25,7 @@ import {bindJobKey, sendOwnerFor} from './send-owner.js';
 import {readLinks} from './store-push-read.js';
 import {resumeDelay, scheduleResume} from './resume-queue.js';
 import {networkUp, siteAnswers} from './network-up.js';
-import {serversRunSearch} from './one-place.js';
+import {serversRunSearch, serversWriteReports} from './one-place.js';
 import {startSchedule} from './schedule.js';
 import {scheduledMail} from './scheduled-mail.js';
 import {gmailConnected} from './gmail-offer.js';
@@ -211,7 +211,7 @@ export function registerBackgroundHandlers(ctx) {
       mail: () => (notionGate.tracking(storage)
         ? scheduledMail({storage, connected: () => gmailConnected() || !!googleSecrets().GOOGLE_REFRESH_TOKEN, check: () => pipeline.checkMail(storage, log, 'schedule')})
         : skipUntilNotion('mail')),
-      insight: () => pipeline.insight(storage, log, 'schedule'),
+      insight: () => (serversWriteReports() ? Promise.resolve({ok: true, skipped: true}) : pipeline.insight(storage, log, 'schedule')),   // our servers write it: never a second one
     }, powerMonitor, {linkedin: () => pipeline.linkedinRead(storage, log, 'schedule'), covered: () => serversRunSearch(storage), online: networkUp, settled: () => !hasChildren(), answers: siteAnswers,
       mailBusy: () => !!pipeline.running() || pipeline.queued().length > 0});
     startMailAfterSend(storage, mailAfterSendParts(storage, {pipeline, log, notionGate}));   // one Gmail check soon after applications are sent (A182); never in a twin

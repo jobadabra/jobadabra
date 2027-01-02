@@ -4,6 +4,9 @@
 import * as hosted from './hosted-search.js';
 import {log as appLog} from './log.js';
 
+let writes = false;   // the latest answer says our servers write the day's insight and the weekly report
+/** True when the last ask said so: then this Mac does not ask for its own. Only a moved account (its rows are on our servers) can be told so. */
+export const serversWriteReports = () => writes;
 let last = null;   // the latest answer, so Activity and Runs show the servers' next search without a network call: {next, at}
 const FRESH_MS = 30 * 60 * 1000;
 let said = '';   // the slot the log last said this Mac stands down for; '' while it searches itself
@@ -19,12 +22,14 @@ const HANG_MS = 4000;   // Why (6 Nov 2026): hosted-search call() has no timeout
 
 /** True when Always on "on our servers" is on (or not known yet since an import) and its schedule is running (not paused). Guarded by test/unit/main/one-place-searches.test.js. */
 export async function serversRunSearch(storage, {schedule = hosted.schedule, hangMs = HANG_MS, log = appLog} = {}) {
+  writes = false;
   if (!hosted.mayRun(storage)) { last = null; say(log, ''); return false; }
   let timer;
   try {
     const got = await Promise.race([schedule(storage), new Promise(resolve => { timer = setTimeout(() => resolve(null), hangMs); })]);
     const covered = got?.state === 'on';   // the site says on, paused or off (Gitar on #5547: "off" counted as running, so nobody searched)
     last = covered ? {next: got.next_run_at, at: Date.now()} : null;
+    writes = covered && got.insights === true && storage.settings().store === 'server';
     say(log, covered ? String(got.next_run_at || 'no time given') : '');
     return covered;
   } catch { last = null; say(log, ''); return false; } finally { clearTimeout(timer); }

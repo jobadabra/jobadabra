@@ -79,6 +79,8 @@ class Base(unittest.TestCase):
         return self.stores.insights.list()
 
 
+# This week's report is already there, so a due day makes the daily insight.
+@mock.patch('src.ai.insights._weekly_owed', new=lambda stores, today: False)
 class RepeatTests(Base):
     def test_the_go_and_prometheus_streak_is_sent_once_whatever_the_wording(self):
         self.day(Client(GO))
@@ -144,6 +146,7 @@ class RepeatTests(Base):
         self.assertEqual(second.calls, [])
 
 
+@mock.patch('src.ai.insights._weekly_owed', new=lambda stores, today: False)
 class NumberTests(Base):
     def test_19_percent_of_11_cannot_be_said(self):
         typed = {**GO, 'evidence': ['Rust appears in 19% of them', 'It is a common ask']}
@@ -265,6 +268,7 @@ class EveryStatisticTests(unittest.TestCase):
                 self.assertTrue(any('repeat' in r for r in self.guard([said]).check(finding('In other words', [again], basis='Applications'))))
 
 
+@mock.patch('src.ai.insights._weekly_owed', new=lambda stores, today: False)
 class StaleFactsTests(Base):
     def test_facts_for_few_of_the_good_fits_are_not_todays_market(self):
         client = Client(GO)

@@ -9,7 +9,7 @@ from unittest import mock
 
 from src import notification_language
 from src.ai import insights, try_line
-from tests.unit.ai.test_insights import WEEKLY, FakeClient, app, memory_store, patched
+from tests.unit.ai.test_insights import OWED, WEEKLY, FakeClient, app, memory_store, patched
 
 REPORT = dict(WEEKLY, finding='', issues=[])
 MONDAY = datetime(2026, 9, 28, 5, 0, tzinfo=timezone.utc)
@@ -49,6 +49,7 @@ class TryLineTests(unittest.TestCase):
                          send=(lambda text, markup: sent.append(text)) if send else None, now=MONDAY, client=FakeClient(WEEKLY), stats={})
         return out.getvalue(), sent
 
+    @OWED
     def test_the_run_says_it_was_sent_only_when_it_was(self):
         out, sent = self.sent('record')
         self.assertIn('Weekly line sent: record', out)

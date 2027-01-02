@@ -1,7 +1,7 @@
 import json
 import sys
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -182,6 +182,12 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual((stats['applications'], stats['days_since_last_application']), (0, None))
 
 
+# This week's report is already there, so a due day makes the daily insight.
+REPORT_MADE = mock.patch('src.ai.insights._weekly_owed', new=lambda stores, today: False)
+
+OWED = mock.patch('src.ai.insights._weekly_owed', new=lambda stores, today: True)
+
+
 class RunTests(unittest.TestCase):
     def test_insight_output_schemas_use_supported_array_constraints(self):
         # Anthropic rejects maxItems in output_config.format.schema with HTTP 400.
@@ -201,10 +207,10 @@ class RunTests(unittest.TestCase):
         # effort 'medium' makes the model think, and thinking is drawn from max_tokens like the answer itself:
         # a 3000 cap cut both answers off (stop_reason 'max_tokens') and failed the whole scheduled run.
         daily = FakeClient()
-        with patched():
+        with patched(), REPORT_MADE:
             insights.run(None, open_stores(tracker=FakeTracker()), 'claude-sonnet-5-5', now=NOW, client=daily)
         monday, weekly = datetime(2026, 9, 28, 5, 0, tzinfo=timezone.utc), FakeClient(WEEKLY)
-        with patched():
+        with patched(), OWED:
             insights.run(None, open_stores(tracker=FakeTracker()), 'claude-sonnet-5-5', now=monday, client=weekly)
         self.assertEqual(len(daily.calls), len(weekly.calls))  # one call each: the daily insight, the weekly report
         for call in (daily.calls[0], weekly.calls[0]):
@@ -212,6 +218,7 @@ class RunTests(unittest.TestCase):
             self.assertEqual(call['max_tokens'], insights.MAX_TOKENS)
         self.assertGreaterEqual(insights.MAX_TOKENS, 8000)
 
+    @REPORT_MADE
     def test_sends_one_insight_with_feedback_buttons_and_records_cost(self):
         tracker, client, sent, stats = FakeTracker(), FakeClient(), [], {}
         with patched(), mock.patch.dict('os.environ', {'NOTION_PROFILE_PAGE_ID': 'profile-page'}):
@@ -231,6 +238,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(set(payload), {'market', 'applications', 'interviews', 'recent_insights', 'learning', 'figures'})
         self.assertIn(PROFILE, client.calls[0]['system'][0]['text'])
 
+    @REPORT_MADE
     def test_the_daily_email_gets_two_lines_never_the_numbers_or_the_confidence(self):
         # Owner, 16 Dec 2026, of the insight in the daily e-mail: "these parts are too wordy" (n=, confidence and basis stay in the app and on Telegram).
         from src import notify
@@ -252,6 +260,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(insights.run(None, sent, now=NOW, client=client), 'Insight: not due')
         self.assertEqual(client.calls, [])
 
+    @REPORT_MADE
     def test_two_unforced_triggers_in_one_day_cost_one_insight(self):
         # [sc] 3/4 (Nov 2026): with our servers running the search the Mac asks for the day's insight by itself (daily --mode insight --if-due), and a Mac that still
         # searches asks through its scheduled run (--insight): both are this unforced call, so the day's second ask is "not due" and spends nothing.
@@ -299,6 +308,20 @@ class WeeklyTests(unittest.TestCase):
         self.assertEqual(sent[0][1]['inline_keyboard'][0][0]['callback_data'], f"ins:u:{row['id']}")
         self.assertEqual(stats['done'], 1)
 
+    def test_a_week_with_no_report_gets_it_on_the_next_due_day(self):
+        """Owner's data, 3 Jan 2027: no run on Monday 28 Dec, and that week's report was never made."""
+        tuesday = datetime(2026, 9, 29, 5, 0, tzinfo=timezone.utc)
+        stores = memory_store(insights_=[{'day': '2026-09-21', 'category': 'Weekly report', 'title': 'the week before'}])
+        with patched():
+            first = insights.run(None, stores, now=tuesday, client=FakeClient(WEEKLY), send=lambda t, k: None)
+            second = insights.run(None, stores, now=tuesday + timedelta(days=1), client=FakeClient(), send=lambda t, k: None)
+        self.assertIn('Weekly report sent', first)
+        self.assertTrue(second.startswith(insights.SENT), second)
+        with patched():
+            new_person = insights.run(None, memory_store(), now=tuesday, client=FakeClient(), send=lambda t, k: None)
+        self.assertTrue(new_person.startswith(insights.SENT), new_person)
+
+    @OWED
     def test_the_weekly_report_gives_the_daily_mail_its_short_form(self):
         """Owner, 15 Dec 2026: "Right now it's too much text. It's like a novel." The daily e-mail shows the week as a few figures and the actions of the AI's
         own "change" lines; the report itself is unchanged and no AI is asked again."""
@@ -337,6 +360,7 @@ class WeeklyTests(unittest.TestCase):
                 self.assertTrue(catalog.get(key), f'{locale} {key}')
             self.assertIn('{usual}', catalog['weekly.figReplied'], locale)
 
+    @OWED
     def test_the_door_the_ai_picked_is_kept_on_the_row_and_any_other_is_dropped(self):
         """Your week's first button (src/suggestions.door): only a known door with a short label is kept; else Read the week alone."""
         monday = datetime(2026, 9, 28, 5, 0, tzinfo=timezone.utc)
