@@ -2,11 +2,12 @@
 
 Invariant: Notion is only asked, never written. "Nothing changed" (0) is never said of what cannot be seen: where a page showed something kept elsewhere (a page or table
 inside it, a synced copy), an edit there leaves its own last edit as it was, so with no other change the answer is "not known" (2 Jan 2027).
-Run: python -m src.stores.move_since <file of stamps>   -> {"changed": n, or null: not known}. Guard: tests/unit/stores/test_store_move_since.py.
+Run: python -m src.stores.move_since <file of stamps>   -> {"changed": n, or null: not known}; exit 3 with {"refused": true} when Notion refuses us. Guard: tests/unit/stores/test_store_move_since.py.
 """
 import json
 import os
 import sys
+import urllib.error
 from pathlib import Path
 
 from . import open_stores
@@ -26,8 +27,16 @@ def changed(stores, before):
 def main(argv=None):
     path = (sys.argv[1:] if argv is None else argv)[0]
     before = json.loads(Path(path).read_text(encoding='utf-8'))
-    print(json.dumps({'changed': changed(open_stores({**os.environ, 'JOBADABRA_STORE': 'notion'}), before)}), flush=True)
+    try:
+        found = changed(open_stores({**os.environ, 'JOBADABRA_STORE': 'notion'}), before)
+    except urllib.error.HTTPError as error:
+        if error.code not in (401, 403, 404):
+            raise
+        print(json.dumps({'refused': True}), flush=True)
+        return 3
+    print(json.dumps({'changed': found}), flush=True)
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

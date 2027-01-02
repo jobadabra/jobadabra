@@ -34,5 +34,13 @@ test('asked once a day after the move; a warning stays until a look succeeds and
   delete settings.serverMove.notionChanged;
   await look(DAY * 20);
   assert.equal(kept(), null, 'nothing to compare with: said as not checked');
+  // The one read is done and Notion refuses: the access was removed. No line, and asked again only at the daily time.
+  settings.serverMove = {state: 'done', to: 'server', sentLookedAt: 1, notionChanged: 0};
+  fs.writeFileSync(path.join(dir, 'data', 'notion-at-the-move.json'), '{}');
+  answer = {code: 3, stdout: '{"refused": true}\n'};
+  const before = asked;
+  assert.deepEqual([await look(DAY * 30), kept(), await look(DAY * 30 + DAY / 2), asked - before], [0, undefined, 0, 1]);
+  settings.serverMove.notionChanged = 3;
+  assert.deepEqual([await look(DAY * 32), kept()], [3, 3], 'an earlier warning stays: what it names may be missing here');
   fs.rmSync(dir, {recursive: true});
 });
