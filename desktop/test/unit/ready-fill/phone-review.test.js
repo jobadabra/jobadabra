@@ -18,6 +18,12 @@ test('what the box held before the fill is the page\'s, and only the person\'s o
   assert.deepEqual(out.map(each => each.state), ['page', 'guess', 'guess', 'missing']);
 });
 
+test('a choice question carries its choices to the phone, a private or unread one none', () => {
+  const out = reviewOf({after: [row('Notice period', '', {kind: 'choice', options: ['1 month', '3 months']}), row('Office', ''), row('Gender', '', {kind: 'choice', options: ['A', 'B']}), row('City', 'Bern')],
+    trace: [said('Office', {outcome: 'left', options: ['Zurich', 'Geneva']}), said('Gender', {category: 'demographic', options: ['A', 'B']})]});
+  assert.deepEqual(out.map(each => [each.kind, each.options]), [['choice', ['1 month', '3 months']], ['choice', ['Zurich', 'Geneva']], ['choice', undefined], ['text', undefined]]);
+});
+
 test('a long question cut short in the fill\'s record is still matched', () => {
   const long = 'Please tell us whether you have ever worked for this company or any of its subsidiaries before';
   const [out] = reviewOf({after: [row(long, 'No')], trace: [said(long.slice(0, 60), {source: 'standard answer'})]});
