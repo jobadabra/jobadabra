@@ -11,6 +11,8 @@ import {log as appLog} from './log.js';
 import {checked, codeText, lockFor, newHello, newSecret, openPress} from './phone-pair.js';
 import * as storeAsk from './store-ask.js';
 import * as storeConsent from './store-consent.js';
+import {asThisComputer, movedHere} from './store/device.js';
+import {afterMoveBack} from './store-push.js';
 import * as storeId from './store-id.js';
 import {isTwin} from './twin.js';
 
@@ -30,7 +32,7 @@ export function lockCopy(lists, {name, bytes}, n) {
 }
 
 /** `lists()` -> what the copy holds (lib/phone-lists.js), to which this file adds `took`. `act(what, code)`: lib/phone-presses.js; `changed()`: a press changed a job. `call`, `now`, `twin` and `hasKey` are for a test. */
-export function createPhoneLink({storage, lists, act = async () => 'later', changed = () => {}, call = hosted.call, now = Date.now, twin = isTwin, hasKey = () => !!hosted.keyOf(storage)}) {
+export function createPhoneLink({storage, lists, act = async () => 'later', changed = () => {}, call = hosted.call, account = asThisComputer, now = Date.now, twin = isTwin, hasKey = () => !!hosted.keyOf(storage)}) {
   const site = (method, path, body) => (twin() ? Promise.resolve({ok: false, error: 'twin'}) : call(storage, path.startsWith('/') ? path : `${SITE_PATH}${path}`, {method, ...(body ? {body} : {})}));   // the twin holds the owner's install key: it never touches the owner's phones
   let open = null, asked = {at: -Infinity, on: false}, last = Promise.resolve();
   const queued = job => { const run = last.then(job); last = run.catch(() => {}); return run; };   // one change at a time
@@ -94,11 +96,31 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     if (done.length) await site('POST', 'presses', {done});
     if (wrote) changed();
   }
+  // Who may read the account's copy. Moved: the computer's own sign-in, and no store id (the move made a new store).
+  const giveView = async body => {
+    if (!movedHere(storage)) return site('PUT', '/api/app/phone/store', {...body, ...(body.allow ? storeId.asked(storage) : {})});
+    if (twin()) return {ok: false, error: 'twin'};
+    const done = await account(storage, '/api/app/phone/store', {method: 'PUT', body});
+    return !body.allow && done.status === 401 ? site('PUT', '/api/app/phone/store', body) : done;   // signed out, taking back still goes: it only takes away, and our site takes it from the install key
+  };
+  const finalNo = done => done.status === 400 || done.error === 'not connected' || (movedHere(storage) && done.status === 404);   // 'not trusted yet', a busy site or a refused sign-in is not final
+  // Moved: a yes that did not get through is kept and sent after a later round (also after the next sign-in), so the question does not come back; a clear "no" is on record.
+  async function tellMoved(id, allow) {
+    if (allow) storeAsk.setUnknown(storage, id);
+    else storeAsk.setLeaving(storage, id);   // first: also drops a kept yes, and stands until our site has taken it
+    const done = said('account copy', await giveView({id, allow}));
+    if (done.ok) { storeAsk.setReads(storage, id, allow); return {ok: true}; }
+    if (!allow) return {ok: false, error: done.error};
+    if (finalNo(done)) { storeAsk.setReads(storage, id, false); return {ok: false, error: done.error}; }
+    storeAsk.setWaiting(storage, id);
+    return {ok: true, waiting: true};
+  }
   async function tell(id, allow) {
+    if (movedHere(storage)) return tellMoved(id, allow);
     // A yes names the copy this computer knows (the site's field `store`): one started again elsewhere refuses it instead of this computer taking its place.
     const before = storage.settings().storeAsked || null;
     if (allow) storeAsk.setUnknown(storage, id);   // first: the site may take it and the answer be lost
-    const done = said('account copy', await site('PUT', '/api/app/phone/store', {id, allow, ...(allow ? storeId.asked(storage) : {})}));
+    const done = said('account copy', await giveView({id, allow}));
     if (done.ok) storeAsk.setReads(storage, id, allow);
     else if (allow && done.status >= 400 && done.status < 500) storeAsk.setRefused(storage, id, before);
     return done.ok ? {ok: true} : {ok: false, error: done.error};
@@ -111,7 +133,7 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     /** For Settings: the phones, and whether the site has yet to hear of a disconnect. Never a key. */
     view() {
       const moved = storage.settings?.().store === 'server';   // on our servers there is no copy: the phone question says so (renderer/store-consent-words.js)
-      try { const state = read(); return {ok: true, moved, phones: state.phones.map(({id, model, allowed, seen = null}) => ({id, model, allowed, seen, reads: storeAsk.reads(storage, id)})), telling: state.all || state.owed.length > 0, max: MAX_PHONES}; } catch { return {ok: false, phones: [], telling: false, moved, max: MAX_PHONES}; }
+      try { const state = read(); return {ok: true, moved, phones: state.phones.map(({id, model, allowed, seen = null}) => ({id, model, allowed, seen, reads: storeAsk.reads(storage, id), leaving: storeAsk.leaving(storage).includes(id)})), telling: state.all || state.owed.length > 0, max: MAX_PHONES}; } catch { return {ok: false, phones: [], telling: false, moved, max: MAX_PHONES}; }
     },
     /** Whether our site has this on. Asked once in 10 minutes at most; no answer means not now. */
     async offered() { if (now() - asked.at > 600_000) asked = {at: now(), on: (await site('GET', 'phones')).ok === true}; return asked.on; },
@@ -173,27 +195,36 @@ export function createPhoneLink({storage, lists, act = async () => 'later', chan
     storeAccess: (id, allow) => choose(async () => {
       if (!storeConsent.storeOn()) return {ok: false, error: 'off'};
       if (!read().phones.some(phone => phone.id === id)) return {ok: false, error: 'not this computer'};
+      afterMoveBack(storage);
       if (allow === true && !storeConsent.agreed(storage)) return {ok: false, error: 'no consent'};
       // Why (1 Jan 2027, real use): until this computer's first round ended well our site trusts no writer and answers 409, so the press is kept and sent then. Never "on" before the site says so.
       if (allow === true && !storage.settings().storeCopiedAt) { storeAsk.setWaiting(storage, id); return {ok: true, waiting: true}; }
-      if (allow !== true && storeAsk.waiting(storage).includes(id)) { storeAsk.setReads(storage, id, false); return {ok: true}; }   // never sent, so there is nothing to take back there
+      if (allow !== true && !movedHere(storage) && storeAsk.waiting(storage).includes(id)) { storeAsk.setReads(storage, id, false); return {ok: true}; }   // never sent, so there is nothing to take back there
       return tell(id, allow === true);
     }),
     /** The kept Allows, once a round has ended well. -> {sent}: how many our site took. One it did not get waits for the next round; a clear "no" ends it. */
     sendWaiting: () => choose(async () => {
       let sent = 0;
+      afterMoveBack(storage);
+      storeAsk.dropStaleWaiting(storage);
+      // Taking back first, and with no yes or first round asked for: it only takes away.
+      for (const id of storeAsk.leaving(storage)) {
+        const done = said('account copy', await giveView({id, allow: false}));
+        if (done.ok || done.status === 400) storeAsk.setReads(storage, id, false);
+      }
       if (!storeConsent.storeOn() || !storeConsent.agreed(storage) || !storage.settings().storeCopiedAt) return {sent};
       for (const id of storeAsk.waiting(storage)) {
-        if (!read().phones.some(phone => phone.id === id)) continue;
-        const done = said('account copy', await site('PUT', '/api/app/phone/store', {id, allow: true, ...storeId.asked(storage)}));
+        if (!read().phones.some(phone => phone.id === id)) { storeAsk.dropWaiting(storage, id); continue; }   // gone meanwhile: its kept yes goes with it
+        const done = said('account copy', await giveView({id, allow: true}));
         if (done.ok) { storeAsk.setReads(storage, id, true); sent += 1; }
-        else if (done.status === 400 || done.error === 'not connected') storeAsk.dropWaiting(storage, id);   // the site's only two final answers; 'not trusted yet', a busy or refused sign-in keeps it
+        else if (finalNo(done)) storeAsk.dropWaiting(storage, id);
       }
       return {sent};
     }),
     /** Out here at once. -> {ok, told}: told = the site has confirmed. */
     disconnect: id => queued(async () => {
       save(drop(read(), [id]));
+      if (storeAsk.waiting(storage).includes(id) || storeAsk.leaving(storage).includes(id)) storeAsk.setReads(storage, id, false);   // gone: nothing more is sent for it
       const told = await pay();
       said('disconnected', {ok: told});
       if (read().phones.length) await send().catch(() => {});
