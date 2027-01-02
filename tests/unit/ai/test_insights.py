@@ -183,7 +183,9 @@ class ApplicationTests(unittest.TestCase):
 
 
 # This week's report is already there, so a due day makes the daily insight.
-REPORT_MADE = mock.patch('src.ai.insights._weekly_made', new=lambda stores, today: True)
+REPORT_MADE = mock.patch('src.ai.insights._weekly_owed', new=lambda stores, today: False)
+
+OWED = mock.patch('src.ai.insights._weekly_owed', new=lambda stores, today: True)
 
 
 class RunTests(unittest.TestCase):
@@ -208,7 +210,7 @@ class RunTests(unittest.TestCase):
         with patched(), REPORT_MADE:
             insights.run(None, open_stores(tracker=FakeTracker()), 'claude-sonnet-5-5', now=NOW, client=daily)
         monday, weekly = datetime(2026, 9, 28, 5, 0, tzinfo=timezone.utc), FakeClient(WEEKLY)
-        with patched():
+        with patched(), OWED:
             insights.run(None, open_stores(tracker=FakeTracker()), 'claude-sonnet-5-5', now=monday, client=weekly)
         self.assertEqual(len(daily.calls), len(weekly.calls))  # one call each: the daily insight, the weekly report
         for call in (daily.calls[0], weekly.calls[0]):
@@ -315,7 +317,11 @@ class WeeklyTests(unittest.TestCase):
             second = insights.run(None, stores, now=tuesday + timedelta(days=1), client=FakeClient(), send=lambda t, k: None)
         self.assertIn('Weekly report sent', first)
         self.assertTrue(second.startswith(insights.SENT), second)
+        with patched():
+            new_person = insights.run(None, memory_store(), now=tuesday, client=FakeClient(), send=lambda t, k: None)
+        self.assertTrue(new_person.startswith(insights.SENT), new_person)
 
+    @OWED
     def test_the_weekly_report_gives_the_daily_mail_its_short_form(self):
         """Owner, 15 Dec 2026: "Right now it's too much text. It's like a novel." The daily e-mail shows the week as a few figures and the actions of the AI's
         own "change" lines; the report itself is unchanged and no AI is asked again."""
@@ -354,6 +360,7 @@ class WeeklyTests(unittest.TestCase):
                 self.assertTrue(catalog.get(key), f'{locale} {key}')
             self.assertIn('{usual}', catalog['weekly.figReplied'], locale)
 
+    @OWED
     def test_the_door_the_ai_picked_is_kept_on_the_row_and_any_other_is_dropped(self):
         """Your week's first button (src/suggestions.door): only a known door with a short label is kept; else Read the week alone."""
         monday = datetime(2026, 9, 28, 5, 0, tzinfo=timezone.utc)

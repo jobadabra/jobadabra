@@ -343,10 +343,14 @@ def category_of(summary):
     return summary[len(SENT):].split(' — ')[0].strip() if (summary or '').startswith(SENT) and ' — ' in summary else ''
 
 
-def _weekly_made(stores, today):
-    """A weekly report (it tells of the week before) was saved since this week's Monday, by the schedule or by hand."""
+def _weekly_owed(stores, today):
+    """No weekly report (it tells of the week before) was saved since this week's Monday, by the schedule or by hand, and there was
+    something to tell of: an insight or an event from before that Monday, so a new person's first insight is a daily one."""
     monday = (today - timedelta(days=today.weekday())).isoformat()
-    return any(i['category'] == WEEKLY for i in stores.insights.list(since=monday))
+    insights_ = stores.insights.list()
+    if any(i['category'] == WEEKLY and i['day'] >= monday for i in insights_):
+        return False
+    return any(i['day'] < monday for i in insights_) or any('' < (e.get('at') or '')[:10] < monday for e in stores.events.list())
 
 
 def run(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, force=False, client=None, stats=None):
@@ -359,7 +363,7 @@ def run(db, stores=None, model=DEFAULT_MODEL, *, send=None, now=None, force=Fals
         return 'Insight: not due'
     # Why (3 Jan 2027, owner's data): the report was made only on a Monday, so a Monday with no run (Mac off 26-28 Dec), a failed AI call or a
     # hand-made insight that day lost the week. Any due day makes it until this calendar week has one; older weeks are not made up.
-    if not force and not _weekly_made(stores, now.date()):
+    if not force and _weekly_owed(stores, now.date()):
         return weekly(db, stores, model, send=send, now=now, client=client, stats=stats)
     if not force and _tried(now.date()):
         return 'Insight: not due'
