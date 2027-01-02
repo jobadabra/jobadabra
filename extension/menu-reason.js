@@ -42,7 +42,7 @@ export function applyCombos(trace, combos) {
     if (!row) continue;
     const wrong = combo.picked && combo.matched === false;   // the click selected another choice than the answer: not a fill
     const seconds = `${(combo.ms / 1000).toFixed(1)} s`;
-    Object.assign(row, {outcome: combo.picked && !wrong ? 'filled' : 'left', source: row.source || 'kit',
+    Object.assign(row, {outcome: combo.picked && !wrong ? 'filled' : 'left', source: row.source || 'kit', waited_ms: combo.ms, ...(Number.isInteger(combo.seen) ? {seen: combo.seen} : {}),
       reason: wrong ? `dropdown clicked, but it selected another choice (${seconds})`
         : combo.picked ? `dropdown clicked for you (${seconds})` : `${menuReason(combo)} (${seconds})`});
   }

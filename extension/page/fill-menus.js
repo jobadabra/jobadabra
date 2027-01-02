@@ -24,9 +24,15 @@
   // A menu that names its own list (aria-controls, aria-owns) offers that list's lines and no others. Why (A163, 22 Dec 2026, live): a two-choice consent menu was asked about with six
   // "choices", other lists' lines among them, and the AI picked none. A menu that names no list, or whose named list shows no line, is read as before.
   const ownList = () => String(menu?.getAttribute('aria-controls') || menu?.getAttribute('aria-owns') || '').split(/\s+/).map(id => id && window.__jobadabraRequired?.reference(menu, id)).find(Boolean);
+  // A list's own "Loading..." or "No results" line is no choice (2 Jan 2027: a place box whose server took 5 s was given up with the AI asked to choose "Loading..."). Told by the state attribute or class the
+  // page's markup gives the line, never by the text the person reads; a line the page names an option is one.
+  const LOADING = '[data-loading], [class*="loading" i]', STATE = `${LOADING}, [data-empty], [class*="noresults" i], [class*="no-results" i]`;
+  const isState = o => !o.matches('[role=option]') && (o.matches(STATE) || !!o.querySelector(STATE));
+  // Is the open menu's own list still asking for its choices?
+  const searching = () => { const list = ownList(); return !!list && (list.matches(LOADING) || [...list.querySelectorAll(LOADING)].some(node => node.offsetParent !== null)); };
   const optionNodes = () => {
     if (suggestCtx) return window.__jobadabraSuggest.appeared(suggestCtx.el, suggestCtx.before);
-    const all = Array.from(D.all(OPTION)).filter(o => o.offsetParent !== null && !o.querySelector(OPTION) && !/iti__/.test(o.className) && !window.__jobadabraControls?.shownValue(o)), list = ownList();
+    const all = Array.from(D.all(OPTION)).filter(o => o.offsetParent !== null && !o.querySelector(OPTION) && !isState(o) && !/iti__/.test(o.className) && !window.__jobadabraControls?.shownValue(o)), list = ownList();
     const own = list ? all.filter(o => list.contains(o)) : [];
     return own.length ? own : all;
   };
@@ -44,14 +50,18 @@
     }
     const want = norm(answer);
     const options = optionNodes();
-    // "Geneva, Switzerland": an option naming every part (Geneva … Switzerland), when only one does.
-    const parts = want.split(/\s*,\s*/).filter(Boolean);
-    if (parts.length > 1) {
-      const all = options.filter(o => parts.every(part => norm(o.textContent).includes(part)));
-      if (all.length >= 1) return all[0];
-    }
     const exact = options.filter(o => norm(o.textContent) === want);
     if (exact.length === 1) return exact[0];
+    // The one option that fits: two that fit are the AI's or the person's to tell apart, never the first of them (2 Jan 2027). The same text twice is one answer only as chosenOption says.
+    const only = fits => { const hits = options.filter(fits); return new Set(hits.map(o => clean(o.textContent))).size === 1 ? chosenOption(hits, clean(hits[0].textContent)) : null; };
+    // "Geneva, Switzerland": an option naming every part (Geneva … Switzerland).
+    const parts = want.split(/\s*,\s*/).filter(Boolean);
+    const named = parts.length > 1 && only(o => parts.every(part => norm(o.textContent).includes(part)));
+    if (named) return named;
+    // "Zurich (Switzerland)", "Zurich Switzerland": an option of exactly the same words. A word more is another answer ("I do not require" for "I do require").
+    const wordsOf = text => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean), words = wordsOf(want);
+    const worded = words.length > 1 && only(o => { const held = new Set(wordsOf(norm(o.textContent))); return held.size === new Set(words).size && words.every(word => held.has(word)); });
+    if (worded) return worded;
     const starts = options.filter(o => norm(o.textContent).startsWith(want));
     if (starts.length === 1) return starts[0];
     const contains = options.filter(o => norm(o.textContent).includes(want));
@@ -69,6 +79,7 @@
   };
   // A box that searches as you type: the answer typed for real (its first part, then all of it, then a short start when those find nothing), the options awaited,
   // the one that means the answer chosen: the same text, else the AI's pick from the options' own list (a fixed answer: one of them or none).
+  const waitsOn = waited => waited < 3000 || (waited < 8000 && searching());   // a list still asking its server is waited for
   const typeToSearch = async (el, answer) => {
     const full = String(answer).split(' || ')[0].trim(), first = full.split(',')[0].trim();
     const tries = [...new Set([first, full, first.length > 4 ? first.slice(0, 3) : ''].filter(Boolean))];
@@ -76,7 +87,7 @@
     for (const text of tries) {
       if (suggestCtx) { try { el.focus({preventScroll: true}); } catch { /* a box that cannot take focus is typed at where it is */ } }   // a blur (another tab, the app window) took the focus: the keys go to the focused box
       if (!(await need({kind: 'type', text, keys: !!suggestCtx}))) return {option: null, shown};
-      for (let waited = 0; waited < 3000; waited += 250) {
+      for (let waited = 0; waitsOn(waited); waited += 250) {
         await sleep(250); loadMoreOptions();
         if (matchOption(answer)) return {option: matchOption(answer), shown};
         if (waited >= 1500 && optionNodes().length) break;
@@ -121,7 +132,7 @@
       if (!(await need({kind: 'type', text}))) break;
       tried.push(text);
       let found = [];
-      for (let waited = 0; waited < 3000; waited += 250) {
+      for (let waited = 0; waitsOn(waited); waited += 250) {
         await sleep(250);
         if (matchOption(answer)) return {option: matchOption(answer), shown: found};
         found = realOptions().map(o => clean(o.textContent)).filter(Boolean).slice(0, 300);
@@ -158,10 +169,10 @@
     } finally { suggestCtx = null; }
     // Nothing was suggested at all: not a suggest-only box (a plain box that keeps its own state and empties when left, text-state-from-keys-2). Disarmed and left exactly as it is: the retype step
     // (page/fill-verify.js, typed for real) still owns it, and the box is not emptied.
-    if (!found.option && !found.shown.length) { window.__jobadabraLastPick = {asked, got: '', opened: false, found: false, refused: true, choices: [], peek: `nothing appeared beside the box: ${String(el.value || '').length} typed, focused ${document.activeElement === el}, ${suggest.snapshot().size} visible text nodes`}; done(); return took; }
+    if (!found.option && !found.shown.length) { window.__jobadabraLastPick = {asked, got: '', opened: false, found: false, seen: 0, refused: true, choices: [], peek: `nothing appeared beside the box: ${String(el.value || '').length} typed, focused ${document.activeElement === el}, ${suggest.snapshot().size} visible text nodes`}; done(); return took; }
     window.__jobadabraLeaveAlone?.(el);   // decided: the retype watch must not type plain text into it (page/browser-form-fastpath.js)
     window.__jobadabraForgetNotTaken?.(el.id || el.name);   // decided: never typed over again as a box that did not take its answer (page/fill-verify.js)
-    window.__jobadabraLastPick = {asked, got: text, kind: found.option ? found.kind || 'exact' : '', same: found.option ? !!window.__jobadabraValueClass?.fits?.(asked, text) : null, opened: found.shown.length > 0 || !!found.option, found: !!found.option, choices: found.option ? [] : found.shown.slice(0, 8).map(item => clean(item).slice(0, 40)), peek: '', ...took};
+    window.__jobadabraLastPick = {asked, got: text, kind: found.option ? found.kind || 'exact' : '', same: found.option ? !!window.__jobadabraValueClass?.fits?.(asked, text) : null, opened: found.shown.length > 0 || !!found.option, found: !!found.option, seen: found.shown.length, choices: found.option ? [] : found.shown.slice(0, 8).map(item => clean(item).slice(0, 40)), peek: '', ...took};
     if (took.selectedAfter) { el.setAttribute('data-jobadabra-picked', text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 160)); done(); return took; }
     badge.textContent = suggested(asked); window.__jobadabraMenuMissed?.(el, found.shown);
     return took;
@@ -257,7 +268,7 @@
         // Picked only when the page shows it (page/menu-pick.js); what was seen goes to flow.js clickCombos and the fill card's reason (observed, not assumed: 9 Oct 2026).
         const opened = el.getAttribute('aria-expanded') === 'true' || optionNodes().length > 0;   // before the pick closes it
         took = option ? await (window.__jobadabraMenuPick?.({el, option, control, readValue: comboValue, multiple: !!el.closest('[class*="is-multi"], [aria-multiselectable="true"]')}) ?? ((globalThis.__jobadabraPress?.(option) || option.click()), {selectedAfter: true, trusted: false})) : {selectedAfter: false, trusted: false};
-        window.__jobadabraLastPick = {asked: opts.consent && option ? clean(option.textContent) : String(answer).split(' || ')[0], got: option ? clean(option.textContent) : '', kind: option ? kind || 'exact' : '', same: option ? !!window.__jobadabraValueClass?.fits?.(String(answer).split(' || ')[0], clean(option.textContent)) : null, opened, found: !!option, choices: option ? [] : (shown || []).slice(0, 8).map(text => text.slice(0, 60)),
+        window.__jobadabraLastPick = {asked: opts.consent && option ? clean(option.textContent) : String(answer).split(' || ')[0], got: option ? clean(option.textContent) : '', kind: option ? kind || 'exact' : '', same: option ? !!window.__jobadabraValueClass?.fits?.(String(answer).split(' || ')[0], clean(option.textContent)) : null, opened, found: !!option, seen: (shown || []).length, choices: option ? [] : (shown || []).slice(0, 8).map(text => text.slice(0, 60)),
           peek: option ? '' : Array.from(D.all('[class*="menu-notice"], [class*="menu-list"], [role="listbox"]')).filter(n => !/iti__|country/.test(String(n.className))).map(n => clean(n.textContent).slice(0, 30)).slice(0, 3).join(' | '), ...took};   // choices, peek: the form's own wording of a menu nothing matched (its choices, or its "No options" notice), for the log; never the answer
         if (took.selectedAfter) { el.setAttribute('data-jobadabra-picked', clean(option.textContent).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').slice(0, 160)); window.__jobadabraReadBack?.notePicks(el, [option.textContent]); done(); if (rest.length) moreChoices.push([field, rest.join(' && ')]); return; }   // the fill's own pick, for the one reader's mismatch (page/read-back.js)
         badge.textContent = suggested(answer); if (!option) window.__jobadabraMenuMissed?.(el, shown);   // page/propose.js: no text left in the box; its choices go to the app
