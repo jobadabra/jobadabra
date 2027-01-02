@@ -3,6 +3,7 @@
 // (`carried.json` in the account's cache). The first whole copy is the move's (Backup and restore); this is for later changes, and stands aside while a move is on.
 // A new Mac takes the account's; a change here goes up; a file removed there is moved aside here, never deleted.
 // Not called yet: nothing chooses the account store. Guarded by desktop/test/unit/main/store-carry.test.js.
+import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {keyOf} from '../../renderer/question-filter.js';
@@ -11,6 +12,7 @@ import {settingsThatGo} from '../data-sorted.js';
 import {MOVED} from '../desktop-ai-changes.js';
 import {fillSettingsOf} from '../fill-settings.js';
 import {addedBoards} from '../hosted-search.js';
+import {writePrivate} from '../private-file.js';
 import {agreedWhole} from '../store-consent.js';
 import {carryFiles, localFiles, noteList} from './carried-files.js';
 import {forget, forgotten} from './forgotten.js';
@@ -67,7 +69,7 @@ export function bookAfterMove(storage, cache, held) {
   const done = structuredClone(held);
   for (const name of Object.keys(done.files)) noteList(storage, name, done);
   fs.mkdirSync(cache, {recursive: true});
-  fs.writeFileSync(path.join(cache, BOOK), JSON.stringify(done));
+  writePrivate(path.join(cache, BOOK), JSON.stringify(done));
 }
 
 /** Whether something here differs from what was last carried: a cheap look that asks nobody. */
@@ -91,6 +93,13 @@ async function joinAnew(storage, call, done, store) {
   return true;
 }
 
+/** This computer's value of a row, kept in the account's cache before the account's replaces it. One file per content: nothing kept is written over. */
+function keepAside(cache, id, data) {
+  const text = JSON.stringify(data);
+  fs.mkdirSync(cache, {recursive: true});
+  writePrivate(path.join(cache, `before-account-${id}-${createHash('sha256').update(text).digest('hex').slice(0, 8)}.json`), text);
+}
+
 let last = Promise.resolve();
 
 /** Brings this Mac and the account level, one run at a time: the minute's look and the way back share carried.json. -> {up, down, failed}: names moved each way, and {name, error} for what did not go. */
@@ -105,7 +114,7 @@ async function carryOnce(storage, {call, cache, boards = addedBoards, moving = (
   const may = agreed(storage) === true;   // without the yes to the words that say everything goes, nothing of this computer's goes up
   const result = {up: [], down: [], failed: []};
   if (moving()) return result;
-  const keep = () => { fs.mkdirSync(cache, {recursive: true}); fs.writeFileSync(book, JSON.stringify(done)); };
+  const keep = () => { fs.mkdirSync(cache, {recursive: true}); writePrivate(book, JSON.stringify(done)); };
   const one = async (name, work) => { try { await work(); keep(); } catch (error) { result.failed.push({name, error: String(error?.message || error)}); } };
   // An account that was not read is never taken for an empty one: nothing is compared, moved or sent, and the next look tries again. refresh answers false, without throwing, when the site is not reached, the data is not there or this computer was signed out.
   try { if (await call(storage, 'sync', 'refresh') !== true) throw new Error('the account could not be read'); } catch (error) { result.failed.push({name: 'refresh', error: String(error?.message || error)}); return result; }
@@ -126,7 +135,10 @@ async function carryOnce(storage, {call, cache, boards = addedBoards, moving = (
       const mine = !last?.mine && row.empty?.(row.data) ? null : row.data;   // silent until this Mac has had something to say
       const changedHere = mine !== null && !same(mine, last?.mine), changedThere = theirs !== null && !same(theirs, last?.theirs);
       let there = theirs, here = mine;
-      if (changedThere && row.apply && !(changedHere && last)) { row.apply(theirs); here = rows(storage, listed)[id].data; result.down.push(id); }
+      if (changedThere && row.apply && !(changedHere && last)) {
+        if (!last && mine !== null && !same(mine, theirs)) keepAside(cache, id, mine);   // no record of it (lost, or damaged): it may be a change not yet sent
+        row.apply(theirs); here = rows(storage, listed)[id].data; result.down.push(id);
+      }
       else if (may && mine !== null && (changedHere || (changedThere && row.join) || theirs === null)) {
         there = row.join && theirs ? row.join(theirs) : mine;
         if (!same(there, theirs)) { await call(storage, 'settings', 'set', {id, data: there}); result.up.push(id); }

@@ -8,7 +8,7 @@ import {AI_KEYS} from './ai/keys.js';
 import * as poolShare from './pool-share.js';
 import * as aiFree from './ai-free.js';
 import * as notionGate from './notion-gate.js';
-import {TEXT_FILES} from './store/text-files.js';
+import {cacheFolder, TEXT_FILES} from './store/text-files.js';
 import * as requestLog from './request-log.js';
 import * as sentLog from './sent-log.js';
 
@@ -37,13 +37,21 @@ export const MODELS = OVERRIDE ? {enrich: OVERRIDE, score: OVERRIDE, kit: OVERRI
 
 export {python} from './engine-python.js';   // moved to its own file (lib/keychain.js starts it too); every importer keeps this name
 
+/** The files the account holds of a moved computer, as last carried (lib/store/carry.js); {} before a move or with no record.
+ * Why (2 Jan 2027): an example put where one of these had gone missing was then carried as the person's own change and emptied the account's search settings. The next carry brings the account's file back. */
+function accountHeld(storage) {
+  if (storage.settings?.().store !== 'server') return {};   // a screen test hands a storage of paths only
+  try { return JSON.parse(fs.readFileSync(path.join(cacheFolder(storage, storage.secret('JOBADABRA_DEVICE_ACCOUNT')), 'carried.json'), 'utf8')).files || {}; } catch { return {}; }
+}
+
 // First run: the user's config starts as the repo defaults (the wizard then rewrites search/preferences), without the defaults' notes ("_comment":
 // "Example search settings ..."): a note is never a setting, and one reached the fill prompt (lib/config-text.js). Every start (main.js) also cleans a copy
 // made before, so an existing user's files are repaired by the app itself.
 export function ensureConfig(storage) {
+  const held = accountHeld(storage);
   for (const name of CONFIG_FILES) {
     const target = storage.path(path.join('config', name));
-    if (!fs.existsSync(target)) {
+    if (!fs.existsSync(target) && !held[`config/${name}`]) {
       fs.mkdirSync(path.dirname(target), {recursive: true});
       copyWithoutNotes(path.join(REPO, 'config', name), target);
     }
