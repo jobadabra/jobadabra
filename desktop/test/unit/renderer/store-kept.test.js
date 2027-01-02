@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
-const {WORDS, dataThere, keepCopy, mayGo, follow, rowOf, stateLines, stop} = await import('../../../renderer/pages/store-kept.js');
+const {WORDS, dataThere, init, refresh, keepCopy, mayGo, follow, rowOf, stateLines, stop} = await import('../../../renderer/pages/store-kept.js');
 const AT = '2020-12-28T12:00:00Z';
 
 test('one line with its date; nothing without a yes or while the store is off; an unconfirmed deletion keeps its line and says so', () => {
@@ -146,10 +146,31 @@ test('data kept on our servers: the way back is said, and no question that says 
   assert.equal(pressed, 4, 'their yes presses the card\'s own button');
 });
 
-test('no card once the data is on our servers, or while it is going there', async () => {
-  const there = (kept, state) => dataThere({serverDataKept: async () => kept, moveData: async () => ({now: {state}})});
-  assert.deepEqual(await Promise.all([there('moved'), there('moving'), there('', 'copying'), there('', 'checking')]), [true, true, true, true]);
-  assert.deepEqual(await Promise.all([there('', 'start'), there('', 'stopped'), dataThere({})]), [false, false, false]);
+test('no card once the data is on our servers or while a move runs; being offline hides nothing', async () => {
   const gone = async () => { throw new Error('gone'); };
-  assert.deepEqual(await Promise.all([dataThere({serverDataKept: gone}), dataThere({serverDataKept: async () => '', moveData: gone})]), [true, true], 'not known: no card');
+  const there = (kept, running) => dataThere({serverDataKept: async () => kept, moveDataRunning: async () => running, moveData: gone});
+  assert.deepEqual(await Promise.all([there('moved', false), there('moving', false), there('', true), there('', false)]), [true, true, true, false]);
+  assert.deepEqual(await Promise.all([dataThere({}), dataThere({serverDataKept: gone})]), [false, true], 'not known: no card');
+});
+
+test('the card itself: hidden on a moved account, and a read overtaken by a move does not bring it back', async () => {
+  const host = document.createElement('div'), before = document.createElement('div');
+  host.append(before);
+  document.getElementById = id => (id === 'setting-store' ? before : null);
+  let kept = 'moved', running = false, moved = null, release = null;
+  window.addEventListener = () => {};
+  window.pilot = {serverDataKept: async () => kept, moveDataRunning: async () => running, onMoveData: callback => { moved = callback; }, onStoreCopied: () => {},
+    storeConsentHeld: async () => ({at: AT, owed: false}), storeCopyState: async () => ({})};
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+  let card = null;
+  before.after = node => { card = node; };
+  init(); await settle();
+  assert.equal(card.hidden, true);
+  kept = ''; await refresh();
+  assert.equal(card.hidden, false);
+  window.pilot.storeConsentHeld = () => new Promise(resolve => { release = () => resolve({at: AT, owed: false}); });
+  const slow = refresh(); await settle();
+  running = true; moved(); await settle();
+  release(); await slow;
+  assert.equal(card.hidden, true);
 });

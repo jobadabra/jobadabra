@@ -21,6 +21,7 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
   const at = () => now || (standing(storage)?.state === 'copying' ? {state: 'stopped', cancel: !!stopped(storage)} : {state: 'start'});   // begun before and not running: it stopped
   ipcMain.handle('sendHold', () => ({reasons: DEMO ? [] : shownHolds(storage)}));
   ipcMain.handle('sendHoldChecked', (_, what) => { if (!DEMO) checkedByHand(storage, what); return {ok: true}; });
+  ipcMain.handle('moveDataRunning', () => !!now);   // nothing asked of our site (pages/store-kept.js reads it at every drawing)
   ipcMain.handle('moveData', async () => {
     if (!DEMO && !now && standing(storage)?.waiting) await finish(storage).catch(() => {});   // signed in again since: ask now, not in ten minutes
     const moved = standing(storage), after = !DEMO && moved?.state === 'done' && moved.to === 'server';   // notionChanged absent: not after a move, or no check tried yet; null: the newest check failed
