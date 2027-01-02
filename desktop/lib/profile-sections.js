@@ -65,7 +65,8 @@ const labelKey = label => words(String(label || '').replace(/[\s:]+$/, ''));
 
 // The section's facts replaced by these items ({label, value, kind?}); its heading is added at the end of the page the first time.
 // The new lines go in first and are read back, and only then do the old ones go: cut off or refused anywhere, nothing is lost (2 Jan 2027: a move's pause between
-// a removal and the insert would have dropped the section). A line with no "label: value" that no item rewrites is a person's own and stays.
+// a removal and the insert would have dropped the section). Lines that read back otherwise are taken out again, so
+// none is doubled. A line with no "label: value" that no item rewrites is a person's own and stays.
 export async function save(storage, key, items, fetcher) {
   if (!SECTIONS[key]) throw new Error(`"${key}" is not a Your details section`);
   const page = profile(storage, fetcher);
@@ -80,7 +81,11 @@ export async function save(storage, key, items, fetcher) {
     const heading = found?.heading.id || await page.appendHeading(SECTIONS[key]);
     await page.insertAfter(heading, lines);
     const now = (await section())?.lines || [];   // read again: on this computer and our servers a line's id is its number, which the insert moved
-    if (lines.some((line, at) => words(now[at]?.text) !== words(line.slice(0, LIMIT)))) throw Object.assign(new Error(t('detailNotice.saveFailed')), {notInPlace: true});
+    if (lines.some((line, at) => words(now[at]?.text) !== words(line.slice(0, LIMIT)))) {
+      // What arrived lies under the heading, above the old lines: only as many as the section gained, so an old one never goes.
+      for (const line of now.slice(0, Math.max(0, now.length - old.length)).reverse()) await page.remove(line).catch(() => {});
+      throw Object.assign(new Error(t('detailNotice.saveFailed')), {notInPlace: true});
+    }
     old = now.slice(lines.length);
   }
   const replaced = line => { const item = parseLine(line.text); return !!item.label && (!!item.value || named.has(labelKey(item.label))); };

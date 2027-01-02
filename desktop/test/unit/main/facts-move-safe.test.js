@@ -9,8 +9,7 @@ import {createStorage} from '../../../lib/storage.js';
 import * as store from '../../../lib/store/index.js';
 import * as sections from '../../../lib/profile-sections.js';
 import {move} from '../../../lib/profile-move.js';
-import {oneAtATime} from '../../../lib/home-move.js';
-import {settled} from '../../../lib/engine-runs-in-flight.js';
+import {FOLDER, moveToThisComputer, oneAtATime} from '../../../lib/home-move.js';
 import {registerDetailsFactsHandlers} from '../../../lib/details-facts-handlers.js';
 import {fakeNotion} from '../../fake-notion.js';
 
@@ -48,6 +47,14 @@ for (const [name, make] of [['this computer', sqlite], ['notion', notion]]) {
     assert.deepEqual(texts.slice(1), ['Salary: 100 CHF', 'Start date: May', 'Ask me about relocation first']);
   });
 }
+
+test('lines that read back otherwise are taken out again: the old ones stay, once', async () => {
+  const home = notion();
+  await sections.save(home.storage, 'availability', LINES, home.fetcher);
+  const cutting = (url, init) => home.fetcher(url, init?.body ? {...init, body: init.body.replace('1 month', '1 mon')} : init);
+  await assert.rejects(sections.save(home.storage, 'availability', [{label: 'Notice period', value: '1 month'}], cutting));
+  assert.deepEqual((await sections.read(home.storage, home.fetcher)).availability, LINES);
+});
 
 const ai = calls => ({client: {messages: {create: async request => {
   const items = JSON.parse(request.messages[0].content);
@@ -99,18 +106,25 @@ test('while a move runs, opening Your details asks no AI and changes nothing', a
   assert.ok(calls.length > 0, 'after the move it runs');
 });
 
-test('a move waits for an open under way', async () => {
-  const home = sqlite(), handlers = {};
-  let release, over = false;
+test('a move begun during an open does not pause, compare or switch until the open ends', async () => {
+  const home = sqlite(), handlers = opened(home, []);
+  let release;
   const gate = new Promise(done => { release = done; });
   const slow = {client: {messages: {create: async () => { await gate; return {content: [{type: 'text', text: '{"items":[]}'}]}; }}}};
   registerDetailsFactsHandlers({ipcMain: {handle: (name, fn) => { handlers[name] = () => fn(null); }}, storage: home.storage, DEMO: false, connected: () => true, needsNotion: () => null, log: () => {}, ai: () => slow, copy});
   await pageOf(home).write('## Targets\n- Notice period: 2 months\n');
+  const leaving = notion().storage;
+  let passes = 0;
+  const run = async storage => {
+    passes++;
+    fs.mkdirSync(storage.path(FOLDER), {recursive: true});
+    return {code: 0, stdout: JSON.stringify({ok: true, counts: {}, joined: [], left: []})};
+  };
   const open = handlers.detailsFacts();
-  const waited = settled().then(() => { over = true; });
-  await new Promise(done => setTimeout(done, 50));
-  assert.equal(over, false, 'still open: the move waits');
+  const moving = moveToThisComputer(leaving, {run, log: () => {}});
+  await new Promise(done => setTimeout(done, 100));
+  assert.deepEqual([passes, leaving.settings().store], [1, 'notion']);   // the first copy only: the app works on meanwhile
   release();
-  await Promise.all([open, waited]);
-  assert.equal(over, true);
+  const [, done] = await Promise.all([open, moving]);
+  assert.deepEqual([done.ok, passes, leaving.settings().store], [true, 2, 'sqlite']);
 });
