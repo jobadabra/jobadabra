@@ -5,6 +5,8 @@
 // Ids are line numbers (`L<n>`) of the text the block was read from. An edit names the block it read; if that line no longer
 // holds the same text (the file changed in between), the edit throws instead of touching the wrong line.
 
+import {notesSpan} from '../../renderer/notes-aside.js';
+
 const HEADING = /^(#{1,3})\s+(.*)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
@@ -79,7 +81,11 @@ export function remove(text, item) {
 }
 
 export function append(text, values) {
-  const body = String(text || '').replace(/\s+$/, '');
+  const body = String(text || '').replace(/\s+$/, ''), lines = body.split('\n'), notes = notesSpan(lines);
+  if (notes?.[1] === lines.length) {   // a move's notes are last: the line goes above them (renderer/notes-aside.js)
+    const above = lines.slice(0, notes[0]).join('\n').replace(/\s+$/, '');
+    return `${above ? `${above}\n` : ''}${values.map(bullet).join('\n')}\n\n${lines.slice(notes[0]).join('\n')}\n`;
+  }
   return (body ? `${body}\n` : '') + values.map(bullet).join('\n') + '\n';
 }
 

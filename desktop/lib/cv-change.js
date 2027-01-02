@@ -4,7 +4,7 @@
 //   Profile (update / add / remove); the user accepts each one, and only those lines change. Never a rebuild.
 // - Not changed: searches and preferences, existing matches and scores, applications already sent.
 // The previous PDF is kept as cv.previous.pdf (a large file, on this Mac only) until the next replacement.
-import {withoutMoveNotes} from './notes-aside.js';
+import {withoutMoveNotes} from '../renderer/notes-aside.js';
 import {nameOfClient} from './ai/names.js';
 import {priceOf} from './ai/models.js';
 import {anthropicApi} from './ai/anthropic-api.js';

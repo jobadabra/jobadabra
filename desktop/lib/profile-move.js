@@ -5,7 +5,7 @@
 // disagree are never resolved here: both stay where they are, queued for "Which is right?" (settings.profileConflicts). After the move every
 // original value is checked to be on a page still, else it throws with the backup's place. Works on every store (lib/store).
 // Guarded by test/unit/main/profile-move.test.js.
-import {withoutMoveNotes} from './notes-aside.js';
+import {withoutMoveNotes} from '../renderer/notes-aside.js';
 import {t} from '../i18n/detail-notices.js';
 import {withDisplay} from '../i18n/store-errors.js';
 import {createHash} from 'node:crypto';
