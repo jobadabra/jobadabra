@@ -1,4 +1,4 @@
-// The busy state on Settings → Move your data: every strip (export, import, backup, the reset's export) shows "Exporting… 42%" while its job runs, every
+// The busy state on Settings → Export and import: every strip (export, import, backup, the reset's export) shows "Exporting… 42%" while its job runs, every
 // button that starts a job is disabled meanwhile, and it all clears when the job ends.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';

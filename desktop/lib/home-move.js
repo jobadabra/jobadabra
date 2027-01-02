@@ -12,10 +12,13 @@ import * as notionGate from './notion-gate.js';
 import * as pipelineRun from './pipeline-run.js';
 import {TEXT_FILES} from './store/text-files.js';
 
+export const AHEAD = path.join('data', 'moving-ahead');   // what was read of Notion before the move (src/stores/move_ahead.py): its own folder, never a half move
 export const FOLDER = path.join('data', 'moving-home');   // data/… beside what it replaces: the same disk, so putting it in place is a rename
 const DATABASE = ['tracker.sqlite', 'tracker.sqlite-wal', 'tracker.sqlite-shm', 'files'];
 const TEXTS = ['profile', 'answers', 'knowledge'];   // the engine's (src/stores/base.py TEXTS); the portrait stays where it is
-const STEP = /^(again )?(moving|reading) (\w+) (\d+)\/(\d+)$/;   // src/stores/move.py _print_step; `reading` with a total of 0: how many there are is not known yet
+const STEP = /^(again (?:\d+ )?)?(moving|reading|sending) (\w+) (\d+)\/(\d+)$/;   // words-ok: our own engine's progress lines, no page's words. src/stores/move.py _print_step; `reading` with a total of 0: how many there are is not known yet
+const RESULT = /^result (\w+) (\d+) (\d+)$/;   // the check's: how many of a part were compared, and how many differed
+const ALIVE = 'working';   // src/sign_of_life.py: a request was answered, whatever the counts say
 const stamp = now => now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13);
 
 /** Why the data cannot move to this computer now, '' when it can. 'cloud': runs away from this computer need Notion (their own GitHub, the Telegram helper); they keep today's way for now. */
@@ -25,15 +28,20 @@ export function cannotMove(storage) {
   return settings.cloud?.repo || settings.telegramCloud ? 'cloud' : '';
 }
 
-/** One copy and comparison `from` a store `to` another. `own`: a file that says what of the app's folder goes too; `env`: for this run. -> the engine's answer, or {ok: false, why: 'stopped'} when it gave none. */
-export async function pass(storage, run, onProgress, {from = 'notion', to = 'sqlite', own = '', env = {}, strays = pipelineRun.endStrays} = {}) {
-  const args = ['src.stores.move', '--from', from, '--to', to, '--folder', storage.path(FOLDER), ...(own ? ['--own', own] : [])];
+/** One copy and comparison `from` a store `to` another. `own`: a file that says what of the app's folder goes too; `env`: for this run. `ahead`: the folder of a reading made before the move. `rounds`: how many comparisons at most (0: the engine's own). -> the engine's answer, or {ok: false, why: 'stopped'} when it gave none. */
+export async function pass(storage, run, onProgress, {from = 'notion', to = 'sqlite', own = '', env = {}, ahead = '', rounds = 0, check = false, strays = pipelineRun.endStrays} = {}) {
+  const args = ['src.stores.move', '--from', from, '--to', to, '--folder', storage.path(FOLDER), ...(own ? ['--own', own] : []), ...(ahead ? ['--ahead', ahead] : []), ...(rounds ? ['--rounds', String(rounds)] : []), ...(check ? ['--check'] : [])];
   // What stays behind and the joined jobs are named in the answer: the person's data, so it goes to no log (privateOutput), and the progress is read from it here.
   let rest = '';
   const onText = text => {
     const lines = (rest + text).split(/\r?\n/);
     rest = lines.pop();   // a line may come in two pieces
-    for (const line of lines) { const step = STEP.exec(line.trim()); if (step) onProgress({entity: step[3], done: Number(step[4]), total: Number(step[5]), ...(step[2] === 'reading' && {reading: true}), ...(step[1] && {again: true})}); }
+    for (const line of lines) {
+      const step = STEP.exec(line.trim()), result = RESULT.exec(line.trim());
+      if (step) onProgress({entity: step[3], done: Number(step[4]), total: Number(step[5]), ...(step[2] !== 'moving' && {[step[2]]: true}), ...(step[1] && {again: true})});
+      else if (result) onProgress({entity: result[1], checked: Number(result[2]), changed: Number(result[3])});
+      else if (line.trim() === ALIVE) onProgress({alive: true});
+    }
   };
   if (!await strays(storage)) return {ok: false, why: 'stopped'};   // what an earlier start left writing would be missed by this reading
   try {
@@ -91,6 +99,7 @@ async function moveOnce(storage, {run = pipelineRun.run, onProgress = () => {}, 
   onStage('copying');
   const copied = await pass(storage, run, onProgress);
   if (!copied.ok && copied.why !== 'differs') return stopped(copied);   // 'differs': something kept changing; the pass below runs while nothing does
+  onProgress({waits: true});
   await settled();   // a search may take a while: it ends before the pause begins
   const end = pause.begin();
   try {

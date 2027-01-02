@@ -83,14 +83,12 @@ test('wizard stream and rebuild recipes are private and preserve raw values thro
 });
 
 test('Settings labels translate known display values and preserve unknown values and channel identities', async () => {
-  const {channelNames, storeLabel, logDay} = await import('../../../renderer/settings-final-words.js');
+  const {channelNames, logDay} = await import('../../../renderer/settings-final-words.js');
   const channels = ['email', 'app', 'telegram'];
   for (const locale of locales.slice(1)) {
     setLocale(locale);
     assert.notEqual(channelNames(channels), 'email, app, telegram', locale);
     assert.notEqual(channelNames([]), 'nothing', locale);
-    assert.notEqual(storeLabel({name: 'sqlite', caps: [], label: 'This Mac'}), 'This Mac', locale);
-    assert.equal(storeLabel({caps: ['links'], label: 'Notion'}), 'Notion');
     const {t} = await import('../../../i18n/index.js');
     await import('../../../i18n/screens-pages.js');
     assert.equal(logDay('today', () => ''), t('pagesCommon.today').toLocaleLowerCase(locale), 'inline day word agrees with the existing capitalized picker label');

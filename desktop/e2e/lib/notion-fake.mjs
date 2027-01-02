@@ -52,6 +52,10 @@ export function createNotionFake({clock = () => Date.now()} = {}) {
   const asListed = item => { if (!lagMs || !past.has(item.id)) return item; const seen = past.get(item.id).filter(state => state.at <= clock() - lagMs).at(-1); return seen ? JSON.parse(seen.json) : null; };
   const setLag = ms => { lagMs = Math.max(0, Number(ms) || 0); past.clear(); if (lagMs) remember(-Infinity); };
   let base = '';   // the server's own URL (startNotionFake sets it): an uploaded file is served from there, as Notion serves it from its storage
+  const BOT = uuid();   // this connection's own user: every write through the API is its, as Notion names it in created_by and last_edited_by
+  const byBot = () => ({object: 'user', id: BOT});
+  // A later change always shows a later time than the making: two calls can share a millisecond here, and equal times mean "never changed" to the move.
+  const changed = item => { item.last_edited_time = new Date(Math.max(Date.now(), Date.parse(item.created_time) + 1)).toISOString(); item.last_edited_by = byBot(); };
   const stats = {calls: 0, writes: 0, unknown: []};   // unknown: what the stand-in could not answer as Notion would (a gap to add, never the app's fault)
   const gap = (status, code, message) => { if (!stats.unknown.includes(message)) stats.unknown.push(message); return error(status, code, message); };
   const kids = id => { if (!children.has(id)) children.set(id, []); return children.get(id); };
@@ -117,8 +121,9 @@ export function createNotionFake({clock = () => Date.now()} = {}) {
   // _kept_page_text). 9 Oct 2026: without it the engine kept reading its old Search settings after the page was edited.
   const touch = id => {
     for (let item = objects.get(id), hops = 0; item && hops < 20; hops++) {
+      if (item.object === 'page') { changed(item); return; }
       item.last_edited_time = now();
-      if (item.object === 'page' || item.object === 'database') return;
+      if (item.object === 'database') return;
       item = objects.get(item.parent?.block_id || item.parent?.page_id || '');
     }
   };
@@ -187,7 +192,7 @@ export function createNotionFake({clock = () => Date.now()} = {}) {
     stats.calls++;
     if (method !== 'GET') stats.writes++;
     let m;
-    if (method === 'GET' && path === 'users/me') return {status: 200, body: {object: 'user', id: uuid(), type: 'bot', name: 'Job Pilotto E2E', bot: {workspace_name: 'Job Pilotto 2 (stand-in)'}}};
+    if (method === 'GET' && path === 'users/me') return {status: 200, body: {object: 'user', id: BOT, type: 'bot', name: 'Job Pilotto E2E', bot: {workspace_name: 'Job Pilotto 2 (stand-in)'}}};
     if (method === 'POST' && path === 'search') {
       const words = String(body.query || '').toLowerCase(), kind = body.filter?.value;
       const found = [...objects.values()].filter(item => live(item) && (item.object === 'page' || item.object === 'database') && (!kind || item.object === kind)
@@ -238,7 +243,7 @@ export function createNotionFake({clock = () => Date.now()} = {}) {
       const dbId = body.parent?.database_id, db = dbId ? objects.get(dbId) : null;
       if (dbId && !live(db)) return error(404, 'object_not_found', `Could not find database with ID: ${dbId}.`);
       const bad = invalid(body.properties, db); if (bad) return error(400, 'validation_error', bad);
-      const id = uuid(), item = {object: 'page', id, created_time: now(), last_edited_time: now(), archived: false, in_trash: false,
+      const id = uuid(), made = now(), item = {object: 'page', id, created_time: made, last_edited_time: made, created_by: byBot(), last_edited_by: byBot(), archived: false, in_trash: false,
         parent: dbId ? {type: 'database_id', database_id: dashed(dbId)} : {type: 'page_id', page_id: dashed(body.parent?.page_id)}, properties: {}, icon: body.icon || null, url: `https://www.notion.so/${id.replace(/-/g, '')}`};
       setProperties(item, body.properties, db);
       objects.set(id, item);
@@ -256,7 +261,7 @@ export function createNotionFake({clock = () => Date.now()} = {}) {
         if ('archived' in body || 'in_trash' in body) item.archived = item.in_trash = !!(body.archived ?? body.in_trash);
         if (body.icon !== undefined) item.icon = body.icon;
         setProperties(item, body.properties, item.parent?.database_id ? objects.get(item.parent.database_id) : null);
-        item.last_edited_time = now();
+        changed(item);
         return {status: 200, body: item};
       }
     }

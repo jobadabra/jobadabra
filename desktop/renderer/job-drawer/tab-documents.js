@@ -11,6 +11,7 @@ import {stateCard} from './parts.js';
 import {jobLetterView} from './job-letter.js';
 import {docButton, docCard, docCopy, letterPanel, rows} from './documents-rows.js';
 import {addTailorAgain} from './tailor-again.js';
+import {documentsView, isCvFile} from './documents-files.js';
 
 const tailor = (job, redraw) => async (request = {}) => {
   const result = await tailorRun(job, {request});   // 'tailor-state' draws the list's ring and the panel's header too
@@ -47,13 +48,17 @@ function cvCard(job, files, redraw) {
     status.append(pill(t('helpers.notMade'), 'warn'), t('helpers.withLetter'));
     return docCard(t('helpers.tailoredCv'), 'file', 'violet', rowsWithStatus(status, tailorButton(job, redraw, status)));
   }
-  const file = files[0];
+  const file = files.filter(isCvFile).at(-1);   // never another file of the job: a letter is not offered as the CV
   pairs.push([t('helpers.status'), readyStatus()]);
   if (file) pairs.push([t('helpers.file'), [el('span', 'attachment-name', file.name)]]);
   const actions = [];
   if (job.code) actions.push(docButton(t('helpers.open'), () => window.pilot.openTailoredCv(job.code), true));
-  if (file?.url) {
-    const save = docButton(t('helpers.saveAs'), async () => { const done = await window.pilot.jobFileSave(file.name, file.url).catch(() => null); if (done?.ok) save.textContent = t('helpers.saved'); });
+  // The CV on this computer, the one "Open" shows; the job's own file only when there is no job code to find it by.
+  if (job.code || file?.url) {
+    const save = docButton(t('helpers.saveAs'), async () => {
+      const done = await (job.code ? window.pilot.tailoredCvSave(job.code) : window.pilot.jobFileSave(file.name, file.url)).catch(() => null);
+      if (done?.ok) save.textContent = t('helpers.saved');
+    });
     actions.push(save);
   } else if (file) actions.push(el('span', 'muted small', t('helpers.largeSave')));
   pairs.push([t('helpers.actions'), actions]);
@@ -86,5 +91,5 @@ export function documentsTab({job, parts}, redraw) {
     const run = job.code ? tailorButton(job, redraw, status) : null;
     return [stateCard({icon: 'file', title: t('helpers.notDrafted'), text: t('helpers.documentsEmpty'), actions: run ? [run] : []})];
   }
-  return [cvCard(job, files, redraw), job.tailored ? jobLetterView(job) : kitLetter ? kitLetterCard(kitLetter) : docCard(t('helpers.coverLetter'), 'mail', 'signal', rows([[t('helpers.status'), [pill(t('helpers.notWritten'), 'warn'), t('helpers.letterWithCv')]]]))];
+  return [cvCard(job, files, redraw), job.tailored ? jobLetterView(job) : kitLetter ? kitLetterCard(kitLetter) : docCard(t('helpers.coverLetter'), 'mail', 'signal', rows([[t('helpers.status'), [pill(t('helpers.notWritten'), 'warn'), t('helpers.letterWithCv')]]])), ...documentsView(files.filter(file => !(job.tailored && isCvFile(file))))];
 }

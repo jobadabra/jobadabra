@@ -44,6 +44,7 @@ import {guardLeave} from './nav.js';
 import {profileBar} from './profile-save-bar.js';
 import {mountProfileMenu} from './profile-menu.js';
 import {pickAnswer, showFacts} from './details-facts.js';
+import {showMovedNotes} from './moved-notes.js';
 import {initDetailsRead, linksView} from './details-read.js';
 import {reading} from '../contact-reading.js';
 import {swr} from '../swr.js';
@@ -175,6 +176,7 @@ export function showContact({redraw = false} = {}) {
       if (kept || painted) return;
       painted = true;
       loadProposals();   // the empty boxes, filled in from the CV for you to check (contact-proposals.js)
+      showMovedNotes();
       showFacts();   // Work eligibility, Availability & compensation, Languages (details-facts.js)
       loadExperienceProfile('details');   // the voluntary survey answers (pages/experience-profile.js)
     },
@@ -219,7 +221,7 @@ export async function init() {
     show($('cv-limit-link'), false);
   });
   // Long detail cards start closed; the bar shows their summary (owner, 17 Oct 2026). Forms you fill in stay open.
-  foldProfilePanels({closed: new Set(['setting-experience-sources', 'setting-details-profile'])});   // every Profile card folds (profile-fold.js); these start closed (the voluntary surveys: optional, owner's review item 5); Work history starts open (owner, 18 Oct 2026, mockup 09)
+  foldProfilePanels({closed: new Set(['setting-experience-sources', 'setting-details-profile', 'setting-moved-notes'])});   // every Profile card folds (profile-fold.js); these start closed (the voluntary surveys: optional, owner's review item 5); Work history starts open (owner, 18 Oct 2026, mockup 09)
   initFoldBar();
   $('cvc-run').addEventListener('click', () => cvCheckAction($('cvc-run'), t('pagesExtraLabels.readingCv'), () => window.pilot.cvCheckRun(), checkOptions).then(loadCvSetting));
   $('cvc-ai-run').addEventListener('click', () => cvCheckAction($('cvc-ai-run'), t('pagesExtraLabels.reviewing'), () => window.pilot.cvCheckAi(), checkOptions));

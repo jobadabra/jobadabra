@@ -3,6 +3,8 @@
 // and the text it read there; it is applied only when a FRESH outline still has that block with that text (else nothing is lost: "changed
 // meanwhile, reload"). Never a whole-page write, so a Notion page's other blocks (📎 CV file, embeds) are never touched. Spec:
 // docs/superpowers/specs/2026-10-16-profile-tabs-mockups.md. Guarded by test/unit/main/text-outline.test.js.
+import {splitNotes} from '../renderer/notes-aside.js';
+import {savedText} from './store/text-files.js';
 import {editNotice} from '../i18n/edit-notices.js';
 import {labelledLine} from '../renderer/answers-model.js';
 import {splitMark} from '../renderer/question-kind.js';
@@ -70,17 +72,29 @@ const forgetWords = (storage, changes) => { for (const {was} of changes.filter(c
 
 const known = name => store.TEXTS.includes(String(name));
 
-export function registerTextOutlineHandlers({ipcMain, storage, DEMO, log, open = store.openStore}) {
+/** The window's calls on the saved texts (read as items, edit, delete the moved notes) -> each answers {ok, ...}; `ipcMain` gets the handlers, the texts come from the store `open` gives (demo: this Mac's files). */
+export function registerTextOutlineHandlers({ipcMain, storage, DEMO, log, open = store.openStore, copy}) {
   // Demo (look-around, screenshots): the demo folder's own files, through this Mac's adapter, whatever store the demo says it uses.
   const opened = () => (DEMO ? sqliteStore.open(storage) : open(storage));
   const shape = async (it, name, view) => ({ok: true, items: await it.page(name, view).outline(), store: it.label, link: it.textLink?.(name) || null});
-  // view {whole: true}: the screen that shows the person their own lines, a move's notes included (lib/store/sqlite.js profilePage); facts are read without.
+  // view {whole: true}: the card that shows the person a move's notes (renderer/pages/moved-notes.js; lib/store/sqlite.js profilePage); facts are read without.
   ipcMain.handle('textOutline', async (_, name, view) => {
     if (!known(name)) return {ok: false, error: `No text called ${name}`};
     try { return await shape(opened(), name, view); } catch (error) {
       log('store', 'text outline not read', {name: String(name), error: error.message});
       return {ok: false, error: error.message};
     }
+  });
+  // The person deletes the notes a move kept (pages/moved-notes.js): a backup first, then the page without the block.
+  ipcMain.handle('deleteMoveNotes', async () => {
+    try {
+      if (DEMO) return {ok: true};
+      const saved = savedText(storage, 'profile');
+      await copy(storage);
+      await opened().page('profile', {whole: true}).write(splitNotes(saved).own);
+      log('profile', 'moved notes deleted by the person');
+      return {ok: true};
+    } catch (error) { return {ok: false, error: error.message}; }
   });
   ipcMain.handle('textEdit', async (_, name, changes, view) => {
     if (!known(name)) return {ok: false, error: `No text called ${name}`};

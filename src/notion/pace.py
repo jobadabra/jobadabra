@@ -90,6 +90,11 @@ def claim(token):
         return None
 
 
+def calm_of(token):
+    """Until when (ms) every process waits; 0 when no 429 was told, or the file can't be read."""
+    return 0 if _standin() else _read(pace_file(token))[1]
+
+
 def calm_until(token, until_ms):
     """After a 429: every process waits until `until_ms`."""
     if _standin():
@@ -116,3 +121,11 @@ def wait_turn(token, sleep=time.sleep):
     wait = at - _now()
     if wait > 0:
         sleep(wait / 1000)
+    # Why (2 Jan 2027): with several requests in flight, one may hold its turn already when another is told to wait (429): it waits that out too.
+    while (calm := calm_of(token)) > at:
+        again = claim(token)
+        if again is None or again <= at:
+            break
+        at = again
+        if (wait := max(at, calm) - _now()) > 0:
+            sleep(wait / 1000)

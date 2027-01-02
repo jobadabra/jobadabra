@@ -41,9 +41,10 @@ test('the key is not given out, and no run of the engine gets it, a page of Noti
   assert.equal(storage.secret('NOTION_TOKEN'), 'ntn_made_up');
 });
 
-test('the kept key is asked for in two places only, and no other request to Notion leaves the engine\'s one client', () => {
+// The third: the one read after a move's switch for what was sent from Notion meanwhile (lib/notion-sent-look.js); it ends for good once it answered.
+test('the kept key is asked for in three places only, and no other request to Notion leaves the engine\'s one client', () => {
   const files = fs.readdirSync(LIB, {recursive: true}).filter(name => name.endsWith('.js')), using = files.filter(name => fs.readFileSync(path.join(LIB, name), 'utf8').includes('keptNotionKey'));
-  assert.deepEqual(using.map(name => name.replaceAll('\\', '/')).sort(), ['notion-after-move.js', 'storage.js', 'system-handlers.js']);
+  assert.deepEqual(using.map(name => name.replaceAll('\\', '/')).sort(), ['notion-after-move.js', 'notion-sent-look.js', 'storage.js', 'system-handlers.js']);
   const engine = fs.readdirSync(path.join(REPO, 'src'), {recursive: true}).filter(name => name.endsWith('.py') && /https:\/\/api\.notion\.com/.test(fs.readFileSync(path.join(REPO, 'src', name), 'utf8')));
   assert.deepEqual(engine.map(name => name.replaceAll('\\', '/')), ['notion/client.py']);
 });

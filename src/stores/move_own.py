@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..notion.client import job_code
-from . import sqlite
+from . import sqlite, sqlite_rows
 from .notion_page import named
 
 LARGEST = 10_000_000   # a file the site takes (ONE-DATABASE-API.md, Limits)
@@ -119,24 +119,27 @@ class Own:
                 safe = re.sub(r'[^\w.() -]', '-', Path(name).name)
                 place = f'{FROM_NOTION}/{named(taken, safe)}'   # two files of one name are two files
                 self._path(place).parent.mkdir(parents=True, exist_ok=True)
-                self._path(place).write_bytes(body)
+                sqlite_rows.write_whole(self._path(place), body)   # whole or not at all: a part would be kept beside the whole at the next try
                 self.files.append(place)
 
     @_from_still
     def copy(self, target, report=lambda entity, done, total: None):
         """Sends what the account lacks or has otherwise, drops what is gone here. -> how many differed: 0 says the account holds exactly this."""
         held, sent, differed = {each['name']: each['sha256'] for each in target.files.list('')}, set(), 0
-        for at, name in enumerate(list(self.files), 1):
-            try:
-                body = self._path(name).read_bytes()
-            except FileNotFoundError:   # gone since the app listed it. Not counted here, or every round would; what the account holds of it is dropped below
-                continue
-            for piece, part in pieces(name, body):
-                sent.add(piece)
-                if held.get(piece) != _sha(part):
-                    target.files.put('', piece, part)
-                    differed += 1
-            report('files', at, len(self.files))
+
+        def due():
+            for at, name in enumerate(list(self.files), 1):
+                try:
+                    body = self._path(name).read_bytes()
+                except FileNotFoundError:   # gone since the app listed it. Not counted here, or every round would; what the account holds of it is dropped below
+                    continue
+                for piece, part in pieces(name, body):
+                    sent.add(piece)
+                    if held.get(piece) != _sha(part):
+                        yield '', piece, part
+                report('files', at, len(self.files))
+
+        differed += sum(1 for _ in _send(target.files, due()))
         for name in set(held) - sent:
             target.files.delete('', name)
             differed += 1
@@ -145,6 +148,16 @@ class Own:
                 target.settings.set(key, data)
                 differed += 1
         return differed
+
+
+def _send(files, items):
+    """Puts each (app, name, bytes), several at once where the target can (server_files.py); yields once per file stored."""
+    if together := getattr(files, 'put_all', None):
+        yield from together(items)
+    else:
+        for item in items:
+            files.put(*item)
+            yield item
 
 
 def _put(path, body):
@@ -163,18 +176,23 @@ def files_here(stores, app_id):
     return sqlite.Applications.files(stores.sync.stores.applications, app_id) if hasattr(stores, 'sync') else stores.applications.files(app_id)
 
 
-def job_files_up(stores, report=lambda entity, done, total: None):
+def job_files_up(stores, report=lambda entity, done, total, **how: None, tally=None):
     """The jobs' files in the account's cache, as the account itself lists them: sends what it lacks, drops what no job has. -> how many differed."""
+    report('job_files', 0, 0, reading=True)   # listing and hashing, before the first is sent
     held = {key: sha for key, sha in stores.files.every().items() if key[0]}
     apps = stores.applications.list()
-    here = {(app['id'], name): body for app in apps for name, body, _ in files_here(stores, app['id'])}
+    here = {}
+    for at, app in enumerate(apps, 1):
+        here.update({(app['id'], name): body for name, body, _ in files_here(stores, app['id'])})
+        report('job_files', at, len(apps), reading=True)
+    if tally is not None:
+        tally.append(len(here))
     names = {app['id']: ' · '.join(filter(None, (app.get('company'), app.get('title')))) for app in apps}
     if big := [': '.join(filter(None, (names[app_id], name))) for (app_id, name), body in here.items() if len(body) > LARGEST]:
         raise TooBig(big)
     due = [key for key, body in here.items() if held.get(key) != _sha(body)]
-    for at, key in enumerate(due, 1):
-        stores.files.put(*key, here[key])
-        report('files', at, len(due))
+    for at, _ in enumerate(_send(stores.files, ((*key, here[key]) for key in due)), 1):
+        report('job_files', at, len(due))
     gone = set(held) - set(here)
     for key in gone:
         stores.files.delete(*key)

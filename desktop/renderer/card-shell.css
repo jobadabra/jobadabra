@@ -70,3 +70,9 @@ button.card-edit:hover { border-color: var(--ink-2); }
 .status-sign.is-warn { background: var(--warn); }
 .status-sign.is-bad { background: var(--bad); }
 .status-sign.is-quiet { border: 2px solid var(--line); color: var(--ink); }
+
+/* The notes a move kept (pages/moved-notes.js): the person's own words, as text, above their one Delete. */
+.moved-notes { display: grid; gap: var(--sp-1); justify-items: start; overflow-wrap: anywhere; }
+.moved-notes h4 { margin: var(--sp-2) 0 0; }
+.moved-notes p { margin: 0; }
+.moved-notes button { margin-top: var(--sp-2); }
