@@ -10,26 +10,32 @@ import {cacheFolder} from './store/server.js';
 
 const TICK_MS = 60_000, FULL_MS = 10 * 60_000, SLEPT_MS = 3 * TICK_MS;
 
-/** Reads the account in now, not at the next look: a computer that has just taken it (lib/adopt-moved.js) must not show an empty list for a minute. -> carry()'s answer. */
-export const readIn = storage => carryAll(storage, {call: engine.call, cache: cacheFolder(storage, signedIn(storage).account), moving: pause.moving});
+let running = null;   // the one carry under way, the tick's or readIn's: two never touch one cache folder
+
+/** Reads the account in now, not at the next look: a computer that has just taken it (lib/adopt-moved.js) must not show an empty list for a minute.
+ * A look already under way is waited for first. -> carry()'s answer; throws what it throws. */
+export async function readIn(storage, {carry = carryAll} = {}) {
+  while (running) await running.catch(() => {});
+  running = carry(storage, {call: engine.call, cache: cacheFolder(storage, signedIn(storage).account), moving: pause.moving});
+  try { return await running; } finally { running = null; }
+}
 
 /** Starts the looks (every minute; the first at once). Only a moved, signed-in account is asked anything, and never during a move. -> {tick}. */
 export function startAccountCarry({storage, every = setInterval, now = Date.now, call = engine.call, moving = pause.moving, carry = carryAll, changed = changedHere, log = appLog}) {
-  let busy = false, ticked = null, full = 0, failed = false;
+  let ticked = null, full = 0, failed = false;
   async function tick() {
     const at = now(), woke = ticked !== null && at - ticked > SLEPT_MS;
     ticked = at;
-    if (busy || storage.settings?.().store !== 'server' || moving() || !signedIn(storage).token) return;
-    busy = true;
+    if (running || storage.settings?.().store !== 'server' || moving() || !signedIn(storage).token) return;
     try {
       const cache = cacheFolder(storage, signedIn(storage).account);
       if (!woke && full && at - full < FULL_MS && (failed || !changed(storage, cache))) return;
       full = at;
-      const done = await carry(storage, {call, cache, moving});
+      running = carry(storage, {call, cache, moving});
+      const done = await running.finally(() => { running = null; });
       failed = done.failed.length > 0;
       if (failed) log('store', 'not all carried to the account', {failed: done.failed.length, up: done.up.length, down: done.down.length});   // counts only: a file's name can hold a company's
     } catch (error) { failed = true; log('store', 'carrying to the account stopped', {error: String(error?.code || error?.name || 'error')}); }
-    finally { busy = false; }
   }
   every(tick, TICK_MS)?.unref?.();
   tick();

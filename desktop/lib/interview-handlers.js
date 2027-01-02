@@ -118,7 +118,7 @@ export function registerInterviewHandlers(ctx) {
   });
   // Before a delete (lib/interview-copy.js): what the copy would lack, and the copy itself in a folder the person picks.
   ipcMain.handle('ivCopyInfo', async (_, what) => (DEMO ? {missing: false, accountToo: false}
-    : copyInfo(storage, what).catch(() => ({missing: false, accountToo: storage.settings().store === 'server'}))));
+    : copyInfo(storage, what).catch(() => ({missing: true, accountToo: storage.settings().store === 'server'}))));
   ipcMain.handle('ivSaveCopy', async (_, what, label) => {
     if (DEMO) return {ok: false, cancelled: true};   // the demo's interviews are made up: nothing to write, nothing to delete
     const picked = await dialog.showOpenDialog(getWindow(), {buttonLabel: String(label || ''), properties: ['openDirectory', 'createDirectory']});

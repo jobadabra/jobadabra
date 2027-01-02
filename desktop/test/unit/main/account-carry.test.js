@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {startAccountCarry} from '../../../lib/account-carry.js';
+import {readIn, startAccountCarry} from '../../../lib/account-carry.js';
 
 function setup({store = 'server', token = 'DT1.x', moving = false} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-carrywhen-')), state = {at: 1000, changed: false, failed: [], runs: 0};
@@ -47,4 +47,17 @@ test('an account that has not moved, a signed-out computer and a move in progres
     await after(60_000); await after(20 * 60_000);
     assert.equal(state.runs, 0, JSON.stringify(given));
   }
+});
+
+test('a read-in and a look never run at once, whichever starts first', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jp-carryonce-')), log = [], open = [];
+  const storage = {dir, path: name => path.join(dir, name), settings: () => ({store: 'server'}), secret: name => (name === 'JOBADABRA_DEVICE_TOKEN' ? 'DT1.x' : 'acc_made_up')};
+  const carry = who => () => { log.push(`${who} starts`); return new Promise(done => open.push(() => { log.push(`${who} ends`); done({up: [], down: [], failed: []}); })); };
+  const next = () => new Promise(done => setImmediate(done));
+  const one = startAccountCarry({storage, every: () => null, log: () => {}, changed: () => true, carry: carry('look')});
+  const read = readIn(storage, {carry: carry('read-in')});   // while the first look is still under way
+  await next(); open.shift()(); await next();
+  await one.tick();   // while the read-in is under way: nothing starts
+  open.shift()(); await read;
+  assert.deepEqual(log, ['look starts', 'look ends', 'read-in starts', 'read-in ends']);
 });

@@ -308,7 +308,9 @@ export async function remove(storage, pageId, run = pipeline.run) {
   forget(storage, `recordings/*${tagFor(pageId)}`, ...(alone ? [`recordings/*[${short}]`] : []));
   const dir = storage.path('recordings');
   let removed = 0, kept = 0, failed = 0;
-  for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (error) { if (error.code !== 'ENOENT') { failed += 1; appLog('interviews', `the recordings could not be listed: ${error.code || 'error'}`); } }
+  for (const name of names) {
     const whose = belongs(name, pageId, all.ids);
     if (whose === 'keep') kept += 1;
     if (whose !== 'delete') continue;
