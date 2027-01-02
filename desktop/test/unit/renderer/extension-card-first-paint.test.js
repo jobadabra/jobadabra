@@ -71,6 +71,7 @@ const FOLD_SETTERS = {
   'pages/always-on-choice.js': 'More under Always on: opened only for a sentence that is not on screen yet, never on a refresh with the same one',
   'pages/activity-render.js': 'only when another run is shown (dataset.for), and an empty log has nothing to open',
   'pages/nav.js': 'opens what the person asked to go to',
+  'pages/palette-busy.js': 'opens the fold around the button the person picked in ⌘K',
   'pages/strategy-cards.js': 'opens the card the person asked to go to',
   'pages/settings.js': 'opens the help the person asked for',
   'job-drawer/parts.js': 'a new message card per drawer open; the newest starts open',
