@@ -36,7 +36,7 @@ export const FILES = [
   [any('answer-chains', 'apply-runs', 'answer-schema\\.json', 'asks\\.jsonl', 'sessions\\.json', 'review-states\\.json'), GOES, 'what a form run asked and was told: answers as they were typed', SET_ASIDE],
   [any('data/pasted-page\\.txt', 'data/shared-log\\.json', 'data/reports'), COMPUTER, 'what was last pasted or reported'],
   [json('waiting-answers', 'learned-words', 'option-picks', 'menu-choices', 'misses'), GOES, 'answers in the person\'s own words', SET_ASIDE],
-  [any('before-your-details', 'backup', 'data/account', 'data/moving-home'), COMPUTER, 'older copies of the texts, and the account\'s cache'],
+  [any('before-your-details', 'backup', 'data/account', 'data/moving-home', 'data/moving-ahead'), COMPUTER, 'older copies of the texts, and the account\'s cache'],
 
   [json('config/work-rights', 'config/profile-copy', 'profile/preferences-parse', 'cv/contact-proposals', 'cv/fact-proposals', 'cv/check'), COMPUTER, 'worked out from the Profile, the answers or the CV'],
   [any('cv/match', 'cv/pdf-probe\\.html', 'cv\\.previous\\.pdf', 'draft\\.json', 'draft\\.[a-z-]+\\.json', 'profile', 'cv/[^/]+\\.html'), COMPUTER, 'a check or a draft, made again'],

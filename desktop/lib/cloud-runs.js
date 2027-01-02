@@ -6,6 +6,7 @@
 // Book: settings.cloudRuns {entries: [{run, kind, task, slot, at, state, waits?, back?, until?, jobs: [{code, url, title, company, session, stopped?, heard?, told?}]}], tries}. state: handing (no answer yet) | sent | free (the server gave it up, the jobs
 // are being released) | held (the server does it: results are owed) | filled (forms our server filled, until its copy is deleted). No page text, answer or address is logged. Guard: test/guards/safety/cloud-runs.test.js.
 
+import {sendHold} from './notion-sent-look.js';
 import {createHeldCopies} from './held-copy.js';
 import {fitBatch, sizeRefusal, withOwnAi} from './ready-batch.js';
 
@@ -79,6 +80,7 @@ export function createCloudRuns({storage, allowed, schedule, side, build, stamp,
 
   // `named`: the one job the person picked themselves, started at once (the site takes no other kind while its lock is on, api/ready-named.js).
   async function send(kind, slot, task, picked, why, waits = 0, named = false) {
+    if (!named && sendHold(storage)) return 0;   // after a move (lib/notion-sent-look.js); a job the person names is their own send
     const unsettled = await stillToStop(picked.map(job => job.code)), chosen = picked.filter(job => !unsettled.has(job.code));
     if (!chosen.length) return 0;   // a Stop of an earlier run is still to be told: that job does not go out again before it is
     const {batch} = await build(chosen), complete = new Map(batch.jobs.map(job => [job.id, job]));

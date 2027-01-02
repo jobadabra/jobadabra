@@ -59,7 +59,7 @@ test('stopped with no connection, the account is opened again later', async () =
   await moveBackToThisComputer(storage, options);
   assert.equal(standing(storage).state, 'drop');
   const later = world(storage);
-  assert.deepEqual([await finishMove(storage, {call: later.options.call}), later.calls[0][0], standing(storage)], ['done', 'drop', null]);
+  assert.deepEqual([await finishMove(storage, {call: later.options.call}), later.calls[0][0], standing(storage)], ['done', 'drop', {id: 'there', to: 'server', state: 'done'}]);   // the move there is back: what it held still holds
 });
 
 test('files that did not come down stop it, and so does a move there that is not over', async () => {
