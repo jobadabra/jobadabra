@@ -3,6 +3,7 @@
 // Guard: test/unit/main/account-carry.test.js.
 import {log as appLog} from './log.js';
 import * as pause from './moving-pause.js';
+import {carryPrepare} from './store/carry-prepare.js';
 import {carry as carryAll, changedHere} from './store/carry.js';
 import {signedIn} from './store/device.js';
 import * as engine from './store/engine.js';
@@ -31,7 +32,7 @@ export function startAccountCarry({storage, every = setInterval, now = Date.now,
       const cache = cacheFolder(storage, signedIn(storage).account);
       if (!woke && full && at - full < FULL_MS && (failed || !changed(storage, cache))) return;
       full = at;
-      running = carry(storage, {call, cache, moving});
+      running = carry(storage, {call, cache, moving, prepare: carryPrepare});
       const done = await running.finally(() => { running = null; });
       failed = done.failed.length > 0;
       if (failed) log('store', 'not all carried to the account', {failed: done.failed.length, up: done.up.length, down: done.down.length});   // counts only: a file's name can hold a company's

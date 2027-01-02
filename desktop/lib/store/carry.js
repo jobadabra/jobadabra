@@ -109,7 +109,7 @@ export function carry(storage, options) {
   return run;
 }
 
-async function carryOnce(storage, {call, cache, boards = addedBoards, moving = () => false, agreed = agreedWhole}) {
+async function carryOnce(storage, {call, cache, boards = addedBoards, moving = () => false, agreed = agreedWhole, prepare}) {
   const book = path.join(cache, BOOK), done = {files: {}, seen: {}, rows: {}, ...json(book)};
   const may = agreed(storage) === true;   // without the yes to the words that say everything goes, nothing of this computer's goes up
   const result = {up: [], down: [], failed: []};
@@ -156,6 +156,7 @@ async function carryOnce(storage, {call, cache, boards = addedBoards, moving = (
   });
   done.forgotten = forgotten(storage);
   await carryFiles(storage, {call, done, gone: done.forgotten, may, result, one});
+  if (may && prepare) await one('prepare_inputs', () => prepare(storage, {call}));   // after the files: the CV they are read from is there first
   keep();
   return result;
 }
