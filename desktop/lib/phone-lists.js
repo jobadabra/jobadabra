@@ -2,7 +2,8 @@
 // A job also carries what its posting says (1 Jan 2027, "To see all the details of a job").
 // Every field is picked by name here, never copied over with its row, so a new field of a job, a step or an application stays on this computer until somebody adds it here and to FIELDS' test.
 // Never in it: CV, letters, answers, Profile, salary wishes (a posting's own stated pay goes), e-mails and messages, notes, passwords, keys. Pure. Guard: test/unit/main/phone-lists.test.js.
-// `jobs`: saved jobs, and with fewer of them new ones up to this many; `newJobs` places for new ones are kept beyond that (chosenJobs). `copy`: bytes of the whole cut, under lib/phone-link.js MAX_COPY with room for the presses it adds. `about`: the most of one posting (the engine's own cap on a description).
+// `saved`: the most saved jobs, best match first. `jobs`: the first rows, where the new ones stand; also how many saved jobs keep their posting text. `newJobs`: the places new ones have at least (chosenJobs).
+// `copy`: bytes of the whole cut, under lib/phone-link.js MAX_COPY with room for the presses it adds. `about`: the most of one posting (the engine's own cap on a description).
 export const LIMITS = {focus: 20, jobs: 100, saved: 300, newJobs: 30, applying: 100, about: 12_000, line: 300, sentDays: 7, copy: 950_000};
 const AT_LEAST = 50;   // the digest's own default (src/digest.py MIN_DIGEST_SCORE)
 const OPEN = ['unreviewed', 'saved'], STAGES = ['filling', 'needs', 'ready', 'sent'], DAY = 86400_000;
