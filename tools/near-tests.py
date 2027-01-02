@@ -161,6 +161,26 @@ def judge(job, text, retry, node, base, say):
     return [label_of(a, n) for a, n in failed_files(job, text)] if job['files'] else [job['label']], [], []
 
 
+def close(queue, again, running, over, failed, left, undecided):
+    """Stops what still runs and files every job that did not finish. `over`: the CI job's own limit passed, so what has not run is not a failure (the Unit jobs run it)."""
+    def unrun(job):
+        return [label_of(a, n) for a, n in job['files']] or [job['label']]
+    for process, (job, output, _, retry) in running.items():
+        if retry:
+            undecided.append(job['label'])
+        elif job['required'] and not over:
+            failed.append(job['label'])
+        else:
+            left += unrun(job) if over else [job['label']]
+        stop(process)
+    undecided += [job['label'] for job in again]
+    for job in queue:
+        if job['required'] and not over:
+            failed.append(job['label'])   # past `hang` a rule test that never finished stops the push: it may be the broken one
+        else:
+            left += unrun(job) if over else [job['label']]
+
+
 def run(queue, env, node, base, deadline, hang, say, seconds, told, width=2, wall=float('inf')):
     """(failing files, files left to CI, files that timed out twice) over jobs()'s list, two workers. A job that is not required does not start or keep running past `deadline`;
     a required one only stops at `hang`. A file that timed out runs once more, alone, after the others. `told` gets the output of each failed single file, by label."""
@@ -215,24 +235,7 @@ def run(queue, env, node, base, deadline, hang, say, seconds, told, width=2, wal
                 beat += BEAT
             time.sleep(0.05)
     finally:
-        over = time.monotonic() >= wall   # the CI job's own limit: what has not run is not a failure, the Unit jobs run it
-
-        def unrun(job):
-            return [label_of(a, n) for a, n in job['files']] or [job['label']]
-        for process, (job, output, _, retry) in running.items():
-            if retry:
-                undecided.append(job['label'])
-            elif job['required'] and not over:
-                failed.append(job['label'])
-            else:
-                left += unrun(job) if over else [job['label']]
-            stop(process)
-        undecided += [job['label'] for job in again]
-        for job in queue:
-            if job['required'] and not over:
-                failed.append(job['label'])   # past `hang` a rule test that never finished stops the push: it may be the broken one
-            else:
-                left += unrun(job) if over else [job['label']]
+        close(queue, again, running, time.monotonic() >= wall, failed, left, undecided)
     return failed, left, undecided
 
 
