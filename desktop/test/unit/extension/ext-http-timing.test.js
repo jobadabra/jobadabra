@@ -37,16 +37,18 @@ test('a request under 2 s writes nothing, and the query string (job addresses) n
   assert.doesNotMatch(slow.lines.join('\n'), /private\.example|\?/);
 });
 
-test('the real CLI limiter reports a call\'s wait for a slot to the request it belongs to, per request', async () => {
+test('the real CLI limiter reports a call\'s wait for a slot to the request it belongs to, per request', async t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date']});   // clock: mocked, so the waits are exact on any machine (on a Mac runner a real 60 ms wait measured 38, 3 Jan 2027)
   const queue = slots(1), clock = {at: 0}, outcomes = [];
+  const settled = () => new Promise(resolve => setImmediate(resolve));
   const first = request('/extension/page-kind', () => queue(() => pause(60)), clock);
   const second = request('/extension/page-kind', () => queue(() => pause(10)), clock);
-  await Promise.all([first.done, second.done]);
+  await settled(); t.mock.timers.tick(60); await first.done;
+  await settled(); t.mock.timers.tick(10); await second.done;
   for (const ran of [first, second]) { clock.at = 5000; ran.res.emit('close'); outcomes.push(ran.lines.at(-1)); }
   const [a, b] = outcomes.map(line => Object.fromEntries([...line.matchAll(/(ai_\w+)=(\d+)/g)].map(([, key, value]) => [key, Number(value)])));
-  assert.ok(a.ai_queue_ms < 30 && a.ai_run_ms >= 50, `the first ran at once: ${JSON.stringify(a)}`);
-  assert.ok(b.ai_queue_ms >= 45, `the second waited behind the first: ${JSON.stringify(b)}`);
-  assert.ok(b.ai_run_ms < 50, `the second's run time excludes its wait: ${JSON.stringify(b)}`);
+  assert.deepEqual([a.ai_queue_ms, a.ai_run_ms], [0, 60], 'the first ran at once');
+  assert.deepEqual([b.ai_queue_ms, b.ai_run_ms], [60, 10], 'the second waited behind the first, and its run time excludes the wait');
 });
 
 test('the app\'s real request listener times every request, and the response is unchanged', async () => {
