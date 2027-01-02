@@ -13,6 +13,10 @@ import {readProfile} from '../../../renderer/preferences-model.js';
 import {itemsOf} from '../../../lib/profile-move.js';
 import {profileTexts} from '../../../lib/strategy-settings.js';
 import {config} from '../../../lib/hosted-search.js';
+import {localEnv} from '../../../lib/server-env.js';
+import {pageText} from '../../../lib/notion-read.js';
+import {createStorage} from '../../../lib/storage.js';
+import {openStore} from '../../../lib/store/index.js';
 
 const PAGE = '# Profile\n- City: Basel\n\n## Notes from Notion\n\n**Acme**\n\nSalary anchor: 150k\n\n### Inside\n\ntext\n\n## Languages\n- English: C1';
 const KEPT = '# Profile\n- City: Basel\n\n## Languages\n- English: C1';
@@ -60,4 +64,21 @@ test('rebuilding the strategy keeps the block, last, and takes no contact detail
   assert.match(next, /me@example\.com/);
   assert.doesNotMatch(next, /old words/);
   assert.ok(next.trimEnd().endsWith('## Notes from Notion\nEmail: recruiter@example.com\n\n### Inside\nkept'), next);
+});
+
+// Why (2 Jan 2027, Codex on #5651): form filling reads the page as flat text, which has no heading marks, so the block was not found there.
+test('the Profile a form is filled from has no moved notes, on this computer and on Notion', async () => {
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'notes-env-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
+  await openStore(storage).page('profile').write(PAGE);
+  const local = await localEnv(storage).PROFILE_TEXT;
+  assert.match(local, /City: Basel[\s\S]*English: C1/);
+  assert.doesNotMatch(local, /150k|Acme|Notes from Notion/);
+
+  const block = (type, text) => ({id: text, type, [type]: {rich_text: [{plain_text: text}]}});
+  const blocks = [block('paragraph', 'City: Basel'), block('heading_2', 'Notes from Notion'), block('paragraph', 'Salary anchor: 150k'),
+    block('heading_2', 'Languages'), block('paragraph', 'English: C1')];
+  const fetcher = async () => ({ok: true, status: 200, headers: {get: () => null}, json: async () => ({results: blocks, has_more: false})});
+  assert.equal(await pageText('t', 'p', fetcher), 'City: Basel\nLanguages\nEnglish: C1');
+  assert.match(await pageText('t', 'p', fetcher, {keepNotes: true}), /150k/);
 });
