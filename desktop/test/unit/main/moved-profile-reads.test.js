@@ -20,6 +20,7 @@ import {FILE, rightsOf} from '../../../lib/work-rights.js';
 import {tableOf} from '../../../lib/work-table.js';
 import {detailsLine} from '../../../renderer/strategy-parts.js';
 import {fakeNotion} from '../../fake-notion.js';
+import {textAsWords} from '../../../lib/store/markdown-page.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const python = process.env.JOBADABRA_CHECK_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
@@ -168,4 +169,8 @@ test('a Profile the engine wrote on Windows, with that system\'s line ends, has 
   assert.deepEqual(await all(windows), await all(mac));
   for (const {storage} of [mac, windows]) await contact.save(storage, {...await contact.read(storage), phone: '000'});
   assert.deepEqual(await all(windows), await all(mac));
+});
+
+test('a linked address after an escaped bracket on the same line is the address', () => {
+  assert.equal(textAsWords('- C1 \\[language\\], write to [a@b.c](mailto:a@b.c) or see [my work](https://example.org/w)'), '- C1 [language], write to a@b.c or see [my work](https://example.org/w)');
 });

@@ -18,11 +18,11 @@ const linesOf = text => String(text || '').split(/\r?\n/);
 // ("English: C1 \[language\]") and folds an address Notion linked ("[a@b.c](mailto:a@b.c)"). Read raw, no kind mark was seen: the work-eligibility table was
 // empty and "\[duration\]" was part of an answer. Every reader gets the words as Notion shows them; bold stays, as its readers expect it.
 const ESCAPED = /\\([\\*`[\]#>|+.)▸-])/g;
-const LINK = /\[((?:\\.|[^\]\\])*)\]\(([^)\s]*)\)/g;
+const LINK = /\\.|\[((?:\\.|[^[\]\\])*)\]\(([^)\s]*)\)/g;   // an escaped bracket first: it opens no link
 const address = text => text.replace(/^(?:mailto:|tel:|https?:\/\/)/i, '').replace(/\/$/, '').toLowerCase();
 const unescaped = text => text.replace(ESCAPED, '$1');
 /** A stored line's words: a linked address is the address, a link with a name stays as written. */
-export const asWords = text => unescaped(String(text).replace(LINK, (link, name, url) => (address(unescaped(name)) === address(url) ? name : link)));
+export const asWords = text => unescaped(String(text).replace(LINK, (link, name, url) => (name !== undefined && address(unescaped(name)) === address(url) ? name : link)));
 /** A whole stored text with its words as Notion showed them, its headings, lists and tables kept: what the AI reads. */
 export const textAsWords = text => linesOf(text).map(asWords).join('\n');
 // Bold or code around a label or value is formatting, never part of a fact (a moved Profile keeps it as Markdown).

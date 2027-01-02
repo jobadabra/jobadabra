@@ -108,9 +108,11 @@ class ApplyRunOnTheStoreTests(unittest.TestCase):
             stores = open_stores()
             app = stores.applications.create(JOB, 'Kit ready')
             stores.applications.set_section(app['id'], base.KIT_SECTION, '### Machine-readable kit\n\n```json\n{"url": "%s"}\n```' % URL)
-            stores.texts.set('profile', 'Site reliability engineer.')
+            stores.texts.set('profile', 'Site reliability engineer.\n- English: C1 \\[language\\]')   # as a move from Notion stores it
+            stores.texts.set('answers', '- E-mail: [a@b.c](mailto:a@b.c)')
             apply_run.main(['--context', URL])
-        self.assertIn('Site reliability engineer.', out.getvalue())
+        self.assertIn('Site reliability engineer.\n- English: C1 [language]', out.getvalue())
+        self.assertIn('- E-mail: a@b.c\n', out.getvalue())
         self.assertIn(f'"url": "{URL}"', out.getvalue())
         keychain.assert_called()
 

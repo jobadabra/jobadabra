@@ -13,6 +13,7 @@ import sys
 from urllib.parse import urlparse
 
 from . import apply_record
+from .plain_words import words
 from ..notion.client import job_code
 from ..notion import runs
 from ..stores import base, rules
@@ -377,8 +378,8 @@ def main(argv=None):
         print(f'# Job: {args.context} (board: {board})')
         print('\n## Kit (JSON)\n' + (json.dumps(kit, ensure_ascii=False, indent=1) if kit else
               'No kit on this job yet: draft one first (tools/prepare-top.sh or 📝 Prepare).'))
-        print('\n## Profile — CV and Preferences\n' + stores.texts.plain('profile'))
-        print('\n## Application Answers\n' + stores.texts.get('answers'))
+        print('\n## Profile — CV and Preferences\n' + words(stores.texts.plain('profile')))   # its answers go on a form: the words, not the stored marks
+        print('\n## Application Answers\n' + words(stores.texts.get('answers')))
         items = apply_record.learnings(stores, board)
         print(f'\n## Learnings from earlier runs on {board}')
         print('\n'.join(f'- {day} {company}: {text}' for day, _, company, _, text in items) or '- none yet')
