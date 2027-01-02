@@ -26,11 +26,25 @@ export const setPhoneFiller = given => { filler = given; };
 // When the person cancelled or stopped a batch holding a job (by its code): an Apply pressed on the phone before that is over (the newest decision wins); one pressed after runs.
 const offAt = new Map();
 let offAll = 0;   // Sessions' Cancel all: every press made before it
-/** The person stopped or cancelled on this computer: by job `codes`, job `urls`, or `all` (Cancel all). Kept in memory; a press made before it is over. */
+/** The person stopped or cancelled on this computer: by job `codes`, job `urls`, or `all` (Cancel all). A press made before it is over, also after a restart: noted in
+ * this computer's settings for as long as a press counts. */
 export function calledOff({codes = [], urls = [], all = false} = {}, now = Date.now()) {
+  const named = [...codes, ...urls.map(jobCode)];
   if (all) offAll = now;
-  for (const code of [...codes, ...urls.map(jobCode)]) offAt.set(code, now);
+  for (const code of named) offAt.set(code, now);
+  const storage = filler?.storage;
+  if (!storage) return;
+  try {
+    const kept = storage.settings().phoneCalledOff ?? {};
+    const jobs = Object.entries(kept.jobs ?? {}).filter(([, when]) => now - when <= APPLY_MS);
+    storage.saveSettings({phoneCalledOff: {all: all ? now : kept.all ?? 0, jobs: Object.fromEntries([...jobs, ...named.map(code => [code, now])])}});
+  } catch (error) { appLog('phone', 'stop not noted', {error: error.name}); }   // the person's Stop goes through whatever the note does
 }
+/** -> the job's press made at `at` was called off, in this run of the app or one before. */
+const wasCalledOff = (storage, code, at) => {
+  const kept = storage.settings?.().phoneCalledOff ?? {};
+  return [offAll, offAt.get(code), kept.all, kept.jobs?.[code]].some(when => when >= at);
+};
 /** -> the app can take a phone's Apply now. The copy says so to the phone (`apply: 1`). */
 export const phoneCanApply = () => !!filler?.ready();
 
@@ -42,6 +56,7 @@ export function phoneFiller({DEMO, allowanceBlock, aiNeeded, applyRunner, backgr
   // This press's own choice, never Settings': no Full automation confirmation exists for it, so the Submit gate has nothing to act on.
   const pinned = () => ({chosenAt: new Date(clock()).toISOString(), autoConfirmedAt: '', linkedinConfirmedAt: ''});
   return {
+    storage,
     ready: () => !DEMO && !twin() && !blocked() && browser(storage),
     /** -> 'yes' | 'later' (no free form slot now) | 'setup'; nothing is written. */
     can: async job => {
@@ -59,16 +74,19 @@ export function phoneFiller({DEMO, allowanceBlock, aiNeeded, applyRunner, backgr
 const urlsOf = job => (job.copies?.length ? job.copies : [job.url]);
 
 /** Whether this computer may go on with the press -> '' | 'later' | 'elsewhere' | 'sent' | what the filler said. The claim comes first: only the computer that has the press
- * spends AI on it or touches the job's hold at our site; our site is asked next, as every start and before any AI is spent (this computer may have been off while our server sent the job). */
-async function taken(filling, asked, claim, urls, owner) {
+ * spends AI on it or touches the job's hold at our site (so a hold is let go only from there on); our site is asked next, as every start and before any AI is spent (this
+ * computer may have been off while our server sent the job). */
+async function taken(filling, asked, claim, urls, owner, giveBack) {
   const can = await filling.can(asked);
   if (can !== 'yes') return can;
   const mine = await claim();
   if (mine !== true) return mine === false ? 'elsewhere' : 'later';
-  for (const url of urls) {
-    const held = await owner.claimStart(url);
-    if (held) return held === 'sent' ? 'sent' : 'later';
-  }
+  try {
+    for (const url of urls) {
+      const held = await owner.claimStart(url);
+      if (held) { await giveBack(); return held === 'sent' ? 'sent' : 'later'; }
+    }
+  } catch { await giveBack(); return 'later'; }
   return '';
 }
 
@@ -128,7 +146,7 @@ export function phoneApplyFor(storage, {call = engine.call, sessions = terminals
     if (stages.includes('Closed') || GONE.has(statuses[0])) return {why: 'closed'};
     if (stages.includes('Dismissed') || statuses.includes('Dismissed') || job.status === 'dismissed') return {why: 'dismissed'};
     if (under || stages.includes('Applying')) return {why: 'other'};   // started before, here or on another computer, and nothing Applying here shows: the computer is where to look
-    if (offAll >= at || offAt.get(job.code) >= at) return {why: 'other'};   // called off on the computer after it was pressed
+    if (wasCalledOff(storage, job.code, at)) return {why: 'other'};   // called off on the computer after it was pressed
     if (ineligible) return {why: 'eligible'};   // not eligible: nothing is filled from the phone; the computer shows why, and there they may still apply
     return {found};
   };
@@ -145,8 +163,8 @@ export function phoneApplyFor(storage, {call = engine.call, sessions = terminals
     const urls = urlsOf(job), giveBack = () => Promise.all(urls.map(url => owner.give(url))).catch(() => {});
     const asked = {url: job.url, title: job.title || '', company: job.company || ''};
     let not;
-    try { not = await taken(filling, asked, claim, urls, owner); } catch { not = 'later'; }
-    if (not) { if (not !== 'elsewhere') await giveBack(); return not; }
+    try { not = await taken(filling, asked, claim, urls, owner, giveBack); } catch { not = 'later'; }
+    if (not) return not;
     not = await readied(filling, {...job, kit: job.kit === true || first.found.kit});   // it takes a while, so all is looked at again after it
     if (not) { await giveBack(); return not; }
     try {

@@ -173,3 +173,11 @@ test('a job our server already sent costs no AI, and one not filled after all is
   const given = [], no = world({kit: {ok: false}, owner: {claimStart: async () => '', give: async url => given.push(url)}});
   assert.deepEqual([await no.apply(JOB, NOW + 100), given], ['other', [JOB.url]]);
 });
+test('a Stop is still a Stop after a restart, and a press this computer never claimed leaves the job\'s hold alone', async () => {
+  const kept = {phoneCalledOff: {all: 0, jobs: {c7: NOW + 500}}}, storage = {settings: () => kept};
+  const restarted = phoneApplyFor(storage, {call: async () => null, sessions: {byUrl: () => null}, started: async () => false, now: () => NOW, marks: {has: () => false, add: () => {}}});
+  assert.equal(await restarted({...JOB, code: 'c7'}, NOW + 400), 'other');
+  const given = [], owner = {claimStart: async () => '', give: async url => given.push(url)};
+  for (const [more, claim] of [[{can: 'later'}, undefined], [{}, async () => 'unknown']]) await world({...more, owner}).apply(JOB, NOW + 600, claim);
+  assert.deepEqual(given, []);
+});
