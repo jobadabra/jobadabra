@@ -30,8 +30,10 @@ export const namelessError = (error, kind = '') => (OURS.test(String(error)) || 
 const THEIRS = /^(?:not checked: |AI limit reached\b|\d+ job\(s\) not (?:scored|read by AI)\b.*(?:key was refused|limit was reached|signed out))/i;
 // Also theirs (2 Jan 2027, Sentry 7S, 7A, 72): a plan signed out or no AI set up, told by a fill or a stopped run, and Telegram out of reach. "Not installed" stays ours: 7D was our own bug (#5476).
 const THEIRS_TOO = /^(?:(?:The AI did not answer: |AI stopped: )(?:AI answer failed: )?(?:(?:Claude Code|Codex|Antigravity) is not signed in\b|AI is not set up on this Worker\b)|Telegram could not be reached, so\b)/;
+// And the engine's "Warning: … by Claude (Claude Code is not signed in)" lines, where a step goes on without the AI (3 Jan 2027, Sentry APP-7X).
+const THEIRS_STEP = /^job [a-z ]+? not [a-z ]+? by [A-Za-z ]+\((?:Claude Code|Codex|Antigravity) is not signed in\)/;
 /** Whether a report ({warning} of the engine's run) is about the person's own key, plan, credit, sign-in or connection: true = Sentry is not told. False for any other kind or words. */
-export const personsOwn = (kind, fields = {}) => kind === 'run_warning' && [THEIRS, THEIRS_TOO].some(theirs => theirs.test(String(fields.warning || '')));
+export const personsOwn = (kind, fields = {}) => kind === 'run_warning' && [THEIRS, THEIRS_TOO, THEIRS_STEP].some(theirs => theirs.test(String(fields.warning || '')));
 // A pause the app keeps as planned: a site asked us to slow down and is left alone for now (src/sources/linkedin_guest.py SAID, desktop/lib/linkedin-headless.js). Why (D17, Sentry 6X): it was told as a "New error".
 const PLANNED = /\basked us to slow down: left alone for now\b|^\d+ job\(s\) waiting, none scored yet: they are scored next$/i;   // the second: the scoring queue starts after this search (lib/pipeline-tasks.js scoredNext, Sentry 76)
 /**

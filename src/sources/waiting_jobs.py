@@ -121,7 +121,9 @@ def judge(db, search, now, out=print, land=None, keep=None):
     answered = {job['url'] for job in jobs if feeds.judged_title(job['title']) is not None and not unasked(job)}
     # The AI's yes only, never the role words: a title it has not answered stays waiting (tests/unit/sources/test_titles_ai_first.py).
     fitting = [job for job in jobs if feeds.judged_title(job['title']) is True]
-    feed_places.place_jobs(fitting, chosen=True)
+    if feed_places.place_jobs(fitting, chosen=True) is False:
+        # Why (3 Jan 2027, Sentry APP-7X): signed out, titles answered earlier were kept and the place call failed, so three searches dropped a job nobody was asked about.
+        answered -= {job['url'] for job in fitting if feeds.place_of(job) is None}
     # A location that names no town (only a country): the posting's own words say where the job is, before it is listed.
     # Why (12 Nov 2026, Tallinn proof on this branch): 8 jobs located "Estonia" were listed by the queue; their postings, read after, put none of them in the person's places.
     vague = [job for job in fitting if feeds.place_of(job) == 'vague' and job.get('description')]
