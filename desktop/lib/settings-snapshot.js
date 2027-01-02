@@ -113,10 +113,10 @@ export const SKIP = {
   reports: ['firstSearchTracked', 'telemetry', 'telemetryHealthAt', 'telemetryId', 'telemetryLooks', 'telemetryRuns'],
   // A mark of when something ran, was asked, told or offered: no choice of the person's.
   marks: ['accountCheck', 'accountLeft', 'accountMoved', 'afterImport', 'aiEngineOffered', 'ownNumber', 'alwaysOnAsk', 'alwaysOnAsked', 'answerClarityRubric', 'asks', 'autoCheck', 'autoPrepTried', 'boardNewsAt', 'cvAddedAt', 'detailsKindsAt', 'detailsNotesAt', 'detailsTidy', 'deviceProof',
-    'eligibilityFold', 'eligibilityOlder', 'emailConsentAsked', 'employersSyncedTo', 'factAsksDay', 'factsMovedFor', 'factsWaiting', 'fewJobsNudgedFor', 'fewJobsTelegramAt', 'gapsMovedAt',
+    'eligibilityFold', 'eligibilityOlder', 'emailConsentAsked', 'employersSyncedTo', 'factAsksDay', 'factsMoveFailed', 'factsMovedFor', 'factsWaiting', 'fewJobsNudgedFor', 'fewJobsTelegramAt', 'gapsMovedAt',
     'gapsTidy', 'gmailOffer', 'importedAt', 'insightRetry', 'installSourceAsked', 'installedTwiceAsked', 'intelCoverageAt', 'intelSnapshotDay', 'jobsAskFor', 'lastBackupAt', 'lastBackupFile', 'restoresSeen', 'lastInsightAt',
     'lastMailAt', 'lastMailOkAt', 'mailAfterSend', 'sentJobs', 'owedSends', 'lastRunVersion', 'lastScoutAt', 'lastSearchAt', 'linkedinScheduledAt', 'lastSearchOk', 'lastSearchStartedAt', 'searchRetries', 'lastStartedVersion', 'leaveAsked', 'mailAutomationOnAt',
-    'mailSkippedAt', 'mailWasConnected', 'mailPressesWritten', 'mailRowsAppOff', 'notificationsHintAt', 'mailRowsPressed', 'mailRowsSettled', 'missingFactsOffered', 'nextStep', 'notifyEmailAt', 'notifyOffer', 'onboarding', 'ownKeyHintSeen', 'planWarned',
+    'mailSkippedAt', 'mailWasConnected', 'serverMove', 'mailPressesWritten', 'mailRowsAppOff', 'notificationsHintAt', 'mailRowsPressed', 'mailRowsSettled', 'missingFactsOffered', 'nextStep', 'notifyEmailAt', 'notifyOffer', 'onboarding', 'ownKeyHintSeen', 'planWarned',
     'profileMovedAt', 'ready', 'refusedCheckWaiting', 'refusedIncognitoWaiting', 'refusedOffer', 'reminded', 'reportedFailures', 'reportsSent', 'runsSyncedTo', 'scoutDefaultPinned',
     'searchChangedAt', 'setupFurthest', 'setupLeft', 'shareEmployersChosen', 'siteTokenWait', 'storeTextsWin', 'surveyTidy', 'surveyTries', 'tailorOffer', 'unsureMessageAt', 'updateCheckFailedAt', 'updateFoundSent', 'updateTold', 'updateTried',
     'waitingMessageAt', 'windowBackAt', 'windowSeenAt', 'wizardStep', 'workRightsMovedAt', 'workspaceReady'],
@@ -126,7 +126,7 @@ export const SKIP = {
   // Working state the app keeps for itself (queues, caches, a run's progress, an engine's last check): told by its own events, not a switch.
   workingState: ['sendWords', 'aiKeyRejected', 'aiPrevious', 'answerClarity', 'antigravity', 'claudeCode', 'cloudAuto', 'cloudOne', 'cloudOneLooked', 'cloudOnly', 'cloudRunRefused', 'cloudRuns', 'codex', 'cvChange', 'cvImport', 'cvInNotion', 'cvTemplateTold',
     'cvQueueRead', 'desktopAiChanges', 'draftSections', 'escalation', 'feedbackRepliesClosed', 'importedNotion', 'lastFocusReminder', 'learningCounts', 'learningCountsDay', 'letterInNotion', 'mailPush', 'missingFacts', 'notifyJoin', 'notionMoveIn',
-    'profileConflicts', 'profileUnsure', 'checkFacts', 'contactLinkRule', 'heldCopy', 'heldSentDay', 'questionFormats', 'questionVerdicts', 'readySizeRefusals', 'refusedNeedsAllow', 'refusedNeedsIncognito', 'refusedOpenSwitch', 'refusedShowCheck', 'reportForm',
+    'profileConflicts', 'profileStuck', 'profileUnsure', 'checkFacts', 'contactLinkRule', 'heldCopy', 'heldSentDay', 'questionFormats', 'questionVerdicts', 'readySizeRefusals', 'refusedNeedsAllow', 'refusedNeedsIncognito', 'refusedOpenSwitch', 'refusedShowCheck', 'reportForm',
     'applyAll', 'scheduledApply', 'scheduledReport', 'searchReport', 'setAside', 'telegramOffset', 'trialServer', 'updateRecovery', 'viewCache', 'zoneSuggestions'],
 };
 

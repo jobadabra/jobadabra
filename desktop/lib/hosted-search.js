@@ -1,7 +1,9 @@
 // Hosted Always on, the app's side (private spec jobadabra-lab:docs/specs/2026-10-16-hosted-always-on.md §2, §4b): "Search for me every day" runs on our servers while the Mac is off.
 // The app sets the schedule (with the e-mail), pushes the profile and search settings, pulls the matches that arrived (the inbox) into this Mac's own store, and exports or deletes
 // what we hold. The install's own key (the one Free AI uses) is the only credential. Settings: settings.hostedSearch. Guard: test/unit/main/hosted-search.test.js.
+import {withoutMoveNotes} from '../renderer/notes-aside.js';
 import {backThere, flying, leftThere, nothingLeft, settle, unsure} from './account-move.js';
+import {refuseDelete} from './kept-there.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,6 +21,8 @@ import {log as appLog} from './log.js';
 import {pageText} from './notion-read.js';   // Notion-only: the Profile our servers search with, when Notion is the store (the store's index imports this file back, through the mail choices)
 import {isTwin} from './twin.js';
 import {writerHeaders} from './store-writer.js';
+import {signedIn} from './store/device.js';
+import {savedText} from './store/text-files.js';
 
 const BASE = FREE_BASE.replace(/\/api\/ai$/, '');
 const EVERY = 10 * 60 * 1000;
@@ -60,6 +64,8 @@ export const TWIN_NO_WRITE = 'The live-test twin never changes Always on on our 
 const ALWAYS_ON = /^\/api\/hosted\//;   // every Always on route, written as a pattern so a new write route is covered too
 // The account's copy takes writes from one computer: these routes also say which one this is (lib/store-writer.js).
 const WRITES_THE_COPY = /^\/api\/(store\/(?!consent)|app\/phone\/store$|hosted\/restore\/verify$)/;
+// An account moved to our database takes these writes only from its signed-in computer (jobadabra-web shared/store/only-copy.js movedWrite), so the sign-in goes with them.
+const NEEDS_SIGN_IN = /^\/api\/hosted\/(config|schedule|gmail|phone-telegram)(\/|\?|$)/;
 const twinMayNot = (route, method) => isTwin() && method !== 'GET' && ALWAYS_ON.test(route) && route !== '/api/hosted/test';
 /** One call to the site with the install key. -> {ok, ...answer} or {ok: false, status?, error}. Invariant: a twin sends no Always on write but Test. */
 export const call = (storage, route, options = {}) => ((options.method || 'GET') === 'GET' ? ask(storage, route, options) : flying(storage, ask(storage, route, options)));   // a write is waited for before this computer changes accounts
@@ -71,8 +77,9 @@ async function ask(storage, route, {method = 'GET', body, fetcher = globalThis.f
   const testNo = handOverRefusal(body);   // the cloud test sends our own form only, looked at here, the last step before the site
   if (testNo) return {ok: false, error: testNo};
   try {
+    const device = method !== 'GET' && NEEDS_SIGN_IN.test(route) ? signedIn(storage).token : '';
     const send = async () => {
-      const response = await fetcher(`${BASE}${route}`, {method, headers: {...siteHeaders(storage, key), ...(WRITES_THE_COPY.test(route) ? writerHeaders(storage, {machine}) : {}), 'Content-Type': 'application/json', ...headers}, ...(body ? {body: JSON.stringify(body)} : {})});
+      const response = await fetcher(`${BASE}${route}`, {method, headers: {...siteHeaders(storage, key), ...(WRITES_THE_COPY.test(route) ? writerHeaders(storage, {machine}) : {}), 'Content-Type': 'application/json', ...headers, ...(device ? {'x-account-device': device} : {})}, ...(device ? {redirect: 'error'} : {}), ...(body ? {body: JSON.stringify(body)} : {})});
       const text = await response.text();
       return {response, json: (() => { try { return JSON.parse(text); } catch { return {}; } })()};
     };
@@ -106,7 +113,7 @@ export async function config(storage, {fetcher} = {}) {
   const read = name => { try { return fs.readFileSync(storage.path(name), 'utf8'); } catch { return ''; } };
   let search = {};
   try { search = JSON.parse(read('config/search.json')); } catch { /* none yet: the wizard saves it before this step */ }
-  const profile = notionInUse(storage) ? await pageText(storage.secret('NOTION_TOKEN'), storage.settings().notionIds.NOTION_PROFILE_PAGE_ID, fetcher) : read('profile.md');
+  const profile = notionInUse(storage) ? await pageText(storage.secret('NOTION_TOKEN'), storage.settings().notionIds.NOTION_PROFILE_PAGE_ID, fetcher) : withoutMoveNotes(storage.settings().store === 'server' ? savedText(storage, 'profile') : read('profile.md'));
   return {search, profile, cv: ''};
 }
 // The job boards the person added go with the search while Always on is on, and are deleted with the rest (owner, 15 Dec 2026; src/hosted_run.py _boards).
@@ -210,6 +217,8 @@ export async function noAccountThere(storage, {fetcher, key} = {}) {
 // account store included; until then it is owed and tried again at the next start.
 // A late one leaves what was chosen since, and names it: `kept` ['copy', 'alwaysOn']. Then nothing is owed any more, and nobody is told "deleted".
 async function erase(storage, {again = false, ...options}) {
+  const refused = refuseDelete(storage);
+  if (refused) return refused;
   const which = await settleAccount(storage, options, {atOnce: true});
   if (which === 'moved') return {ok: false, stored: true};   // the copy there is another computer's: this was not meant for it
   // Told again, or pressed again while an ask is still open: the first press's time, so what was chosen since stays. With Always on visibly on, the question was asked anew.
@@ -229,6 +238,8 @@ async function erase(storage, {again = false, ...options}) {
     leftThere(storage);
     return again ? {ok: true, nothing: true, unreachable: true, left: true} : {ok: false, partly: true, unreachable: true, left: true};
   }
+  // Refused because the account's data has moved to our servers (or is moving): nothing is owed, or the delete would run by itself once the data is back.
+  if (gone.status === 409) { save(storage, {deleteOwed: false, deleteAskedAt: 0}); return {ok: false, error: gone.error}; }
   if (!gone.ok) { owe(); return gone; }
   if (!kept.includes('alwaysOn')) await call(storage, '/api/hosted/schedule', {method: 'PUT', body: {on: false}, ...options});
   off({copiedAt: '', ...(gone.everything === true ? {deletedAt: new Date().toISOString()} : {})});

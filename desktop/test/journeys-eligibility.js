@@ -108,3 +108,21 @@ test('scenario: a shared list says "Exercise Submission (Shared URL)" is your we
   assert.deepEqual(await keysFor(storage, [box], {client, aliases: shared}), {[box]: ''});
   assert.deepEqual(await forExtension(storage, {fetcher: async () => { throw new Error('offline'); }}), []);
 });
+
+// Why (2 Jan 2027, the first account moved from Notion): the move stores "[per country]" as "\[per country\]"; read raw, every row of the table was lost, so a form asked again or an EU nationality answered over a stricter row.
+test('scenario: the data was moved from Notion: a form is still answered from the saved rows, a stricter row before the nationality, and nothing is asked again', async () => {
+  const {answerForm} = await import('../shared/app-core/extension.js'), {openStore} = await import('../lib/store/index.js'), {workTable, askCountries} = await import('../lib/base-facts.js');
+  const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-moved-journey-')), {encrypt: v => v, decrypt: v => v});
+  storage.saveSettings({store: 'sqlite', telemetry: false});
+  await openStore(storage).page('profile').write(['## 🛂 Work eligibility', '', '- Nationality: Norway \\[per country\\]', '- EU / EEA + Switzerland: no, needs sponsorship \\[per country\\]', '- Canada: no, needs sponsorship \\[per country\\]', ''].join('\n'));
+  const asked = [], fill = async (country, code) => {
+    const field = {field: 'q', label: `May you work in ${country} without sponsorship?`, type: 'radio', options: ['Yes', 'No'], required: true};
+    const reply = {stop_reason: 'end_turn', usage: {billing: 'subscription'}, content: [{type: 'text', text: JSON.stringify({eligible: true, eligibility_note: '', pay_asks: [], start_asks: [],
+      permit_asks: [{field: 'q', asks: 'work_right', countries: [code], searched: false, yes: 'Yes', no: 'No'}], answers: [{field: 'q', note: '', value: 'Yes', confidence: 'high', category: 'knockout', use: 'fill', fact: 'work_permit', link_box: 'none', declares: 'none', source: ''}]})}]};
+    const {answers: [answer]} = await answerForm({PROFILE_TEXT: '', ANSWERS_TEXT: '', CV_FACTS_TEXT: '', WORK_TABLE: await workTable(storage), onUnknownCountries: codes => { asked.push(...codes); return askCountries(storage, codes); },
+      store: {findJob: async () => null, kit: async () => null}}, {url: 'https://forms.example.test/a', fields: [field]}, {messages: {create: async () => reply}});
+    return [answer.value, answer.use];
+  };
+  assert.deepEqual([await fill('Canada', 'CA'), await fill('Germany', 'DE')], [['No', 'fill'], ['No', 'fill']], 'the saved rows answer, not the AI\'s "Yes"');
+  assert.deepEqual(asked, []);
+});

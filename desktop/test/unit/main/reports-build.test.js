@@ -40,3 +40,10 @@ test('a field the site did not keep after its tries is reported, with the shape 
     ['Current company', 'the site did not keep it after its tries: left for you', 'input:shown:0opts:-:empty'],
     ['Start date', 'answer given, but the field did not take it', undefined]]);
 });
+
+test('a menu report says how long it waited and how many choices it saw, as whole numbers only', () => {
+  const run = {url: 'https://jobs.example.com/1', debug: {version: '0.9.990'},
+    trace: [{label: 'Location', reason: 'dropdown clicked, but no option matched (2.6 s)', waited_ms: 2600, seen: 0},
+      {label: 'Country', reason: 'dropdown clicked, but no option matched (1.0 s)', waited_ms: 'Zurich', seen: ['Zurich']}]};
+  assert.deepEqual(build(run).fields.map(field => [field.label, field.waited_ms, field.seen]), [['Location', 2600, 0], ['Country', undefined, undefined]]);
+});

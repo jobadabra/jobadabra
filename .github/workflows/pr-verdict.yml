@@ -8,7 +8,7 @@ run-name: ${{ inputs.sha && format('PR verdict · asked by run {0}', inputs.ende
 # No per-branch queue or timed re-read; pending probes stop at the first truly live run. workflow_run uses main's copy.
 # Why (30 Oct 2026, owner, "One writer"): ~21 writers x ~24 calls spent 5,000 REST calls/hour; green PRs stayed pending (#2609/#2605/#2598/#2593).
 # Why (28 Oct 2026, owner): "a PR is red only when its diff broke it"; proven main/health failures are grey, score values informational.
-# Budget (owner's yes, 26 Oct 2026): CI-changing PR checks get 10 min; "Count running time only" (27 Oct): union job spans exclude queue waits (#2215).
+# No time budget (owner, 2 Jan 2027): how long the checks ran never turns the verdict red.
 on:
   schedule:
     - cron: '*/10 * * * *'

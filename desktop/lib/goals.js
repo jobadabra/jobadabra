@@ -6,7 +6,8 @@
 import {GOAL_ROWS, applyGoal} from '../renderer/markdown-edit.js';
 import * as notion from './notion.js';   // Notion-only: a goal's own table row or line on the Notion Profile page
 import {notionInUse} from './notion-gate.js';
-import {TEXT_FILES} from './store/text-files.js';
+import {openStore} from './store/index.js';
+import {savedText, TEXT_FILES} from './store/text-files.js';
 
 export const GOALS = Object.keys(GOAL_ROWS);
 const HEADING = 'Confirmed during setup';
@@ -39,7 +40,8 @@ export async function setGoal(storage, key, value, {fetcher, lib = notion} = {})
   if (!text) throw new Error('Write a value first');
   const token = storage.secret('NOTION_TOKEN'), page = storage.settings().notionIds?.NOTION_PROFILE_PAGE_ID;
   if (!notionInUse(storage) || !token || !page) {   // the Profile is kept on this Mac (trying, or the store there)
-    storage.writeText(TEXT_FILES.profile, applyGoal(storage.readText(TEXT_FILES.profile) || '', key, text));
+    const next = applyGoal(savedText(storage, 'profile'), key, text);
+    if (storage.settings().store === 'server') await openStore(storage).page('profile').write(next); else storage.writeText(TEXT_FILES.profile, next);
     return {ok: true, where: 'local'};
   }
   const tree = await lib.pageTree(token, page, fetcher, {cache: false});

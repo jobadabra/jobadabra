@@ -4,6 +4,8 @@ import '../i18n/account-devices.js';
 import '../i18n/screens-helpers.js';
 import {getLocale, t} from '../i18n/index.js';
 import {log as appLog} from './log.js';
+import {dropStoppedMove} from './drop-stopped-move.js';
+import {registerAccountSync} from './account-sync-handlers.js';
 import * as device from './store/device.js';
 import * as engine from './store/engine.js';
 
@@ -12,6 +14,9 @@ const DEMO_DEVICES = [
   {id: 'demo-2', kind: 'iphone', name: 'Demo iPhone', added: '2026-12-20T18:00:00Z', seen: '2026-12-31T19:00:00Z', this: false},
   {id: 'demo-3', kind: 'mac', name: 'Office computer', added: '2026-11-11T10:00:00Z', seen: '2026-11-30T10:00:00Z', this: false},
 ];
+
+// What the account store still has to send; null with no account store chosen.
+const syncState = async storage => (storage.settings().store === 'server' ? engine.call(storage, 'sync', 'state') : null);
 
 // The account store's copy on this computer goes with the sign-in (src/stores/server_signout.py); with no account store chosen there is none.
 const dropCopy = async storage => { if (storage.settings().store === 'server') await engine.call(storage, 'sync', 'forget'); };
@@ -30,19 +35,21 @@ function refusal({status, error}) {
  * Registers accountDevices -> {signedIn: false, offered} or {signedIn: true, ok, devices}; accountDeviceSignOut(id) -> {ok, cancelled?, self?, message?};
  * accountSignIn('start', {email}) -> {ok, ask, minutes} and accountSignIn('verify', {email, code, ask}) -> {ok} (either: {ok: false, message, devices?}).
  */
-export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storage, calls = device, drop = dropCopy}) {
+export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storage, calls = device, drop = dropCopy, dropHalf = dropStoppedMove, state = syncState}) {
+  registerAccountSync({DEMO, dialog, getWindow, ipcMain, storage});
   const leave = async () => {
     try { await drop(storage); } catch (error) { appLog('account', 'the copy on this computer was not removed', {error: error.message}); return false; }
     storage.setSecret('JOBADABRA_DEVICE_TOKEN', '');
     return true;
   };
   const current = async () => {
-    if (DEMO) return process.env.JOBADABRA_DEMO_SIGNIN ? {signedIn: false, offered: true} : {signedIn: true, ok: true, devices: DEMO_DEVICES};
+    if (DEMO) return process.env.JOBADABRA_DEMO_SIGNIN ? {signedIn: false, offered: true} : {signedIn: true, ok: true, devices: DEMO_DEVICES, ...(process.env.JOBADABRA_DEMO_SYNC && {sync: {waiting: 3, refused: 2, notHere: false}})};
     if (!calls.signedIn(storage).token) return {signedIn: false, offered: await calls.offered(storage)};
     const got = await calls.list(storage);
     // Signed out from another device: the copy goes, then the token, and the sign-in comes back. A site that is only busy (503) changes nothing.
     if (got.status === 401 && got.error === 'signed out' && await leave()) return {signedIn: false, offered: await calls.offered(storage)};
-    return {signedIn: true, ok: got.ok, devices: got.ok ? got.devices : []};
+    const sync = await state(storage).catch(() => null);
+    return {signedIn: true, ok: got.ok, devices: got.ok ? got.devices : [], ...(sync && {sync: {waiting: sync.waiting, refused: sync.refused, notHere: !!sync.not_here}})};
   };
   ipcMain.handle('accountSignIn', async (_, step, body = {}) => {
     if (DEMO) return {ok: false, message: t('accountDevices.offline')};
@@ -65,6 +72,7 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
     }
     if (DEMO) return {ok: true, self: found.this};
     if (found.this) {
+      await dropHalf(storage).catch(() => {});   // while still signed in: after a new sign-in this computer is another device to the account
       try { await drop(storage); } catch { return {ok: false, message: t('accountDevices.signOutFailed')}; }
       let told = false;
       try { ({told} = await calls.signOut(storage)); } catch (error) { appLog('account', 'the sign-out was not sent', {error: error.name}); }

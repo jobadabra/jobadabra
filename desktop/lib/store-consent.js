@@ -2,6 +2,7 @@
 // On in the app (JOBADABRA_SERVER_STORE=0 turns it off), but only for the accounts our site opens it to: today the owner's alone (site STORE=owner, STORE_OWNER_ACCOUNT). For anyone else it answers "not open": never asked, nothing sent.
 // Invariants: a yes counts here only after the site kept it and only for these words' version;
 // a withdrawal counts here at once and is told to the site until it confirms. Spec: private jobadabra-web docs/superpowers/specs/2026-12-30-server-store-design.md. Guard: test/unit/main/store-consent.test.js.
+import {refuseDelete} from './kept-there.js';
 import {leftThere, movedUnseen, nothingLeft, unsure} from './account-move.js';
 import {registerDevice} from './device-proof.js';
 import * as hosted from './hosted-search.js';
@@ -13,7 +14,7 @@ const ANSWER_MS = 8000;   // as long as a Send waits for the site's lock
 const HELD_MS = 4000;   // how long a delete waits to hear whether it takes a copy too (held)
 /** The version of the approved words this app shows. A changed word is a new version. */
 export const WORDS_VERSION = 3;
-/** The words that say EVERYTHING goes to our servers, private answers and recorded calls too (renderer/move-data.js; owner, 1 Jan 2027). Asked only before the move of the data, which comes later: nothing gives this yes yet.
+/** The words that say EVERYTHING goes to our servers, private answers and recorded calls too (renderer/move-data.js; owner, 1 Jan 2027). Asked only before the move of the data (lib/server-move.js).
  *  A yes to them covers the copy's words too; a yes to the copy's words never covers these. The site takes them only once it says `whole` (its privacy page then says the same). */
 export const WHOLE_WORDS = 4;
 const yesVersion = theirs => (theirs.agreed !== true ? 0 : theirs.agreedVersion === WHOLE_WORDS ? WHOLE_WORDS : WORDS_VERSION);
@@ -95,6 +96,7 @@ export const yesKept = storage => !!kept(storage).yes;
 /** Tells the site a take-back it has not confirmed -> 'told' (or nothing was owed), 'kept' (told, and our site kept a newer copy), 'unreachable' (a 401, and the site has no account for this computer: the debt ends, and nothing is called deleted), or 'owed'.
  *  A 401 may only mean an unregistered secret (lib/device-proof.js), so the computer registers and asks once more before it gives up. */
 async function payBack(storage, options) {
+  if (refuseDelete(storage)) return 'told';   // nothing is owed for data that is kept there
   const asked = kept(storage).owed;
   if (!asked) return 'told';
   if (unsure(storage)) return 'owed';
@@ -105,6 +107,8 @@ async function payBack(storage, options) {
     if (registered === 'registered') told = await tell();
     never = told.status === 401 && ['registered', 'refused'].includes(registered) && await hosted.noAccountThere(storage, options);
   }
+  // Refused because the account's data has moved to our servers (or is moving): nothing is owed, or the take-back would delete by itself once the data is back.
+  if (told.status === 409) { keep(storage, {owed: 0, there: true}); return 'moved'; }
   // Also settled by a yes given since (`kept`): the look right after takes it over. This answer is for that withdrawal only.
   if ((told.ok || never) && kept(storage).owed === asked) keep(storage, {owed: 0, there: !!told.kept?.length});
   if (kept(storage).owed) return 'owed';
@@ -192,6 +196,8 @@ export async function give(storage, {version = WORDS_VERSION, ...options} = {}) 
 /** Taken back: gone here at once, then told to the site (again later when it does not answer). -> {ok: true} when the site confirmed. */
 export async function withdraw(storage, options = {}) {
   if (!usable()) return {ok: false, error: 'not available'};
+  const refused = refuseDelete(storage);
+  if (refused) return refused;
   if (movedUnseen(storage)) return {ok: false, stored: true};   // pressed on a card drawn before this computer changed accounts
   // "Try again" is the same ask and keeps its time, so a copy agreed to since stays; with a yes on show it is a new one.
   const {yes, owed} = kept(storage);
@@ -201,5 +207,6 @@ export async function withdraw(storage, options = {}) {
   forgetPhones(storage);
   forgetCopied(storage);
   const paid = await payBack(storage, options);
+  if (paid === 'moved') { keep(storage, {yes}); return {ok: false, stored: true}; }   // nothing was taken back: the yes stands, as our site holds it
   return {ok: paid === 'told' || paid === 'kept', ...(paid === 'kept' ? {kept: true} : {}), ...(paid === 'unreachable' ? {left: true} : {})};
 }

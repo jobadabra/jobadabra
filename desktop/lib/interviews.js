@@ -13,6 +13,7 @@ import {log as appLog} from './log.js';
 import * as pipeline from './pipeline.js';
 import {saidLine} from './pipeline-lines.js';
 import {errorLineOf} from './run-failure.js';
+import {forget} from './store/forgotten.js';
 import {byStore} from './store/words.js';
 import {writePrivate} from './private-file.js';
 
@@ -114,6 +115,7 @@ export function discard(storage, id, {keepRecording = false, pageId = null} = {}
     const call = meta.callFile && path.join(folder(storage, id), meta.callFile);
     if (call && fs.existsSync(call)) fs.renameSync(call, target.replace(/\.[^.]+$/, ' (call audio, 16 kHz s16le).pcm'));
   }
+  if (fs.existsSync(folder(storage, id))) forget(storage, `${DRAFTS}/${cleanId(id)}/`);   // the account's copy of the draft goes too; what was just moved to recordings/ goes up under its new name
   fs.rmSync(folder(storage, id), {recursive: true, force: true});
 }
 
@@ -301,6 +303,9 @@ export async function remove(storage, pageId, run = pipeline.run) {
   if (!all.ok || !Array.isArray(all.ids)) return {ok: false, error: all.error, detail: all.detail};
   const result = await notionCall(storage, ['delete', pageId], run);
   if (!result.ok) return result;
+  // Also a recording only the account holds (made on another Mac), under either tag; the short one only when it can mean no other interview (belongs).
+  const short = String(pageId).replace(/-/g, '').slice(0, 8), alone = all.ids.filter(each => String(each).replace(/-/g, '').startsWith(short)).length === 1;
+  forget(storage, `recordings/*${tagFor(pageId)}`, ...(alone ? [`recordings/*[${short}]`] : []));
   const dir = storage.path('recordings');
   let removed = 0, kept = 0, failed = 0;
   for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {

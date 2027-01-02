@@ -32,6 +32,12 @@ export function createStorage(dir, crypto) {
     try { const value = crypto.decrypt(sealed); unreadable.delete(name); return value; } catch { unreadable.add(name); return ''; }
   };
 
+  function held(name) {
+    const twin = twinSecret(name);   // a twin's Notion token comes from its environment, never the cloned folder (lib/twin.js)
+    if (twin !== null) return twin;
+    const sealed = readJson('secrets.json', {})[name];
+    return sealed ? open(name, sealed) : '';
+  }
   return {
     dir,
     path: file,
@@ -59,12 +65,10 @@ export function createStorage(dir, crypto) {
       const all = readJson('secrets.json', {}), aside = `__unopened_${name}`;   // '__' entries are not secrets: no reader or Keychain move touches them
       if (all[name] && !all[aside] && !open(name, all[name])) writeJson('secrets.json', {...all, [aside]: all[name]});
     },
-    secret(name) {
-      const twin = twinSecret(name);   // a twin's Notion token comes from its environment, never the cloned folder (lib/twin.js)
-      if (twin !== null) return twin;
-      const sealed = readJson('secrets.json', {})[name];
-      return sealed ? open(name, sealed) : '';
-    },
+    // Why (Scout feed coverage, 1 Jan 2027): after the move to our servers a search still read the search settings in Notion and wrote them over the newer ones. Some thirty places take this key, so the one
+    // that gives it out says no: with the data on our servers nothing reaches Notion. Only the daily look whether Notion still changes, and an export with the keys, ask for it by `keptNotionKey`.
+    secret(name) { return name === 'NOTION_TOKEN' && readJson('settings.json', {}).store === 'server' ? '' : held(name); },
+    keptNotionKey: () => held('NOTION_TOKEN'),
     // Which secrets are set and usable, for the UI; never the values. One that cannot be decrypted shows as not set.
     secretsPresent: () => { const all = readJson('secrets.json', {}); return Object.fromEntries(SECRET_NAMES.map(name => [name, !!all[name] && !!open(name, all[name])])); },
     unreadableSecrets: () => [...unreadable],

@@ -3,7 +3,7 @@
 queued for a runner after every check was green.
 Why (owner, 26 Oct 2026: "How could you design such a slow and inefficient method of checking PRs?"): on #1992 two jobs only waited (pr-gate's
 "Other workflows passed" and pr-suites' wait), 43 of 206 runner-minutes of one push, while its suite jobs queued up to 17.5 min for a runner.
-Also the 10-min budget: a CI change whose own checks take longer goes red (history: 781637a, bc585e3, a7a6a9f, 7083bb7 each slowed PRs, none said by how much)."""
+No time budget (owner, 2 Jan 2027): time alone never turns the verdict red; the green text still tells the minutes."""
 import datetime
 import importlib.util
 import json
@@ -96,39 +96,16 @@ class Verdict(unittest.TestCase):
     def test_nothing_from_a_pull_request_writes_nothing(self):
         self.assertIsNone(pv.verdict([run('CI · End-to-end on Mac + Linux', event='schedule')])[0])
 
-    def test_a_ci_change_over_the_budget_goes_red_unless_its_commit_says_why(self):
+    def test_a_slow_ci_change_is_green_and_tells_its_minutes(self):
+        # Owner, 2 Jan 2027: time alone never turns the verdict red.
         slow = [run('CI · Pull request', end='2026-10-26T03:14:00Z')]
-        self.assertEqual(pv.verdict(slow, files=['desktop/renderer/app.js'])[0], 'success')
-        state, why, *_ = pv.verdict(slow, files=['.github/workflows/tests-python.yml'])
-        self.assertEqual(state, 'failure')
-        self.assertIn('10-min budget', why)
-        self.assertEqual(pv.verdict(slow, files=['tools/pr-suites.sh'], messages=['x\n\nCI-budget: one-off migration'])[0], 'success')
-        for file in ['.github/workflows/tests-python.yml', '.github/actions/free-ai-relay/action.yml', 'tools/pr-verdict.py', 'desktop/e2e/lib/plan.mjs', 'desktop/e2e/pr-suites.mjs', 'desktop/e2e/plan-run.mjs']:
-            self.assertTrue(pv.ci_change([file]), file)
-        self.assertFalse(pv.ci_change(['tools/ship.sh', 'desktop/e2e/suites/jobs.mjs']))
+        state, why, *_ = pv.verdict(slow)
+        self.assertEqual(state, 'success', why)
+        self.assertRegex(why, r'workflow\(s\) green in \d+\.\d min$')
 
-    def test_a_workflow_no_pr_runs_is_not_a_ci_change(self):
-        # #2137 went red at 11.4 min, every check green, only because it edited the users' Always On workflows (daily/scout/mail.yml: workflow_call), which no PR runs.
-        slow = [run('CI · Pull request', end='2026-10-26T03:14:00Z')]
-        always_on = ['.github/workflows/daily.yml', '.github/workflows/scout.yml', '.github/workflows/mail.yml']
-        self.assertFalse(pv.ci_change(always_on))
-        self.assertEqual(pv.verdict(slow, files=always_on)[0], 'success')
-        # Why (2 Nov 2026, owner: "A PR adding a new e2e or modifying the e2e.. should have it as a PR CI check" — "the only exception when we run e2e on the PR level"): pr-e2e-steps.yml dispatches
-        # e2e.yml for a PR that changes a step, so the e2e workflows are workflows a PR can run again. The ones no PR starts (the merge's planner, the nightly) stay no CI change.
-        for name in ['e2e.yml', 'e2e-windows.yml', 'pr-e2e-steps.yml', 'tests-python.yml']:
-            self.assertTrue(pv.ci_change([f'.github/workflows/{name}']), name)
-        for name in ['main-steps.yml', 'e2e-revert.yml']:
-            self.assertFalse(pv.ci_change([f'.github/workflows/{name}']), name)
-
-    def test_the_pr_workflows_list_is_every_workflow_a_pr_can_start(self):
-        # A pull_request trigger, or started by a workflow a PR runs (gh workflow run X, pr-suites' dispatch X, uses: ./.github/workflows/X), followed to the end. A new PR workflow fails here.
-        texts = {path.name: path.read_text(encoding='utf-8') for path in WORKFLOWS.glob('*.yml')}
-        reach = {name for name, text in texts.items() if re.search(r'(?m)^  pull_request(_target)?:|^on:.*\bpull_request\b', text)}
-        while True:
-            more = {name for name in texts if name not in reach and any(re.search(r'(?m)^[^#\n]*(\bworkflow run\s+|\bdispatch\s+|uses:\s*\./\.github/workflows/)%s\b' % re.escape(name), texts[known]) for known in reach)}
-            if not more: break
-            reach |= more
-        self.assertEqual(set(pv.PR_WORKFLOWS), reach, 'pr-verdict.py PR_WORKFLOWS: the workflows a PR can start')
+    def test_a_slow_change_with_a_red_job_stays_red(self):
+        slow = [run('CI · Pull request', end='2026-10-26T03:14:00Z'), run('CI · Tests · python', conclusion='failure', end='2026-10-26T03:20:00Z', id=2)]
+        self.assertEqual(pv.verdict(slow)[:2], ('failure', 'red: Tests · python'))
 
     def test_a_status_description_fits_github(self):
         many = [run(f'CI · workflow number {i}', conclusion='failure', id=i) for i in range(20)]
@@ -209,24 +186,6 @@ class Workflows(unittest.TestCase):
         self.assertIn('--sweep-heads', text)
         self.assertIn('--revalidate-head', text)
 
-    def test_the_budget_counts_running_time_not_the_wait_for_a_runner(self):
-        # Owner, 27 Oct 2026: "Count running time only". #2215: 12.4 min in all, its jobs waited for runners most of it; a run of 11 min stays red.
-        slow = [run('CI · Pull request', at='2026-10-27T05:00:00Z', end='2026-10-27T05:12:24Z')]
-        queued = [('2026-10-27T05:03:00Z', '2026-10-27T05:05:30Z'), ('2026-10-27T05:04:00Z', '2026-10-27T05:06:00Z'), ('2026-10-27T05:08:00Z', '2026-10-27T05:12:24Z')]
-        state, why, *_ = pv.verdict(slow, files=['.github/workflows/tests-python.yml'], spans=queued)
-        self.assertEqual(state, 'success', why)
-        self.assertIn('7.4 min running + 5.0 min waiting for runners', why)
-        long = [('2026-10-27T05:00:30Z', '2026-10-27T05:11:30Z')]
-        state, why, *_ = pv.verdict(slow, files=['.github/workflows/tests-python.yml'], spans=long)
-        self.assertEqual(state, 'failure')
-        self.assertIn('checks ran 11.0 min running', why)
-        self.assertEqual(pv.verdict(slow, files=['.github/workflows/tests-python.yml'])[0], 'failure', 'no job times read: the wall time, as before')
-
-    def test_running_minutes_count_parallel_jobs_once(self):
-        self.assertAlmostEqual(pv.running_minutes([('2026-10-27T05:00:00Z', '2026-10-27T05:04:00Z'), ('2026-10-27T05:01:00Z', '2026-10-27T05:03:00Z'),
-                                                   ('2026-10-27T05:10:00Z', '2026-10-27T05:11:00Z'), (None, None)]), 5.0)
-        self.assertIsNone(pv.running_minutes([(None, None)]))
-
 
 def job(id, name, status='completed', conclusion='success', steps=None, runner=''):
     return {'id': id, 'name': name, 'status': status, 'conclusion': conclusion if status == 'completed' else None, 'runner_name': runner,
@@ -303,9 +262,8 @@ def meta_answer(*prs):
     return json.dumps({'data': {'repository': {'object': {'associatedPullRequests': {'nodes': list(prs)}}}}})
 
 
-def gql_pr(number=7, state='OPEN', merged=None, files=('desktop/a.js',), more=False, messages=('Fix a thing',)):
-    return {'number': number, 'state': state, 'mergedAt': merged, 'headRefOid': 'abc1234', 'files': {'pageInfo': {'hasNextPage': more}, 'nodes': [{'path': f} for f in files]},
-            'commits': {'nodes': [{'commit': {'message': m}} for m in messages]}}
+def gql_pr(number=7, state='OPEN', merged=None, files=('desktop/a.js',), more=False):
+    return {'number': number, 'state': state, 'mergedAt': merged, 'headRefOid': 'abc1234', 'files': {'pageInfo': {'hasNextPage': more}, 'nodes': [{'path': f} for f in files]}}
 
 
 class TheVerdictReadsThePrInOneCall(unittest.TestCase):
@@ -318,25 +276,25 @@ class TheVerdictReadsThePrInOneCall(unittest.TestCase):
             asked.append(args); return meta_answer(*prs)
         return pv.pr_meta('o/r', 'abc1234', fake), asked
 
-    def test_one_call_gives_the_open_pr_its_files_and_messages(self):
-        (pulls, files, messages), asked = self.read(gql_pr(7, files=('a.js', 'b.py'), messages=('one', 'two')))
+    def test_one_call_gives_the_open_pr_and_its_files(self):
+        (pulls, files), asked = self.read(gql_pr(7, files=('a.js', 'b.py')))
         self.assertEqual(len(asked), 1)
         self.assertEqual(pv.open_pr(pulls), ('7', True))
-        self.assertEqual((files, messages), (['a.js', 'b.py'], ['one', 'two']))
+        self.assertEqual(files, ['a.js', 'b.py'])
 
     def test_a_merged_pr_still_gets_nothing(self):
-        (pulls, _, _), _ = self.read(gql_pr(8, state='MERGED', merged='2026-10-29T00:06:00Z'))
+        (pulls, _), _ = self.read(gql_pr(8, state='MERGED', merged='2026-10-29T00:06:00Z'))
         self.assertEqual(pv.open_pr(pulls), ('', False))
-        (pulls, _, _), _ = self.read(gql_pr(9, state='CLOSED'))
+        (pulls, _), _ = self.read(gql_pr(9, state='CLOSED'))
         self.assertEqual(pv.open_pr(pulls), ('', False))
 
     def test_with_the_open_pr_among_closed_ones_its_own_files_are_used(self):
-        (pulls, files, _), _ = self.read(gql_pr(5, state='CLOSED', files=('old.js',)), gql_pr(6, files=('new.js',)))
+        (pulls, files), _ = self.read(gql_pr(5, state='CLOSED', files=('old.js',)), gql_pr(6, files=('new.js',)))
         self.assertEqual((pv.open_pr(pulls), files), (('6', True), ['new.js']))
 
     def test_a_pr_of_over_100_files_is_read_over_rest_not_cut_short(self):
-        (pulls, files, messages), _ = self.read(gql_pr(7, more=True))
-        self.assertIsNone(files, 'a cut file list would hide a CI change from the budget check')
+        (pulls, files), _ = self.read(gql_pr(7, more=True))
+        self.assertIsNone(files, 'a cut file list would hide a file from the search pair')
 
     def test_the_log_says_how_much_of_each_quota_is_left(self):
         # Nothing logged the GITHUB_TOKEN quota: "most of it" was arithmetic from run counts. rate_limit costs no call.
@@ -368,7 +326,7 @@ if a[:2] == ['run', 'list'] and os.path.exists(os.path.join(d, 'fail-once')):   
 elif a[:2] == ['run', 'list']: out('runs.json')
 elif a[0] == 'api' and a[1] == 'graphql':
     if any('pullRequests(states:' in arg for arg in a): assert any('pullRequests(states: OPEN' in arg for arg in a)
-    out('meta.json')   # the PR's state, files and messages in one call; no REST answer for them: a call back to REST must fail the test
+    out('meta.json')   # the PR's state and files in one call; no REST answer for them: a call back to REST must fail the test
 elif a[0] == 'api' and '/actions/runs/' in a[1] and a[1].split('/')[-1].isdigit():
     rid = int(a[1].split('/')[-1]); r = next(r for r in json.load(open(os.path.join(d, 'runs.json'))) if r['databaseId'] == rid)
     print(json.dumps({'id': rid, 'head_sha': 'abc1234', 'run_attempt': r.get('attempt'), 'status': r['status'], 'conclusion': r['conclusion'], 'updated_at': r['updatedAt']}))

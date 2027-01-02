@@ -173,6 +173,15 @@ def url_key(url):
     return normalize_url((url or '').strip())
 
 
+NO_LINK = 'no-link:'
+
+
+def row_key(row):
+    """What a job's row is filed under: its link's key, or its own id while it has no link (added by hand). The row's `url` stays empty then, so nothing takes
+    it for a posting, and several such rows stay apart. A link added later becomes the key of the same row."""
+    return url_key(row['url']) or f'{NO_LINK}{row["id"]}'
+
+
 def insight_values(values):
     """An insight's values with its `fields` checked against INSIGHT_EXTRAS (KeyError on another key) and its state against
     INSIGHT_STATES (ValueError on another)."""

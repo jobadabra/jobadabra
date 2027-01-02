@@ -131,7 +131,8 @@ class KindTests(unittest.TestCase):
 
     def test_no_address_or_no_home_page_is_gone_without_asking_the_ai(self):
         for error in (ValueError('not a public web address'), http(404), http(410), urllib.error.URLError(socket.gaierror(8, 'nodename'))):
-            with self.subTest(error=error):
+            with self.subTest(error=error), mock.patch.object(careers, '_address',   # the second look-up: this name is gone, ours resolves
+                                                              side_effect=lambda host: 'ok' if host == board_check.ALWAYS_THERE else 'unresolved'):
                 self.assertEqual(self.kind(mock.Mock(side_effect=error)), 'gone')
         self.assertEqual(self.asked, [])
 

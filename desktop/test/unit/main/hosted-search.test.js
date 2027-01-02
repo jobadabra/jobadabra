@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {wizardFixture} from '../../setup-step-fixture.js';
-import {canRun, config, exportTo, listBoardsWith, pullInbox, pushConfig, state, testRead, testStart, turnOff, turnOn} from '../../../lib/hosted-search.js';
+import {call, canRun, config, exportTo, listBoardsWith, pullInbox, pushConfig, state, testRead, testStart, turnOff, turnOn} from '../../../lib/hosted-search.js';
 import {strictSetSecret} from '../../strict-set-secret.js';
 
 const FREE = 'JPF1.install-0001.tok';
@@ -191,4 +191,13 @@ test('the Test on our servers keeps the site\'s "check your notification setting
   const st = store(), s = site({'GET /api/hosted/test': {ok: true, run: {id: 'r', status: 'failed', steps: [{key: 'ai', label: 'The AI answers', state: 'ok'}, {key: 'mail', label: 'A test e-mail was sent to you', state: 'failed', note: 'No e-mail address is set.', settings: true}]}}});
   const read = await testRead(st, 'r', {fetcher: s.fetcher});
   assert.deepEqual(read.steps.map(step => [step.id, step.settings, step.line]), [['ai', false, ''], ['mail', true, 'No e-mail address is set.']]);
+});
+
+test('a signed-in computer names its sign-in on what our servers work from; reads and a computer not signed in send nothing of it', async () => {
+  const sent = [];
+  const fetcher = async (url, init = {}) => { sent.push([`${init.method || 'GET'} ${new URL(url).pathname}`, init.headers['x-account-device'] || '', init.redirect || '']); return Response.json({ok: true}); };
+  const plain = store(), signed = {...store(), secret: name => (name === 'ANTHROPIC_API_KEY' ? FREE : name === 'JOBADABRA_DEVICE_TOKEN' ? 'DT1.dev_demo.secret' : '')};
+  for (const [st, method, route] of [[signed, 'PUT', '/api/hosted/config'], [signed, 'PUT', '/api/hosted/schedule'], [signed, 'PUT', '/api/hosted/gmail'], [signed, 'DELETE', '/api/hosted/gmail/decisions'], [signed, 'DELETE', '/api/hosted/phone-telegram'], [signed, 'GET', '/api/hosted/schedule'], [signed, 'POST', '/api/hosted/test'], [plain, 'PUT', '/api/hosted/config']]) await call(st, route, {method, fetcher});
+  assert.deepEqual(sent.map(([route, token, redirect]) => [route, !!token, redirect]), [['PUT /api/hosted/config', true, 'error'], ['PUT /api/hosted/schedule', true, 'error'], ['PUT /api/hosted/gmail', true, 'error'], ['DELETE /api/hosted/gmail/decisions', true, 'error'],
+    ['DELETE /api/hosted/phone-telegram', true, 'error'], ['GET /api/hosted/schedule', false, ''], ['POST /api/hosted/test', false, ''], ['PUT /api/hosted/config', false, '']]);
 });

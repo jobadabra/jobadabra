@@ -333,7 +333,7 @@ const IN_PLACE_SINCE = '2026-10-24';   // cb46c69d: from then a tailored CV is t
  */
 export function staleTemplate(storage, code, causeGone = () => fs.existsSync(storage.path('cv.pdf')) && readFromThisPdf(storage)) {
   const record = exists(storage, code) ? load(storage, code) : null;
-  if (!record || record.inPlace) return false;
+  if (!record || record.inPlace || record.fromNotion) return false;   // fromNotion: the move brought the PDF alone; tailoring it again is a paid call nobody asked for
   const stale = record.template ? record.template === 'not-read' : String(record.createdAt || '') >= IN_PLACE_SINCE;
   return stale && causeGone();
 }
@@ -443,7 +443,9 @@ export function reviewPage(storage, record, {platform = process.platform} = {}) 
   } catch {}
   // In place: the real tailored pages with the changed lines boxed; otherwise the template with its marks.
   const pages = record.inPlace?.pages?.map((_, i) => pageFile(storage, record.job.code, i + 1));
-  const cvHtml = pages?.every(f => fs.existsSync(f)) ? pagesDocument(record, pages.map(f => pathToFileURL(f).href))
+  // Brought over by the move (src/stores/move_cvs.py): the PDF alone, with nothing to mark.
+  const cvHtml = record.fromNotion ? '<!doctype html><html><head></head><body class="review"></body></html>'
+    : pages?.every(f => fs.existsSync(f)) ? pagesDocument(record, pages.map(f => pathToFileURL(f).href))
     : render(marked, {style: style(storage), review: true, base: pathToFileURL(dir(storage) + path.sep).href});
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const changes = record.changes.map(c => `<li><b>${esc(c.where)}</b>: ${esc(c.change)}<div class="why">${esc(c.why)}</div></li>`).join('');

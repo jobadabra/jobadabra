@@ -12,6 +12,7 @@ from ..ai import interviews_review as review_blocks
 from ..notion.ledger import plain
 from . import base
 from . import notion_blocks
+from . import notion_page
 from . import notion_rows
 
 # (record field, Notion column, kind): kinds are src/stores/notion_rows.py's
@@ -129,6 +130,14 @@ class NotionInterviews:
         if not page or page.get('archived') or page.get('in_trash'):
             return None
         return self._record(page, self._body(interview_id))
+
+    whole = get   # list() leaves out the page's text (src/stores/move.py)
+
+    def left(self, row):
+        """What the person wrote on the interview's page beside its transcript and review. The job line and the headings are the app's."""
+        apart = ('Transcript', review_blocks.PLACEHOLDER)
+        found = notion_page.missing(self.tracker, row['id'], '\n'.join([row['transcript'], row['review'], *apart]))
+        return [what for what in found if not what.startswith('🔗 ')]
 
     def save(self, interview_id, fields):
         unknown = set(fields) - set(base.INTERVIEW_FIELDS)

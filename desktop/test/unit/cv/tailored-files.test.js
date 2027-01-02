@@ -7,6 +7,7 @@ import {test} from 'node:test';
 import {setLocale} from '../../../i18n/index.js';
 import {applyOne, openInChrome} from '../../../lib/apply.js';
 import * as cv from '../../../lib/cv.js';
+import {COMPUTER, sortOf} from '../../../lib/data-sorted.js';
 import {jobCode} from '../../../lib/job-code.js';
 import * as jobLetter from '../../../lib/job-letter.js';
 import {me} from '../../../lib/server-contact.js';
@@ -149,4 +150,19 @@ test('the sentence is in the app’s language, with the computer named for its s
     assert.match((await stopFor(storage, URL_, {printPdf: printer(), platform: 'darwin'})).error, /nicht mehr auf diesem Mac/);
     assert.match((await stopFor(storage, URL_, {printPdf: printer(), platform: 'win32'})).error, /nicht mehr auf diesem PC/);
   } finally { setLocale('en'); }
+});
+
+test('a CV the move brought from Notion, its PDF alone: found for its job, never tailored again by itself, and its window opens', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-moved-')), storage = {path: (...parts) => path.join(dir, ...parts)};
+  const url = 'https://jobs.example.com/roles/1', code = jobCode(url);
+  cv.save(storage, code, {job: {code, url, company: 'Acme', title: 'SRE'}, fromNotion: true, changes: [], warnings: [], model: '', createdAt: '2027-01-02T10:00:00+00:00'}, Buffer.from('%PDF moved'));
+  assert.equal(cv.forUrl(storage, url).job.code, code);
+  assert.equal(cv.staleTemplate(storage, code, () => true), false);
+  assert.match(fs.readFileSync(cv.reviewPage(storage, cv.load(storage, code)), 'utf8'), /Final CV: send this one/);
+  fs.rmSync(dir, {recursive: true, force: true});
+});
+
+test('a CV the move was cut off writing is a half-written file, which no move carries', () => {
+  assert.equal(sortOf('cv/tailored/e4273c38.pdf.private-tmp'), COMPUTER);
+  assert.match(fs.readFileSync(new URL('../../../../src/stores/move_own.py', import.meta.url), 'utf8'), /\{path\.name\}\.private-tmp/);
 });

@@ -5,7 +5,7 @@ import {install} from '../../tiny-dom.js';
 
 install();
 const {askPhoneCopy, askPhoneCopyFrom, askStore} = await import('../../../renderer/store-consent-ask.js');
-const {PHONE_COPY_WORDS, STORE_WORDS} = await import('../../../renderer/store-consent-words.js');
+const {PHONE_COPY_WORDS, PHONE_MOVED_WORDS, STORE_WORDS} = await import('../../../renderer/store-consent-words.js');
 
 function rig({open = true, said = true, kept = true} = {}) {
   const shown = [];
@@ -69,5 +69,14 @@ test('the question names which phone it means, and an Allow that is kept says so
   w.pilot.phoneStoreAccess = async () => ({ok: true, waiting: true});
   assert.equal(await askPhoneCopy('p1', {...w, waits: words => waited.push(words.title)}), true);
   assert.deepEqual(w.shown[0].lines, ['iPhone 16 Pro · Connected Dec 24']);
-  assert.deepEqual(waited, ['This iPhone will be allowed as soon as your data is there.']);
+  assert.deepEqual(waited, ['This iPhone will be allowed as soon as this computer can reach your account.']);
+});
+
+test('once the data is on our servers the phone question says so, not "copy"', async () => {
+  const w = rig({said: false});
+  w.pilot.phoneState = async () => ({moved: true, phones: []});
+  await askPhoneCopy('p1', w);
+  w.pilot.phoneState = async () => ({moved: false, phones: []});
+  await askPhoneCopy('p1', w);
+  assert.deepEqual(w.shown, [PHONE_MOVED_WORDS, PHONE_COPY_WORDS]);
 });

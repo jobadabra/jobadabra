@@ -358,7 +358,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
     spares = list(enumerate(item(board) for board in (board_yield.for_places(spare, kept, retry, dropped) if spare else [])
                             if board['host'] not in hosts))
     plans = frozenset((item[0]['host'], item[4]) for item in reads) | frozenset((item[0]['host'], item[4]) for _, item in spares)
-    taken, lock = {}, threading.Lock()   # taken: {a board's host: [(spare item, result)]} the boards read in place of it while it refused
+    taken, lock, freed = {}, threading.Lock(), []   # taken: {a board's host: [(spare item, result)]} read in place of it; freed: refused with no stand-in
     waiting = []   # boards whose read or other ways wait for the next search: the run's time is up (read_budget.past_cut)
     rounds = board_rounds.Rounds(lambda read_item, found: board_later.hand(by_turn[order.get(id(read_item), -1)], board_yield.placed(found), on_board)) if on_board is not None else None
 
@@ -398,6 +398,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
             with lock:
                 taken.setdefault(read_item[0]['host'], []).append((spare_item, result))
             name = spare_item[0]['name']
+        freed.extend([name] if result[1] in REPLACED else [])   # its place is free for a board named later
         return first
 
     def keep(read_item, result, after=None):   # after: the board this one was read in place of
@@ -463,7 +464,7 @@ def read(search, boards=None, fetch=None, now=None, is_relevant=None, dead=None,
     # each board, whose future maps to its item so it is kept as it ends (#3892)
     futures = {pool.submit(slots.carry(one_or_spare), read_item): read_item for read_item in reads}
     start = lambda board: board_later.start(item(board), reads, hosts, order, by_turn, futures, lambda read_item: pool.submit(slots.carry(one_or_spare), read_item))
-    feeders = board_later.named(later, lambda named: board_later.join(named, lambda these: board_yield.for_places(these, kept, retry, dropped), hosts, workers - len(reads), start, lambda board: board_yield.why_skipped(board, kept, retry, dropped), [read_item[0]['name'] for read_item in reads]))
+    feeders = board_later.named(later, lambda named: board_later.join(named, lambda these: board_yield.for_places(these, kept, retry, dropped), hosts, workers - len(reads) + len(freed), start, lambda board: board_yield.why_skipped(board, kept, retry, dropped), [read_item[0]['name'] for read_item in reads]))
     # Why (#3892, 12 Nov 2026; rounds 13 Nov 2026, sa): boards are kept as they end (in the list's order a slow first board held the others' titles
     # and places past the AI's time), and a board's rounds are handed as each ends (`between`, board_rounds.py: a board with six rounds never ended
     # inside a search); the boards named meanwhile (feeders) join this same loop as they start, never a second read

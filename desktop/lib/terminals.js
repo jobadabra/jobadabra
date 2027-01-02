@@ -25,9 +25,8 @@ import {assertSession} from './session-contracts.js';
 import fs from 'node:fs';
 import os from 'node:os';
 
-import {log as appLog} from './log.js';
 import path from 'node:path';
-import {writePrivate} from './private-file.js'; import {sameJob} from '../renderer/same-job.js'; import {withSend} from './send-step.js';
+import {writeSessions} from './sessions-file.js'; import {sameJob} from '../renderer/same-job.js'; import {withSend} from './send-step.js';
 
 let Headless = null;  // {Terminal, SerializeAddon}; without it the log falls back to the raw output
 try {
@@ -107,8 +106,8 @@ export async function available() {
   try { await loadPty(); return true; } catch { return false; }
 }
 
-// A session is live while its process runs; a restored or ended one is not (but can be resumed with its claudeId).
-const isLive = s => !!s.term && !s.endedAt;
+const isLive = s => !!s.term && !s.endedAt;   // live while its process runs; a restored or ended one is not (but can be resumed with its claudeId)
+/** The names of the Apply with Claude sessions still running: no move to our servers starts beside one, since it writes to Notion on its own. */ export const openApplications = () => [...sessions.values()].filter(s => (s.kind || 'claude') === 'claude' && isLive(s)).map(s => s.company || s.title || s.url);
 // Claude's asks of a session that is not running (closed with the app, ended) are frozen: with the takeover off they must not reach any screen (owner, 15 Oct 2026, "I told you a million
 // times": "Click 'Please sign in'…" and "reply continue" rows, with Tell Claude buttons). So the question and its brief are dropped and the session reads as a form session the extension drives (status done: the card follows its live tab, owner 16 Oct 2026: not "The session ended"), at the ONE
 // place every screen, list, tray and notice reads sessions from. A form session never had a Claude ask. Guard: test/unit/main/claude-asks-hidden.test.js.
@@ -287,20 +286,6 @@ const saved = s => ({
   startedAt: s.startedAt || '', endedAt: s.endedAt || null, exitCode: s.exitCode ?? null, needsYouSince: s.needsYouSince || null,
   output: s.output.length > SAVED_OUTPUT ? s.output.slice(-SAVED_OUTPUT).replace(/^[^\n]*\n/, '') : s.output,
   screen: s.mirror ? screenOf(s.mirror) : s.screen || '', cols: s.cols || 120, rows: s.rows || 32, savedAt: new Date().toISOString()});
-// A record that leaves this file leaves the app: the list is the app's only copy of a session (its transcript and
-// statistics live elsewhere, but "which sessions do I have" does not). So when a save would write *fewer* records
-// than the file already holds, the file as it stands is kept beside it as sessions.json.previous first — a session
-// that disappears (a removal, a reconciler, or a quit that saved an empty list over a hand-written record: 1 Oct
-// 2026, twice) can always be read back. Written by hand or by an older build, an unreadable file is left alone.
-function keepPrevious(next) {
-  try {
-    const onDisk = JSON.parse(fs.readFileSync(saveFile, 'utf8'));
-    if (!Array.isArray(onDisk) || onDisk.length <= next.length) return;
-    fs.copyFileSync(saveFile, `${saveFile}.previous`);
-    appLog('sessions', `kept ${onDisk.length} record(s) as sessions.json.previous before writing ${next.length}`,
-      {ids: onDisk.map(record => record.id).filter(Boolean)});
-  } catch { /* no file, or not ours: nothing to keep */ }
-}
 export function saveNow() {
   clearTimeout(saveTimer);
   saveTimer = null;
@@ -308,8 +293,7 @@ export function saveNow() {
   try {
     fs.mkdirSync(path.dirname(saveFile), {recursive: true});
     const next = [...sessions.values()].map(saved);
-    keepPrevious(next);
-    writePrivate(saveFile, JSON.stringify(next));  // output can hold form answers; written whole or not at all (lib/private-file.js)
+    writeSessions(saveFile, next);
   } catch { /* not saved this time; the next change tries again */ }
 }
 function save() {

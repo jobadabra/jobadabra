@@ -5,6 +5,7 @@
 // bullets state something the main role doesn't). The match is a meaning, so AI decides it with fixed integers the code validates.
 // Tailoring reads the bank through withExtras (extra bullets appended to a matched role, flagged `extra`) and knownText (vocabulary).
 // A cache of files on this Mac, like cv.json: rebuildable from the PDFs, which the weekly backup keeps. Guarded by test/unit/main/experience.test.js.
+import {noteRemoval} from './store/forgotten.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -141,7 +142,11 @@ export function saveLinkedin(storage, cv, match, {main = baseCv(storage), usd = 
 export function remove(storage, id) {
   const clean = safeId(id);
   if (!clean || !fs.existsSync(jsonOf(storage, clean))) return false;
-  for (const ext of ['json', 'pdf']) fs.rmSync(path.join(sourcesDir(storage), `${clean}.${ext}`), {force: true});
+  for (const ext of ['json', 'pdf']) {
+    const file = path.join(sourcesDir(storage), `${clean}.${ext}`);
+    if (fs.existsSync(file)) noteRemoval(storage, path.relative(storage.path(''), file).split(path.sep).join('/'));   // the account's copy goes too (lib/store/carry.js)
+    fs.rmSync(file, {force: true});
+  }
   return true;
 }
 

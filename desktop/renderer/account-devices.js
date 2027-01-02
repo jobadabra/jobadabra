@@ -3,6 +3,7 @@
 import {plainError} from './run-warnings.js';
 import '../i18n/account-devices.js';
 import '../i18n/screens-pages.js';
+import {syncLines} from './account-sync.js';
 import {date} from '../i18n/format.js';
 import {t} from '../i18n/index.js';
 import {el, pill, tile} from './components.js';
@@ -43,7 +44,7 @@ export function signInForm(signIn, done) {
     if (!answer.ok) return refused(answer);
     asked = answer.ask;
     code.hidden = check.hidden = false;
-    said.textContent = t('pagesDynamicProfileReady.m285', {value1: answer.minutes || 10});
+    said.textContent = t('accountDevices.codeSent', {minutes: answer.minutes || 10});
   });
   check.addEventListener('click', async () => {
     check.disabled = true;
@@ -58,17 +59,20 @@ export function signInForm(signIn, done) {
 }
 
 /** The block for what `accountDevices` answered, or null when there is nothing to show. `sign(id, button)` signs one out. */
-export function devicesBlock(state, sign, note = '', form = null) {
+export function devicesBlock(state, sign, note = '', form = null, changes = {}) {
   const offered = !state?.signedIn && state?.offered && form;
   if (!state?.signedIn && !offered && !note) return null;
   const block = el('div', 'aon-devices');
   if (offered) block.append(form);
+  block.append(...syncLines(state?.sync, changes));
   if (state?.signedIn) {
     block.append(el('b', '', t('accountDevices.title')), el('p', 'muted small', state.ok ? t('accountDevices.lead') : t('accountDevices.loadFailed')), ...state.devices.map(device => row(device, sign)));
   }
   if (note) block.append(el('p', 'small', plainError(note)));
   return block;
 }
+
+const signedInAt = new WeakMap();   // per page: whether it was signed in when last drawn
 
 /** Draws the list into its spot and draws it again after each sign-out. Without the spot, or signed out, nothing shows. */
 export async function mountDevices(doc = document, pilot = globalThis.window?.pilot, note = '') {
@@ -81,6 +85,17 @@ export async function mountDevices(doc = document, pilot = globalThis.window?.pi
     else await mountDevices(doc, pilot, done.message || '');
   };
   const form = signInForm((step, body) => pilot.accountSignIn(step, body).catch(() => ({ok: false, message: t('accountDevices.offline')})), () => mountDevices(doc, pilot));
-  const block = devicesBlock(await pilot?.accountDevices?.().catch(() => null), sign, note, form);
+  const changes = {list: () => pilot.accountRefused().catch(() => []), act: async (id, what, button) => {
+    button.disabled = true;
+    const answer = await pilot.accountRefusedAct(id, what).catch(() => ({ok: false, message: t('accountDevices.offline')}));
+    if (answer.cancelled) { button.disabled = false; return; }
+    await mountDevices(doc, pilot, answer.message || '');
+  }};
+  const state = await pilot?.accountDevices?.().catch(() => null);
+  const block = devicesBlock(state, sign, note, form, changes);
   spot.replaceChildren(...(block ? [block] : []));
+  if (!state) return;
+  const was = signedInAt.get(doc);
+  signedInAt.set(doc, state.signedIn);
+  if (was !== undefined && was !== state.signedIn) doc.dispatchEvent(new Event('signin-changed'));   // what depends on the sign-in draws itself again (move-data.js)
 }

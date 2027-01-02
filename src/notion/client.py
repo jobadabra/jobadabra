@@ -13,10 +13,11 @@ import time
 import urllib.error
 import urllib.request
 
-from .. import notion_outage, paths as _paths  # noqa: F401 (import side effect: loads .env before getenv below)
+from .. import notion_outage, paths as _paths, profile_notes, sign_of_life  # noqa: F401 (import side effect: loads .env before getenv below)
 from ..ai import score_evidence
 from ..day import iso_day
-from . import kept_table, origin, retry, titles, unknown_option
+from ..stores import notion_blocks
+from . import home, kept_table, origin, retry, titles, unknown_option
 
 
 def api_base():
@@ -104,6 +105,9 @@ def _notion_message(error):
     return str(message).replace('\n', ' ').strip()[:500]
 
 
+NotTheHome = home.NotTheHome
+
+
 class Tracker:
     def __init__(self, token, database_id=DEFAULT_DATABASE_ID, opener=urllib.request.urlopen, sleep=time.sleep):
         self.token, self.database_id, self.opener, self.sleep = token, database_id, opener, sleep
@@ -120,6 +124,7 @@ class Tracker:
     # briefly down: wait (its Retry-After, else 0.5, 1, 2, 4 s) and try again rather than fail the run on a busy moment, when sending
     # it again can't make a second copy (src/notion/retry.py has the table).
     RETRIES = 4
+    on_rows = staticmethod(lambda count: None)   # a long reading tells how many rows arrived so far (src/stores/move.py)
 
     def _paced(self):
         """Real Notion calls take their turn with the app and other runs (src/notion/pace.py); test fakes don't."""
@@ -127,6 +132,7 @@ class Tracker:
 
     def _request(self, method, path, body=None):
         from . import pace
+        home.refuse(method, path)   # Why (1-2 Jan 2027): with the data on our servers a write here is lost
         for attempt in range(self.RETRIES + 1):
             if self._paced():
                 pace.wait_turn(self.token, self.sleep)
@@ -140,8 +146,8 @@ class Tracker:
                 with self.opener(request, timeout=20) as response:
                     result = json.load(response)
                     _log_request(method, path, getattr(response, 'status', 200), started, attempt)
-                    # Why (owner, PR #27 brief, 2 Dec 2026): API responses reset outages; failed calls count toward the 24-hour notice.
-                    notion_outage.answered()
+                    # Why (owner, PR #27 brief, 2 Dec 2026): API responses reset outages; failed calls count toward the 24-hour notice, and an answer is a long run's sign of life.
+                    notion_outage.answered(), sign_of_life.answered()
                     return result
             except urllib.error.HTTPError as error:
                 notion_outage.mark(error)
@@ -180,6 +186,7 @@ class Tracker:
         while True:
             result = unknown_option.asked(lambda: self._request('POST', f'databases/{database_id or self.database_id}/query', body), body)
             pages.extend(result['results'])
+            self.on_rows(len(pages))
             if not result.get('has_more'):
                 return pages
             body['start_cursor'] = result['next_cursor']
@@ -353,7 +360,7 @@ class Tracker:
         cache = self.__dict__.setdefault('_page_texts', {})
         if page_id not in cache:
             cache[page_id] = self._kept_page_text(page_id) if self._paced() else self._page_text(page_id)
-        return cache[page_id]
+        return profile_notes.without_notes(cache[page_id]) if page_id == PROFILE_PAGE_ID else cache[page_id]
 
     # Kept on disk between runs, like the app keeps pages (desktop/lib/notion.js): read again only when Notion says
     # the page changed (its last_edited_time: 1 request instead of the page and each of its tables), when it was
@@ -389,24 +396,11 @@ class Tracker:
         return text
 
     def _page_text(self, page_id):
-        lines = []
         blocks = self._children(page_id)
         # A table's rows are its own request: read all the page's tables at the same time.
         tables = [block for block in blocks if block['type'] == 'table']
         rows = dict(zip((t['id'] for t in tables), together(*[lambda t=t: self._children(t['id']) for t in tables])))
-        for block in blocks:
-            kind = block['type']
-            body = block.get(kind, {})
-            if kind.startswith('heading_'):
-                lines.append('\n' + '#' * int(kind[-1]) + ' ' + _rich(body.get('rich_text')))
-            elif kind in ('paragraph', 'quote', 'callout'):
-                lines.append(_rich(body.get('rich_text')))
-            elif kind in ('bulleted_list_item', 'numbered_list_item', 'to_do'):
-                lines.append('- ' + _rich(body.get('rich_text')))
-            elif kind == 'table':
-                for row in rows[block['id']]:
-                    lines.append(' | '.join(_rich(cell) for cell in row['table_row']['cells']))
-        return '\n'.join(line for line in lines if line.strip()).strip()
+        return notion_blocks.page_text(blocks, lambda table: rows[table['id']], _rich)
 
     def upsert_match(self, properties, page_id=None, database_id=MATCHES_DATABASE_ID):
         """Create or update one Job Matches row; returns its page id."""
@@ -444,6 +438,7 @@ class Tracker:
             f"{api_base()}/file_uploads/{created['id']}/send", method='POST', data=body,
             headers={'Authorization': f'Bearer {self.token}', 'Notion-Version': NOTION_VERSION,
                      'Content-Type': f'multipart/form-data; boundary={boundary}'})
+        home.refuse('POST', 'file_uploads')
         with self.opener(request, timeout=60) as response:
             sent = json.load(response)
         if sent.get('status') != 'uploaded':

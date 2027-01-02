@@ -23,6 +23,7 @@ from .paths import JOBS_DB
 
 # The pieces live in desktop_jobs.py, desktop_status.py and desktop_strategy.py; their names stay reachable here (src.desktop.jobs, ...),
 # and the tests patch the shared modules (digest, score, store) through this one.
+from . import employer_shown
 from .desktop_jobs import (GONE, blank_profile, NO_POSTING, NOT_ELIGIBLE, NOT_YET, _deleted_urls, _fit_detail, has_kit, jobs, store_posting, posting, postings,  # noqa: F401
                            needs_kinds, origin_events, stage_status, with_kinds)
 from .desktop_status import NOTION_STAGES, InProcess, _mark, _matches_rows, delete_job, set_status, undo_dismiss, unsave  # noqa: F401
@@ -269,7 +270,7 @@ def _profile_blank(notion, stores):
         found = stores or open_stores()
         if found.name == 'notion':
             return False
-        return blank_profile(found.texts.get('profile') or None)
+        return blank_profile(found.texts.plain('profile') or None)
     except Exception:  # noqa: BLE001 — an unread Profile is not "empty"
         return False
 
@@ -314,6 +315,7 @@ def _jobs(db, args):
     # (found jobs hidden until scored), made when nothing scored them without another press.
     # TODO(AI): drop jobs()' hide_unscored parameter, which only its own tests still pass (2026-11-11).
     result = jobs(db, args.limit, notion_jobs=found, kit_inputs=current, hide_unscored=False)
+    employer_shown.mark(result.get('jobs') or [])
     mark_outdated(result, db, profile_for_scores(notion, stores))   # the fits of the previous strategy stay, marked, with Strategy's own count (src/desktop_strategy.py)
     fresh = found is not None
     if notion and not fresh:

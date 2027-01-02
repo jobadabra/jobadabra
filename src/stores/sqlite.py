@@ -14,7 +14,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import base, matches_sync, sqlite_rows
+from ..profile_notes import without_notes
+from . import base, matches_sync, sqlite_layout, sqlite_rows
 from .locked import unlocked as _unlocked
 
 # PRAGMA user_version: add a step to MIGRATIONS (never edit a shipped one) when the layout changes.
@@ -68,16 +69,9 @@ def connect(path):
     db = sqlite3.connect(path, timeout=10)
     db.row_factory = sqlite3.Row
     _unlocked(lambda: db.execute('PRAGMA journal_mode=WAL'))
-    # Two processes can open a new file at the same moment (the app and a call of the engine): both read version 0, the first
-    # creates the tables, and the second's CREATE TABLE would fail. IMMEDIATE makes it wait for the first; when the first has
-    # done the step, the version has moved: carry on from there instead of failing (10 Oct 2026: Windows e2e, "table applications already exists").
-    while (version := _unlocked(lambda: _version(db))) < len(MIGRATIONS):
-        try:
-            with db:
-                _unlocked(lambda: db.executescript(f'BEGIN IMMEDIATE; {MIGRATIONS[version]}; PRAGMA user_version = {version + 1}; COMMIT;'))
-        except sqlite3.OperationalError as error:
-            if 'already exists' not in str(error) or _version(db) <= version:
-                raise
+    # Two processes can open the file at the same moment (the app and a call of the engine): sqlite_layout reads the version again under the write lock.
+    if _unlocked(lambda: _version(db)) < len(MIGRATIONS):
+        sqlite_layout.migrate(db, MIGRATIONS, _version)
     return db
 
 
@@ -99,7 +93,7 @@ def _stats(stats):
     return dict(stats or {})
 
 
-class _Table:
+class _Table(sqlite_rows.Placed):
     """A table of records with an `id`: `columns(record)` gives the looked-up columns kept beside `data`."""
     table, fields, live = '', (), ''
 
@@ -146,7 +140,7 @@ class _Table:
         return self._write(row)
 
 
-class Applications(_Table):
+class Applications(sqlite_rows.PlacedJob, _Table):
     table, fields = 'applications', base.APPLICATION_FIELDS
 
     def __init__(self, db, files):
@@ -154,7 +148,7 @@ class Applications(_Table):
         self.file_root = files
 
     def columns(self, row):
-        return {'url_key': base.url_key(row['url']), 'stage': row['stage'] or ''}
+        return {'url_key': base.row_key(row), 'stage': row['stage'] or ''}
 
     def update(self, app_id, fields):
         return self._update(app_id, fields)
@@ -266,7 +260,7 @@ class Events(_Table):
                                    (app_id, kind)).rowcount
 
 
-class Matches:
+class Matches(sqlite_rows.PlacedByLink):
     fields = base.MATCH_FIELDS
 
     def __init__(self, db):
@@ -275,7 +269,7 @@ class Matches:
     # A match's id: stable, from its job's key (base.url_key), so a row written before matches had ids reads with the same one.
     @staticmethod
     def _id(key):
-        return uuid.uuid5(uuid.NAMESPACE_URL, key).hex
+        return key.removeprefix(base.NO_LINK) if key.startswith(base.NO_LINK) else uuid.uuid5(uuid.NAMESPACE_URL, key).hex
 
     def _row(self, key, data):
         return base.record(self.fields, {**json.loads(data), 'id': self._id(key)})
@@ -469,15 +463,15 @@ class Texts:
 
     def get(self, name):
         path = self.path(name)
-        return path.read_text(encoding='utf-8') if path.is_file() else ''
+        return sqlite_rows.read_whole(path) if path.is_file() else ''
 
     def set(self, name, markdown):
         path = self.path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(markdown, encoding='utf-8')
+        sqlite_rows.write_whole(path, markdown.replace('\r\n', '\n').encode('utf-8'))   # \n on Windows too, as the app writes it: its page reader found no line there (2 Jan 2027)
 
     def plain(self, name):
-        return self.get(name)
+        return without_notes(self.get(name)) if name == 'profile' else self.get(name)
 
 
 def root(env):

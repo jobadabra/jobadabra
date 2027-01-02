@@ -92,6 +92,9 @@ export function removeAll(id = credentials.currentProfile(), opts = {}) {
   return removed;
 }
 
+// A text that cannot be read just now names no e-mail to move; it must not stop the start.
+const readable = read => { try { return read(); } catch { return []; } };
+
 // At start: the profile's id into the Credentials code, its imported accounts into the Keychain, and the old-name accounts whose e-mail is this profile's moved to it
 // (the e-mails it holds: its Profile, answers and contact files, and the sites it recorded an account for). -> {moved, kept, left} or null (demo).
 export function start(storage, {demo = false} = {}) {
@@ -99,7 +102,7 @@ export function start(storage, {demo = false} = {}) {
   credentials.useProfile(id);
   if (demo) return null;
   adopt(storage.dir, id);
-  const emails = new Set([...personalValues(appProfileTexts([storage.dir]))].filter(([, kind]) => kind === 'email').map(([value]) => value));
+  const emails = new Set([...personalValues(readable(() => appProfileTexts([storage.dir])))].filter(([, kind]) => kind === 'email').map(([value]) => value));
   for (const item of Object.values(storage.settings().siteAccounts || {})) if (item?.email) emails.add(String(item.email).toLowerCase());
   return migrate(emails, id);
 }

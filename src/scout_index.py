@@ -14,7 +14,7 @@ from collections import Counter
 from . import read_methods
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime, timedelta
-from . import geo, pool_tags, regions, scout_asked, scout_carry, scout_lanes, scout_core, scout_kind_counts, scout_timing, scout_title_seed
+from . import geo, pool_tags, regions, scout_asked, scout_carry, scout_lanes, scout_core, scout_kind_counts, scout_names, scout_timing, scout_title_seed
 from .notion import cron_runs
 from .sources import ats, careers, host_pace
 from .scout_core import OUTCOMES, ensure_tables, _get_text, clean_name, key_for, now
@@ -206,6 +206,8 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
                 'regions': scout_kind_counts.region_ids([j.get('location') or '' for j in jobs] + (['remote'] if any(j.get('remote') for j in jobs) else [])),
                 'countries': countries}, judged_before.get((system, slug), {}) if jobs else {}))
             entry.update(mix)
+            entry.update(scout_names.of(system, slug, meta['company'], jobs, judged_before.get((system, slug), {}).get('name'),
+                                        ask=deadline is None or time.monotonic() < deadline))
             tags = fits(by_feed.get((system, slug), {}))
             pooled = pool_of(by_feed.get((system, slug), {}))
             if pooled:
@@ -256,6 +258,7 @@ def build_index(db, starter=(), fetch=ats.fetch, today=None, workers=8, contribu
         scout_carry.keep(db, kept, today)
         kept += scout_carry.unread(db, left_over, failed, today)
         kept.sort(key=lambda r: (r['company'].lower(), r['ats'], r['slug']))
+        print(scout_names.line(kept))
     return kept, failed
 
 

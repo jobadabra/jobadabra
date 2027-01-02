@@ -2,6 +2,7 @@
 // on the Profile page under "📎 CV") and each tailored CV (on the job's Applications row, column "Tailored CV").
 // Notion's file uploads: create an upload, send the bytes, then attach it. The free plan takes files up to 5 MB;
 // anything bigger (call recordings) stays on the Mac and in the automatic backup (lib/backup.js).
+import {refuseWrite} from './moving-pause.js';
 import {osText} from '../i18n/platform.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -24,6 +25,7 @@ export async function upload(token, file, name = path.basename(file), fetcher = 
   const created = await notion.call(token, 'POST', 'file_uploads', {filename: name, content_type: 'application/pdf'}, fetcher);
   const form = new FormData();
   form.append('file', new Blob([data], {type: 'application/pdf'}), name);
+  refuseWrite();
   const response = await fetcher(`${API}file_uploads/${created.id}/send`, {method: 'POST', body: form,
     headers: {Authorization: `Bearer ${token}`, 'Notion-Version': '2022-06-28'}});   // about Notion
   const sent = await response.json().catch(() => ({}));

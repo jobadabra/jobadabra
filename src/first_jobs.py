@@ -74,7 +74,8 @@ def board_jobs(say=print, search=None, on_board=None):
         else:   # no country board: the field's are the read
             _wait_early(search)
             proposed = _proposed(board_ideas, search)
-        top, spare = proposed[:SLICE_BOARDS], proposed[SLICE_BOARDS:2 * SLICE_BOARDS]
+        # Why (2 Jan 2027, #5542): a babysitting site stood in for a board that refused a science search; with no fitting stand-in the place stays free.
+        top, spare = proposed[:SLICE_BOARDS], [board for board in proposed[SLICE_BOARDS:2 * SLICE_BOARDS] if not board.get('no_record')]
         if not top:
             return []
         say(f"First jobs: reading {', '.join(board['name'] for board in top)}, job board{'s' if len(top) > 1 else ''} for your country")

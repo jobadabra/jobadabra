@@ -12,6 +12,7 @@ import {jobCode} from './job-code.js';
 import {log as appLog} from './log.js';
 import {heldDone, lock} from './ready-site.js';
 import * as storeConsent from './store-consent.js';
+import {movedHere} from './store/device.js';
 import {UNKNOWN} from './after-send.js';
 
 // The engine's read is handed in by the app at start (lib/background-handlers.js): importing it here would be a cycle (arch-check).
@@ -29,6 +30,10 @@ const signedOut = got => (got.status === 401 && got.error === 'signed out') || (
 
 /** Always on, on our servers, or not known yet since an import (1 Jan 2027: the Send then asked nobody while our server could be sending the same job): only then can another machine hold it. The person's own GitHub never sends an application to our servers (lib/cloud-on.js). */
 const alwaysOn = storage => typeof storage?.settings === 'function' && realInstall() && !storage.settings()?.cloud?.repo && mayRun(storage);
+/** This computer's data is on our servers: from then on our site is asked for every Send, Always on or off, and without an answer the Send waits (2 Jan 2027: with it off the
+ * computer asked nobody, also when signed out). The site lets only a signed-in computer send (jobadabra-web api/ready-lock.js movedRefusal). Alone this does not stop two signed-in
+ * computers from sending one job: that is the one Send record (the site's SEND_RECORD). */
+export const movedInstall = (storage, real = realInstall) => typeof storage?.settings === 'function' && real() && movedHere(storage);
 /** Always on was turned off, but a run handed over before still has this job. */
 const stillThere = (storage, job) => typeof storage?.settings === 'function' && realInstall() && (storage.settings()?.cloudRuns?.entries || []).some(entry => entry.jobs?.some(each => each.code === job));
 
@@ -53,12 +58,12 @@ export const SEND_COPY = {used: false};
 const never = () => false;
 
 /** `site(storage, body)`: the route; `letGo(storage, job)`: our server closes the form it holds open for the person; `on(storage)`: Always on; `copy(storage)`: the yes to the account's copy; `keyOf(storage, url)`: the job's one link key; `awake()`: not asleep. */
-export function createSendOwner(storage, {site = lock, letGo = (from, job) => heldDone(from, job, 'kept'), on = alwaysOn, there = stillThere, now = Date.now, log = appLog, sends = SEND_COPY.used,
+export function createSendOwner(storage, {site = lock, letGo = (from, job) => heldDone(from, job, 'kept'), on = alwaysOn, there = stillThere, moved = movedInstall, now = Date.now, log = appLog, sends = SEND_COPY.used,
   copy = sends ? storeConsent.agreed : never, learn = sends ? storeConsent.accountYes : async () => 'no', had = sends ? storeConsent.yesKept : never, enabled = sends ? () => storeConsent.storeOn() : never, keyOf = (from, url) => jobKey(from, url), awake = () => awakeSinceWake() > 0} = {}) {
   const turns = new Map(), told = new Set();   // job -> its turn; the words already in line
   const heldUntil = new Map();   // an answer the site refused while that Send was on its way -> not told again before this, except by the minute's round or the person's press
   let quietUntil = 0, flushing = null;
-  const asks = job => on(storage) || there(storage, job);
+  const asks = job => on(storage) || moved(storage) || there(storage, job);
   const owed = () => storage.settings().sendWords || [];
   const stillSending = job => owed().some(each => each.job === job && heldUntil.has(JSON.stringify(each)));
   const say = body => Promise.resolve().then(() => site(storage, body)).catch(() => ({ok: false}));

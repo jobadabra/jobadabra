@@ -32,6 +32,6 @@ export const rejectionWords = verdict => (verdict === 'Unclear' ? t('helperTail.
  */
 export function rowModel(job) {
   const candidate = isCandidate(job);
-  const name = (job.company || (isInbound(job) ? job.via : '') || '').trim();
+  const name = (job.company_shown || job.company || (isInbound(job) ? job.via : '') || '').trim();
   return {candidate, triage: candidate, fit: candidate || job.fit != null, who: {name: name || NA, blank: !name}, rejection: job.rejection ? rejectionWords(job.rejection) : ''};
 }

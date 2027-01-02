@@ -59,6 +59,9 @@ function schedule(file, entry) {
   entry.timer.unref?.();
 }
 
+/** Whether a save of `file` is still waiting: the disk then holds an older value than the one that will be written. */
+export const savePending = file => waiting.has(file);
+
 /** Removes `file` for good: a save still waiting for it is dropped, so it cannot bring the file back. */
 export function dropPrivate(file) {
   const entry = waiting.get(file);

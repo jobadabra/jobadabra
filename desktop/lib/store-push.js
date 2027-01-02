@@ -11,6 +11,7 @@ import {call} from './hosted-search.js';
 import {aged, personAt, pushAgain} from './store-age.js';
 import * as storeConsent from './store-consent.js';
 import * as storeId from './store-id.js';
+import {asThisComputer, movedHere} from './store/device.js';
 
 export const STATE_FILE = 'store-push.json';
 export const OPS_MAX = 200, BYTES_MAX = 3_500_000;   // the route takes 200 changes and 4 MB a request
@@ -150,14 +151,36 @@ function settle(state, {key, data, op}, result) {
   return true;
 }
 
+const keptState = storage => { try { return JSON.parse(storage.readText(STATE_FILE)); } catch { return null; } };   // none yet
+// Moved with nothing kept (never pushed, or unreadable) counts as a switch too: an id still in the settings is then the old store's.
+const switchedFrom = (storage, state) => (movedHere(storage) ? !state?.moved_home : !!state?.moved_home);
+
+/** Right after Move back, before the first round: the store's id is the old one's, and this computer is not yet a writer of the new one, so an Allow waits for that round. */
+export function afterMoveBack(storage) {
+  if (movedHere(storage) || !switchedFrom(storage, keptState(storage))) return;
+  storeId.forget(storage);
+  storage.saveSettings({storeCopiedAt: null});
+}
+
+/** The data just came back to this computer: what is kept of the copy from before the move is dropped, also when nothing was ever sent from there. */
+export function noteMoveBack(storage) {
+  storage.writeText(STATE_FILE, JSON.stringify({moved_home: true}));
+  afterMoveBack(storage);
+}
+
+// A move of the data, either way, gives the account another store: what was sent and the store's id are the old one's.
 function load(storage, yes) {
-  let state = null;
-  try { state = JSON.parse(storage.readText(STATE_FILE)); } catch { /* none yet */ }
-  return state?.yes === yes ? {braked: {}, ...state} : {yes, first: false, metaDue: true, sent: {}, pending: [], braked: {}};   // another yes (given again after a withdrawal): the copy may be gone, send everything
+  const state = keptState(storage), moved = movedHere(storage), switched = switchedFrom(storage, state);
+  if (switched) storeId.forget(storage);
+  if (state?.yes === yes && !switched) return {braked: {}, ...state};
+  return {yes, first: false, metaDue: true, sent: {}, pending: [], braked: {}, ...(moved && {moved_home: true})};   // another yes (given again after a withdrawal): the copy may be gone, send everything
 }
 
 /** This computer's own way to the route: {ok, store, results} or {ok: false, status, error}. It names the copy it knows, and asks for no records back. */
-export const sitePost = (storage, options) => ops => call(storage, ROUTE, {...options, method: 'POST', body: {ops, since: Number.MAX_SAFE_INTEGER, ...storeId.asked(storage)}});
+export const sitePost = (storage, options) => ops => {
+  const body = {ops, since: Number.MAX_SAFE_INTEGER, ...storeId.asked(storage)};
+  return movedHere(storage) ? asThisComputer(storage, ROUTE, {...options, body}) : call(storage, ROUTE, {...options, method: 'POST', body});
+};
 
 /** One request to the route -> why it was refused, or null. */
 async function request(storage, post, ops, keepAnswer) {
@@ -235,16 +258,18 @@ async function run(storage, {tables, lists, made, changed, onProgress, language 
   // What was on its way when we last stopped goes first, with the same opIds.
   let failed = await send(storage, state, post, counts);
   if (failed) return stop(failed);
-  const read = new Set([...Object.keys(FIELDS).filter(table => Array.isArray(tables?.[table])), ...(lists ? ['lists'] : [])]);
-  const records = recordsOf(tables, lists), changes = changesOf(records, state.sent, read, {forget: state.moved});
+  // Moved: the records are the account's own and are written there directly, so only the phone's lists go; the tables are read for their links.
+  const copied = movedHere(storage) ? [] : Object.keys(FIELDS);
+  const read = new Set([...copied.filter(table => Array.isArray(tables?.[table])), ...(lists ? ['lists'] : [])]);
+  const all = recordsOf(tables, lists), records = copied.length ? all : new Map([...all].filter(([, record]) => record.table === 'lists')), changes = changesOf(records, state.sent, read, {forget: state.moved});
   state.pending = brake(state, changes, records, now()).map(item => ({...item, at: personAt(item.op, changed) || undefined}));
-  if (Object.keys(FIELDS).every(table => read.has(table))) delete state.moved;
+  if (copied.every(table => read.has(table))) delete state.moved;
   failed = await send(storage, state, post, counts);
   if (failed) return stop(failed);
-  if (Object.keys(FIELDS).every(table => read.has(table))) state.first = true;
+  if (copied.every(table => read.has(table))) state.first = true;
   // The header the phone reads the date from: after the first upload, and whenever any list changed, with the locked copy's own `made`.
   // Also when its date is META_MS old after a round that read everything: with the computer on and nothing new, the phone must not say "Updated 75 min ago".
-  const held = state.sent[META], old = held && Object.keys(FIELDS).every(table => read.has(table)) && Date.parse(made) - Date.parse(held.data?.made) >= META_MS;
+  const held = state.sent[META], old = held && copied.every(table => read.has(table)) && Date.parse(made) - Date.parse(held.data?.made) >= META_MS;
   if (state.first && (state.metaDue || old) && lists && made) {
     state.pending = [{key: META, data: {made, language, version: 1}, op: {opId: crypto.randomUUID(), table: 'lists', id: 'lists:meta', base: held?.rev || 0, set: {made, language, version: 1}}}];
     state.metaDue = false;

@@ -29,7 +29,7 @@ export const FLOWS = {
   'batch-open': {steps: ['press', 'open'], limitMs: 95 * MIN, reasons: ['never-opened', 'none-to-start', 'form-check'], notes: ['ready', 'prepared']},   // lib/open-flow.js: the press until the first form opens; kits and CVs may be made first
   continue: {steps: ['press', 'open'], limitMs: 5 * MIN, notes: ['kept', 'fresh', 'running'],   // lib/open-flow.js: Continue and Fill it again
     reasons: ['answers-lost', 'answers-offered', 'never-opened', 'browser-silent', 'not-saved', 'not-read', 'run-unreadable', 'no-session', 'no-browser', 'no-room', 'sent-unsure', 'linkedin-paused', 'held', 'not-eligible']},
-  check: {steps: ['solved', 'fill'], limitMs: 30 * MIN, reasons: ['check-again', 'still-asked', 'no-form', 'judgment-unavailable', 'page-unavailable', 'no-progress']},   // lib/check-resume.js: from a check the person solved in the app until the fill went on
+  check: {steps: ['solved', 'fill'], limitMs: 30 * MIN, reasons: ['check-again', 'still-asked', 'no-form', 'judgment-unavailable', 'page-unavailable', 'no-progress', 'ai-stopped']},   // lib/check-resume.js: from a check the person solved in the app until the fill went on
   background: {steps: ['queue', 'fill', 'ready', 'send'], limitMs: 150 * MIN, notes: ['send-slow'],   // the person's own wait before a send is up to 120 min (renderer/apply-settings-model.js LIMITS.waitMin)
     reasons: ['never-started', 'not-started', 'run-unreadable', 'not-saved', 'cloud', 'no-form', 'incomplete-or-uncertain', 'page-changed-or-incomplete', 'submission-outcome-unknown', 'attempt-already-reserved', 'browser-session-unavailable', 'judgment-unavailable', 'page-unavailable', 'page-moved', 'submit-not-pressed',
       'captcha-preflight', 'captcha-runtime',   // words-ok: our own hand-off reason ids, not page knowledge
@@ -37,7 +37,7 @@ export const FLOWS = {
       // Why (16 Dec 2026, install on 0.9.62, Flow health "fill: other ×3"): the run's own endings (lib/background-apply-store.js FINISHED_REASONS) were missing, so a fill that stood still
       // for 10 minutes (an AI that never answered) said "other"; the codes of the review and Send follow them, and since 23 Dec 2026 (APP-73) 'kit-unread', a fill stopped because the job's answers could not be read. Guard: test/unit/main/apply-flow-watch.test.js.
       'kit-unread', 'review-page-silent', 'review-no-answers', 'review-answer-unread', 'review-correction-refused', 'send-form-changed', 'send-slow',   // lib/review-answers.js: the review before Send
-      'no-progress', 'app-updated', 'posting-gone', 'filled-on-server', 'server-needs-you']},
+      'no-progress', 'ai-stopped', 'app-updated', 'posting-gone', 'filled-on-server', 'server-needs-you']},
   search: {steps: ['search', 'score'], limitMs: 60 * MIN, reasons: ['went-quiet', 'not-delivered', 'offline', 'no-jobs', 'nothing-scored']},   // lib/search-flow.js; the engine's own watchdog stops a run after 45 min (lib/pipeline-run.js LIMITS)
   tailor: {steps: ['cv', 'posting', 'write', 'check', 'print'], limitMs: 45 * MIN,   // lib/tailor-flow.js; up to three AI calls of 10 min each (lib/ai/cli-base.js TIMEOUT_MS): the CV read, the tailoring, its second try
     reasons: ['no-ai', 'no-cv', 'no-posting', 'refused', 'limit', 'signed-out', 'needs-git', 'did-not-start'],

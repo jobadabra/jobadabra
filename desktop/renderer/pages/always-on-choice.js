@@ -27,8 +27,11 @@ const oursReachable = () => oursPickable({open: siteOpen(), canRun: canRun(), ca
 
 /** Show one way: its card under the choice, the other hidden. A way that is not open yet cannot be picked, unless it is what runs now (#3158: it is where Always on is turned off).
  *  "Ours" with no key here gets the free key first, then shows the card (owner, 13 Dec 2026: one click, no pop-up); the returned promise ends when that is done. */
+const store = () => shared.state?.settings?.store;
 export function pick(way) {
-  if (way === 'ours' && !oursReachable()) way = 'own';
+  // With the data on our servers the own way is shown only while it still runs: it reads Notion.
+  if (store() === 'server' && !['own', 'both'].includes(nowRunning())) way = 'ours';
+  else if (way === 'ours' && !oursReachable()) way = 'own';
   if (way === 'ours' && !['ours', 'both'].includes(nowRunning()) && canGetKey()) return fetchKey();
   keyStep = null;
   picked = way;
@@ -90,11 +93,11 @@ export function mountChoice() {
 export function draw() {
   if (!$('setting-always-on')) return;
   const now = nowRunning();
-  if (!picked || (picked === 'ours' && !oursReachable())) picked = startWay({now, open: siteOpen() && canRun()});
+  if (!picked || (picked === 'ours' && !oursReachable())) picked = startWay({now, open: siteOpen() && canRun(), store: store()});
   if (now !== lastNow) { if (now && now !== 'both') picked = now; lastNow = now; }   // the view follows what starts running
   $('aon-choice-pill').replaceChildren(...(unknown(shared) ? [] : [pill(...statePill(now, shared.hosted?.schedule?.state === 'paused'), {dot: true})]));
-  $('aon-choices').replaceChildren(choiceCards(choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now}), {selected: unknown(shared) ? [] : ticked(now), opened: picked, onPick: choose, label: NAME}));
-  const data = dataRow({store: shared.state?.settings?.store, now, paused: shared.hosted?.schedule?.state === 'paused', unsure: unknown(shared)});
+  $('aon-choices').replaceChildren(choiceCards(choices({open: siteOpen(), canRun: canRun(), canGetKey: canGetKey(), now, store: store()}), {selected: unknown(shared) ? [] : ticked(now), opened: picked, onPick: choose, label: NAME}));
+  const data = dataRow({store: store(), now, paused: shared.hosted?.schedule?.state === 'paused', unsure: unknown(shared)});
   $('aon-data-pill').replaceChildren(pill(data.badge, 'neutral'));
   $('aon-data-line').textContent = data.line;
   $('aon-choice-note').textContent = notice({now, picked});

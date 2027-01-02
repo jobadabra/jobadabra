@@ -6,14 +6,15 @@
 import {displayText} from '../i18n/display-values.js';
 import {setVisitRoute} from './server-hooks.js';
 import {log as appLog} from './log.js';
-import {appProfileTexts, ownerValuesOf} from './owner-values.js';
+import {checkedProfileTexts, ownerValuesOf} from './owner-values.js';
 import {createHold, finalize, prepare} from './report-form.js';
 import {scrubNote} from './report-scrub.js';
 
 export const reportFormOn = storage => storage.settings().reportForm !== false;
 export const BLOCKED = 'Jobadabra could not remove everything personal from it safely, so nothing was sent.';
 
-export function registerReportHandlers({ipcMain, storage, uploader = null, texts = appProfileTexts, hold = createHold()}) {
+/** Registers the report form's IPC. Takes the app's storage; `texts` gives the Profile texts to scrub against, from where the data is. Returns nothing; a text that cannot be read fails the report, which then sends nothing. */
+export function registerReportHandlers({ipcMain, storage, uploader = null, texts = checkedProfileTexts, hold = createHold()}) {
   let shown = null;   // the record the popup is showing: {id}
   const values = () => ownerValuesOf(texts());
   const enabled = () => reportFormOn(storage) && !!uploader;

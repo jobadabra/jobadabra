@@ -1,11 +1,14 @@
 // The hosted Always on IPC (private spec jobadabra-lab:docs/specs/2026-10-16-hosted-always-on.md §4): turn it on or off, read its state, download my data, push the profile again after a change.
 // main.js passes in the services they share. Guard: test/unit/main/hosted-search.test.js and test/guards/rules/ipc.test.js.
+import {dropStoppedMove} from './drop-stopped-move.js';
+import {keptThere, refuseDelete} from './kept-there.js';
 import {log as appLog} from './log.js';
 import {displayText} from '../i18n/display-values.js';
 import {PAUSE_AFTER_DAYS} from '../shared/app-core/always-on.js';
 import * as hosted from './hosted-search.js';
 import * as hostedGmail from './hosted-gmail.js';
 import {registerAccountDevices} from './account-devices-handlers.js';
+import {registerMoveData} from './move-data-handlers.js';
 import {read as readKeychain} from './keychain.js';
 import {execFileSync} from 'node:child_process';
 import * as pipeline from './pipeline.js';
@@ -35,7 +38,7 @@ const ASK_AGAIN_MS = 60_000, ANSWER_MS = 4000;
  * Registers the hosted Always on IPC. Takes main's shared services (`powerMonitor` only for the wake check of the dialog moments); returns nothing. At start it notes a missed check and
  * starts the inbox pull; a handler that fails answers {ok: false, error}. Data: settings.hostedSearch and the site's /api/hosted routes (lib/hosted-search.js).
  */
-export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () => {}, getWindow, ipcMain, powerMonitor, storage, toWindow, storeRun}) {
+export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () => {}, phones, getWindow, ipcMain, powerMonitor, storage, toWindow, storeRun}) {
   const engine = (args, env) => pipeline.run(storage, args, undefined, env);
   // The dialog moments (lib/always-on-moments.js): noted when the app starts and when the Mac wakes, before the catch-up search (30 s / 60 s later) makes the missed time look fine.
   const moments = createMoments(storage, {available: () => !hosted.state(storage).ask && (hosted.canRun(storage) || hosted.canGetKey(storage)), busy: () => !!pipeline.running() || pipeline.queued().length > 0});
@@ -48,7 +51,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   const erased = async work => {
     if (await elsewhere()) return {ok: false, stored: true};   // before anything else asks the site
     await hosted.pullInbox(storage, engine).catch(() => {}); const done = await eraseKeepingResults(storage, cloudRunsOf(storage), work); if ((done.ok && !done.kept?.includes('alwaysOn')) || done.partly) await phoneTelegram.turnOff(storage).catch(() => {}); return done; };   // what our servers found is fetched first, and what they sent is collected before and after their copies go
-  const everything = async work => { const done = await erased(work); storeConsent.erasedHere(storage, done); return done; };   // the account's copy goes with it
+  const everything = async work => { const refused = await dropStoppedMove(storage) || refuseDelete(storage); if (refused) return refused; const done = await erased(work); storeConsent.erasedHere(storage, done); return done; };   // the account's copy goes with it
   // A "Delete server data" our site has not finished yet, asked again at the start, with how long ago it was asked: what was chosen since stays (lib/hosted-search.js erase). Turning Always on on waits for it,
   // or a delete on its way would take what was just sent.
   let finishing = null;
@@ -123,9 +126,10 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
     return done;
   });
   ipcMain.handle('storeConsentHeld', async () => (DEMO ? demoHeld() : storeConsent.held(storage)));
-  ipcMain.handle('storeConsentWithdraw', async () => (DEMO ? {ok: true} : storeConsent.withdraw(storage)));
+  ipcMain.handle('serverDataKept', () => keptThere(storage));
+  ipcMain.handle('storeConsentWithdraw', async () => { if (DEMO) return {ok: true}; await dropStoppedMove(storage); return storeConsent.withdraw(storage); });   // counts here at once even when the half move cannot be dropped yet: then it stays owed
   ipcMain.handle('hostedOff', async () => (DEMO ? {ok: true} : everything(() => hosted.turnOff(storage))));
-  ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; if (await elsewhere()) return {ok: false, stored: true}; await forgetPhones().catch(() => {}); return everything(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
+  ipcMain.handle('hostedDelete', async () => { if (DEMO) return {ok: true}; const refused = await dropStoppedMove(storage) || refuseDelete(storage); if (refused) return refused; if (await elsewhere()) return {ok: false, stored: true}; await forgetPhones().catch(() => {}); return everything(() => hosted.deleteData(storage)); });   // the phones' copy too: ended here at once, asked again at our site until it answers   // at any time, also while off (owner, 27 Oct 2026)
   ipcMain.handle('hostedPush', async () => (DEMO || !hosted.state(storage).on ? {ok: true} : hosted.pushConfig(storage)));
   // The Test row on our servers' card (renderer/pages/always-on-test.js): one real run, then its steps. The demo ticks through the same steps without touching the site.
   ipcMain.handle('hostedTestStart', async () => (DEMO ? {ok: true, run: 'demo', since: Date.now()} : hosted.testStart(storage).then(done => ({...done, since: Date.now()}))));
@@ -145,6 +149,7 @@ export function registerHostedHandlers({DEMO, dialog, forgetPhones = async () =>
   if (DEMO || !hosted.state(storage).ask) begin(); else void lookAgain();
   if (!DEMO) hosted.keepFresh(storage, engine, pulled => toWindow('hostedArrived', pulled));
   registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storage});
+  registerMoveData({DEMO, ipcMain, storage, toWindow, phones});
   // Gmail on Always on (lib/hosted-gmail.js): the switch, then the sealed connection and the cloud's decisions on the inbox's rhythm. A twin reads none of the owner's items (lib/keychain.js).
   const gmailDeps = {readItem: service => readKeychain(service, {exec: execFileSync}) || '', runEngine: engine};
   ipcMain.handle('alwaysOnGmailState', () => ({on: DEMO ? true : hostedGmail.isOn(storage)}));

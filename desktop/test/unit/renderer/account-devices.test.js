@@ -30,6 +30,20 @@ test('the sign-in form shows only when our servers offer it', () => {
   for (const part of ['Sign in this computer', 'Sign in']) assert.ok(said.includes(part), part);
 });
 
+test('what waits is said, and an account that is not on the server says that instead', () => {
+  const said = sync => String(words(devicesBlock({signedIn: true, ok: true, devices: [], sync}, () => {})));
+  assert.match(said({waiting: 3, refused: 0, notHere: false}), /waiting to be sent: 3\./);
+  assert.match(said({waiting: 3, refused: 1, notHere: true}), /no longer on our servers/);
+  assert.doesNotMatch(said({waiting: 3, refused: 1, notHere: true}), /waiting to be sent/);
+  assert.doesNotMatch(said({waiting: 0, refused: 0, notHere: false}), /waiting|accept/);
+});
+
+test('a refused change is named by job and by what was changed', async () => {
+  const {refusedLine} = await import('../../../renderer/account-sync.js');
+  assert.deepEqual(refusedLine({table: 'applications', job: 'SRE · Demo', fields: ['stage'], why: 'sent'}), {title: 'SRE · Demo: stage', why: 'The job is already marked as sent.'});
+  assert.deepEqual(refusedLine({table: 'files', job: '', name: 'cv.pdf', fields: [], why: 'too large', limit: 10}), {title: 'file cv.pdf', why: 'This is too big. The limit is 10 MB.'});
+});
+
 test('each device shows its name, whether it is this one, its dates and Sign out', () => {
   const block = devicesBlock({signedIn: true, ok: true, devices: [DEVICE, {...DEVICE, id: 'd2', name: 'Demo phone', kind: 'iphone', this: false}]}, () => {});
   const said = words(block);
@@ -44,11 +58,11 @@ test('a list that could not be loaded says so, and a sign-out the site did not h
 
 test('every word exists in all 7 languages and none names a Mac', async () => {
   const {setLocale} = await import('../../../i18n/index.js');
-  const keys = ['title', 'lead', 'thisComputer', 'added', 'seen', 'signOut', 'confirmTitle', 'confirmBody', 'cancel', 'loadFailed', 'signOutFailed', 'notTold', 'formTitle', 'formLead', 'email', 'signIn', 'wrongCode', 'badAddress', 'offline', 'full'];
+  const keys = ['title', 'lead', 'thisComputer', 'added', 'seen', 'signOut', 'confirmTitle', 'confirmBody', 'cancel', 'loadFailed', 'signOutFailed', 'notTold', 'formTitle', 'formLead', 'email', 'signIn', 'codeSent', 'wrongCode', 'badAddress', 'offline', 'full', 'waiting', 'refused', 'notHere', 'show', 'again', 'drop', 'dropTitle', 'dropBody', 'whySent', 'whyBig', 'whyUnread', 'ok', 'copy'];
   const english = keys.map(key => t(`accountDevices.${key}`, {date: 'x'}));
   for (const lang of ['de', 'fr', 'it', 'es', 'ro', 'ru']) {
     setLocale(lang);
-    keys.forEach((key, at) => { const said = t(`accountDevices.${key}`, {date: 'x'}); assert.notEqual(said, english[at], `${lang}.${key}`); assert.doesNotMatch(said, /\bMac\b/); });
+    keys.forEach((key, at) => { const said = t(`accountDevices.${key}`, {date: 'x'}); if (key !== 'ok') assert.notEqual(said, english[at], `${lang}.${key}`); assert.doesNotMatch(said, /\bMac\b/); });
   }
   setLocale('en');
 });

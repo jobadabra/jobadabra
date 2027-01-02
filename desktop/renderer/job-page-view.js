@@ -211,7 +211,7 @@ export function postingBlocks(text) {
 const sourceKind = kind => ({'employer feed': t('helpers.careersPage'), 'job board': t('helpers.jobBoard'), you: t('helpers.addedYou')})[kind];
 export function postingFacts(job = {}, found = {}, text = '') {
   const words = String(text).trim().split(/\s+/).filter(Boolean).length;
-  return [{key: 'employer', label: t('helpers.employer'), value: job.company || found.company || t('helpers.notStated'), note: sourceKind(found.source_kind) || found.source || ''},
+  return [{key: 'employer', label: t('helpers.employer'), value: job.company_shown || job.company || found.company || t('helpers.notStated'), note: sourceKind(found.source_kind) || found.source || ''},
     {key: 'posted', label: t('helpers.posted'), value: pastDay(found.posted_at) || t('helpers.notStated'), note: ''},
     {key: 'found', label: t('helpers.firstFound'), value: pastDay(found.first_seen_at || job.first_seen_at) || t('helpers.notStated'), note: ''},
     {key: 'saved', label: t('helpers.savedPosting'), value: text ? t('helpers.savedPlain') : t('helpers.none'), note: text ? t('helpers.wordCount', {count: words}) : ''}];

@@ -46,7 +46,10 @@ export async function buildBatch(jobs, deps, {now = new Date(), readyBy = '07:30
   // Settings → Apply → "Consent boxes" goes with every batch, on or off: a night told nothing leaves consents to the person. It rides in `contact`, the one part our site passes on whole; the night takes it out again (ready-fill/stand-in.mjs).
   const settings = deps.settings?.();
   if (settings) contact = {...contact, acceptConsents: settings.acceptConsents !== false};
-  return {batch: {night, fillAt, readyBy, contact, facts: sent.length ? await deps.facts() : {}, jobs: sent}, skipped};
+  // A profile that cannot be read holds every job here: our server would answer each form from nothing (2 Jan 2027).
+  const facts = sent.length ? await Promise.resolve().then(() => deps.facts()).catch(() => null) : {};
+  if (!facts) skipped.push(...sent.splice(0).map(job => ({code: job.id, why: 'your profile is missing or could not be read'})));
+  return {batch: {night, fillAt, readyBy, contact, facts: facts || {}, jobs: sent}, skipped};
 }
 
 // The night's AI is the user's own: his Claude key goes sealed with the batch (the site deletes it with the batch); without one the site answers with his Free AI.

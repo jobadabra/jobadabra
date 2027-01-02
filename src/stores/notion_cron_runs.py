@@ -122,8 +122,9 @@ class NotionCronRuns:
         if any(b['type'].startswith('heading_') for b in head):  # a report with its sections: as Markdown
             report_md = notion_blocks.to_markdown(head, self.tracker._children)
         else:
-            report_md = '\n'.join(f"- {rows.plain_text(b['bulleted_list_item']['rich_text'])}" for b in head
-                                  if b['type'] == 'bulleted_list_item')
+            report_md = '\n'.join(filter(None, (
+                f"- {rows.plain_text(b['bulleted_list_item']['rich_text'])}" if b['type'] == 'bulleted_list_item'
+                else rows.plain_text(b['paragraph']['rich_text']) if b['type'] == 'paragraph' else '' for b in head)))
         result = [] if at is None else [rows.plain_text(b['paragraph']['rich_text']) for b in blocks[at + 1:] if b['type'] == 'paragraph']
         toggle = next((b for b in blocks if b['type'] == 'toggle' and rows.plain_text(b['toggle']['rich_text']).startswith(LOG)), None)
         saved = next((b for b in blocks if b['type'] == 'toggle' and rows.plain_text(b['toggle']['rich_text']) == DETAILS), None)
@@ -183,6 +184,8 @@ class NotionCronRuns:
         except KeyError:
             return None
         return self._record(page, self._body_of(run_id))
+
+    whole = get   # list() leaves out the page's text (src/stores/move.py)
 
     def list(self, since=None, kind=None):
         parts = [part for part in (

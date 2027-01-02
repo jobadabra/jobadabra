@@ -14,6 +14,7 @@ import {answerForm} from '../../../shared/app-core/extension.js';
 test('the table the batch carries is the one the Mac reads', async () => {
   const storage = createStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-travels-')), {encrypt: v => v, decrypt: v => v});
   storage.saveSettings({store: 'sqlite', telemetry: false});
+  fs.writeFileSync(storage.path('profile.md'), '# Profile\nNurse, ten years on wards.\n');   // with no Profile nothing is sent at all
   await sections.save(storage, 'eligibility', [{label: 'Nationality', value: 'Romania'}, {label: 'United Kingdom', value: 'no, needs sponsorship', kind: 'per_country'}]);
   const sent = JSON.parse(JSON.stringify(await facts(storage)));
   assert.equal(typeof sent.work, 'string');

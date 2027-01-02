@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from ..notion import titles
 from ..notion.client import Tracker, _rich
-from . import base
+from . import base, notion_page
 from . import notion_records as records
 from . import notion_rows as rows
 from .notion_columns import KnownColumns
@@ -134,7 +134,15 @@ class Applications(_Database):
         if stages is not None and not list(stages):
             return []
         filter_ = {'or': [{'property': 'Stage', 'select': {'equals': stage}} for stage in stages]} if stages else None
-        return [self._record(page) for page in self._query(filter_)]
+        pages = self._query(filter_)
+        self.__dict__.setdefault('_cv_column', {}).update({page['id']: _column_files(page, 'Tailored CV') for page in pages})
+        return [self._record(page) for page in pages]
+
+    def tailored(self, app_id, fresh=False):
+        """[(name, address)] in the row's 'Tailored CV' column, as the last list() saw it: the CV made for this job, which is no block of its page."""
+        if fresh:
+            return _column_files(self._page(app_id), 'Tailored CV')
+        return self.__dict__.get('_cv_column', {}).get(app_id, [])
 
     def _find(self, url):
         url, key = (url or '').strip(), base.url_key(url)
@@ -189,6 +197,10 @@ class Applications(_Database):
 
     def _children(self, block_id):
         return [block for block in self.tracker._children(block_id) if not block.get('archived')]
+
+    def page(self, app_id):
+        """(sections, files, what could not be read) with what the person wrote outside the sections (src/stores/move.py)."""
+        return notion_page.job_page(self, app_id)
 
     def _sections(self, app_id):
         """[(name, heading block, body blocks)] of the page's sections, in page order."""
@@ -339,6 +351,14 @@ class Applications(_Database):
         return found
 
 
+def _column_files(page, column):
+    found = []
+    for each in ((page.get('properties') or {}).get(column) or {}).get('files') or []:
+        url = (each.get(each.get('type') or 'file') or {}).get('url')
+        found.append((each.get('name') or 'file', url or ''))
+    return found
+
+
 class Events(_Database):
     """📈 Application Events, each linked to its job's row."""
     fields, columns = base.EVENT_FIELDS, rows.EVENT_COLUMNS
@@ -415,6 +435,28 @@ class NotionStores(base.Stores):
 
     def link(self, record_id):
         return f"https://www.notion.so/{str(record_id).replace('-', '')}" if record_id else None
+
+    def files_seen(self):
+        """The pictures and files read on pages so far (notion_page.files_seen)."""
+        return notion_page.files_seen(self.applications.tracker)
+
+    def stamps(self, entity):
+        """{page id: when Notion last changed it} of a table, or of the Profile, answers and form knowledge pages ('texts') (src/stores/move_known.py)."""
+        if entity == 'texts':
+            pages = [page_id for page_id in map(self.texts._page, base.TEXTS) if page_id]
+            return {page_id: self.texts.tracker._request('GET', f'pages/{page_id}').get('last_edited_time') or '' for page_id in pages}
+        return {page['id']: page.get('last_edited_time') or '' for page in self.applications.tracker.query_database(getattr(self, entity).database_id)}
+
+    def every_database(self):
+        """Whether every table has an id of its own: an empty or repeated one reads another table's rows as its own."""
+        ids = [getattr(self, entity).database_id for entity in DATABASES]
+        return all(ids) and len(set(ids)) == len(ids)
+
+    def typed_by_hand(self):
+        return notion_page.TypedByHand(self.applications.tracker)
+
+    def own_columns(self):
+        return notion_page.own_columns(self)
 
     def pipeline_page(self, heading, blocks):
         """Notion only, no entity of the interface: the section under `heading` on the 🎯 Pipeline page (src/notion/funnel.py writes its

@@ -292,7 +292,7 @@ def apply(values, files=None):
 
 def sync(tracker=None, page_id=PAGE_ID):
     """Notion page -> cached files. Without the page or Notion, the cache is used as it is."""
-    if not page_id:
+    if not page_id or os.getenv('JOBADABRA_STORE', 'notion') != 'notion':   # the data has another home: Notion's page is a copy of that day, and would undo what was changed since
         return False
     if tracker is None:
         from .client import Tracker

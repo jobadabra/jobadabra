@@ -103,6 +103,44 @@ def _places():
     return place_regex([*groups.get('top_tier', []), *groups.get('country_wide', []), *groups.get('abroad', [])] or [r'(?!x)x'])
 
 
+# Places whose name is also a common word in the languages of our postings: at a sentence's start the capital says nothing of which is meant.
+# words-ok: the offline floor for a page with no job data, where no AI reads the place
+ALSO_WORDS = frozenset(('bar', 'bath', 'cork', 'deal', 'essen', 'halle', 'hope', 'march', 'mobile', 'most', 'nice', 'of', 'reading', 'sale', 'sens',
+                        'split', 'tours', 'wells'))
+# words-ok: the same floor: after one of these and a colon, what follows is a place
+PLACE_LABELS = frozenset(('arbeitsort', 'lieu', 'localisation', 'localidad', 'location', 'locations', 'locatie', 'lokalizacja', 'luogo', 'office',
+                          'ort', 'place', 'sede', 'standort', 'ubicación'))
+
+
+def _labelled(text, start):
+    """Whether a place's label leads here: "Location: Nice", or the label on the line above. A heading or a bold-only line loses its colon when a page
+    is turned into text ("## Location"), so a line that is only the label counts too."""
+    said = text[:start].rstrip(' \t\r\n-*•·')
+    line = said.rsplit('\n', 1)[-1]
+    if said.endswith(':'):
+        words = re.findall(r'\w+', line[-40:])
+        return bool(words) and words[-1].casefold() in PLACE_LABELS
+    return '\n' in text[len(said):start] and line.strip(' \t#*-•·').casefold() in PLACE_LABELS
+
+
+def _named(text, match):
+    """Whether this match is written as a place's name: "Nice to have" is no place; "Nice, France", "based in Nice." and "Zurich is our office." are.
+
+    Why (1 Jan 2027): a Basel posting was listed under "Basel, Switzerland, Nice". On text with capitals and small letters a name is capitalised. At a
+    line's or sentence's start, a name that is also a word (ALSO_WORDS) counts only after a place's label (PLACE_LABELS) or where it stands as one:
+    alone, or before a comma and a capital, or a separator. Any other name counts there too: a page left without a place can lose the person a job. Text all in one case says neither."""
+    if text.islower() or text.isupper():
+        return True
+    if match.group(0)[0].islower():
+        return False
+    before = text[:match.start()].rstrip(' \t')
+    if match.group(0).strip().casefold() not in ALSO_WORDS or before and before[-1] not in '\n.!?:;(•·*-–—●▪‣◦■':
+        return True
+    if _labelled(text, match.start()):
+        return True
+    return bool(re.match(r'[ \t]*($|\n|\.|[|·/)(]|,[ \t]*[A-ZÀ-Þ]|(?:[–—]|(?<=[ \t])-(?=[ \t]))[ \t]*[A-ZÀ-Þ])', text[match.end():]))
+
+
 def job_from_page(markup, url):
     """A job from a page with no job data: the main heading is the title, the page text the description, the place is any of your places
     the text names. Rough on purpose: read_page_from asks the AI whether the page is one posting (one_posting.py; the title filter alone kept a
@@ -113,7 +151,10 @@ def job_from_page(markup, url):
     body = re.sub(r'<(script|style|noscript|nav|header|footer)\b.*?</\1>', ' ', markup, flags=re.S | re.I)
     text = ats.plain(body)
     found = []
-    for match in _places().finditer(text[:6000]):
+    head = text[:6000]
+    for match in _places().finditer(head):
+        if not _named(head, match):
+            continue
         word = match.group(0).strip().title()
         if word not in found:
             found.append(word)

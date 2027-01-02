@@ -66,3 +66,14 @@ test('applications with the computer off: "On" only when our servers would take 
   for (const refused of ['named', 'pro', 'credit', 'day']) assert.equal(await badge(refused), 'Not running', refused);
   assert.match($('hosted-consent-line').textContent, /While Jobadabra is open, they run on this (Mac|PC)\.$/);
 });
+
+test('once the data is on our servers, the own way, which reads Notion, is offered only while it still runs', () => {
+  show({store: 'server'}, {on: true});
+  assert.deepEqual([!!way('ours'), !!way('own'), $('aon-data-pill').textContent], [true, false, 'On our servers']);
+  card.pick('own');
+  assert.equal($('setting-cloud').hidden, true, 'a link to its card opens our servers\' card');
+  show({store: 'server'}, {on: false, open: false, canRun: false});
+  assert.equal($('setting-cloud').hidden, true);
+  show({store: 'server', cloud: {repo: 'me/always-on'}}, {on: false});
+  assert.equal(!!way('own'), true, 'what runs can always be turned off');
+});

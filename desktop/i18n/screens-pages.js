@@ -22,6 +22,7 @@ import {messages as tailorFirst} from './catalogs/pages/tailor-first.js';
 import {messages as discoveryTours} from './catalogs/pages/discovery-tours.js';
 import {messages as alwaysOnConfirm} from './catalogs/pages/always-on-confirm.js';
 import {messages as cloudConsent} from './catalogs/pages/cloud-consent.js';
+import {messages as moveData} from './catalogs/pages/move-data.js';
 import {messages as learned} from './catalogs/pages/learned.js';
 import {messages as factWays} from './catalogs/pages/fact-ways.js';
 import {messages as heldForm} from './catalogs/pages/held-form.js';
@@ -94,7 +95,6 @@ import {messages as shortSettings} from './catalogs/pages/short-settings.js';
 import {messages as auditpunct} from './catalogs/pages/audit-punct.js';
 import {messages as finalCopy} from './catalogs/pages/final-copy.js';
 import {messages as common} from './catalogs/pages/common.js';
-import {messages as moveData} from './catalogs/pages/move-data.js';
 
 for (const [locale, messages] of Object.entries(common)) registerMessages(locale, 'pagesCommon', messages);
 for (const [locale, messages] of Object.entries(restore)) registerMessages(locale, 'pagesRestore', messages);
@@ -120,6 +120,7 @@ for (const [locale, messages] of Object.entries(tailorFirst)) registerMessages(l
 for (const [locale, messages] of Object.entries(discoveryTours)) registerMessages(locale, 'pagesDiscoveryTours', messages);
 for (const [locale, messages] of Object.entries(alwaysOnConfirm)) registerMessages(locale, 'pagesAlwaysOnConfirm', messages);
 for (const [locale, messages] of Object.entries(cloudConsent)) registerMessages(locale, 'pagesCloudConsent', messages);
+for (const [locale, messages] of Object.entries(moveData)) registerMessages(locale, 'pagesMoveData', messages);
 for (const [locale, messages] of Object.entries(factWays)) registerMessages(locale, 'pagesFactWays', messages);
 for (const [locale, messages] of Object.entries(heldForm)) registerMessages(locale, 'pagesHeldForm', messages);
 for (const [locale, messages] of Object.entries(heldCopy)) registerMessages(locale, 'pagesHeldCopy', messages);
@@ -190,4 +191,3 @@ for (const [locale, messages] of Object.entries(auditpunct)) registerMessages(lo
 for (const [locale, messages] of Object.entries(grow)) registerMessages(locale, 'pagesGrow', messages);
 for (const [locale, messages] of Object.entries(finalCopy)) registerMessages(locale, 'pagesFinalCopy', messages);
 for (const [locale, messages] of Object.entries(learned)) registerMessages(locale, 'pagesLearned', messages);
-for (const [locale, messages] of Object.entries(moveData)) registerMessages(locale, 'pagesMoveData', messages);

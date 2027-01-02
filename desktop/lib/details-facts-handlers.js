@@ -7,7 +7,9 @@ import {withUses} from './declarations.js';
 import {choose} from './fact-choice.js';
 import {withWays} from './fact-ways.js';
 import {cached} from './question-verdicts.js';
-import {move, moveDue, openConflicts, resolve} from './profile-move.js';
+import {track} from './engine-runs-in-flight.js';
+import {running} from './home-move.js';
+import {move, moveDue, openConflicts, resolve, keptAsMoved} from './profile-move.js';
 import {judgeNew} from './details-review.js';
 import {claudeAi} from './question-ai.js';
 import * as kinds from './details-kinds.js';
@@ -69,31 +71,36 @@ export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected,
   const open = async () => {
     if (DEMO) return {ok: true, sections: storage.settings().demoFacts || DEMO_FACTS, older: storage.settings().demoOlder || DEMO_OLDER, conflicts: storage.settings().demoWhich ?? DEMO_WHICH, setAside: storage.settings().demoSetAside || []};
     if (!connected()) return {ok: true, sections: empty(), conflicts: [], setAside: []};
+    // Why (2 Jan 2027): these write the Profile. While a move reads it, in either direction, or once it has moved (keptAsMoved), none starts. A move begun meanwhile waits for the
+    // open under way (`track` below) before its pause, and no further step starts. None starts on a moved account either (keptAsMoved).
+    const step = (work, otherwise) => (running() || keptAsMoved(storage.settings()) ? Promise.resolve(otherwise) : work());
+    const asSaved = async () => ({ok: true, error: '', changed: 0, sections: shown(storage, await sections.read(storage)), formats: {}, tidied: tidied(), conflicts: storage.settings().profileConflicts || [], setAside: list(storage).filter(each => each.source === 'profile')});
+    if (running()) return asSaved().catch(failed => ({ok: false, error: failed.message, sections: empty(), conflicts: [], setAside: []}));
     let error = '', changed = 0;
     const started = Date.now();
-    if (moveDue(storage.settings())) {
+    if (moveDue(storage.settings()) && !running() && !keptAsMoved(storage.settings())) {
       try {
         const {moved, conflicts} = await move(storage, {ai: ai(), ...(copy ? {copy} : {})});   // Why (B2c): a test's copy reaches the move too, never the real backup folder
         log('profile', 'facts moved into Your details', {moved, conflicts: conflicts.length});   // counts, never a value
       } catch (failed) { error = displayText(failed, failed.message); log('profile', 'the facts move stopped', {error: failed.message}); }
     }
     try {
-      const back = await unfoldTold(storage, log);
-      const tidy = await kinds.tidy(storage, {ai: ai(), ...(copy ? {copy} : {})}).catch(failed => { error = error || failed.message; log('profile', 'the kinds tidy stopped', {error: failed.message}); return {changed: 0}; });
-      const split = await notes.split(storage, {ai: ai(), ...(copy ? {copy} : {})}).catch(failed => { error = error || failed.message; log('profile', 'the notes split stopped', {error: failed.message}); return {changed: 0}; });
+      const back = await step(() => unfoldTold(storage, log), 0);
+      const tidy = await step(() => kinds.tidy(storage, {ai: ai(), ...(copy ? {copy} : {})}), {changed: 0}).catch(failed => { error = error || failed.message; log('profile', 'the kinds tidy stopped', {error: failed.message}); return {changed: 0}; });
+      const split = await step(() => notes.split(storage, {ai: ai(), ...(copy ? {copy} : {})}), {changed: 0}).catch(failed => { error = error || failed.message; log('profile', 'the notes split stopped', {error: failed.message}); return {changed: 0}; });
       if (split.changed) log('profile', 'long Your details lines got a note for the AI', {changed: split.changed});   // a count, never a value
-      const moved = await surveys.migrate(storage, {ai: ai(), ...(copy ? {copy} : {})}).catch(failed => { error = error || failed.message; log('profile', 'the survey move stopped', {error: failed.message}); return {changed: 0}; });
+      const moved = await step(() => surveys.migrate(storage, {ai: ai(), ...(copy ? {copy} : {})}), {changed: 0}).catch(failed => { error = error || failed.message; log('profile', 'the survey move stopped', {error: failed.message}); return {changed: 0}; });
       if (!moved.changed && moved.reason && moved.reason !== 'no-ai') log('profile', 'survey answers not moved', {reason: moved.reason});   // a reason word, never a value
       if (moved.changed) log('profile', 'survey answers got their lists', {changed: moved.changed});   // a count, never a value
       if (tidy.changed) log('profile', 'Your details lines got their kinds', {changed: tidy.changed});   // a count, never a value
       changed = back + (tidy.changed || 0) + (split.changed || 0) + (moved.changed || 0);
       // The AI's word on each answer not judged yet, after the tidy and split changed what they change (lib/details-review.js judgeNew): unclear ones are queued.
-      const judged = await judgeNew(storage, {ai: ai()}).catch(failed => { log('profile', 'the answers check stopped', {error: failed.message}); return {judged: 0}; });
+      const judged = await step(() => judgeNew(storage, {ai: ai()}), {judged: 0}).catch(failed => { log('profile', 'the answers check stopped', {error: failed.message}); return {judged: 0}; });
       if (judged.judged) log('profile', 'answers checked', {judged: judged.judged, unclear: judged.unclear, unsure: judged.queued});   // counts, never a value
-      // Why (#3850, owner 12 Nov 2026: work rights "should be only in the Profile"): the older Strategy rights join Work eligibility once, before the conclusion folds them.
-      changed += await carryRights(storage, copy, log);
-      // Why (owner, 28 Oct 2026, "Save them automatically", reversing #2322's and #2346's drafts): what the AI concludes about Work eligibility is saved now, a backup first and an Undo after.
-      const concluded = await settle(storage, {ai: ai(), ...(copy ? {copy} : {})}).catch(failed => { log('profile', 'the eligibility conclusion stopped', {error: failed.message}); return 0; });
+      // Why (#3850, owner 12 Nov 2026: work rights "should be only in the Profile"): the older Strategy rights join Work eligibility once, before the conclusion folds them; not while a move runs (`step`).
+      changed += await step(() => carryRights(storage, copy, log), 0);
+      // Why (owner, 28 Oct 2026, "Save them automatically", reversing #2322's and #2346's drafts): what the AI concludes about Work eligibility is saved now, a backup first and an Undo after; not while a move runs (`step`).
+      const concluded = await step(() => settle(storage, {ai: ai(), ...(copy ? {copy} : {})}), 0).catch(failed => { log('profile', 'the eligibility conclusion stopped', {error: failed.message}); return 0; });
       if (concluded) log('profile', 'Work eligibility concluded', {concluded});   // a count, never a value
       changed += concluded;
       const found = await sections.read(storage);
@@ -102,7 +109,7 @@ export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected,
       return {ok: !error, error, changed, sections: shown(storage, found), formats: await kinds.formatsOf(storage, found, ai()), tidied: tidied(), conflicts: await openConflicts(storage).catch(() => storage.settings().profileConflicts || []), setAside: list(storage).filter(each => each.source === 'profile')};
     } catch (failed) { return {ok: false, error: failed.message, sections: empty(), conflicts: [], setAside: []}; }
   };
-  ipcMain.handle('detailsFacts', () => opening ||= open().finally(() => { opening = null; }));
+  ipcMain.handle('detailsFacts', () => opening ||= track(open()).finally(() => { opening = null; }));
   // The fast read the screen paints first (owner's app.log 18 Oct 2026: one open waited 3 min 10 s on four AI and Notion steps in a row, and the survey card never redrew when they
   // finished): the saved lines as they are now, no AI, no move. `settling` says the moves are still to come: the screen then asks 'detailsFacts' and redraws with its answer.
   // The status to preselect per zone for a nationality outside Europe and the US (lib/zone-suggest.js); a suggestion is a draft the screen shows, never saved here.

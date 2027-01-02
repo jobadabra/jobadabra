@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import {changeFor, lineFor, sections as answerSections, withState} from '../renderer/answers-model.js';
 import * as contactDetails from './contact.js';
 import * as notionGate from './notion-gate.js';
+import {NOTES_TITLE} from '../renderer/notes-aside.js';
 import {SECTIONS} from './profile-sections.js';
 import {key} from './questions.js';
 import {outline as outlineOf} from './store/markdown-page.js';
@@ -16,17 +17,19 @@ import {applyEdits} from './text-outline-handlers.js';
 
 const bare = title => String(title || '').replace(/^[^\p{L}\p{N}]+/u, '').trim().toLowerCase();
 const DETAILS = new Set(Object.values(SECTIONS).map(bare));
-const isKept = title => FORM_ONLY.test(title) || DETAILS.has(bare(title));
+const isNotes = title => String(title).trim() === NOTES_TITLE;   // a move's notes: a rebuild never drops them (renderer/notes-aside.js)
+const isKept = title => FORM_ONLY.test(title) || DETAILS.has(bare(title)) || isNotes(title);
 const isContact = title => bare(title) === bare(contactDetails.HEADING);
 
 // The texts' store: Notion when it is connected, else this Mac's files (also while no store is chosen yet). cache: false = the page as it is now, not a copy kept from a minute ago.
-const pages = (storage, fetcher) => (notionGate.notionInUse(storage) ? openStore(storage, {fetcher, cache: false}) : sqliteStore.open(storage));
+const onServers = storage => storage.settings().store === 'server';
+const pages = (storage, fetcher) => (notionGate.notionInUse(storage) || onServers(storage) ? openStore(storage, {fetcher, cache: false}) : sqliteStore.open(storage));
 
 /** The saved pages as outlines: {profile, answers}. Throws (`unreadable: true`) when one cannot be read. */
 export async function savedPages(storage, {fetcher} = {}) {
   try {
     // storage.readText answers '' for a file it cannot read, which here would pass for an empty page.
-    if (!notionGate.notionInUse(storage)) for (const name of [sqliteStore.FILES.profile, sqliteStore.FILES.answers]) if (fs.existsSync(storage.path(name))) fs.readFileSync(storage.path(name), 'utf8');
+    if (!notionGate.notionInUse(storage) && !onServers(storage)) for (const name of [sqliteStore.FILES.profile, sqliteStore.FILES.answers]) if (fs.existsSync(storage.path(name))) fs.readFileSync(storage.path(name), 'utf8');
     const store = pages(storage, fetcher);
     return {profile: await store.page('profile').outline(), answers: await store.page('answers').outline()};
   } catch (error) { throw Object.assign(new Error(error.message), {unreadable: true}); }
@@ -77,7 +80,7 @@ function cut(markdown) {
   const out = [{title: '', level: 9, lines: []}];
   for (const line of String(markdown || '').split('\n')) {
     const heading = line.match(/^\s*(#+)\s+(.*)/), last = out.at(-1);
-    if (heading && !(isKept(last.title) && heading[1].length > last.level && !isKept(heading[2]))) out.push({title: heading[2].trim(), level: heading[1].length, lines: [line]});
+    if (heading && !(isKept(last.title) && heading[1].length > last.level && (isNotes(last.title) || !isKept(heading[2])))) out.push({title: heading[2].trim(), level: heading[1].length, lines: [line]});
     else last.lines.push(line);
   }
   return out.map(each => ({...each, text: each.lines.join('\n').trim()})).filter(each => each.text);
@@ -95,7 +98,7 @@ function contactRow(line) {
 export function profileWith(saved, draftText, contact = {}) {
   const kept = cut(markdownOf(saved)).filter(each => isKept(each.title)), titles = new Set(kept.map(each => bare(each.title)));
   const known = {};
-  for (const line of kept.filter(section => !DETAILS.has(bare(section.title))).flatMap(each => each.text.split('\n'))) {
+  for (const line of kept.filter(section => !DETAILS.has(bare(section.title)) && !isNotes(section.title)).flatMap(each => each.text.split('\n'))) {
     const {id, value} = contactRow(line);
     if (id && value) known[id] ??= value;
   }
@@ -104,7 +107,7 @@ export function profileWith(saved, draftText, contact = {}) {
   const own = kept.find(each => isContact(each.title));
   if (own) own.text = own.text.split('\n').filter(line => { const {id, value} = contactRow(line); return !id || value || !fresh[id]; }).join('\n');   // an unset "Phone: ❓" makes room: a reader takes the first row of a label
   if (own && Object.keys(fresh).length) own.text += `\n${contactDetails.markdown(fresh).split('\n').slice(1).join('\n')}`;
-  return [...cut(draftText).filter(each => !titles.has(bare(each.title))), ...kept, ...(own || !Object.keys({...fresh, ...known}).length ? [] : [{text: contactDetails.markdown({...fresh, ...known})}])]
+  return [...cut(draftText).filter(each => !titles.has(bare(each.title))), ...kept.filter(each => !isNotes(each.title)), ...(own || !Object.keys({...fresh, ...known}).length ? [] : [{text: contactDetails.markdown({...fresh, ...known})}]), ...kept.filter(each => isNotes(each.title))]
     .map(each => each.text).join('\n\n') + '\n';
 }
 

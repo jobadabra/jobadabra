@@ -12,7 +12,8 @@ import {insightCard, insightSkeleton, insightView} from '../interview-insight.js
 import {askDelete, discardAsked} from './interview-delete.js';
 import {afterLoad, recordingSaid} from '../interview-library.js';
 import {humanError, plainError} from '../run-warnings.js';
-import {byStore, inNotion, storeName} from '../store-words.js';
+import {byStore, inAccount, inNotion, storeName} from '../store-words.js';
+import {deleteAsk, deleteTitle} from './interview-delete-words.js';
 import {showReview} from '../interview-review-view.js';
 import {openJobPanel, showJobsIn} from './jobs.js';
 import {openView} from './nav.js';
@@ -391,8 +392,8 @@ function renderSaved() {
       {label: cellJob.kind === 'none' ? t('pagesJobs.linkJobEllipsis') : t('pagesJobs.changeJob'), run: () => openPicker(), title: t('pagesDynamicFocusInterviews.m210', {"storeName": storeName()})},
       ...(row.overall ? [{again: true, run: () => reviewAgainRow(row.id)}] : []),  // built when the menu opens (busy or not)
       '-',
-      {label: t('pagesCommon.delete'), danger: true, title: byStore(t('pagesControlStatus.deleteInterviewNotion'), t('pagesControlStatus.deleteInterviewLocal')), run: async () => {
-        const said = await askDelete(byStore(t('pagesDynamicFocusInterviews.m211', {"title": row.title}), t('pagesDynamicFocusInterviews.m212', {"title": row.title})), {pageId: row.id, job: [job?.company, job?.title].filter(Boolean).join(' · ')}, {iv, failed: words => message('iv-message', words, 'error')});
+      {label: t('pagesCommon.delete'), danger: true, title: deleteTitle(), run: async () => {
+        const said = await askDelete(deleteAsk(row.title), {pageId: row.id, job: [job?.company, job?.title].filter(Boolean).join(' · ')}, {iv, complete: inAccount(), failed: words => message('iv-message', words, 'error')});
         if (!said) return;
         const done = await iv.remove(row.id);
         message('iv-message', done.ok ? said.copied ? t('pagesDynamicFocusInterviews.copyThenDeleted', {"title": row.title, "value2": recordingSaid(done, '')}) : byStore(t('pagesDynamicFocusInterviews.m213', {"title": row.title, "value2": recordingSaid(done, t('pagesDynamicFocusInterviews.recordingRemoved'))}),

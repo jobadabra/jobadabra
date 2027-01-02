@@ -29,11 +29,11 @@ export function registerCloudHandlers(ctx) {
   const {DEMO, cloud, dialog, handleImportant, ipcMain, needsNotion, powerMonitor, restartTelegram, shell, storage, toWindow, getWindow} = ctx;
   const phoneCopy = phoneListsFrom(storage), phones = createPhoneLink({storage, lists: phoneCopy.lists, act: pressesFor(storage), changed: () => toWindow('moved', ['phone'])});
   registerPhoneHandlers({DEMO, ipcMain, link: phones, applying: rows => { phoneCopy.applying(rows); storeRun.changed('applying', rows); }});   // the person's iPhone (lib/phone-link.js)
-  const storeRun = createStoreRun(storage, {demo: DEMO, lists: phoneCopy.forStore, moved: () => toWindow('storeCopied'), told: () => { toWindow('storeCopied'); phones.sendWaiting().catch(() => {}); }});   // the account's copy on our servers (off; lib/store-run.js)
+  const storeRun = createStoreRun(storage, {demo: DEMO, lists: phoneCopy.forStore, moved: () => toWindow('storeCopied'), told: () => toWindow('storeCopied'), ended: () => { phones.sendWaiting().catch(() => {}); }});   // the account's copy on our servers (off; lib/store-run.js)
   storeRun.start({powerMonitor});
   onViewChange((name, result) => { if (name === 'jobs' || name === 'focus') storeRun.changed(name, result); });
   ipcMain.handle('storeCopyState', () => storeRun.state());
-  registerHostedHandlers({DEMO, dialog, forgetPhones: phones.forgetAll, getWindow, ipcMain, powerMonitor, storage, toWindow, storeRun});   // hosted Always on: daily searches on our servers (lib/hosted-handlers.js)
+  registerHostedHandlers({DEMO, dialog, forgetPhones: phones.forgetAll, phones, getWindow, ipcMain, powerMonitor, storage, toWindow, storeRun});   // hosted Always on: daily searches on our servers (lib/hosted-handlers.js)
   ipcMain.handle('storeAskDue', async () => (DEMO ? null : storeAsk.due(storage, phones.view().phones)));
   ipcMain.handle('storeAskShown', (_, question) => { if (!DEMO) storeAsk.shown(storage, question); });
   if (!DEMO) settle(storage).catch(error => appLog('cloud', `asking what our servers hold failed: ${error.message}`));   // a "Turn on" whose answer never came before a quit (lib/quit-always-on.js)

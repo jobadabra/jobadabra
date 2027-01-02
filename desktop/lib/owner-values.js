@@ -21,7 +21,22 @@ export function personalValues(texts) {
 // The contact comes back as "label: value" lines ("full name: …", "location: …"), the shape personalValues and the tripwire read. The imported CV (cv/cv.json)
 // adds its name, its location and each job's place written as "city, country" (a one-part place such as a work mode is not a place of the person's).
 export const appProfileTexts = (folders = realDataFolders()) =>
-  folders.flatMap(folder => [...['profile.md', 'answers.md'].map(name => { try { return fs.readFileSync(path.join(folder, name), 'utf8'); } catch { return ''; } }), draftTexts(folder), cvTexts(folder)]);
+  folders.flatMap(folder => [...accountTexts(folder),...['profile.md', 'answers.md'].map(name => { try { return fs.readFileSync(path.join(folder, name), 'utf8'); } catch { return ''; } }), draftTexts(folder), cvTexts(folder)]);
+// The Profile and answers as an account on our servers keeps them here (lib/store/text-files.js cacheFolder). Only "not there" is nothing: a file that cannot be read throws.
+function accountTexts(folder) {
+  const there = read => { try { return read(); } catch (error) { if (error.code === 'ENOENT') return null; throw error; } };
+  const accounts = path.join(folder, 'data', 'account');
+  return (there(() => fs.readdirSync(accounts)) || []).flatMap(account => ['profile', 'answers'].map(name => there(() => fs.readFileSync(path.join(accounts, account, 'texts', `${name}.md`), 'utf8')))).filter(text => text !== null);
+}
+/** appProfileTexts for what leaves the computer. Throws when what is known cannot be all of it: data on our servers whose Profile is not here to check against. */
+export function checkedProfileTexts(folders = realDataFolders()) {
+  for (const folder of folders) {
+    let store = '';
+    try { store = JSON.parse(fs.readFileSync(path.join(folder, 'settings.json'), 'utf8')).store; } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (store === 'server' && !accountTexts(folder).some(text => text.trim())) throw new Error('the Profile on our servers is not here to check against');
+  }
+  return appProfileTexts(folders);
+}
 function cvTexts(folder) {
   try {
     const cv = JSON.parse(fs.readFileSync(path.join(folder, 'cv', 'cv.json'), 'utf8'));

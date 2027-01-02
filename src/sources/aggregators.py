@@ -359,7 +359,7 @@ def keep_late(db, search, lane, on_jobs, until, now=None):
         with stage.guard('free job APIs: late read') as caught:
             try:
                 taken = lane.take(name, until)
-            except host_pace.NotAsked:   # no answer from its site: not marked read, the next search asks again
+            except (host_pace.NotAsked, host_pace.Busy):   # no answer, or "ask later" (a planned wait, Sentry 6V): not marked read, the next search asks again
                 continue
             if taken is None:   # still reading: the run ends first, the next search asks again
                 continue

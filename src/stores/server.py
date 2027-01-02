@@ -1,6 +1,6 @@
 """The account's database on our server as a store: reads from a local cache (the sqlite store), writes sent out at once and queued while there is no connection.
 
-Spec: ~/Documents/jobadabra/ONE-DATABASE.md piece 2, and ONE-DATABASE-API.md (contract v1). Not registered in ADAPTERS yet: the site's side is not built, so nothing can choose it.
+Spec: ~/Documents/jobadabra/ONE-DATABASE.md piece 2, and ONE-DATABASE-API.md (contract v1). Registered, and chosen only by a finished move (desktop/lib/server-move.js).
 A `site` is any object with sync(ops, since, store) -> the POST /api/store/sync answer {store, results, changes, rev, more}; it raises OSError while the site cannot be
 reached (offline, 503, 429), SignedOut on 401 and StoreChanged on 409; the real one is src/stores/site_http.py. Files and settings rows: server_files.py. Not here yet: documents, `age` on stage and status (callers do not
 say yet whether a person set them), and the sentences the person reads after a 401 or a 409.
@@ -15,12 +15,9 @@ import os
 import time
 import uuid
 
-from . import base, server_files, server_signout, sqlite
+from . import base, server_aside, server_cache, server_files, server_jobfiles, server_signout, sqlite
+from .server_cache import ARCHIVABLE, KEYS
 
-# The cache's tables that go to the account: table -> the column a row is known by. `files` go by their own route (server_files.py).
-KEYS = {'applications': 'id', 'events': 'id', 'matches': 'url_key', 'interviews': 'id', 'insights': 'id', 'employers': 'id',
-        'agent_runs': 'id', 'cron_runs': 'id', 'settings': 'id'}
-ARCHIVABLE = ('events', 'interviews')
 NEEDS_URL_KEY = ('applications', 'matches')
 BATCH = 200   # the site's limit of ops in one call
 PERSON_FIELD = {'applications': 'stage', 'matches': 'status'}   # the site's: whose change wins by who made it last
@@ -40,6 +37,10 @@ def job_id(url):
     return uuid.uuid5(uuid.NAMESPACE_URL, base.url_key(url)).hex if (url or '').strip() else uuid.uuid4().hex
 
 
+class NotHere(OSError):
+    """409: the account's data is not on the server (moved back to a computer, or never moved). Nothing is lost; the app must say it."""
+
+
 class NotSettled(RuntimeError):
     """A move cannot go on: the account does not hold everything, or could not be read."""
 
@@ -49,7 +50,7 @@ def _place(entity, record):
     row = base.record(entity.fields, dict(record))
     if not isinstance(entity, sqlite.Matches):
         return entity._write(row)
-    return entity._write(base.url_key(row['url']), {**row, 'id': job_id(row['url'])})
+    return entity._write(base.row_key(row), {**row, 'id': job_id(row['url']) if row['url'] else row['id']})
 
 
 def _drop(entity, record_id):
@@ -63,7 +64,7 @@ def _drop(entity, record_id):
             entity.db.execute(f'DELETE FROM {entity.table} WHERE id = ?', (record_id,))
 
 
-class Applications(sqlite.Applications):
+class Applications(server_jobfiles.JobFiles, sqlite.Applications):
     def _new(self, values):
         return self._write(base.record(self.fields, {**values, 'id': job_id(values.get('url')), 'created_at': sqlite._now()}))
 
@@ -82,8 +83,8 @@ def cache_env(env):
     kept = {name: value for name, value in env.items() if name not in sqlite.Texts.VARIABLES.values()}
     return {**kept, 'JOBADABRA_DATA_DIR': str(sqlite.root(env) / 'account' / account)}
 ENTITIES = ('applications', 'events', 'matches', 'interviews', 'insights', 'employers', 'agent_runs', 'cron_runs', 'texts')
-# A section's key joins its job and its name; neither holds this character.
-JOINED = '\x1f'
+
+JOINED = '\x1f'   # a section's key joins its job and its name; neither holds this character
 
 LAYOUT = """
     CREATE TABLE IF NOT EXISTS sync_dirty (seq INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT NOT NULL, key TEXT NOT NULL);
@@ -106,25 +107,15 @@ def _watch(db):
                        f"WHEN NOT EXISTS (SELECT 1 FROM applying) BEGIN INSERT INTO sync_dirty (tbl, key) VALUES ('{table}', {key}); END")
 
 
-class Sync:
+class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
     """The queue out and the changes in, for one cache. `stores`: the sqlite store over the same database; `db`: its connection."""
 
     def __init__(self, db, stores, site, folder):
         self.db, self.stores, self.site, self.folder = db, stores, site, folder
         self.signed_out, self.person, self.collecting = False, False, False
         with db:
-            db.executescript(LAYOUT)
+            db.executescript(LAYOUT + server_jobfiles.LAYOUT)
             _watch(db)
-
-    def _current(self, table, key):
-        """The row as the account should hold it, or None when it is gone (an archived event or interview counts as gone)."""
-        if table == 'sections':
-            app_id, name = key.split(JOINED, 1)
-            found = self.db.execute('SELECT markdown FROM sections WHERE app_id = ? AND name = ?', (app_id, name)).fetchone()
-            return {'app_id': app_id, 'name': name, 'markdown': found['markdown']} if found else None
-        archived = ' AND archived = 0' if table in ARCHIVABLE else ''
-        found = self.db.execute(f'SELECT data FROM {table} WHERE {KEYS[table]} = ?{archived}', (key,)).fetchone()
-        return json.loads(found['data']) if found else None
 
     def _seen(self, table, key):
         """-> (the site's id, its rev, the data as last seen or sent). A row never sent: its id is the key, but a section's is the site's to make."""
@@ -162,24 +153,12 @@ class Sync:
         if table == 'matches':
             site_id = site_id or (data or was)['id']
         if table in NEEDS_URL_KEY:
-            op['urlKey'] = base.url_key((data or was)['url'])
+            op['urlKey'] = base.row_key(data or was)
         if self.person and PERSON_FIELD.get(table) in op.get('set', {}):
             op['personAt'] = time.time()
         self.db.execute('INSERT INTO sync_queue (tbl, key, op) VALUES (?, ?, ?)',
                         (table, key, json.dumps({'opId': uuid.uuid4().hex, 'table': table, **({'id': site_id} if site_id else {}), **op}, ensure_ascii=False)))
         self._remember(table, key, site_id, rev, data)
-
-    def collect(self):
-        """Turns the noted rows into queued changes, in the order each was first touched, and each text whose file differs: the window writes those files itself."""
-        with self.db:
-            for name in base.TEXTS:
-                text = self.stores.texts.get(name)
-                if text or self._seen('texts', name)[2] is not None:
-                    self.queue('texts', name, {'markdown': text})
-            noted = self.db.execute('SELECT MIN(seq) AS first, tbl, key FROM sync_dirty GROUP BY tbl, key ORDER BY first').fetchall()
-            for row in noted:
-                self.queue(row['tbl'], row['key'], self._current(row['tbl'], row['key']))
-            self.db.execute('DELETE FROM sync_dirty')
 
     def known_store(self):
         return self._mark('store', None)
@@ -223,7 +202,7 @@ class Sync:
         for table_of_old in ('sync_queue', 'sync_seen'):
             self.db.execute(f"DELETE FROM {table_of_old} WHERE tbl = 'sections' AND key LIKE ?", (key + JOINED + '%',))
         self.db.execute('INSERT INTO applications (id, url_key, stage, data) VALUES (?, ?, ?, ?)',
-                        (site_id, base.url_key(data['url']), data['stage'] or '', json.dumps({**data, 'id': site_id}, ensure_ascii=False)))
+                        (site_id, base.row_key({**data, 'id': site_id}), data['stage'] or '', json.dumps({**data, 'id': site_id}, ensure_ascii=False)))
         for row in sections:
             self.db.execute('INSERT INTO sections (app_id, name, markdown) VALUES (?, ?, ?)', (site_id, row['name'], row['markdown']))
         # A change already waiting would go out still pointing at the old id.
@@ -246,6 +225,8 @@ class Sync:
 
     def _begin_again(self):
         """409: the unsent changes are kept in a file of their own and never sent; the cache is emptied, to be loaded from the start."""
+        if server_signout.unconfirmed(self):
+            return
         self.collect()
         # What the deleted data had refused goes into the same file: kept, and no longer in a move's way.
         unsent = [json.loads(row['op']) for table in ('sync_aside', 'sync_queue') for row in self.db.execute(f'SELECT op FROM {table} ORDER BY seq')]
@@ -257,10 +238,12 @@ class Sync:
 
     def forget(self):
         """This computer was signed out (server_signout.py)."""
-        server_signout.drop_copy(self, (*KEYS, 'sections', 'sync_dirty'))
+        server_signout.drop_copy(self, (*KEYS, 'sections', 'sync_dirty', 'sync_files_there'))
 
     def _call(self, ops):
         """One call to the site -> its answer, or None: not reached, busy, signed out (`signed_out` says so), or begun anew."""
+        if not self.home():
+            return None
         try:
             got = self.site.sync(ops, self._mark('upto', 0), self._mark('store', None))
         except StoreChanged:
@@ -269,9 +252,12 @@ class Sync:
         except SignedOut:
             self.forget()
             return None
+        except NotHere:
+            self.not_here = True
+            return None
         except OSError:
             return None
-        self.signed_out = False
+        self.signed_out = self.not_here = False
         with self.db:
             self._set_mark('store', got['store'])
             self._set_mark('out', False)
@@ -289,10 +275,15 @@ class Sync:
                 if answer['status'] == 'ok':
                     self.db.execute('UPDATE sync_seen SET id = ?, rev = ? WHERE tbl = ? AND key = ?',
                                     (answer.get('id') or op.get('id', ''), answer.get('rev') or op['base'], row['tbl'], row['key']))
+                    self._went(row, op)
+                    if set(answer.get('kept') or ()) & set(server_aside.TEXT_FIELDS):
+                        self._take_theirs(row, op)   # a text changed on both sides, and the site shows only its own (no keep-both there yet)
                 elif answer['status'] == 'taken' and row['tbl'] in NEEDS_URL_KEY:
                     self._adopt(row['tbl'], row['key'], answer['id'])
+                elif answer.get('why') == 'newer':
+                    self._take_theirs(row, op)
                 elif answer['status'] != 'gone':   # refused, invalid: never sent again, and kept to be looked at
-                    self.db.execute('INSERT INTO sync_aside (op, answer) VALUES (?, ?)', (json.dumps(op), json.dumps(answer)))
+                    self._put_aside(row, op, answer)
         return True
 
     @contextlib.contextmanager
@@ -314,42 +305,53 @@ class Sync:
         while True:
             rows, ops = self._batch()
             if not rows:
-                return 0
+                break
             got = self._call(ops)
             if got is None or not self._answered(rows, ops, got['results']):
                 break
-        return self.db.execute('SELECT COUNT(*) FROM sync_queue').fetchone()[0]
+        waiting = self.db.execute('SELECT COUNT(*) FROM sync_queue').fetchone()[0]
+        return waiting or self._send_files()   # a file goes after the records it belongs to
 
     def refresh(self):
         """Writes the account's changes since the last time into the cache. A row with a change still waiting here is left, and asked for again. -> whether the site answered."""
         self.flush()
+        if not self.home():
+            return False
         held_back = None
         since = self._mark('upto', 0)
         while True:
             try:
                 got = self.site.sync([], since, self._mark('store', None))
             except StoreChanged:
+                if server_signout.unconfirmed(self):
+                    return False   # nothing was emptied, so there is nothing to read from the start
                 self._begin_again()
                 since, held_back = 0, None
                 continue
             except SignedOut:
                 self.forget()
                 return False
+            except NotHere:
+                self.not_here = True
+                return False
             except OSError:
                 return False
-            self.signed_out = False
+            self.signed_out = self.not_here = False
             waiting = {(row['tbl'], row['key']) for row in self.db.execute('SELECT tbl, key FROM sync_queue')}
             with self._unnoted():
                 for change in got['changes']:
+                    if change['table'] == 'files':
+                        self._note_file(change)
                     if change['table'] not in KEYS and change['table'] not in ('sections', 'texts'):
                         continue
                     key = self._key(change)
                     if (change['table'], key) in waiting:
                         held_back = change['rev'] - 1 if held_back is None else min(held_back, change['rev'] - 1)
                     elif key:
-                        self._apply(change['table'], key, None if change['deleted'] else change['data'])
+                        data = None if change['deleted'] else self._whole(change['table'], change['data'])
+                        self._apply(change['table'], key, data)
                         with self.db:
-                            self._remember(change['table'], key, change['id'], change['rev'], None if change['deleted'] else change['data'])
+                            self._remember(change['table'], key, change['id'], change['rev'], data)
             since = got['rev']
             with self.db:
                 self._set_mark('store', got['store'])
@@ -372,46 +374,20 @@ class Sync:
         if not self.refresh():
             raise NotSettled('the account could not be read')
 
-    def _empty(self):
-        with self.db, self._unnoted():
-            for table in (*KEYS, 'sections', 'sync_queue', 'sync_aside', 'sync_seen', 'sync_dirty', 'sync_mark'):
-                self.db.execute(f'DELETE FROM {table}')
-        for name in base.TEXTS:
-            self.stores.texts.path(name).unlink(missing_ok=True)
+class Texts(sqlite.Texts):
+    """The account's texts in its cache. Emptying one is noted beside the queue, before the file is written: an empty file without that note is damage, not an edit."""
 
-    def _key(self, change):
-        """What the cache knows a change's row by; '' for a deletion of something never held here."""
-        table, data = change['table'], change['data']
-        found = self.db.execute('SELECT key FROM sync_seen WHERE tbl = ? AND id = ?', (table, change['id'])).fetchone()
-        if found:
-            return found['key']
-        if change['deleted']:
-            return ''
-        if table == 'sections':
-            return data['app_id'] + JOINED + data['name']
-        return base.url_key(data['url']) if table == 'matches' else change['id']
+    def __init__(self, folder, env, db):
+        super().__init__(folder, env)
+        self.db = db
 
-    def _apply(self, table, key, data):
-        if table == 'texts':
-            self.stores.texts.set(key, (data or {}).get('markdown', ''))
-        elif table == 'sections':
-            app_id, name = key.split(JOINED, 1)
-            with self.db:
-                self.db.execute('DELETE FROM sections WHERE app_id = ? AND name = ?', (app_id, name))
-                if data is not None:
-                    self.db.execute('INSERT INTO sections (app_id, name, markdown) VALUES (?, ?, ?)', (app_id, name, data['markdown']))
-        elif data is None:
-            with self.db:
-                self.db.execute(f'DELETE FROM {table} WHERE {KEYS[table]} = ?', (key,))
-        elif table == 'matches':
-            self.stores.matches._write(key, data)
-        elif table == 'settings':
-            with self.db:
-                kept = {name: value for name, value in data.items() if value is not None}
-                self.db.execute('INSERT INTO settings (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data',
-                                (key, json.dumps(kept, ensure_ascii=False)))
-        else:
-            getattr(self.stores, table)._write(data)
+    def set(self, name, markdown):
+        self.path(name)   # no note under a name that is no text
+        with self.db:
+            self.db.execute('DELETE FROM sync_mark WHERE name = ?', (f'emptied:{name}',))
+            if not markdown:
+                self.db.execute('INSERT INTO sync_mark (name, value) VALUES (?, ?)', (f'emptied:{name}', 'true'))
+        super().set(name, markdown)
 
 
 class _Sent:
@@ -453,11 +429,13 @@ def open_store(env=None, site=None):
     env = cache_env(os.environ if env is None else env)
     if site is None and env.get('JOBADABRA_DEVICE_TOKEN'):
         from .site_http import SITE, HttpSite   # it names this module's exceptions
-        site = HttpSite(env['JOBADABRA_DEVICE_TOKEN'], env.get('JOBADABRA_SITE') or SITE)
+        site = HttpSite(env['JOBADABRA_DEVICE_TOKEN'], env.get('JOBADABRA_SITE') or SITE, env.get('JOBADABRA_MOVE', ''), bool(env.get('JOBADABRA_PATIENT')))
     cache = sqlite.open_store(env)
     db, folder = cache.applications.db, sqlite.root(env)
     cache.applications, cache.matches = Applications(db, folder / 'files'), server_files.Matches(db)
+    cache.texts = Texts(cache.texts.folder, env, db)
     sync = Sync(db, cache, site or _Unreached(), folder)
+    cache.applications.sync = sync
     entities = {name: _Sent(getattr(cache, name), sync) for name in ENTITIES}
     stores = _Stores(name='server', **entities)
     stores.sync, stores.files, stores.settings = sync, server_files.Files(sync), server_files.Settings(sync)

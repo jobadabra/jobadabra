@@ -8,7 +8,7 @@ import {AI_KEYS} from './ai/keys.js';
 import * as poolShare from './pool-share.js';
 import * as aiFree from './ai-free.js';
 import * as notionGate from './notion-gate.js';
-import {TEXT_FILES} from './store/text-files.js';
+import {cacheFolder, TEXT_FILES} from './store/text-files.js';
 import * as requestLog from './request-log.js';
 import * as sentLog from './sent-log.js';
 
@@ -37,13 +37,21 @@ export const MODELS = OVERRIDE ? {enrich: OVERRIDE, score: OVERRIDE, kit: OVERRI
 
 export {python} from './engine-python.js';   // moved to its own file (lib/keychain.js starts it too); every importer keeps this name
 
+/** The files the account holds of a moved computer, as last carried (lib/store/carry.js); {} before a move or with no record.
+ * Why (2 Jan 2027): an example put where one of these had gone missing was then carried as the person's own change and emptied the account's search settings. The next carry brings the account's file back. */
+function accountHeld(storage) {
+  if (storage.settings?.().store !== 'server') return {};   // a screen test hands a storage of paths only
+  try { return JSON.parse(fs.readFileSync(path.join(cacheFolder(storage, storage.secret('JOBADABRA_DEVICE_ACCOUNT')), 'carried.json'), 'utf8')).files || {}; } catch { return {}; }
+}
+
 // First run: the user's config starts as the repo defaults (the wizard then rewrites search/preferences), without the defaults' notes ("_comment":
 // "Example search settings ..."): a note is never a setting, and one reached the fill prompt (lib/config-text.js). Every start (main.js) also cleans a copy
 // made before, so an existing user's files are repaired by the app itself.
 export function ensureConfig(storage) {
+  const held = accountHeld(storage);
   for (const name of CONFIG_FILES) {
     const target = storage.path(path.join('config', name));
-    if (!fs.existsSync(target)) {
+    if (!fs.existsSync(target) && !held[`config/${name}`]) {
       fs.mkdirSync(path.dirname(target), {recursive: true});
       copyWithoutNotes(path.join(REPO, 'config', name), target);
     }
@@ -99,6 +107,15 @@ function accountEnv(storage, settings) {
   return {JOBADABRA_SITE: SITE, ...Object.fromEntries(pairs.map(([variable, name]) => [variable, storage.secret(name)]).filter(([, value]) => value))};
 }
 
+/** The Profile and answers in the app's folder, for the engine: none where they live elsewhere. On our servers they are the account's, and a file here would win over them (src/store_access.py). */
+function folderTexts(storage, settings) {
+  if ((notionGate.notionInUse(storage) || settings.store === 'server') && !demoMode) return {};
+  const texts = [['JOBADABRA_PROFILE_FILE', 'profile.md'], ['JOBADABRA_ANSWERS_FILE', 'answers.md']];
+  return Object.fromEntries(texts.map(([variable, name]) => [variable, storage.path(name)]).filter(([, file]) => fs.existsSync(file)));
+}
+/** The ids of the person's Notion pages; none once the data is on our servers. */
+const notionPages = settings => (settings.store === 'server' ? {} : Object.fromEntries(Object.entries(settings.notionIds || {}).filter(([, value]) => value)));
+
 /** The env protocol number the app sends; src/paths.py ENV_VERSION is the engine's minimum. Bump both together (test/unit/main/env-version.test.js). */
 export const ENV_VERSION = 1;
 export function pipelineEnv(storage, parent = process.env) {
@@ -134,11 +151,7 @@ export function pipelineEnv(storage, parent = process.env) {
     if (value) env[name] = value;
   }
   // Demo mode too: its "connected" Notion is fictional, and the Strategy page's goals come from the demo's own profile.md (desktop/demo/).
-  if (!notionGate.notionInUse(storage) || demoMode) {
-    for (const [variable, name] of [['JOBADABRA_PROFILE_FILE', 'profile.md'], ['JOBADABRA_ANSWERS_FILE', 'answers.md']]) {
-      if (fs.existsSync(storage.path(name))) env[variable] = storage.path(name);
-    }
-  }
+  Object.assign(env, folderTexts(storage, settings));
   // The store the person chose (lib/store/index.js): the engine opens the same one (src/stores chosen()); unset, it decides as before.
   // On this Mac the texts are the app's own files, read and written by the app and the engine alike (one copy).
   // Notion chosen but not connected: the engine runs as while trying (#410: else the search crashed on "needs NOTION_TOKEN").
@@ -183,7 +196,7 @@ export function pipelineEnv(storage, parent = process.env) {
   Object.assign(env, notifyEnv(storage));   // how the person wants to be told (Settings → Notifications): src/notify.py
   Object.assign(env, dailyEnv(storage));   // where new matches are in the one daily message (src/notify.py daily)
   Object.assign(env, mailOffEnv(storage));   // the rows the person switched off: the engine sends none of them (src/notify.py mail_off)
-  for (const [key, value] of Object.entries(settings.notionIds || {})) if (value) env[key] = value;
+  Object.assign(env, notionPages(settings));
   return env;
 }
 

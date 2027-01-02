@@ -155,13 +155,14 @@ async function connect() {
 
 // Settings → Notion: the advantages and "Connect" until it is connected; "Reconnect" after.
 export function showNotionPanel() {
-  const on = notionConnected();
+  const on = notionConnected(), moved = shared.state?.settings?.store === 'server';   // moved to our servers: nothing asks for Notion again
   const list = $('set-notion-benefits');
   if (!list.children.length) list.replaceChildren(...notionBenefits().children);
-  show(list, !on);
+  show(list, !on && !moved);
   $('set-notion-choose').textContent = on ? choiceWords('connect') : '';
-  show($('set-notion-choose'), on);
+  show($('set-notion-choose'), on && !moved);
   $('set-notion-oauth').textContent = on ? t('pagesStrategy.reconnectNotion') : t('pagesStrategy.connectNotion');
+  show($('set-notion-oauth'), !moved);
 }
 
 // A page that needs Notion: until it is connected only the gate card shows. true = locked (don't load the page).

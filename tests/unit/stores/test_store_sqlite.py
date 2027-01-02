@@ -25,6 +25,14 @@ class SqliteStoreTests(_Folder, StoreContract, unittest.TestCase):
 
 
 class SqliteOwnTests(_Folder, unittest.TestCase):
+    def test_a_text_file_has_the_same_bytes_on_every_system(self):
+        for system in ('\r\n', '\n'):
+            with self.subTest(system=system), mock.patch('os.linesep', system):
+                texts = sqlite.open_store(self.env).texts
+                texts.set('profile', '# Me\n- Carpenter\r\n- Oslo\n')
+                self.assertEqual(texts.path('profile').read_bytes(), b'# Me\n- Carpenter\n- Oslo\n')
+                self.assertEqual(texts.get('profile'), '# Me\n- Carpenter\n- Oslo\n')
+
     def test_the_data_is_still_there_after_reopening_with_its_types(self):
         first = sqlite.open_store(self.env)
         app = first.applications.create(JOB, 'Saved')

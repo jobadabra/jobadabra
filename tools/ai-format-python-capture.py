@@ -114,7 +114,7 @@ def _capture_weekly(models, engine, keep):
         if str(error) != 'offline weekly captured':
             raise
     keep('insight', client, {'stats': data}, 'src/ai/insights.py', 'response = client.messages.create(',
-         'src/ai/insights.py', "report = json.loads", source_after='def weekly(')
+         'src/ai/insights.py', "report = clean(json.loads", source_after='def weekly(')
 
 
 def capture_engine(prompts=False):
@@ -162,7 +162,7 @@ def capture_engine(prompts=False):
          'src/field_redraft.py', 'def redrafted(')
 
     interviews = load('src/ai/interviews_ai.py', ['DEFAULT_MODEL', 'FALLBACK_MODEL', 'MAX_TOKENS', 'FACTS', 'SCHEMA', 'SYSTEM', 'ask', 'analyse'],
-                      BIG_MODEL=models.BIG_MODEL, MAIN_MODEL=models.MAIN_MODEL, engine=engine)
+                      BIG_MODEL=models.BIG_MODEL, MAIN_MODEL=models.MAIN_MODEL, engine=engine, clean=load('src/ai/plain_words.py', None).clean)
     client = Client(review)
     interviews.analyse(client, interviews.DEFAULT_MODEL, candidate, [], 'recruiter-call-gamma', transcript)
     keep('interview', client, {'profile': candidate, 'apps': [], 'caption': 'recruiter-call-gamma', 'transcript': transcript},
