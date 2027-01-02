@@ -46,7 +46,7 @@ function todoOf(read) {
 
 /** The to-dos the queue can close: {count, first: {queue, label, labels, others}}, or null when none. `first` is the drawer to open (Your details before the questions) with the labels of this job's items in it; `others` the labels of the other drawer, which follows in the same queue (#4421 Gitar: the count covers both). */
 export function fixAllOf(todo) {
-  // Why (21 Dec 2026, owner audit): a question only the application's own form can take (a consent, a one-job question) has no queue to open; it is asked when the application runs.
+  // Why (21 Dec 2026, owner audit): a question only the application's own form can take (a consent, a one-job question) has no queue to open; it is asked when the application runs, and no count includes it (answerableHere).
   const queued = (todo || []).filter(item => item.action?.type === 'queue' && answerableHere(item.action));
   const queue = queued.some(item => item.action.queue === 'details') ? 'details' : queued[0]?.action.queue;
   const labelOf = item => item.action.queue === 'details' ? item.action.label : item.action.asked || item.action.label;

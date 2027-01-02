@@ -57,7 +57,7 @@ export function chipOf(read) {
     // The number is Applying's: what can be answered here. The tooltip still names everything the form asks for.
     const here = read.match.missing.filter(answerableHere);
     const details = here.some(item => item.kind === 'detail'), count = new Set(here.map(item => item.label)).size;
-    // Why (17 Dec 2026, owner: "bad UI… this breaks the look and feel"): the row showed the three questions inline and squeezed "Simple form" to a letter a line; the row says how many, the tooltip names them.
+    // Why (17 Dec 2026, owner: "bad UI… this breaks the look and feel"): the row showed the three questions inline and squeezed "Simple form" to a letter a line; the row says how many can be answered here, the tooltip names them all.
     return {...CHIPS.fill, short: count ? t(details ? 'helperTail.triageDetailsCount' : 'helperTail.triageAnswersCount', {count}) : '',
       detail: t(details ? 'helperTail.triageNeedsDetails' : 'helperTail.triageNeedsAnswer', {names: namesOf(read.match.missing)})};
   }

@@ -71,8 +71,8 @@ export function registerDetailsFactsHandlers({ipcMain, storage, DEMO, connected,
   const open = async () => {
     if (DEMO) return {ok: true, sections: storage.settings().demoFacts || DEMO_FACTS, older: storage.settings().demoOlder || DEMO_OLDER, conflicts: storage.settings().demoWhich ?? DEMO_WHICH, setAside: storage.settings().demoSetAside || []};
     if (!connected()) return {ok: true, sections: empty(), conflicts: [], setAside: []};
-    // Why (2 Jan 2027): these write the Profile, and a move reads it: while one runs, in either direction, none starts. A move begun meanwhile waits for the
-    // open under way (`track` below) before its pause, and no further step starts.
+    // Why (2 Jan 2027): these write the Profile. While a move reads it, in either direction, or once it has moved (keptAsMoved), none starts. A move begun meanwhile waits for the
+    // open under way (`track` below) before its pause, and no further step starts. None starts on a moved account either (keptAsMoved).
     const step = (work, otherwise) => (running() || keptAsMoved(storage.settings()) ? Promise.resolve(otherwise) : work());
     const asSaved = async () => ({ok: true, error: '', changed: 0, sections: shown(storage, await sections.read(storage)), formats: {}, tidied: tidied(), conflicts: storage.settings().profileConflicts || [], setAside: list(storage).filter(each => each.source === 'profile')});
     if (running()) return asSaved().catch(failed => ({ok: false, error: failed.message, sections: empty(), conflicts: [], setAside: []}));
