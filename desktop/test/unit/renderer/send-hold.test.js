@@ -1,6 +1,7 @@
 // The notice after a move that nothing is sent automatically (renderer/send-hold.js): shown with its reason, the button only where saying "I checked" ends the wait.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {backgroundStatus} from '../../../renderer/background-status.js';
 import {drawSendHold, offerCommands} from '../../../renderer/send-hold.js';
 import {sendHolds} from '../../../lib/background-apply-batch.js';
 
@@ -43,4 +44,10 @@ test('⌘K offers "I checked …" only for a wait the notice shows', async () =>
   assert.deepEqual(offered(), [true, false]);
   await show(['presses', 'notion']);
   assert.deepEqual(offered(), [true, true]);
+});
+
+test('a held job is never labelled as about to be submitted', () => {
+  const label = background => backgroundStatus({background})[0];
+  assert.equal(label({state: 'waiting_to_submit'}), 'Submitting soon');
+  assert.equal(label({state: 'waiting_to_submit', sendHold: 'notion'}), 'Not sending yet');
 });

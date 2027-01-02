@@ -2,7 +2,7 @@
 import {t} from '../i18n/index.js';
 import {addCommand} from './palette.js';
 
-const HOSTS = ['send-hold-applying', 'send-hold-ready', 'send-hold-schedule'], EVERY_MS = 5000;
+const HOSTS = ['send-hold-applying', 'send-hold-ready', 'send-hold-schedule', 'send-hold-drawer'], EVERY_MS = 5000;
 let there = [];   // the waits the notice shows now: ⌘K offers "I checked …" for those alone
 const drawn = new WeakMap();   // what each place shows: drawn again only on a change, so a focused button stays and the alert is said once
 const SAID = {presses: 'helperFlow.heldPresses', notion: 'helperFlow.heldNotion', notion_access: 'helperFlow.heldNotionAccess'};   // 'moving': the move's own window says it
@@ -29,6 +29,15 @@ export async function drawSendHold(pilot = window.pilot, find = id => document.g
 }
 
 async function sayChecked(pilot, what, find) { await pilot.sendHoldChecked(what); await drawSendHold(pilot, find); }
+
+let inDrawer;
+/** The same notice inside a held job's drawer, over its card ("The note above says why"): one node, kept while the drawer redraws. null for any other job. */
+export function holdNote(background, draw = drawSendHold) {
+  if (!background?.sendHold || background.sendHold === 'moving') return null;
+  inDrawer ||= Object.assign(document.createElement('div'), {id: 'send-hold-drawer', className: 'callout tone-warn', role: 'alert', hidden: true});
+  void draw(window.pilot, id => (id === inDrawer.id ? inDrawer : document.getElementById(id)));
+  return inDrawer;
+}
 
 /** The two ⌘K commands, each listed only while the notice shows its wait. */
 export function offerCommands(add = addCommand, pilot = () => window.pilot) {
