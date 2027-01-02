@@ -417,12 +417,12 @@ def main(argv=None):
         others = second_push(record, head, main_commit, others, seconds)
         cycles = any(f.endswith(('.js', '.mjs', '.cjs')) and f.startswith(('desktop/', 'extension/', 'app-core/')) for f in changed)   # Why (23 Dec 2026, #5329): a cycle turned "pure checks" red
         ordered = rules + others
+        wall = started + args.wall if args.wall else float('inf')
         node = find_node()[0] if any(area in FOLDERS or area == 'integration' for area, _ in ordered) else None
         env = dict(os.environ, JOBADABRA_DISABLE='mail,notion,telegram,google_jobs')   # as tools/check.py runs a suite
         env.pop('E2E_HEADED', None)   # never a visible browser from a push
         # Why (23 Dec 2026): ship.sh's own settings reached the tests it ran; with SHIP_MODE=pr a test of ship.sh took the PR path and failed only here.
         env = {name: value for name, value in env.items() if not name.startswith('SHIP_')}
-        wall = started + args.wall if args.wall else float('inf')
         # The python rule batch reads files only: it runs before this run waits in line, at most two on this computer at once (near_queue.python_slot).
         # Why (24 Dec 2026, coordinator 27, then the owner: "The tests that belong to a change always run on the Mac before the push, without waiting in the line"): four sessions waited in one line while
         #   that batch (~73 s) held the lock, and #5392 went red on CI on one own test of 64 s. So the batch, then the change's own tests (near_own), run before the line; a failure stops the push before any wait.
