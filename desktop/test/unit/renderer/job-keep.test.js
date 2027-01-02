@@ -34,4 +34,9 @@ test('the page offers them only for a job not applied to yet, at every stage, wh
   }
   assert.equal(canKeep(job, {stage: 'Saved', applied_on: '2026-09-25'}), false);
   assert.equal(canKeep({...job, status: 'applied'}), false);
+  // Dismissed while it was being applied to: Closed in the store. Save is its way back, unless it was really sent.
+  const closed = {...job, status: 'dismissed', stage: 'Closed'};
+  assert.equal(canKeep(closed, {stage: 'Closed'}), true);
+  assert.equal(canKeep(closed, {stage: 'Closed', applied_on: '2026-09-25'}), false);
+  assert.deepEqual(offered(closed).names, ['Save']);
 });

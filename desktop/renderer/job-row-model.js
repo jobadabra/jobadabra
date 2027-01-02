@@ -18,9 +18,10 @@ const isCandidate = job => !isInbound(job) && !SENT.has(job.stage) && job.status
 const NOT_APPLIED = new Set(['', 'Saved', 'Kit ready', 'Dismissed']);
 /**
  * Whether a job's page offers Save and Dismiss: only a job not applied to yet, by the list's row AND by the application the page read from the store (`app`, null when it has none).
+ * A dismissed job's stage may also be Closed (it was being applied to): its page keeps Save, the way back.
  * Why (3 Jan 2027, the Coordinator on a picture): a rejected job whose row still said New offered both.
  */
-export const canKeep = (job, app = null) => !isInbound(job) && job.status !== 'applied' && !job.applied_on && !app?.applied_on && [job.stage, app?.stage].every(stage => NOT_APPLIED.has(stage || ''));
+export const canKeep = (job, app = null) => !isInbound(job) && job.status !== 'applied' && !job.applied_on && !app?.applied_on && [job.stage, app?.stage].every(stage => NOT_APPLIED.has(stage || '') || (stage === 'Closed' && job.status === 'dismissed'));
 
 /** Whether a job's own Re-score is offered (the ring's mark, the ⋯ menu, the drawer, ⌘K): the engine takes only a job you may still apply to, with a score to replace (src/ai/score_old.py one_job). */
 export const canRescore = job => isCandidate(job) && job.fit != null && !!job.code;

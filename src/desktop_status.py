@@ -36,6 +36,10 @@ def _mark(stores, job, status, on=None):
     if status == 'dismissed' and outcome == 'unchanged' and current == 'Recruiter lead':
         stores.applications.set_stage(job, 'Dismissed', base.local_today())
         return rules.UPDATED, 'Dismissed', was
+    # Closed is where a Dismiss puts a job that was already being applied to; Save is its way back. One that was sent (applied_on) keeps its history.
+    if status == 'saved' and outcome == 'unchanged' and current == 'Closed' and not row.get('applied_on'):
+        stores.applications.set_stage(job, 'Saved', base.local_today())
+        return rules.UPDATED, 'Saved', was
     if outcome != 'unchanged' or not current or current == NOTION_STAGES[status] or stage_status(current) != 'applied':
         return outcome, NOTION_STAGES[status] if outcome != 'unchanged' else current, was
     if status == 'dismissed':
