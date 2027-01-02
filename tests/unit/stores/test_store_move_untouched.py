@@ -36,7 +36,7 @@ class Tracker:
         return []
 
 
-@mock.patch.object(notion_page, 'SKIP_UNTOUCHED', True)   # ships off until a real page has shown what a typed block does to the page's own times
+@mock.patch.object(notion_page, 'SKIP_UNTOUCHED', True)   # on whatever the shipped switch says
 class UntouchedPageTests(unittest.TestCase):
     def asked(self, found, entity='matches', refuses=False):
         tracker = Tracker([found], refuses)

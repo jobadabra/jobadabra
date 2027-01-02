@@ -73,10 +73,11 @@ def files_seen(tracker):
     return tracker.__dict__.setdefault('_files_seen', {})
 
 
-# The skip below. OFF until the page test is done (the Coordinator, 2 Jan 2027): with False every page is read. It rests on one thing Notion's documentation does not say: that adding or editing a block moves its
-# PAGE's last_edited_time and last_edited_by. https://developers.notion.com/reference/page only says "Date and time when this page was updated" (read 2 Jan 2027),
-# and the block's own times are defined apart (https://developers.notion.com/reference/block). To be settled on one made-up page of a real workspace.
-SKIP_UNTOUCHED = False
+# The skip below, off with False (every page is then read). It needs a typed block to move its PAGE's own last edit. Notion's documentation does not say so
+# (https://developers.notion.com/reference/page only says "Date and time when this page was updated"), so it was tried on one made-up page (2 Jan 2027, the
+# owner's yes): blank, last edited 12:27:49 and still so two minutes later; one line of text added and nothing else: 12:29:54. Seen through Notion's connector,
+# not the public API, on one top-level paragraph; last_edited_by was not shown, so within the minute a page was made that half is still assumed.
+SKIP_UNTOUCHED = True
 
 
 def untouched(tracker):
