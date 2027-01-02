@@ -379,6 +379,9 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
         self._empty()
         if not self.refresh():
             raise NotSettled('the account could not be read')
+        self.read_whole = object()   # this run has the whole account in its cache (server_files.py)
+
+    read_whole = None
 
 class Texts(sqlite.Texts):
     """The account's texts in its cache. Emptying one is noted beside the queue, before the file is written: an empty file without that note is damage, not an edit."""

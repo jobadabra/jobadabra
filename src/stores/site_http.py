@@ -12,6 +12,7 @@ import urllib.request
 import uuid
 
 from .. import sign_of_life
+from . import site_line
 from .server import SignedOut, NotHere, StoreChanged
 
 SITE = 'https://www.jobadabra.top'
@@ -96,7 +97,7 @@ class HttpSite:
         `patient`: a move's run that has no such id yet (the way back reads long before it freezes the account): it waits as a move does."""
         self.token, self.site, self.move = token, _checked(site), {'move': move} if move else {}
         self.patient = bool(move) or patient
-        self.opener = urllib.request.build_opener(_NoRedirect())
+        self.opener = site_line.Line(urllib.request.build_opener(_NoRedirect()))
 
     def _post(self, path, body, content_type='application/json'):
         """A move sends much at once: where the site says "too many" it waits as long as the site asks (up to a minute, its own count) and goes on, and one that is away for a moment is asked again

@@ -6,6 +6,8 @@ import json
 import mimetypes
 from pathlib import Path
 
+from . import move_flight, server_files
+
 
 LAYOUT = """
     CREATE TABLE IF NOT EXISTS sync_files_there (id TEXT PRIMARY KEY, app_id TEXT NOT NULL, name TEXT NOT NULL, sha256 TEXT NOT NULL);
@@ -57,21 +59,31 @@ class Waiting:
     def _send_files(self):
         """Sends the waiting files. -> how many still wait. One the site will never take is set aside with the refused changes."""
         from . import server   # its exceptions; it imports this module
-        for row in self.db.execute('SELECT app_id, name FROM sync_files_waiting').fetchall() if self.home() else ():
-            path = self.stores.applications._folder(row['app_id']) / row['name']
+        rows = self.db.execute('SELECT app_id, name FROM sync_files_waiting').fetchall() if self.home() else []
+        store = self.known_store()
+
+        def send(item):   # on a worker: the site only, never the database
+            row, path = item
             try:
                 if path.is_file():
-                    self.site.put_file(row['app_id'], row['name'], path.read_bytes(), self.known_store())
-            except server.SignedOut:
+                    self.site.put_file(row['app_id'], row['name'], path.read_bytes(), store)
+            except OSError as error:
+                return error
+            return None
+
+        items = ((row, self.stores.applications._folder(row['app_id']) / row['name']) for row in rows)
+        # the first alone while the account's store has no id yet, so that the rest name it
+        for (row, _), error in move_flight.ordered(items, send, server_files.AT_ONCE if store else 1):
+            if isinstance(error, server.SignedOut):
                 self.forget()
                 break
-            except server.StoreChanged:
+            if isinstance(error, server.StoreChanged):
                 self._begin_again()
                 break
-            except server.NotHere:
+            if isinstance(error, server.NotHere):
                 self.not_here = True
                 break
-            except OSError as error:
+            if error is not None:
                 if type(error).__name__ != 'TooLarge':
                     break
                 with self.db:

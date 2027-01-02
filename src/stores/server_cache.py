@@ -68,6 +68,7 @@ class Cache:
             self.db.execute('DELETE FROM sync_dirty')
 
     def _empty(self):
+        self.read_whole = None
         with self.db, self._unnoted():
             for table in (*KEYS, 'sections', 'sync_queue', 'sync_aside', 'sync_seen', 'sync_dirty', 'sync_mark', *server_jobfiles.TABLES):
                 self.db.execute(f'DELETE FROM {table}')
