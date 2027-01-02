@@ -154,12 +154,12 @@ test('no card once the data is on our servers or while a move runs; being offlin
 });
 
 test('the card itself: hidden on a moved account, and a read overtaken by a move does not bring it back', async () => {
-  const host = document.createElement('div'), before = document.createElement('div');
+  const host = globalThis.document.createElement('div'), before = globalThis.document.createElement('div');
   host.append(before);
-  document.getElementById = id => (id === 'setting-store' ? before : null);
+  globalThis.document.getElementById = id => (id === 'setting-store' ? before : null);
   let kept = 'moved', running = false, moved = null, release = null;
-  window.addEventListener = () => {};
-  window.pilot = {serverDataKept: async () => kept, moveDataRunning: async () => running, onMoveData: callback => { moved = callback; }, onStoreCopied: () => {},
+  globalThis.window.addEventListener = () => {};
+  globalThis.window.pilot = {serverDataKept: async () => kept, moveDataRunning: async () => running, onMoveData: callback => { moved = callback; }, onStoreCopied: () => {},
     storeConsentHeld: async () => ({at: AT, owed: false}), storeCopyState: async () => ({})};
   const settle = () => new Promise(resolve => setTimeout(resolve, 20));
   let card = null;
@@ -168,7 +168,7 @@ test('the card itself: hidden on a moved account, and a read overtaken by a move
   assert.equal(card.hidden, true);
   kept = ''; await refresh();
   assert.equal(card.hidden, false);
-  window.pilot.storeConsentHeld = () => new Promise(resolve => { release = () => resolve({at: AT, owed: false}); });
+  globalThis.window.pilot.storeConsentHeld = () => new Promise(resolve => { release = () => resolve({at: AT, owed: false}); });
   const slow = refresh(); await settle();
   running = true; moved(); await settle();
   release(); await slow;
