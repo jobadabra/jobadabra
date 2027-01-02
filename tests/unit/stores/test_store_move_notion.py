@@ -161,6 +161,19 @@ class MoveFromNotionTests(unittest.TestCase):
         self.assertNotIn(app, self.pages_read)
         self.assertEqual([r['report'] for r in self.mac.cron_runs.list()], ['# Report'] * 2)
 
+    def test_a_stop_between_a_rows_text_and_what_else_is_on_its_page_keeps_neither(self):
+        """A row saved with its text only would be reused, though what is read next may say its page must always be read again."""
+        run = self.fill({'type': 'paragraph', 'paragraph': {'rich_text': [{'type': 'text', 'text': {'content': 'Salary left'}}]}})
+        parts = []
+        with mock.patch.object(move_known, 'PART_EVERY_S', 0), mock.patch.object(move_known, 'MARGIN_S', -3600):
+            with mock.patch.object(move.Reading, '_left', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                self.move(part=lambda found: parts.append(dict(found)))
+            self.assertNotIn(run, [row_id for found in parts for row_id in found])
+            parts.clear()
+            self.assertTrue(self.move(part=lambda found: parts.append(dict(found)))['ok'])
+        self.assertTrue(any(run in found for found in parts))
+        self.assertEqual([e for found in parts for e in found.values() if 'row' in e and 'left' not in e], [])
+
     def test_the_last_comparison_reads_only_the_pages_changed_since_and_misses_nothing(self):
         kept = []
         app = fill(self.notion)

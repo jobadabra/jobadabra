@@ -41,7 +41,7 @@ def _silent(entity, done, total, reading=False, again=False):
     minutes at the finished part while the next one was read."""
 
 
-def _rows(stores, entity, known=None, seen=lambda done, total: None):
+def _rows(stores, entity, known=None, seen=lambda done, total: None, then=lambda row: None):
     """Every record whole, the oldest first (a store on this Mac lists them in the order they were written). A table whose list leaves something out says so
     with `whole(id)`: Notion's leaves out what is on a record's page. Why (1 Jan 2027, the first try on the stand-in): from the lists, both sides agreed
     that every interview had no transcript, and the move called itself complete."""
@@ -51,6 +51,7 @@ def _rows(stores, entity, known=None, seen=lambda done, total: None):
         whole = []
         for row in found:
             whole.append(_whole(table, row['id'], known))
+            then(whole[-1])
             seen(len(whole), len(found))
         found = whole
     found = [move_fit.exact(row) for row in found]
@@ -166,7 +167,8 @@ class Reading:
         self._start(entity)
         with self._listing(entity):
             self.known.look(entity)
-            rows = _rows(self.stores, entity, self.known, functools.partial(self._seen, entity))
+            # A row's page is read to its end right after its text, so a stopped reading keeps it (move_known.py)
+            rows = _rows(self.stores, entity, self.known, functools.partial(self._seen, entity), functools.partial(self._page_of, entity))
         self.pages(entity, rows)
         if entity == 'agent_runs':
             self.left += [{'where': entity, 'kind': 'page_text', 'what': f'{_named_row(row)}: its field table could not be read, its words are kept with the record'}
@@ -185,9 +187,16 @@ class Reading:
             rows = [{**row, field: self.now.get(row[field], row[field])} for row in rows]
         return rows
 
+    def _reader(self, entity):
+        return getattr(getattr(self.stores, entity), 'left', None) or (self.typed.left if self.typed else None)
+
+    def _page_of(self, entity, row):
+        if entity != 'applications' and (left := self._reader(entity)):   # a job's page is read whole in job()
+            self._left(_without_page_text(move_fit.exact(row)), left)
+
     def pages(self, entity, rows):
         """What is on the rows' own pages and in none of their fields. Every row, a double too: each has a page of its own."""
-        left = getattr(getattr(self.stores, entity), 'left', None) or (self.typed.left if self.typed else None)
+        left = self._reader(entity)
         for at, row in enumerate(rows if left and entity != 'applications' else (), 1):   # a job's page is read whole in job()
             self._leave(' · '.join(filter(None, (row.get('title') or row.get('name') or row.get('kind'), row.get('company'), row.get('at')))) or entity, [*self._left(_without_page_text(row), left), *self.columns.get(row['id'], ())])
             if pictures := self.known.pictures(row['id']):
