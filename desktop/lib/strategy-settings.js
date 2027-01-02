@@ -13,7 +13,7 @@ import {writePrivate} from './private-file.js';
 import {log as appLog} from './log.js';
 import {prepareSearch} from './search-prepared.js';
 import {savedText, TEXT_FILES} from './store/text-files.js';
-import {withoutMoveNotes} from './notes-aside.js';
+import {withoutMoveNotes} from '../renderer/notes-aside.js';
 import {dropFragment, editTitles, hasFragment, titlesOf, view as viewRoles, withDerived} from './target-roles.js';
 
 // Accepting a draft writes the Profile, answers and the pipeline's settings into the user's folder.

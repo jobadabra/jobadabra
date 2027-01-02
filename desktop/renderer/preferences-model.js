@@ -4,6 +4,7 @@
 // preferences"; every other line of the page is "The rest of your Profile". Values stay the free text the AI reads: a control only rewrites its
 // own cell or line when the person changes it, and a field the page lacks is added as a "Label: value" line. ❓ = not set (answers-model.js).
 // No DOM: guarded by test/unit/renderer/preferences-model.test.js.
+import {withoutMoveNotes} from './notes-aside.js';
 import {changeFor, labelledLine, valueOf} from './answers-model.js';
 import {SUGGESTIONS, kindOf} from './profile-model.js';
 import {workModeText} from './remote-word.js';
@@ -100,7 +101,7 @@ export function readProfile(items) {
       if (block.children) walk(block.children, false);
     }
   };
-  walk(items);
+  walk(withoutMoveNotes(items));   // a move's notes are no preference and no place to add one (notes-aside.js)
   // Headings with nothing of their own left in the rest are not shown there.
   return {fields, other, note, rest: rest.filter((entry, i) => !entry.heading || (rest[i + 1] && !rest[i + 1].heading)), anchor, ends};
 }
