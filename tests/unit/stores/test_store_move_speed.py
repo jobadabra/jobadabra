@@ -133,11 +133,15 @@ class SendingTests(unittest.TestCase):
 
 class Line(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
-    came, drop = [], False
+    came, drop, lose = [], False, 0
 
     def do_POST(self):
         self.rfile.read(int(self.headers['content-length']))
         Line.came.append(self.client_address[1])
+        if Line.lose:   # taken in, and its answer lost
+            Line.lose -= 1
+            self.close_connection = True
+            return
         body = json.dumps({'ok': True, 'store': 's1', 'changes': [], 'rev': 0, 'more': False, 'results': []}).encode()
         self.send_response(200)
         self.send_header('content-length', str(len(body)))
@@ -151,7 +155,7 @@ class Line(BaseHTTPRequestHandler):
 
 class ConnectionTests(unittest.TestCase):
     def setUp(self):
-        Line.came, Line.drop = [], False
+        Line.came, Line.drop, Line.lose = [], False, 0
         httpd = ThreadingHTTPServer(('127.0.0.1', 0), Line)
         httpd.daemon_threads = True
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -169,6 +173,21 @@ class ConnectionTests(unittest.TestCase):
         for _ in range(3):
             self.assertEqual(self.site.sync([], 0, None)['store'], 's1')
         self.assertEqual(len(Line.came), 3, 'each asked once')
+
+    def test_a_write_with_a_base_whose_answer_is_lost_is_not_asked_again(self):
+        # Asked again it would carry the old base and be refused, as if another computer had changed the file.
+        for write in (lambda: self.site.put_file('', 'cv.pdf', b'x', 's1', base=3), lambda: self.site.delete_file('f1', 's1', base=3)):
+            self.site.sync([], 0, None)   # leaves a connection open
+            Line.came, Line.lose = [], 1
+            with self.assertRaises(OSError):
+                write()
+            self.assertEqual(len(Line.came), 1)
+
+    def test_a_write_without_a_base_is_asked_again_on_a_new_connection(self):
+        self.site.sync([], 0, None)
+        Line.came, Line.lose = [], 1
+        self.site.put_file('', 'cv.pdf', b'x', 's1')
+        self.assertEqual(len(Line.came), 2)
 
 
 if __name__ == '__main__':

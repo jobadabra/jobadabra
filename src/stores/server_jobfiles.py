@@ -72,7 +72,7 @@ class Waiting:
             return None
 
         items = ((row, self.stores.applications._folder(row['app_id']) / row['name']) for row in rows)
-        # the first alone while the account's store has no id yet, so that the rest name it
+        # one at a time while this cache does not know the account's store id: a file's answer does not set it, a sync does (it ran just before, so this is the rare case)
         for (row, _), error in move_flight.ordered(items, send, server_files.AT_ONCE if store else 1):
             if isinstance(error, server.SignedOut):
                 self.forget()

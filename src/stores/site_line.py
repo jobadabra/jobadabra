@@ -2,6 +2,7 @@
 
 Why (2 Jan 2027, the owner's move): a new connection for every request, hundreds of them in one comparing round.
 A connection the server closed while it was idle is asked again once on a new one: every step has its id (site_http.py), so one asked twice is done once.
+A request marked `once` (a write over a version the caller names, whose second asking the site would refuse) goes by the opener, on a connection of its own, and is never asked again.
 Behind a proxy the opener is used as before. No redirect is followed. Guard: tests/unit/stores/test_store_move_speed.py.
 """
 import http.client
@@ -22,7 +23,7 @@ class Line:
 
     def open(self, request, timeout=None):
         parts = urllib.parse.urlsplit(request.full_url)
-        if urllib.request.getproxies().get(parts.scheme) and not urllib.request.proxy_bypass(parts.hostname):
+        if getattr(request, 'once', False) or (urllib.request.getproxies().get(parts.scheme) and not urllib.request.proxy_bypass(parts.hostname)):
             return self.opener.open(request, timeout=timeout)
         while True:
             connection, used = self._take(parts, timeout)
