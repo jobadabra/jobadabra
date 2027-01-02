@@ -49,7 +49,7 @@ test('facts() refuses an empty profile instead of giving one', async () => {
 
 test('facts() refuses an escaped saved line and a table that lost a row, and takes a backslash in free text', async () => {
   const of = lines => ({settings: () => ({store: 'sqlite'}), secret: () => '', path: name => `/nowhere/${name}`, readText: name => (name === 'profile.md' ? `## 🛂 Work eligibility\n${lines}\n` : '')});
-  const clean = await facts(of('- Nationality: Romania\n- United States: No, needs sponsorship [per country]\n\nI keep notes like \\[this\\] in my text.'));
+  const clean = await facts(of('- Nationality: Romania\n- United States: No, needs sponsorship [per country]\n\n## About me\n\nI keep notes like \\[this\\] in my text.'));
   assert.match(clean.work, /"US"/);
   await assert.rejects(facts(of('- Nationality: Romania\n- United States: No, needs sponsorship \\[per country\\]')), /escaped marks in a saved line/);
   await assert.rejects(facts(of('- Nationality: Romania\n- United States: No, needs sponsorship')), /missing from the table/);   // a row that lost its mark
