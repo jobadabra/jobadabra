@@ -81,7 +81,7 @@ const toServer = jobsState.toServer;   // jobs on their way to our servers (⋯,
 const claudeStarted = new Set();
 
 document.addEventListener('sessions-loaded', () => renderStuck());
-wire({changed: (...move) => jobsChanged(...move), rerender: () => renderJobs(), failed: (job, why) => toastMessage(t('pagesJobs.statusNotChanged'), why, jobPlace(job), 'bad'), askWhy: job => askWhy(job),   // called later: these pages may still be loading here
+wire({jobsChanged: (...move) => jobsChanged(...move), rerender: () => renderJobs(), failed: (job, why) => toastMessage(t('pagesJobs.statusNotChanged'), why, jobPlace(job), 'bad'), askWhy: job => askWhy(job),   // called later: these pages may still be loading here
   dropped: job => { if (jobsState.statFilter?.urls) linksOf([job]).forEach(url => jobsState.statFilter.urls.delete(fullKey(url))); },   // a counter's list is a fixed set of jobs: it must let the dismissed one go
   workAt: job => { const live = sessionFor(job.url); return {atWork: workOf(job, live, {starting: applyStarting(job.url)}), unsure: pressedUnsure(runOf(live)), open: () => openSession(live.id)}; }});
 

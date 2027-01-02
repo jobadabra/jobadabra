@@ -6,7 +6,7 @@ import {savePlacement} from '../apply-settings-model.js';
 import {setStatusOnCopies} from './jobs-copies.js';
 
 let list = null;
-/** The list's own parts: {changed, rerender, failed, askWhy, dropped, workAt}; `workAt(job)` says {atWork, unsure, open}: its application, whether its Send is unconfirmed, and the way to it. */
+/** The list's own parts: {jobsChanged, rerender, failed, askWhy, dropped, workAt}; `workAt(job)` says {atWork, unsure, open}: its application, whether its Send is unconfirmed, and the way to it. */
 export const wire = parts => { list = parts; };
 
 /** Writes a job's new status (saved, applied, dismissed) in the store, then in the list. Takes the list's row; a failed write changes nothing and says why. */
@@ -16,7 +16,7 @@ export async function changeStatus(job, next) {
   const result = await setStatusOnCopies(job, next, (url, status) => window.pilot.setStatus(url, status));   // a merged row stands for every copy of its posting (pages/jobs-copies.js)
   if (!result.ok) { list.failed(job, result.error || t('pagesCommon.wrong')); return; }
   const stage = result.stage || job.stage;   // what the store now holds (a dismissed job in process becomes Closed)
-  list.changed(job, {status: next, stage: next === 'applied' && stage === 'Applying' ? 'Applied' : stage});
+  list.jobsChanged(job, {status: next, stage: next === 'applied' && stage === 'Applying' ? 'Applied' : stage});
   if (next === 'dismissed') list.dropped(job);
   list.rerender();
   if (next === 'dismissed') list.askWhy(job);   // one optional tap: why (counted with the score band only)

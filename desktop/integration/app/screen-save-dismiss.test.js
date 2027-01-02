@@ -31,7 +31,7 @@ before(() => {
     document.body.click();
     row.querySelector('.title-line a').click();
     const foot = () => [...document.querySelectorAll('#job-panel .jd-foot button')];
-    await kit.until(() => foot().length, "the job's page");
+    await kit.until(() => foot().some(each => each.textContent === 'Save'), "Save on the job's page");
     const page = foot().map(each => each.textContent);
     return {focusSays, inSight, page};
   }}).result;
