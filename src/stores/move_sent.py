@@ -4,6 +4,7 @@ Why (2 Jan 2027): the one check reads the jobs once; an application marked in No
 Invariant: Notion is only read. Run: python -m src.stores.move_sent -> {"brought": n}; exit 3 with {"refused": true} when Notion refuses us, 1 with "failed": n when some job
 could not be written (the others are). Guard: tests/unit/stores/test_store_move_sent_look.py.
 """
+import contextlib
 import json
 import os
 import sys
@@ -46,10 +47,26 @@ def bring(notion, account):
     return {'brought': brought, **({'failed': failed} if failed else {})}
 
 
+@contextlib.contextmanager
+def _reading_notion():
+    """For the read this run is Notion's, then what it was again. Writes there stay refused: the settings say the data has moved."""
+    # Why (2 Jan 2027, 0.9.131): a moved account's run is the server store's, which asks Notion nothing (notion/home.py), so the read this command exists for was refused for good.
+    before = os.environ.get('JOBADABRA_STORE')
+    os.environ['JOBADABRA_STORE'] = 'notion'
+    try:
+        yield
+    finally:
+        if before is None:
+            del os.environ['JOBADABRA_STORE']
+        else:
+            os.environ['JOBADABRA_STORE'] = before
+
+
 def main():
     notion, account = open_stores({**os.environ, 'JOBADABRA_STORE': 'notion'}), open_stores({**os.environ, 'JOBADABRA_STORE': 'server'})
     try:
-        done = bring(notion.applications, account.applications)
+        with _reading_notion():
+            done = bring(notion.applications, account.applications)
     except urllib.error.HTTPError as error:
         if error.code not in (401, 403, 404):
             raise
