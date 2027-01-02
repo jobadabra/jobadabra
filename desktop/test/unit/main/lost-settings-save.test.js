@@ -8,6 +8,7 @@ import {test} from 'node:test';
 import {createStorage} from '../../../lib/storage.js';
 import {editLists} from '../../../lib/strategy-edit.js';
 import {addRoles, keepInAccount, loosen, retune, setDailyTarget} from '../../../lib/strategy-settings.js';
+import {bringLostSettings} from '../../../lib/store/lost-settings.js';
 import {carry} from '../../../lib/store/carry.js';
 import {cacheFolder} from '../../../lib/store/text-files.js';
 
@@ -64,3 +65,10 @@ for (const [what, edit] of Object.entries(EDITS)) {
     assert.equal(it.read('preferences'), null);
   });
 }
+
+test('while a move is on, nothing is carried and nothing is saved', async () => {
+  const it = await lost();
+  let asked = 0;
+  await assert.rejects(bringLostSettings(it.storage, {call: async (...said) => { asked += 1; return it.deps.call(...said); }, moving: () => true}), /could not reach our servers/);
+  assert.deepEqual([asked, it.read('search')], [0, null]);
+});

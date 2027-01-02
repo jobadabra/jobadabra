@@ -105,6 +105,21 @@ class NotionRecordTests(unittest.TestCase):
         store.applications.set_section(row['id'], 'Interview prep', 'prepared anew')
         self.assertEqual(store.applications.section(row['id'], 'Interview prep'), 'prepared anew')
 
+    def test_a_plain_headings_text_cut_short_before_the_old_goes_reads_the_new_one_last(self):
+        # A page written before the stores has its blocks after a plain heading; a kit is read from the last ```json fence.
+        store = self.make()
+        row = store.applications.create(JOB, 'Saved')
+        store.applications.set_section(row['id'], '🎤 Interview prep', '```json\n{"n":1}\n```')
+        send = store.applications.tracker._request
+
+        def stopped_at_the_delete(method, path, *rest):
+            if method == 'DELETE':
+                raise OSError('ended')
+            return send(method, path, *rest)
+        with mock.patch.object(store.applications.tracker, '_request', side_effect=stopped_at_the_delete), self.assertRaises(OSError):
+            store.applications.set_section(row['id'], '🎤 Interview prep', '```json\n{"n":2}\n```')
+        self.assertEqual(base.kit_from(store.applications.section(row['id'], '🎤 Interview prep')), {'n': 2})
+
     def test_a_section_written_before_the_fix_is_read_and_people_text_is_untouched(self):
         store = self.make()
         row = store.applications.create(JOB, 'Saved')

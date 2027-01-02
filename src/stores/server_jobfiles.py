@@ -62,18 +62,21 @@ class Waiting:
         rows = self.db.execute('SELECT app_id, name FROM sync_files_waiting').fetchall() if self.home() else []
         store = self.known_store()
 
-        def send(item):   # on a worker: the site only, never the database
+        def send(item):   # on a worker: the site only, never the database. -> (the error or None, what the bytes sent were)
             row, path = item
+            sent = None
             try:
                 if path.is_file():
-                    self.site.put_file(row['app_id'], row['name'], path.read_bytes(), store)
+                    body = path.read_bytes()
+                    sent = _sha(body)
+                    self.site.put_file(row['app_id'], row['name'], body, store)
             except OSError as error:
-                return error
-            return None
+                return error, sent
+            return None, sent
 
         items = ((row, self.stores.applications._folder(row['app_id']) / row['name']) for row in rows)
         # one at a time while this cache does not know the account's store id: a file's answer does not set it, a sync does (it ran just before, so this is the rare case)
-        for (row, _), error in move_flight.ordered(items, send, server_files.AT_ONCE if store else 1):
+        for (row, path), (error, sent) in move_flight.ordered(items, send, server_files.AT_ONCE if store else 1):
             if isinstance(error, server.SignedOut):
                 self.forget()
                 break
@@ -89,6 +92,8 @@ class Waiting:
                 with self.db:
                     self.db.execute('INSERT INTO sync_aside (op, answer) VALUES (?, ?)',
                                     (json.dumps({'table': 'files', 'app_id': row['app_id'], 'name': row['name']}), json.dumps({'status': 'invalid', 'why': 'too large'})))
+            if sent and path.is_file() and _sha(path.read_bytes()) != sent:
+                continue   # attached anew while it was on its way: it still waits
             with self.db:
                 self.db.execute('DELETE FROM sync_files_waiting WHERE app_id = ? AND name = ?', (row['app_id'], row['name']))
         return self.db.execute('SELECT COUNT(*) FROM sync_files_waiting').fetchone()[0]

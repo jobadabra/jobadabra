@@ -278,7 +278,7 @@ class Applications(_Database):
         if body is None:
             self._append(heading['id'], blocks)
         else:
-            self._append(app_id, blocks, after=heading['id'])
+            self._append(app_id, blocks, after=(old[-1] if old else heading)['id'])   # after the old: a kit is read from the last fence
         if not record:
             self._delete(old)
 
