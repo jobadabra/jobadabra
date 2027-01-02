@@ -131,11 +131,11 @@ const leftCounts = left => left.reduce((counts, {where, kind}) => {
 const stoppedWith = log => answer => { log('store', 'move to the account stopped', {why: answer.why, ...(answer.differs && {differs: differing(answer.differs)})}); return {ok: false, reason: answer.why, ...(answer.files && {files: answer.files}), ...(answer.records && {records: answer.records})}; };
 
 /** One reading of Notion and what this computer alone holds, sent to the account. -> pass()'s answer, or {ok: false, why: 'account'}: signed in elsewhere since. */
-async function copyOnce(storage, {id, boards, run, onProgress, log}) {
+async function copyOnce(storage, {id, boards, run, onProgress, log, rounds}) {
   if (!sameAccount(storage)) return {ok: false, why: 'account'};
   const env = envFor(storage, id);
   tellUnsorted(log, writeOwn(storage, boards));
-  return pass(storage, run, onProgress, {to: 'server', own: storage.path(OWN), env});
+  return pass(storage, run, onProgress, {to: 'server', own: storage.path(OWN), env, rounds});
 }
 
 /**
@@ -200,7 +200,9 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
 
   const boards = await boardsOf(storage);   // through the engine, so before the pause, which holds every other run
   const copy = () => copyOnce(storage, {id, boards, run, onProgress, log});
-  const copied = await copy();
+  // Why (2 Jan 2027, the owner's move): the copy in the open copies and catches up once. Our own runs write all through it, so more readings of about 14 minutes each
+  // kept finding a change; the comparison in the pause below reads everything again, and it alone says the move is whole.
+  const copied = await copyOnce(storage, {id, boards, run, onProgress, log, rounds: 2});
   if (!copied.ok && copied.why !== 'differs') return stopped(copied);
 
   let end = () => {}, checked, held, waiting = 'some';

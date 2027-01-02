@@ -190,3 +190,11 @@ test('what stayed behind is in the log as counts by table and kind, never a name
   assert.deepEqual(lines.find(([message]) => message === 'moved to the account')[1].kinds,
     {'applications.cv_not_fetched': 1, 'agent_runs.page_files': 2, 'profile.text': 1, 'other.text': 1});
 });
+
+// Why (2 Jan 2027, the owner's move): the app's own mail checks and searches wrote to Notion all through the copy, so its comparisons kept finding a change.
+test('the copy in the open reads twice at most; the comparison in the pause keeps all its rounds', async () => {
+  const storage = home(), {asked, options} = world(storage, {passes: [{ok: false, why: 'differs'}, DONE]});
+  assert.equal((await moveToOurServers(storage, options)).ok, true);
+  const rounds = args => args.includes('--rounds') ? args[args.indexOf('--rounds') + 1] : undefined;
+  assert.deepEqual(asked.map(each => [each.paused, rounds(each.args)]), [[false, '2'], [true, undefined]]);
+});

@@ -26,9 +26,9 @@ export function cannotMove(storage) {
   return settings.cloud?.repo || settings.telegramCloud ? 'cloud' : '';
 }
 
-/** One copy and comparison `from` a store `to` another. `own`: a file that says what of the app's folder goes too; `env`: for this run. -> the engine's answer, or {ok: false, why: 'stopped'} when it gave none. */
-export async function pass(storage, run, onProgress, {from = 'notion', to = 'sqlite', own = '', env = {}, strays = pipelineRun.endStrays} = {}) {
-  const args = ['src.stores.move', '--from', from, '--to', to, '--folder', storage.path(FOLDER), ...(own ? ['--own', own] : [])];
+/** One copy and comparison `from` a store `to` another. `own`: a file that says what of the app's folder goes too; `env`: for this run. `rounds`: how many comparisons at most (0: the engine's own). -> the engine's answer, or {ok: false, why: 'stopped'} when it gave none. */
+export async function pass(storage, run, onProgress, {from = 'notion', to = 'sqlite', own = '', env = {}, rounds = 0, strays = pipelineRun.endStrays} = {}) {
+  const args = ['src.stores.move', '--from', from, '--to', to, '--folder', storage.path(FOLDER), ...(own ? ['--own', own] : []), ...(rounds ? ['--rounds', String(rounds)] : [])];
   // What stays behind and the joined jobs are named in the answer: the person's data, so it goes to no log (privateOutput), and the progress is read from it here.
   let rest = '';
   const onText = text => {

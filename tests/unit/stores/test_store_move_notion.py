@@ -215,6 +215,18 @@ class MoveFromNotionTests(unittest.TestCase):
         last = next(at for entity, now, total, at in told if (entity, now, total) == ('agent_runs', 3, 3))   # the part is counted to its end
         self.assertEqual([path for path in asked[last:] if path.startswith('blocks/') and path.split('/')[1] in records[:3]], [])
 
+    def test_a_copy_asked_for_two_rounds_stops_there_though_the_source_keeps_changing(self):
+        """The copy in the open: the comparison in the pause reads everything again, so a third and fourth reading only cost time."""
+        readings, real = [], move.Reading.__init__
+
+        def reading(found, *args, **how):
+            readings.append(1)
+            self.notion.cron_runs.begin('Mail check', 'this Mac')   # the app's own runs go on meanwhile
+            real(found, *args, **how)
+        with mock.patch.object(move.Reading, '__init__', reading):
+            done = move.move(self.notion, self.mac, rounds=2)
+        self.assertEqual((done['ok'], done['why'], len(readings)), (False, 'differs', 2))
+
     def test_the_last_comparison_reads_only_the_pages_changed_since_and_misses_nothing(self):
         kept = []
         app = fill(self.notion)
