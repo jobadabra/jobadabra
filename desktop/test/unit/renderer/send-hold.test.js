@@ -1,7 +1,7 @@
 // The notice after a move that nothing is sent automatically (renderer/send-hold.js): shown with its reason, the button only where saying "I checked" ends the wait.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {drawSendHold} from '../../../renderer/send-hold.js';
+import {drawSendHold, offerCommands} from '../../../renderer/send-hold.js';
 import {sendHolds} from '../../../lib/background-apply-batch.js';
 
 function page() {
@@ -28,4 +28,19 @@ test('one notice says each thing open with its own button, and it goes when all 
 test('a held job is not shown as about to be submitted', () => {
   assert.equal(sendHolds({state: 'waiting_to_submit'}, 'notion').sendHold, 'notion');
   assert.deepEqual(sendHolds({state: 'ready_for_review'}, 'notion'), {});
+});
+
+test('⌘K offers "I checked …" only for a wait the notice shows', async () => {
+  const commands = [];
+  offerCommands(command => commands.push(command), () => ({}));
+  const offered = () => commands.map(command => command.when());
+  const show = async reasons => drawSendHold({sendHold: async () => ({reasons})}, page().find);
+  await show([]);
+  assert.deepEqual(offered(), [false, false]);
+  await show(['moving']);
+  assert.deepEqual(offered(), [false, false]);
+  await show(['notion_access']);
+  assert.deepEqual(offered(), [true, false]);
+  await show(['presses', 'notion']);
+  assert.deepEqual(offered(), [true, true]);
 });

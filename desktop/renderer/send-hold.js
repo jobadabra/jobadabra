@@ -3,6 +3,7 @@ import {t} from '../i18n/index.js';
 import {addCommand} from './palette.js';
 
 const HOSTS = ['send-hold-applying', 'send-hold-schedule'], EVERY_MS = 5000;
+let there = [];   // the waits the notice shows now: ⌘K offers "I checked …" for those alone
 const drawn = new WeakMap();   // what each place shows: drawn again only on a change, so a focused button stays and the alert is said once
 const SAID = {presses: 'helperFlow.heldPresses', notion: 'helperFlow.heldNotion', notion_access: 'helperFlow.heldNotionAccess'};   // 'moving': the move's own window says it
 const BUTTON = {presses: 'helperFlow.heldCheckedPhone', notion: 'helperFlow.heldChecked', notion_access: 'helperFlow.heldChecked'};
@@ -10,6 +11,7 @@ const BUTTON = {presses: 'helperFlow.heldCheckedPhone', notion: 'helperFlow.held
 /** Draws one notice into both places from what the app says now, a line and its button for each thing open; hidden when nothing is held. */
 export async function drawSendHold(pilot = window.pilot, find = id => document.getElementById(id)) {
   const {reasons = []} = await pilot.sendHold?.().catch(() => ({})) || {}, open = reasons.filter(reason => SAID[reason]);
+  there = open;
   for (const id of HOSTS) {
     const host = find(id);
     if (!host || drawn.get(host) === open.join()) continue;
@@ -28,9 +30,14 @@ export async function drawSendHold(pilot = window.pilot, find = id => document.g
 
 async function sayChecked(pilot, what, find) { await pilot.sendHoldChecked(what); await drawSendHold(pilot, find); }
 
+/** The two ⌘K commands, each listed only while the notice shows its wait. */
+export function offerCommands(add = addCommand, pilot = () => window.pilot) {
+  add({group: 'Go to', name: () => t('helperFlow.heldChecked'), hint: '', keywords: 'notion move checked send held automatic', when: () => there.some(reason => reason.startsWith('notion')), run: () => void sayChecked(pilot(), 'notion')});
+  add({group: 'Go to', name: () => t('helperFlow.heldCheckedPhone'), hint: '', keywords: 'iphone phone move checked send held automatic', when: () => there.includes('presses'), run: () => void sayChecked(pilot(), 'presses')});
+}
+
 if (typeof window !== 'undefined' && window.pilot?.sendHold) {
-  addCommand({group: 'Go to', name: () => t('helperFlow.heldChecked'), hint: '', keywords: 'notion move checked send held automatic', run: () => void sayChecked(window.pilot, 'notion')});
-  addCommand({group: 'Go to', name: () => t('helperFlow.heldCheckedPhone'), hint: '', keywords: 'iphone phone move checked send held automatic', run: () => void sayChecked(window.pilot, 'presses')});
+  offerCommands();
   void drawSendHold();
   setInterval(() => void drawSendHold(), EVERY_MS);
 }
