@@ -108,6 +108,10 @@
 .move-parts li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; }
 .move-parts .is-waiting { color: var(--muted); }
 .move-parts .is-now { font-weight: 600; }
+.move-parts .move-lines { grid-column: 2 / -1; list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
+.move-lines:empty { display: none; }
+.move-lines li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sp-4); padding: var(--sp-1) 0; font-weight: 400; }
+.move-lines li > span:last-child { color: var(--muted); }
 .move-got { display: block; font-weight: 400; }
 .move-got:empty { display: none; }
 .move-note { min-height: 1.4em; }   /* it comes and goes: the list under it stays where it is */

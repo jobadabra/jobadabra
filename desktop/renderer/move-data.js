@@ -41,8 +41,15 @@ function stoppedView({files, names, back, reason, records = [], cancel, failed, 
   return {title: say('stoppedTitle'), body: [el('p', '', refusedWords(records) || stoppedWords(reason, back)), ...(records.length ? [named(records.map(each => each.record))] : []), ...(cancels && failed ? [el('p', '', say('cancelFailed'))] : []), ...(names.length ? [named(names)] : []), ...(files.length ? [el('p', '', say('big')), named(files)] : [])], tick: only ? '' : tick, foot: [['closeWindow', 'secondary', 'close'], ...(cancels ? [['cancelMove', 'secondary', 'drop']] : []), ...(only || (!back && FINAL.includes(reason)) ? [] : [['retry', 'primary', 'start']])]};
 }
 
+// The list of steps with what each part came to, kept when the move is over; none when this window saw nothing of it.
+function results(live, story, endedAt) {
+  if (!story) return [];
+  live.end({story, endedAt});
+  return [live.list];
+}
+
 /** What the window shows for `now`: {state: 'start' | 'copying' | 'checking' | 'done' | 'stopped', story, files, back}. -> {title, body: [nodes], foot: [[word key, tone, what it does]], stays} */
-export function viewOf({state, story = null, files = [], names = [], back = false, reason = '', records = [], refused = false, cancel = false, failed = false, only = false, unconfirmed = false, since = 0}, live = progressView()) {
+export function viewOf({state, story = null, files = [], names = [], back = false, reason = '', records = [], refused = false, cancel = false, failed = false, only = false, unconfirmed = false, since = 0, endedAt = 0}, live = progressView()) {
   const tick = back ? '' : 'elsewhereBox';   // every time a move starts or goes on: another computer may have been started since
   const word = toward(back);
   if (state === 'copying' || state === 'checking') {
@@ -54,7 +61,7 @@ export function viewOf({state, story = null, files = [], names = [], back = fals
   }
   const own = back && refused ? say('backRefusedLead') : '';   // a refused move: the copy on our servers goes, so the way back's usual words are not true
   if (state === 'done' && unconfirmed && !back) return {title: say('unconfirmedTitle'), body: [el('p', '', say('unconfirmed'))], foot: [['closeWindow', 'primary', 'close']]};
-  if (state === 'done') return {title: word('doneTitle'), body: [el('p', '', own || word('done'))], foot: [['closeWindow', 'primary', 'close']]};
+  if (state === 'done') return {title: word('doneTitle'), body: [el('p', '', own || word('done')), ...results(live, story, endedAt)], foot: [['closeWindow', 'primary', 'close']]};
   if (state === 'cancelled') return {title: word('title'), body: [el('p', '', say('cancelled'))], foot: [['closeWindow', 'primary', 'close']]};
   if (state === 'stopped') return stoppedView({files, names, back, reason, records, cancel, failed, only, tick});
   return {title: word('title'), body: [el('p', '', own || word('lead')), facts(back)], tick, foot: [['cancel', 'secondary', 'close'], ['start', 'primary', 'start']]};
@@ -163,7 +170,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
     show({state: 'copying', since: Date.now()});
     if (owed) owed = (await pilot.moveDataAgree().catch(() => null))?.ok !== true;
     const answer = owed ? null : await pilot.moveDataStart().catch(() => null);
-    show(answer?.ok ? {state: 'done', unconfirmed: answer.unconfirmed} : {state: 'stopped', files: answer?.files || [], names: answer?.names || [], reason: answer?.reason, records: answer?.records || [], cancel: answer?.cancel === true});
+    show(answer?.ok ? {state: 'done', unconfirmed: answer.unconfirmed, story: at.story, endedAt: Date.now()} : {state: 'stopped', files: answer?.files || [], names: answer?.names || [], reason: answer?.reason, records: answer?.records || [], cancel: answer?.cancel === true});
     again = answer?.reason === 'consent' && !back;
     if (answer?.ok) document.dispatchEvent(new Event('data-moved'));   // the card's badge and every sentence about Notion say where the data is (pages/data.js)
     heard.running = false;
@@ -177,7 +184,7 @@ export async function mountMove(pilot = window.pilot, find = id => document.getE
   };
   const popup = moveWindow({start: begin, drop});
   heard.progress = next => {
-    if (next.confirmed) { popup.draw({state: 'done', back}); heard.redraw(); }   // asked again since, and our server has answered
+    if (next.confirmed) { popup.draw({state: 'done', back, story: at.story, endedAt: at.endedAt}); heard.redraw(); }   // asked again since, and our server has answered
     else if (['copying', 'checking'].includes(at.state)) show({...at, ...next});
   };
   show(at);

@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {install} from '../../tiny-dom.js';
 
 install();
-const {lasted, noteWords, progressView, stepWords} = await import('../../../renderer/move-progress.js');
+const {lasted, noteWords, partWords, progressView, stepWords} = await import('../../../renderer/move-progress.js');
 const {moveWindow} = await import('../../../renderer/move-data.js');
 
 test('the line is never empty, and a part is named before its first record arrives (owner, 2 Jan 2027: "seems stuck")', () => {
@@ -67,4 +67,36 @@ test('the count beside the title names the step of the list, and is written only
   for (const [state, step, done] of [['copying', 0, 1], ['copying', 0, 2], ['copying', 1, 1], ['copying', 1, 2], ['checking', 2, 1], ['checking', 2, 2]]) draw({state, story: story(step, done)});
   draw({state: 'done'});
   assert.deepEqual(writes, ['Step 1 of 3', 'Step 2 of 3', 'Step 3 of 3', '']);
+});
+
+// Why (2 Jan 2027, the owner): what each part came to, with its numbers, and the list that stays when the move is over.
+test('a part says its result only from counts that are there', () => {
+  const part = more => ({name: 'matches', state: 'done', done: 0, total: 0, checked: null, changed: null, ...more});
+  assert.equal(partWords(part({checked: 340, changed: 0}), true), '340 checked · all the same');
+  assert.equal(partWords(part({checked: 5431, changed: 2}), true), '5,431 checked · 2 changes brought over');
+  assert.equal(partWords(part({checked: 5431, changed: 1}), true), '5,431 checked · 1 change brought over');
+  assert.equal(partWords(part({checked: 340, changed: null}), true), 'Done', 'no word about changes that were not counted');
+  assert.equal(partWords(part({done: 340, total: 340}), true), 'Done');
+  assert.equal(partWords(part({checked: 0, changed: 0}), true), 'Done');
+  assert.equal(partWords(part({state: 'now', done: 210, total: 386}), true), '210 of 386 checked');
+  assert.equal(partWords(part({state: 'now', done: 210}), true), 'Now');
+  assert.equal(partWords(part({done: 1204, total: 1204})), '1,204');
+  assert.equal(partWords(part({state: 'waiting'})), 'Waiting');
+});
+
+test('each finished step says how long it took; the running one lists its parts, and the results stay when the move is over', () => {
+  const {dialog, draw} = moveWindow({start() {}, drop() {}}), body = () => [...dialog.children][1];
+  const parts = [{name: 'applications', state: 'done', done: 340, total: 340, checked: 340, changed: 0}, {name: 'matches', state: 'now', done: 210, total: 386, checked: null, changed: null}];
+  const story = {percent: 90, step: 2, part: 'matches', verb: 'moving', done: 210, total: 386, finished: [[['applications', 1340]], []], took: [275_000, 61_000, null], stepSince: 1000, parts, movedAt: 0, aliveAt: 0, dueAt: 0};
+  draw({state: 'checking', story});
+  const lines = () => [...body().querySelectorAll('.move-lines')].flatMap(list => [...list.children]);
+  const [first] = lines();
+  assert.match(body().textContent, /Read and copy.*Applications 1,340.*Done in 4:35.*Copy the files.*Done in 1:01.*Last check.*Now.*Applications.*340 checked · all the same.*Jobs found.*210 of 386 checked/s);
+  const ended = {...story, parts: [parts[0], {...parts[1], state: 'done', checked: 386, changed: 2}]};
+  draw({state: 'checking', story: ended});
+  assert.equal(lines()[0], first, 'a new number moves no line');
+  draw({state: 'done', story: ended, endedAt: 64_000});
+  assert.match(body().textContent, /now keeps your data on our servers.*Last check.*Done in 1:03.*340 checked · all the same.*386 checked · 2 changes brought over/s);
+  assert.doesNotMatch(body().textContent, /Now|Waiting|Running for/);
+  assert.equal(body().querySelectorAll('.move-parts')[0].getAttribute('aria-live'), 'off');
 });
