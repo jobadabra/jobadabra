@@ -6,7 +6,7 @@
 import '../i18n/screens-pages.js';
 import {t} from '../i18n/index.js';
 import {chipOf} from './apply-triage-pick.js';
-import {accountNeed, modeOfRead} from './apply-triage-mode.js';
+import {accountNeed, answerableHere, modeOfRead} from './apply-triage-mode.js';
 import {keyOf} from './question-filter.js';
 import {wasSent} from './open-to-apply.js';
 import {shortDay} from './date.js';
@@ -47,7 +47,7 @@ function todoOf(read) {
 /** The to-dos the queue can close: {count, first: {queue, label, labels, others}}, or null when none. `first` is the drawer to open (Your details before the questions) with the labels of this job's items in it; `others` the labels of the other drawer, which follows in the same queue (#4421 Gitar: the count covers both). */
 export function fixAllOf(todo) {
   // Why (21 Dec 2026, owner audit): a question only the application's own form can take (a consent, a one-job question) has no queue to open; it is asked when the application runs.
-  const queued = (todo || []).filter(item => item.action?.type === 'queue' && !item.action.formOnly);
+  const queued = (todo || []).filter(item => item.action?.type === 'queue' && answerableHere(item.action));
   const queue = queued.some(item => item.action.queue === 'details') ? 'details' : queued[0]?.action.queue;
   const labelOf = item => item.action.queue === 'details' ? item.action.label : item.action.asked || item.action.label;
   const labels = queued.filter(item => item.action.queue === queue).map(labelOf);
