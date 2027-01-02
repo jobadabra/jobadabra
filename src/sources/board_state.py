@@ -8,6 +8,7 @@ import urllib.parse
 
 MAX_SCAN = 3_000_000   # characters of a page looked at
 MAX_BLOBS = 8          # JSON blobs parsed per page
+MIN_VAR = 120          # characters of a `var` that can hold a result list; a page's scripts hold hundreds of smaller ones
 MAX_NODES = 60_000     # values walked per blob
 MIN_RECORDS = 3        # a list shorter than this is not a result list
 MIN_FIELDS = 4         # title, link and two more
@@ -17,17 +18,19 @@ _TAG = re.compile(r'<script\b[^>]*type=["\']application/json["\'][^>]*>(.*?)</sc
 
 
 def _blobs(page):
+    """The page's JSON blobs: script tags, then window.NAME, then var NAME (so a kept recipe's blob number stays the same). Each is decoded where it stands: a page is up to 3 MB and has hundreds of `var x={`."""
     page = page[:MAX_SCAN]
-    decoder = json.JSONDecoder()
-    found = [m.group(1) for m in _TAG.finditer(page)]
-    for m in _ASSIGN.finditer(page):
-        found.append(page[m.end():])
-    out = []
-    for text in found[:MAX_BLOBS * 3]:
+    decoder, out = json.JSONDecoder(), []
+    assigned = [(m.end(), m.group(0).startswith('window')) for m in _ASSIGN.finditer(page)]
+    found = [(m.group(1).lstrip(), 0, 0) for m in _TAG.finditer(page)]
+    found += [(page, at, 0) for at, window in assigned if window] + [(page, at, MIN_VAR) for at, window in assigned if not window]
+    for text, at, least in found:
         try:
-            out.append(decoder.raw_decode(text.lstrip())[0])
+            blob, end = decoder.raw_decode(text, at)
         except ValueError:
             continue
+        if end - at >= least:
+            out.append(blob)
         if len(out) >= MAX_BLOBS:
             break
     return out

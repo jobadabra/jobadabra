@@ -41,6 +41,11 @@ class BoardStateTests(unittest.TestCase):
         again = board_routes.follow(route, lambda url: ASSIGNED, BOARD, ['musiker'])
         self.assertEqual([j['title'] for j in again], [j['title'] for j in jobs])
 
+    def test_many_small_script_variables_do_not_hide_the_jobs(self):   # Gitar on #5688
+        rows = json.dumps([{'title': f'Lods {i}', 'url': f'/job/{i}', 'company': 'Havnen', 'city': 'Aarhus'} for i in range(3)])
+        page = '<script>' + 'var a={b:1};var c=[];var d={"e":1};' * 500 + f'var S = {rows};window.T = {rows};</script>'
+        self.assertEqual([len(blob) for blob in board_state._blobs(page)], [3, 3])
+
     def test_a_result_page_whose_jobs_are_only_in_a_var_is_read_with_its_own_link_and_employer(self):
         rows = [{'apply_url': f'https://arbeit.example/c?t={i}', 'areaid': 22888, 'area': 'Aarhus', 'company': {'logo': 'https://arbeit.example/l.png', 'name': 'Havnen'}, 'firstdate': '2027-01-02', 'headline': title,
                  'share_url': f'https://arbeit.example/job/{i}', 'url': f'https://arbeit.example/c?t={i}&search=998877', 'workplace_company': {'homeurl': 'https://havnen.example/', 'id': '7'}}

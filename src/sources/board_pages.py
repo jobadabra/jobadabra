@@ -88,7 +88,12 @@ def once(fetch, pages=None, *, remember_new=True, errors=(OSError, ValueError, h
     return again
 
 
-def held(state, route):
+def per_word(route, board):
+    """Whether a route is one word's result page (its own data, and the board's address takes the word), not the board's whole list."""
+    return route['kind'] == 'state' and '{role}' in board['search_url']
+
+
+def held(state, route, board):
     """Why a board's first-jobs slice does not go on to the full read's other words and next pages (found_boards.read_board), None when it goes
     on: only in the boards' lane (it reads to the run's end, read_budget.lane_end), before that end, after a slice that read jobs off the board's
     own search pages. Why (ab, 14 Nov 2026, c12 Graz): the full read was left to src/sources/boards_ahead.py, which starts outside the lane at
@@ -100,7 +105,7 @@ def held(state, route):
         return "the first jobs' read, outside the boards' lane"
     if read_budget.past_cut():
         return 'time is up'
-    if route and route['kind'] != 'state':   # a result page's own data is one word's answer, not the board's list
+    if route and not per_word(route, board):
         return 'its jobs came as one list'
     if state != 'ok':
         return 'its first pages gave no job'

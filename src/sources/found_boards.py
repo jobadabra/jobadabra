@@ -73,7 +73,7 @@ def read_board(board, search, fetch=careers.get_text, route=None, early=False, s
     with read_methods.reading(board.get('host') or board.get('search_url'), 'ai_board') as read:
         fetch, ai = board_pages.once(fetch) if early else fetch, {'asks': AI_ASKS if board.get('country_unsure') else 0, 'words': set()}   # the read that goes on asks the slice's pages again: from memory, and the AI page reader's tally is the board read's (Gitar, #4180)
         jobs, state, route = _read(board, search, fetch, route, early, show, ai)
-        why = board_pages.held(state, route) if early else None   # Why (ab, 14 Nov 2026, c12 Graz): the full read outside the lane read nothing
+        why = board_pages.held(state, route, board) if early else None   # Why (ab, 14 Nov 2026, c12 Graz): a full read outside the lane came back empty; the board tells whether its route is one word's page (#5688)
         if why:
             print(f"Job boards: {board.get('name') or board.get('host')}: next pages and other words not asked ({why})", flush=True)
         elif early:
@@ -96,7 +96,7 @@ def _read(board, search, fetch, route, early, show=None, ai=None):  # noqa: C901
     listing = show if board.get('rendered') and show is not None else None   # the list pages after their scripts ran; job pages are fetched as usual
     layout = board_layout.Layout(board)   # Why (13 Nov 2026, owner): a measured board's served layout names its job cards; no AI question per link
     try:
-        if route and not (route['kind'] == 'state' and '{role}' in board['search_url']):   # a result page's own data: each word's page is read below
+        if route and not board_pages.per_word(route, board):   # a result page's own data: each word's page is read below
             jobs = board_routes.follow(route, fetch, board, _terms(search))
             if jobs:
                 return jobs, 'ok', route
