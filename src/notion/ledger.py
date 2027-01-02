@@ -407,6 +407,8 @@ def main(argv=None):
     ev.add_argument('--person', action='store_true')   # the person said it in the app, not a run
     sy = sub.add_parser('sync', help='log hand-edited stages and apply the no-response rule')
     sy.add_argument('--dry-run', action='store_true')
+    up = sub.add_parser('upkeep', help="what a scheduled search does to applications, for a computer whose searches our servers run")
+    up.add_argument('--no-silence', action='store_true')   # mail is still waiting to be read in: nothing is called silent yet
     ad = sub.add_parser('add', help='track an application made outside Jobadabra')
     ad.add_argument('url')
     ad.add_argument('--applied', default='', help='"2026-09-23", "23 Sep", "on or before 23 Sep" (default today)')
@@ -427,6 +429,10 @@ def main(argv=None):
         applied, approx = parse_applied(args.applied)
         print(ledger_store.add_application(stores, args.url, applied=applied, approx=approx, channel=args.channel,
                                            via=args.via))
+    elif args.command == 'upkeep':
+        if not args.no_silence:
+            print(ledger_store.sync(stores))
+        print(ledger_store.close_gone(stores, busy=json.loads(os.environ.get('JOBADABRA_BUSY') or '[]'))[0])
     else:
         print(ledger_store.sync(stores, dry_run=args.dry_run))
     return 0

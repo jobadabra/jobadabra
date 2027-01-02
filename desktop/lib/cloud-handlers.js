@@ -1,6 +1,7 @@
 // The Always on and Telegram IPC (moved out of main.js, 8 Oct 2026): connecting and turning off Always on (the user's GitHub repo), the Telegram buttons
 // in the cloud, and connecting or disconnecting the Telegram bot. main.js passes in the services they share. Guards: the github, telegram and
 // cloud tests in desktop/test.
+import {applyingNow} from './covered-upkeep.js';
 import {connectRead} from './connect-tries.js';
 import {trackFlow} from './flow-health.js';
 import * as aiFree from './ai-free.js';
@@ -29,7 +30,7 @@ import {onViewChange} from './view-cache.js';
 export function registerCloudHandlers(ctx) {
   const {DEMO, cloud, dialog, handleImportant, ipcMain, needsNotion, powerMonitor, restartTelegram, shell, storage, toWindow, getWindow} = ctx;
   const phoneCopy = phoneListsFrom(storage), phones = createPhoneLink({storage, lists: phoneCopy.lists, act: pressesFor(storage), changed: () => toWindow('moved', ['phone'])});
-  registerPhoneHandlers({DEMO, ipcMain, link: phones, applying: rows => { phoneCopy.applying(rows); storeRun.changed('applying', rows); }});   // the person's iPhone (lib/phone-link.js)
+  registerPhoneHandlers({DEMO, ipcMain, link: phones, applying: rows => { applyingNow(rows); phoneCopy.applying(rows); storeRun.changed('applying', rows); }});   // the person's iPhone (lib/phone-link.js)
   const storeRun = createStoreRun(storage, {demo: DEMO, lists: phoneCopy.forStore, moved: () => toWindow('storeCopied'), told: () => toWindow('storeCopied'), ended: () => { phones.sendWaiting().catch(() => {}); }});   // the account's copy on our servers (off; lib/store-run.js)
   storeRun.start({powerMonitor});
   onViewChange((name, result) => { if (name === 'jobs' || name === 'focus') storeRun.changed(name, result); });

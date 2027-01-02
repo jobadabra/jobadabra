@@ -57,8 +57,14 @@ export async function forget(storage, deps) {
   return sync(storage, deps);
 }
 
-/** Apply what the cloud run decided while this Mac was off. -> {ok, applied}. */
-export async function pull(storage, {runEngine, call = hosted.call} = {}) {
+/** Apply what the cloud run decided while this Mac was off. -> {ok, applied, left}; `left`: arrived and not applied yet. One at a time: a second caller gets the first's answer. */
+let pulling = null;
+/** Takes the decisions our server holds and applies them here. -> {ok, applied, left}, or the site's refusal; one that fails to apply stays on the server for the next call. */
+export function pull(storage, deps) {
+  pulling ||= pullNow(storage, deps).finally(() => { pulling = null; });
+  return pulling;
+}
+async function pullNow(storage, {runEngine, call = hosted.call} = {}) {
   if (!hosted.state(storage).on || !isOn(storage) || unsure(storage)) return {ok: true, applied: 0};
   const got = await call(storage, '/api/hosted/gmail/decisions');
   if (!got.ok) return got;
@@ -75,7 +81,7 @@ export async function pull(storage, {runEngine, call = hosted.call} = {}) {
   }
   if (applied.length) await call(storage, '/api/hosted/gmail/decisions', {method: 'DELETE', body: {ids: applied}});
   appLog('hosted', 'Gmail on our servers: decisions applied', {arrived: decisions.length, applied: applied.length});
-  return {ok: true, applied: applied.length};
+  return {ok: true, applied: applied.length, left: decisions.length - applied.length};
 }
 
 /** At start and while the app is open: the connection and handled ids now and every SYNC_MS, the decisions now and every EVERY_MS. */

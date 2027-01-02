@@ -14,6 +14,7 @@ import * as poolShare from './pool-share.js';
 import * as reminders from './interview-reminders.js';
 import {notificationLanguage} from './notification-language.js';
 import * as runHistory from './run-history.js';
+import {coveredUpkeep} from './covered-upkeep.js';
 import {refreshRights} from './rights-refresh.js';
 import * as startupMove from './startup-move.js';
 import * as telegramCloud from './telegram-cloud.js';
@@ -212,6 +213,7 @@ export function registerBackgroundHandlers(ctx) {
         ? scheduledMail({storage, connected: () => gmailConnected() || !!googleSecrets().GOOGLE_REFRESH_TOKEN, check: () => pipeline.checkMail(storage, log, 'schedule')})
         : skipUntilNotion('mail')),
       insight: () => pipeline.insight(storage, log, 'schedule'),
+      upkeep: () => coveredUpkeep(storage, {runEngine: (args, env) => pipeline.run(storage, args, undefined, env)}).catch(error => appLog('schedule', `applications not looked over: ${error.message}`)),
     }, powerMonitor, {linkedin: () => pipeline.linkedinRead(storage, log, 'schedule'), covered: () => serversRunSearch(storage), online: networkUp, settled: () => !hasChildren(), answers: siteAnswers,
       mailBusy: () => !!pipeline.running() || pipeline.queued().length > 0});
     startMailAfterSend(storage, mailAfterSendParts(storage, {pipeline, log, notionGate}));   // one Gmail check soon after applications are sent (A182); never in a twin

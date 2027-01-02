@@ -74,13 +74,13 @@ def _refusing(db, today):
     return {host for (host,) in db.execute('SELECT host FROM gone_refusals WHERE day > ?', (since,))}
 
 
-def close(stores, dry_run=False, today=None, ask=answers_gone):
+def close(stores, dry_run=False, today=None, ask=answers_gone, busy=()):
     """Open matches nobody saved or applied to, on their own pages: status Closed once the page answered gone on two different days. Returns how many.
     A site that gives no clear answer is not asked again in this run."""
     today = today or date.today()
     stages = stores.applications.stages()
     rows = [{**row, 'url': url} for row in stores.matches.list('Open')
-            if (url := (row.get('url') or '').strip()) and not stages.get(base.url_key(url))]
+            if (url := (row.get('url') or '').strip()) and not stages.get(base.url_key(url)) and base.url_key(url) not in busy]
     if dry_run or not rows:
         return 0
     db = store.connect(paths.jobs_db())

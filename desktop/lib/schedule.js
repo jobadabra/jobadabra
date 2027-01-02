@@ -69,8 +69,8 @@ const EVERY_MS = 10 * 60 * 1000, SETTLE_MS = 5 * 60 * 1000;
 // answers(): one small request to our site got an answer. A name that resolves is not enough: on 24 Dec 2026 the names resolved (from the cache) while every read said "fetch failed".
 // settled(): true once the app's own start-up work is done (no engine process runs). The search the app catches up at its start waits for two quiet looks in a row, at most
 // SETTLE_MS; never a later check, never the person's own Find jobs press. While it waits, the window says "due now", as for any check a few minutes past its time.
-// Why (A306, 24 Dec 2026, coordinator 27: "yes, build it as you propose"): after a restart the caught-up search started beside the start-up reads (load 708), spent 97 s of its 3 minutes before it read anything, and scored 0 of 769.
-export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}}, powerMonitor,
+// Why (A306, 24 Dec 2026, coordinator 27: "yes, build it as you propose"): only the search waits to settle, not the other steps: after a restart the caught-up search started beside the start-up reads (load 708), spent 97 s of its 3 minutes before it read anything, and scored 0 of 769.
+export function startSchedule(storage, {search, mail = async () => {}, insight = async () => {}, upkeep = async () => {}}, powerMonitor,
   {linkedin = async () => {}, firstCheck = 30 * 1000, covered = async () => false, online = async () => true, retryMs = 60 * 1000, clock = Date.now,
     mailBusy = () => false, settled = () => true, answers = async () => true, settleMs = SETTLE_MS, settleEvery = 1000, pause = ms => new Promise(done => setTimeout(done, ms))} = {}) {
   let busy = false, retry = null, mailRetry = null, stopped = false, atStart = true;
@@ -108,6 +108,12 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
     if (!stopped) await search();
     return true;
   };
+  // What this Mac still does itself while our servers run the search: the rules on its applications (lib/covered-upkeep.js), its signed-in LinkedIn read, the day's insight.
+  const whileCovered = async () => {
+    if (!stopped) await upkeep();
+    if (!stopped && linkedinDue(storage.settings())) await linkedin();
+    if (!stopped && insightDue(storage.settings(), clock())) await insight();
+  };
   // -> whether the network answers; without it the search and the Gmail check wait, asked again every minute.
   const connectedNow = async () => {
     const connected = await online();
@@ -137,8 +143,7 @@ export function startSchedule(storage, {search, mail = async () => {}, insight =
       const servers = (due(storage.settings()) || insightDue(storage.settings(), clock())) && await covered();
       if (!stopped && due(storage.settings()) && !servers && !await searchNow()) return;
       if (!retrying) await runDueMail();
-      if (!stopped && servers && linkedinDue(storage.settings())) await linkedin();
-      if (!stopped && servers && insightDue(storage.settings(), clock())) await insight();
+      if (servers) await whileCovered();
       const at = Date.parse(storage.settings().insightRetry?.at || '') - clock();   // the try lands at the minute the person was told, not at the next 10-minute check
       if (at > 0 && at < EVERY_MS) setTimeout(check, at);
     } finally {

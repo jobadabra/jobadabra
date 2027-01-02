@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {linkedinRead} from '../lib/pipeline-tasks.js';
 import {linkedinDue, startSchedule} from '../lib/schedule.js';
+import './journeys-covered-upkeep.js';   // the same covered Mac: what else it still does itself
 import {linkedinTurn, setBoardsStep, setLinkedinStep} from '../lib/search-beside.js';
 
 const HOUR = 3600 * 1000;
