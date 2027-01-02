@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mark a pre-release as approved for beta testers: it passed the unit suites and every end-to-end suite on its own commit.
+# Mark a pre-release as approved for beta testers: it passed every end-to-end suite on its own commit (and the unit suites, where its caller waited for them).
 # Only approved builds are offered to people who switched on "Beta" in the app (desktop/lib/updater.js looks for the marker line
 # in the release notes). It does NOT make the build stable: that is canary-promote.yml (more end-to-end runs, no blocking finding, healthy beta use).
 #   tools/beta-approve.sh desktop-v0.5.3             Mac (and Linux): unit suites + every Mac/Linux end-to-end suite (e2e.yml promote)
@@ -19,8 +19,10 @@ body=$(gh release view "$tag" -R "$repo" --json body -q .body)
 if [ -z "$hot" ] && grep -qF -- "$marker hot:" <<<"$body"; then body=$(grep -vF -- "$marker hot:" <<<"$body" || true); fi
 if grep -qF -- "$marker" <<<"$body"; then echo "$tag is already approved ($marker)."; exit 0; fi
 sha=$(gh api "repos/$repo/commits/$tag" -q '.sha[0:7]')
-line="$marker unit suites and every end-to-end suite passed on commit $sha ($(date -u +%Y-%m-%d))"
-[ -n "$windows" ] && line="$marker unit suites and every Windows end-to-end suite passed on commit $sha ($(date -u +%Y-%m-%d))"
+# Only what ran: the unit suites are named where release-checks.sh waited for them (beta-approve.yml, UNIT_SUITES_GREEN=1); a release run no longer waits (#5695).
+unit=''; [ "${UNIT_SUITES_GREEN:-0}" = 1 ] && unit='unit suites and '
+line="$marker ${unit}every end-to-end suite passed on commit $sha ($(date -u +%Y-%m-%d))"
+[ -n "$windows" ] && line="$marker ${unit}every Windows end-to-end suite passed on commit $sha ($(date -u +%Y-%m-%d))"
 [ -n "$hot" ] && line="$marker hot: tested on main at $sha, not again on the built app ($(date -u +%Y-%m-%d))"
 # Why (1 Nov 2026, owner: "Auto-retry in betas only"): a beta released past a step that passed on its retry lists it ("Passed on retry in this beta: <suite · step>, …"); desktop.yml writes the line to the file, empty when none retried.
 retry=''; [ -n "${PASSED_ON_RETRY_FILE:-}" ] && [ -s "$PASSED_ON_RETRY_FILE" ] && retry=$(cat "$PASSED_ON_RETRY_FILE")
