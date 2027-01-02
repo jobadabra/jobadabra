@@ -59,6 +59,16 @@ class MoveOwnTests(unittest.TestCase):
         self.assertTrue(move.move(source, target, begun=True, own=self.own)['ok'])
         self.assertEqual(len(self.account.puts), 2)
 
+    def test_a_file_rewritten_while_it_is_compared_is_compared_as_it_stood_when_the_pause_began(self):
+        still = self.root / 'still'
+        still.mkdir()
+        (still / 'cv.pdf').write_bytes((self.root / 'cv.pdf').read_bytes())
+        own = move_own.Own(self.root, self.own.files, self.own.settings, str(still))
+        own.copy(self.account)
+        (self.root / 'cv.pdf').write_bytes(b'%PDF rewritten by the app')
+        self.assertEqual(own.copy(self.account), 0)
+        self.assertEqual(move_own.Own(self.root, self.own.files, self.own.settings).copy(self.account), 1, 'without that copy it differs')
+
     def test_a_changed_file_is_sent_again_and_one_gone_here_is_dropped(self):
         self.own.copy(self.account)
         self.account.held['app1', 'sent.pdf'] = b'of an application'
