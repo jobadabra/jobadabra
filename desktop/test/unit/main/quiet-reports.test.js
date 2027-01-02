@@ -13,6 +13,7 @@ test('a plan signed out, no AI set up, Telegram out of reach and jobs scored nex
     'AI stopped: Claude Code is not signed in, 4 job(s) left for the next check',
     'The AI did not answer: AI is not set up on this Worker (ANTHROPIC_API_KEY)',
     'Telegram could not be reached, so the message was not sent.',
+    'job locations not placed by Claude (Claude Code is not signed in): the place words decide this run (remote jobs wait)',
     '769 job(s) waiting, none scored yet: they are scored next']) assert.equal(sent(line), false, line);
 });
 

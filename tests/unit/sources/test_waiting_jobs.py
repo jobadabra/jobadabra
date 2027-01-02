@@ -118,6 +118,18 @@ class JobsJudgedAfterTheSearch(unittest.TestCase):
                 waiting_jobs.judge(self.db, SEARCH, NOW)
                 self.assertEqual(waiting_jobs.count(self.db, SEARCH), left)
 
+    def test_a_queue_whose_place_call_fails_costs_a_waiting_job_no_try(self):
+        """Why (3 Jan 2027, Sentry APP-7X): signed out, titles already answered were kept, the place call failed, and three searches dropped the job."""
+        self.late_search()
+        title_triage.decide([job['title'] for job in board()], SEARCH, local=True)   # answered before the person was signed out
+        signed_out = RuntimeError('Claude Code is not signed in')
+        with mock.patch.object(place_triage, 'decide', side_effect=signed_out):
+            for _ in range(waiting_jobs.TRIES):
+                waiting_jobs.judge(self.db, SEARCH, NOW)
+        self.assertEqual(waiting_jobs.count(self.db, SEARCH), 2, 'the two in a town nobody placed still wait')
+        _, items = waiting_jobs.judge(self.db, SEARCH, NOW)
+        self.assertEqual(sorted(item['location'] for item in items), ['Late town', 'Late town'], 'signed in again: listed')
+
     def test_a_job_that_names_no_town_is_listed_only_once_its_posting_says_where_it_is(self):
         """Tallinn proof, 12 Nov 2026: 8 jobs located only "Estonia" were listed by the queue and their postings then put none in the person's places."""
         self.late_search()

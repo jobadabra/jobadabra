@@ -106,7 +106,7 @@ def to_place(job):
 def place_jobs(jobs, chosen=False, land=False):
     """Ask Claude where the new locations are, for the jobs that could be kept (to_place; `chosen`: these jobs were chosen by it already); each location once per
     version of the places. Off without AI or with JOBADABRA_DISABLE=place_triage: the place words only. land: the final answers inside the person's places
-    reach feeds.placed() as each batch lands; part 3/4 passes this flag for the search's last pass. Default False keeps the existing final update."""
+    reach feeds.placed() as each batch lands; part 3/4 passes this flag for the search's last pass. Default False keeps the existing final update. -> False when the call failed (said): nobody was asked where the jobs left unplaced are."""
     from .. import features
     from ..ai import engine
     from . import feeds
@@ -114,7 +114,7 @@ def place_jobs(jobs, chosen=False, land=False):
     locations = [job.get('location') for job in jobs if pick(job)]
     if not locations or features.disabled('place_triage') or not engine.ready():
         return
-    _guarded(lambda: _place(jobs, pick, land), lambda why: f'job locations not placed by {providers.who()} ({why}): the place words decide this run (remote jobs wait)')
+    return _guarded(lambda: _place(jobs, pick, land) or True, lambda why: f'job locations not placed by {providers.who()} ({why}): the place words decide this run (remote jobs wait)') is True
 
 
 def _place(jobs, pick, land=False):
