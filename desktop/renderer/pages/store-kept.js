@@ -102,8 +102,8 @@ function bar({step, sent = 0, total = 0}) {
 const GOING = ['copying', 'checking'];
 /** Whether the data is on our servers, or going there: then the card is not shown. Why (2 Jan 2027, the owner's Mac): after the move it still said the profile and CV "are not copied yet", beside "Stop and delete". */
 export async function dataThere(pilot) {
-  if (await pilot.serverDataKept?.().catch(() => '')) return true;
-  return GOING.includes((await pilot.moveData?.().catch(() => null))?.now?.state);
+  try { return !!await pilot.serverDataKept?.() || GOING.includes((await pilot.moveData?.())?.now?.state); }
+  catch { return true; }   // not known: better no card than "Stop and delete" over data that may be only there
 }
 
 /** Reads what is held and draws the card again. */
@@ -133,7 +133,7 @@ export function init() {
   card.append(el('div', 'summary-head', el('h3', '', WORDS.title)), lead, row);
   document.getElementById('setting-store').after(card);
   window.addEventListener(CHANGED, refresh);
-  window.pilot.onMoveData?.(next => { if (GOING.includes(next?.state) || next?.state === 'done') card.hidden = true; });   // a move started while Settings is open
+  window.pilot.onMoveData?.(next => { if (GOING.includes(next?.state)) card.hidden = true; else refresh(); });   // a move made while Settings is open; stopped or moved back, the card is read again
   follow(window.pilot, () => shown, drawLines);
   document.addEventListener('page-opened', event => { if (event.detail === 'settings') refresh(); });   // copied again since
   refresh();

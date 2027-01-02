@@ -150,4 +150,6 @@ test('no card once the data is on our servers, or while it is going there', asyn
   const there = (kept, state) => dataThere({serverDataKept: async () => kept, moveData: async () => ({now: {state}})});
   assert.deepEqual(await Promise.all([there('moved'), there('moving'), there('', 'copying'), there('', 'checking')]), [true, true, true, true]);
   assert.deepEqual(await Promise.all([there('', 'start'), there('', 'stopped'), dataThere({})]), [false, false, false]);
+  const gone = async () => { throw new Error('gone'); };
+  assert.deepEqual(await Promise.all([dataThere({serverDataKept: gone}), dataThere({serverDataKept: async () => '', moveData: gone})]), [true, true], 'not known: no card');
 });
