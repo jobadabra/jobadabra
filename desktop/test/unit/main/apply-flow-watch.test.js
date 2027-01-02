@@ -167,3 +167,14 @@ test('Background: a queue wait the computer slept through waits again; one fully
   pass(10 * 60_000);
   assert.deepEqual(ended(), [['failed', 'queue', 'never-started']], 'awake for the whole wait and still not taken: Jobadabra\'s browser took nothing');
 });
+
+// A queue held on purpose (full slots, or the AI signed out, lib/ai-hold.js) says nothing about the browser: no "never started".
+test('Background: a job held back on purpose is not counted as never started', async () => {
+  const own = createApplyFlowWatch({setTimer: (fn, ms) => { const timer = {fn, ms, on: true}; timers.push(timer); return timer; }, clearTimer: () => {}});
+  terminals.onChange(own.session);
+  await queued('h1');
+  terminals.record('h1').background.waitsForSlot = true;
+  terminals.report('h1', {event: 'note', message: 'held'});
+  pass(10 * 60_000);
+  assert.deepEqual(ended(), []);
+});

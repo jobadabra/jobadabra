@@ -6,7 +6,7 @@ import {test} from 'node:test';
 import './journeys-letter-fallback.test.js'; import '../../journeys-own-install.js';
 import './journeys-apply-batch.test.js'; import '../../journeys-apply-destination.js';
 import './journeys-fill-twice.test.js'; import '../../journeys-delete-owed.js'; import '../../journeys-send-handover.js'; import '../../journeys-signed-out.js'; import '../../journeys-phone-line.js'; import '../../journeys-page-press.js';
-import './journeys-email-buttons.test.js'; import '../../journeys-quiet-run.js'; import '../../journeys-two-writers.js';
+import './journeys-ai-signed-out.test.js'; import './journeys-email-buttons.test.js'; import '../../journeys-quiet-run.js'; import '../../journeys-two-writers.js';
 import '../../journeys-long-question.js'; import '../../journeys-profile.js'; import '../../journeys-salary-market.js'; import '../../journeys-use.js'; import '../../journeys-tailored-file.js'; import '../../journeys-manual-consent.js'; import '../../journeys-server-place.js';
 import '../../journeys-cover-letter-notice.js'; import '../../journeys-night-redirect.js'; import '../../journeys-night-page-shown.js'; import '../../journeys-night-consent.js'; import '../../journeys-trial-skip.js';
 import '../../journeys-eligibility.js'; import '../../journeys-notion-return.js'; import '../../journeys-restore-always-on.js'; import '../../journeys-lost-settings.js';

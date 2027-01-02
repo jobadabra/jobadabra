@@ -39,7 +39,7 @@ import {createCheckFlow} from './check-resume.js';
 import {createExtensionNews} from './background-news.js';
 import {storeRoute} from './continue-report.js';
 import {isUnreadable, NOT_STARTED, reportStanding, UNREAD} from './run-unreadable.js';
-import {createEnqueue} from './background-enqueue.js';
+import {createEnqueue} from './background-enqueue.js'; import {createAiHold} from './ai-hold.js';
 import {stopBackground} from './background-stop.js';
 import {refillMode} from './refill-mode.js';
 import {comesBack, lookedAt} from './background-continue.js';
@@ -71,8 +71,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
  log = appLog, started = APP_STARTED,   // `started`: when this run of the app began; a job held before it was cut off by a quit
   // Why (#3519, owner 7 Nov 2026: "it's very slow and doesn't give you live updates"; 8 Nov 2026, "almost no live updates"): each read's step goes to its own app.log line as it starts, and to the Jobs window unless it is the tab that came or the second try (13 Dec 2026: the window has no words for them); where its time went is one line at its end, so the next real run names the step it stopped at, at an address that keeps its query's names, never their values (17 Dec 2026: a job at "/?gh_jid=…" read as the careers home page).
   reader = createTriageReader({answering: answeringNow, onStep: step => { if (!['opened', 'again'].includes(step.step)) tellWindow('triageStep', step); log('apply', 'triage: read step', {url: logAddress(step.url), step: step.step}); }, onDone: summary => log('apply', 'triage: read finished', summary)}),
-  port = Number(process.env.JOBADABRA_PORT || 47111), token = () => extensionToken(storage), readSession = undefined, keeper = null} = {}) {   // keeper: a test's kept forms (lib/kept-forms-keeper.js)   // readSession: a test's LinkedIn sign-in reader, never the Keychain
-  store ||= createBackgroundApplyStore(storage, {stopped: stop, now});
+  port = Number(process.env.JOBADABRA_PORT || 47111), token = () => extensionToken(storage), readSession = undefined, keeper = null, aiHold = null} = {}) {   // keeper: a test's kept forms (lib/kept-forms-keeper.js)   // readSession: a test's LinkedIn sign-in reader, never the Keychain
+  store ||= createBackgroundApplyStore(storage, {stopped: stop, now}); aiHold ||= createAiHold(storage, {now, log});
   // Why (2026-10-28, CI #2324): the controller is created when the apply handlers register, before any background job exists; the browser reads storage.path, so it is built on first use.
   const browserOf = () => (browser ||= createBackgroundBrowser(storage));
   keeper ||= createFormKeeper({kept: keptFormsFor(storage), changed: changedFactsFor(storage), factChanged: () => answerSaved(storage), page: id => browserOf().pageSocket(id), send: (method, params) => browserOf().send(method, params), log, missing: (item, code) => reportProblem({key: item.id, signal: 'state', check: 'kept-missing', code})});
@@ -204,7 +204,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     if (state.state === 'waiting_to_submit' && now() >= dueAt) commands.checks.push({session: item.id});
     const turns = state.state === 'queued' && isReopened(state), theirs = turns && !!store.isFront?.(item.url);
     const noTurn = turns && (commands.reopened > REOPENED_AT_ONCE || !theirs && commands.others >= REOPENED_AT_ONCE);   // the last place is the person's: opening one form after another never brings all of them back at once
-    const full = state.state === 'queued' && (commands.active >= MAX_BACKGROUND_SESSIONS || noTurn), claimable = state.state === 'preflight' || (state.state === 'queued' && !full);
+    const full = state.state === 'queued' && (aiHold.holds(() => wakeBrowser('the AI is back')) || commands.active >= MAX_BACKGROUND_SESSIONS || noTurn), claimable = state.state === 'preflight' || (state.state === 'queued' && !full);
     if (!claimable || reader.busy()) { cache(item, state, decision, full); return; }
     if (turns) { commands.reopened++; if (!theirs) commands.others++; }
     if (state.state === 'queued') commands.active++;   // its place is taken here, in the list's order, before any store call: claims side by side never pass the limit. A failed claim's place is free at the next poll, which counts again
@@ -351,7 +351,7 @@ export function createBackgroundApplyController(storage, {store = null, browser 
     const handed = await fills.sweep();
     handed.push(...await held.sweep());   // a job held in queued/preflight on a browser that does not answer (lib/browser-unanswered.js)
     const pressed = await handOverAll(entry => entry.background?.state === 'submitting', {afterMs});   // the cached state (set by every store move) spares the store a subprocess per idle session every 30 s (Gitar on #2451)
-    return [...handed, ...pressed];
+    if (terminals.list().some(each => each.background?.state === 'queued' && !each.outcome)) aiHold.holds(() => wakeBrowser('the AI is back')); return [...handed, ...pressed];   // the AI hold is looked at without a poll too
   }
   async function judgment(body, answer) {
     const context = body?.background, item = itemFor(context?.session);
@@ -463,8 +463,8 @@ export function createBackgroundApplyController(storage, {store = null, browser 
   async function deadEnd(event) {
     // Why (13 Dec 2026, live check): a posting answered 404 came as site_broken (reloads are over then, extension/ladder/site-broken.js), the card said it and the run stood on "Filling" for good.
     if (event?.session && event.why === 'site_broken') return handOverIf(String(event.session), beforeForm, ['gone', 'closed'].includes(event.broken) ? 'posting_gone' : 'no_form');
-    // Only a page with no form and nothing the person must do: an account page is the extension's own hand-off (sign_in_required), and a bot check,
-    // an incomplete form or a told outcome keeps its own path (the form judge, extension/background-session.mjs observe) and stays with the person.
+    if (event?.session && event.why === 'ai_stopped') return aiHold.signedOut() ? handOverIf(String(event.session), state => AT_WORK.has(state), 'ai_stopped') : null;   // the one at work ends at once; a waiting one keeps waiting
+    // Only a page with no form and nothing the person must do: an account page is the extension's own hand-off (sign_in_required), and a bot check, an incomplete form or a told outcome keeps its own path (the form judge, extension/background-session.mjs observe) and stays with the person.
     if (!event?.session || event.why !== 'no-form' || event.needs) return null;
     return handOverIf(String(event.session), beforeForm, 'no_form');   // filling: a form was reached, its steps stay the person's
   }
