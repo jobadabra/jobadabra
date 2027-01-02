@@ -237,7 +237,10 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
       if (waiting === 'some') { end(); end = () => {}; }   // written only outside the pause
     }
     return await switchAndCommit(storage, {id, account, checked, held, now, call, wait, stopped, log});
-  } finally { end(); }
+  } finally {
+    fs.rmSync(storage.path(STILL), {recursive: true, force: true});   // however it ended: it holds answers and recorded calls
+    end();
+  }
 }
 
 /**

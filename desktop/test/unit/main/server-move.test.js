@@ -79,6 +79,15 @@ test('in the pause the engine is given each own file as it stood then, whatever 
   assert.ok(!fs.existsSync(storage.path(FOLDER)), 'the copy is gone with the rest');
 });
 
+test('a move that stops in the pause leaves no second copy of the person\'s files behind', async () => {
+  for (const passes of [[DONE, {ok: false, why: 'differs'}], [DONE, new Error('closed')]]) {
+    const storage = home(), {options} = world(storage, {passes});
+    assert.equal((await moveToOurServers(storage, options)).ok, false);
+    assert.ok(fs.existsSync(storage.path(path.join(FOLDER, 'own.json'))));
+    assert.ok(!fs.existsSync(storage.path(path.join(FOLDER, 'still'))));
+  }
+});
+
 test('stopped anywhere before the commit: still on Notion, not paused, and the next try goes on with the same move', async () => {
   const cases = [[{answers: {begin: [GONE]}}, 'stopped'], [{answers: {begin: [{ok: false, status: 403}]}}, 'consent'], [{answers: {begin: [{ok: false, status: 409, why: 'other'}]}}, 'other'],
     [{passes: [new Error('offline')]}, 'stopped'], [{passes: [DONE, new Error('closed')]}, 'stopped'], [{passes: [DONE, {ok: false, why: 'differs'}]}, 'differs'],
