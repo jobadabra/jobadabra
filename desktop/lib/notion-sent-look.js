@@ -9,13 +9,18 @@ import {collected, noPhones} from './presses-before-move.js';
 
 const AGAIN_MS = 10 * 60 * 1000;   // how often the look is tried (lib/move-data-handlers.js)
 const afterSwitch = move => move?.to === 'server' && (move.state === 'commit' || move.state === 'done');
-const keep = (storage, more) => storage.saveSettings({serverMove: {...storage.settings().serverMove, ...more}});
+// The record of the move there: under `before` while a way back is not finished (server-move-back.js), so what is read and what is written are the same one.
+const unfinishedBack = record => record?.to === 'mac' && !record.over;
+const theMove = record => (unfinishedBack(record) ? record.before : record);
+const keep = (storage, more) => {
+  const record = storage.settings().serverMove;
+  storage.saveSettings({serverMove: unfinishedBack(record) ? {...record, before: {...record.before, ...more}} : {...record, ...more}});
+};
 
 /** -> everything that holds automatic sending now: 'moving' alone, else 'presses' and/or 'notion' or 'notion_access' (Notion refuses us); [] to send. */
 export function holds(storage) {
   if (moving()) return ['moving'];
-  const record = storage.settings?.().serverMove;   // a screen test hands a storage of paths only
-  const move = record?.to === 'mac' && !record.over ? record.before : record;   // a way back not finished: the account is still the home, and what held then holds now
+  const move = theMove(storage.settings?.().serverMove);   // a screen test hands a storage of paths only
   if (!afterSwitch(move)) return [];
   if (move.state === 'commit') return ['moving'];
   const presses = !move.pressesAt && !move.pressesCheckedAt ? ['presses'] : [];

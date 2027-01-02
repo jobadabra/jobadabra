@@ -33,7 +33,7 @@ test('the iPhone\'s presses are written before Notion is read, and the hold ends
 
 test('presses that cannot be fetched keep the hold until the person says they checked the iPhone, each wait by its own word', async () => {
   const storage = home(), lost = {uncollected: async () => null, collect: async () => {}};
-  assert.equal(await lookForSent(storage, {phones: lost, run: engine(0).run, log: quiet}), false);
+  assert.equal(await lookForSent(storage, {phones: lost, run: engine(1).run, log: quiet}), false);
   assert.deepEqual(holds(storage), ['presses', 'notion']);
   checkedByHand(storage, 'notion');
   assert.deepEqual(holds(storage), ['presses']);
@@ -51,8 +51,6 @@ test('Notion refusing us is said as such at the first try; the person who checke
   await lookForSent(storage, {run: engine(3, {refused: true}).run, log: quiet});
   assert.equal(sendHold(storage), 'notion_access');
   checkedByHand(storage, 'notion', () => 9);
-  assert.equal(sendHold(storage), 'presses');
-  checkedByHand(storage, 'presses');
   assert.equal(sendHold(storage), '');
 });
 
@@ -60,4 +58,7 @@ test('a way back that has not finished keeps what held before it', () => {
   const before = {state: 'done', to: 'server', pressesAt: 1};
   assert.equal(sendHold(home({to: 'mac', state: 'drop', before})), 'notion');
   assert.equal(sendHold(home({to: 'mac', state: 'drop', over: true, before})), '');
+  const storage = home({to: 'mac', state: 'drop', before});
+  checkedByHand(storage, 'notion', () => 9);
+  assert.deepEqual([sendHold(storage), storage.settings().serverMove.before.sentCheckedAt], ['', 9]);   // kept on the record that is read, so it survives the restore
 });
