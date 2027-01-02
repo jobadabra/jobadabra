@@ -8,7 +8,6 @@ import {init as hostedInit} from './hosted.js';
 import {loadJobs} from './jobs.js';
 import {toDraft} from './strategy-review.js';
 import {hideCards} from './setup-strategy.js';
-import {showSetupLine} from './schedule-apply.js';
 import {aiStepGuard, mountEngine} from './ai-engine.js';
 import {canContinue, showSkip, ownKeys, withOwnKey} from '../ai-engine-view.js';
 import {ENGINE, isKeyEngine, isPlanEngine} from '../ai-engines.js';
@@ -80,22 +79,12 @@ function refreshStepLabels() {
   }
 }
 
-/** Reveal the one finish action after the strategy was saved; its existing handler owns setupDone and opening Jobs. */
-export function showSetupFinish() {
-  // Why (31 Oct 2026, owner): setup ends after strategy; optional services are configured in Settings.
-  document.querySelector('.step[data-step="draft"]').append($('setup-finish'));
-  show($('draft-actions'), false);
-  showSetupLine();
-  show($('setup-finish'));
-}
-
 // ---------- wizard ----------
 export function goStep(name) {
   // Leaving the AI step (Skip, Back, the sidebar, Exit) while the AI in use cannot run asks first: "Stay and fix" / "Use Built-in AI" (owner, 8 + 11 Dec 2026; the chooser's guard, pages/ai-engine.js).
   const onAi = document.querySelector('.step[data-step="ai"]') && !document.querySelector('.step[data-step="ai"]').hidden;
   if (onAi && name !== 'ai' && !aiStepGuard(() => goStep(name))) return;
   refreshStepLabels();
-  show($('setup-finish'), false);
   const index = STEPS.indexOf(name);
   window.pilot.saveSettings({wizardStep: name});  // reopening the app continues here
   if (name === 'ai' && ownKeys(shared.state).ANTHROPIC_API_KEY && !$('anthropic-key').value) {

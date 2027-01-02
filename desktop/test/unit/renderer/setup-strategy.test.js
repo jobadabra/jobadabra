@@ -10,7 +10,7 @@ const read = file => readScreenSource(new URL(`../../../renderer/${file}`, impor
 const html = read('index.html');
 const review = read('pages/strategy-review.js');
 const live = html.slice(html.indexOf('id="strategy-live"'), html.indexOf('id="strategy-suggestions"'));
-const wizard = html.slice(html.indexOf('data-step="draft"'), html.indexOf('id="setup-finish"'));
+const wizard = html.slice(html.indexOf('data-step="draft"'), html.indexOf('<!-- After setup: the app -->'));
 
 test('every card host of the Strategy page is inside the one block the setup moves; the wizard has none of its own', () => {
   const hosts = [...live.matchAll(/id="(strategy-[a-z-]+|preferences-body)"/g)].map(match => match[1]);

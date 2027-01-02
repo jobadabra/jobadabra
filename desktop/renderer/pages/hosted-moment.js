@@ -14,6 +14,7 @@ import {slot} from '../popup-slot.js';
 import {toastMessage} from './startup.js';
 
 const RETRY_MS = 20 * 1000, RETRIES = 5, FIRST_MS = 3000;
+const BUSY = 'dialog[open], #review-drawer-layer:not([hidden])';   // Why (2 Jan 2027): Fill your details opens after the first search too; one question at a time
 
 // The first search's question: its words, or null while there are no jobs to speak of (it then waits for the next search or start).
 async function firstOffer(moment) {
@@ -67,14 +68,14 @@ export function init() {
     if (dialog.open) return;
     const [moment, hosted] = await Promise.all([window.pilot.hostedMoment(), window.pilot.hostedState()]).catch(() => []);
     if (!moment || !hosted || !canOffer(hosted) || hosted.on) return;
-    if (document.querySelector('dialog[open]')) { if (tries > 0) setTimeout(() => ask(tries - 1, pressed), RETRY_MS); return; }
+    if (document.querySelector(BUSY)) { if (tries > 0) setTimeout(() => ask(tries - 1, pressed), RETRY_MS); return; }
     // One connection pop-up per app open (renderer/popup-slot.js): this one waits its turn; "shown once" is written only when it really opens.
     const first = moment.moment === 'first', words = first ? await firstOffer(moment).catch(() => null) : moment.moment === 'update' ? updateWords() : missedWords(moment.at);
     if (!words) return;
     // Why (14 Dec 2026): the first search's question continues the person's own Find jobs press, so a hint shown earlier that day does not push it to tomorrow; at a later start it waits its turn like the others.
     const show = first && pressed ? slot.follow : slot.offer;
     show({id: `always-on-${moment.moment}`, rank: first ? 2 : 1, open: async () => {
-      if (dialog.open || document.querySelector('dialog[open]') || !$('wizard').hidden) return false;
+      if (dialog.open || document.querySelector(BUSY) || !$('wizard').hidden) return false;
       if (first && !await window.pilot.hostedMoment()) return true;   // turned on elsewhere while this waited: nothing left to ask
       fill({moment, words, email: hosted.email || hosted.shared || '', draft, dialog});
       await window.pilot.hostedMomentShown(moment.moment);   // once: recorded as it opens, so Escape or Not now never brings it back

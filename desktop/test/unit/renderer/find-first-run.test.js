@@ -1,4 +1,4 @@
-// The first run (owner, 24 Oct 2026): setup ends on Jobs with a big centered "Find jobs" card and the search starts when the person presses it; in the
+// The first run (owner, 24 Oct 2026): the first search starts when the person presses it; since 2 Jan 2027 that press is setup's last button, "Save and find my jobs"; in the
 // demo the same press plays a scripted search. Guards: no path starts the first search behind the person's back, the card is the shared magic card,
 // every start picks the fast first slice by itself, the demo's script walks the real card model, the searching card moves.
 import {readScreenSource} from '../../static-screen-source.js';
@@ -23,9 +23,11 @@ const walk = (dir, out = []) => {
   return out;
 };
 
-test('no code starts a first search on its own: finishSetup only opens Jobs, and firstSearch is gone everywhere', () => {
-  const finish = code('renderer/pages/strategy-review.js').split('async function finishSetup')[1].split('\n}\n')[0];
-  assert.doesNotMatch(finish, /\bfirstSearch\b|startSearch|refresh\(/, 'setup ends on the Find jobs card, nobody presses for the person');
+test('only the press on "Save and find my jobs" starts a first search: finishSetup is reached from the save alone, and firstSearch is gone everywhere', () => {
+  const review = code('renderer/pages/strategy-review.js');
+  assert.equal(review.match(/\bfinishSetup\(/g).length, 2, 'its definition and the save of a first setup');
+  assert.match(review, /if \(replacing\) \{.*\}\n\s*else finishSetup\(\);/, 'a rebuilt strategy never starts a search');
+  assert.match(read('renderer/index.html'), /id="draft-save"[^>]*>Save and find my jobs</, 'the button says what it does');
   const hits = [...walk('renderer'), ...walk('lib'), 'preload.cjs', 'main.js'].filter(file => /\bfirstSearch\b/.test(code(file)));
   assert.deepEqual(hits, [], 'one search start (refresh); the first run picks its slice by itself');
 });

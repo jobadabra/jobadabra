@@ -164,10 +164,16 @@ function showWays(ways, chrome) {
 /** A toast through the function startup bound (bindToast), for the Easy Apply flow that shares this dialog. */
 export const say = (...args) => toast(...args);
 
-/** Every Find jobs press calls this (pages/jobs.js startSearch): on the 1st and 2nd press while off, one dialog. Never blocks the search. */
-export async function askLinkedinOnPress(why) {
+let asking = Promise.resolve();
+/** Resolves once the question of the last search was answered (at once when it asked nothing). */
+export const linkedinAnswered = () => asking;
+/** Every Find jobs press calls this when its search has ended (pages/jobs.js runSearch): after the 1st and 2nd one while off, one dialog. Over another open dialog it waits for the next search. */
+export function askLinkedinOnPress(why) {
+  return (asking = ask(why).catch(() => false));
+}
+async function ask(why) {
   const mine = await refreshLinkedin().catch(() => null);
-  if (!askOnPress(mine, why) || signingIn || $('linkedin-dialog').open) return false;
+  if (!askOnPress(mine, why) || signingIn || document.querySelector('dialog[open]')) return false;
   await window.pilot.linkedinJobsAsked();
   await openLinkedinConsent({mode: 'ask', counts: true});
   await refreshLinkedin().catch(() => {});

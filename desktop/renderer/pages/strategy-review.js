@@ -8,12 +8,11 @@ import {el, pill} from '../components.js';
 import {shared} from './shared.js';
 import {buildDraft, currentAnswers} from './activity.js';
 import {$, message, show} from './core.js';
-import {loadJobs} from './jobs.js';
+import {loadJobs, startSearch} from './jobs.js';
 import {openView} from './nav.js';
 import {hideCards, showCards} from './setup-strategy.js';
 import {toastMessage} from './startup.js';
-import {setupPatch} from './schedule-apply.js';
-import {goStep, saveState, showSetupFinish} from './wizard.js';
+import {goStep, saveState} from './wizard.js';
 import {byStore} from '../store-words.js';
 import {titleCase} from '../fragment-words.js';
 import {plainError} from '../run-warnings.js';
@@ -21,10 +20,7 @@ export {titleCase};   // one place for it: renderer/fragment-words.js
 
 // ---------- step 3: review the drafted strategy ----------
 let draftSavedTimer, editsTimer;
-// Pending first-setup completion is renderer state: saveStrategy already persists setupDone in both stores.
-let setupFinishReady = false;
 export function draftChanged(fields) {
-  if (setupFinishReady) { setupFinishReady = false; show($('setup-finish'), false); show($('draft-actions')); }
   clearTimeout(editsTimer);
   editsTimer = setTimeout(async () => {
     await window.pilot.cacheDraftEdits(Object.fromEntries(fields.map(field => [field, shared.draft[field]])));
@@ -45,7 +41,6 @@ function noteSummary() {
 }
 // Before a draft exists, after a failed one, or on Rebuild from CV: what the user wants, then Build my strategy.
 export function showDraftIntro() {
-  setupFinishReady = false;
   hideCards();
   placeNote('intro');
   show($('draft-intro')); show($('draft-actions'), false);
@@ -67,6 +62,9 @@ export function renderDraft() {
   $('draft-summary').textContent = shared.draft.summary;
   $('draft-summary').title = t('pagesStrategy.showAll');
   showCards({changed: draftChanged});   // Main goals, Locations, Job preferences and Advanced search settings: the Strategy page's cards, reading the draft
+  const save = shared.state.settings.setupDone ? 'screenWelcome.saveContinue' : 'screenWelcome.saveFind';   // a rebuild only saves; the first setup also searches
+  $('draft-save').dataset.i18n = save;
+  $('draft-save').textContent = t(save);
   $('draft-save').disabled = false;
 }
 // The strategy step. No draft yet, a first setup whose CV changed since the draft, or Rebuild from CV: the note and
@@ -83,8 +81,6 @@ export async function toDraft() {
   $('draft-stale-text').textContent = cached.cvChanged ? t('pagesStrategy.cvChanged')
     : answersChanged ? t('pagesStrategy.noteChanged') : '';
   show($('draft-stale'), !!stale);
-  if (stale) setupFinishReady = false;
-  if (setupFinishReady) showSetupFinish();
 }
 async function saveDraft(parts = null) {
   for (const key of Object.keys(saveState)) delete saveState[key];
@@ -110,13 +106,12 @@ async function saveDraft(parts = null) {
   $('save-title').textContent = byStore(t('pagesStrategy.savedNotion'), t('pagesCommon.saved'));
   $('save-bar').style.width = '100%';
   shared.state = await window.pilot.state();
-  setupFinishReady = !replacing;
-  // A replaced strategy: back to the app; the first setup: on to the last step.
+  // A replaced strategy: back to the app; the first setup: to Jobs, where the search starts.
   setTimeout(() => {
     $('save-dialog').close();
     // The Strategy page read again: it still showed the strategy from before (7 Oct 2026: "Your Profile is empty" stayed after a rebuild filled it).
     if (replacing) { hideCards(); show($('wizard'), false); show($('app')); loadJobs(); import('./strategy.js').then(page => page.loadStrategy()); toastMessage(t('pagesStrategy.replaced'), byStore(t('pagesStrategy.previousNotion'), t('pagesStrategy.previousLocal')), {view: 'strategy'}, 'good'); }
-    else showSetupFinish();
+    else finishSetup();
   }, 900);
 }
 async function openRebuildReview() {
@@ -170,15 +165,16 @@ export const outside = (dialog, event) => {
   const box = dialog.getBoundingClientRect();
   return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
 };
+// Why (2 Jan 2027): a new person met an empty list and a second button after setup. "Save and find my jobs" is the press that starts the first search
+// (owner, 24 Oct 2026: the first search starts when the person presses); questions wait until it has ended.
 async function finishSetup() {
-  setupFinishReady = false;
   hideCards();
-  shared.state.settings = await window.pilot.saveSettings({setupDone: true, ...setupPatch()});
+  shared.state.settings = await window.pilot.saveSettings({setupDone: true});
   show($('wizard'), false); show($('app'));
   openView('jobs');
   loadJobs();
-  // Jobs opens on the big Find jobs card (pages/jobs-find.js): the first search starts when the person presses it (owner, 24 Oct 2026).
-  import('./missing-facts-open.js').then(page => page.openOnceAfterSetup()).catch(() => {});   // the most important missing fact, asked once (lib/missing-facts.js)
+  const search = startSearch();
+  import('./missing-facts-open.js').then(page => page.openAfterSearch(search)).catch(() => {});   // the most important missing fact, asked once (lib/missing-facts.js)
 }
 
 // Run at start-up, in the order the window has always done it (app.js calls each page's init in turn).
@@ -211,5 +207,4 @@ export async function init() {
   $('save-retry').addEventListener('click', saveDraft);
   $('save-close').addEventListener('click', () => $('save-dialog').close());
   $('save-dialog').addEventListener('cancel', event => { if (!$('save-close').hidden) return; event.preventDefault(); });  // no Esc while saving
-  $('finish').addEventListener('click', finishSetup);
 }

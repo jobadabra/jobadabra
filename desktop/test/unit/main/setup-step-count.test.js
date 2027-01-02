@@ -53,7 +53,7 @@ test('Welcome keeps its original first-run and completion wording', () => {
     ['Check-in · about 5 minutes · Have your CV ready', 'Setup complete']);   // "Have your CV ready": owner, 31 Dec 2026
 });
 
-// A setup must end after strategy, with the one finish action saving setupDone and opening Jobs.
+// A setup must end after strategy: its one button saves, opens Jobs and starts the first search.
 test('the simplified wizard loops through exactly four visible steps and finishes after strategy', async () => {
   const view = wizardFixture();
   const wanted = ['welcome', 'ai', 'cv', 'draft'];
@@ -65,43 +65,11 @@ test('the simplified wizard loops through exactly four visible steps and finishe
     assert.equal(view.document.querySelector(`.step[data-step="${key}"]`).hidden, false);
   }
   await view.saveDraft();
-  const finish = view.document.getElementById('finish');
-  assert.equal(finish.closest('.step').dataset.step, 'draft');
-  assert.equal(finish.closest('.step').hidden, false);
-  assert.equal(finish.parentNode.hidden, false);
-  assert.equal(view.settings.setupDone, true, 'the real saveStrategy IPC persists setupDone');
-  assert.deepEqual(view.opened, [], 'the finish button still owns opening Jobs');
-  assert.equal(view.settings.readyToldAt, undefined);
-  await view.click('finish');
+  await new Promise(done => setImmediate(done));
   assert.equal(view.settings.setupDone, true);
-  assert.equal(view.settings.readyToldAt, 'at the finish', 'the line about Ready to send counts as read when the setup is finished, not before');
+  assert.equal(view.settings.readyToldAt, undefined, 'setup no longer asks about Ready to send: its own window does, so nothing is filled before that answer');
+  assert.deepEqual(view.searches, [{setupDone: true, view: 'jobs'}], 'the one press saves, opens Jobs and starts one search');
   assert.equal(view.document.getElementById('wizard').hidden, true);
   assert.equal(view.document.getElementById('app').hidden, false);
   assert.deepEqual(view.opened, ['jobs']);
-});
-
-
-test('returning to a saved first-setup strategy keeps finish without repeating the save', async () => {
-  const view = wizardFixture();
-  view.goStep('draft');
-  await view.saveDraft();
-  assert.equal(view.saves.length, 1);
-  view.goStep('cv');
-  await view.toDraft();
-  assert.equal(view.document.getElementById('setup-finish').hidden, false);
-  assert.equal(view.document.getElementById('draft-actions').hidden, true);
-  assert.equal(view.saves.length, 1, 'navigation never saves or reads CV details again');
-  await view.click('finish');
-  assert.deepEqual(view.opened, ['jobs']);
-});
-
-
-test('editing a saved setup draft restores Save and hides finish until another save', async () => {
-  const view = wizardFixture();
-  view.goStep('draft');
-  await view.saveDraft();
-  view.draftChanged(['profile_markdown']);
-  assert.equal(view.document.getElementById('setup-finish').hidden, true);
-  assert.equal(view.document.getElementById('draft-actions').hidden, false);
-  assert.equal(view.saves.length, 1);
 });

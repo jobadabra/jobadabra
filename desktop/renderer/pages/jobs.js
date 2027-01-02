@@ -282,7 +282,6 @@ async function runSearch(why) {
   showFindRefused(null);
   renderJobs();   // the empty list stops offering "Refresh jobs" while one runs
   const undo = followStart('search');
-  askLinkedinOnPress(why).catch(() => {});   // the 1st and 2nd press while LinkedIn jobs is off: one dialog, the search does not wait for it (owner, 31 Oct 2026)
   setTimeout(() => { showSearchStatus(); refreshActivity(); window.pilot.runs().then(renderFindCard).catch(() => {}); }, 300);
   let result = null;
   try {
@@ -291,6 +290,7 @@ async function runSearch(why) {
     if (refused) undo();
     // On the card when it is in view; elsewhere a pop-up. No AI credit or a Free AI line also opens the top-up dialog, which can press it again.
     if (refused && (!showFindRefused(refused) || refused.credit)) sayRefused(why?.reason === 'rescore' ? t('pagesFinalLabels.rescoreNotStarted') : why?.employers ? t('pagesFinalLabels.widerNotStarted') : t('pagesControlStatus.findNotStarted'), result, {place: {view: 'jobs'}, retry: () => startSearch(why)});
+    if (result?.ok) askLinkedinOnPress(why);   // Why-changed (2 Jan 2027): the 1st and 2nd time while LinkedIn jobs is off (owner, 31 Oct 2026), but after the search: it covered a new person's first jobs
     return result;
   } finally {
     $('refresh').disabled = false;
