@@ -13,21 +13,33 @@ const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
 const ROW = /^\s*\|(.*)\|\s*$/;
 const RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 
+// Why (2 Jan 2027, the first moved account): text moved from Notion is stored by src/stores/notion_blocks.py, which puts a backslash before its special characters
+// ("English: C1 \[language\]") and folds an address Notion linked ("[a@b.c](mailto:a@b.c)"). Read raw, no kind mark was seen: the work-eligibility table was
+// empty and "\[duration\]" was part of an answer. Every reader gets the words as Notion shows them; bold stays, as its readers expect it.
+const ESCAPED = /\\([\\*`[\]#>|+.▸-])/g;
+const LINK = /\[((?:\\.|[^\]\\])*)\]\(([^)\s]*)\)/g;
+const address = text => text.replace(/^(?:mailto:|tel:|https?:\/\/)/i, '').replace(/\/$/, '').toLowerCase();
+const unescaped = text => text.replace(ESCAPED, '$1');
+/** A stored line's words: a linked address is the address, a link with a name stays as written. */
+export const asWords = text => unescaped(String(text).replace(LINK, (link, name, url) => (address(unescaped(name)) === address(url) ? name : link)));
+// What the person or the app writes, stored so that it reads back as typed. Ordinary text, a mark included, needs no backslash; bold and code are formatting, as on Notion (notion-write.js).
+const stored = text => text.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((piece, at) => (at % 2 || asWords(piece) === piece ? piece : piece.replace(/[\\*`[\]]/g, '\\$&'))).join('');
+
 // A cell's own pipe is written `\|` (setCell): split only on the others, and read it back as `|` (#340).
 const rawCellsOf = line => line.match(ROW)[1].split(/(?<!\\)\|/).map(cell => cell.trim());
-const cellsOf = line => rawCellsOf(line).map(cell => cell.replace(/\\\|/g, '|'));
+const cellsOf = line => rawCellsOf(line).map(asWords);
 const id = n => `L${n}`;
 const lineOf = blockId => Number(String(blockId).replace(/^[LT]/, ''));
 
 // One line → a block, or null (blank). Table lines are gathered by outline().
 function block(line, n) {
   const heading = line.match(HEADING);
-  if (heading) return {id: id(n), type: `heading_${heading[1].length}`, text: heading[2].trim()};
+  if (heading) return {id: id(n), type: `heading_${heading[1].length}`, text: asWords(heading[2].trim())};
   const bullet = line.match(BULLET);
-  if (bullet) return {id: id(n), type: 'bulleted_list_item', text: bullet[1].trim()};
+  if (bullet) return {id: id(n), type: 'bulleted_list_item', text: asWords(bullet[1].trim())};
   const numbered = line.match(NUMBERED);
-  if (numbered) return {id: id(n), type: 'numbered_list_item', text: numbered[1].trim()};
-  return line.trim() ? {id: id(n), type: 'paragraph', text: line.trim()} : null;
+  if (numbered) return {id: id(n), type: 'numbered_list_item', text: asWords(numbered[1].trim())};
+  return line.trim() ? {id: id(n), type: 'paragraph', text: asWords(line.trim())} : null;
 }
 
 // The page in order: text blocks, and tables as {type: 'table', header, rows: [{id, cells}]} (the header row included, flagged).
@@ -59,18 +71,18 @@ export const readable = text => outline(text).flatMap(item => (item.type === 'ta
 
 function at(lines, blockId, expect) {
   const n = lineOf(blockId);
-  if (!(n >= 0 && n < lines.length) || (expect !== undefined && !lines[n].includes(expect))) {
+  if (!(n >= 0 && n < lines.length) || (expect !== undefined && !(block(lines[n], n)?.text ?? '').includes(expect))) {
     throw new Error('This page changed since it was read; open it again');
   }
   return n;
 }
 const one = line => String(line).replace(/\s*\n\s*/g, ' ').trim();
-const bullet = line => `- ${one(line)}`;
+const bullet = line => `- ${stored(one(line))}`;
 const prefixOf = line => (line.match(HEADING) ? `${line.match(HEADING)[1]} ` : (line.match(/^(\s*([-*+]|\d+[.)])\s+)/) || ['', ''])[1]);
 
 export function setText(text, item, value) {
   const lines = String(text).split('\n'), n = at(lines, item.id, item.text);
-  lines[n] = prefixOf(lines[n]) + one(value);
+  lines[n] = prefixOf(lines[n]) + stored(one(value));
   return lines.join('\n');
 }
 
@@ -109,7 +121,7 @@ export function appendHeading(text, value) {
 export function setCell(text, row, index, value) {
   const lines = String(text).split('\n'), n = at(lines, row.id);
   const cells = rawCellsOf(lines[n]);   // still escaped: written back as they were
-  cells[index] = one(value).replace(/\|/g, '\\|');
+  cells[index] = stored(one(value)).replace(/\|/g, '\\|');
   lines[n] = `| ${cells.join(' | ')} |`;
   return lines.join('\n');
 }

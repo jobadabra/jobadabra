@@ -2,6 +2,7 @@
 // Profile in the active store (lib/store: Notion's Profile page, or profile.md on this Mac), the source of truth
 // ("- Email: you@x.com"); edit them there or in Settings → Your details.
 import {answerSaved} from './saved-answers.js';
+import {formatless} from './profile-sections.js';
 import {openStore} from './store/index.js';
 
 export const HEADING = '📇 Contact details';
@@ -32,8 +33,8 @@ export async function read(storage, fetcher) {
   const blocks = heading ? [] : await page.blocks();
   const contact = {};
   for (const line of heading ? lines : under(blocks, /^(📇\s*)?(contact|links)$/i)) {
-    const [label, ...rest] = line.text.split(':');
-    const value = rest.join(':').trim(), name = label.trim().toLowerCase();
+    const [label, ...rest] = formatless(line.text).split(':');
+    const value = rest.join(':').trim().replace(/^\[[^\]]*\]\(([^)\s]+)\)$/, '$1'), name = label.trim().toLowerCase();
     const key = KEY_BY_LABEL[name] || (name === 'name' ? 'full_name' : null);
     if (key && value && !contact[key]) contact[key] = value;
   }
@@ -49,7 +50,7 @@ export async function save(storage, contact, fetcher) {
   const page = profile(storage, fetcher);
   const {heading, lines} = await section(page);
   for (const line of [...lines].reverse()) {
-    if (KEY_BY_LABEL[line.text.split(':')[0].trim().toLowerCase()]) await page.remove(line);
+    if (KEY_BY_LABEL[formatless(line.text).split(':')[0].trim().toLowerCase()]) await page.remove(line);
   }
   const headingId = heading?.id || await page.appendHeading(HEADING);
   const fresh = Object.entries(LABELS).filter(([key]) => clean[key]).map(([key, label]) => `${label}: ${clean[key]}`);
