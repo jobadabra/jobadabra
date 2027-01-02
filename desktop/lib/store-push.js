@@ -37,7 +37,7 @@ function clean(name, value) {
   return plain(value) ? value : undefined;
 }
 /** What a list row may carry, also picked by name: a Focus step as lib/phone-lists.js cuts it, and only an application's place in Applying (the rest is in its own record). */
-export const LIST_FIELDS = {focus: ['kind', 'title', 'company', 'line', 'due', 'tone', 'button', 'link', 'job'], applying: ['urlKey', 'step', 'section', 'mark', 'form']};
+export const LIST_FIELDS = {focus: ['kind', 'title', 'company', 'line', 'due', 'tone', 'button', 'link', 'job'], applying: ['urlKey', 'step', 'section', 'mark', 'form', 'count']};
 const META = 'lists/lists:meta';
 const stable = value => (Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, stable(value[k])])) : value);
 const same = (a, b) => JSON.stringify(stable(a ?? '')) === JSON.stringify(stable(b ?? ''));

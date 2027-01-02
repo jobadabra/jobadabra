@@ -17,3 +17,7 @@ test('a row shows the job\'s score as it is now, not the one the form was starte
   assert.equal(row.fit, 92);
   assert.equal(applicationRows({...rules, sessions: [{id: 's2', url: 'u2', is: 'needs', fit: 84}]})[0].fit, 84);   // a job no longer listed keeps the form's own
 });
+test('a row that waits for answers carries how many, and no other row does', () => {
+  const rows = applicationRows({...rules, workOf: () => 3, sessions: [{id: 's1', url: 'u1', is: 'needs'}, {id: 's2', url: 'u2', is: 'ready'}]});
+  assert.deepEqual(rows.map(row => row.count), [3, undefined]);
+});

@@ -184,7 +184,7 @@ export function jobStep(read) {
 }
 
 /** How much is left for the person: the questions of an Answer step, else one action; a form nobody could read into questions comes last. */
-const workOf = ([step, values]) => (['Answer', 'FinishForm'].includes(step) ? values.count || 1 : step === 'Apply' ? Infinity : step === 'AnswerNamed' ? (values.count || 0) + 1 : 1);
+export const workOf = ([step, values]) => (['Answer', 'FinishForm'].includes(step) ? values.count || 1 : step === 'Apply' ? Infinity : step === 'AnswerNamed' ? (values.count || 0) + 1 : 1);
 const byWork = (a, b) => { const x = workOf(a.step), y = workOf(b.step); return x === y ? 0 : x - y; };   // Infinity - Infinity is not a number
 const best = fit => (Number.isFinite(fit) ? fit : -1);
 /**

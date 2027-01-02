@@ -18,8 +18,12 @@ export function phoneStanding(phones, say, now = Date.now()) {
  * Applying's rows for the phone's copy, pure: [{id, url, stage, section, line, title, company, location, fit, sentAt?}]; `url`: the job's link, for the copy on our servers only (the locked copy's rows leave it out). `waiting`: Needs you's jobs that are not started (ready-tab.js needRowOf); `sent`: the jobs sent in the last 7 days.
  * The rules (stageOf, stepAt, sectionOf, buttonOf) are the screen's own, handed in.
  */
-export function applicationRows({sessions = [], jobs = [], waiting = [], sent = [], stageOf, stepAt, sectionOf, buttonOf}) {
-  const byUrl = new Map(jobs.map(job => [job.url, job])), about = step => (step ? {section: sectionOf(step[0]), line: buttonOf(step)} : {section: '', line: ''});
+export function applicationRows({sessions = [], jobs = [], waiting = [], sent = [], stageOf, stepAt, sectionOf, buttonOf, workOf = () => Infinity}) {
+  const byUrl = new Map(jobs.map(job => [job.url, job])), about = step => {
+    if (!step) return {section: '', line: ''};
+    const section = sectionOf(step[0]), count = section === 'answer' ? workOf(step) : Infinity;   // a number only: never the questions themselves
+    return {section, line: buttonOf(step), ...(Number.isFinite(count) && {count})};
+  };
   const going = sessions.map(item => {
     const stage = stageOf(item), job = byUrl.get(item.url) || {}, step = stepAt(item, stage);
     return {id: item.id, url: item.url || '', stage, ...(stage === 'needs' ? about(step) : {section: '', line: step ? buttonOf(step) : ''}), title: item.title || job.title || '', company: job.company || item.company || '', company_shown: job.company_shown, location: job.location || item.location || '', fit: job.fit ?? item.fit ?? null};
