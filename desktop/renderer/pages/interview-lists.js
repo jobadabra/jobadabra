@@ -11,6 +11,7 @@ import {shared} from './shared.js';
 import {$, message, show} from './core.js';
 import {byStore} from '../store-words.js';
 import {jobOfApplication} from '../jobs-view.js';
+import {recordingMeta} from './recording-meta.js';
 
 const iv = window.pilot.interviews;
 export const plainId = id => String(id || '').replace(/-/g, '');
@@ -35,7 +36,6 @@ export const jobUrlOf = (select, input) => (select.value === PASTE ? (/^https?:\
 
 export function renderDrafts(drafts, env) {
   show($('iv-drafts-block'), drafts.length > 0);
-  $('iv-unsaved').textContent = t('pagesShortJobs.m147', {"length": drafts.length});
   // Status: words for the meta line, and a pill.
   const STATUS = {new: t('pagesControlStatus.notTranscribed'), recording: t('pagesControlStatus.recordingDots'), transcribing: t('pagesControlStatus.transcribingDots'), stopped: t('pagesControlStatus.stoppedTranscribe'),
     failed: t('pagesCommon.failed'), ready: t('pagesControlStatus.transcriptReady')};
@@ -46,11 +46,10 @@ export function renderDrafts(drafts, env) {
     const text = el('div', 'iv-draft-text');
     const when = displayDate(new Date(draft.createdAt), {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
     const meta = el('div', 'muted small');
-    const parts = [when, draft.seconds ? t('pagesShortJobs.m149', {"value1": Math.max(1, Math.round(draft.seconds / 60))}) : '', STATUS[draft.status] || draft.status,
-      draft.pageUrl ? t('pagesControlStatus.transcriptNotion') : t('pagesControlStatus.storedLocal')].filter(Boolean);   // about Notion
-    meta.textContent = parts.join('  ·  ');
-    text.append(el('b', '', draft.title), meta);
     const [tone, label] = PILL[draft.status] || ['neutral', STATUS[draft.status] || draft.status];
+    meta.textContent = recordingMeta(draft, {when, length: draft.seconds ? t('pagesShortJobs.m149', {"value1": Math.max(1, Math.round(draft.seconds / 60))}) : '', state: STATUS[draft.status] || draft.status,
+      pillSays: label, notion: t('pagesControlStatus.transcriptNotion'), local: t('pagesControlStatus.storedLocal')}).join('  ·  ');
+    text.append(el('b', '', draft.title), meta);
     const state = pill(label, tone, {dot: true});
     // The next step for this draft: transcribe it, or review the transcript and save it.
     const needsTranscript = draft.kind === 'audio' && ['new', 'stopped', 'failed'].includes(draft.status);

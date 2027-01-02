@@ -107,3 +107,10 @@ test('every report puts its Technical log last, as a wide widget on its own row;
   }
   // The pairing and the heights are the shared grid's: test/unit/renderer/card-grid.test.js, measured in test/unit/main/report-grid-layout.test.js.
 });
+
+test('a run written with one stamp for both ends has no time, not "0 s"', async () => {
+  const {secondsOf} = await import('../../../renderer/searches-view.js');
+  const at = '2027-01-03T12:00:00+00:00';
+  assert.equal(secondsOf({started_at: at, finished_at: at, stats: {new_jobs: 68}}), null);
+  assert.equal(secondsOf({started_at: at, finished_at: at, stats: {duration_s: 0}}), 0);
+});

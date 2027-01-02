@@ -21,7 +21,7 @@ export const REPORT_KINDS = ['search', 'visits', 'scout'];
 export const hasFullReport = run => !!run && !run.live && !!run.pageId && REPORT_KINDS.includes(run.kind);
 /** Name a search run for display without changing its stored kind. */
 export const kindName = row => t(NAMES[row?.mode || row?.kind] || 'helperRest.search');
-export const secondsOf = row => row?.stats?.duration_s ?? (row?.finished_at && row?.started_at ? Math.round((Date.parse(row.finished_at) - Date.parse(row.started_at)) / 1000) : null);
+export const secondsOf = row => row?.stats?.duration_s ?? (row?.finished_at && row?.started_at && row.finished_at !== row.started_at ? Math.round((Date.parse(row.finished_at) - Date.parse(row.started_at)) / 1000) : null);   // equal stamps: a run on our servers, written when its jobs arrived, its time not known
 /** Format the report duration in the selected display language. */
 export const duration = seconds => (seconds === null || seconds === undefined ? '–' : seconds < 90 ? t('helperRest.seconds', {count: number(seconds)}) : t('helperRest.minutes', {count: number(Math.round(seconds / 60))}));
 
