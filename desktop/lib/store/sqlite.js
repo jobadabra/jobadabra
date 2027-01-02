@@ -65,7 +65,11 @@ export function pageOver(read, save, inTurn = work => work()) {
  * The Profile's page: pageOver without a move's notes (renderer/notes-aside.js), the one gate for every reader and writer of the app. Reads never show the
  * block; a save works on the rest and puts the block back as it was. The whole file is storage's own (savedText), for copies, backups and the move.
  */
-export const profilePage = (read, save, inTurn) => pageOver(() => splitNotes(read()).own, next => save(splitNotes(read()).join(next)), inTurn);
+export const profilePage = (read, save, inTurn, {whole = false} = {}) => {
+  const gated = pageOver(() => splitNotes(read()).own, next => save(splitNotes(read()).join(next)), inTurn);
+  // `whole` is the screen that shows the person their own page, block included, to read and delete; a line it adds at the end still goes above the block.
+  return whole ? {...pageOver(read, save, inTurn), append: gated.append} : gated;
+};
 
 // The run history (src/stores cron_runs), through the engine.
 export function runsThrough(storage, call) {
@@ -91,10 +95,11 @@ export function runsThrough(storage, call) {
 }
 
 export function open(storage, {call = engine.call} = {}) {
-  const page = name => {
+  const page = (name, view) => {
     const file = FILES[name];
     if (!file) throw new Error(`No text called ${name}`);
-    return (name === 'profile' ? profilePage : pageOver)(() => storage.readText(file), markdown => storage.writeText(file, markdown));
+    const read = () => storage.readText(file), save = markdown => storage.writeText(file, markdown);
+    return name === 'profile' ? profilePage(read, save, undefined, view) : pageOver(read, save);
   };
   return {name: NAME, label: LABEL, caps: CAPS, page, runs: runsThrough(storage, call), link: () => null, textLink: () => null};
 }

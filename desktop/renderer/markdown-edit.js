@@ -1,6 +1,6 @@
 // Inline editing of the drafted Profile / standard answers (wizard step 5): one edited cell or line goes back
 // into its markdown line, the rest of the document untouched.
-import {notesSpan} from './notes-aside.js';
+import {notesSpans} from './notes-aside.js';
 
 const clean = text => String(text).replace(/\s*\n\s*/g, ' ').trim();
 
@@ -35,9 +35,9 @@ export const GOAL_ROWS = {
 export function applyGoal(markdown, key, value) {
   const row = GOAL_ROWS[key];
   const lines = String(markdown || '').split('\n');
-  const notes = notesSpan(lines);   // a move's notes are never a goal's row (notes-aside.js)
+  const notes = notesSpans(lines);   // a move's notes are never a goal's row (notes-aside.js)
   for (let i = 0; i < lines.length; i++) {
-    if (notes && i >= notes[0] && i < notes[1]) continue;
+    if (notes.some(([from, to]) => i >= from && i < to)) continue;
     const line = lines[i].trim();
     if (line.startsWith('|')) {
       const first = line.replace(/^\|/, '').split('|')[0].replace(/\*\*/g, '').trim();

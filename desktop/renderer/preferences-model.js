@@ -4,7 +4,7 @@
 // preferences"; every other line of the page is "The rest of your Profile". Values stay the free text the AI reads: a control only rewrites its
 // own cell or line when the person changes it, and a field the page lacks is added as a "Label: value" line. ❓ = not set (answers-model.js).
 // No DOM: guarded by test/unit/renderer/preferences-model.test.js.
-import {withoutMoveNotes} from './notes-aside.js';
+import {NOTES_TITLE} from './notes-aside.js';
 import {changeFor, labelledLine, valueOf} from './answers-model.js';
 import {SUGGESTIONS, kindOf} from './profile-model.js';
 import {workModeText} from './remote-word.js';
@@ -59,7 +59,7 @@ export const fieldFor = label => FIELDS.find(field => field.match.test(String(la
 export function readProfile(items) {
   const fields = Object.fromEntries(FIELDS.map(field => [field.key, null]));
   const other = [], rest = [], ends = {must: null, rank: null, rules: null};
-  let known = false, anchor = null, note = null, side = '', rules = false, pay = false;   // pay: under a Compensation heading (About you keeps it from salary-free readers)
+  let notes = false, known = false, anchor = null, note = null, side = '', rules = false, pay = false;   // pay: under a Compensation heading (About you keeps it from salary-free readers)
   const take = (item, label) => {
     // The one "Original wording" note (preferences-review-model.js) is Other preferences' own, in whichever section it was written.
     if (/^original wording$/i.test(String(label).trim())) { note ||= {...item, label: 'Original wording'}; return true; }
@@ -70,6 +70,15 @@ export function readProfile(items) {
   };
   const walk = (list, top = true) => {
     for (const block of list || []) {
+      // A move's notes (notes-aside.js) are the person's to read and delete, so they are the rest of the page: never a preference, never where one is added.
+      if (/^heading_[12]$/.test(block.type)) notes = block.type === 'heading_2' && block.text.trim() === NOTES_TITLE;
+      if (notes) {
+        if (/^heading_/.test(block.type)) rest.push({heading: block.text, known: false});
+        else if (block.type === 'table') for (const row of block.rows || []) rest.push({id: row.id, kind: 'cell', label: row.cells[0] || '', was: row.cells[1] || '', ...valueOf(row.cells[1] || '')});
+        else if (block.text?.trim()) rest.push({id: block.id, kind: 'note', label: '', text: block.text, ...valueOf(block.text)});
+        if (block.children) walk(block.children, false);
+        continue;
+      }
       if (/^heading_/.test(block.type)) {
         rules = DEAL_BREAKERS.test(bare(block.text));
         known = !!kindOf(block.text) || rules;
@@ -101,9 +110,9 @@ export function readProfile(items) {
       if (block.children) walk(block.children, false);
     }
   };
-  walk(withoutMoveNotes(items));   // a move's notes are no preference and no place to add one (notes-aside.js)
+  walk(items);
   // Headings with nothing of their own left in the rest are not shown there.
-  return {fields, other, note, rest: rest.filter((entry, i) => !entry.heading || (rest[i + 1] && !rest[i + 1].heading)), anchor, ends};
+  return {fields, other, note, rest: rest.filter((entry, i) => !entry.heading || entry.heading === NOTES_TITLE || (rest[i + 1] && !rest[i + 1].heading)), anchor, ends};
 }
 
 // What a folded side says (owner, 17 Oct 2026: "No on-call · Exclude recruitment agencies · 2 more"): its set rules, the first two in full.
