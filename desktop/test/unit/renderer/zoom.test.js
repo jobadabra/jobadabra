@@ -52,6 +52,17 @@ test('the smallest text is never under 10 px on screen at any step', () => {
   assert.match(tokens, /--fs-xs: 11px/); assert.match(tokens, /--fs-sm: 12px/);   // the numbers floorTokens starts from
 });
 
+test('a title is never smaller than its description at any step (owner, 2 Jan 2027: Settings had them upside down)', () => {
+  const tokens = fs.readFileSync(new URL('../../../renderer/tokens.css', import.meta.url), 'utf8');
+  const order = ['--fs-xs', '--fs-sm', '--fs-md', '--fs-base', '--fs-lg', '--fs-card-title', '--fs-xl', '--fs-2xl'];
+  const base = name => parseFloat(tokens.match(new RegExp(`${name}: (\\d+)px`))[1]);
+  for (const factor of [0.5, 0.6, 0.67, 0.7, 0.75, 0.8, 0.9, 1, 1.25, 2]) {
+    const floors = floorTokens(factor), sizes = order.map(name => parseFloat(floors[name] ?? base(name)));
+    sizes.slice(1).forEach((size, i) => assert.ok(size >= sizes[i], `${order[i + 1]} ${size} under ${order[i]} ${sizes[i]} at ${factor}`));
+    assert.ok(sizes[order.indexOf('--fs-base')] > sizes[order.indexOf('--fs-sm')], `a row's title over its description at ${factor}`);
+  }
+});
+
 function fake({width = 1512, settings = {}} = {}) {
   const calls = []; const store = {...settings};
   const win = {isDestroyed: () => false, getBounds: () => ({}), webContents: {setZoomFactor: value => calls.push(value)}};
