@@ -111,7 +111,7 @@ export function createStoreRun(storage, {lists, demo = false, env = process.env,
     const mark = crypto.createHash('sha256').update(JSON.stringify(value ?? null)).digest('base64');
     if (seen.get(name) === mark) return;
     seen.set(name, mark);
-    // Why (3 Jan 2027, seen live): a fill had ended and the iPhone still said "Filling the form" a minute later, held by the 45 quiet seconds. A new step goes at once.
+    // Why (2 Jan 2027, seen live): a fill had ended and the iPhone still said "Filling the form" a minute later, held by the 45 quiet seconds. A new step goes at once.
     const now = name === 'applying' ? stepsOf(value) : steps, moved = steps !== null && now !== steps;
     steps = now;
     later(moved ? STEP_MS : SOON_MS);
