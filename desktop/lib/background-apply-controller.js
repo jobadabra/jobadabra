@@ -347,11 +347,11 @@ export function createBackgroundApplyController(storage, {store = null, browser 
    */
   async function sweepStalled(afterMs = STALL_MS) {
     // Why (13 Dec 2026, live check; 20 Dec 2026, A26): a fill that stands still keeps the form reads and its place in the queue for ever, also when its browser is gone; a late verdict finds a run that was handed over.
-    await settleReceipts(); if (terminals.list().some(each => each.background?.state === 'queued' && !each.outcome)) aiHold.holds(() => wakeBrowser('the AI is back'));   // looked at without a poll too
+    await settleReceipts();
     const handed = await fills.sweep();
     handed.push(...await held.sweep());   // a job held in queued/preflight on a browser that does not answer (lib/browser-unanswered.js)
     const pressed = await handOverAll(entry => entry.background?.state === 'submitting', {afterMs});   // the cached state (set by every store move) spares the store a subprocess per idle session every 30 s (Gitar on #2451)
-    return [...handed, ...pressed];
+    if (terminals.list().some(each => each.background?.state === 'queued' && !each.outcome)) aiHold.holds(() => wakeBrowser('the AI is back')); return [...handed, ...pressed];   // the AI hold is looked at without a poll too
   }
   async function judgment(body, answer) {
     const context = body?.background, item = itemFor(context?.session);
