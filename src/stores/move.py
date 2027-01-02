@@ -35,10 +35,10 @@ READ = 'moving-home-read.json'   # move_known.py: an earlier run's whole reading
 NEWEST_FIRST = ('insights', 'agent_runs', 'cron_runs')   # how every store lists these
 
 
-def _silent(entity, done, total, reading=False, again=False):
+def _silent(entity, done, total, reading=False, again=0, sending=False):
     """What `move` tells while it works, for nobody. `reading`: the source is being read, `total` 0 while its length is not known yet; else so many of its records are
-    compared and written. `again`: a later round, which compares everything once more. Why (2 Jan 2027): only written records were told, so the window stood still for
-    minutes at the finished part while the next one was read."""
+    compared and written. `sending`: so many of a part's queued changes have reached the account. `again`: a later round's number (2, 3, …), which compares everything
+    once more. Why (2 Jan 2027): only written records were told, so the window stood still for minutes at the finished part while the next one was read."""
 
 
 def _rows(stores, entity, known=None, seen=lambda done, total: None, read=None):
@@ -290,9 +290,18 @@ def _fresh(source, target, live):
             raise
 
 
-def _together(stores):
-    """A table's writes in few calls where each would be one of its own (the account's store)."""
-    return stores.sync.together() if hasattr(stores, 'sync') else contextlib.nullcontext()
+@contextlib.contextmanager
+def _together(stores, entity, report):
+    """A table's writes in few calls where each would be one of its own (the account's store), each call told as it is answered."""
+    if not hasattr(stores, 'sync'):
+        yield
+        return
+    stores.sync.on_sent = lambda done, total: report(entity, done, total, sending=True)
+    try:
+        with stores.sync.together():
+            yield
+    finally:
+        stores.sync.on_sent = None
 
 
 def is_empty(stores):
@@ -331,21 +340,23 @@ def _rounds(source, target, report, before, keep, own, jobs_db, live=None, part=
     for _round in range(rounds):
         if move_account.is_account(target):
             sent.update(move_account.sent_ones(target))
-        tell = functools.partial(report, again=True) if _round else report
+        tell = functools.partial(report, again=_round + 1) if _round else report
+        if live or move_account.is_account(target):
+            tell('account', 0, 0, reading=True)
         _fresh(source, target, live)
         reading = Reading(source, before, texts, tell)
         reading.known.part = part
         have = {entity: prints(target, entity) for entity in ENTITIES}
         differed = {}
         for entity in (*ENTITIES[1:], 'texts'):
-            with _together(target):
+            with _together(target, entity, tell):
                 differed[entity] = _copy_changed(reading, target, entity, have[entity], tell, sent if entity == 'applications' else frozenset())
         if own:
             own.add(reading.files)
         else:
             reading.left += [{'where': 'profile', 'what': name} for name, _, _ in reading.files]
-        tell('files', 0, 0, reading=True)
         move_cvs.bring(source.applications, reading, own)
+        tell('files', 0, 0, reading=True)
         keep(reading.known)   # a whole reading, whatever the target lacked: that is told by comparing. Before the files: a file too big stops there, and the next try reads only what changed
         differed['own'] = _files(target, own, tell)
         before = reading.known.now   # the next round reads again only what changed since, as a later run does
@@ -373,9 +384,10 @@ def _keep(folder, known):
     (folder / move_since.STAMPS).write_text(json.dumps({**known.stamps, **({move_since.BELOW: below} if below else {})}), encoding='utf-8')
 
 
-def _print_step(entity, done, total, reading=False, again=False):
+def _print_step(entity, done, total, reading=False, again=0, sending=False):
     """One line the app reads (desktop/lib/home-move.js STEP): numbers and a part's name, nothing of the person's."""
-    print(f"{'again ' if again else ''}{'reading' if reading else 'moving'} {entity} {done}/{total}", flush=True)
+    verb = 'reading' if reading else 'sending' if sending else 'moving'
+    print(f"{f'again {again} ' if again else ''}{verb} {entity} {done}/{total}", flush=True)
 
 
 def _named(run, named=True):

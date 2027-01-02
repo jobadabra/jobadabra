@@ -146,8 +146,9 @@ def files_here(stores, app_id):
     return sqlite.Applications.files(stores.sync.stores.applications, app_id) if hasattr(stores, 'sync') else stores.applications.files(app_id)
 
 
-def job_files_up(stores, report=lambda entity, done, total: None):
+def job_files_up(stores, report=lambda entity, done, total, **how: None):
     """The jobs' files in the account's cache, as the account itself lists them: sends what it lacks, drops what no job has. -> how many differed."""
+    report('job_files', 0, 0, reading=True)   # listing and hashing, before the first is sent
     held = {key: sha for key, sha in stores.files.every().items() if key[0]}
     apps = stores.applications.list()
     here = {(app['id'], name): body for app in apps for name, body, _ in files_here(stores, app['id'])}
@@ -157,7 +158,7 @@ def job_files_up(stores, report=lambda entity, done, total: None):
     due = [key for key, body in here.items() if held.get(key) != _sha(body)]
     for at, key in enumerate(due, 1):
         stores.files.put(*key, here[key])
-        report('files', at, len(due))
+        report('job_files', at, len(due))
     gone = set(held) - set(here)
     for key in gone:
         stores.files.delete(*key)

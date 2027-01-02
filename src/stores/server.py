@@ -298,11 +298,14 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
                 self.collecting = False
                 self.flush()
 
+    on_sent = None   # `on_sent(done, total)` after each batch of a flush: a move tells how far its sending is (move.py)
+
     def flush(self):
         """Sends what is queued, oldest first. -> how many still wait (the site not reached, busy or full). Inside together(): later, at its end."""
         self.collect()
         if self.collecting:
             return 0
+        queued = self.db.execute('SELECT COUNT(*) FROM sync_queue').fetchone()[0] if self.on_sent else 0
         while True:
             rows, ops = self._batch()
             if not rows:
@@ -310,6 +313,8 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
             got = self._call(ops)
             if got is None or not self._answered(rows, ops, got['results']):
                 break
+            if self.on_sent:
+                self.on_sent(max(0, queued - self.db.execute('SELECT COUNT(*) FROM sync_queue').fetchone()[0]), queued)
         waiting = self.db.execute('SELECT COUNT(*) FROM sync_queue').fetchone()[0]
         return waiting or self._send_files()   # a file goes after the records it belongs to
 

@@ -72,7 +72,7 @@ class MoveFromNotionTests(unittest.TestCase):
         told = []
         self.assertTrue(self.move(report=lambda entity, done, total, reading=False, again=False: told.append((entity, done, total, reading, again)))['ok'])
         first = [step for step in told if not step[4]]
-        order = [*move.ENTITIES[1:], 'texts', 'files']
+        order = [*move.ENTITIES[1:], 'texts', 'cvs', 'files']
         self.assertEqual(list(dict.fromkeys(step[0] for step in first)), order)
         for entity in order:
             mine = [step for step in first if step[0] == entity]
@@ -316,8 +316,10 @@ class MoveFromNotionTests(unittest.TestCase):
         with mock.patch.object(type(self.notion.applications), 'tailored', lambda table, app_id, fresh=False: column.get(app_id, [])), \
                 mock.patch('urllib.request.urlopen', open_), mock.patch.object(move_own.Own, 'copy', lambda *a: 0), \
                 mock.patch('src.stores.move_known.MARGIN_S', float('-inf')):   # these pages are seconds old: else each is read again anyway
-            done = self.move(own=own)
+            told = []
+            done = self.move(own=own, report=lambda entity, now, total, **how: told.append((entity, now, total)))
         self.assertTrue(done['ok'], done)
+        self.assertIn(('cvs', 4, 4), told)
         self.assertEqual((root / f'cv/tailored/{there}.pdf').read_bytes(), b'%PDF only in Notion')
         self.assertEqual(json.loads((root / f'cv/tailored/{there}.json').read_text())['job']['company'], 'Acme1')
         self.assertIn(f'cv/tailored/{there}.pdf', own.files)

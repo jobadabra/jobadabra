@@ -41,6 +41,27 @@ class MoveAccountTests(unittest.TestCase):
         self.assertTrue(move.move(account, back)['ok'])
         self.assertNotIn('posting_text', back.matches.get(f'{URL}/known'))
 
+    def test_every_stretch_of_a_move_into_the_account_is_told(self):
+        """2 Jan 2027, the owner's move: the window stood still, then jumped back."""
+        self.home.matches.upsert({'url': f'{URL}/known', 'title': 'SRE'})
+        self.home.applications.attach(self.app, 'offer.pdf', b'made-up offer', 'application/pdf')
+        told = []
+        self.assertTrue(self.move(self.account(), report=lambda entity, done, total, **how: told.append((entity, done, total, how)))['ok'])
+        first = [each for each in told if not each[3].get('again')]
+        self.assertEqual(first[0][:3], ('account', 0, 0))
+        sent = [(done, total) for entity, done, total, how in first if entity == 'matches' and how.get('sending')]
+        self.assertTrue(sent and sent[-1][0] == sent[-1][1] > 0, sent)
+        job_files = [(done, total, how.get('reading')) for entity, done, total, how in first if entity == 'job_files']
+        self.assertEqual(job_files[0], (0, 0, True))
+        self.assertEqual({how['again'] for _, _, _, how in told if how.get('again')}, {2})
+        self.assertIn(('account', 0, 0, {'reading': True, 'again': 2}), told)
+
+    def test_the_printed_line_says_the_round_and_what_is_being_done(self):
+        with mock.patch('builtins.print') as said:
+            move._print_step('matches', 200, 400, sending=True, again=3)
+            move._print_step('cvs', 1, 5, reading=True)
+        self.assertEqual([call.args[0] for call in said.call_args_list], ['again 3 sending matches 200/400', 'reading cvs 1/5'])
+
     def test_without_job_data_nothing_is_made_and_the_move_is_whole(self):
         self.assertTrue(self.move(self.account())['ok'])
         self.assertFalse(self.jobs.exists())
@@ -53,8 +74,10 @@ class MoveAccountTests(unittest.TestCase):
             short = name == 'offer.pdf' and not cut
             cut.append(name) if short else None
             real(app, name, data[:3] if short else data, store)
+        told = []
         with mock.patch.object(self.site, 'put_file', put):
-            done = self.move(self.account())
+            done = self.move(self.account(), report=lambda entity, done, total, **how: told.append((entity, done, total, how.get('reading'))))
+        self.assertIn(('job_files', 1, 1, None), told)   # the one sent again is counted as its own part, not as `files` over again
         self.assertTrue(done['ok'] and cut)
         self.assertEqual(self.site.bytes[f'{self.app}:offer.pdf'], b'made-up offer')
         self.assertEqual(done['held']['files'], len(self.site.bytes))
