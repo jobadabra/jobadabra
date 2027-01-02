@@ -37,6 +37,11 @@
    "methods": ["GET", "DELETE"]
   },
   {
+   "path": "/api/store/prepare/consent",
+   "kind": "app",
+   "methods": ["GET", "POST"]
+  },
+  {
    "path": "/api/store/consent",
    "kind": "app",
    "methods": ["GET", "PUT", "DELETE"]
