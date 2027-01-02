@@ -4,7 +4,7 @@
 // Switching to another AI hides it without a write: the line is drawn only for the AI in use. Guard: test/unit/main/ai-paused.test.js.
 import {aiStop} from '../renderer/ai-stop.js';
 import {ENGINE} from '../renderer/ai-engines.js';
-import {onKeyVerdict, onPlanVerdict, onStopHeard} from './ai/refusals.js';
+import {onKeyVerdict, onPlanVerdict, onStopHeard, planHeard} from './ai/refusals.js';
 import {stopOf} from './ai/stop-of.js';
 
 /** notePaused for a command that just ended: a mark that cannot be saved is logged, and never turns a finished run into a failed one. */
@@ -26,10 +26,21 @@ export function pausedNow(settings, engine, now = Date.now()) {
   return kept && engine && kept.engine === engine && !NOT_HELD.has(kept.reason) && now - Date.parse(kept.at) < PAUSE_HOLD_MS ? kept : null;
 }
 
+// A run's own verdict on a plan reaches the plan's record too (lib/plan-health.js), so Settings offers Sign in. Why (3 Jan 2027, Sentry APP-7X): only the app's
+// own calls told it, so after a search's stop the card could still say "ready". It lasts until that AI answers or Verify succeeds, not the hour of the hold.
+function tellPlanOf(ai, stop) {
+  const {program, family} = ENGINE[stop?.engine || ai.engine] || {};
+  if (!program) return;
+  if (stop?.reason === 'signedOut') planHeard(family, {kind: 'signed-out'});
+  else if (!stop && ai.answered > 0 && !ai.stopped) planHeard(family, null);
+}
+
 /** One finished command's AI outcome ({engine, answered, stopped} or nothing): a stop is kept, a run whose AI answered clears it, a run that asked no AI changes nothing. */
 export function notePaused(storage, ai, now = () => new Date().toISOString()) {
   if (!ai) return;
-  const stop = aiStop({ai}), kept = storage.settings().aiPaused, at = now();
+  const stop = aiStop({ai});
+  tellPlanOf(ai, stop);
+  const kept = storage.settings().aiPaused, at = now();
   const same = kept?.engine === stop?.engine && kept?.reason === stop?.reason, fresh = !(Date.parse(at) - Date.parse(kept?.at) > RESTAMP_MS);
   if (stop) { if (!same || !fresh) storage.saveSettings({aiPaused: {...stop, at}}); if (!same) tellNew(stop); }
   else if (kept && ai.answered > 0 && !ai.stopped) storage.saveSettings({aiPaused: null});
