@@ -20,6 +20,7 @@ import urllib.error
 from pathlib import Path
 
 from .. import paths, sign_of_life
+from ..profile_notes import headings_under
 from . import base, move_account, move_cvs, move_doubles, move_fit, move_known, move_own, move_since, open_stores, site_http
 from .sqlite_rows import file_name
 
@@ -101,7 +102,7 @@ def _print(entity, row, parts=()):
 
 def _noted(text, notes, mark=''):
     """`text` with `notes` after it; `mark`: under a heading of their own."""
-    return '\n\n'.join(filter(None, [text, *([mark + NOTES] if mark and notes else []), *notes]))
+    return '\n\n'.join(filter(None, [text, *([mark + NOTES] if mark and notes else []), *map(headings_under, notes)]))
 
 
 def _parts_print(sections, files):
