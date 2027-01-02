@@ -63,6 +63,29 @@ class OneCheckTests(unittest.TestCase):
         self.assertTrue(self.check()['ok'])
         self.assertEqual((len(self.readings), asked.count(0)), (1, 1), asked)
 
+    def test_the_check_tells_each_parts_result_and_how_far_the_account_is_read(self):
+        """The owner, 2 Jan 2027: "I should see a lot of details, what's being checked, what's the result, what's the progress"."""
+        self.home.applications.attach(self.app, 'offer.pdf', b'made-up offer', 'application/pdf')
+        self.copied()
+        self.home.events.add(self.app, 'Rejected', '2027-01-02', source='Gmail', source_id='new')
+        told = []
+        done = move.move(self.home, self.account(), begun=True, check=True, report=lambda entity, now, total, **how: told.append((entity, now, total, how)))
+        self.assertTrue(done['ok'], done)
+        results = {entity: (checked, changed) for entity, checked, changed, how in told if how.get('result')}
+        self.assertEqual(set(results), {*move.ENTITIES, 'job_files'})
+        self.assertEqual((results['events'], results['applications'], results['job_files']), ((done['counts']['events'], 1), (done['counts']['applications'], 0), (2, 0)))
+        self.assertEqual(sum(1 for entity, *_, how in told if how.get('result') and entity == 'events'), 1, 'the confirmation gives no second result')
+        read = [now for entity, now, _, how in told if entity == 'account' and now]
+        self.assertTrue(read and max(read) >= done['counts']['applications'], read)
+        hashed = [(now, total) for entity, now, total, how in told if entity == 'job_files' and how.get('reading') and total]
+        self.assertEqual(hashed[-1][0], hashed[-1][1])
+
+    def test_a_result_is_printed_as_its_own_line(self):
+        with mock.patch('builtins.print') as said:
+            move._print_step('matches', 5431, 2, result=True)
+            move._print_step('account', 3400, 0, reading=True)
+        self.assertEqual([call.args[0] for call in said.call_args_list], ['result matches 5431 2', 'reading account 3400/0'])
+
     def lose(self, table, times):
         """The account answers ok and keeps something else, the first `times` writes of `table`."""
         real, lost = self.site.put, []

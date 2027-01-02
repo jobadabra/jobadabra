@@ -159,12 +159,17 @@ def files_here(stores, app_id):
     return sqlite.Applications.files(stores.sync.stores.applications, app_id) if hasattr(stores, 'sync') else stores.applications.files(app_id)
 
 
-def job_files_up(stores, report=lambda entity, done, total, **how: None):
+def job_files_up(stores, report=lambda entity, done, total, **how: None, tally=None):
     """The jobs' files in the account's cache, as the account itself lists them: sends what it lacks, drops what no job has. -> how many differed."""
     report('job_files', 0, 0, reading=True)   # listing and hashing, before the first is sent
     held = {key: sha for key, sha in stores.files.every().items() if key[0]}
     apps = stores.applications.list()
-    here = {(app['id'], name): body for app in apps for name, body, _ in files_here(stores, app['id'])}
+    here = {}
+    for at, app in enumerate(apps, 1):
+        here.update({(app['id'], name): body for name, body, _ in files_here(stores, app['id'])})
+        report('job_files', at, len(apps), reading=True)
+    if tally is not None:
+        tally.append(len(here))
     names = {app['id']: ' · '.join(filter(None, (app.get('company'), app.get('title')))) for app in apps}
     if big := [': '.join(filter(None, (names[app_id], name))) for (app_id, name), body in here.items() if len(body) > LARGEST]:
         raise TooBig(big)

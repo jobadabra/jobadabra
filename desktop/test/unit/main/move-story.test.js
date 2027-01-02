@@ -86,3 +86,32 @@ test('the owner\'s one copy and one check: three steps, and the check has the re
   const check = seen.filter(each => each.step === 2).map(each => each.percent);
   assert.ok(check[0] <= 86 && check.at(-1) >= 95 && check.at(-1) < 100, `${check[0]}..${check.at(-1)}`);
 });
+
+test('each step has its time, and the running one a line per part; "checked" and "changed" only once that part was compared with the account', () => {
+  let now = 0;
+  const story = moveStory({clock: () => now}), line = name => story.now().parts.find(each => each.name === name);
+  story.stage('copying');
+  story.step({entity: 'applications', done: 340, total: 340});
+  story.step({entity: 'matches', done: 5, total: 900});
+  assert.deepEqual(story.now().parts.map(each => [each.name, each.state]), [['applications', 'done'], ['matches', 'now'], ['other', 'waiting'], ['texts', 'waiting']]);
+  assert.deepEqual([line('applications').done, line('matches').done, line('matches').total, line('applications').checked], [340, 5, 900, null]);
+  now = 60_000; story.step({entity: 'files', done: 1, total: 9});
+  now = 75_000; story.stage('checking');
+  assert.deepEqual([story.now().step, story.now().took, story.now().stepSince], [2, [60_000, 15_000, null], 75_000]);
+  story.step({entity: 'account', done: 3400, total: 0, reading: true});
+  assert.deepEqual([story.now().part, story.now().done, story.now().total], ['account', 3400, 0]);
+  story.step({entity: 'applications', done: 210, total: 386});
+  assert.deepEqual([line('applications').state, line('applications').done, line('applications').total, line('applications').checked], ['now', 210, 386, null]);
+  story.step({entity: 'applications', checked: 386, changed: 0});
+  story.step({entity: 'events', checked: 40, changed: 1});
+  assert.deepEqual([line('applications').state, line('applications').checked, line('applications').changed], ['done', 386, 0]);
+  assert.equal(line('other').checked, null, 'one table of six compared is not the part compared');
+  for (const entity of ['interviews', 'insights', 'employers', 'agent_runs', 'cron_runs']) story.step({entity, checked: 10, changed: entity === 'agent_runs' ? 1 : 0});
+  assert.deepEqual([line('other').checked, line('other').changed, line('other').state], [90, 2, 'done']);
+  story.step({entity: 'files', checked: 3, changed: 0});
+  assert.equal(line('files').checked, 3);
+  story.step({entity: 'account', done: 100, total: 0, reading: true, again: true});
+  assert.equal(line('applications').checked, 386, 'the confirmation keeps the results');
+  story.stage('checking');
+  assert.equal(line('applications').checked, null, 'a check begun again starts its results anew');
+});

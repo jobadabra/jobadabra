@@ -17,6 +17,7 @@ export const FOLDER = path.join('data', 'moving-home');   // data/… beside wha
 const DATABASE = ['tracker.sqlite', 'tracker.sqlite-wal', 'tracker.sqlite-shm', 'files'];
 const TEXTS = ['profile', 'answers', 'knowledge'];   // the engine's (src/stores/base.py TEXTS); the portrait stays where it is
 const STEP = /^(again (?:\d+ )?)?(moving|reading|sending) (\w+) (\d+)\/(\d+)$/;   // src/stores/move.py _print_step; `reading` with a total of 0: how many there are is not known yet
+const RESULT = /^result (\w+) (\d+) (\d+)$/;   // the check's: how many of a part were compared, and how many differed
 const ALIVE = 'working';   // src/sign_of_life.py: a request was answered, whatever the counts say
 const stamp = now => now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 13);
 
@@ -36,8 +37,9 @@ export async function pass(storage, run, onProgress, {from = 'notion', to = 'sql
     const lines = (rest + text).split(/\r?\n/);
     rest = lines.pop();   // a line may come in two pieces
     for (const line of lines) {
-      const step = STEP.exec(line.trim());
+      const step = STEP.exec(line.trim()), result = RESULT.exec(line.trim());
       if (step) onProgress({entity: step[3], done: Number(step[4]), total: Number(step[5]), ...(step[2] !== 'moving' && {[step[2]]: true}), ...(step[1] && {again: true})});
+      else if (result) onProgress({entity: result[1], checked: Number(result[2]), changed: Number(result[3])});
       else if (line.trim() === ALIVE) onProgress({alive: true});
     }
   };

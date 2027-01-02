@@ -299,6 +299,7 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
                 self.flush()
 
     on_sent = None   # `on_sent(done, total)` after each batch of a flush: a move tells how far its sending is (move.py)
+    on_read = None   # `on_read(entries)` after each answer of a read, with how many came so far: a move tells how far it is (move.py)
 
     def flush(self):
         """Sends what is queued, oldest first. -> how many still wait (the site not reached, busy or full). Inside together(): later, at its end."""
@@ -324,7 +325,7 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
         if not self.home():
             return False
         held_back = None
-        since = self._mark('upto', 0)
+        since, read = self._mark('upto', 0), 0
         while True:
             try:
                 got = self.site.sync([], since, self._mark('store', None))
@@ -343,6 +344,9 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
             except OSError:
                 return False
             self.signed_out = self.not_here = False
+            read += len(got['changes'])
+            if self.on_read:
+                self.on_read(read)
             waiting = {(row['tbl'], row['key']) for row in self.db.execute('SELECT tbl, key FROM sync_queue')}
             with self._unnoted():
                 for change in got['changes']:
