@@ -11,7 +11,11 @@ import {cacheFolder} from './store/server.js';
 const TICK_MS = 60_000, FULL_MS = 10 * 60_000, SLEPT_MS = 3 * TICK_MS;
 
 /** Reads the account in now, not at the next look: a computer that has just taken it (lib/adopt-moved.js) must not show an empty list for a minute. -> carry()'s answer. */
-export const readIn = storage => carryAll(storage, {call: engine.call, cache: cacheFolder(storage, signedIn(storage).account), moving: pause.moving});
+let reading = false;   // readIn's run: the minute tick waits for it, so two carries never touch one cache folder
+export async function readIn(storage) {
+  reading = true;
+  try { return await carryAll(storage, {call: engine.call, cache: cacheFolder(storage, signedIn(storage).account), moving: pause.moving}); } finally { reading = false; }
+}
 
 /** Starts the looks (every minute; the first at once). Only a moved, signed-in account is asked anything, and never during a move. -> {tick}. */
 export function startAccountCarry({storage, every = setInterval, now = Date.now, call = engine.call, moving = pause.moving, carry = carryAll, changed = changedHere, log = appLog}) {
@@ -19,7 +23,7 @@ export function startAccountCarry({storage, every = setInterval, now = Date.now,
   async function tick() {
     const at = now(), woke = ticked !== null && at - ticked > SLEPT_MS;
     ticked = at;
-    if (busy || storage.settings?.().store !== 'server' || moving() || !signedIn(storage).token) return;
+    if (busy || reading || storage.settings?.().store !== 'server' || moving() || !signedIn(storage).token) return;
     busy = true;
     try {
       const cache = cacheFolder(storage, signedIn(storage).account);
