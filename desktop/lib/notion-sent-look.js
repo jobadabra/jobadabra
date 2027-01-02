@@ -23,7 +23,7 @@ export function holds(storage) {
   if (!afterSwitch(move)) return [];
   if (move.state === 'commit') return ['moving'];
   const presses = !move.pressesAt && !move.pressesCheckedAt ? ['presses'] : [];
-  const notion = move.sentLookedAt || move.sentCheckedAt || !storage.keptNotionKey?.() ? [] : [move.notionRefused ? 'notion_access' : 'notion'];
+  const notion = move.from === 'sqlite' || move.sentLookedAt || move.sentCheckedAt || !storage.keptNotionKey?.() ? [] : [move.notionRefused ? 'notion_access' : 'notion'];
   return [...presses, ...notion];
 }
 

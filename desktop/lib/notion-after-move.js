@@ -14,12 +14,15 @@ export function rememberNotion(storage, folder) {
   try { writePrivate(storage.path(FILE), fs.readFileSync(path.join(folder, STAMPS), 'utf8')); } catch {}
 }
 
+/** A move from this computer's own files: no reading of Notion to compare with, an older move's included. */
+export const forgetNotion = storage => fs.rmSync(storage.path(FILE), {force: true});
+
 const refused = stdout => { try { return !!JSON.parse(String(stdout).trim().split('\n').pop()).refused; } catch { return false; } };
 
 /** -> how many Notion pages changed since the move (0: none, or not known). Asks Notion at most once a day; without an answer again after an hour (the person may have taken Jobadabra's access to Notion away for good). */
 export async function notionChanges(storage, {run = pipelineRun.run, now = Date.now()} = {}) {
   const move = storage.settings().serverMove;
-  if (move?.state !== 'done' || move.to !== 'server') return 0;
+  if (move?.state !== 'done' || move.to !== 'server' || move.from === 'sqlite') return 0;
   if (now - (move.lookedAt || 0) < DAY_MS) return move.notionChanged || 0;
   const looked = (at, more = {}) => storage.saveSettings({serverMove: {...storage.settings().serverMove, lookedAt: at, ...more}});
   const warned = move.notionChanged > 0 ? move.notionChanged : 0;

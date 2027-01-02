@@ -99,3 +99,23 @@ test('an export fails when the tracker cannot be copied, and packs a job cache S
   assert.ok(!fs.existsSync(path.join(dir, 'manifest.json')), 'a failed export leaves no manifest behind');
   assert.ok(!fs.readdirSync(dir).some(name => /keys/.test(name)), 'nor the keys file');
 });
+
+// A computer whose data moved to our servers: what is current is its copy of the account, not the database the move left behind.
+test('after a move the backup holds the account\'s copy whole, with what is still only in its WAL', async () => {
+  const {base, dir, live} = sqliteProfile();
+  live.close();   // the old database: nothing writes it any more
+  const folder = path.join('data', 'account', '0123456789abcdef');
+  fs.mkdirSync(path.join(dir, folder), {recursive: true});
+  const cache = new DatabaseSync(path.join(dir, folder, 'tracker.sqlite'));
+  cache.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE applications (id TEXT); INSERT INTO applications VALUES ('new1')");
+  const file = path.join(base, 'export.tar.gz');
+  await reset.exportTo(dir, file);
+  cache.close();
+  const other = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jp-')), 'Jobadabra');
+  fs.mkdirSync(other);
+  await reset.stageImport(other, file);
+  const back = new DatabaseSync(path.join(`${other} (import)`, folder, 'tracker.sqlite'));
+  assert.deepEqual(back.prepare('SELECT id FROM applications').all().map(row => row.id), ['new1']);
+  back.close();
+  assert.ok(!fs.existsSync(path.join(dir, folder, 'tracker.snapshot.sqlite')));
+});

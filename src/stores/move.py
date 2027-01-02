@@ -300,8 +300,9 @@ def main(argv=None):
                     {**ahead, **(move_known.load(folder / READ) if begun else {})}, lambda known: _keep(folder, known), move_own.Own.read(args.own) if args.own else None,
                     part=lambda found: move_known.save(folder / READ, found), rounds=args.rounds, check=args.check),
                       args.to == 'server')   # the window of the way there has words for them; the other moves answer as before
-    done = move_account.instead_of_a_home(done, os.environ.get('JOBADABRA_DATA_DIR') or paths.DATA,
-                                            os.environ.get('JOBADABRA_HOME_ACCOUNT') or os.environ.get('JOBADABRA_ACCOUNT_ID') or '')
+    local = args.source == 'sqlite'   # the home is this computer's own database, not an account's copy
+    account = '' if local else os.environ.get('JOBADABRA_HOME_ACCOUNT') or os.environ.get('JOBADABRA_ACCOUNT_ID') or ''
+    done = move_account.instead_of_a_home(done, os.environ.get('JOBADABRA_DATA_DIR') or paths.DATA, account, local)
     print(json.dumps(done, ensure_ascii=False), flush=True)
     return 0 if done['ok'] else 3
 
