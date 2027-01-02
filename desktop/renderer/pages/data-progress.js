@@ -1,4 +1,4 @@
-// The busy state of an export, import or backup (Settings → Move your data): "Exporting… 42%" over the shared meter with Cancel, on every strip
+// The busy state of an export, import or backup (Settings → Export and import): "Exporting… 42%" over the shared meter with Cancel, on every strip
 // marked data-progress="export|import|backup|clear"; the buttons that start one are disabled while any runs. Fed by main's 'dataProgress' event (lib/data-job.js).
 // Guard: desktop/test/unit/renderer/data-progress.test.js.
 import '../../i18n/screens-pages.js';

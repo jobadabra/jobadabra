@@ -28,7 +28,7 @@ const engine = (storage, ...answers) => {
     write(storage, path.join(FOLDER, 'tracker.sqlite'), 'moved');
     write(storage, path.join(FOLDER, 'files', 'a1', 'cv.pdf'), 'pdf');
     write(storage, path.join(FOLDER, 'texts', 'profile.md'), '# Moved');
-    options.onText('moving applications 1/2\nmoving appl'); options.onText('ications 2/2\nreading matches 100/0\nagain reading texts 1/3\nread nothing 1/2\n');
+    options.onText('moving applications 1/2\nmoving appl'); options.onText('ications 2/2\nreading matches 100/0\nagain reading texts 1/3\nagain 2 sending texts 1/2\nworking\nresult matches 5431 2\nread nothing 1/2\n');
     return typeof answer === 'object' ? {code: answer.ok ? 0 : 3, stdout: `moving applications 2/2\n${JSON.stringify(answer)}\n`} : {code: 1, stdout: answer};
   }};
 };
@@ -39,7 +39,7 @@ test('copied while the app works, compared again in the pause, then switched: wh
   const done = await moveToThisComputer(storage, {run, onProgress: step => steps.push(step), onStage: stage => stages.push([stage, pause.moving()]), log: (...line) => logged.push(line), now: new Date('2027-01-02T10:00:00Z')});
   assert.deepEqual(asked.map(a => [a.paused, a.store]), [[false, 'notion'], [true, 'notion']]);
   assert.deepEqual(stages, [['copying', false], ['checking', true]]);
-  assert.deepEqual(steps.slice(0, 4), [{entity: 'applications', done: 1, total: 2}, {entity: 'applications', done: 2, total: 2}, {entity: 'matches', done: 100, total: 0, reading: true}, {entity: 'texts', done: 1, total: 3, reading: true, again: true}]);
+  assert.deepEqual(steps.slice(0, 7), [{entity: 'applications', done: 1, total: 2}, {entity: 'applications', done: 2, total: 2}, {entity: 'matches', done: 100, total: 0, reading: true}, {entity: 'texts', done: 1, total: 3, reading: true, again: true}, {entity: 'texts', done: 1, total: 2, sending: true, again: true}, {alive: true}, {entity: 'matches', checked: 5431, changed: 2}]);
   assert.deepEqual([done.ok, done.joined, done.left], [true, DONE.joined, DONE.left]);
   assert.equal(storage.settings().store, 'sqlite');
   assert.deepEqual([read(storage, 'data/tracker.sqlite'), read(storage, 'data/files/a1/cv.pdf'), read(storage, 'profile.md'), read(storage, 'portrait.md')], ['moved', 'pdf', '# Moved', '# Portrait']);
