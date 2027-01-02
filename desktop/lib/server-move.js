@@ -238,8 +238,8 @@ async function moveOnce(storage, {run = pipelineRun.run, call = moveCall, boards
     }
     return await switchAndCommit(storage, {id, account, checked, held, now, call, wait, stopped, log});
   } finally {
-    fs.rmSync(storage.path(STILL), {recursive: true, force: true});   // however it ended: it holds answers and recorded calls
-    end();
+    end();   // first: whatever the deleting does, the app is not left paused
+    try { fs.rmSync(storage.path(STILL), {recursive: true, force: true}); } catch { /* in use just then: the next pass deletes it */ }   // however it ended: it holds answers and recorded calls
   }
 }
 

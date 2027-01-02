@@ -88,6 +88,16 @@ test('a move that stops in the pause leaves no second copy of the person\'s file
   }
 });
 
+test('a copy that cannot be deleted just then (an open file on Windows) never leaves the app paused or changes the move\'s answer', async test => {
+  const storage = home(), {options} = world(storage, {passes: [DONE, {ok: false, why: 'differs'}]}), remove = fs.rmSync;
+  test.mock.method(fs, 'rmSync', (target, how) => {
+    if (target === storage.path(path.join(FOLDER, 'still')) && fs.existsSync(target)) throw Object.assign(new Error('busy'), {code: 'EBUSY'});
+    return remove(target, how);
+  });
+  const stopped = await moveToOurServers(storage, options);
+  assert.deepEqual([stopped.ok, stopped.reason, pause.moving()], [false, 'differs', false]);
+});
+
 test('stopped anywhere before the commit: still on Notion, not paused, and the next try goes on with the same move', async () => {
   const cases = [[{answers: {begin: [GONE]}}, 'stopped'], [{answers: {begin: [{ok: false, status: 403}]}}, 'consent'], [{answers: {begin: [{ok: false, status: 409, why: 'other'}]}}, 'other'],
     [{passes: [new Error('offline')]}, 'stopped'], [{passes: [DONE, new Error('closed')]}, 'stopped'], [{passes: [DONE, {ok: false, why: 'differs'}]}, 'differs'],
