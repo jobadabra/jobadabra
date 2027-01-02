@@ -1,4 +1,6 @@
 """Keeps the advice cards only this computer works out in the account (settings/suggestions), so the iPhone shows the same words."""
+import sys
+
 from .suggestions import STRENGTH
 
 # The site makes insight, Your week and rejection from the records itself; other rows of the list are not advice cards.
@@ -17,5 +19,9 @@ def keep(stores, entries, now):
     if stores.name != 'server':
         return
     found = cards(entries)
-    if (stores.settings.get('suggestions') or {}).get('cards', []) != found:
-        stores.settings.set('suggestions', {'cards': found, 'made': now.isoformat(timespec='seconds')})
+    # Why-changed: the write — a side effect for the phone; signed out or offline, it must not stop the Focus reminder (PR 5659 review)
+    try:
+        if (stores.settings.get('suggestions') or {}).get('cards', []) != found:
+            stores.settings.set('suggestions', {'cards': found, 'made': now.isoformat(timespec='seconds')})
+    except Exception as error:
+        print(f'Warning: the advice cards were not kept for the iPhone ({type(error).__name__}).', file=sys.stderr)

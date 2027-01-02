@@ -23,6 +23,14 @@ class KeptCards(unittest.TestCase):
         self.assertEqual(stores.settings.writes, 1)
         self.assertEqual(stores.settings['suggestions']['cards'], [{'kind': 'tune', 'title': '2 changes your results support', 'line': 'Skip a word', 'button': 'Review', 'key': 'tune:a'}])
 
+    def test_a_write_that_fails_does_not_stop_the_reminder(self):
+        class Down(Settings):
+            def set(self, row, data):
+                raise OSError('offline')
+        stores = SimpleNamespace(name='server', settings=Down())
+        entry = {'kind': 'tune', 'title': 'A change', 'key': 'tune:a', 'actions': []}
+        suggestions_kept.keep(stores, [entry], datetime(2027, 1, 4, 9))   # returns: the caller goes on to the reminder
+
 
 if __name__ == '__main__':
     unittest.main()
