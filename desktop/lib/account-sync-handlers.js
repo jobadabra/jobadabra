@@ -28,7 +28,14 @@ export function registerAccountSync({DEMO, dialog, getWindow, ipcMain, storage, 
   // Seen here before the person opens Settings. And what changed elsewhere (another computer, the phone) is read in: nothing else asks for it.
   if (!DEMO) {
     every(() => { rows().catch(() => {}); }, EVERY_MS)?.unref?.();
-    const read = () => { if (on() && !pause.moving()) Promise.resolve(call(storage, 'sync', 'refresh')).catch(() => {}); };
+    // Why (3 Jan 2027, the owner's app): a Dismiss on the iPhone was in this copy within a minute and Jobs still offered Apply. `stood`: the account's place at the last read,
+    // also moved by a read another run made meanwhile, so the open screens are told only when something changed.
+    let stood = null;
+    const read = () => { if (on() && !pause.moving()) Promise.resolve(call(storage, 'sync', 'pull')).then(now => {
+      if (!now) return;
+      if (now.moved || (stood !== null && now.upto !== stood)) getWindow()?.webContents.send('accountChanged');
+      stood = now.upto;
+    }).catch(() => {}); };
     read();
     every(read, READ_MS)?.unref?.();
     carrying({storage, every, call});   // the CV, letters, recordings and form answers made here go up (lib/account-carry.js)

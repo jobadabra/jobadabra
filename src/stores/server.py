@@ -374,6 +374,14 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
             if not got['more']:
                 return True
 
+    def pull(self):
+        """The app's read every minute. -> where the account stands and whether this read moved it (so an open screen is drawn again); None: the site did not answer."""
+        before = self._mark('upto', 0)
+        if not self.refresh():
+            return None
+        after = self._mark('upto', 0)
+        return {'upto': after, 'moved': after != before}
+
     def settle(self):
         """For a move: returns only when the account holds everything written here. Raises when something still waits or was refused."""
         waiting = self.flush()

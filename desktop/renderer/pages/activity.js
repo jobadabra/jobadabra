@@ -7,7 +7,7 @@ import {escapesPanel} from '../overlay-slot.js';
 import {shared} from './shared.js';
 import {openSetting} from './settings.js';
 import {$, show} from './core.js';
-import {loadJobs, renderJobs, startScoreQueue} from './jobs.js';
+import {jobsChangedElsewhere, loadJobs, renderJobs, startScoreQueue} from './jobs.js';
 import {loadFocus} from './focus.js';
 import {openView} from './nav.js';
 import {showFullReport} from './full-report.js';
@@ -222,3 +222,5 @@ export {showJob, refreshActivity} from './activity-run-card.js';
 export {renderMailCard} from './activity-mail.js';
 export {renderInsightCard, renderInterviewCard, renderKitsCard, renderWeeklyCard} from './activity-cards.js';
 export {PANEL_KEY, panelMemory, openActivity, followStart, refreshCv, currentAnswers, buildDraft} from './activity-panel.js';
+// What the account store read in from another device or the iPhone (lib/account-sync-handlers.js).
+window.pilot.onAccountChanged?.(() => { jobsChangedElsewhere(); loadFocus(); });

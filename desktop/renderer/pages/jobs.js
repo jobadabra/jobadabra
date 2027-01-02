@@ -197,6 +197,7 @@ const reload = createListReload({
   seen: () => (document.hidden ? '' : jobsShown() ? 'page' : 'window'),
   read: async () => { const [fresh] = await Promise.all([writes.read(), refreshLastRun()]); if (landList(fresh)) renderJobs(); },   // the run's start too: a mid-run reload counts New since THIS run
 });
+export const jobsChangedElsewhere = () => reload.changed();   // another device wrote: the same quiet re-read as a run's (no loading state, filters and scroll kept)
 for (const name of ['visibilitychange', 'page-opened']) document.addEventListener(name, () => reload.shown());
 // Why (#2759, as strategy.js's saved copy): a saved list older than a Profile rebuild would bring "Your Profile is empty" back for the seconds before the fresh read; only the fresh read says it.
 const withoutProfileVerdict = ({profile_empty, ...rest}) => rest;
