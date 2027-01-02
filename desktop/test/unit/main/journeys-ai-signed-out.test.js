@@ -26,7 +26,7 @@ const rig = (states, {login = 'signed-out', now = () => Date.now(), at = new Dat
 };
 const three = () => ({a: job('a', 'queued'), b: job('b', 'queued'), c: job('c', 'queued')});
 
-test('three jobs waiting for one signed-out AI: none starts, none is lost or sent, and all go on once it is signed in again', async () => {
+test('scenario: three jobs waiting for one signed-out AI: none starts, none is lost or sent, and all go on once it is signed in again', async () => {
   let clock = Date.now();
   const control = rig(three(), {now: () => clock});
   assert.deepEqual(control.started(await control.poll()), []);
