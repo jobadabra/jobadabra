@@ -295,4 +295,5 @@ test('after a move, nothing is handed to the cloud until the hold ends, the retr
   r.marks.length = 0;
   await r.auto.takeBack();
   assert.ok(!r.marks.includes('post'), 'not posted again while held');
+  assert.ok(r.marks.includes('take'), 'its outcomes are still asked for');
 });

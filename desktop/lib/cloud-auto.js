@@ -205,7 +205,7 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
     const out = () => Object.keys(mine().sent || {}).length;
     if (!eligible() || (!out() && !(mine().inbox || []).length)) return false;
     if (out() && !mine().started && !allowed()) { await serial(dropUnanswered); return out() > 0; }
-    if (out() && !mine().started) { await serial(() => sendAll('retrying')); return true; }   // a send the site did not answer: the same night again (409 says it has it)
+    if (out() && !mine().started && !sendHold(storage)) { await serial(() => sendAll('retrying')); return true; }   // held: not posted again, but its outcomes are still collected below   // a send the site did not answer: the same night again (409 says it has it)
     const got = await site.readTake(storage).catch(() => ({ok: false}));
     if (!got.ok) return out() > 0;
     await heard({submits: []});   // the listener may have taken them already; this writes anything the inbox still holds

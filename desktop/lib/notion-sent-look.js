@@ -14,7 +14,8 @@ const keep = (storage, more) => storage.saveSettings({serverMove: {...storage.se
 /** -> why nothing may be sent automatically now: 'moving', 'presses', 'notion', 'notion_access' (Notion refuses us), or '' to send. */
 export function sendHold(storage) {
   if (moving()) return 'moving';
-  const move = storage.settings?.().serverMove;   // a screen test hands a storage of paths only
+  const record = storage.settings?.().serverMove;   // a screen test hands a storage of paths only
+  const move = record?.to === 'mac' && !record.over ? record.before : record;   // a way back not finished: the account is still the home, and what held then holds now
   if (!afterSwitch(move)) return '';
   if (move.state === 'commit') return 'moving';
   if (!move.pressesAt) return 'presses';

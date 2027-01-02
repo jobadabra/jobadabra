@@ -83,7 +83,7 @@ async function backOnce(storage, {run = pipelineRun.run, call = moveCall, level 
     onStage('checking');
     await settled();
     if (!sameAccount(storage, account)) return stopped({why: 'account'});
-    note(storage, {id, account, to: 'mac', state: 'drop'});   // first: cut off from here on, the next start opens the account again
+    note(storage, {id, account, to: 'mac', state: 'drop', before: standing(storage)});   // `before`: the move there, back in its place if this stops (lib/notion-sent-look.js). First: cut off from here on, the next start opens the account again
     let began = await tied(call)(storage, 'begin', {moveId: id, to: 'mac'});
     // The reading just done may have used up this minute's requests: the site's "later" is waited out, a few times, not taken for a no.
     for (let n = 0; n < BEGIN_TRIES && began.status === 429; n++) { await wait(BEGIN_WAIT_MS); began = await tied(call)(storage, 'begin', {moveId: id, to: 'mac'}); }

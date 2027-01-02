@@ -50,3 +50,9 @@ test('Notion refusing us is said as such at the first try; the person who checke
   checkedByHand(storage, () => 9);
   assert.equal(sendHold(storage), '');
 });
+
+test('a way back that has not finished keeps what held before it', () => {
+  const before = {state: 'done', to: 'server', pressesAt: 1};
+  assert.equal(sendHold(home({to: 'mac', state: 'drop', before})), 'notion');
+  assert.equal(sendHold(home({to: 'mac', state: 'drop', over: true, before})), '');
+});
