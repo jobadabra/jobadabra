@@ -72,3 +72,10 @@ test('every word exists in all 7 languages and none names a Mac', async () => {
   }
   setLocale('en');
 });
+
+test('each iPhone allowed to use the data is a row with the day it was allowed and Manage, and no Sign out', () => {
+  const said = words(devicesBlock({signedIn: true, ok: true, devices: [DEVICE], phones: [{name: 'iPhone 17 Pro Max', allowed: '2027-01-03T12:00:00Z'}]}, () => {}));   // noon: the same day in every time zone
+  assert.match(said, /iPhone 17 Pro Max \| Allowed Jan 3, 2027 \| Manage$/);
+  assert.doesNotMatch(String(words(devicesBlock({signedIn: true, ok: true, devices: [DEVICE]}, () => {}))), /Allowed|Manage/);
+});
+

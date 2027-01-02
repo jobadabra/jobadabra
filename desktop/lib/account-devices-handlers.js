@@ -9,12 +9,16 @@ import {dropStoppedMove} from './drop-stopped-move.js';
 import {registerAccountSync} from './account-sync-handlers.js';
 import * as device from './store/device.js';
 import * as engine from './store/engine.js';
+import {phoneName} from './phone-model.js';
 
 const DEMO_DEVICES = [
   {id: 'demo-1', kind: 'mac', name: 'Demo MacBook', added: '2026-12-02T09:00:00Z', seen: '2027-01-01T08:00:00Z', this: true},
   {id: 'demo-2', kind: 'iphone', name: 'Demo iPhone', added: '2026-12-20T18:00:00Z', seen: '2026-12-31T19:00:00Z', this: false},
   {id: 'demo-3', kind: 'mac', name: 'Office computer', added: '2026-11-11T10:00:00Z', seen: '2026-11-30T10:00:00Z', this: false},
 ];
+
+// The iPhones our site says may read the account's data, as people know them. An older site, or one that could not tell, sends no list: then no row, never a guess.
+const allowedPhones = said => (Array.isArray(said) ? said : []).filter(each => each?.allowed && !Number.isNaN(Date.parse(each.allowed))).map(each => ({name: phoneName(each.model), allowed: each.allowed}));
 
 // What the account store still has to send; null with no account store chosen.
 const syncState = async storage => (storage.settings().store === 'server' ? engine.call(storage, 'sync', 'state') : null);
@@ -44,13 +48,13 @@ export function registerAccountDevices({DEMO, dialog, getWindow, ipcMain, storag
     return true;
   };
   const current = async () => {
-    if (DEMO) return process.env.JOBADABRA_DEMO_SIGNIN ? {signedIn: false, offered: true} : {signedIn: true, ok: true, devices: DEMO_DEVICES, ...(process.env.JOBADABRA_DEMO_SYNC && {sync: {waiting: 3, refused: 2, notHere: false}})};
+    if (DEMO) return process.env.JOBADABRA_DEMO_SIGNIN ? {signedIn: false, offered: true} : {signedIn: true, ok: true, devices: DEMO_DEVICES, ...(process.env.JOBADABRA_DEMO_PHONE && {phones: allowedPhones([{model: 'iPhone18,2', allowed: '2027-01-03T12:00:00Z'}])}), ...(process.env.JOBADABRA_DEMO_SYNC && {sync: {waiting: 3, refused: 2, notHere: false}})};
     if (!calls.signedIn(storage).token) return {signedIn: false, offered: await calls.offered(storage)};
     const got = await calls.list(storage);
     // Signed out from another device: the copy goes, then the token, and the sign-in comes back. A site that is only busy (503) changes nothing.
     if (got.status === 401 && got.error === 'signed out' && await leave()) return {signedIn: false, offered: await calls.offered(storage)};
     const sync = await state(storage).catch(() => null);
-    return {signedIn: true, ok: got.ok, devices: got.ok ? got.devices : [], ...(sync && {sync: {waiting: sync.waiting, refused: sync.refused, notHere: !!sync.not_here}})};
+    return {signedIn: true, ok: got.ok, devices: got.ok ? got.devices : [], ...(got.ok && {phones: allowedPhones(got.phones)}), ...(sync && {sync: {waiting: sync.waiting, refused: sync.refused, notHere: !!sync.not_here}})};
   };
   // Right after a sign-in, and only then (no reminder): a fresh computer is asked to show the data already on our servers (lib/adopt-moved.js).
   const offerData = async () => {
