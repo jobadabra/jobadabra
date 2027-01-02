@@ -124,7 +124,7 @@ select:not([multiple]):not([size]) { appearance: none; -webkit-appearance: none;
 .chip { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 2px 10px; font-size: var(--fs-sm); }
 .callout { background: var(--signal-soft); border-radius: var(--r-md); padding: 12px 14px; margin: 12px 0; }
 .callout ul { margin: 6px 0; padding-left: 18px; }
-#send-hold-applying button + p, #send-hold-schedule button + p { margin-top: var(--sp-4); }   /* two waits in one notice (send-hold.js) */
+#send-hold-applying button + p, #send-hold-ready button + p, #send-hold-schedule button + p { margin-top: var(--sp-4); }   /* two waits in one notice (send-hold.js) */
 details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 12px; margin-top: 10px; }
 /* A fold that isn't a box of its own (inside a strip, or under a card): just its summary line. */
 details.plain { background: none; border: 0; border-radius: 0; padding: 0; margin-top: 0; }

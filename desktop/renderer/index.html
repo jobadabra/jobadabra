@@ -501,13 +501,13 @@
         <span class="pl-arrow" aria-hidden="true"><i data-icon="chevron"></i></span>
         <button class="tab" role="tab" aria-selected="false" id="ss-tab-sent" aria-controls="ss-apps" data-applying-tab="sent"><i data-icon="check-circle"></i><span data-i18n="pagesPipeline.sent">Sent</span> <span class="ui-pill tone-good tab-count" id="pl-sent-count" hidden></span></button>
       </div>
-      <div class="callout tone-warn" id="send-hold-applying" role="alert" hidden></div>
       <div class="apply-progress-cards" id="ap-progress" hidden></div>
       <div id="ss-ready" role="tabpanel" aria-labelledby="ss-tab-ready" hidden>
         <header class="view-head">
           <div><h1 data-i18n="pagesReadyTab.title">Ready to send</h1><p class="muted subtitle" data-i18n="pagesReadyTab.lead">Forms filled and saved for you, waiting for your Submit</p></div>
           <div class="head-actions"><button class="secondary with-icon" id="ready-schedule"><i data-icon="clock"></i><span data-i18n="pagesScheduleApply.changeSchedule">Change schedule</span></button><button class="secondary with-icon" id="ready-check"><i data-icon="zap"></i><span data-i18n="pagesReadyTab.checkJobs">Check jobs</span></button></div>
         </header>
+        <div class="callout tone-warn" id="send-hold-ready" role="alert" hidden></div>
         <div id="ready-groups"></div>
       </div>
       <div id="ss-apps" role="tabpanel" aria-labelledby="ss-tab-filling">
@@ -516,6 +516,7 @@
         <div><h1 data-i18n="pagesApplying.title">Applying</h1><p class="muted subtitle" id="ap-count" data-i18n="pagesApplying.lead">Applications being filled, and ones to confirm</p></div>
         <div class="head-actions"><span class="muted small" id="ss-refreshing" hidden data-i18n="screenStaticMain.text77">Updating…</span><button class="secondary small-button" id="ss-new" title="Start an application from the Jobs list" data-i18n="screenStaticMain.text89" data-i18n-title="screenStaticAttributes.text40">+ New session</button><button class="danger-outline" id="ss-cancel-all" hidden title="Stops applying to every job not finished yet and closes their forms. Nothing is submitted." data-i18n="screenStaticMain.text78" data-i18n-title="screenStaticAttributes.text37">Cancel all applications</button><button class="danger-outline" id="ss-stop" hidden title="Stops everything the Jobadabra extension does, on every tab, until you press Reopen form on an application" data-i18n="screenStaticMain.text79" data-i18n-title="screenStaticAttributes.text38">Stop the extension</button><span id="ss-list-more"></span></div>
       </header>
+      <div class="callout tone-warn" id="send-hold-applying" role="alert" hidden></div>
       <div id="ss-browser" data-browser-progress="quiet" hidden></div>   <!-- Jobadabra's browser for Background automation (pages/browser-progress.js) -->
       <!-- Until the app answers, a spinner: the two-pane shell (message box, session log) used to paint first and
            sat there for seconds before the state was known (1 Oct 2026). -->

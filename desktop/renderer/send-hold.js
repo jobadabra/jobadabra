@@ -1,14 +1,14 @@
-// The notice that nothing is sent automatically yet after a move, why, and the "I checked …" buttons: over Applying and under Apply for me (lib/notion-sent-look.js sendHold).
+// The notice that nothing is sent automatically yet after a move, why, and the "I checked …" buttons: under the Applying and Ready to send headers and under Apply for me (lib/notion-sent-look.js sendHold).
 import {t} from '../i18n/index.js';
 import {addCommand} from './palette.js';
 
-const HOSTS = ['send-hold-applying', 'send-hold-schedule'], EVERY_MS = 5000;
+const HOSTS = ['send-hold-applying', 'send-hold-ready', 'send-hold-schedule'], EVERY_MS = 5000;
 let there = [];   // the waits the notice shows now: ⌘K offers "I checked …" for those alone
 const drawn = new WeakMap();   // what each place shows: drawn again only on a change, so a focused button stays and the alert is said once
 const SAID = {presses: 'helperFlow.heldPresses', notion: 'helperFlow.heldNotion', notion_access: 'helperFlow.heldNotionAccess'};   // 'moving': the move's own window says it
 const BUTTON = {presses: 'helperFlow.heldCheckedPhone', notion: 'helperFlow.heldChecked', notion_access: 'helperFlow.heldChecked'};
 
-/** Draws one notice into both places from what the app says now, a line and its button for each thing open; hidden when nothing is held. */
+/** Draws one notice into each place from what the app says now, a line and its button for each thing open; hidden when nothing is held. */
 export async function drawSendHold(pilot = window.pilot, find = id => document.getElementById(id)) {
   const {reasons = []} = await pilot.sendHold?.().catch(() => ({})) || {}, open = reasons.filter(reason => SAID[reason]);
   there = open;
