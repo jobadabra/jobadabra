@@ -5,6 +5,7 @@
 // reserved attempt); an outcome written back never overwrites a receipt; a night that already started today takes no more items (they stay with the Mac, a quit hands them over as before); no page text, answer or
 // address is logged. an outcome the store could not write is kept with its item until it is written (#3815). Guards: test/unit/main/cloud-auto.test.js, test/guards/safety/cloud-auto-consent.test.js.
 
+import {sendHold} from './notion-sent-look.js';
 import {fitBatch, sizeRefusal, withOwnAi} from './ready-batch.js';
 import {cloudRunsOf} from './cloud-runs.js';
 
@@ -114,6 +115,7 @@ export function createCloudAuto({storage, eligible, allowed = () => false, side,
   async function sendAll(why) {
     if (!eligible()) return {skipped: 'not Always on'};
     if (!allowed()) return {skipped: 'no yes to sending applications'};
+    if (sendHold(storage)) return {skipped: 'held after the move'};   // the retry of an unanswered send too (lib/notion-sent-look.js)
     const at = now(), today = day(at), state = mine();
     if (state.night === today && state.started) return {skipped: 'today\'s cloud night already started'};
     const byUrl = new Map(jobs().map(job => [job.url, job]));

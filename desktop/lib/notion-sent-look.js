@@ -1,27 +1,48 @@
-// After a move to our servers: nothing is sent automatically until Notion has been read once for what was sent there (src/stores/move_sent.py).
-// Why (2 Jan 2027): an application marked in Notion after the move's one check stayed behind, and Full automation could send it a second time.
-// Invariants: Notion is only read. Held only after a move, with the Notion key still kept (no key: nothing to read, so no hold); the look is repeated until it works.
-// Guard: test/unit/main/notion-sent-look.test.js.
-import * as pipelineRun from './pipeline-run.js';
+// After a move to our servers: the one question every automatic send asks (`sendHold`), and the look that ends the hold.
+// Why (2 Jan 2027): an application marked in Notion after the move's one check stayed behind, and a Dismiss pressed on the iPhone during it waited for the next look; either job could be sent.
+// Invariants: Notion is only read. Held from the switch on (unconfirmed too); ends only when the iPhone's presses were written here once and, while the Notion key is kept, Notion was read for
+// what was sent or the person says they checked. Asked by every automatic send: guard test/guards/safety/after-move-send-hold.test.js. Tests: test/unit/main/notion-sent-look.test.js.
 import {log as appLog} from './log.js';
-
-/** Whether Notion still has to be read for what was sent. */
-export function sentUnchecked(storage) {
-  const move = storage.settings?.().serverMove;   // a screen test hands a storage of paths only
-  return move?.state === 'done' && move.to === 'server' && !move.sentLookedAt && !!storage.keptNotionKey?.();
-}
+import {moving} from './moving-pause.js';
+import * as pipelineRun from './pipeline-run.js';
+import {collected, noPhones} from './presses-before-move.js';
 
 const AGAIN_MS = 10 * 60 * 1000;   // how often the look is tried (lib/move-data-handlers.js)
-/** -> when an automatic press may be asked again: held for the look, else `otherwise` (the LinkedIn turn's own time, if it waits). */
-export const heldUntil = (storage, now, otherwise = 0) => (sentUnchecked(storage) ? now + AGAIN_MS : otherwise);
+const afterSwitch = move => move?.to === 'server' && (move.state === 'commit' || move.state === 'done');
+const keep = (storage, more) => storage.saveSettings({serverMove: {...storage.settings().serverMove, ...more}});
 
-/** The one look; does nothing once it worked. -> true when nothing is held afterwards. */
-export async function lookForSent(storage, {run = pipelineRun.run, now = Date.now, log = appLog} = {}) {
-  if (!sentUnchecked(storage)) return true;
+/** -> why nothing may be sent automatically now: 'moving', 'presses', 'notion', 'notion_access' (Notion refuses us), or '' to send. */
+export function sendHold(storage) {
+  if (moving()) return 'moving';
+  const move = storage.settings?.().serverMove;   // a screen test hands a storage of paths only
+  if (!afterSwitch(move)) return '';
+  if (move.state === 'commit') return 'moving';
+  if (!move.pressesAt) return 'presses';
+  if (move.sentLookedAt || move.sentCheckedAt || !storage.keptNotionKey?.()) return '';
+  return move.notionRefused ? 'notion_access' : 'notion';
+}
+
+/** -> when an automatic press may be asked again: held, else `otherwise` (the LinkedIn turn's own time, if it waits). */
+export const heldUntil = (storage, now, otherwise = 0) => (sendHold(storage) ? now + AGAIN_MS : otherwise);
+
+/** The person's "I checked Notion": the Notion look is no longer waited for (the iPhone's presses still are). */
+export const checkedByHand = (storage, now = Date.now) => keep(storage, {sentCheckedAt: now()});
+
+/** Writes the iPhone's presses, then reads Notion once for what was sent; each is done once. -> true when nothing is held afterwards. */
+export async function lookForSent(storage, {phones = noPhones, run = pipelineRun.run, now = Date.now, log = appLog} = {}) {
+  const move = storage.settings().serverMove;
+  if (move?.state !== 'done' || move.to !== 'server') return !sendHold(storage);
+  if (!move.pressesAt && await collected(phones)) keep(storage, {pressesAt: now()});
+  if (move.sentLookedAt || move.sentCheckedAt || !storage.keptNotionKey?.()) return !sendHold(storage);
   const {code, stdout} = await run(storage, ['src.stores.move_sent'], undefined, {...storage.settings().notionIds, NOTION_TOKEN: storage.keptNotionKey()}).catch(() => ({code: 1}));
-  if (code !== 0) { log('store', 'Notion could not be read for what was sent; automatic sending waits', {}); return false; }
-  const {brought} = JSON.parse(String(stdout).trim().split('\n').pop());
-  storage.saveSettings({serverMove: {...storage.settings().serverMove, sentLookedAt: now()}});
-  log('store', 'Notion read for what was sent', {brought});
-  return true;
+  let said = {};
+  try { said = JSON.parse(String(stdout).trim().split('\n').pop()); } catch {}
+  if (code !== 0) {
+    keep(storage, {notionRefused: !!said.refused});
+    log('store', 'Notion could not be read for what was sent; automatic sending waits', {refused: !!said.refused, ...(said.failed && {failed: said.failed})});
+    return false;
+  }
+  keep(storage, {sentLookedAt: now(), notionRefused: false});
+  log('store', 'Notion read for what was sent', {brought: said.brought});
+  return !sendHold(storage);
 }

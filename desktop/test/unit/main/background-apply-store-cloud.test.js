@@ -106,7 +106,7 @@ test('a send that failed puts the item back where it was, and only a cloud item'
 });
 
 test('after a move, Full automation presses nothing until Notion was read for what was sent', async () => {
-  let move = {state: 'done', to: 'server'};
+  let move = {state: 'done', to: 'server', pressesAt: 1};
   const r = rig({settings: () => ({serverMove: move}), keptNotionKey: () => 'ntn_test'}), row = await claimed(r);
   await r.store.ready(r.job.url, row.session, 'owned', ready);
   const held = await r.store.reserve(r.job.url, row.session, 'owned', ready, config);

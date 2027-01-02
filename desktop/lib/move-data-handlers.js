@@ -43,7 +43,7 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
     now = {state: 'copying', since: clock(), story: story.now(), ...(home ? {back: true} : {})};
     try {
       const answer = await (home ? back : move)(storage, {phones, onStage: state => { story.stage(state); heard({state}); }, onProgress: step => { story.step(step); heard(); }});
-      if (!home && answer.ok) void sent(storage).catch(() => {});   // automatic sending waits for it
+      if (!home && answer.ok) await sent(storage, {phones}).catch(() => {});   // the iPhone's presses, then Notion: automatic sending waits for both
       return !home && !answer.ok && stopped(storage) ? {...answer, cancel: true} : answer;
     } finally { now = null; }
   });
@@ -53,7 +53,7 @@ export function registerMoveData({DEMO, ipcMain, storage, toWindow, phones, move
     return {ok};
   });
   if (DEMO) return;
-  const ask = () => { if (!pause.moving()) void finish(storage).then(done => { if (done === 'done') toWindow('moveData', {confirmed: true}); }).then(() => sent(storage)).then(() => changes(storage)).catch(() => {}); };   // not beside a move's own commit
+  const ask = () => { if (!pause.moving()) void finish(storage).then(done => { if (done === 'done') toWindow('moveData', {confirmed: true}); }).then(() => sent(storage, {phones})).then(() => changes(storage)).catch(() => {}); };   // not beside a move's own commit
   ask();
   every(ask, AGAIN_MS)?.unref?.();
 }

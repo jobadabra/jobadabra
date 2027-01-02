@@ -14,7 +14,6 @@ import {fillNowPlan, waitingOn} from './ready-fill-now.js';
 import {CHIPS, costLine, pickTop} from './ready-top.js';
 import {costVisible} from './ai/names.js';
 import {createAutoSend, startAutoSend} from './ready-auto.js';
-import {sentUnchecked} from './notion-sent-look.js';
 import {kitInfoOf, markAppliedOf, wireCloudAuto} from './cloud-auto-wire.js';
 import {wireCloudRuns} from './cloud-runs-wire.js';
 import {isTwin} from './twin.js';
@@ -122,7 +121,7 @@ export function registerReadyHandlers({ipcMain, notify = () => {}, shell, storag
   const cloudRuns = wireCloudRuns({storage, app, powerMonitor, build, jobs: cached, kitInfo: url => kitInfoOf(extensionStore(storage), url, storage), log: (message, extra) => appLog('ready', message, extra), markApplied: markAppliedOf(storage)});
   // Our servers take only jobs the person names for this install (the site says so with the consent, settings.cloudOnly): nothing is handed over by itself (owner, 23 Dec 2026).
   const named = () => !!storage.settings().cloudOnly;
-  startAutoSend((why, leaving) => Promise.all([named() ? null : autoSend.check(why), leaving && !named() && !sentUnchecked(storage) ? cloudAuto.handOver(why) : null, leaving && !sentUnchecked(storage) ? cloudRuns.leave(why) : null, leaving ? backgroundApplyFor(storage).keepForms().catch(() => 0) : null]), {app, powerMonitor});   // keepForms: the filled forms the hidden browser holds, kept on disk (lib/kept-forms.js)
+  startAutoSend((why, leaving) => Promise.all([named() ? null : autoSend.check(why), leaving && !named() ? cloudAuto.handOver(why) : null, leaving ? cloudRuns.leave(why) : null, leaving ? backgroundApplyFor(storage).keepForms().catch(() => 0) : null]), {app, powerMonitor});   // keepForms: the filled forms the hidden browser holds, kept on disk (lib/kept-forms.js)
   // What a press would do (lib/ready-fill-now.js): send at once, ask first (forms of this night still wait for you; or only opened jobs are left), or nothing to fill.
   const planFor = async ({again = false, confirmed = false, refill = true} = {}) => {
     const all = await jobs(), mine = settings(), rows = await site.rows(storage).catch(() => ({}));
