@@ -1,7 +1,7 @@
 // Holds the queue of hidden applications while the chosen AI's plan is signed out, and looks now and then whether it is signed in again.
 // Why (2 Jan 2027, a real person's batch): every queued form was opened against the same signed-out AI and stood at "Filling". Claude Code and Codex are asked with their own free status command;
 // Antigravity has none, so its one tiny check is used (signed out it stops before any model is asked). A program that cannot say ('unknown') holds for the usual hour only (lib/ai-paused.js).
-// Invariants: it only reads the kept stop and clears it on a proven sign-in; another AI chosen is never held. Guard: test/unit/main/background-apply-signed-out.test.js.
+// Invariants: it only reads the kept stop and clears it on a proven sign-in; another AI chosen is never held. Guard: test/unit/main/journeys-ai-signed-out.test.js.
 import {engineOf} from './ai/names.js';
 import {pausedNow} from './ai-paused.js';
 
