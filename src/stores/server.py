@@ -349,6 +349,7 @@ class Sync(server_cache.Cache, server_aside.Aside, server_jobfiles.Waiting):
                 self.on_read(read)
             waiting = {(row['tbl'], row['key']) for row in self.db.execute('SELECT tbl, key FROM sync_queue')}
             with self._unnoted():
+                self.db.commit()   # that row opened a transaction: a read inside it cannot turn into a write once another process has written, with no wait (7T)
                 for change in got['changes']:
                     if change['table'] == 'files':
                         self._note_file(change)

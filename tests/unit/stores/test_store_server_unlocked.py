@@ -89,5 +89,24 @@ class UnlockedTests(unittest.TestCase):
         self.assertEqual([p.name for p in texts.path('profile').parent.iterdir() if p.name.endswith('.private-tmp')], [])
 
 
+class TwoRefreshesAtOnceTests(unittest.TestCase):
+    """The app asks for a refresh from more than one place, each in its own process (JOBADABRA-APP-7T, 2 Jan 2027: "database is locked" right after a search)."""
+
+    def test_a_write_by_another_process_in_the_middle_of_a_refresh_does_not_break_it(self):
+        site, env = Site(), folder(self)
+        site.put('events', 'one', {'kind': 'note', 'at': '2027-01-01T00:00:00+00:00', 'company': 'Made Up'})
+        first, second = server.open_store(env, site=site), server.open_store(env, site=site)
+        looked_up = first.sync._key
+
+        def then_the_other_writes(change):
+            key = looked_up(change)   # a read: the other process commits between it and this one's write
+            with second.sync.db:
+                second.sync.db.execute("INSERT OR REPLACE INTO sync_mark (name, value) VALUES ('made-up', '1')")
+            return key
+
+        with mock.patch.object(first.sync, '_key', then_the_other_writes):
+            self.assertTrue(first.sync.refresh())
+        self.assertEqual(len(first.events.list()), 1)
+
 if __name__ == '__main__':
     unittest.main()
