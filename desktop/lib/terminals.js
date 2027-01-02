@@ -25,7 +25,6 @@ import {assertSession} from './session-contracts.js';
 import fs from 'node:fs';
 import os from 'node:os';
 
-import {log as appLog} from './log.js';
 import path from 'node:path';
 import {writeSessions} from './sessions-file.js'; import {sameJob} from '../renderer/same-job.js'; import {withSend} from './send-step.js';
 
