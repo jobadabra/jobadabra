@@ -80,6 +80,7 @@ export const edited = (files, edits) => Object.entries(edits).every(([name, edit
   return edit.add.every(item => have.has(item.toLowerCase())) && edit.remove.every(item => !have.has(item.toLowerCase()));
 });
 const readFiles = storage => Object.fromEntries(Object.entries(FILES).map(([name, file]) => [name, JSON.parse(storage.readText(file) || '{}')]));
+/** Adds and removes entries of the search's lists as `asked`: brings a lost settings file back first, then saves, and tries again while the saved copy does not show the edit. -> {changed: the lists' names}. */
 export async function editLists(storage, asked, {run, ensurePage, writePage, call, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
   const edits = cleanEdits(asked);
   if (!Object.keys(edits).length) return {changed: []};

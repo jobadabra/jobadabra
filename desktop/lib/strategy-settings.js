@@ -165,6 +165,7 @@ export function dailyTarget(storage) {
   try { return clampTarget(JSON.parse(storage.readText('config/preferences.json') || '{}').daily_applications_target); }
   catch { return DEFAULT_TARGET; }
 }
+/** Saves the daily applications target (clamped) into the search settings, after a lost settings file is brought back. -> the target saved; a refused save throws and leaves the copy as it was. */
 export async function setDailyTarget(storage, value, {run, ensurePage, writePage, call}) {
   const target = clampTarget(value);
   await bringLostSettings(storage, {call});
@@ -270,6 +271,7 @@ export const chooseOffered = (fresh, ids) => {
   const wanted = new Set(Array.isArray(ids) ? ids.map(String) : []);
   return {chosen: (fresh || []).filter(item => wanted.has(item.id)), asked: wanted.size};
 };
+/** Applies the chosen tune-ups to the search settings, after a lost settings file is brought back, and tries again while the saved copy does not show them. -> {changed: their labels}. */
 export async function retune(storage, chosen, {run, ensurePage, writePage, call, wait = ms => new Promise(resolve => setTimeout(resolve, ms))}) {
   if (!chosen.length) return {changed: []};
   await bringLostSettings(storage, {call});
