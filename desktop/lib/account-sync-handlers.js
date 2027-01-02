@@ -1,4 +1,4 @@
-// What the account store has not sent and what it refused (Settings → Always on, renderer/account-sync.js): the list, Try again and Drop. Drop asks first: it
+// What the account store has not sent and what it refused (Settings → Data & backup, renderer/account-sync.js): the list, Try again and Drop. Drop asks first: it
 // is the person's change that goes. A refusal that is our own fault (a shape or size the server never takes) is also reported, as a code only, without content.
 import '../i18n/account-devices.js';
 import {startAccountCarry} from './account-carry.js';
