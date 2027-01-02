@@ -54,8 +54,10 @@ export function outline(text) {
 export const blocks = text => outline(text).filter(item => item.type !== 'table');
 
 // Readable text as the AI prompts use it: table rows as "a | b" (Notion: lib/notion-read.js pageText).
+/** The entries of an outline() as that flat text; lets a caller leave entries out first. */
 export const flat = items => items.flatMap(item => (item.type === 'table' ? item.rows.map(row => row.cells.join(' | ')) : [item.text]))
   .filter(Boolean).join('\n');
+/** A page's Markdown as the flat text the AI reads: one line per entry, table rows as "a | b", no heading marks. */
 export const readable = text => flat(outline(text));
 
 function at(lines, blockId, expect) {
