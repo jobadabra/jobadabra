@@ -10,18 +10,15 @@ function page() {
   return {host, find: id => (id === 'send-hold-applying' ? host : null)};
 }
 
-test('each reason is said; the button is there only for Notion, and pressing it takes the notice away', async () => {
-  let reason = 'notion';
-  const {host, find} = page(), pilot = {sendHold: async () => ({reason}), sendHoldChecked: async () => { reason = ''; }};
+test('one notice says each thing open with its own button, and it goes when all are said checked', async () => {
+  let reasons = ['presses', 'notion'];
+  const {host, find} = page(), pilot = {sendHold: async () => ({reasons}), sendHoldChecked: async what => { reasons = reasons.filter(one => one !== what); }};
+  const press = async at => { host.children[at].listeners.click(); await new Promise(done => setImmediate(done)); };
   await drawSendHold(pilot, find);
-  assert.deepEqual([host.hidden, host.children.length, host.children[1].textContent], [false, 2, 'I checked Notion']);
-  reason = 'presses';
-  await drawSendHold(pilot, find);
-  assert.deepEqual([host.hidden, host.children.length], [false, 1]);
-  reason = 'notion';
-  await drawSendHold(pilot, find);
-  host.children[1].listeners.click();
-  await new Promise(done => setImmediate(done));
+  assert.deepEqual([host.hidden, host.children.length, host.children[1].textContent, host.children[3].textContent], [false, 4, 'I checked my iPhone', 'I checked Notion']);
+  await press(1);
+  assert.deepEqual([host.hidden, reasons, host.children.length], [false, ['notion'], 2]);
+  await press(1);
   assert.deepEqual([host.hidden, host.children.length], [true, 0]);
 });
 

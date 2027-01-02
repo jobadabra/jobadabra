@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as pause from '../../../lib/moving-pause.js';
-import {checkedByHand, lookForSent, sendHold} from '../../../lib/notion-sent-look.js';
+import {checkedByHand, holds, lookForSent, sendHold} from '../../../lib/notion-sent-look.js';
 
 function home(move = {}, key = 'ntn_test') {
   let saved = {serverMove: move && {state: 'done', to: 'server', id: 'm1', ...move}, notionIds: {NOTION_APPLICATIONS_DB: 'db'}};
@@ -31,11 +31,14 @@ test('the iPhone\'s presses are written before Notion is read, and the hold ends
   assert.equal(working.asked.length, 1);
 });
 
-test('presses that cannot be fetched keep the hold, whatever Notion or the person say', async () => {
+test('presses that cannot be fetched keep the hold until the person says they checked the iPhone, each wait by its own word', async () => {
   const storage = home(), lost = {uncollected: async () => null, collect: async () => {}};
   assert.equal(await lookForSent(storage, {phones: lost, run: engine(0).run, log: quiet}), false);
-  checkedByHand(storage);
-  assert.equal(sendHold(storage), 'presses');
+  assert.deepEqual(holds(storage), ['presses', 'notion']);
+  checkedByHand(storage, 'notion');
+  assert.deepEqual(holds(storage), ['presses']);
+  checkedByHand(storage, 'presses');
+  assert.equal(sendHold(storage), '');
   const none = home({}, '');   // Notion disconnected: nothing to read, the presses are still fetched first
   assert.equal(sendHold(none), 'presses');
   assert.equal(await lookForSent(none, {run: engine(1).run, log: quiet}), true);
@@ -47,7 +50,9 @@ test('Notion refusing us is said as such at the first try; the person who checke
   assert.equal(sendHold(storage), 'notion');
   await lookForSent(storage, {run: engine(3, {refused: true}).run, log: quiet});
   assert.equal(sendHold(storage), 'notion_access');
-  checkedByHand(storage, () => 9);
+  checkedByHand(storage, 'notion', () => 9);
+  assert.equal(sendHold(storage), 'presses');
+  checkedByHand(storage, 'presses');
   assert.equal(sendHold(storage), '');
 });
 

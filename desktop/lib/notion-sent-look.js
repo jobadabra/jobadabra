@@ -1,7 +1,7 @@
 // After a move to our servers: the one question every automatic send asks (`sendHold`), and the look that ends the hold.
 // Why (2 Jan 2027): an application marked in Notion after the move's one check stayed behind, and a Dismiss pressed on the iPhone during it waited for the next look; either job could be sent.
 // Invariants: Notion is only read. Held from the switch on (unconfirmed too); ends only when the iPhone's presses were written here once and, while the Notion key is kept, Notion was read for
-// what was sent or the person says they checked. Asked by every automatic send: guard test/guards/safety/after-move-send-hold.test.js. Tests: test/unit/main/notion-sent-look.test.js.
+// what was sent; for each, the person saying they checked it ends the wait too. Asked by every automatic send: guard test/guards/safety/after-move-send-hold.test.js. Tests: test/unit/main/notion-sent-look.test.js.
 import {log as appLog} from './log.js';
 import {moving} from './moving-pause.js';
 import * as pipelineRun from './pipeline-run.js';
@@ -11,23 +11,26 @@ const AGAIN_MS = 10 * 60 * 1000;   // how often the look is tried (lib/move-data
 const afterSwitch = move => move?.to === 'server' && (move.state === 'commit' || move.state === 'done');
 const keep = (storage, more) => storage.saveSettings({serverMove: {...storage.settings().serverMove, ...more}});
 
-/** -> why nothing may be sent automatically now: 'moving', 'presses', 'notion', 'notion_access' (Notion refuses us), or '' to send. */
-export function sendHold(storage) {
-  if (moving()) return 'moving';
+/** -> everything that holds automatic sending now: 'moving' alone, else 'presses' and/or 'notion' or 'notion_access' (Notion refuses us); [] to send. */
+export function holds(storage) {
+  if (moving()) return ['moving'];
   const record = storage.settings?.().serverMove;   // a screen test hands a storage of paths only
   const move = record?.to === 'mac' && !record.over ? record.before : record;   // a way back not finished: the account is still the home, and what held then holds now
-  if (!afterSwitch(move)) return '';
-  if (move.state === 'commit') return 'moving';
-  if (!move.pressesAt) return 'presses';
-  if (move.sentLookedAt || move.sentCheckedAt || !storage.keptNotionKey?.()) return '';
-  return move.notionRefused ? 'notion_access' : 'notion';
+  if (!afterSwitch(move)) return [];
+  if (move.state === 'commit') return ['moving'];
+  const presses = !move.pressesAt && !move.pressesCheckedAt ? ['presses'] : [];
+  const notion = move.sentLookedAt || move.sentCheckedAt || !storage.keptNotionKey?.() ? [] : [move.notionRefused ? 'notion_access' : 'notion'];
+  return [...presses, ...notion];
 }
+
+/** The one question every automatic send asks -> why not now (the first of `holds`), or '' to send. */
+export const sendHold = storage => holds(storage)[0] || '';
 
 /** -> when an automatic press may be asked again: held, else `otherwise` (the LinkedIn turn's own time, if it waits). */
 export const heldUntil = (storage, now, otherwise = 0) => (sendHold(storage) ? now + AGAIN_MS : otherwise);
 
-/** The person's "I checked Notion": the Notion look is no longer waited for (the iPhone's presses still are). */
-export const checkedByHand = (storage, now = Date.now) => keep(storage, {sentCheckedAt: now()});
+/** The person's "I checked …" for `what` ('presses', else Notion): that one is no longer waited for. */
+export const checkedByHand = (storage, what, now = Date.now) => keep(storage, {[what === 'presses' ? 'pressesCheckedAt' : 'sentCheckedAt']: now()});
 
 /** Writes the iPhone's presses, then reads Notion once for what was sent; each is done once. -> true when nothing is held afterwards. */
 export async function lookForSent(storage, {phones = noPhones, run = pipelineRun.run, now = Date.now, log = appLog} = {}) {
