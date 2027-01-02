@@ -33,3 +33,15 @@ test('the answer trace reaches the reporter, never from a test run (a twin count
   assert.match(handlers, /setAnswerReporter\(trace => \{ if \(!testRun\(\)\) \{ recipeReporter\.answer\(trace\); knockoutsChecked\(trace\); \} \}/);
   assert.match(handlers, /const testRun = \(\) => !!process\.env\.JOBADABRA_E2E;/);
 });
+
+test('the slow end and the asks given up on are counted; a given-up ask is no call', () => {
+  const map = new Map([['antigravity', {engine: 'antigravity', calls: 0, ms: [0, 0, 0, 0, 0, 0]}]]);   // as kept on disk by an older version
+  addAnswer(map, {engine: 'antigravity', timedOut: true});
+  addAnswer(map, trace({engine: 'codex', ms: 161000})); addAnswer(map, trace({engine: 'codex', ms: 321000}));
+  assert.equal(map.get('antigravity').timeouts, 1);
+  assert.equal(map.get('antigravity').calls, 0);
+  assert.deepEqual([map.get('codex').over_160, map.get('codex').over_320, map.get('codex').timeouts], [2, 1, undefined]);
+  const back = new Map();
+  mergeAnswers(back, map);
+  assert.equal(back.get('antigravity').timeouts, 1);
+});
